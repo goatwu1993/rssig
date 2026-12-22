@@ -295,8 +295,8 @@ fixed, as the references avoid it, before the budget goes:
    candidate's own checks once for each place it may take on a path, so a
    call works only on issuers it tries, each of which the search counts.
 5. **Each signer of an RDP signature held a copy of its SignedData's
-   certificates** (fixed by LIMIT-T037; found by the implementation of
-   LIMIT-T027, with the counters gone). The signers, 64 at most (CMS-010),
+   certificates** (fixed by LIMIT-T037 and LIMIT-T039; found by the
+   implementation of LIMIT-T027, with the counters gone). The signers, 64 at most (CMS-010),
    share one SignedData, and each one's report listed every certificate it
    carries, a copy each: with the counters out of reach, 64 signers over
    2,048 certificates, a file of 1.2 MB, held 413 MB, and over 16,384
@@ -319,17 +319,24 @@ fixed, as the references avoid it, before the budget goes:
    file's is 4.1 GB, which the command line's `--max-report-bytes` refuses as
    it counts it, without holding it.
 6. **Every path search checked the store's CRLs again** (the signatures
-   fixed by LIMIT-T038; found by the implementation of LIMIT-T027, with the
-   counters gone). rssig's check verifies each CRL of an issuer's name under
-   each issuer key a search's paths hold, and each check hashed the CRL;
-   the outcome was kept for one search. 64 searches over 64 CRLs of 15,000
+   fixed by LIMIT-T038, the entries by LIMIT-T041; found by the
+   implementation of LIMIT-T027, with the counters gone). rssig's
+   check verifies each CRL of an issuer's name under each issuer key a
+   search's paths hold, and each check hashed the CRL; the outcome was kept
+   for one search. 64 searches over 64 CRLs of 15,000
    entries (23 MB) and seven issuer keys made 28,672 checks and as many
    digests, 93.7 s. Only `crypto_operations` and each search's reservation
    of the store's bytes held that down. LIMIT-T038 keeps the outcome and the
    CRL's digest for the verification: 448 checks, 64 digests, 10.5 s. Of
-   those, 5.8 s is every search reading every entry of each CRL for each
-   certificate of each path it offers, which OpenSSL avoids by sorting a
-   CRL's entries once: LIMIT-T041, which goes before the budget does too.
+   those, 5.8 s was every search reading every entry of each CRL for each
+   certificate of each path it offered. LIMIT-T041 sorts a CRL's entries by
+   serial once for the verification, as OpenSSL does, and a lookup reads only
+   its serial's: measured again on one machine, the fastest of six runs each,
+   6.1 s before, 4.2 s after and 3.3 s with CRLs that list nothing, and
+   45 MB less memory, as the index replaces a copy of every serial. A search
+   still hashes or decodes whole a CRL its result names, and a lookup still
+   reads every entry of a serial listed many times: LIMIT-T044, which goes
+   before the budget does too.
    What one search's CRL signatures are bounded by (the CRLs of the name
    times the issuer keys its paths hold, 448 as measured, outside its 100
    signature checks) is LIMIT-T040, the owner's to decide.
@@ -497,7 +504,8 @@ in its description.
 | 4b | LIMIT-T037: hold an RDP signature's certificate lists once for all its signers (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
 | 4c | LIMIT-T039: share one report of a signer's certificate among an RDP signature's signers (done) | no |
 | 4d | LIMIT-T038: check a CRL's signature under an issuer key once per verification (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
-| 4e | LIMIT-T041: find a certificate's serial in a CRL without reading every entry for each offered path | no |
+| 4e | LIMIT-T041: find a certificate's serial in a CRL without reading every entry for each offered path (done) | no |
+| 4f | LIMIT-T044: read a CRL whole once per verification, not again for each path search's result | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
@@ -507,7 +515,7 @@ in its description.
 | 11 | LIMIT-T035: figures of one structure that are no reference's (owner decision; the path length is decided: five) | either way |
 | 12 | LIMIT-T034: format caps against Microsoft's documentation, then osslsigncode, jsign and relic | no |
 
-Steps 1 to 4e come first because the budget is the only bound on what they
+Steps 1 to 4f come first because the budget is the only bound on what they
 fix. LIMIT-T040 is the owner's and is no step: one search's CRL checks stay
 bounded without the budget, by the store's CRLs of a name times the issuer
 keys its 100 signature checks can reach (fewer than 100; 7 keys, 448

@@ -488,14 +488,13 @@ fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionReport> {
 }
 
 impl RevokedCertificateReport {
-    /// Each entry `tbs` holds for `serial`, in the CRL's order: what a
-    /// revocation error names of the listing it rests on (CRL-065). A CRL
-    /// may list a serial more than once (CRL-064).
-    pub(crate) fn listing(tbs: &x509_cert::crl::TbsCertList, serial: &[u8]) -> Vec<Self> {
-        tbs.revoked_certificates
-            .iter()
-            .flatten()
-            .filter(|entry| entry.serial_number.as_bytes() == serial)
+    /// Each of `entries`, every one a CRL holds for one serial, in the CRL's
+    /// order: what a revocation error names of the listing it rests on
+    /// (CRL-065). A CRL may list a serial more than once (CRL-064).
+    pub(crate) fn listing<'a>(
+        entries: impl Iterator<Item = &'a x509_cert::crl::RevokedCert>,
+    ) -> Vec<Self> {
+        entries
             .map(|entry| Self {
                 serial_number: hex(entry.serial_number.as_bytes()),
                 revocation_time: entry.revocation_date.to_unix_duration().as_secs(),

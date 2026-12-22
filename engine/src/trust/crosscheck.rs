@@ -126,11 +126,10 @@ impl PredictedDifference {
         if !webpki_authoritative(&crl.tbs, &at.certificate) {
             return scope_name_holds(&crl.tbs, &at.certificate).then_some(Self::ScopeName);
         }
-        if signed_at.is_some_and(|time| listed_after_signing(&crl.tbs, &at.serial, time).is_some())
-        {
+        if signed_at.is_some_and(|time| listed_after_signing(crl, &at.serial, time).is_some()) {
             return Some(Self::RevokedAfterSigning);
         }
-        lists_releasing(&crl.tbs, &at.serial).then_some(Self::RemoveFromCrl)
+        lists_releasing(crl, &at.serial).then_some(Self::RemoveFromCrl)
     }
 
     /// webpki's predicted outcome for a run of the certificate alone.
@@ -551,24 +550,26 @@ pub(super) fn confirm(
                     | PredictedDifference::ScopeName
             )
         ) {
-            let tbs = &crls[choice.index].tbs;
+            let crl = &crls[choice.index];
             assert!(
-                crls[choice.index]
-                    .issuer
+                crl.issuer
                     .matches(&CanonicalName::new(at.issuer_name.clone())),
                 "{DISAGREES}: rssig clears a certificate with a CRL ({difference:?}) of another \
                  issuer",
             );
-            let listed = tbs
+            // Read here entry by entry, apart from the index rssig's own
+            // lookups use (`CrlContent::entries_for`).
+            let listed = crl
+                .tbs
                 .revoked_certificates
                 .iter()
                 .flatten()
                 .any(|entry| entry.serial_number.as_bytes() == at.serial);
             assert!(
                 !listed
-                    || lists_releasing(tbs, &at.serial)
+                    || lists_releasing(crl, &at.serial)
                     || signed_at(position)
-                        .is_some_and(|time| listed_after_signing(tbs, &at.serial, time).is_some()),
+                        .is_some_and(|time| listed_after_signing(crl, &at.serial, time).is_some()),
                 "{DISAGREES}: rssig clears a certificate its chosen CRL ({difference:?}) lists \
                  as revoked",
             );

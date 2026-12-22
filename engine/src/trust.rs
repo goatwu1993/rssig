@@ -67,6 +67,7 @@ use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use anyhow::{Context, Result};
 pub(crate) use cache::TrustCache;
+use core::cell::OnceCell;
 use core::time::Duration;
 use crl_reading::{CrlDefect, CrlReading, Unjudged};
 use error::RevocationFailure;
@@ -105,6 +106,7 @@ pub(crate) use rssig_path::tests::usage_is_read_once;
 use rustls_pki_types::CertificateDer;
 use x509_cert::{
     Certificate,
+    crl::RevokedCert,
     ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier, name::GeneralName},
 };
 
@@ -1785,7 +1787,9 @@ struct CrlContent {
     /// The authorityKeyIdentifier's authorityCertIssuer (its directoryNames)
     /// and authorityCertSerialNumber, when well formed.
     authority_cert: Option<AuthorityCert>,
-    revoked: Vec<Vec<u8>>,
+    /// The entries of `tbs` by serial number, sorted by the first lookup: a
+    /// CRL no certificate is looked up in is never sorted (LIMIT-T041).
+    entries: OnceCell<EntryIndex>,
     /// The CRL reader's verdict (`rssig_crl::read`), apart from a missing
     /// nextUpdate. It is not used to check revocation; its defects name the
     /// CRL features rssig does not support (delta, indirect, unknown
@@ -1836,7 +1840,91 @@ enum Rejection<'a> {
     CriticalCrlNumber,
 }
 
+/// A CRL's entries by serial number (LIMIT-T041), so that a certificate's are
+/// found without reading the others however many paths and searches ask.
+///
+/// OpenSSL 3a3f1356 does the same: the first lookup sorts the CRL's entries by
+/// serial, and each one searches them by halves and walks the serial's entries
+/// from the first (`crypto/x509/x_crl.c:411-416`, `X509_REVOKED_cmp`, and
+/// `:521-559`, `def_crl_lookup`). Bouncy Castle e03fee0b reads the entries in
+/// the CRL's order up to the serial's first
+/// (`prov/src/main/java/org/bouncycastle/jcajce/provider/asymmetric/x509/X509CRLImpl.java:327-344`,
+/// `getRevokedCertificate`). Both then judge one entry; rssig judges every one
+/// the CRL holds for the serial (CRL-016, TIME-015), so the index keeps them
+/// all, in the CRL's order. A lookup reads the serial's entries, so a CRL that
+/// lists one serial many times costs as many each time (LIMIT-T044).
+struct EntryIndex {
+    /// The position in the CRL of each entry, by the entry's serial and then
+    /// by position. Serials compare by the octets of their INTEGER, which
+    /// decoding holds to the one DER encoding of their value.
+    by_serial: Vec<usize>,
+    /// Whether any entry of the CRL, whatever its serial, has a critical
+    /// extension (`lists_releasing`, `listed_after_signing`).
+    critical_extension: bool,
+}
+
+impl EntryIndex {
+    fn of(entries: &[RevokedCert]) -> Self {
+        #[cfg(test)]
+        counts::add(&counts::CRL_ENTRIES_INDEXED, entries.len());
+        let mut by_serial: Vec<usize> = (0..entries.len()).collect();
+        // A stable sort: entries of one serial stay in the CRL's order.
+        by_serial.sort_by(|&a, &b| {
+            let serial = |at: usize| entries[at].serial_number.as_bytes();
+            serial(a).cmp(serial(b))
+        });
+        Self {
+            by_serial,
+            critical_extension: entries.iter().any(|entry| {
+                entry
+                    .crl_entry_extensions
+                    .iter()
+                    .flatten()
+                    .any(|extension| extension.critical)
+            }),
+        }
+    }
+}
+
 impl CrlContent {
+    /// The CRL's entries in its order, and their index, made by the first
+    /// lookup.
+    fn indexed_entries(&self) -> (&[RevokedCert], &EntryIndex) {
+        let entries = self.tbs.revoked_certificates.as_deref().unwrap_or_default();
+        (
+            entries,
+            self.entries.get_or_init(|| EntryIndex::of(entries)),
+        )
+    }
+
+    /// Every entry the CRL holds for `serial`, in the CRL's order.
+    fn entries_for<'a>(&'a self, serial: &'a [u8]) -> impl Iterator<Item = &'a RevokedCert> {
+        fn serial_of(entry: &RevokedCert) -> &[u8] {
+            #[cfg(test)]
+            counts::add(&counts::CRL_ENTRIES_READ, 1);
+            entry.serial_number.as_bytes()
+        }
+        let (entries, index) = self.indexed_entries();
+        let first = index
+            .by_serial
+            .partition_point(|&at| serial_of(&entries[at]) < serial);
+        index.by_serial[first..]
+            .iter()
+            .map(|&at| &entries[at])
+            .take_while(move |entry| serial_of(entry) == serial)
+    }
+
+    /// Whether the CRL holds an entry for `serial`.
+    fn lists(&self, serial: &[u8]) -> bool {
+        self.entries_for(serial).next().is_some()
+    }
+
+    /// Whether any entry of the CRL, whatever its serial, has a critical
+    /// extension.
+    fn has_critical_entry_extension(&self) -> bool {
+        self.indexed_entries().1.critical_extension
+    }
+
     /// [`signed_by`] for this CRL under `spki`, checked once for this CRL
     /// and key (`signatures`). The caller charges the budget first and checks
     /// `algorithm_accepted`.
@@ -1949,12 +2037,6 @@ impl LoadedCrl {
             }),
             _ => None,
         };
-        let revoked = tbs
-            .revoked_certificates
-            .iter()
-            .flatten()
-            .map(|r| r.serial_number.as_bytes().to_vec())
-            .collect();
         // The whole AlgorithmIdentifier, parameters included, must be one
         // rssig's path builder's algorithm adapter (`crypto::ALGORITHMS`)
         // accepts for certificates: a CRL signed with an
@@ -1984,8 +2066,8 @@ impl LoadedCrl {
             issuer,
             authority_key,
             authority_cert,
-            revoked,
             tbs,
+            entries: OnceCell::new(),
             signatures: Default::default(),
             digests: Default::default(),
         })))
@@ -2924,14 +3006,14 @@ fn evaluate_crls(
                 // certificates signed (CRL-018) is not this path's, but what
                 // it lists of the serial cannot be read here: TIME-015
                 // discounts nothing beside it.
-                unjudged_listing |= !loose && crl.revoked.iter().any(|s| s.as_slice() == serial);
+                unjudged_listing |= !loose && crl.lists(serial);
                 continue;
             }
             // Nor is a loosely named CRL that cannot be verified this
             // issuer's unsupported CRL.
             Ok(None) if loose => continue,
             Ok(Some(false)) => {
-                unjudged_listing |= crl.revoked.iter().any(|s| s.as_slice() == serial);
+                unjudged_listing |= crl.lists(serial);
                 fail(index, FORGED, &|| {
                     with_crl(reported_revocation_error(
                         &sha256,
@@ -2942,7 +3024,7 @@ fn evaluate_crls(
             }
             // An algorithm the engine cannot verify: unsupported, not forged.
             Ok(None) => {
-                unjudged_listing |= crl.revoked.iter().any(|s| s.as_slice() == serial);
+                unjudged_listing |= crl.lists(serial);
                 fail(index, UNUSABLE, &|| {
                     with_crl(
                         revocation_error(
@@ -2980,12 +3062,12 @@ fn evaluate_crls(
         // its entries.
         let authority = authority_for(&crl.tbs, cert, end_entity);
         let covers = listing_in_scope(&crl.tbs, cert, end_entity);
-        let lists = crl.revoked.iter().any(|s| s.as_slice() == serial);
+        let lists = crl.lists(serial);
         if lists {
             listings.push(index);
         }
         if let (true, true, Some(at)) = (current, lists, signed_at) {
-            match listed_after_signing(&crl.tbs, serial, at) {
+            match listed_after_signing(crl, serial, at) {
                 Some(_) if covers => qualifying.push(index),
                 Some(_) => {}
                 None => blocking_listing = true,
@@ -3226,7 +3308,7 @@ fn evaluate_crls(
                 && !counting_listings
                     .iter()
                     .any(|&(j, listed)| other(j) && listed >= decided);
-            if alone && lists_releasing(&crls[index].tbs, serial) {
+            if alone && lists_releasing(&crls[index], serial) {
                 released = true;
                 Outcome::Good(index)
             } else {
@@ -3237,9 +3319,7 @@ fn evaluate_crls(
                 // deciding CRL) revokes: the other is the cause.
                 let revoking = counting_listings
                     .iter()
-                    .filter(|&&(j, listed)| {
-                        listed >= decided && lists_revoking(&crls[j].tbs, serial)
-                    })
+                    .filter(|&&(j, listed)| listed >= decided && lists_revoking(&crls[j], serial))
                     .max_by_key(|&&(j, listed)| {
                         (
                             !qualifying.contains(&j),
@@ -3250,8 +3330,9 @@ fn evaluate_crls(
                     .map_or(listing, |&(j, _)| j);
                 // The entries that list it are named beside the CRL, which is
                 // reported by digest and header alone (CRL-065).
-                let entries =
-                    crate::domain::RevokedCertificateReport::listing(&crls[revoking].tbs, serial);
+                let entries = crate::domain::RevokedCertificateReport::listing(
+                    crls[revoking].entries_for(serial),
+                );
                 Outcome::Revoked(
                     reported_revocation_error(&sha256, RevocationFailure::Revoked)
                         .detail(CRL_INDEX, revoking)
@@ -3289,8 +3370,7 @@ fn evaluate_crls(
             .filter(|&&(_, listed)| listed >= decided)
             .max_by_key(|&&(j, listed)| (listed, core::cmp::Reverse(&crls[j].bytes)))
             .and_then(|&(j, _)| {
-                listed_after_signing(&crls[j].tbs, serial, at)
-                    .map(|entry| Discounted { crl: j, entry })
+                listed_after_signing(&crls[j], serial, at).map(|entry| Discounted { crl: j, entry })
             }),
         _ => None,
     };
@@ -4147,19 +4227,9 @@ const REASON_CODE: ::der::asn1::ObjectIdentifier =
 /// only the matched entry. Failing closed, the listing then revokes. webpki and
 /// BoringSSL revoke on any entry. Used where a usable CRL decides alone
 /// (CRL-016), and by the test-only cross-check.
-fn lists_releasing(tbs: &x509_cert::crl::TbsCertList, serial: &[u8]) -> bool {
-    let entries = || tbs.revoked_certificates.iter().flatten();
-    let critical = entries().any(|entry| {
-        entry
-            .crl_entry_extensions
-            .iter()
-            .flatten()
-            .any(|e| e.critical)
-    });
-    let mut listed = entries()
-        .filter(|r| r.serial_number.as_bytes() == serial)
-        .peekable();
-    !critical
+fn lists_releasing(crl: &CrlContent, serial: &[u8]) -> bool {
+    let mut listed = crl.entries_for(serial).peekable();
+    !crl.has_critical_entry_extension()
         && listed.peek().is_some()
         && listed.all(|entry| {
             entry
@@ -4173,12 +4243,8 @@ fn lists_releasing(tbs: &x509_cert::crl::TbsCertList, serial: &[u8]) -> bool {
 /// Whether the CRL lists `serial` and its listing revokes: every listing
 /// that does not release (`lists_releasing`). Used to name the CRL whose
 /// listing revokes when a release does not apply (CRL-016).
-fn lists_revoking(tbs: &x509_cert::crl::TbsCertList, serial: &[u8]) -> bool {
-    tbs.revoked_certificates
-        .iter()
-        .flatten()
-        .any(|r| r.serial_number.as_bytes() == serial)
-        && !lists_releasing(tbs, serial)
+fn lists_revoking(crl: &CrlContent, serial: &[u8]) -> bool {
+    crl.lists(serial) && !lists_releasing(crl, serial)
 }
 
 /// The invalidityDate CRL entry extension (RFC 5280, 5.3.2).
@@ -4200,7 +4266,7 @@ const INVALIDITY_DATE: ::der::asn1::ObjectIdentifier =
 /// (another reason, none, a value of another shape, a critical or repeated
 /// extension) is no such listing, so it revokes.
 fn listed_after_signing(
-    tbs: &x509_cert::crl::TbsCertList,
+    crl: &CrlContent,
     serial: &[u8],
     signed: SignedAt,
 ) -> Option<DiscountedEntry> {
@@ -4209,23 +4275,12 @@ fn listed_after_signing(
     // A critical extension on any entry may change how the CRL is read, so
     // nothing in it is discounted, as CRL-016 releases nothing from such a
     // CRL (`lists_releasing`) and OpenSSL fails it.
-    if tbs.revoked_certificates.iter().flatten().any(|entry| {
-        entry
-            .crl_entry_extensions
-            .iter()
-            .flatten()
-            .any(|extension| extension.critical)
-    }) {
+    if crl.has_critical_entry_extension() {
         return None;
     }
-    let issued = tbs.this_update.to_unix_duration().as_secs();
+    let issued = crl.tbs.this_update.to_unix_duration().as_secs();
     let mut first = None;
-    for entry in tbs
-        .revoked_certificates
-        .iter()
-        .flatten()
-        .filter(|entry| entry.serial_number.as_bytes() == serial)
-    {
+    for entry in crl.entries_for(serial) {
         let mut reason = None;
         let mut invalid_at = None;
         for extension in entry.crl_entry_extensions.iter().flatten() {
@@ -4324,6 +4379,10 @@ mod counts {
         pub(super) static CRL_CHECKS: Cell<usize> = const { Cell::new(0) };
         /// CRL tbsCertLists digested for a signature check (LIMIT-T038).
         pub(super) static CRL_DIGESTS: Cell<usize> = const { Cell::new(0) };
+        /// CRL entries read to index a CRL by serial (LIMIT-T041).
+        pub(super) static CRL_ENTRIES_INDEXED: Cell<usize> = const { Cell::new(0) };
+        /// CRL entries whose serial a lookup read (LIMIT-T041).
+        pub(super) static CRL_ENTRIES_READ: Cell<usize> = const { Cell::new(0) };
     }
     /// Count `more` pieces of one kind of work.
     pub(super) fn add(count: &'static LocalKey<Cell<usize>>, more: usize) {
@@ -4346,6 +4405,14 @@ mod counts {
     /// it resets (LIMIT-T038).
     pub(super) fn crl_signature_work() -> (usize, usize) {
         (CRL_CHECKS.with(Cell::take), CRL_DIGESTS.with(Cell::take))
+    }
+    /// The CRL entries indexed and the entries lookups read since the last
+    /// call, which it resets (LIMIT-T041).
+    pub(super) fn crl_entry_work() -> (usize, usize) {
+        (
+            CRL_ENTRIES_INDEXED.with(Cell::take),
+            CRL_ENTRIES_READ.with(Cell::take),
+        )
     }
     pub(super) fn take() -> Work {
         Work {
@@ -4785,6 +4852,334 @@ mod crl_signatures_checked_once {
     }
 }
 
+/// LIMIT-T041: a certificate's entries in a CRL are found by its serial
+/// number, without reading the others, and are what a scan of the whole list
+/// finds, in the CRL's order.
+#[cfg(test)]
+mod crl_entries_found_by_serial {
+    use super::counts;
+    use super::revocation_reporting::{REVOKING, at, edited, evidence_signed_at, reason, signer};
+    use super::*;
+    use crate::VerifyOptions;
+    use crate::format::Format;
+    use crate::verify::verify_inner_budget;
+    use x509_cert::crl::CertificateList;
+    use x509_cert::serial_number::SerialNumber;
+
+    const AT: u64 = 1_800_000_000;
+    const SIGNED: &[u8] = include_bytes!("../../tests/fixtures/good-pe64.exe");
+    /// The other serials' entries in a [`long`] CRL.
+    const OTHERS: u32 = 2_000;
+    /// The most entries one lookup reads in a [`long`] CRL: a binary search's
+    /// 12 of 2,002, the serial's own two and the one after them.
+    const A_LOOKUP: usize = 12 + 2 + 1;
+
+    /// Make `crl` list [`OTHERS`] other serials, half of them before its own
+    /// entry for the signer and half after, and the signer again at the end,
+    /// for superseded, as its first entry is made to.
+    fn long(crl: &mut CertificateList) {
+        let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+        assert_eq!(entries.len(), 1);
+        entries[0].revocation_date = at(AT - 60);
+        entries[0].crl_entry_extensions = Some(vec![reason(4)]);
+        let own = entries[0].clone();
+        let other = |serial: u32| RevokedCert {
+            serial_number: SerialNumber::from(0x5000_0000 + serial),
+            ..own.clone()
+        };
+        entries.splice(0..0, (0..OTHERS / 2).map(other));
+        entries.extend((OTHERS / 2..OTHERS).map(other));
+        entries.push(own.clone());
+    }
+
+    /// Each time a certificate is checked against a CRL of many entries, only
+    /// its serial's entries are read, whatever is asked of them: whether the
+    /// CRL lists it, releases it, revokes it, lists it after its signing time
+    /// and which entries a revocation names. The CRL's other entries are read
+    /// once, by the first check.
+    #[test]
+    fn a_certificate_is_checked_without_reading_the_other_entries() {
+        let cert = signer(SIGNED);
+        let crls = [edited(REVOKING, long)];
+        // `lists` and `listed_after_signing`, which discounts the listing and
+        // is asked again for the entry TIME-016 names; and `lists`,
+        // `lists_releasing`, `lists_revoking` (which asks both) and the entries
+        // the revocation names.
+        for (signed_at, lookups) in [(Some(AT - 61), 3), (None, 5)] {
+            for _ in 0..2 {
+                let evidence = evidence_signed_at(&cert, true, &crls, &[], signed_at);
+                match (signed_at, evidence.outcome) {
+                    (Some(_), Outcome::Good(0)) => {}
+                    (None, Outcome::Revoked(error)) => {
+                        assert_eq!(error.details[CRL_ENTRIES].as_array().unwrap().len(), 2);
+                    }
+                    _ => panic!("{signed_at:?}"),
+                }
+                let (_, read) = counts::crl_entry_work();
+                assert!(
+                    read <= lookups * A_LOOKUP,
+                    "{read} entries read for {lookups} lookups"
+                );
+            }
+        }
+    }
+
+    /// The path searches of one verification share the reading of a CRL's
+    /// entries: the second reads none but those of the serials it asks for.
+    #[test]
+    fn two_searches_read_a_crls_other_entries_once() {
+        let mut store = TrustStore::default();
+        store
+            .add_roots(include_bytes!("../../tests/fixtures/root.der"))
+            .unwrap();
+        // The edit leaves the CRL's signature forged, and what a forged CRL
+        // lists is asked all the same (TIME-015).
+        store.add_crl(&edited(REVOKING, long).bytes).unwrap();
+        let budget = Budget::default();
+        let mut indexed = 0;
+        counts::crl_entry_work();
+        for _ in 0..2 {
+            let error = verify_inner_budget(
+                SIGNED,
+                &VerifyOptions::trusted(&store, AT),
+                Format::Pe,
+                &budget,
+            )
+            .map(|_| ())
+            .map_err(|error| {
+                VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms)
+            })
+            .unwrap_err();
+            assert_eq!(error.code, ErrorCode::InvalidCrlSignature);
+            let (more, read) = counts::crl_entry_work();
+            indexed += more;
+            // The signature carries its root, so two paths are offered: the
+            // signer is looked up on both, the carried root on the second.
+            assert!(read <= 3 * A_LOOKUP, "{read} entries read");
+        }
+        assert_eq!(budget.path_searches.used(), 2);
+        assert_eq!(indexed, OTHERS as usize + 2);
+    }
+
+    /// The serial of the INTEGER `octets`, of either sign.
+    fn serial(octets: &[u8]) -> SerialNumber {
+        let mut der = vec![0x02, u8::try_from(octets.len()).unwrap()];
+        der.extend_from_slice(octets);
+        SerialNumber::from_der(&der).unwrap()
+    }
+    /// A CRL that lists `entries`: each a serial's octets, its date and its
+    /// reasonCode.
+    fn listing(entries: &[(&[u8], u64, u8)]) -> LoadedCrl {
+        edited(REVOKING, |crl| {
+            crl.tbs_cert_list.revoked_certificates = Some(
+                entries
+                    .iter()
+                    .map(|&(octets, date, code)| RevokedCert {
+                        serial_number: serial(octets),
+                        revocation_date: at(date),
+                        crl_entry_extensions: Some(vec![reason(code)]),
+                    })
+                    .collect(),
+            );
+        })
+    }
+
+    /// Whatever a serial's sign, length and place, and however often it is
+    /// listed, a lookup finds the entries a scan of the list finds, in the
+    /// same order: the first and the last of the list, the smallest and the
+    /// greatest, none for a serial between two listed ones, and none for one
+    /// that differs from a listed one in sign or leading octets alone.
+    #[test]
+    fn a_lookup_finds_what_a_scan_of_the_list_finds() {
+        let longest = [0x7f; 20];
+        let listed: [&[u8]; 14] = [
+            &[9],
+            &[3],
+            &[0x00, 0x80],
+            &[0x80],
+            &[3],
+            &longest,
+            &[1],
+            &[1, 0],
+            &[0],
+            &[0xff],
+            &[9],
+            &[0x00, 0xff],
+            &[3],
+            &[7],
+        ];
+        let entries: Vec<_> = listed
+            .iter()
+            .zip(1u64..)
+            .map(|(octets, place)| (*octets, AT - 100 + place, 4))
+            .collect();
+        let crl = listing(&entries);
+        let empty = edited(REVOKING, |crl| {
+            crl.tbs_cert_list.revoked_certificates = Some(Vec::new());
+        });
+        let absent = edited(REVOKING, |crl| {
+            crl.tbs_cert_list.revoked_certificates = None;
+        });
+        let unlisted: [&[u8]; 9] = [
+            &[],
+            &[2],
+            &[5],
+            &[0, 3],
+            &[0, 0],
+            &[1, 0, 0],
+            &[0x81],
+            &[0xff, 0xff],
+            &longest[1..],
+        ];
+        for octets in listed.iter().chain(&unlisted).copied() {
+            for crl in [&crl, &empty, &absent] {
+                let scanned: Vec<&RevokedCert> = crl
+                    .tbs
+                    .revoked_certificates
+                    .iter()
+                    .flatten()
+                    .filter(|entry| entry.serial_number.as_bytes() == octets)
+                    .collect();
+                let found: Vec<&RevokedCert> = crl.entries_for(octets).collect();
+                assert_eq!(found, scanned, "{octets:02x?}");
+                assert_eq!(crl.lists(octets), !scanned.is_empty(), "{octets:02x?}");
+            }
+        }
+        let times = |octets: &[u8]| crl.entries_for(octets).count();
+        assert_eq!((times(&[3]), times(&[9]), times(&[0x80])), (3, 2, 1));
+        assert!(unlisted.iter().all(|octets| !crl.lists(octets)));
+    }
+
+    /// A serial listed many times in a long list is found in the list's
+    /// order: 600 entries of five serials, each entry with its own date, so
+    /// that an index that sorted the entries without keeping equal serials
+    /// in order would hand them back in another (a list as short as the
+    /// others here is sorted the same way either way).
+    #[test]
+    fn a_serial_listed_many_times_in_a_long_list_is_found_in_the_lists_order() {
+        let serials: [&[u8]; 5] = [&[7], &[3], &[0x00, 0x80], &[3, 0], &[1]];
+        // The serials in an order that never settles: the place in the list
+        // times a number coprime to five, plus a drift.
+        let entries: Vec<(&[u8], u64, u8)> = (0..600u64)
+            .map(|place| {
+                let which = (place * 3 + place / 7) % 5;
+                (serials[which as usize], AT - 1000 + place, 4)
+            })
+            .collect();
+        let crl = listing(&entries);
+        for octets in serials {
+            let scanned: Vec<&RevokedCert> = crl
+                .tbs
+                .revoked_certificates
+                .iter()
+                .flatten()
+                .filter(|entry| entry.serial_number.as_bytes() == octets)
+                .collect();
+            assert!(scanned.len() > 100, "{octets:02x?}");
+            let found: Vec<&RevokedCert> = crl.entries_for(octets).collect();
+            assert_eq!(found, scanned, "{octets:02x?}");
+        }
+    }
+
+    /// Two encodings of one serial number never meet in a lookup, which
+    /// compares octets: a CRL with a serial that is not the shortest, padded
+    /// with 0x00 or 0xff, or that is empty, does not load.
+    #[test]
+    fn a_crl_with_a_padded_serial_does_not_load() {
+        let bytes = listing(&[(&[0x12, 0x34], AT - 60, 4)]).bytes.clone();
+        let place = bytes
+            .windows(4)
+            .position(|octets| octets == [0x02, 2, 0x12, 0x34])
+            .unwrap();
+        // The serial as written, to show the edits below are of the serial.
+        assert!(LoadedCrl::load(&bytes).is_ok());
+        for (first, second) in [(0x00, 0x34), (0xff, 0x80)] {
+            let mut padded = bytes.clone();
+            padded[place + 2] = first;
+            padded[place + 3] = second;
+            assert!(
+                LoadedCrl::load(&padded).is_err(),
+                "{first:02x} {second:02x}"
+            );
+        }
+        // The reader of a list's entries refuses each form alone as well,
+        // an INTEGER of no octets among them, which would be a second
+        // encoding of zero.
+        use x509_cert::serial_number::SerialNumber;
+        assert!(<SerialNumber>::from_der(&[0x02, 0x01, 0x00]).is_ok());
+        for refused in [
+            &[0x02, 0x00][..],
+            &[0x02, 0x02, 0x00, 0x01],
+            &[0x02, 0x02, 0x00, 0x00],
+            &[0x02, 0x02, 0xff, 0x80],
+            &[0x02, 0x02, 0xff, 0xff],
+        ] {
+            assert!(<SerialNumber>::from_der(refused).is_err(), "{refused:02x?}");
+        }
+    }
+
+    /// A serial listed twice, other entries before, between and after, is
+    /// judged by both its entries in the CRL's order: TIME-015 discounts it
+    /// only if both qualify and names the first; it is released only if both
+    /// release it (CRL-016); and a revocation names both, first to last
+    /// (CRL-065).
+    #[test]
+    fn a_serial_listed_twice_is_judged_by_both_entries_in_order() {
+        let cert = signer(SIGNED);
+        let own = cert.tbs_certificate.serial_number.as_bytes();
+        let twice = |first: (u64, u8), second: (u64, u8)| {
+            listing(&[
+                (&[0x7f, 1], AT - 90, 1),
+                (own, first.0, first.1),
+                (&[0], AT - 90, 1),
+                (own, second.0, second.1),
+                (&[0x7f, 2], AT - 90, 1),
+            ])
+        };
+        let signed = SignedAt {
+            at: AT - 71,
+            tsa: false,
+        };
+        let discounted = |first, second| {
+            listed_after_signing(&twice(first, second), own, signed)
+                .map(|entry| (entry.revoked_at, entry.reason))
+        };
+        let (superseded, changed) = ((AT - 65, 4), (AT - 70, 3));
+        assert_eq!(discounted(superseded, changed), Some(superseded));
+        assert_eq!(discounted(changed, superseded), Some(changed));
+        let compromised = (AT - 65, 1);
+        assert_eq!(discounted(superseded, compromised), None);
+        assert_eq!(discounted(compromised, superseded), None);
+        let removed = (AT - 65, 8);
+        for (first, second, releases) in [
+            (removed, removed, true),
+            (removed, superseded, false),
+            (superseded, removed, false),
+        ] {
+            let crl = twice(first, second);
+            assert_eq!(lists_releasing(&crl, own), releases);
+            assert_eq!(lists_revoking(&crl, own), !releases);
+        }
+        // A serial the CRL does not list neither releases nor revokes.
+        let crl = twice(removed, removed);
+        assert!(!lists_releasing(&crl, &[1]) && !lists_revoking(&crl, &[1]));
+        for (first, second) in [(superseded, changed), (changed, superseded)] {
+            let crls = [twice(first, second)];
+            let evidence = evidence_signed_at(&cert, true, &crls, &[], None);
+            let Outcome::Revoked(error) = evidence.outcome else {
+                panic!("not revoked");
+            };
+            let times: Vec<_> = error.details[CRL_ENTRIES]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|entry| entry["revocation_time"].as_u64().unwrap())
+                .collect();
+            assert_eq!(times, [first.0, second.0]);
+        }
+    }
+}
+
 #[cfg(test)]
 mod revocation_reporting {
     use super::*;
@@ -4975,14 +5370,15 @@ mod revocation_reporting {
         assert!(revoked(&[invalidity]));
         // Any critical entry extension blocks a release, certificateIssuer
         // included: rssig matches entries by serial alone (CRL-T076).
-        let mut issuer_entry = tbs(REMOVED);
-        let entries = issuer_entry.revoked_certificates.as_mut().unwrap();
-        let mut other = entries[0].clone();
-        other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
-        other.crl_entry_extensions = Some(vec![crl_extension("2.5.29.29", true, &[0x30, 0])]);
-        entries.insert(0, other);
+        let issuer_entry = edited(REMOVED, |crl| {
+            let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+            let mut other = entries[0].clone();
+            other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+            other.crl_entry_extensions = Some(vec![crl_extension("2.5.29.29", true, &[0x30, 0])]);
+            entries.insert(0, other);
+        });
         let serial = cert.tbs_certificate.serial_number.as_bytes();
-        assert!(lists_releasing(&tbs(REMOVED), serial));
+        assert!(lists_releasing(&removed(), serial));
         assert!(!lists_releasing(&issuer_entry, serial));
         assert!(lists_revoking(&issuer_entry, serial));
         // So does a critical extension on another serial's entry: OpenSSL
@@ -5524,7 +5920,7 @@ mod revocation_reporting {
     }
 
     /// The signer of a committed PE fixture.
-    fn signer(pe: &[u8]) -> Certificate {
+    pub(super) fn signer(pe: &[u8]) -> Certificate {
         let pe = crate::parse::Pe::parse(pe).unwrap();
         let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
         sd.certificate_choices()[0].x509().unwrap().clone()
@@ -5535,10 +5931,10 @@ mod revocation_reporting {
 
     /// The validation time of the direct `evaluate_crls` tests below.
     const AT: u64 = 1_800_000_000;
-    const REVOKING: &[u8] =
+    pub(super) const REVOKING: &[u8] =
         include_bytes!("../../tests/fixtures/crl-root-no-next-update-revoked.crl");
 
-    fn at(seconds: u64) -> x509_cert::time::Time {
+    pub(super) fn at(seconds: u64) -> x509_cert::time::Time {
         x509_cert::time::Time::UtcTime(
             ::der::asn1::UtcTime::from_unix_duration(core::time::Duration::from_secs(seconds))
                 .unwrap(),
@@ -5553,7 +5949,7 @@ mod revocation_reporting {
     }
     /// A committed CRL after `edit`, loaded as production loads it. Its
     /// signature no longer verifies; these tests stand in for that check.
-    fn edited(base: &[u8], edit: impl FnOnce(&mut CertificateList)) -> LoadedCrl {
+    pub(super) fn edited(base: &[u8], edit: impl FnOnce(&mut CertificateList)) -> LoadedCrl {
         let mut crl = CertificateList::from_der(base).unwrap();
         edit(&mut crl);
         LoadedCrl::load(&crl.to_der().unwrap()).unwrap()
@@ -5574,7 +5970,7 @@ mod revocation_reporting {
     }
     /// The evidence for `cert` as an end entity, timestamped at `signed_at`
     /// if given (TIME-015).
-    fn evidence_signed_at(
+    pub(super) fn evidence_signed_at(
         cert: &Certificate,
         crl_sign: bool,
         crls: &[LoadedCrl],
@@ -5636,7 +6032,7 @@ mod revocation_reporting {
             entry.crl_entry_extensions = (!extensions.is_empty()).then_some(extensions);
         })
     }
-    fn reason(code: u8) -> x509_cert::ext::Extension {
+    pub(super) fn reason(code: u8) -> x509_cert::ext::Extension {
         crl_extension("2.5.29.21", false, &[0x0a, 1, code])
     }
     fn invalid_at(seconds: u64) -> x509_cert::ext::Extension {
@@ -5655,9 +6051,8 @@ mod revocation_reporting {
     fn listed_after_signing_reads_every_reason_and_both_dates() {
         let cert = signer(include_bytes!("../../tests/fixtures/good-pe64.exe"));
         let serial = cert.tbs_certificate.serial_number.as_bytes().to_vec();
-        let read = |crl: &LoadedCrl, signed: u64| {
-            listed_after_signing(&crl.tbs, &serial, signer_at(signed))
-        };
+        let read =
+            |crl: &LoadedCrl, signed: u64| listed_after_signing(crl, &serial, signer_at(signed));
         for code in [0u8, 1, 2, 3, 4, 5, 6, 8, 9, 10] {
             let crl = listing(AT - 50, AT - 60, vec![reason(code)]);
             let expected = [3, 4, 5].contains(&code).then_some(DiscountedEntry {
@@ -5678,12 +6073,12 @@ mod revocation_reporting {
                 invalid_at: None,
             });
             assert_eq!(
-                listed_after_signing(&crl.tbs, &serial, tsa),
+                listed_after_signing(&crl, &serial, tsa),
                 tsa_expected,
                 "TSA reasonCode {code}"
             );
             assert_eq!(
-                listed_after_signing(&crl.tbs, &serial, SignedAt { at: AT - 60, ..tsa }),
+                listed_after_signing(&crl, &serial, SignedAt { at: AT - 60, ..tsa }),
                 None,
                 "TSA reasonCode {code}"
             );
@@ -5718,7 +6113,7 @@ mod revocation_reporting {
             entry.crl_entry_extensions = Some(vec![long]);
         });
         assert_eq!(
-            listed_after_signing(&crl.tbs, &serial, signer_at(AT - 61)),
+            listed_after_signing(&crl, &serial, signer_at(AT - 61)),
             None
         );
         // Two entries for the serial: both must qualify.
@@ -5733,16 +6128,16 @@ mod revocation_reporting {
             })
         };
         assert_eq!(
-            listed_after_signing(&twice(5).tbs, &serial, signer_at(AT - 61)).map(|e| e.reason),
+            listed_after_signing(&twice(5), &serial, signer_at(AT - 61)).map(|e| e.reason),
             Some(4)
         );
         assert_eq!(
-            listed_after_signing(&twice(1).tbs, &serial, signer_at(AT - 61)),
+            listed_after_signing(&twice(1), &serial, signer_at(AT - 61)),
             None
         );
         // Another serial's entry is not read.
         assert_eq!(
-            listed_after_signing(&twice(5).tbs, &[0x7f], signer_at(AT - 61)),
+            listed_after_signing(&twice(5), &[0x7f], signer_at(AT - 61)),
             None
         );
         // An entry is read only as the rule reads it, or it revokes: a
@@ -5899,7 +6294,7 @@ mod revocation_reporting {
         assert!(unusable().rejection().is_some());
         assert!(
             listed_after_signing(
-                &unusable().tbs,
+                &unusable(),
                 cert.tbs_certificate.serial_number.as_bytes(),
                 signer_at(AT - 61)
             )
