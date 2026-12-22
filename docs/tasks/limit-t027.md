@@ -25,6 +25,7 @@ The owner, on 2026-12-16, in the Claude conversation:
 - The recommended option, chosen in the question dialog, for one path search (C), for the path length (five, counted as today) and for nested signatures (B)
 - "i did not mean nk budget. i mean total budget should be replaced by something like bouncy castle path search budget( per path?" (2026-12-22: the total goes, a budget for each path search stays)
 - "ok do step 6 after step 5" (2026-12-22)
+- On 2026-12-22, in the question dialog, to the two costs the implementation of LIMIT-T027 found that only its counters held down (an RDP signature's signers each copying its certificates, and a CRL's signature checked again by every search): "Fix both first (Recommended)" (LIMIT-T037 and LIMIT-T038, each its own PR before LIMIT-T027)
 - On 2026-12-22, with [the measured cost](#what-the-removal-costs) before them, in the question dialog: "Keep a signature count (Recommended)" for what bounds a whole file once the total is gone (the option read "64 signatures reported per file, as today": today's `reports`), and "Fix first, then step 5 (Recommended)" for the search that read every candidate at every step (LIMIT-T036)
 
 So the aim: a limit rssig keeps is one OpenSSL or Bouncy Castle also has, at
@@ -239,8 +240,9 @@ to follow, because no reference has a total.
 Removing the counters alone would leave work that only the budget bounds
 today. The first grows with the square of the file, the second with the
 file times the configuration, the third by up to a thousand times the
-file, and the fourth with a search's calls times its candidates. Each needs
-its cause fixed, as the references avoid it, before the budget goes:
+file, the fourth with a search's calls times its candidates, and the fifth
+with an RDP signature's signers times its certificates. Each needs its
+cause fixed, as the references avoid it, before the budget goes:
 
 1. **The file is hashed again for every signature** (fixed by LIMIT-T028,
    which keeps each digest by algorithm; what follows is the state it found).
@@ -291,6 +293,19 @@ its cause fixed, as the references avoid it, before the budget goes:
    search, looks issuers and roots up by name and key, and makes a
    candidate's own checks once for each place it may take on a path, so a
    call works only on issuers it tries, each of which the search counts.
+5. **Each signer of an RDP signature held a copy of its SignedData's
+   certificates** (fixed by LIMIT-T037; found by the implementation of
+   LIMIT-T027, with the counters gone). The signers, 64 at most (CMS-010),
+   share one SignedData, and each one's report listed every certificate it
+   carries, a copy each: with the counters out of reach, 64 signers over
+   2,048 certificates, a file of 1.2 MB, held 413 MB, and over 16,384
+   certificates 3.3 GB. Only the budget's counts of certificates and of
+   bytes held that down. LIMIT-T037 has the signers share one list (21 MB
+   and 131 MB). Each signer's report still holds its own report of its
+   certificate and copy of its subject, of its path, and of its timestamp
+   authority's certificate and path, though all may name one certificate
+   and one authority: 64 signers naming one certificate of 8 MB held 2 GB. That is LIMIT-T039, which goes before the budget does too: the
+   count of 64 reports that stays does not stop it.
 
 With those fixed, a verification's work is linear in the file's size for a
 given configuration, and each signature's part of it is bounded by the path
@@ -450,6 +465,8 @@ in its description.
 | 3 | LIMIT-T029: read the roots and CRLs once per verification (done) | no |
 | 4 | APPX-T013: count a bundle's members against the bundle's expansion cap (done) | rejects more, once the budget is gone: until then `decoded_bytes` refuses such a bundle first |
 | 4a | LIMIT-T036: read each candidate once per path search, and work at a step only on the issuers it tries (done; added on 2026-12-22, when the measurement for step 5 found it) | no |
+| 4b | LIMIT-T037: hold an RDP signature's certificate lists once for all its signers (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
+| 4c | LIMIT-T039: share one report of a signer's certificate among an RDP signature's signers | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
@@ -459,7 +476,7 @@ in its description.
 | 11 | LIMIT-T035: figures of one structure that are no reference's (owner decision; the path length is decided: five) | either way |
 | 12 | LIMIT-T034: format caps against Microsoft's documentation, then osslsigncode, jsign and relic | no |
 
-Steps 1 to 4a come first because the budget is the only bound on what they
+Steps 1 to 4c come first because the budget is the only bound on what they
 fix. What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
 

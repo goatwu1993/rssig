@@ -19,6 +19,7 @@ use alloc::{
     boxed::Box,
     format,
     string::{String, ToString},
+    sync::Arc,
     vec::Vec,
 };
 use core::fmt;
@@ -1169,9 +1170,15 @@ pub struct SignatureReport {
     pub revocation_checked: bool,
     pub nested_depth: usize,
     pub certificate: CertificateReport,
-    pub embedded_certificates: Vec<CertificateReport>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub unverified_certificate_choices: Vec<UnverifiedCertificateChoice>,
+    /// Every certificate the signature's SignedData carries, untrusted chain
+    /// candidates. The signers of one SignedData (an RDP signature's) share
+    /// one list (LIMIT-T037); each lists it when serialized, and a
+    /// deserialized report holds its own.
+    pub embedded_certificates: Arc<[CertificateReport]>,
+    /// The SignedData's certificates of other forms, shared as
+    /// `embedded_certificates` is.
+    #[serde(default, skip_serializing_if = "<[_]>::is_empty")]
+    pub unverified_certificate_choices: Arc<[UnverifiedCertificateChoice]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image_digest: Option<DigestReport>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -759,6 +759,25 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A signature's certificate lists are shared slices
+
+`SignatureReport.embedded_certificates` is an `Arc<[CertificateReport]>`,
+where it was a `Vec<CertificateReport>`, and
+`SignatureReport.unverified_certificate_choices` an
+`Arc<[UnverifiedCertificateChoice]>`, where it was a
+`Vec<UnverifiedCertificateChoice>` (LIMIT-T037). The signers of an RDP
+signature share one certificate set, so every signer's report holds the same
+list, where each held a copy. Reading is unchanged (`len`, `iter`, indexing);
+`for certificate in &report.embedded_certificates` becomes
+`for certificate in report.embedded_certificates.iter()`, and code that took
+the `Vec` calls `to_vec()`. A list cannot be changed in place (`push`,
+`retain`, `sort`, `iter_mut`): change a `to_vec()` copy and assign it back
+with `.into()`. The JSON result is the same, each signer listing
+every certificate, and reads back as before, though the lists of a
+deserialized result are not shared.
+`TimestampReport.unverified_certificate_choices` stays a `Vec`: a token's
+certificates are its own.
+
 #### A result lists its CRLs once, by SHA-256 and header
 
 `RevocationReport.crls` is gone, and `VerificationBundle.crls` takes its
@@ -2033,7 +2052,7 @@ remains an explicit policy and reports `chain_trusted: false`.
 | Crypto/CMS | RustCrypto hashes, RSA, ECDSA, DER/X.509; owned data uses `alloc`. No RNG or OS entropy is needed for verification. |
 | Trust/CRLs | rssig's path builder and CRL reader, and rustls-pki-types with defaults disabled, use `alloc`; webpki is compiled only by the test-only features (CRL-T093). The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. A `TrustStore` shares its roots and CRLs through `alloc::sync::Arc`, so that a verification's path searches read each once (LIMIT-T029); like the budget's atomic counters, that needs a target with atomic pointers, which `thumbv7em-none-eabi` is. |
 | Timestamps | Pure DER parsing, digest/signature checks and caller-supplied Unix seconds. No clock or time-zone integration. |
-| Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
+| Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`, and a signature's shared certificate lists from `alloc::sync::Arc` (LIMIT-T037), which the trust store needs already. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
 | Dispatch | Bytes and optional UTF-8 filename hints require no filesystem. CLI path-extension handling lives in the application's `src/cli/verify.rs`. Disabled MSI/AppX dispatch returns `configuration` at `configuration`, never a successful integrity report. |
 | MSI/AppX | CFB cursor I/O and ZIP/DEFLATE package adapters remain behind `msi`/`appx`, each enabling `std`. |
 | Host | CLI filesystem I/O and clocks, path-based command reports, and optional native-root enumeration stay outside the alloc-only feature graph. |

@@ -661,7 +661,7 @@ fn verify_signer<'a>(
     let certificate = CertificateReport::parse(signer.cert);
     log_signer(budget, &certificate, timestamp, trust_report.as_ref());
     let report = SignatureReport {
-        unverified_certificate_choices: sd.unverified_certificate_choices.clone(),
+        unverified_certificate_choices: sd.unverified_certificate_choices.as_slice().into(),
         subject: certificate.subject.display.clone(),
         digest_algorithm: integrity.hash.algorithm(),
         certificate_sha256: certificate.sha256.clone(),

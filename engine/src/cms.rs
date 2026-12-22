@@ -5,7 +5,7 @@ use crate::{
     der::{self, Node},
 };
 use ::der::{Decode, Encode};
-use alloc::vec::Vec;
+use alloc::{sync::Arc, vec::Vec};
 use anyhow::{Context, Result, ensure};
 
 pub(crate) const DATA: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 7, 1];
@@ -785,7 +785,8 @@ pub(crate) fn verify_countersigner<'a, 'c>(
 /// requires signed attributes through SignedData::parse/verify.
 pub(crate) struct DetachedData<'a> {
     pub certs: Vec<DecodedCertificate>,
-    pub unverified_certificate_choices: Vec<crate::domain::UnverifiedCertificateChoice>,
+    /// Shared, as every signer's report lists them (LIMIT-T037).
+    pub unverified_certificate_choices: Arc<[crate::domain::UnverifiedCertificateChoice]>,
     pub signers: Vec<Node<'a>>,
     digest_algorithms: Vec<Hash>,
 }
@@ -821,7 +822,7 @@ impl<'a> DetachedData<'a> {
         let (certs, unverified_certificate_choices) = certificate_candidates(parsed);
         Ok(Self {
             certs,
-            unverified_certificate_choices,
+            unverified_certificate_choices: unverified_certificate_choices.into(),
             signers,
             digest_algorithms,
         })

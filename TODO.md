@@ -158,6 +158,20 @@ that.
   accepts more. Step 11 of [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
   Owner decision (PR #324), for the path length: five, counted as today,
   every intermediate (2026-12-16). The other figures are still the owner's.
+- [ ] **LIMIT-T039** fix: Share one report of a signer's certificate among an RDP signature's signers.
+  Each signer's report still holds its own report of its certificate
+  (`certificate`), its own copy of that certificate's subject (`subject`), and
+  its own reports of its path (`trust.chain`), of its timestamp authority's
+  certificate and of that authority's path (`timestamp_verification.trust.chain`),
+  though signers may all name one certificate and one authority (LIMIT-T037 shares
+  the lists the SignedData gives every signer: `embedded_certificates`,
+  `unverified_certificate_choices` and the decoded certificates handed to a
+  token). With the budget's counters out of reach, 64 signers naming one 8 MB
+  certificate, a file of 10.7 MB, held 2 GB in an integrity-only
+  verification; a path search refuses a certificate over 64 KiB, so a trusted
+  one held 35 MB for a 60 KB certificate. Today `decoded_bytes` refuses the
+  large file, so this is to be done before LIMIT-T027 removes that counter:
+  the count of 64 reports that stays does not stop it. Found in LIMIT-T037.
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads

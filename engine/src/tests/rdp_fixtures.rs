@@ -908,3 +908,63 @@ fn rdp_certificate_reports_are_built_after_their_charges() {
     assert_eq!(error.details["resource"], "report_certificates");
     assert_eq!(REPORTS_BUILT.with(core::cell::Cell::get), 0);
 }
+
+/// The signers of an RDP signature hold one copy of the lists their one
+/// SignedData gives them all, the certificate reports and the certificates
+/// of other forms, not a copy each (LIMIT-T037): with a copy for each, and
+/// the budget's counters out of reach, 64 signers over 2,048 certificates
+/// took hundreds of MB. Compared by address on a signature like
+/// `limit-rdp-report-certificates-31.rdp`'s, of 64 signers over 30
+/// certificates and one OtherCertificateFormat choice, which no fixture
+/// holds beside 64 signers.
+#[test]
+fn rdp_signers_hold_one_copy_of_what_their_signed_data_gives_them_all() {
+    let id = identity();
+    let copies = vec![id.cert.to_der().unwrap(); 28];
+    let other = tlv(0xa3, &[oid(&[42, 3, 4]), vec![5, 0]].concat());
+    let file = frame(&envelope(
+        &id.cert,
+        crypto::Hash::Sha256,
+        &ec_signer(&id.cert, false).repeat(64),
+        &[copies, vec![other]].concat(),
+    ));
+    let store = trust();
+    let report = crate::verify::verify_inner_budget(
+        file.as_bytes(),
+        &opts(Some(&store), false),
+        crate::format::Format::Rdp,
+        &crate::verify::budget::Budget::default(),
+    )
+    .unwrap();
+    assert_eq!(report.signatures.len(), 64);
+    let first = &report.signatures[0];
+    assert_eq!(first.embedded_certificates.len(), 30);
+    assert_eq!(first.unverified_certificate_choices.len(), 1);
+    for (index, signer) in report.signatures.iter().enumerate() {
+        assert_eq!(
+            signer.embedded_certificates.as_ptr(),
+            first.embedded_certificates.as_ptr(),
+            "signer {index} holds its own certificate reports"
+        );
+        assert_eq!(
+            signer.unverified_certificate_choices.as_ptr(),
+            first.unverified_certificate_choices.as_ptr(),
+            "signer {index} holds its own certificates of other forms"
+        );
+    }
+}
+
+/// An RFC 3161 token is given its signer's certificates as candidates, which
+/// for an RDP signature are the same for every signer: they are handed over
+/// without a second copy of the decoded certificate or of its bytes
+/// (LIMIT-T037).
+#[test]
+fn a_decoded_certificate_handed_on_is_not_copied() {
+    let held = crate::report::DecodedCertificate::from_certificate(identity().cert.clone());
+    let handed = held.clone();
+    assert_eq!(held.der().as_ptr(), handed.der().as_ptr());
+    assert_eq!(
+        held.tbs_certificate.subject.0.as_ptr(),
+        handed.tbs_certificate.subject.0.as_ptr()
+    );
+}

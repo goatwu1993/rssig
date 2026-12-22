@@ -6,7 +6,7 @@ use crate::{
     domain::*,
     verify::{VerifyOptions, budget::Budget, timestamp::verify_timestamp},
 };
-use alloc::{vec, vec::Vec};
+use alloc::{sync::Arc, vec, vec::Vec};
 use anyhow::Result;
 /// The report's name for a parsed scope; exhaustive, so a scope added to the
 /// parser fails to compile until it is mapped.
@@ -138,15 +138,16 @@ pub(crate) fn verify_budget(
     let content = cms::Content::new(&rdp.canonical);
     // The signers share one certificate set, so its reports are built once,
     // by the first signer that gets that far, after its charges; each later
-    // signer is charged for them as before and given a copy (RDP-T007).
-    let embedded_certificates = core::cell::OnceCell::new();
+    // signer is charged for them as before (RDP-T007), and every signer's
+    // report holds the one list (LIMIT-T037).
+    let embedded_certificates = core::cell::OnceCell::<Arc<[CertificateReport]>>::new();
     for si in &sd.signers {
         // Every signer is a primary with no nested signatures, so it must
         // verify on its own under either policy (POLICY-002).
         let report = (|| -> Result<SignatureReport> {
             budget.report(sd.certs.len() + 1)?;
             budget.certificate_bytes(&sd.certs)?;
-            for choice in &sd.unverified_certificate_choices {
+            for choice in sd.unverified_certificate_choices.iter() {
                 budget.decoded_bytes.charge(choice.der.len())?;
             }
             budget.hash_bytes.charge(si.full.len())?;
@@ -192,7 +193,7 @@ pub(crate) fn verify_budget(
             let certificate = CertificateReport::parse(signer.cert);
             crate::verify::log_signer(budget, &certificate, timestamp, trust.as_ref());
             Ok(SignatureReport {
-                unverified_certificate_choices: sd.unverified_certificate_choices.clone(),
+                unverified_certificate_choices: Arc::clone(&sd.unverified_certificate_choices),
                 subject: certificate.subject.display.clone(),
                 digest_algorithm: signer.hash.algorithm(),
                 certificate_sha256: certificate.sha256.clone(),
@@ -201,14 +202,10 @@ pub(crate) fn verify_budget(
                 revocation_checked: options.trust.is_some() && options.check_revocation,
                 nested_depth: 0,
                 certificate,
-                embedded_certificates: embedded_certificates
-                    .get_or_init(|| {
-                        sd.certs
-                            .iter()
-                            .map(CertificateReport::parse)
-                            .collect::<Vec<_>>()
-                    })
-                    .clone(),
+                embedded_certificates: Arc::clone(
+                    embedded_certificates
+                        .get_or_init(|| sd.certs.iter().map(CertificateReport::parse).collect()),
+                ),
                 image_digest: None,
                 package_digest: None,
                 script_digest: None,
