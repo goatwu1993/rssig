@@ -1,6 +1,7 @@
 //! RustCrypto implementations used by CMS, rssig's path builder and rssig's
 //! CRL signature checks (`signed_by` in `trust.rs`).
 use crate::domain::{ErrorCode, Stage, VerificationError, hex};
+use crate::verify::budget::{Budget, Counter};
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::Result;
 use rsa::pkcs8::DecodePublicKey;
@@ -363,10 +364,25 @@ impl digest::Update for DigestSink<'_> {
 /// Per-request wrapper for the path builder's certificate signatures: it may
 /// retry paths, but every primitive consumes the same budget as CMS and
 /// timestamp signatures (CRL signature checks charge that budget directly).
+/// It holds the two counters it charges, not the budget: the algorithm must be
+/// `Sync`, which the budget's trust cache is not (LIMIT-T029).
 #[derive(Debug)]
 pub(crate) struct BudgetedAlgorithm<'a> {
-    pub(crate) algorithm: &'a dyn SignatureVerificationAlgorithm,
-    pub(crate) budget: &'a crate::verify::budget::Budget<'a>,
+    algorithm: &'a dyn SignatureVerificationAlgorithm,
+    crypto: &'a Counter,
+    hash_bytes: &'a Counter,
+}
+impl<'a> BudgetedAlgorithm<'a> {
+    pub(crate) fn new(
+        algorithm: &'a dyn SignatureVerificationAlgorithm,
+        budget: &'a Budget<'_>,
+    ) -> Self {
+        Self {
+            algorithm,
+            crypto: &budget.crypto,
+            hash_bytes: &budget.hash_bytes,
+        }
+    }
 }
 impl SignatureVerificationAlgorithm for BudgetedAlgorithm<'_> {
     fn public_key_alg_id(&self) -> AlgorithmIdentifier {
@@ -381,9 +397,8 @@ impl SignatureVerificationAlgorithm for BudgetedAlgorithm<'_> {
         msg: &[u8],
         sig: &[u8],
     ) -> core::result::Result<(), InvalidSignature> {
-        self.budget.crypto.charge(1).map_err(|_| InvalidSignature)?;
-        self.budget
-            .hash_bytes
+        self.crypto.charge(1).map_err(|_| InvalidSignature)?;
+        self.hash_bytes
             .charge(msg.len())
             .map_err(|_| InvalidSignature)?;
         self.algorithm.verify_signature(key, msg, sig)

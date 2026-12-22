@@ -40,7 +40,8 @@ use crate::crypto::BudgetedAlgorithm;
 use crate::verify::budget::Budget;
 use alloc::{boxed::Box, collections::BTreeMap, vec::Vec};
 use anyhow::Result;
-use cert::{Anchor, Cert, Reading, Remembered};
+pub(crate) use cert::{Anchor, AnchorFields};
+use cert::{Cert, Reading, Remembered};
 use core::time::Duration;
 pub(crate) use error::PathError;
 use error::{RequiredEkuNotFoundContext, Structure};
@@ -82,6 +83,39 @@ pub(crate) struct Rssig;
 /// read (PATH-011).
 pub(crate) fn read_anchor(der: &[u8]) -> core::result::Result<(), PathError> {
     Anchor::read(der).map(|_| ())
+}
+
+/// Where each of `anchors`, which the builder read from `roots`, stands in its
+/// root, for [`anchors_from`].
+pub(super) fn anchor_fields(
+    roots: &[CertificateDer<'_>],
+    anchors: &[Anchor<'_>],
+) -> Result<Vec<AnchorFields>> {
+    anyhow::ensure!(
+        roots.len() == anchors.len(),
+        "the anchors are not one for each configured root"
+    );
+    roots
+        .iter()
+        .zip(anchors)
+        .map(|(root, anchor)| {
+            AnchorFields::of(anchor, root.as_ref())
+                .ok_or_else(|| anyhow::anyhow!("an anchor's field is not part of its root"))
+        })
+        .collect()
+}
+
+/// The anchors `PathBuilder::anchors` read from `roots`, had again from
+/// where they stand in them (LIMIT-T029).
+pub(super) fn anchors_from<'a>(
+    roots: &'a [CertificateDer<'static>],
+    fields: &[AnchorFields],
+) -> Vec<Anchor<'a>> {
+    roots
+        .iter()
+        .zip(fields)
+        .map(|(root, fields)| fields.anchor(root.as_ref()))
+        .collect()
 }
 
 /// An anchor keeps no extension but its name constraints, so a root's
@@ -281,10 +315,7 @@ fn search(
     let algorithms: Vec<_> = request
         .algorithms
         .iter()
-        .map(|algorithm| BudgetedAlgorithm {
-            algorithm: *algorithm,
-            budget: request.budget,
-        })
+        .map(|algorithm| BudgetedAlgorithm::new(*algorithm, request.budget))
         .collect();
     let algorithms: Vec<&dyn SignatureVerificationAlgorithm> = algorithms
         .iter()

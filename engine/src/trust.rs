@@ -1,10 +1,14 @@
 use alloc::{
     boxed::Box,
     format,
+    rc::Rc,
     string::{String, ToString},
+    sync::Arc,
     vec,
     vec::Vec,
 };
+/// What a verification reads of the roots and CRLs, once (LIMIT-T029).
+mod cache;
 /// The test-only CRL differential (CRL-T093): webpki beside rssig's CRL
 /// reader on every CRL it reads.
 #[cfg(feature = "crl-differential")]
@@ -62,6 +66,7 @@ use crate::verify::budget::Budget;
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use anyhow::{Context, Result};
+pub(crate) use cache::TrustCache;
 use core::time::Duration;
 use crl_reading::{CrlDefect, CrlReading, Unjudged};
 use error::RevocationFailure;
@@ -230,8 +235,11 @@ pub(crate) fn note_body_in(
 
 #[derive(Clone, Default)]
 pub struct TrustStore {
-    roots: Vec<CertificateDer<'static>>,
-    crls: Vec<Vec<u8>>,
+    /// The roots, and each CRL below, are shared so that a verification's
+    /// `TrustCache` knows what it has read by the `Arc` it holds
+    /// (LIMIT-T029); change the roots through `Arc::make_mut` only.
+    roots: Arc<Vec<CertificateDer<'static>>>,
+    crls: Vec<Arc<[u8]>>,
     /// Retrieved bodies that did not load but claim the issuer of a
     /// certificate they were asked about (CRL-061). Only retrieval adds one;
     /// no input loaded by `add_crl` ever does.
@@ -242,7 +250,7 @@ impl TrustStore {
     /// Whether this exact CRL (DER) is already loaded.
     #[cfg(feature = "retrieval")]
     pub(crate) fn has_crl(&self, der: &[u8]) -> bool {
-        self.crls.iter().any(|crl| crl == der)
+        self.crls.iter().any(|crl| **crl == *der)
     }
     /// A CRL that loaded since the first `since` was held is read, not guessed
     /// at: a marker kept for that very block (an earlier body that carried it
@@ -277,7 +285,7 @@ impl TrustStore {
         let Self { crls, refused, .. } = self;
         note_body_in(
             refused,
-            &|der| crls.iter().any(|crl| crl == der),
+            &|der| crls.iter().any(|crl| **crl == *der),
             bytes,
             issuer,
         );
@@ -309,7 +317,7 @@ impl TrustStore {
     /// The bytes of the CRLs held, which hashing them is charged for.
     #[cfg(feature = "retrieval")]
     pub(crate) fn crl_encoded_len(&self) -> usize {
-        self.crls.iter().map(Vec::len).sum()
+        self.crls.iter().map(|crl| crl.len()).sum()
     }
     /// [`note_refused_in`] on this store's markers.
     #[cfg(all(test, feature = "retrieval"))]
@@ -334,7 +342,7 @@ impl TrustStore {
     /// what it loads with this; the engine bounds CRL retrieval with it.
     pub fn encoded_len(&self) -> usize {
         self.roots.iter().map(|v| v.as_ref().len()).sum::<usize>()
-            + self.crls.iter().map(Vec::len).sum::<usize>()
+            + self.crls.iter().map(|crl| crl.len()).sum::<usize>()
     }
     /// PATH-013, PATH-014 and PATH-006 for the signer, which is on every
     /// path: a signer that repeats an extension, whose extension does not
@@ -416,7 +424,10 @@ impl TrustStore {
         differential::compare_signer::<webpki_path::Webpki, _>(&leaf_der, &signer);
         let signer = signer?;
         self.charge_loaded(budget)?;
-        let anchors = Builder::anchors(&self.roots);
+        // What depends on the store alone is read once for the verification
+        // (LIMIT-T029).
+        let roots = budget.trust.roots(&self.roots);
+        let anchors = roots.anchors();
         // Test builds only: and the configured roots.
         #[cfg(feature = "path-differential")]
         differential::compare_anchors::<webpki_path::Webpki, _>(&self.roots, &anchors);
@@ -431,19 +442,13 @@ impl TrustStore {
         // With no applicable CRL at all, the path is still built: an
         // untrusted chain fails as such, and a trusted one reports every
         // certificate on it as without a CRL.
-        // Each configured root is decoded once, for the CRL prefilter and the
-        // anchor certificates both.
-        let roots = if revocation {
-            self.decoded_roots()?
-        } else {
-            Vec::new()
-        };
+        let anchor_certificates = if revocation { roots.decoded()? } else { &[] };
         let crls = if revocation {
-            self.applicable_crls(&roots, certificates)?
+            self.applicable_crls(&roots, certificates, budget)?
         } else {
             Vec::new()
         };
-        let anchor_crl_sign = roots.iter().map(|root| RootCrlSign::of(root)).collect();
+        let anchor_crl_sign = if revocation { roots.crl_sign()? } else { &[] };
         // TIME-015: a timestamped signer's own revocation is judged against
         // its signing time, and TIME-017: a TSA's own revocation against its
         // token's time, by the same rule. Revocation dates are whole
@@ -457,23 +462,16 @@ impl TrustStore {
         // PATH-007: an EKU-free signer's path must be free of EKUs, the
         // configured root included, so each root is read for one.
         let roots_with_eku = if requirements.eku_free {
-            let decoded;
-            let all = if revocation {
-                &roots
-            } else {
-                decoded = self.decoded_roots()?;
-                &decoded
-            };
-            roots_with_eku(all)
+            roots.with_eku()?
         } else {
-            Vec::new()
+            &[]
         };
         let evaluator = PathEvaluator {
             signer: leaf,
             embedded: certificates,
             eku_free: requirements.eku_free,
             roots_with_eku,
-            anchor_certificates: roots,
+            anchor_certificates,
             anchor_crl_sign,
             crls: &crls,
             refused: &self.refused,
@@ -581,7 +579,7 @@ impl TrustStore {
             .roots
             .iter()
             .map(|root| root.as_ref().len())
-            .chain(self.crls.iter().map(Vec::len));
+            .chain(self.crls.iter().map(|crl| crl.len()));
         for len in loaded {
             for _ in 0..8 {
                 budget.hash_bytes.charge(len)?;
@@ -592,7 +590,7 @@ impl TrustStore {
     }
 
     /// The loaded CRLs whose issuer could be on a chain through
-    /// `certificates` to one of `roots`.
+    /// `certificates` to one of `roots`, this store's own.
     ///
     /// Only a CRL whose issuer could be on the chain is decoded in full; the
     /// issuer is read from the top-level fields first and compared
@@ -607,41 +605,26 @@ impl TrustStore {
     /// matches the field matches the issuer's subject too, and the names a
     /// CRL may match are each root's and certificate's subject.
     ///
-    /// Within the prefilter each name is prepared at most once; a CRL that
-    /// passes it has its issuer prepared again when it is loaded (CRL-T033).
+    /// Each CRL's issuer is read, and each applicable CRL loaded, once for
+    /// the verification (LIMIT-T029). Within the prefilter each root's and
+    /// CRL's name is prepared at most once for the verification and each
+    /// certificate's once for the search; a CRL that passes it has its issuer
+    /// prepared again when it is loaded (CRL-T033).
     fn applicable_crls(
         &self,
-        roots: &[DecodedCertificate],
+        roots: &cache::ReadRoots,
         certificates: &[DecodedCertificate],
+        budget: &Budget,
     ) -> Result<Vec<LoadedCrl>> {
-        let mut issuer_names = Vec::new();
-        for root in roots {
-            issuer_names.push(CanonicalName::new(
-                crate::universal_string::name_der(&root.tbs_certificate.subject)
-                    .map_err(crate::compat_error)?,
-            ));
-        }
-        for certificate in certificates {
-            issuer_names.push(CanonicalName::new(
-                crate::universal_string::name_der(&certificate.tbs_certificate.subject)
-                    .map_err(crate::compat_error)?,
-            ));
-        }
-        self.crls
+        let subjects = roots.subjects()?;
+        let certificates = certificates
             .iter()
-            .filter(|bytes| crl_may_apply(bytes, &issuer_names))
-            .map(|bytes| LoadedCrl::load(bytes))
-            .collect()
-    }
-
-    /// Every configured root, decoded once per verification. Loading has
-    /// already decoded each one (`validate` in `loading.rs`), so this fails
-    /// only if that check and this decoding disagree.
-    fn decoded_roots(&self) -> Result<Vec<DecodedCertificate>> {
-        self.roots
-            .iter()
-            .map(|root| DecodedCertificate::decode(root.as_ref()).map_err(crate::compat_error))
-            .collect()
+            .map(subject_name)
+            .collect::<Result<Vec<_>>>()?;
+        let issuer_names: Vec<&CanonicalName> = subjects.iter().chain(&certificates).collect();
+        budget
+            .trust
+            .applicable_crls(&self.crls, |issuer| crl_may_apply(issuer, &issuer_names))
     }
 
     /// The accepted chain: the signer, the path's intermediates, and a
@@ -1202,13 +1185,13 @@ struct PathEvaluator<'a, 'b> {
     /// For each configured root, by index in configuration order, a root of
     /// its key that carries an extKeyUsage
     /// (`roots_with_eku`); empty unless `eku_free`.
-    roots_with_eku: Vec<Option<DecodedCertificate>>,
+    roots_with_eku: &'a [Option<DecodedCertificate>],
     /// Every configured root, decoded, by index in configuration order;
     /// empty without revocation.
-    anchor_certificates: Vec<DecodedCertificate>,
+    anchor_certificates: &'a [DecodedCertificate],
     /// Whether each configured root permits cRLSign, read once per
     /// verification; empty without revocation (CRL-015, CRL-053).
-    anchor_crl_sign: Vec<RootCrlSign>,
+    anchor_crl_sign: &'a [RootCrlSign],
     crls: &'a [LoadedCrl],
     /// Bodies a source returned that did not load (CRL-061).
     refused: &'a [RefusedCrl],
@@ -1765,8 +1748,29 @@ type SignatureCheck = core::result::Result<Option<bool>, ()>;
 type SignatureCache =
     alloc::collections::BTreeMap<usize, alloc::collections::BTreeMap<Vec<u8>, SignatureCheck>>;
 
-/// A supplied or retrieved CRL, decoded once per verification.
-struct LoadedCrl {
+/// A supplied or retrieved CRL, decoded once per verification
+/// (`TrustCache`): a clone shares what was decoded.
+#[derive(Clone)]
+struct LoadedCrl(Rc<CrlContent>);
+
+impl core::ops::Deref for LoadedCrl {
+    type Target = CrlContent;
+
+    fn deref(&self) -> &CrlContent {
+        &self.0
+    }
+}
+
+/// For a test that sets a field of a CRL it alone holds.
+#[cfg(test)]
+impl core::ops::DerefMut for LoadedCrl {
+    fn deref_mut(&mut self) -> &mut CrlContent {
+        Rc::get_mut(&mut self.0).expect("a CRL a test changes is not shared")
+    }
+}
+
+/// What a [`LoadedCrl`] holds.
+struct CrlContent {
     bytes: Vec<u8>,
     tbs: x509_cert::crl::TbsCertList,
     /// The original tbsCertList bytes, never a re-encoding.
@@ -1823,7 +1827,7 @@ enum Rejection<'a> {
     CriticalCrlNumber,
 }
 
-impl LoadedCrl {
+impl CrlContent {
     /// Whether the reader admits the CRL, or its stand-in copy with a
     /// nextUpdate, and rssig's own rule (CRL-052) does not reject it.
     #[cfg(test)]
@@ -1866,8 +1870,12 @@ impl LoadedCrl {
             .flatten()
             .any(|e| e.critical && e.extn_id == CRL_NUMBER)
     }
+}
 
+impl LoadedCrl {
     fn load(bytes: &[u8]) -> Result<Self> {
+        #[cfg(test)]
+        counts::add(&counts::LOADS, 1);
         let crl = crate::oid::crl_from_der(bytes).map_err(crate::compat_error)?;
         let reading = rssig_crl::read(&crl, bytes);
         let signed = crate::der::one(bytes, 0x30)
@@ -1935,7 +1943,7 @@ impl LoadedCrl {
                     .iter()
                     .any(|a| a.signature_alg_id().as_ref() == identifier.as_slice())
             });
-        Ok(Self {
+        Ok(Self(Rc::new(CrlContent {
             bytes: bytes.to_vec(),
             reading,
             signed,
@@ -1947,7 +1955,7 @@ impl LoadedCrl {
             authority_cert,
             revoked,
             tbs,
-        })
+        })))
     }
 }
 
@@ -2094,16 +2102,29 @@ impl IssuerKey {
     }
 }
 
-/// Whether a supplied CRL's issuer could be on the chain, read from its
-/// top-level fields without decoding it in full, and compared re-encoded as
-/// the chain's names are. One whose issuer cannot be read is kept, to be
-/// decoded and judged.
-fn crl_may_apply(bytes: &[u8], issuer_names: &[CanonicalName]) -> bool {
+/// A certificate's subject, re-encoded, for the CRL prefilter.
+fn subject_name(certificate: &DecodedCertificate) -> Result<CanonicalName> {
+    crate::universal_string::name_der(&certificate.tbs_certificate.subject)
+        .map(CanonicalName::new)
+        .map_err(crate::compat_error)
+}
+
+/// A supplied CRL's issuer, read from its top-level fields without decoding
+/// it in full, and re-encoded as the chain's names are; `None` when it cannot
+/// be read that way.
+fn crl_issuer(bytes: &[u8]) -> Option<CanonicalName> {
+    #[cfg(test)]
+    counts::add(&counts::ISSUERS, 1);
     crate::der::tbs_issuer(bytes, 0x02, 1)
         .and_then(|raw| crate::universal_string::name_from_der(raw).ok())
         .and_then(|name| crate::universal_string::name_der(&name).ok())
         .map(CanonicalName::new)
-        .is_none_or(|issuer| issuer_names.iter().any(|name| name.matches(&issuer)))
+}
+
+/// Whether a supplied CRL whose [`crl_issuer`] is `issuer` could be on the
+/// chain. One whose issuer cannot be read is kept, to be decoded and judged.
+fn crl_may_apply(issuer: Option<&CanonicalName>, issuer_names: &[&CanonicalName]) -> bool {
+    issuer.is_none_or(|issuer| issuer_names.iter().any(|name| name.matches(issuer)))
 }
 
 /// What makes a path certificate's extensions fail the path.
@@ -4244,6 +4265,311 @@ fn no_trust_anchors() -> VerificationError {
     )
 }
 
+/// How often this thread did each piece of work that depends on the trust
+/// store alone and is kept for a verification (LIMIT-T029), for
+/// `trust_inputs_read_once` below.
+#[cfg(test)]
+mod counts {
+    use core::cell::Cell;
+    use std::thread::LocalKey;
+    std::thread_local! {
+        /// Configured roots read as anchors.
+        pub(super) static ANCHORS: Cell<usize> = const { Cell::new(0) };
+        /// Configured roots decoded for revocation and PATH-007.
+        pub(super) static DECODES: Cell<usize> = const { Cell::new(0) };
+        /// CRLs loaded in full.
+        pub(super) static LOADS: Cell<usize> = const { Cell::new(0) };
+        /// CRLs whose issuer the prefilter read.
+        pub(super) static ISSUERS: Cell<usize> = const { Cell::new(0) };
+        /// Readings of all the decoded roots together: their cRLSign
+        /// permissions, the roots of an extKeyUsage's key, their subjects.
+        pub(super) static ROOT_READINGS: Cell<usize> = const { Cell::new(0) };
+    }
+    /// Count `more` pieces of one kind of work.
+    pub(super) fn add(count: &'static LocalKey<Cell<usize>>, more: usize) {
+        count.with(|count| count.set(count.get() + more));
+    }
+    /// The counts since the last call, which it resets.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) struct Work {
+        pub(super) anchors: usize,
+        pub(super) decodes: usize,
+        pub(super) loads: usize,
+        pub(super) issuers: usize,
+    }
+    /// The readings of all the decoded roots since the last call, which it
+    /// resets.
+    pub(super) fn root_readings() -> usize {
+        ROOT_READINGS.with(Cell::take)
+    }
+    pub(super) fn take() -> Work {
+        Work {
+            anchors: ANCHORS.with(Cell::take),
+            decodes: DECODES.with(Cell::take),
+            loads: LOADS.with(Cell::take),
+            issuers: ISSUERS.with(Cell::take),
+        }
+    }
+}
+
+/// LIMIT-T029: the configured roots and CRLs are read once for a
+/// verification, however many path searches it runs.
+#[cfg(test)]
+mod trust_inputs_read_once {
+    use super::counts::{self, Work};
+    use super::*;
+    use crate::VerifyOptions;
+    use crate::format::Format;
+    use crate::verify::verify_inner_budget;
+
+    const AT: u64 = 1_800_000_000;
+    /// 32 signatures, each with a timestamp: 64 path searches.
+    const MANY: &[u8] = include_bytes!("../../tests/fixtures/limit-reports-64.exe");
+    const ROOT: &[u8] = include_bytes!("../../tests/fixtures/root.der");
+    const GOOD_CRL: &[u8] = include_bytes!("../../tests/fixtures/good.crl");
+    const UNRELATED_CRL: &[u8] =
+        include_bytes!("../../tests/fixtures/crl-unrelated-1500-entries.crl");
+
+    fn store(crls: &[&[u8]]) -> TrustStore {
+        let mut store = TrustStore::default();
+        store.add_roots(ROOT).unwrap();
+        for crl in crls {
+            store.add_crl(crl).unwrap();
+        }
+        store
+    }
+
+    /// The signatures `store` verifies in `MANY` with revocation on, under
+    /// `budget`.
+    fn verified(store: &TrustStore, budget: &Budget) -> usize {
+        verify_inner_budget(MANY, &VerifyOptions::trusted(store, AT), Format::Pe, budget)
+            .unwrap()
+            .signatures
+            .len()
+    }
+
+    /// Each of the 64 searches read the root and both CRLs again before.
+    #[test]
+    fn many_searches_read_each_root_and_crl_once() {
+        let store = store(&[GOOD_CRL, UNRELATED_CRL]);
+        let budget = Budget::default();
+        counts::take();
+        counts::root_readings();
+        assert_eq!(verified(&store, &budget), 32);
+        assert_eq!(budget.path_searches.used(), 64);
+        assert_eq!(
+            counts::take(),
+            Work {
+                anchors: 1,
+                decodes: 1,
+                loads: 1,
+                issuers: 2,
+            }
+        );
+        // The roots' cRLSign permissions and their subjects, each read once
+        // for the 64 searches; no signer here is without an extKeyUsage.
+        assert_eq!(counts::root_readings(), 2);
+    }
+
+    /// What one search of `good-pe64.exe` answers under `budget`, with
+    /// revocation on, and the work it did.
+    fn searched(store: &TrustStore, budget: &Budget) -> (Result<(), VerificationError>, Work) {
+        counts::take();
+        let result = verify_inner_budget(
+            include_bytes!("../../tests/fixtures/good-pe64.exe"),
+            &VerifyOptions::trusted(store, AT),
+            Format::Pe,
+            budget,
+        )
+        .map(|_| ())
+        .map_err(|error| {
+            VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms)
+        });
+        (result, counts::take())
+    }
+
+    /// PATH-007 without revocation: a signer that carries no extKeyUsage
+    /// has every root decoded and read for one, and no CRL read. The second
+    /// search of the verification decodes no root again.
+    #[test]
+    fn an_eku_free_signer_without_revocation_reads_the_roots_once() {
+        let mut store = TrustStore::default();
+        store
+            .add_roots(include_bytes!("../../tests/fixtures/path-root.der"))
+            .unwrap();
+        let options =
+            VerifyOptions::trusted_with_revocation(&store, AT, crate::RevocationPolicy::Disabled);
+        let budget = Budget::default();
+        let search = || {
+            counts::take();
+            counts::root_readings();
+            let verified = verify_inner_budget(
+                include_bytes!("../../tests/fixtures/good-path-leaf-no-eku.exe"),
+                &options,
+                Format::Pe,
+                &budget,
+            )
+            .unwrap();
+            assert_eq!(verified.signatures.len(), 1);
+            (counts::take(), counts::root_readings())
+        };
+        // The roots of an extKeyUsage's key are the one reading of the
+        // decoded roots: without revocation no cRLSign or subject is read.
+        assert_eq!(
+            search(),
+            (
+                Work {
+                    anchors: 1,
+                    decodes: 1,
+                    loads: 0,
+                    issuers: 0,
+                },
+                1
+            )
+        );
+        assert_eq!(
+            search(),
+            (
+                Work {
+                    anchors: 0,
+                    decodes: 0,
+                    loads: 0,
+                    issuers: 0,
+                },
+                0
+            )
+        );
+        assert_eq!(budget.path_searches.used(), 2);
+    }
+
+    /// Nothing is kept past a verification: another one, with its own
+    /// budget, reads the same store again.
+    #[test]
+    fn another_verification_reads_the_store_again() {
+        let store = store(&[GOOD_CRL, UNRELATED_CRL]);
+        for _ in 0..2 {
+            let (result, work) = searched(&store, &Budget::default());
+            result.unwrap();
+            assert_eq!(
+                work,
+                Work {
+                    anchors: 1,
+                    decodes: 1,
+                    loads: 1,
+                    issuers: 2,
+                }
+            );
+        }
+    }
+
+    /// A store that grows between the searches of one verification, as CRL
+    /// retrieval's does: the next search judges by what was added, and reads
+    /// that alone.
+    #[test]
+    fn a_search_reads_only_what_was_added_since_the_last() {
+        let budget = Budget::default();
+        let mut store = store(&[include_bytes!("../../tests/fixtures/expired.crl")]);
+        let none = Work {
+            anchors: 0,
+            decodes: 0,
+            loads: 0,
+            issuers: 0,
+        };
+        let (result, work) = searched(&store, &budget);
+        assert_eq!(result.unwrap_err().code, ErrorCode::CrlExpired);
+        assert_eq!(
+            work,
+            Work {
+                anchors: 1,
+                decodes: 1,
+                loads: 1,
+                issuers: 1,
+            }
+        );
+        // The good CRL is seen; the expired one is not loaded again.
+        store.add_crl(GOOD_CRL).unwrap();
+        let (result, work) = searched(&store, &budget);
+        result.unwrap();
+        assert_eq!(
+            work,
+            Work {
+                loads: 1,
+                issuers: 1,
+                ..none
+            }
+        );
+        // A clone holds the same roots and CRLs.
+        let (result, work) = searched(&store.clone(), &budget);
+        result.unwrap();
+        assert_eq!(work, none);
+        // Another root makes other roots, all read; the CRLs are the same.
+        let before = store.clone();
+        store
+            .add_roots(include_bytes!(
+                "../../tests/fixtures/path-roots-alternative.pem"
+            ))
+            .unwrap();
+        assert!(store.root_count() > before.root_count());
+        assert_eq!(before.root_count(), 1);
+        let (result, work) = searched(&store, &budget);
+        result.unwrap();
+        assert_eq!(
+            work,
+            Work {
+                anchors: store.root_count(),
+                decodes: store.root_count(),
+                ..none
+            }
+        );
+    }
+
+    /// A failure is not kept: a CRL, or a root, that does not read fails each
+    /// search of a verification with the same error.
+    #[test]
+    fn a_failure_is_met_again_by_every_search() {
+        let garbage = [0x30, 0x00];
+        let mut unread_crl = store(&[GOOD_CRL]);
+        unread_crl.crls.push(garbage[..].into());
+        let mut unread_root = store(&[GOOD_CRL]);
+        Arc::make_mut(&mut unread_root.roots).push(CertificateDer::from(garbage.to_vec()));
+        for (store, again) in [
+            (
+                unread_crl,
+                Work {
+                    anchors: 0,
+                    decodes: 0,
+                    loads: 1,
+                    issuers: 0,
+                },
+            ),
+            (
+                unread_root,
+                Work {
+                    anchors: 2,
+                    decodes: 0,
+                    loads: 0,
+                    issuers: 0,
+                },
+            ),
+        ] {
+            let budget = Budget::default();
+            let json = |error: VerificationError| serde_json::to_value(error).unwrap();
+            let first = json(searched(&store, &budget).0.unwrap_err());
+            let (second, work) = searched(&store, &budget);
+            assert_eq!(first, json(second.unwrap_err()));
+            assert_eq!(work, again);
+        }
+    }
+
+    /// An application may share a store across threads, whatever a
+    /// verification keeps of it.
+    #[test]
+    fn a_store_is_send_and_sync() {
+        fn assert<T: Send + Sync + Clone + Default>() {}
+        assert::<TrustStore>();
+    }
+}
+
 #[cfg(test)]
 mod revocation_reporting {
     use super::*;
@@ -4970,10 +5296,15 @@ mod revocation_reporting {
             .to_der()
             .unwrap();
         assert_eq!(reencoded, sorted);
-        assert!(crl_may_apply(&crl, &[CanonicalName::new(sorted)]));
+        let issuer = crl_issuer(&crl);
+        assert!(issuer.is_some());
+        assert!(crl_may_apply(
+            issuer.as_ref(),
+            &[&CanonicalName::new(sorted)]
+        ));
         assert!(!crl_may_apply(
-            &crl,
-            &[CanonicalName::new(b"other".to_vec())]
+            issuer.as_ref(),
+            &[&CanonicalName::new(b"other".to_vec())]
         ));
     }
 
@@ -5734,11 +6065,11 @@ mod revocation_reporting {
         assert_eq!(store.refused().len(), 1);
         assert_eq!(store.refused()[0].blocks.as_ref().unwrap().len(), 2);
         // One of them loads: the marker still stands for the other.
-        store.crls.push(a.clone());
+        store.crls.push(a.clone().into());
         store.forget_loaded(0);
         assert_eq!(store.refused().len(), 1);
         // The other loads: nothing is left to guess at.
-        store.crls.push(b.clone());
+        store.crls.push(b.clone().into());
         store.forget_loaded(1);
         assert!(store.refused().is_empty());
         // Past the bound a marker is never cleared by a load.
@@ -5748,7 +6079,7 @@ mod revocation_reporting {
         assert_eq!(store.refused().len(), 1);
         assert_eq!(store.refused()[0].blocks, None);
         for i in 0..=MAX_BLOCKS_PER_MARKER {
-            store.crls.push(format!("block {i}").into_bytes());
+            store.crls.push(format!("block {i}").into_bytes().into());
         }
         store.forget_loaded(2);
         assert_eq!(store.refused().len(), 1);
@@ -6601,9 +6932,9 @@ mod revocation_reporting {
         trust
             .add_roots(include_bytes!("../../tests/fixtures/root.der"))
             .unwrap();
-        // Zeros the allocator need not touch: only the length is charged,
-        // and a CRL read before the charge would fail to decode instead.
-        trust.crls.push(vec![0; smallest]);
+        // Zeros: only the length is charged, and a CRL read before the charge
+        // would fail to decode instead.
+        trust.crls.push(vec![0; smallest].into());
         let error = crate::verify(
             include_bytes!("../../tests/fixtures/good-pe64.exe"),
             &crate::VerifyOptions::trusted(&trust, AT),
@@ -8390,6 +8721,7 @@ mod boundary_tests {
     fn no_child_module_reexports_webpki() {
         // Every module this one declares in a file, by name, and its text.
         let children = [
+            ("cache", include_str!("trust/cache.rs")),
             (
                 "crl_differential",
                 include_str!("trust/crl_differential.rs"),
@@ -10831,9 +11163,9 @@ mod reported_from_input_bytes {
             signer: &certificates[0],
             embedded: &certificates,
             eku_free: true,
-            roots_with_eku: Vec::new(),
-            anchor_certificates: Vec::new(),
-            anchor_crl_sign: Vec::new(),
+            roots_with_eku: &[],
+            anchor_certificates: &[],
+            anchor_crl_sign: &[],
             crls: &[],
             refused: &[],
             now: 1_800_000_000,
@@ -10867,9 +11199,9 @@ mod reported_from_input_bytes {
             signer: &certificates[0],
             embedded: &certificates,
             eku_free: false,
-            roots_with_eku: Vec::new(),
-            anchor_certificates: Vec::new(),
-            anchor_crl_sign: Vec::new(),
+            roots_with_eku: &[],
+            anchor_certificates: &[],
+            anchor_crl_sign: &[],
             crls: &[],
             refused: &[],
             now: 1_800_000_000,

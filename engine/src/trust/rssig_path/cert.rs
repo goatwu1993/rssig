@@ -15,6 +15,7 @@ use super::reader::{
     CONTEXT_0, CONTEXT_3, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, nested, optional_boolean,
     read_all, small_unsigned, whole_octets,
 };
+use core::ops::Range;
 
 /// The signed part of a certificate and its signature.
 pub(crate) struct SignedData<'a> {
@@ -349,6 +350,49 @@ impl<'a> Anchor<'a> {
             }),
             Err(PathError::UnsupportedCertVersion) => version_1(der).map_err(|_| PathError::BadDer),
             Err(error) => Err(error),
+        }
+    }
+}
+
+/// Where an [`Anchor`]'s fields stand in the root it was read from, so that
+/// the anchor of the same bytes is had again without reading them
+/// (LIMIT-T029).
+pub(crate) struct AnchorFields {
+    subject: Range<usize>,
+    spki: Range<usize>,
+    name_constraints: Option<Range<usize>>,
+}
+
+impl AnchorFields {
+    /// The fields of `anchor`, which [`Anchor::read`] read from `root`: every
+    /// one is part of `root`, since the reader hands out nothing else. `None`
+    /// for a field that is not, so that no later slicing of `root` can panic
+    /// or yield other bytes.
+    pub(super) fn of(anchor: &Anchor<'_>, root: &[u8]) -> Option<Self> {
+        let within = |part: &[u8]| {
+            let start = (part.as_ptr() as usize).checked_sub(root.as_ptr() as usize)?;
+            let end = start.checked_add(part.len())?;
+            (end <= root.len()).then_some(start..end)
+        };
+        Some(Self {
+            subject: within(anchor.subject)?,
+            spki: within(anchor.spki)?,
+            name_constraints: match anchor.name_constraints {
+                Some(part) => Some(within(part)?),
+                None => None,
+            },
+        })
+    }
+
+    /// The anchor of `root`, the bytes these fields were taken from.
+    pub(super) fn anchor<'a>(&self, root: &'a [u8]) -> Anchor<'a> {
+        Anchor {
+            subject: &root[self.subject.clone()],
+            spki: &root[self.spki.clone()],
+            name_constraints: self
+                .name_constraints
+                .as_ref()
+                .map(|fields| &root[fields.clone()]),
         }
     }
 }

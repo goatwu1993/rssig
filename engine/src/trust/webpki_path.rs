@@ -428,10 +428,7 @@ impl PathBuilder for Webpki {
         let algorithms: Vec<_> = request
             .algorithms
             .iter()
-            .map(|algorithm| BudgetedAlgorithm {
-                algorithm: *algorithm,
-                budget: request.budget,
-            })
+            .map(|algorithm| BudgetedAlgorithm::new(*algorithm, request.budget))
             .collect();
         let algorithm_refs: Vec<&dyn SignatureVerificationAlgorithm> = algorithms
             .iter()

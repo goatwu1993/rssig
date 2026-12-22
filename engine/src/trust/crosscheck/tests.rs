@@ -899,7 +899,8 @@ fn scoped(names: &[Vec<u8>], issuer: Name) -> TbsCertList {
             ..current()
         },
     )
-    .tbs;
+    .tbs
+    .clone();
     tbs.issuer = issuer;
     tbs
 }

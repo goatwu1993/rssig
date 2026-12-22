@@ -258,9 +258,11 @@ it, before the budget goes:
    leaves the budget's own charges for a package (`Budget::appx` and
    `appx_hash`, which read the ZIP's central directory again for each
    signature): they go with the budget, in LIMIT-T027.
-2. **The configuration is read again for every path search.** Each search
-   builds the anchors from every root, decodes every root when revocation is
-   on, reads every CRL's issuer and decodes those that apply
+2. **The configuration is read again for every path search** (fixed by
+   LIMIT-T029, which keeps what a verification reads of its store, and by
+   CRL-T140; what follows is the state they found). Each search
+   built the anchors from every root, decoded every root when revocation is
+   on, read every CRL's issuer and decoded those that apply
    (`TrustStore::verify_with_policy`, `applicable_crls`), and its report
    decoded and listed every CRL in full, until CRL-T140. OpenSSL decodes a certificate or a CRL once,
    when it joins the `X509_STORE`, and sorts a CRL's entries once. LIMIT-T029
@@ -361,7 +363,7 @@ in its description.
 |---|---|---|
 | 1 | LIMIT-T028: hash a file once per digest algorithm (done) | no |
 | 2 | CRL-T140: report a supplied CRL once per result, by digest and header (done, CRL-065) | accepts more: a file refused by `report_bytes` before verifies |
-| 3 | LIMIT-T029: read the roots and CRLs once per verification | no |
+| 3 | LIMIT-T029: read the roots and CRLs once per verification (done) | no |
 | 4 | APPX-T013: count a bundle's members against the bundle's expansion cap | rejects more |
 | 5 | LIMIT-T027: remove the budget (owner decision) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
@@ -594,7 +596,7 @@ rejects more; both stay webpki's unless the owner takes OpenSSL's.
 
 | Task | Effect |
 |---|---|
-| LIMIT-T012, LIMIT-T022 | moot once nothing is charged; what remains of them is LIMIT-T029, reading a root once |
+| LIMIT-T012, LIMIT-T022 | moot once nothing is charged; what remained of them, reading a root once, LIMIT-T029 did |
 | LIMIT-T017 | moot: `crypto_operations` goes |
 | LIMIT-T025 | settled: roots spend no slot |
 | PATH-T059 | moot: nothing to charge name preparation to |
