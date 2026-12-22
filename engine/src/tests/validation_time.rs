@@ -64,13 +64,19 @@ enum Issuers {
     Chain(Vec<Ca>),
     /// As `Rollover`, but left out of the file: the leaf's issuer is unknown.
     Unembedded(Vec<Ca>),
+    /// As `Rollover`, but named as the root that issues them: a
+    /// self-issued key rollover (CRL-008).
+    SelfIssued(Vec<Ca>),
 }
 
 impl Issuers {
     fn cas(&self) -> &[Ca] {
         match self {
             Self::Root => &[],
-            Self::Rollover(cas) | Self::Chain(cas) | Self::Unembedded(cas) => cas,
+            Self::Rollover(cas)
+            | Self::Chain(cas)
+            | Self::Unembedded(cas)
+            | Self::SelfIssued(cas) => cas,
         }
     }
 
@@ -157,6 +163,8 @@ pub(super) const LABELS: &[&str] = &[
     "lifetime-leaf-late-intermediate",
     "lifetime-leaf-late-unknown-issuer",
     "lifetime-wrongly-signed-intermediate-late",
+    "lifetime-self-issued-rollover",
+    "lifetime-self-issued-rollover-untimestamped",
     // PATH-T039: a TSA issued by an intermediate shaped like Microsoft
     // Time-Stamp PCA 2010, with a critical certificatePolicies holding one
     // policy and a CPS qualifier; then one that does not decode, and one
@@ -169,7 +177,7 @@ pub(super) const LABELS: &[&str] = &[
 ];
 
 fn spec(label: &'static str) -> Spec {
-    use Issuers::{Chain, Rollover, Root, Unembedded};
+    use Issuers::{Chain, Rollover, Root, SelfIssued, Unembedded};
     let (leaf, lifetime, issuers, stamp) = match label {
         // The same pair in a nested PE signature and in an RDP signature.
         "expired-timestamped" | "nested-expired-timestamped" | "rdp-expired-timestamped" => {
@@ -352,6 +360,20 @@ fn spec(label: &'static str) -> Spec {
             Rollover(vec![wrongly_signed(-9000, 9000), ca(-4000, 9000)]),
             Stamp::Rfc(-5000, None),
         ),
+        // TIME-013: a lifetime signer whose path only CRL-008 rejects, two
+        // issuers of the root's name with different keys.
+        "lifetime-self-issued-rollover" => (
+            (-9000, 9000),
+            true,
+            SelfIssued(vec![ca(-9000, 9000)]),
+            Stamp::Rfc(-5000, None),
+        ),
+        "lifetime-self-issued-rollover-untimestamped" => (
+            (-9000, 9000),
+            true,
+            SelfIssued(vec![ca(-9000, 9000)]),
+            Stamp::None,
+        ),
         "tsa-ca-critical-policies-cps"
         | "tsa-ca-critical-policies-malformed"
         | "tsa-ca-critical-policies-bad-qualifier"
@@ -455,6 +477,8 @@ fn signer(spec: &Spec) -> (Identity, Vec<Certificate>) {
     let name = |index: usize| {
         if chained {
             Name::from_str(&format!("CN=SEC-09 intermediate {index}")).unwrap()
+        } else if matches!(spec.issuers, Issuers::SelfIssued(_)) {
+            root_name.clone()
         } else {
             Name::from_str("CN=SEC-09 intermediate").unwrap()
         }
@@ -765,6 +789,18 @@ fn crls() -> Vec<(&'static str, Vec<u8>)> {
     // TSA intermediate of `tsa-intermediate-not-after-fraction-rollover`,
     // listing nothing or its TSA one second after the token's genTime.
     crls.push(("time-root.crl", listing(&root.root, &root.root_key, None)));
+    // TIME-013, CRL-008: the CRL of the self-issued rollover certificate's
+    // key, under the root's name and naming no key, as the root's CRL does.
+    let self_issued = spec("lifetime-self-issued-rollover");
+    let (_, self_issued_intermediates) = signer(&self_issued);
+    crls.push((
+        "time-self-issued-rollover.crl",
+        listing(
+            &self_issued_intermediates[0],
+            &intermediate_key(&self_issued, 0),
+            None,
+        ),
+    ));
     let (_, tsa_intermediates) = tsa(&spec("tsa-intermediate-not-after-fraction-rollover"));
     let tsa_intermediate = &tsa_intermediates[1];
     let tsa_intermediate_key = SigningKey::from_bytes((&[64u8; 32]).into()).unwrap();
@@ -1246,6 +1282,14 @@ fn check_signer(spec: &Spec, certs: &[Certificate], si: der::Node<'_>, direct: O
             root
         };
         assert_eq!(&cert.issuer, issuer, "{label} intermediate {index}");
+        // CRL-008: a self-issued rollover has the root's name and another key.
+        if matches!(spec.issuers, Issuers::SelfIssued(_)) {
+            assert_eq!(&cert.subject, root, "{label}");
+            assert_ne!(
+                cert.subject_public_key_info, certs[1].tbs_certificate.subject_public_key_info,
+                "{label}"
+            );
+        }
         // Rolled-over intermediates share the first one's subject and key.
         if !chained {
             let first = &intermediates[0].tbs_certificate;
@@ -1271,13 +1315,18 @@ fn check_signer(spec: &Spec, certs: &[Certificate], si: der::Node<'_>, direct: O
             continue;
         }
         // A rolled-over CA's subject and key are shared, so the leaf's
-        // signature is checked under a correctly signed one.
-        let issuer = certs
-            .iter()
-            .chain(&generated)
-            .filter(|c| !wrongly_signed.contains(c))
-            .find(|c| c.tbs_certificate.subject == cert.tbs_certificate.issuer)
-            .unwrap();
+        // signature is checked under a correctly signed one. A self-issued
+        // rollover shares the root's name, so the leaf is named apart.
+        let issuer = if matches!(spec.issuers, Issuers::SelfIssued(_)) && cert == leaf {
+            &intermediates[0]
+        } else {
+            certs
+                .iter()
+                .chain(&generated)
+                .filter(|c| !wrongly_signed.contains(c))
+                .find(|c| c.tbs_certificate.subject == cert.tbs_certificate.issuer)
+                .unwrap()
+        };
         verify_certificate(cert, issuer);
     }
     let fields = si.children().unwrap();

@@ -14,6 +14,12 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- The `certificate_chain_invalid` (`ambiguous_issuer_keys`) error of a signer
+  with the lifetime-signing EKU now carries `details.lifetime_signing`, and
+  `details.signing_time` when a timestamp established one, as the errors of
+  its failed path search do
+  ([TIME-013](docs/time.md#time-013-validity-failure-details-name-the-failing-certificate-or-the-signer);
+  TIME-T014).
 - In the library, the signers, timestamps and paths that name one certificate
   of a signature's SignedData share one report of it, where each held a copy,
   and paths that end at one root share the root's:

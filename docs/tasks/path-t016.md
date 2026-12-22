@@ -52,3 +52,11 @@ basicConstraints, keyUsage or extKeyUsage
 ([PATH-014](../path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path))
 never reaches this check: webpki refuses it when the roots are loaded, which
 the same unit test pins.
+
+The kept rejection is untyped, so its caller gives it a code and stage and it
+carries no detail: not the signer's `certificate` or `required_eku`, and for a
+lifetime signer not `lifetime_signing` or `signing_time`, which
+[TIME-013](../time.md#time-013-validity-failure-details-name-the-failing-certificate-or-the-signer)'s
+other rejections of the signer's path carry (found in the TIME-T014 review, PR
+#337). Whatever keeps failing here should fail with a typed error that carries
+them, or the entry that states the rejection should say why not.

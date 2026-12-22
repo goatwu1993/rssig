@@ -15834,7 +15834,9 @@
       "license": "Apache-2.0",
       "cases": [
         "time-017-intermediate-issued-tsa-superseded-after-gen-time-stays-valid",
-        "time-017-intermediate-issued-tsa-superseded-in-fractional-gen-time-second-revokes"
+        "time-017-intermediate-issued-tsa-superseded-in-fractional-gen-time-second-revokes",
+        "time-013-lifetime-ambiguous-issuer-keys-names-both-times",
+        "time-013-lifetime-ambiguous-issuer-keys-untimestamped"
       ]
     },
     {
@@ -15972,6 +15974,40 @@
         "time-011-lifetime-wrongly-signed-issuer-late"
       ],
       "paired_good": "time-lifetime-intermediate-rollover.exe"
+    },
+    {
+      "file": "time-lifetime-self-issued-rollover.exe",
+      "sha256": "579eabf930c0b90ec0ce536414dae8a1be2a52dcedcf197dee6a757927fc8087",
+      "bytes": 4192,
+      "description": "TIME-T014: Lifetime-signing signer under a self-issued rollover certificate (the root's name, another key, issued by the root), RFC 3161 timestamp. Deterministic public test keys; image unchanged. Verifies without revocation; with time-root.crl and time-self-issued-rollover.crl, which name no key, certificate_chain_invalid (ambiguous_issuer_keys, CRL-008) with lifetime_signing and signing_time.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-013-lifetime-ambiguous-issuer-keys-names-both-times"
+      ]
+    },
+    {
+      "file": "time-lifetime-self-issued-rollover-untimestamped.exe",
+      "sha256": "fa6db6ae0a8d88f5f5a0f52f3d7496887db84c992ba7159c30cb2f847417ac40",
+      "bytes": 2624,
+      "description": "TIME-T014: time-lifetime-self-issued-rollover.exe without a timestamp. Deterministic public test keys; image unchanged. The same ambiguous_issuer_keys rejection, with lifetime_signing and no signing_time.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-013-lifetime-ambiguous-issuer-keys-untimestamped"
+      ]
+    },
+    {
+      "file": "time-self-issued-rollover.crl",
+      "sha256": "558aafa5dbebe91eacb40defb41445ce18bc6a6aed53b2568a8d104c5c41ca27",
+      "bytes": 184,
+      "description": "TIME-T014: Empty, correctly signed CRL from the self-issued rollover certificate's key, under the root's name and naming no key, valid at 1800000000; supporting revocation evidence, not an individual verification claim. Deterministic public test keys.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-013-lifetime-ambiguous-issuer-keys-names-both-times",
+        "time-013-lifetime-ambiguous-issuer-keys-untimestamped"
+      ]
     },
     {
       "file": "crl-root-no-next-update.crl",
