@@ -681,10 +681,6 @@ that.
   partition's issuingDistributionPoint puts it out of scope, so its listing
   does not count where OpenSSL's does. Found in CRL-T126; detail in
   [crl-t130.md](docs/tasks/crl-t130.md).
-- [ ] **CRL-T131** docs: Record that a full CRL clears a certificate whose every distribution point carries reasons.
-  A full CRL clears a certificate whose only point carries reasons, as
-  Bouncy Castle does and OpenSSL does not; no entry records it. Found in
-  CRL-T126; detail in [crl-t131.md](docs/tasks/crl-t131.md).
 - [ ] **CRL-T132** fix: Use a partition whose issuingDistributionPoint names its point relative to the issuer (owner decision).
   rssig's reader rejects it (CRL-056), so PKITS 4.14.5 to 4.14.8 disagree;
   using it accepts more, so it is ask-first. Found in CRL-T126; detail in
