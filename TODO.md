@@ -1067,9 +1067,6 @@ that.
 - [ ] **BUILD-T045** build: Show how the scheduled fuzz runs ended where a session looks, and check the first ones.
   GitHub notifies only the user who last changed a `cron` line, and nothing in the repository reports a run.
   Detail in [build-t045.md](docs/tasks/build-t045.md).
-- [ ] **BUILD-T046** test: Confirm that RDP-T007 cured the RDP input `verify_trusted` timed out on in CI's fuzz runs.
-  The last artifacts that hold the input expire from 2027-01-04 on.
-  Detail in [build-t046.md](docs/tasks/build-t046.md).
 - [ ] **BUILD-T047** build: Save what the other fuzz targets found when one fails (owner decision: CI change).
   A target that fails ends `make fuzz` with an error, so `fuzz.yml` skips "Minimize the corpus" and "Save the
   corpus": in every run until the finding is fixed, what every other target found is lost. The input that failed
