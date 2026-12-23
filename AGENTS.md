@@ -27,6 +27,22 @@ Terms such as policy, rule, decision and spec have one meaning each, defined
 in [docs/glossary.md](docs/glossary.md); use them consistently and add new
 terms there.
 
+## Start here
+
+What you were asked decides what you read next
+([docs/harness.md](docs/harness.md) says why):
+
+- **"Take <ID>", "Take over <ID>", or any work on a task:** the `take-task`
+  skill.
+- **A release or a milestone, to coordinate or to report on:** the
+  `coordinate-release` skill; `make status` prints where it stands.
+- **A change to review:** the `review-loop` skill.
+- **A question for the owner:** "Pre-1.0 flow" says when, the
+  `owner-question` skill how.
+
+Every session reads this file whole. Of `TODO.md` and `docs/testing.md` it
+reads what a step points to.
+
 ## Commands
 
 - `cargo test --locked`: every test, both packages.

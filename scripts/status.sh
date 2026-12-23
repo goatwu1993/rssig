@@ -4,19 +4,20 @@
 # Usage: bash scripts/status.sh [VERSION]      (bash, not sh; `make status`)
 #
 # With no VERSION, every milestone under milestones/ whose release task is
-# still open. It reads milestones/<VERSION>.txt and TODO.md, and prints done /
-# total of the required tasks and the open ones by what holds each. The
-# release task counts as required, and an `out` line counts nowhere. A task is
-# done when TODO.md holds no open entry for it. Nothing here is counted by
-# hand.
+# still open. It reads milestones/<VERSION>.txt, TODO.md and the "Task scope"
+# block of docs/tasks/<id>.md, and prints done / total of the required tasks
+# and the open ones by what holds each. The release task counts as required,
+# and an `out` line counts nowhere. A task is done when TODO.md holds no open
+# entry for it. Nothing here is counted by hand.
 #
 # What holds an open task, first that applies:
 #   - it is the release task, which is taken when the rest is done;
-#   - an open task: each "Waits for <ID>" its entry says, the IDs up to the
-#     first colon or semicolon, or the full stop that ends the sentence;
+#   - an open task: the `depends_on` of its task scope when it has one, else
+#     each "Waits for <ID>" its entry says, the IDs up to the first colon or
+#     semicolon, or the full stop that ends the sentence;
 #   - the owner: "(owner decision" anywhere in its entry, however it goes on;
 #   - an open pull request whose title names it, which is how work in flight
-#     shows;
+#     shows (the take-task skill opens a draft at the start);
 #   - nothing: it is ready to take.
 # A task of the first three kinds that a pull request also names is printed
 # with the pull request, `ID(#n)`, in the list of what holds it. An `if-ready`
@@ -105,10 +106,25 @@ is_held() { [ "$(marked "$1")" != "$1" ]; }
 
 # The open tasks a task waits for.
 waits_for() {
-  awk -v task="$1" '$1 == task { print $2 }' <<<"$entry_waits" | sort -u |
-    while read -r dep; do
-      if is_open "$dep"; then printf '%s, ' "$dep"; fi
-    done
+  local doc line
+  doc="$root/docs/tasks/$(tr '[:upper:]' '[:lower:]' <<<"$1").md"
+  line=""
+  if [ -f "$doc" ]; then
+    # The block as `tests/repository/harness.rs` reads it: the ```yaml
+    # fence that follows the heading, up to the fence that closes it.
+    line="$(text "$doc" | awk '
+      !s && /^## Task scope[ \t]*$/ { s = 1; next }
+      s == 1 && /^[ \t]*$/ { next }
+      s == 1 { if ($0 ~ /^```yaml[ \t]*$/) { s = 2; next } exit }
+      s == 2 && /^```[ \t]*$/ { exit }
+      s == 2 && /^depends_on:/ { print; exit }')"
+  fi
+  if [ -z "$line" ]; then
+    line="$(awk -v task="$1" '$1 == task { print $2 }' <<<"$entry_waits")"
+  fi
+  { grep -oE "$id" <<<"$line" || true; } | sort -u | while read -r dep; do
+    if is_open "$dep"; then printf '%s, ' "$dep"; fi
+  done
 }
 
 list() { # a heading, then the IDs wrapped

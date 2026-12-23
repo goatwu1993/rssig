@@ -117,7 +117,7 @@ pub(crate) fn scopes() -> Vec<String> {
 
 /// An entry of `docs/tasks/`: its file name and, for a regular file, its
 /// text. A directory or a link has no text, and is reported.
-type Document = (String, Option<String>);
+pub(crate) type Document = (String, Option<String>);
 
 /// What a TODO.md checkbox line says is wrong with it: a top-level checked
 /// item, or a checked item that starts with a task ID however marked up, is
@@ -173,7 +173,7 @@ pub(crate) fn open_entry_heading(line: &str) -> Option<&str> {
 /// The ID in a task document's file name, which is exactly the ID in
 /// lowercase (`crl-t012.md` is `CRL-T012`; `CRL-T012.md` and
 /// `crl-t012-notes.md` are no task document).
-fn document_id(name: &str) -> Option<(String, u32)> {
+pub(crate) fn document_id(name: &str) -> Option<(String, u32)> {
     let ids = task_ids(&name.strip_suffix(".md")?.to_ascii_uppercase());
     match ids.as_slice() {
         [(scope, number)] if name == format!("{}-t{number:03}.md", scope.to_ascii_lowercase()) => {
@@ -316,7 +316,7 @@ fn task_problems(
 }
 
 /// The task documents under `docs/tasks/`, the tracked ones in a checkout.
-fn task_documents() -> Vec<Document> {
+pub(crate) fn task_documents() -> Vec<Document> {
     documents_in(&root().join("docs/tasks"), tracked_files().as_ref())
 }
 

@@ -4,8 +4,8 @@
 #   - the Conventional Commit scope of a PR title and its merge commit:
 #     the key as written, `feat(crl): CRL-T012 compare more string types`.
 #
-# Rules for choosing and using a scope are in AGENTS.md ("Pull request
-# titles") and TODO.md ("Task IDs"). A new scope is added here, with the
+# Rules for choosing and using a scope are in the pr-maintenance skill
+# ("Titles and merge messages") and TODO.md ("Task IDs"). A new scope is added here, with the
 # owner's approval, in the same PR as the first task that uses it; a
 # decision index needs its own row in docs/decisions.md as well.
 #

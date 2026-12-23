@@ -1,7 +1,10 @@
 # Prioritized roadmap
 
 Open tasks only, one short entry per task (AGENTS.md, "Task tracking"): ID,
-title, checkbox, and a link to `docs/tasks/` for anything longer. A finished
+type, title, checkbox and at most three lines, with no measured figure and no
+history. The rest is in the task's document under `docs/tasks/`, whose task
+scope is right where the two differ ([docs/harness.md](docs/harness.md#the-task-scope));
+an entry opened before DOC-T027 is not held to this. A finished
 task is removed by the PR that finishes it: its record is that PR and its
 squash commit, whose subject, or body when it finishes several, names the
 task ID (`git log --grep CRL-T078`),
@@ -87,10 +90,10 @@ that.
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T054` | TEST-T053 test: Fail when a milestone file names an ID that no task ever had |
+| `TEST` | `TEST-T055` | TEST-T054 test: Check the form of an entry in TODO.md, and mark the entries that ask first without saying so |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
-| `DOC` | `DOC-T030` | DOC-T029 docs: Land what PR #296 holds besides its task lists and counts, and put the plan's order into the entries |
-| `BUILD` | `BUILD-T037` | BUILD-T036 build: Keep a milestone's tasks in a file and compute where it stands |
+| `DOC` | `DOC-T036` | DOC-T035 docs: Say how a pull request stacked on another lands, and who notices one that conflicts with main |
+| `BUILD` | `BUILD-T039` | BUILD-T038 build: List in `make status` the open pull requests that name no task |
 
 ## P0 — Verification correctness and bounded work
 
@@ -712,7 +715,9 @@ that.
   Since CRL-T126 such a partition decides for every certificate of its issuer
   that no point matches, but retrieval reverifies only after a full CRL
   (`crl_issuers`), so it still asks the source about the issuer's other
-  certificates. Found in the CRL-T126 review.
+  certificates. Not asking may accept more where the source would have
+  answered a second certificate with a newer CRL: settled before any code
+  (the take-task skill, section 3). Found in the CRL-T126 review.
 - [ ] **CRL-T134** test: Prove a partition matched only by CRL-041's comparison in the revocation cross-check.
   `scope_name_holds` (`engine/src/trust/crosscheck.rs`) proves `ScopeName` by
   exact encodings, so a partition CRL-010 lets decide on a directoryName that
@@ -986,7 +991,12 @@ that.
 - [ ] **TEST-T053** test: Fail when a milestone file names an ID that no task ever had.
   A number below its scope's next one that no task took counts as done in `make status`, and no test fails. Some
   finished tasks are named nowhere else in the tree, so the check needs git history or a list of finished IDs.
-  Nothing guards "a line is never deleted" from an open milestone's file either; the same check can.
+  Nothing guards "a line is never deleted" from an open milestone's file either; the same check can. So for a
+  task scope: an ID under `depends_on` or `touches`, and the commit `checked_against` names.
+- [ ] **TEST-T054** test: Check the form of an entry in TODO.md, and mark the entries that ask first without saying so.
+  `make status` reads an entry's owner-decision marker and its "Waits for". A repository test for one spelling of
+  each and for the three lines of an entry opened from DOC-T027 on; the release plan
+  ([build-t027.md](docs/tasks/build-t027.md)) says CRL-T034 and DOC-T020 may need the owner, and both print as ready.
 
 ### BUILD
 
@@ -1063,19 +1073,27 @@ that.
   A review round reads what a script can check: by keyword, a verdict report of
   an earlier head or base in 16 of 75 PRs, the title's form in 15. The checks, and the
   record-header check a first push cannot pass, are in
-  [build-t033.md](docs/tasks/build-t033.md).
+  [build-t033.md](docs/tasks/build-t033.md). Also the limits of the fixed form (the pr-maintenance
+  skill, "Title and description"): five lines a field, a figure only beside its command. Naming the
+  check in that skill changes a skill, which its session asks first.
 - [ ] **BUILD-T034** build: Merge the changelog's unreleased lines by union, and rename a task whose number main took with a script.
   Rebases conflict in CHANGELOG.md's "Unreleased" and in a task number main took first
   ([DOC-T026](docs/tasks/doc-t026.md)). Give `CHANGELOG.md` `merge=union` in `.gitattributes` (BUILD-T006 adds
   its fixture lines) with a repository test that fails on an entry repeated under "Unreleased", which a union
   merge can leave, and add a script that renames a task ID everywhere in a branch, its document included.
-  Interim: stages 1 and 2 of DOC-T027 may replace both.
 - [ ] **BUILD-T035** build: Add `make mutants`, a mutation run over the functions a branch changes.
   Reviewers and authors made mutants by hand (PRs #282, #303, #306, #329); 176 of the 248
   rounds with a code or test finding had test findings only ([DOC-T026](docs/tasks/doc-t026.md)). Run
   cargo-mutants over the functions the diff changes before round 1 and list the survivors; document it in
   docs/testing.md. It is a tool to install, not a dependency of either package, and does not reach the
   repository checks' own parsers. TEST-T002 is about mutated fixtures, not this.
+- [ ] **BUILD-T037** build: Push the tags `v0.2.0` and `v0.3.0`, or correct the texts that name them (owner decision).
+  `git ls-remote --tags origin` prints nothing, while [docs/release.md](docs/release.md#versioning-before-10) says 0.2.0 and
+  0.3.0 "are tagged on GitHub only" and CHANGELOG.md's install lines use `--tag v0.3.0` and `--tag v0.2.0`. The release
+  commits are `dc49015` (0.2.0, PR #164) and `f2cab79` (0.3.0, PR #259); a tag is the owner's to push.
+- [ ] **BUILD-T038** build: List in `make status` the open pull requests that name no task.
+  It prints only those whose title names a task, so PR #257, open since 2026-12-12 and in conflict with main, is
+  invisible to a coordinator. Print the others in a list of their own.
 
 ### CRL
 
@@ -1384,6 +1402,7 @@ that.
 ### CLI
 
 - [ ] **CLI-T001** refactor: Number the `CLI-` index. Fill [docs/cli.md](docs/cli.md).
+  Its PR also finishes CLI-T018.
 
 ### INSPECT
 
@@ -1395,6 +1414,7 @@ that.
 
 - [ ] **CLI-T018** test: Rename the `rfc9457-invalid-arguments` cases and tests, which pin plain stderr.
   Cases `rfc9457-invalid-arguments` and `msi-rfc9457-invalid-arguments` (with `pe::rfc9457_invalid_arguments`, `msi::rfc9457_invalid_arguments` and the manifest's `msi::rfc9457_invalid_arguments`) assert a plain usage error, not an RFC 9457 `invalid_arguments` problem, which LIB-T017 removed. From the review of PR #219.
+  Waits for CLI-T001, whose PR finishes it.
 - [ ] **CLI-T020** fix: Find an unwritable stdout at start where the startup probe cannot.
   The binary's startup probe (`src/startup.rs`, CLI-T019) runs on Linux and
   macOS only; elsewhere a closed stdout, or one not open for writing, still
@@ -1445,12 +1465,6 @@ that.
   `.claude/skills/review-loop/SKILL.md` step 6 names `make verdict-report` itself; keep that re-run until AGENTS.md step 6 says which checks a branch needs (BUILD-T022), then point the skill there (found in BUILD-T022).
 - [ ] **DOC-T025** docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision).
   From the tenth round's findings on, the review-loop skill's "Stop" fixes only a real defect, and a push after the twelfth round merges with no round. A push that carries the owner's answer to an ask-first question is no defect fix: whether it may be made from round ten on, and whether one made after round twelve may merge unreviewed, is the owner's call. Until then such a push, like any that changes the commit, gets an extra round while one remains (found in PR #300's round 8).
-- [ ] **DOC-T027** docs: Design a harness of structured, schema-checked records and a written scope for each task that a session with no memory can start from (owner decision).
-  The owner, 2026-12-22: fix the documents rather than the review loop, give
-  each task a written scope, and have a brand-new session with no memory, started for
-  the next release, find that everything works. The evidence, a staged starting point,
-  its limits and the migration risk are in [doc-t027.md](docs/tasks/doc-t027.md).
-  It changes AGENTS.md "Task tracking".
 - [ ] **DOC-T028** docs: Say what a rebase that leaves the commit unchanged must run again, and how a merge is known not to wait for the fuzz job (owner decision).
   The pr-maintenance skill's "Branch" has every rebase run the checks again
   without saying whether `make verdict-report` is one when the patch ID is
@@ -1458,9 +1472,26 @@ that.
   while the fuzz job runs. It changes a skill. From PR #334's session
   ([doc-t026.md](docs/tasks/doc-t026.md)); BUILD-T022 and DOC-T021 are near it.
 - [ ] **DOC-T029** docs: Land what PR #296 holds besides its task lists and counts, and put the plan's order into the entries.
-  `milestones/0.4.0.txt` and `make status` replace the lists and counts of [build-t027.md](docs/tasks/build-t027.md),
-  and PR #296 is closed unmerged. What its head still holds, the "Waits for" lines the plan's order needs and the
-  stale lines to correct are in [doc-t029.md](docs/tasks/doc-t029.md).
+  `milestones/0.4.0.txt` and `make status` replace the lists and counts of [build-t027.md](docs/tasks/build-t027.md).
+  What PR #296's head still holds, the "Waits for" lines the plan's order needs and the stale lines to correct are in
+  [doc-t029.md](docs/tasks/doc-t029.md). It corrects the ready list of `make status`, so it is taken first.
+- [ ] **DOC-T030** docs: Name a change under `.github/workflows/` in AGENTS.md's ask-first list (owner decision).
+  The owner reserved CI changes on 2026-12-01; the ruling is in docs/release.md "Proposed CI jobs" and in the
+  markers of BUILD tasks only. It changes AGENTS.md.
+- [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
+  AGENTS.md "Pre-1.0 flow" item 4 has the owner review each call made under item 2; they are in each PR's
+  description under "Decided without asking". Say how DOC-T012 collects them.
+- [ ] **DOC-T032** docs: Say where a session gets the OpenSSL and Bouncy Castle sources the decisions cite.
+  [docs/decisions.md](docs/decisions.md#entry-format) pins their commits; nothing gives a path, a clone command
+  or a host, and `.gitignore` lists only the format references, so a session cannot cite `file:line` offline.
+- [ ] **DOC-T033** docs: Settle the two statements of a PR's title (owner decision).
+  "Task IDs" above and AGENTS.md "Task tracking" say the entry's type and title make it; the pr-maintenance
+  skill says the description is "not the task's title copied". Settling it changes AGENTS.md or a skill.
+- [ ] **DOC-T034** docs: Give AGENTS.md the shape the owner chose: where to start, what always holds, what to read when.
+  Owner (2026-12-22, through the selection prompt): "Short always-on list (Recommended)". The proposed file, where
+  each section moves and the order of work are in [doc-t034.md](docs/tasks/doc-t034.md).
+- [ ] **DOC-T035** docs: Say how a pull request stacked on another lands, and who notices one that conflicts with main (owner decision: it changes a skill).
+  The cold-start audit of DOC-T027 found neither stated.
 
 ### BUILD
 

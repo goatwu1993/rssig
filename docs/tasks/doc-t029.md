@@ -12,10 +12,9 @@ why it is started first.
 
 ## From PR #296
 
-The owner chose on 2026-12-22 to close it unmerged. PR #296 is closed
-unmerged by the coordinating session once `milestones/0.4.0.txt` is on
-main; if it is still open, close it. Besides lists and counts, its head
-(`git fetch origin pull/296/head`) holds:
+The owner chose on 2026-12-22 to close it unmerged, and it is closed.
+Besides lists and counts, its head (`git fetch origin pull/296/head`)
+holds:
 
 - the plan's later changes to its workstreams, its order and its risks, and
   a workstream of follow-ups: bring what is not a list or a count;

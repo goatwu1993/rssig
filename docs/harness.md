@@ -1,0 +1,85 @@
+# The harness
+
+How work on rssig is kept, so that a session with no memory needs one line:
+"Take <ID>" or "Coordinate the next release". The steps are in the skills
+(AGENTS.md, "Start here") and the forms are checked by
+`tests/repository/harness.rs` and `tests/repository/milestones.rs`. This
+page holds only what neither says: what each part is for. The owner's words
+that set it are in [the record of DOC-T027](tasks/doc-t027.md).
+
+## Write less, check by machine
+
+Review rounds found a wrong fact in text far more often than a defect in
+the product ([the record of DOC-T026](tasks/doc-t026.md)). The owner's
+answer (2026-12-22) is the name of this section, and the reviewer still
+reads everything. So:
+
+- **A fact is written once**, where a test or a command reads it. What
+  else needs it links to it or is built from it.
+- **Text a person keeps has a fixed form with short fields**, and nothing
+  beside them:
+
+  | Text | Its form |
+  |---|---|
+  | a task's entry | [TODO.md](../TODO.md#prioritized-roadmap): ID, type, title, at most three lines |
+  | a task's scope | [scope.md](../.claude/skills/take-task/scope.md), checked by `tests/repository/harness.rs` |
+  | a commit body, a description | the pr-maintenance skill, "Title and description" |
+  | a milestone's tasks | `milestones/<version>.txt`, checked by `tests/repository/milestones.rs` |
+  | a count of progress | never written: `make status` |
+
+- **A name is checked.** Where a document under `docs/` or a skill names
+  AGENTS.md or [testing.md](testing.md) and quotes it directly after the
+  name, a test finds the words there. TEST-T052 will do the same for the
+  other names documents give, and BUILD-T033 will check a
+  commit and its description before each push.
+
+## The task scope
+
+The owner asked for a spec for each task, "so the reviewer know the scope".
+The [glossary](glossary.md) keeps "spec" for the cases, so it is the **task
+scope**: what one task changes, what it must not and when it is done, as a
+YAML block in the task's document, written before any code.
+
+- **The claim comes first** (owner, 2026-12-22: "Draft PR at once"). A
+  draft pull request opened before anything else is the only sign that a
+  task is held, so two sessions do not start the same one and the owner
+  sees what is in flight.
+- **The scope wins over the entry.** An entry is written when the task is
+  opened and goes stale; the scope was checked against the tree later.
+- **It bounds the review.** A finding in a line the pull request adds or
+  changes, or inside `changes` or `done_when`, is fixed in it; a real
+  defect in text it did not touch, outside them, is a new task.
+- **Review starts at "ready"**, with the bookkeeping already in the commit,
+  so no later push reopens the review for it.
+- **Adoption is by task, with no migration.** A document without the block
+  stays valid until its task is taken; the record of a task finished after
+  the rule began must hold one.
+
+The test checks form and reference. Whether a scope says the right thing is
+for the subagent that checks it before the work and for the review. Two
+are written as examples: a documents task
+([PATH-T053](tasks/path-t053.md#task-scope)) and a test task
+([CRL-T129](tasks/crl-t129.md#task-scope)).
+
+## Milestones
+
+A release's goal and exit criteria are prose in its release task's
+document; its tasks are lines in `milestones/<version>.txt`, and done is
+computed from `TODO.md`. The list of 0.4.0 was kept by hand in pull request
+#296, which the file replaces (owner, 2026-12-22: "Close it; the file
+replaces it").
+
+## The cold-start audit
+
+The test of the harness: a fresh subagent with a clean checkout is given
+one line and reports each step the repository does not answer
+([the prompts](../.claude/skills/coordinate-release/cold-start.md)). A run
+is recorded in the description of the pull request it was run for, under
+"Checks".
+
+## Not taken
+
+Generating `TODO.md` from one file a task, a changelog of one fragment a
+change, and decision entries with checked fields. Each rewrites a file
+every open pull request edits; they wait for a milestone boundary and for
+evidence that the scope and the milestone file were not enough.

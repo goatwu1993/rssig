@@ -1,0 +1,1204 @@
+//! The harness's data (docs/harness.md): the task scope a task document
+//! carries under "## Task scope", and the words a skill or a document quotes
+//! from AGENTS.md and docs/testing.md.
+//!
+//! A task scope is checked in each task document that has one, and required
+//! in the record of a task finished after the rule began
+//! ([`SCOPE_REQUIRED_AFTER_PR`]). The checks are of form and of references
+//! (a file an open task names is in the tree, a named milestone has its
+//! file, an entry an open task reads is in an index, an ID has a task's
+//! shape): whether a scope says the right thing is the review's question.
+
+use std::collections::BTreeSet;
+
+use yaml_rust2::{Yaml, YamlLoader};
+
+use crate::{
+    milestones::{as_task, milestone_files},
+    tasks::{document_id, open_entry_heading, read, root, scopes, task_documents},
+};
+
+/// The heading a task scope sits under, written exactly but for blanks at
+/// its end.
+const HEADING: &str = "## Task scope";
+
+/// The record of a task finished in a pull request numbered above this one
+/// must carry a task scope. It is the last pull request opened before the
+/// rule landed: a task finished in it or in an earlier one was taken before
+/// the rule held.
+const SCOPE_REQUIRED_AFTER_PR: u32 = 346;
+
+/// The fields every task scope has, and those it may have.
+const REQUIRED: [&str; 14] = [
+    "outcome",
+    "changelog",
+    "changes",
+    "must_not_change",
+    "entries_read",
+    "entries_changed",
+    "cases",
+    "done_when",
+    "ask_first",
+    "depends_on",
+    "touches",
+    "review",
+    "milestone",
+    "checked_against",
+];
+const OPTIONAL: [&str; 3] = ["already_done", "open_points", CLAIMED];
+
+/// The field a session writes first, alone, with the date: the task is held
+/// and its scope is being written (the take-task skill, section 2). It is
+/// the first commit of the task's draft pull request, so it is all an open
+/// task's scope has to hold; a record never has it.
+const CLAIMED: &str = "claimed";
+
+/// How `ask_first` begins when the task has a question for the owner: with
+/// [`ASKED`] until the owner answers, then with [`ANSWERED`] and the date.
+const ASKED: &str = "not answered: ";
+const ANSWERED: &str = "answered ";
+
+/// Whether `value` is a date of the calendar written `YYYY-MM-DD`.
+fn is_date(value: &str) -> bool {
+    let written = value.len() == 10
+        && value.bytes().enumerate().all(|(at, b)| match at {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        });
+    if !written {
+        return false;
+    }
+    let number = |from: usize, to: usize| value[from..to].parse::<u32>().unwrap_or(0);
+    let (year, month, day) = (number(0, 4), number(5, 7), number(8, 10));
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => 0,
+    };
+    (1..=days).contains(&day)
+}
+
+/// A `#` heading that reads as the scope's and is not [`HEADING`] exactly:
+/// another level, another case, an indent, more blanks between its words,
+/// or punctuation or more words after it. Such a block would be read by no
+/// check.
+fn near_heading(text: &str) -> Option<&str> {
+    text.lines().map(str::trim_end).find(|line| {
+        let title = line.trim_start().trim_start_matches('#');
+        let words: Vec<String> = title
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_lowercase)
+            .collect();
+        title.len() < line.trim_start().len()
+            && words.starts_with(&["task".to_owned(), "scope".to_owned()])
+            && *line != HEADING
+    })
+}
+
+/// The YAML of the fenced block under [`HEADING`]: `None` when the document
+/// has no such heading, an error when the heading is not followed by a
+/// ```` ```yaml ```` block that closes.
+pub(crate) fn scope_block(text: &str) -> Option<Result<String, String>> {
+    let mut lines = text.lines().skip_while(|line| line.trim_end() != HEADING);
+    lines.next()?;
+    let mut lines = lines.skip_while(|line| line.trim().is_empty());
+    if lines.next().map(str::trim_end) != Some("```yaml") {
+        return Some(Err(format!(
+            "\"{HEADING}\" is not followed by a ```yaml block"
+        )));
+    }
+    let mut yaml = String::new();
+    for line in lines {
+        if line.trim_end() == "```" {
+            return Some(Ok(yaml));
+        }
+        yaml.push_str(line);
+        yaml.push('\n');
+    }
+    Some(Err(format!("the block under \"{HEADING}\" does not close")))
+}
+
+/// Whether `value` is one decision entry ID of a listed scope, such as
+/// `PATH-006`.
+fn is_entry(value: &str, scopes: &[String]) -> bool {
+    value.rsplit_once('-').is_some_and(|(scope, number)| {
+        scopes.iter().any(|s| s == scope)
+            && number.len() == 3
+            && number.bytes().all(|b| b.is_ascii_digit())
+    })
+}
+
+/// The files a scope's text names: each `path/to/file.ext` in single
+/// backticks, whatever the extension, with a `:line` dropped, unless the
+/// item marks it "(new)" right after.
+fn named_files(item: &str) -> Vec<&str> {
+    let mut files = Vec::new();
+    let mut parts = item.split('`');
+    parts.next();
+    while let (Some(span), Some(after)) = (parts.next(), parts.next()) {
+        let path = span.split(':').next().unwrap_or(span);
+        let is_path = !path.contains(char::is_whitespace)
+            && path
+                .rsplit_once('/')
+                .is_some_and(|(_, file)| file.contains('.'));
+        if is_path && !after.trim_start().starts_with("(new)") {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// What is wrong with the task scope of the task `id`, whose YAML is `yaml`:
+/// a missing or unknown field, a field of the wrong shape, an ID that is no
+/// task's or entry's, a milestone with no file and, for an open task (one
+/// of `open_tasks`), a named file that `exists` does not find or an entry
+/// under `entries_read` that is not one of `entries`. A task under
+/// `depends_on` or `touches` may have finished since: its ID has a listed
+/// scope here, and the task-tracking check finds its number below that
+/// scope's next one. `depends_on` is one line, as `scripts/status.sh` reads
+/// it. A record's scope is whole: it is not a claim and its question, if it
+/// had one, is answered.
+fn scope_problems(
+    id: &str,
+    yaml: &str,
+    open_tasks: &BTreeSet<&str>,
+    scopes: &[String],
+    milestones: &BTreeSet<String>,
+    entries: &BTreeSet<String>,
+    exists: &dyn Fn(&str) -> bool,
+) -> Vec<String> {
+    let documents = match YamlLoader::load_from_str(yaml) {
+        Ok(documents) => documents,
+        Err(error) => return vec![format!("{id}: the task scope is not valid YAML: {error}")],
+    };
+    let [Yaml::Hash(fields)] = documents.as_slice() else {
+        return vec![format!("{id}: the task scope is not one YAML mapping")];
+    };
+    let open = open_tasks.contains(id);
+    let mut problems = Vec::new();
+    let mut seen = BTreeSet::new();
+    for key in fields.keys() {
+        match key.as_str() {
+            Some(key) if REQUIRED.contains(&key) || OPTIONAL.contains(&key) => {
+                seen.insert(key.to_owned());
+            }
+            _ => problems.push(format!("{id}: the task scope has an unknown field {key:?}")),
+        }
+    }
+    if seen.contains(CLAIMED) {
+        let dated = matches!(
+            fields.get(&Yaml::String(CLAIMED.to_owned())),
+            Some(Yaml::String(date)) if is_date(date)
+        );
+        if !dated {
+            problems.push(format!("{id}: `{CLAIMED}` is not `<YYYY-MM-DD>`"));
+        }
+        if !open {
+            problems.push(format!(
+                "{id}: a finished task's scope still says `{CLAIMED}`"
+            ));
+        }
+        // The claim alone: the scope is still being written.
+        if fields.len() == 1 {
+            return problems;
+        }
+    }
+    for key in REQUIRED {
+        if !seen.contains(key) {
+            problems.push(format!("{id}: the task scope has no `{key}`"));
+        }
+    }
+    let field = |key: &str| fields.get(&Yaml::String(key.to_owned()));
+    // A nonblank string.
+    let text = |key: &str, problems: &mut Vec<String>| -> Option<String> {
+        match field(key)? {
+            Yaml::String(value) if !value.trim().is_empty() => Some(value.clone()),
+            _ => {
+                problems.push(format!("{id}: `{key}` is not a nonblank string"));
+                None
+            }
+        }
+    };
+    // A list of nonblank strings, nonempty where `needed`.
+    let list = |key: &str, needed: bool, problems: &mut Vec<String>| -> Vec<String> {
+        let Some(value) = field(key) else {
+            return Vec::new();
+        };
+        let items: Option<Vec<String>> = value.as_vec().map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().filter(|s| !s.trim().is_empty()))
+                .map(str::to_owned)
+                .collect()
+        });
+        match items {
+            Some(items) if items.len() == value.as_vec().map_or(0, Vec::len) => {
+                if needed && items.is_empty() {
+                    problems.push(format!("{id}: `{key}` is empty"));
+                }
+                items
+            }
+            _ => {
+                problems.push(format!("{id}: `{key}` is not a list of nonblank strings"));
+                Vec::new()
+            }
+        }
+    };
+    text("outcome", &mut problems);
+    text("changelog", &mut problems);
+    if let Some(ask) = text("ask_first", &mut problems) {
+        let answered = ask
+            .strip_prefix(ANSWERED)
+            .and_then(|rest| rest.split_once(": "))
+            .is_some_and(|(date, answer)| is_date(date) && !answer.trim().is_empty());
+        let asked = ask
+            .strip_prefix(ASKED)
+            .is_some_and(|question| !question.trim().is_empty());
+        if ask != "none" && !answered && !asked {
+            problems.push(format!(
+                "{id}: `ask_first` is not `none`, `{ASKED}<question>` or \
+                 `{ANSWERED}<YYYY-MM-DD>: <question and answer>`"
+            ));
+        }
+        if asked && !open {
+            problems.push(format!(
+                "{id}: a finished task's `ask_first` is still \"{}\"",
+                ASKED.trim_end_matches(": ")
+            ));
+        }
+    }
+    let mut sites = list("changes", true, &mut problems);
+    sites.extend(list("must_not_change", true, &mut problems));
+    sites.extend(list("done_when", true, &mut problems));
+    list("cases", false, &mut problems);
+    list("already_done", false, &mut problems);
+    list("open_points", false, &mut problems);
+    for key in ["entries_read", "entries_changed"] {
+        for entry in list(key, false, &mut problems) {
+            if !is_entry(&entry, scopes) {
+                problems.push(format!(
+                    "{id}: `{key}` names {entry:?}, which is no decision entry ID"
+                ));
+            } else if open && key == "entries_read" && !entries.contains(&entry) {
+                problems.push(format!("{id}: `{key}` names {entry}, which no index has"));
+            }
+        }
+    }
+    for key in ["depends_on", "touches"] {
+        let tasks = list(key, false, &mut problems);
+        for task in &tasks {
+            if !as_task(task).is_some_and(|(scope, _)| scopes.contains(&scope) && task != id) {
+                problems.push(format!(
+                    "{id}: `{key}` names {task:?}, which is no other task's ID"
+                ));
+            }
+        }
+        // `scripts/status.sh` reads the IDs on the line that starts with the
+        // key: the whole list is there, and nothing else is.
+        let line = format!("{key}: [{}]", tasks.join(", "));
+        let written: Vec<&str> = yaml
+            .lines()
+            .filter(|l| l.trim_start_matches(['"', '\'']).starts_with(key))
+            .collect();
+        if key == "depends_on" && seen.contains(key) && written != [line.as_str()] {
+            problems.push(format!(
+                "{id}: `{key}` is not written on one line as `{line}`"
+            ));
+        }
+    }
+    if let Some(review) = text("review", &mut problems) {
+        let reason = review
+            .strip_prefix("opus: ")
+            .or_else(|| review.strip_prefix("sonnet: "));
+        if reason.is_none_or(|reason| reason.trim().is_empty()) {
+            problems.push(format!(
+                "{id}: `review` is not `opus: <reason>` or `sonnet: <reason>`"
+            ));
+        }
+    }
+    if let Some(milestone) = text("milestone", &mut problems)
+        && milestone != "none"
+        && !milestones.contains(&milestone)
+    {
+        problems.push(format!(
+            "{id}: `milestone` names {milestone:?}, and milestones/{milestone}.txt is not there"
+        ));
+    }
+    if let Some(checked) = text("checked_against", &mut problems) {
+        let good = checked.split_once(' ').is_some_and(|(commit, date)| {
+            (7..=40).contains(&commit.len())
+                && commit
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                && is_date(date)
+        });
+        if !good {
+            problems.push(format!(
+                "{id}: `checked_against` is not `<commit> <YYYY-MM-DD>`"
+            ));
+        }
+    }
+    if open {
+        for site in &sites {
+            for file in named_files(site) {
+                if !exists(file) {
+                    problems.push(format!(
+                        "{id}: the task scope names `{file}`, which is not in the tree \
+                         (write \"(new)\" after a file the task adds)"
+                    ));
+                }
+            }
+        }
+    }
+    problems
+}
+
+/// The pull request a record's header names ("finished in PR #55", the PR
+/// possibly a link), read from the header's first lines.
+fn record_pr(text: &str) -> Option<u32> {
+    let header = text.lines().take(6).collect::<Vec<_>>().join(" ");
+    let (_, rest) = header.split_once("**, finished in ")?;
+    let digits: String = rest
+        .trim_start_matches('[')
+        .strip_prefix("PR #")?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// What is wrong with the task document `name`, and whether it holds a
+/// task scope that `scope` was given: a heading that only reads as the
+/// scope's, a block that is not fenced or does not close, what `scope`
+/// finds in the block, and no block in the record of a task finished after
+/// the rule.
+fn document_problems(
+    name: &str,
+    text: &str,
+    scope: &dyn Fn(&str) -> Vec<String>,
+) -> (Vec<String>, bool) {
+    let mut problems = Vec::new();
+    if let Some(heading) = near_heading(text) {
+        problems.push(format!(
+            "docs/tasks/{name}: {heading:?} is not \"{HEADING}\", so no check reads its block"
+        ));
+    }
+    let has_scope = match scope_block(text) {
+        Some(Ok(yaml)) => {
+            problems.extend(scope(&yaml));
+            true
+        }
+        Some(Err(problem)) => {
+            problems.push(format!("docs/tasks/{name}: {problem}"));
+            false
+        }
+        None => {
+            if record_pr(text).is_some_and(|pr| pr > SCOPE_REQUIRED_AFTER_PR) {
+                problems.push(format!(
+                    "docs/tasks/{name} is the record of a task finished after PR \
+                     #{SCOPE_REQUIRED_AFTER_PR} and has no \"{HEADING}\""
+                ));
+            }
+            false
+        }
+    };
+    (problems, has_scope)
+}
+
+#[test]
+fn every_task_scope_has_its_fields_and_names_what_exists() {
+    let todo = read("TODO.md");
+    let open: BTreeSet<&str> = todo.lines().filter_map(open_entry_heading).collect();
+    assert!(
+        !open.is_empty() && open.iter().all(|id| as_task(id).is_some()),
+        "the scan finds the open tasks"
+    );
+    let scopes = scopes();
+    let milestones: BTreeSet<String> = milestone_files().into_keys().collect();
+    // The decision entries: each `### <ID>: <title>` of a document directly
+    // under `docs/`.
+    let entries: BTreeSet<String> = std::fs::read_dir(root().join("docs"))
+        .expect("docs/ is read")
+        .filter_map(|entry| std::fs::read_to_string(entry.unwrap().path()).ok())
+        .flat_map(|text| {
+            text.lines()
+                .filter_map(|line| line.strip_prefix("### ")?.split_once(": "))
+                .map(|(entry, _)| entry.to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(entries.contains("CRL-008"), "the scan finds the entries");
+    let exists = |path: &str| root().join(path).is_file();
+    assert!(
+        exists("AGENTS.md") && !exists("docs") && !exists("docs/no-such.md"),
+        "a named file is looked for in the tree"
+    );
+    let (mut problems, mut checked) = (Vec::new(), 0);
+    for (name, text) in task_documents() {
+        let (Some(text), Some((scope, number))) = (text, document_id(&name)) else {
+            continue;
+        };
+        let id = format!("{scope}-T{number:03}");
+        let (found, has_scope) = document_problems(&name, &text, &|yaml| {
+            scope_problems(&id, yaml, &open, &scopes, &milestones, &entries, &exists)
+        });
+        problems.extend(found);
+        checked += usize::from(has_scope);
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(checked >= 3, "the scan finds the task scopes: {checked}");
+    // The template a session copies is a scope the check passes, and shows
+    // every field but the claim. Its files are examples.
+    let template = scope_block(&read(".claude/skills/take-task/scope.md"))
+        .expect("the template has the heading")
+        .expect("and the block");
+    let task = *open.first().expect("a task is open");
+    assert_eq!(
+        scope_problems(
+            task,
+            &template,
+            &open,
+            &scopes,
+            &milestones,
+            &entries,
+            &|_| true
+        ),
+        Vec::<String>::new()
+    );
+    for key in REQUIRED
+        .iter()
+        .chain(&OPTIONAL)
+        .filter(|key| **key != CLAIMED)
+    {
+        assert!(
+            template
+                .lines()
+                .any(|line| line.starts_with(&format!("{key}:"))),
+            "the template has no `{key}`"
+        );
+    }
+}
+
+#[test]
+fn a_task_scope_is_read_from_its_block_and_its_mistakes_are_named() {
+    assert_eq!(scope_block("# X\n\n## Scope\n"), None);
+    assert!(scope_block("## Task scope\n\ntext\n").unwrap().is_err());
+    assert!(
+        scope_block("## Task scope\n```yaml\na: 1\n")
+            .unwrap()
+            .is_err()
+    );
+    assert_eq!(
+        scope_block("## Task scope\n\n```yaml\na: 1\n```\nmore\n"),
+        Some(Ok("a: 1\n".to_owned()))
+    );
+    // The block as `scripts/status.sh` reads it too: a blank may end the
+    // heading and the fences, a line of the block may start as a heading
+    // does, and only the first fence that closes ends it.
+    assert_eq!(
+        scope_block("## Task scope \n\n\n```yaml \na: 1\n## b\n\n```  \nc: 2\n```\n"),
+        Some(Ok("a: 1\n## b\n\n".to_owned()))
+    );
+    assert!(
+        scope_block("## Task scope\n\n```yaml\na: 1\n## Later\n")
+            .unwrap()
+            .is_err()
+    );
+    // Only the heading written exactly starts it, only a ```yaml fence
+    // right after it opens it, and only a bare fence closes it.
+    assert_eq!(
+        scope_block("## Task scope (draft)\n\n```yaml\na: 1\n```\n"),
+        None
+    );
+    for unfenced in [
+        "## Task scope\n\ntext\n\n```yaml\na: 1\n```\n",
+        "## Task scope\n\n```text\na: 1\n```\n",
+        "## Task scope\n\n```yamlc\na: 1\n```\n",
+        "## Task scope\n\n```\na: 1\n```\n",
+    ] {
+        assert!(scope_block(unfenced).unwrap().is_err(), "{unfenced}");
+    }
+    assert_eq!(
+        scope_block("## Task scope\n\n```yaml\na: 1\n```text\nb: 2\n```\n"),
+        Some(Ok("a: 1\n```text\nb: 2\n".to_owned()))
+    );
+    let good = "\
+outcome: The row says which failures carry the EKU.
+changelog: none
+changes:
+  - \"`docs/problems.md`, the row\"
+  - \"`tests/cli/new.rs` (new): one test\"
+must_not_change: [any verdict]
+entries_read: [PATH-006]
+entries_changed: []
+cases: []
+done_when: [\"`cargo test --locked` passes\"]
+ask_first: none
+depends_on: [TIME-T014]
+touches: []
+review: \"sonnet: documents and one test\"
+milestone: \"0.4.0\"
+checked_against: 30c69b1 2026-12-22
+";
+    let scopes = ["PATH".to_owned(), "TIME".to_owned()];
+    let milestones = BTreeSet::from(["0.4.0".to_owned()]);
+    let entries = BTreeSet::from(["PATH-006".to_owned()]);
+    let exists = |path: &str| path == "docs/problems.md";
+    let open_tasks = BTreeSet::from(["PATH-T053", "TIME-T014"]);
+    let later = BTreeSet::from(["TIME-T015"]);
+    let problems = |yaml: &str, open| {
+        let tasks = if open { &open_tasks } else { &later };
+        scope_problems(
+            "PATH-T053",
+            yaml,
+            tasks,
+            &scopes,
+            &milestones,
+            &entries,
+            &exists,
+        )
+    };
+    assert_eq!(problems(good, true), Vec::<String>::new());
+    // The edges of what is accepted: a leap day, a commit written whole, a
+    // milestone of none, the optional lists.
+    for (from, to) in [
+        ("30c69b1 2026-12-22", "30c69b1 2028-02-29"),
+        ("30c69b1 2026-12-22", "30c69b1 2000-02-29"),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b130c69b130c69b130c69b130c69b130c69 2026-01-31",
+        ),
+        ("milestone: \"0.4.0\"", "milestone: none"),
+        (
+            "ask_first: none",
+            "ask_first: none\nalready_done: [one thing]\nopen_points: [another]",
+        ),
+        ("sonnet: documents", "opus: code"),
+        // An entry the task adds is in no index yet, and only `depends_on`
+        // keeps to one line.
+        ("entries_changed: []", "entries_changed: [PATH-099]"),
+        ("touches: []", "touches:\n  - TIME-T014"),
+    ] {
+        assert!(good.contains(from), "{from}");
+        assert_eq!(
+            problems(&good.replacen(from, to, 1), true),
+            Vec::<String>::new(),
+            "{to}"
+        );
+    }
+    // A task it names may have finished since.
+    assert_eq!(
+        problems(&good.replace("[TIME-T014]", "[TIME-T015]"), true),
+        Vec::<String>::new()
+    );
+    // A record's files and entries are not looked for: they may have gone.
+    let gone = good
+        .replace("docs/problems.md", "docs/gone.md")
+        .replace("[PATH-006]", "[PATH-007]")
+        .replace(" (new)", "");
+    assert_eq!(problems(&gone, true).len(), 3);
+    assert_eq!(problems(&gone, false), Vec::<String>::new());
+    // Each mistake is named, and only it.
+    for (from, to, problem) in [
+        ("changelog: none\n", "", "has no `changelog`"),
+        (
+            "ask_first: none",
+            "ask_first: none\nextra: 1",
+            "unknown field",
+        ),
+        (
+            "outcome: The",
+            "outcome: [The]\n#",
+            "`outcome` is not a nonblank string",
+        ),
+        (
+            "must_not_change: [any verdict]",
+            "must_not_change: []",
+            "`must_not_change` is empty",
+        ),
+        ("[PATH-006]", "[PATH-T006]", "no decision entry ID"),
+        ("[PATH-006]", "[XYZ-006]", "no decision entry ID"),
+        ("[PATH-006]", "[PATH-007]", "PATH-007, which no index has"),
+        // `depends_on` in any form but the one line the status script reads.
+        (
+            "depends_on: [TIME-T014]",
+            "depends_on:\n  - TIME-T014",
+            "`depends_on` is not written on one line",
+        ),
+        (
+            "depends_on: [TIME-T014]",
+            "depends_on: [TIME-T014,\n  TIME-T015]",
+            "`depends_on` is not written on one line",
+        ),
+        (
+            "depends_on: [TIME-T014]",
+            "\"depends_on\": [TIME-T014]",
+            "`depends_on` is not written on one line",
+        ),
+        (
+            "depends_on: [TIME-T014]",
+            "depends_on: [TIME-T014] # after TIME-T015",
+            "`depends_on` is not written on one line",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2026-02-30",
+            "`checked_against` is not",
+        ),
+        ("[TIME-T014]", "[TIME-014]", "no other task's ID"),
+        ("[TIME-T014]", "[PATH-T053]", "no other task's ID"),
+        ("ask_first: none", "ask_first: asked", "`ask_first` is not"),
+        (
+            "ask_first: none",
+            "ask_first: \"not answered: \"",
+            "`ask_first` is not",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: \"answered soon: keep it\"",
+            "`ask_first` is not",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: none\nclaimed: soon",
+            "`claimed` is not",
+        ),
+        (
+            "sonnet: documents and one test",
+            "haiku: cheap",
+            "`review` is not",
+        ),
+        (
+            "\"0.4.0\"",
+            "\"0.9.0\"",
+            "milestones/0.9.0.txt is not there",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "main 2026-12-22",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 22 December",
+            "`checked_against` is not",
+        ),
+        (
+            "`docs/problems.md`",
+            "`docs/gone.md`",
+            "`docs/gone.md`, which is not in the tree",
+        ),
+        (" (new)", "", "`tests/cli/new.rs`, which is not in the tree"),
+        // A date is one of the calendar, written `YYYY-MM-DD`.
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2026-04-31",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2026-02-29",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2100-02-29",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2026-00-10",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2026-12-00",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2026/12-22",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2026-12/22",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2026-12-2",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b1 2026-12-222",
+            "`checked_against` is not",
+        ),
+        // A commit is seven to forty hex digits.
+        (
+            "30c69b1 2026-12-22",
+            "30c69b 2026-12-22",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69b130c69b130c69b130c69b130c69b130c69b 2026-12-22",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30c69bg 2026-12-22",
+            "`checked_against` is not",
+        ),
+        (
+            "30c69b1 2026-12-22",
+            "30C69B1 2026-12-22",
+            "`checked_against` is not",
+        ),
+        ("[PATH-006]", "[PATH-06]", "no decision entry ID"),
+        ("[PATH-006]", "[PATH-0006]", "no decision entry ID"),
+        ("[PATH-006]", "[PATH-0A6]", "no decision entry ID"),
+        (
+            "outcome: The row says which failures carry the EKU.",
+            "outcome: \"\"",
+            "`outcome` is not a nonblank string",
+        ),
+        (
+            "outcome: The row says which failures carry the EKU.",
+            "outcome: \"  \"",
+            "`outcome` is not a nonblank string",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: \"answered 2026-12-22: \"",
+            "`ask_first` is not",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: \"answered 2026-12-22 which bound\"",
+            "`ask_first` is not",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: none\nalready_done: nothing",
+            "`already_done` is not a list of nonblank strings",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: none\nopen_points: [\"\"]",
+            "`open_points` is not a list of nonblank strings",
+        ),
+        (
+            "milestone: \"0.4.0\"",
+            "milestone: 0.4",
+            "`milestone` is not a nonblank string",
+        ),
+        // A file named under either of the other two fields is looked for.
+        (
+            "must_not_change: [any verdict]",
+            "must_not_change: [\"`docs/gone.md`\"]",
+            "`docs/gone.md`, which is not in the tree",
+        ),
+        (
+            "`cargo test --locked` passes",
+            "`docs/gone.md` holds it",
+            "`docs/gone.md`, which is not in the tree",
+        ),
+        ("touches: []", "touches: [TIME-014]", "`touches` names"),
+        ("touches: []", "touches: [XYZ-T014]", "`touches` names"),
+        ("[TIME-T014]", "[XYZ-T014]", "`depends_on` names"),
+        (
+            "entries_changed: []",
+            "entries_changed: PATH-006",
+            "`entries_changed` is not a list of nonblank strings",
+        ),
+        (
+            "entries_changed: []",
+            "entries_changed: [PATH-T006]",
+            "`entries_changed` names",
+        ),
+        (
+            "changelog: none",
+            "changelog: [none]",
+            "`changelog` is not a nonblank string",
+        ),
+        (
+            "cases: []",
+            "cases: none",
+            "`cases` is not a list of nonblank strings",
+        ),
+        (
+            "changes:\n  - \"`docs/problems.md`, the row\"\n  - \"`tests/cli/new.rs` (new): one test\"\n",
+            "changes: []\n",
+            "`changes` is empty",
+        ),
+        (
+            "done_when: [\"`cargo test --locked` passes\"]",
+            "done_when: []",
+            "`done_when` is empty",
+        ),
+        (
+            "must_not_change: [any verdict]",
+            "must_not_change: [any verdict, \"  \"]",
+            "`must_not_change` is not a list of nonblank strings",
+        ),
+        (
+            "sonnet: documents and one test",
+            "sonnet:  ",
+            "`review` is not",
+        ),
+    ] {
+        assert!(good.contains(from), "{from}");
+        let found = problems(&good.replacen(from, to, 1), true);
+        assert!(
+            found.len() == 1 && found[0].contains(problem),
+            "{from} -> {to}: {found:?}"
+        );
+    }
+    // A finished task's scope may name a file a later change removed, an
+    // entry a reindex renamed, and tasks that have finished since.
+    assert_eq!(
+        problems(&good.replace("`docs/problems.md`", "`docs/gone.md`"), false),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        problems(&good.replace("[PATH-006]", "[PATH-007]"), false),
+        Vec::<String>::new()
+    );
+    assert!(is_date("2028-02-29") && !is_date("2026-02-29") && !is_date("2026-13-01"));
+    // A heading that only reads as the scope's is named; the exact one and
+    // other headings are not.
+    assert_eq!(near_heading("# T\n\n## Task scope\n\n## Scope\n"), None);
+    // A heading on another subject, and a sentence that starts with the
+    // words, are not near it.
+    assert_eq!(
+        near_heading(
+            "# T\n\n## Task list\n\n## The scope\n\n## Task scopes\n\nTask scope is above.\n"
+        ),
+        None
+    );
+    for heading in [
+        "### Task scope",
+        "## Task Scope",
+        "## Task scope (draft)",
+        "# task scope",
+        "## Task  scope",
+        "  ## Task scope",
+        "## Task scope:",
+        "## Task scope.",
+        "## Task scope(draft)",
+        "## Task scope\u{2014}draft",
+    ] {
+        assert_eq!(
+            near_heading(&format!("# T\n\n{heading}  \n")),
+            Some(heading)
+        );
+    }
+    // A question is asked, then answered with its date; a finished task's is
+    // answered.
+    let asked = good.replace(
+        "ask_first: none",
+        "ask_first: \"not answered: which bound\"",
+    );
+    let answered = good.replace(
+        "ask_first: none",
+        "ask_first: \"answered 2026-12-22: which bound; the owner: none\"",
+    );
+    assert_eq!(problems(&asked, true), Vec::<String>::new());
+    assert_eq!(problems(&answered, true), Vec::<String>::new());
+    assert_eq!(problems(&answered, false), Vec::<String>::new());
+    let unanswered = problems(&asked, false);
+    assert!(
+        unanswered.len() == 1 && unanswered[0].contains("is still \"not answered\""),
+        "{unanswered:?}"
+    );
+    // The claim alone is an open task's whole scope while it is written; it
+    // may stay beside the fields until they are checked; a record has none.
+    assert_eq!(
+        problems("claimed: 2026-12-22\n", true),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        problems(&format!("{good}claimed: 2026-12-22\n"), true),
+        Vec::<String>::new()
+    );
+    for record in [
+        "claimed: 2026-12-22\n".to_owned(),
+        format!("{good}claimed: 2026-12-22\n"),
+    ] {
+        let found = problems(&record, false);
+        assert!(
+            found.len() == 1 && found[0].contains("still says `claimed`"),
+            "{found:?}"
+        );
+    }
+    // A claim beside one field is a scope with the other fields missing.
+    let partial = problems("claimed: 2026-12-22\noutcome: One thing.\n", true);
+    assert!(
+        partial.len() == REQUIRED.len() - 1 && partial.iter().all(|p| p.contains("has no `")),
+        "{partial:?}"
+    );
+    let undated = problems("claimed: soon\n", true);
+    assert!(
+        undated.len() == 1 && undated[0].contains("`claimed` is not"),
+        "{undated:?}"
+    );
+    assert_eq!(problems("- a\n", true).len(), 1);
+    // One mapping: a second YAML document after it is not read as fields.
+    let second = problems(&format!("{good}---\nextra: 1\n"), true);
+    assert!(
+        second.len() == 1 && second[0].contains("not one YAML mapping"),
+        "{second:?}"
+    );
+    let broken = problems("a: [", true);
+    assert!(
+        broken.len() == 1 && broken[0].contains("not valid YAML"),
+        "{broken:?}"
+    );
+    assert_eq!(
+        named_files(
+            "`a/b.rs:12` and `c.rs` and `x y/z.md` and `d/e.md` (new) and `f/g` and `h.i/j` \
+             and `tests/fixtures/gone.exe` and `.github/workflows/gone.yaml` and `k/l.md` \
+             beside the (new) one"
+        ),
+        [
+            "a/b.rs",
+            "tests/fixtures/gone.exe",
+            ".github/workflows/gone.yaml",
+            "k/l.md"
+        ]
+    );
+    // Words after the task's ID that hold "finished in" name no pull request.
+    assert_eq!(
+        record_pr("# T\n\nTask detail for **X-T001**; X-T002 was finished in PR #999.\n"),
+        None
+    );
+    assert_eq!(
+        record_pr("# T\n\nRecord of **X-T001**, finished in PR #340.\n"),
+        Some(340)
+    );
+    assert_eq!(
+        record_pr("# T\n\nRecord of **X-T001**, finished in [PR #55](u)."),
+        Some(55)
+    );
+    assert_eq!(record_pr("# T\n\nTask detail for **X-T001**.\n"), None);
+    // Only the header's first lines are read.
+    assert_eq!(
+        record_pr(
+            "# T\n\nTask detail for **X-T001**.\n\nA\n\nB\n\nRecord of **X-T002**, finished in PR #999.\n"
+        ),
+        None
+    );
+    // A document whole. An open task's scope is read and what it names is
+    // looked for; a record needs a scope only after the rule.
+    let document =
+        |text: &str| document_problems("path-t053.md", text, &|yaml| problems(yaml, true));
+    let fenced = |yaml: &str| {
+        format!("# T\n\nTask detail for **PATH-T053**.\n\n{HEADING}\n\n```yaml\n{yaml}```\n")
+    };
+    assert_eq!(document(&fenced(good)), (Vec::new(), true));
+    assert_eq!(
+        document("# T\n\nTask detail for **PATH-T053**.\n"),
+        (Vec::new(), false)
+    );
+    let record = |pr: u32| format!("# T\n\nRecord of **PATH-T053**, finished in PR #{pr}.\n");
+    assert_eq!(
+        document(&record(SCOPE_REQUIRED_AFTER_PR)),
+        (Vec::new(), false)
+    );
+    for (text, has_scope, problem) in [
+        (
+            record(SCOPE_REQUIRED_AFTER_PR + 1),
+            false,
+            "is the record of a task finished after PR",
+        ),
+        (
+            fenced(good).replace(HEADING, "### Task scope"),
+            false,
+            "\"### Task scope\" is not \"## Task scope\"",
+        ),
+        (fenced(good).replace("```\n", ""), false, "does not close"),
+        (
+            fenced(good).replace("```yaml\n", ""),
+            false,
+            "is not followed by a ```yaml block",
+        ),
+        (
+            fenced(&good.replace("docs/problems.md", "docs/gone.md")),
+            true,
+            "`docs/gone.md`, which is not in the tree",
+        ),
+    ] {
+        let (found, scope) = document(&text);
+        assert!(
+            found.len() == 1 && found[0].contains(problem) && scope == has_scope,
+            "{text:?}: {found:?}"
+        );
+    }
+}
+
+/// The documents a skill or a document under `docs/` quotes by name, each
+/// with the name it is cited by: `AGENTS.md, "Pre-1.0 flow"`,
+/// `docs/testing.md "Development cycle"`.
+const QUOTED: [(&str, &str); 2] = [
+    ("AGENTS.md", "AGENTS.md"),
+    ("docs/testing.md", "testing.md"),
+];
+
+/// `text` on one line: each run of white space one space, and a quotation
+/// mark escaped inside a YAML string plain.
+fn flat(text: &str) -> String {
+    text.replace("\\\"", "\"")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The words `text` (already [`flat`]) quotes right after naming `name`:
+/// `name "words"`, `name, "words"`, `name: "words"`, `name section "words"`,
+/// `name ("words")`, `name's "words"`, the name possibly in backticks or the
+/// text of a link.
+fn quoted_after<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
+    let mut quoted = Vec::new();
+    for (at, _) in text.match_indices(name) {
+        let mut rest = &text[at + name.len()..];
+        rest = rest.trim_start_matches('`');
+        if let Some(link) = rest.strip_prefix("](") {
+            let Some((_, after)) = link.split_once(')') else {
+                continue;
+            };
+            rest = after;
+        }
+        for optional in ["'s", ",", ":", " section", " ", "("] {
+            rest = rest.strip_prefix(optional).unwrap_or(rest);
+        }
+        if let Some((words, _)) = rest.strip_prefix('"').and_then(|r| r.split_once('"')) {
+            quoted.push(words);
+        }
+    }
+    quoted
+}
+
+/// The words `text` quotes after `name` that `source`, the document so
+/// named, does not hold in any case (a heading's words are among its
+/// words), and how many quotations were read.
+fn quotations_not_in(text: &str, name: &str, source: &str) -> (Vec<String>, usize) {
+    let body = flat(source).to_lowercase();
+    let text = flat(text);
+    let quoted = quoted_after(&text, name);
+    let missing = quoted
+        .iter()
+        .filter(|words| !body.contains(&words.to_lowercase()))
+        .map(|words| (*words).to_owned())
+        .collect();
+    (missing, quoted.len())
+}
+
+/// Every Markdown file under `dir`, as (path from the root, text).
+fn markdown_under(dir: &str, found: &mut Vec<(String, String)>) {
+    let mut names: Vec<String> = std::fs::read_dir(root().join(dir))
+        .unwrap_or_else(|error| panic!("{dir} is read: {error}"))
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    for name in names {
+        let path = format!("{dir}/{name}");
+        if root().join(&path).is_dir() {
+            markdown_under(&path, found);
+        } else if name.ends_with(".md") {
+            found.push((path.clone(), read(&path)));
+        }
+    }
+}
+
+/// A skill or a document that names AGENTS.md or testing.md and then quotes
+/// it quotes words it holds, a heading's among them. Words that leave the
+/// document, or a section cited before it is written, fail here and not in
+/// the session that follows the citation and finds nothing.
+#[test]
+fn words_quoted_from_agents_md_and_testing_md_are_in_them() {
+    let mut texts = Vec::new();
+    markdown_under("docs", &mut texts);
+    markdown_under(".claude/skills", &mut texts);
+    let mut problems = Vec::new();
+    for (document, name) in QUOTED {
+        let source = read(document);
+        // Quotations read in the documents, and in the skills.
+        let mut checked = [0, 0];
+        for (path, text) in texts.iter().filter(|(path, _)| path != document) {
+            let (missing, quoted) = quotations_not_in(text, name, &source);
+            checked[usize::from(path.starts_with(".claude/skills/"))] += quoted;
+            problems.extend(missing.iter().map(|words| {
+                format!(
+                    "{path} quotes {words:?} from {document}, which has no such heading and \
+                     no such words"
+                )
+            }));
+        }
+        assert!(
+            checked[0] > 0 && checked[1] > 0,
+            "the scan finds the citations of {document}, in docs/ and in .claude/skills/: \
+             {checked:?}"
+        );
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn a_quotation_is_read_after_the_name_of_its_document() {
+    let text = flat(
+        "AGENTS.md \"Pre-1.0 flow\" item 3; (AGENTS.md,\n  \"Task tracking\"); \
+         AGENTS.md (\"Commands\"); AGENTS.md's \"Commands\" line; \
+         [AGENTS.md](../AGENTS.md) \"Fuzzing\"; in a scope: AGENTS.md, \\\"Fixtures\\\" \
+         and AGENTS.md says \"no\"; AGENTS.md. \"Nor this\"; \
+         AGENTS.md: \"Release status\"; AGENTS.md section \"Review findings\"; \
+         `AGENTS.md`: \"Start here\"; [`AGENTS.md`](../AGENTS.md) \"Fixtures\"; \
+         ``AGENTS.md``, \"Commands\"",
+    );
+    assert_eq!(
+        quoted_after(&text, "AGENTS.md"),
+        [
+            "Pre-1.0 flow",
+            "Task tracking",
+            "Commands",
+            "Commands",
+            "Fuzzing",
+            "Fixtures",
+            "Release status",
+            "Review findings",
+            "Start here",
+            "Fixtures",
+            "Commands"
+        ]
+    );
+    assert_eq!(
+        quoted_after("docs/testing.md \"Development cycle\"", "testing.md"),
+        ["Development cycle"]
+    );
+    // Quoted words are words the document holds, a heading's among them,
+    // in any case and however they wrap; any others are named.
+    let source = "# Rules\n\n## Task tracking\n\nOne task, one PR,\n  one commit.\n";
+    assert_eq!(
+        quotations_not_in(
+            "AGENTS.md \"Task tracking\", AGENTS.md \"one task, one\n  PR\" and \
+             AGENTS.md's \"Rules\"",
+            "AGENTS.md",
+            source
+        ),
+        (Vec::new(), 3)
+    );
+    assert_eq!(
+        quotations_not_in(
+            "AGENTS.md \"Task tracking\" and AGENTS.md, \"Two tasks\"; \
+             AGENTS.md \"tracking tasks\"",
+            "AGENTS.md",
+            source
+        ),
+        (vec!["Two tasks".to_owned(), "tracking tasks".to_owned()], 3)
+    );
+}
