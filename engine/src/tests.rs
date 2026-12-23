@@ -8,6 +8,7 @@ mod cms_audit;
 mod crl_applicability;
 mod crl_fetch_fixtures;
 mod digest_algorithms;
+mod failure_certificates;
 mod fixture_faults;
 mod generated_fixtures;
 mod issuer_names;

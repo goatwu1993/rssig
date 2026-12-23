@@ -76,7 +76,7 @@ that.
 | `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T050` | LIMIT-T049 fix: Keep the decoded names of CRLs and certificate reports in fewer octets |
+| `LIMIT` | `LIMIT-T051` | LIMIT-T050 fix: Decide what bounds the certificate reports of an MSIX/AppX file whose signatures are compressed |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
 | `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
@@ -107,7 +107,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T048.
+  counter goes. Waits for LIMIT-T048 and LIMIT-T050.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -209,17 +209,13 @@ that.
   that brings fresh keys pays again (64 searches today: 448 × 64 = 28,672 checks). The CRLs are configuration or retrieved. `crypto_operations` (1,024) holds this today, as does each search's reservation of the store's bytes (`charge_loaded`), and
   LIMIT-T027 removes those counters. Read what OpenSSL and Bouncy Castle do per chain before
   proposing a figure.
-- [ ] **LIMIT-T047** test: Pin that the certificates a file's failures report are the file's own, each signature's from its own CMS.
-  A failure reports the certificates of its signature and path whole: one certificate of 60 KB made
-  an error of 245 KB when revoked and of 484 KB when its status was unknown (debug build, 2026-12-22).
-  Under `any` a result keeps a failure for each signature set aside. Read in the code, each
-  signature's failure draws only on the certificates of its own CMS, so what all the failures hold
-  grows with the file and is not multiplied by the number of signatures; no test holds that, and
-  LIMIT-T027 removes `report_certificates`, the counter that would refuse it otherwise. Add the
-  test (signatures sharing nothing, each failing: the failures' certificate reports together are
-  bounded by a fixed multiple of the file); if it does not hold, bound it before LIMIT-T027, as
-  CRL-065 bounds what a failure holds of a CRL. An RDP signature's signers sharing one certificate
-  are LIMIT-T043's. Found in LIMIT-T045.
+- [ ] **LIMIT-T050** fix: Decide what bounds the certificate reports of an MSIX/AppX file whose signatures are compressed.
+  A signature part may be DEFLATE-compressed and expand to 4 MiB, and what a failure reports is bounded by the expanded octets
+  (POLICY-003): an MSIX of 22 KB whose signature holds 46 certificates of 60 KB fails with 22.8 MB of JSON, 1,022 times the file
+  (`an_msix_failure_is_bounded_by_the_signature_as_it_expands`, debug build, 2026-12-22). The command line refuses to print it
+  (LIMIT-007); a library caller has no such guard. For a bundle, read in the code and not measured: its members' signatures may expand
+  to 256 MiB together, held down today by `decoded_bytes`, `certificates` and `report_certificates`, which LIMIT-T027 removes. Measure
+  a bundle under `any` with those out of reach, then bound it or say why it is safe. Found in LIMIT-T047.
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads

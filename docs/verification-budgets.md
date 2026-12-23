@@ -55,6 +55,8 @@ What a failed search's error holds of a CRL is bounded by no counter but by
 figures, whatever the CRL holds: 16 entries, eight extensions of the CRL and three of an entry, and values
 and an issuer in full only up to 256 octets (32 in an entry), under 32 KiB of JSON in all (LIMIT-T045). A verification makes that part, the digests of
 the values not in full included, once for a CRL and once for each serial number whose entries a failure names.
+What the failures of a file hold of certificates is bounded by the signatures' own octets, not multiplied by their number
+([POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)).
 A certificate's own cRLDistributionPoints and issuerAltName are read once with the certificate, and each CRL with an
 issuingDistributionPoint is matched with it once, however many paths and searches judge the two; no more than 16 points named relative
 to the CRL issuer are matched, each kept as what it adds to the issuer's name (LIMIT-T018, [CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
