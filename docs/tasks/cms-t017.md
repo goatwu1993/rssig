@@ -1,8 +1,60 @@
 # CMS-T017 fix: Accept signed attributes in the order received
 
-Task detail for **CMS-T017** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Found by
+Record of **CMS-T017**, finished in PR #389. Found by
 [the test on real files](tsa-t012.md#the-test-on-real-files).
+
+## Task scope
+
+```yaml
+outcome: >-
+  A signed attribute list in any order is accepted when the signature is
+  correct over it as written, in file signatures, RDP signatures and
+  timestamps, where a list out of DER order was refused in every mode, and
+  `parse` and the library's parsers, which check no signature, read one; the
+  values inside one signed attribute must still be in DER order.
+changelog: >-
+  A signature or timestamp whose signed attributes are not in DER order is now
+  accepted when it is correct over them as written, and `parse` reads one
+changes:
+  - "`engine/src/parse/signer.rs`, `Attributes::from_node`: the check of the list's order goes, the check of each value set stays; the doc comment on `Attributes`"
+  - "`engine/src/tests/cms_audit.rs`: the generator of the eight fixtures and its test, the test of a list out of order with a repeated or misplaced attribute, and the test of values reordered after signing; the token and countersignature builders take the function that makes the SignerInfo; `engine/src/tests.rs`: the generator's line"
+  - "`engine/tests/parse_core.rs`, `structured_signer_bounds_and_attribute_rules_are_explicit`: a list out of order is read in that order, a value set out of order is refused"
+  - "`tests/cli/cms_audit.rs`, `signed_attributes_are_accepted_in_the_order_received` (a new test)"
+  - "`tests/cases.json`, `tests/fixtures/manifest.json`, `tests/coverage-inventory.json`: the cases and fixtures below"
+  - "CMS-008 in `docs/cms.md`: its title, rule, Decided by and Sources; the words on attribute order in CMS-010 and CMS-015, whose rules stay; `docs/cms-security.md`: the two rows that link it and the sentence on ordering"
+  - "`docs/library.md`: what `Attributes::parse` accepts, and a migration note; `docs/rdp.md`: DER ordering"
+  - "`docs/tasks/tsa-t012.md`: OpenSSL and Bouncy Castle have now been run on the four files; `docs/tasks/cms-t012.md`: F7 is finished, and so says the entry of CMS-T012 in `TODO.md`"
+  - "`CHANGELOG.md`, the entry in `TODO.md` and this document"
+must_not_change:
+  - "a list put in another order after signing is refused for any signer: a publisher, an RDP signer, a token and a countersignature"
+  - "a signed attribute whose values are out of DER order is refused, in any list"
+  - "the signature is checked over the bytes received: nothing is sorted or re-encoded"
+  - "which signed attributes may repeat (CMS-009) and which set an attribute may sit in (CMS-019), whatever the order"
+  - "the verdict of every case that is on main"
+  - "the bytes of every fixture that is on main (`committed_fixtures_match_their_generators`)"
+entries_read: [CMS-001, CMS-005, CMS-006, CMS-009, CMS-011, CMS-019, CMS-020, TSA-001]
+entries_changed: [CMS-008, CMS-010, CMS-015]
+cases:
+  - "added, accepted: `cms-008-good-attribute-order` and its `-integrity-only`, `cms-008-good-rfc3161-token-attribute-order` and its `-integrity-only`, `cms-008-good-countersignature-attribute-order`, `cms-008-good-rdp-attribute-order`, `cms-008-parse-attribute-order`"
+  - "added, rejected before and after: `cms-008-bad-attribute-order-changed-after-signing` and its `-integrity-only`, `cms-008-bad-rfc3161-token-attribute-order-changed-after-signing`, `cms-008-bad-countersignature-attribute-order-changed-after-signing`, `cms-008-bad-rdp-attribute-order-changed-after-signing`"
+  - "fixtures added: `good-cms-attribute-order.exe`, `bad-cms-attribute-order-changed.exe`, `good-rfc3161-token-attribute-order.exe`, `bad-rfc3161-token-attribute-order-changed.exe`, `good-countersignature-attribute-order.exe`, `bad-countersignature-attribute-order-changed.exe`, `good-rdp-attribute-order.rdp`, `bad-rdp-attribute-order-changed.rdp`"
+done_when:
+  - "`signed_attributes_are_accepted_in_the_order_received` fails without the change (`noncanonical signed attribute order`) and passes with it"
+  - "`attribute_order_fixtures_differ_only_by_the_order_of_the_list`: each fixture's builder makes the committed sorted file when the list is left alone"
+  - "`structured_signer_bounds_and_attribute_rules_are_explicit` fails without the change, and when the check of the values goes too"
+  - "`a_list_out_of_order_hides_no_repeated_or_misplaced_attribute` (a new test): CMS-009 and CMS-019 refuse such an attribute in a list out of order"
+  - "`values_put_out_of_order_after_signing_are_refused` (a new test): rssig refuses what both references accept"
+  - "`make verdict-report` lists the seven accepted cases alone as moved, each covered by the owner's answer: an RDP signature is a file's own, and `parse` reads what the changed library test does"
+  - "the four files, by package and version, are verified by OpenSSL and refused by Bouncy Castle at the commits below, and rssig verifies them with `--integrity-only` and with `--no-revocation` and the two DigiCert roots they need"
+  - "the tests of what changed pass, and CI's checks of the head are green"
+ask_first: "answered 2026-12-23: accept a signed list that is out of DER order? \"Accept, like OpenSSL (Recommended)\" (recorded by PR #375)"
+depends_on: []
+touches: [CMS-T012, CMS-T013, CMS-T014, TEST-T016, TSA-T012, TSA-T014]
+review: "opus: engine/src, cases, fixtures and a Decided acceptance entry change"
+risk: "high: product code, cases, fixtures and an acceptance entry change"
+milestone: "0.4.0"
+checked_against: b1c1653 2026-12-23
+```
 
 ## Owner decision
 
@@ -22,8 +74,8 @@ checked. It holds for a file's own signature and a timestamp's signer alike.
 
 All are .NET assemblies for the legacy (EdgeHTML) WebView, signed by the .NET
 Foundation, with an RFC 3161 token from "DigiCert SHA2 Timestamp Responder"
-whose signer writes its signed attributes out of DER order. Each fails today,
-in every mode, integrity-only included, as `invalid_timestamp` at `timestamp`
+whose signer writes its signed attributes out of DER order. Before this task
+each failed in every mode, integrity-only included, as `invalid_timestamp` at `timestamp`
 ("noncanonical signed attribute order"). Each is the signed file under
 `lib/net462/` of its nuget.org package:
 
@@ -34,12 +86,30 @@ in every mode, integrity-only included, as `invalid_timestamp` at `timestamp`
 | Microsoft.Toolkit.Wpf.UI.Controls.WebView 5.0.0 | 2018-10-31 | `0b8b306f95f08cb35bb7b241ebf9f08d9ff9afca1e8aa7ca88c9bf6cea1d7201` |
 | Microsoft.Toolkit.Forms.UI.Controls.WebView 5.0.0 | 2018-10-31 | `c8e9824b188a3142a54965bd2dc94deadfaa3ec0cda686147be52b567172b791` |
 
-With the list-order check taken out they pass integrity-only. With trust they
-then fail `untrusted_root`, as the run had no DigiCert root.
+Run on 2026-12-23 on the four files, whose signer's own list is sorted and
+whose token's list is not, its value sets sorted:
 
-**Not tested:** neither OpenSSL nor Bouncy Castle was run on these files (what
-they do is read from their source), nor was Windows, nor rssig with the
-DigiCert root that could let them pass a trusted verification.
+- OpenSSL 3a3f1356 verifies each token: `openssl ts -verify -token_in` with
+  the digest of the signature value and DigiCert Assured ID Root CA.
+- Bouncy Castle e03fee0b refuses each token: `SignerInformation.verify` with
+  the token's own signer certificate returns false.
+- rssig refused each as `invalid_timestamp`. It now verifies each with
+  `--integrity-only`, and with `--no-revocation` and the two roots the files
+  need: DigiCert Assured ID Root CA (the tokens, and the publisher of
+  Win32.UI.Controls 3.0.0) and DigiCert High Assurance EV Root CA (the
+  publisher of the other three), both from the PyPI package certifi 2022.12.7.
+
+The fixtures as a control, through the same two builds: `openssl smime -verify
+-noverify` (the publisher's signature; OpenSSL 3.0.13 refuses even a good
+file so), `openssl cms -verify -noverify` (the token) and
+`SignerInformation.verify`:
+
+| Signed attributes | OpenSSL | Bouncy Castle | rssig |
+| --- | --- | --- | --- |
+| list out of order, signed so (publisher, token) | verifies | refuses | verifies |
+| list put out of order after signing (publisher, token) | refuses | verifies | refuses |
+| values of one attribute out of order, signed so (`bad-cms-value-order.exe`) | refuses | refuses | refuses |
+| values of one attribute put out of order after signing (`good-cms-structure.exe`, its two values swapped) | verifies | verifies | refuses |
 
 ## What the sources say
 
@@ -59,28 +129,4 @@ DigiCert root that could let them pass a trusted verification.
   digests it (`cms/SignerInformation.java:346-351`,
   `asn1/ASN1Set.java:368-385`), so such a signature does not verify.
 
-This is F7 of [cms-t012.md](cms-t012.md), settled here: CMS-008's "Decided by"
-and Sources are corrected in the same change.
-
-## The work
-
-- A fixture and case first (AGENTS.md, "Required TDD workflow"): a synthetic
-  file whose signed list is out of order and correctly signed as written, with
-  its sorted counterpart, for a file signature and for an RFC 3161 token, and
-  a list reordered after signing, which must fail. The four files may not be
-  committed: they are not ours to distribute.
-- `Attributes::from_node` (`engine/src/parse/signer.rs`): drop the check of
-  the list's order, keep the check of each value set.
-- No case or fixture pins the list's order today; the cases of CMS-008 pin the
-  order of values. What states it: an assertion in
-  `engine/tests/parse_core.rs` (`Attributes::parse` refuses a signed set out
-  of order), the doc comment on `Attributes`, "Signed attribute order must be
-  canonical" in [library.md](../library.md), CMS-008's title and rule, and in
-  [cms-security.md](../cms-security.md) the two table rows that link CMS-008
-  and "canonical ordering is enforced on the signed attribute data", and
-  "DER ordering" under "CMS and trust rules" in [rdp.md](../rdp.md) (an RDP
-  signer's list is read by the same code; its value sets stay checked).
-- Run what was not run, on the four files, by package and version: OpenSSL and
-  Bouncy Castle at the commits above, and rssig with the DigiCert root the
-  files need, for a trusted verification. Windows stays untested.
-- CHANGELOG.md: a user sees more files accepted.
+This is F7 of [cms-t012.md](cms-t012.md), settled here.

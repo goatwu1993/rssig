@@ -48,7 +48,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-005](#cms-005-the-messagedigest-attribute-must-match-the-content) | The messageDigest attribute must match the content | Decided | acceptance |
 | [CMS-006](#cms-006-the-signed-contenttype-must-match-the-encapsulated-content) | The signed contentType must match the encapsulated content | Decided | acceptance |
 | [CMS-007](#cms-007-the-signers-digest-algorithm-must-be-listed-in-digestalgorithms) | The signer's digest algorithm must be listed in digestAlgorithms | Decided | acceptance |
-| [CMS-008](#cms-008-signed-attributes-are-verified-exactly-as-encoded-in-canonical-order) | Signed attributes are verified exactly as encoded, in canonical order | Decided | acceptance |
+| [CMS-008](#cms-008-signed-attributes-are-verified-exactly-as-encoded-in-the-order-received) | Signed attributes are verified exactly as encoded, in the order received | Decided | acceptance |
 | [CMS-009](#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo) | Single-instance attributes occur at most once in a SignerInfo | Decided | acceptance |
 | [CMS-010](#cms-010-signeddata-and-signerinfo-must-be-well-formed-with-supported-versions) | SignedData and SignerInfo must be well-formed with supported versions | Decided | acceptance |
 | [CMS-011](#cms-011-unknown-attributes-stay-opaque-and-their-oids-must-be-minimally-encoded) | Unknown attributes stay opaque, and their OIDs must be minimally encoded | Decided | acceptance |
@@ -293,20 +293,53 @@ Countersignatures have no enclosing set to check.
     `crypto/pkcs7/pkcs7.cc:73` skips the set when parsing.
   - [cms-security.md](cms-security.md), row "Digest algorithms".
 
-### CMS-008: Signed attributes are verified exactly as encoded, in canonical order
+### CMS-008: Signed attributes are verified exactly as encoded, in the order received
 
-Signed attributes and each attribute's value SET must be in DER
-(lexicographic) order as signed. Verification never sorts or re-encodes them,
-so a correctly signed but non-canonical set is `invalid_signature` at `cms`.
+The signature is checked over the signed attributes as the file holds them.
+Verification never sorts or re-encodes them, so a list in any order is
+accepted when it was signed in that order, and one put in another order after
+signing fails. The values inside one signed attribute must be in DER
+(lexicographic) order, whatever was signed. A failure is `invalid_signature`
+at `cms`, or `invalid_timestamp` at `timestamp` in a timestamp's signer. The
+rule is the same for every signer: a file's own, nested or not, an RDP
+file's, and a timestamp's (an RFC 3161 token's or a PKCS#9 countersignature).
+
+This accepts what the RFC forbids: DER orders the list too. Some real
+timestamps, signed out of that order by DigiCert's responder in 2018, need it
+([cms-t017.md](tasks/cms-t017.md#the-four-files)).
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #37 (CMS-T001)
+- **Decided by:** owner, PR #375 (2026-12-23, in the Claude conversation,
+  CMS-T017: "Accept, like OpenSSL (Recommended)"), for the order of the list;
+  written choice, PR #37 (CMS-T001), for the order of one attribute's values,
+  stricter than both references for values put out of order after signing
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 5652 section 5.3: SignedAttributes MUST be DER encoded; X.690
-    section 11.6 orders SET OF components.
+  - RFC 5652 section 5.3: "SignedAttributes MUST be DER encoded, even if the
+    rest of the structure is BER encoded"; X.690 section 11.6 orders SET OF
+    components.
+  - OpenSSL verifies the list in the order received
+    (`crypto/cms/cms_asn1.c:405-412`: "When verifying attributes we need to
+    use the received order", used at `crypto/cms/cms_sd.c:1374-1375`; for
+    PKCS#7 and RFC 3161 tokens `crypto/pkcs7/pk7_asn1.c:250-257`, used at
+    `crypto/pkcs7/pk7_doit.c:1141-1142`). It sorts each attribute's values
+    again (`crypto/x509/x_attrib.c:33`, a SET OF).
+  - Bouncy Castle sorts the list and the values before it digests them
+    (`cms/SignerInformation.java:346-351`, `asn1/ASN1Set.java:368-385`). So
+    it refuses a list signed out of order, and accepts one put out of order
+    after it was signed sorted, which rssig and OpenSSL refuse.
+  - As both sort the values again, both refuse values signed out of order, and
+    both accept values put out of order after they were signed sorted. rssig
+    refuses those too: section 5.3 requires DER, and the signature is not over
+    the bytes the file holds.
   - [cms-security.md](cms-security.md), rows "Signed attribute sets" and
     "Signed bytes".
+- **Unit tests:** `attribute_order_fixtures_differ_only_by_the_order_of_the_list`,
+  `a_list_out_of_order_hides_no_repeated_or_misplaced_attribute` and
+  `values_put_out_of_order_after_signing_are_refused` in
+  `engine/src/tests/cms_audit.rs`;
+  `structured_signer_bounds_and_attribute_rules_are_explicit` in
+  `engine/tests/parse_core.rs`.
 
 ### CMS-009: Single-instance attributes occur at most once in a SignerInfo
 
@@ -405,8 +438,8 @@ non-data content such as SpcIndirectDataContent (4 beside a version 2
 attribute certificate, 5 beside another certificate or revocation choice):
 rssig follows Microsoft for an Authenticode SignedData and accepts the
 derived version only in a timestamp token, beside legacy version 1. A
-well-formed SignedData with version 1, a version 1 SignerInfo and correctly
-ordered unknown signed attributes verifies.
+well-formed SignedData with version 1, a version 1 SignerInfo and an unknown
+signed attribute whose values are in DER order (CMS-008) verifies.
 
 - **Status:** Decided
 - **Decided by:** written choice, PR #37 (CMS-T001); owner, PR #280
@@ -1056,10 +1089,10 @@ duplicates included.
 A defect in the SignedData envelope is `malformed_cms` at `cms`, an
 Authenticode SignedData with more than one SignerInfo included (CMS-017,
 with `details.signer_infos`); a defect in
-a SignerInfo field or its attributes (version, attribute order, a repeated
-single-instance attribute, malformed attribute OID) is `invalid_signature` at
+a SignerInfo field or its attributes (version, the order of one signed attribute's
+values, a repeated single-instance attribute, malformed attribute OID) is `invalid_signature` at
 `cms`, although the library's standalone `Attributes::parse` reports the
-structural attribute defects (order, empty value SET, malformed OID) as
+structural attribute defects (value order, empty value SET, malformed OID) as
 `MalformedCms`. A disagreement between the signer's digest algorithm and the
 rest of the SignedData is a SignerInfo defect, `invalid_signature` at `cms`,
 though the other side may be the wrong one: the signer's algorithm missing

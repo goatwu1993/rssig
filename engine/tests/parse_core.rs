@@ -735,8 +735,23 @@ fn structured_signer_bounds_and_attribute_rules_are_explicit() {
     assert!(Attributes::parse(&wrap(0xa0, &empty_value)).is_err());
     let mut other = attr.to_vec();
     other[6] = 8;
-    assert!(Attributes::parse(&wrap(0xa0, &[&other[..], attr].concat())).is_err());
-    assert!(Attributes::parse(&wrap(0xa1, &[&other[..], attr].concat())).is_ok());
+    // The list is kept in the order received (CMS-008), signed or not.
+    for tag in [0xa0, 0xa1] {
+        let unsorted = wrap(tag, &[&other[..], attr].concat());
+        let list = Attributes::parse(&unsorted).unwrap();
+        let read: Vec<_> = list.attributes().iter().map(|a| a.as_der()).collect();
+        assert_eq!(read, [&other[..], attr], "{tag:#x}");
+    }
+    // The values of one signed attribute stay in DER order, wherever it is in the list.
+    let values = |values: &[u8]| {
+        let body = [&[6, 2, 42, 3][..], &wrap(0x31, values)].concat();
+        wrap(0x30, &body)
+    };
+    let (sorted, unsorted) = (values(&[2, 1, 1, 2, 1, 2]), values(&[2, 1, 2, 2, 1, 1]));
+    assert!(sorted < other, "the list below is out of order");
+    assert!(Attributes::parse(&wrap(0xa0, &[&other[..], &sorted].concat())).is_ok());
+    assert!(Attributes::parse(&wrap(0xa0, &[&other[..], &unsorted].concat())).is_err());
+    assert!(Attributes::parse(&wrap(0xa1, &[&other[..], &unsorted].concat())).is_ok());
     assert!(Attributes::parse(&wrap(0x31, attr)).is_err());
     assert!(AlgorithmIdentifier::parse(b"\x30\x00").is_err());
     assert!(AlgorithmIdentifier::parse(b"\x30\x03\x06\x01\x80").is_err());

@@ -92,8 +92,9 @@ payload, and trailing CMS DER bytes are rejected.
 The RDP entry point requires version-1 detached `id-data` CMS and issuer/serial
 SignerInfo identities. It supports signers with authenticated attributes and
 legacy direct signatures without them. If signed attributes are present,
-contentType, messageDigest, DER ordering, signature parameters, and signed-data
-digest membership are checked. Direct signatures verify the canonical settings
+contentType, messageDigest, the DER order of each attribute's values (the list
+may be in any order, CMS-008), signature parameters, and signed-data digest
+membership are checked. Direct signatures verify the canonical settings
 bytes themselves. Existing Authenticode and timestamp countersignature entry
 points continue requiring authenticated attributes; the new mode is not an
 implicit fallback in those paths. Attached Authenticode/CMS content is rejected

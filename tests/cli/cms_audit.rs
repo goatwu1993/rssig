@@ -26,6 +26,62 @@ fn cms_structure_and_binding() {
     }
 }
 
+/// CMS-008: a signed list is verified in the order received, in every signer
+/// rssig verifies; one put in another order after signing fails there.
+#[test]
+fn signed_attributes_are_accepted_in_the_order_received() {
+    let args = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+    ];
+    for file in [
+        "good-cms-attribute-order.exe",
+        "good-rfc3161-token-attribute-order.exe",
+        "good-countersignature-attribute-order.exe",
+        "good-rdp-attribute-order.rdp",
+    ] {
+        let out = run_fixture(file, &args);
+        assert_eq!(out.exit_code, 0, "{file}: {}", out.json);
+    }
+    for (file, code, stage) in [
+        (
+            "bad-cms-attribute-order-changed.exe",
+            "invalid_signature",
+            "cms",
+        ),
+        (
+            "bad-rfc3161-token-attribute-order-changed.exe",
+            "invalid_timestamp",
+            "timestamp",
+        ),
+        (
+            "bad-countersignature-attribute-order-changed.exe",
+            "invalid_timestamp",
+            "timestamp",
+        ),
+        (
+            "bad-rdp-attribute-order-changed.rdp",
+            "invalid_signature",
+            "cms",
+        ),
+    ] {
+        let out = run_fixture(file, &args);
+        assert_eq!(out.exit_code, 1, "{file}");
+        let error = &out.json["results"][0]["error"];
+        assert_eq!(error["code"], code, "{file}: {error}");
+        assert_eq!(error["stage"], stage, "{file}: {error}");
+        // The signature is what fails, not a rule on the list's order.
+        let detail = error["detail"].as_str().unwrap();
+        assert!(!detail.contains("order"), "{file}: {detail}");
+    }
+}
+
 #[test]
 fn cms_attribute_multiplicity() {
     let args = [

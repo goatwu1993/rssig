@@ -756,13 +756,14 @@ that.
 ### CMS
 
 - [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
-  Sixteen findings, four tracked on their own (F2 done as CMS-018 in
+  Sixteen findings, five finished on their own (F2 done as CMS-018 in
   PR #291, CMS-T009; F1 done as CMS-010's version rule in PR #292, CMS-T010;
   F3 done as PE-008 in PR #294, PE-T005, which also corrected POLICY-002's
-  and PE-004's Sources; F4 done as CMS-019 in PR #302, CMS-T011). The rest:
+  and PE-004's Sources; F4 done as CMS-019 in PR #302, CMS-T011; F7 done in CMS-008 in
+  PR #389, CMS-T017). The rest:
   wrong "Decided by" labels, references described wrongly (LIMIT-001's
   bounds), unrecorded departures (CMS-003, the SpcSpOpusInfo profile) and drifted citations. No verdict
-  changes. F5 to F7 now belong to CMS-T013 and CMS-T017, and F8 to
+  changes. F5 and F6 now belong to CMS-T013, and F8 to
   CMS-T015: F8 stays here if CMS-T015 has not merged first.
   Detail in [cms-t012.md](docs/tasks/cms-t012.md).
   Waits for CMS-T007 and POLICY-T010.
@@ -775,9 +776,6 @@ that.
 - [ ] **CMS-T016** fix: Give the right octet in the message for a certificate that does not decode.
   A PE of 218,552 octets reports `at DER byte 432069`, past its end: the position `der` 0.7 gives from inside nested readers is not the octet's
   (it reports 6 for a bad tag at octet 11, 23, 35 and 71 alike). The message's text alone is wrong, no code or verdict. Found in LIMIT-T051.
-- [ ] **CMS-T017** fix: Accept signed attributes in the order received.
-  Owner decision (PR #375): "Accept, like OpenSSL (Recommended)" (2026-12-23); it changes CMS-008 (Decided), for the order of the list
-  only. Detail in [cms-t017.md](docs/tasks/cms-t017.md).
 - [ ] **CMS-T018** fix: Refuse an embedded certificate with a stray field after its subjectPublicKeyInfo.
   x509-cert skips a `[0]` there, or a second `[1]` (PATH-T071), and OpenSSL's
   template does not read such a certificate. rssig's path builder refuses it
