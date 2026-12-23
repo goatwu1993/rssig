@@ -14,6 +14,10 @@
         clippy::unreachable
     )
 )]
+use crate::{
+    asked::{AskedCertificate, ByGap, Gap},
+    report::DecodedCertificate,
+};
 use alloc::collections::BTreeMap;
 use alloc::{
     boxed::Box,
@@ -360,7 +364,33 @@ pub struct VerificationError {
     /// outcome; present exactly when `signature_policy` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature_outcomes: Option<Vec<SignatureOutcome>>,
+    /// What the engine reads of this error, never written and absent from
+    /// one read back from JSON.
+    #[serde(skip)]
+    pub(crate) carried: Option<Arc<Carried>>,
 }
+
+/// What an error carries for the engine's own use beside `details`, which no
+/// code of the engine reads (LIMIT-T055,
+/// `product_code_reads_nothing_out_of_details`). Shared by the error's clones.
+#[derive(Clone, Default)]
+pub(crate) struct Carried {
+    /// The certificates a CRL source could be asked about.
+    asked: ByGap<Vec<AskedCertificate>>,
+    /// Whether the signer has the lifetime-signing EKU.
+    lifetime_signing: bool,
+}
+
+/// Each list as its count: the octets are the certificates'.
+impl fmt::Debug for Carried {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Carried")
+            .field("asked", &self.asked.each_ref().map(Vec::len))
+            .field("lifetime_signing", &self.lifetime_signing)
+            .finish()
+    }
+}
+
 impl VerificationError {
     pub fn new(code: ErrorCode, stage: Stage, message: impl Into<String>) -> Self {
         let message = message.into();
@@ -373,7 +403,58 @@ impl VerificationError {
             causes: Vec::new(),
             signature_policy: None,
             signature_outcomes: None,
+            carried: None,
         }
+    }
+    /// Name the certificates of each gap, for a caller by their reports in
+    /// `details` and for the engine by what [`Self::asked`] gives, from the
+    /// same certificates: the one place that writes either. A gap without any
+    /// leaves what the error names already, but an unknown status always says
+    /// which certificates have no CRL, none included.
+    pub(crate) fn ask_about(&mut self, gaps: ByGap<Vec<DecodedCertificate>>) {
+        for (index, (gap, certificates)) in Gap::ALL.into_iter().zip(gaps).enumerate() {
+            let told = gap == Gap::WithoutCrl && self.code == ErrorCode::RevocationUnknown;
+            if certificates.is_empty() && !told {
+                continue;
+            }
+            let reports: Vec<Value> = certificates
+                .iter()
+                .map(|certificate| Value::from(&*certificate.report()))
+                .collect();
+            crate::detail::record(&mut self.details, gap.key().into(), reports.into());
+            if let Some(list) = self.carry().asked.get_mut(index) {
+                *list = certificates.iter().map(AskedCertificate::of).collect();
+            }
+        }
+    }
+    /// Say that the signer has the lifetime-signing EKU (TIME-013), in
+    /// `details` and for [`Self::is_of_a_lifetime_signer`]: the one place that
+    /// writes either.
+    pub(crate) fn of_a_lifetime_signer(mut self) -> Self {
+        self.carry().lifetime_signing = true;
+        self.detail("lifetime_signing", true)
+    }
+    fn carry(&mut self) -> &mut Carried {
+        Arc::make_mut(self.carried.get_or_insert_default())
+    }
+    /// The certificates this error asks a CRL source about, by gap, in the
+    /// order it is asked.
+    pub(crate) fn asked(&self) -> impl Iterator<Item = (Gap, &[AskedCertificate])> {
+        self.carried.iter().flat_map(|carried| {
+            let lists = carried.asked.iter().map(Vec::as_slice);
+            Gap::ALL.into_iter().zip(lists)
+        })
+    }
+    /// Whether this error names a certificate to ask about.
+    pub(crate) fn asks(&self) -> bool {
+        self.asked()
+            .any(|(_, certificates)| !certificates.is_empty())
+    }
+    /// Whether this error is of a signer with the lifetime-signing EKU.
+    pub(crate) fn is_of_a_lifetime_signer(&self) -> bool {
+        self.carried
+            .as_ref()
+            .is_some_and(|carried| carried.lifetime_signing)
     }
     /// Record `value` under `key` in `details`, replacing any value there,
     /// unless it is `null`. JSON `null` is never recorded (LIB-T031): a
@@ -2464,6 +2545,7 @@ mod tests {
                 verified: false,
                 error: Some(nested),
             }]),
+            carried: None,
         };
         same(&error, &error);
         same(error.clone(), error);

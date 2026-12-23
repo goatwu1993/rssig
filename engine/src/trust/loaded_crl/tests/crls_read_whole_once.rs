@@ -6,9 +6,7 @@ use crate::format::Format;
 use crate::trust::counts;
 use crate::trust::loaded_crl::*;
 use crate::trust::revocation::tests::{REVOKING, at, edited, reason};
-use crate::trust::revocation::{
-    CRL_ENTRIES, CRL_ENTRIES_OMITTED, CRL_INDEX, CRL_LISTED_AT, report_crls,
-};
+use crate::trust::revocation::{CRL_ENTRIES, CRL_ENTRIES_OMITTED, NamedCrl, reported};
 use crate::trust::rssig_path::tests::forge;
 use crate::trust::*;
 use crate::verify::verify_inner_budget;
@@ -225,11 +223,8 @@ fn a_failures_large_crl_values_are_hashed_once_for_all_searches() {
     hashed();
     for (serial, more) in [(2, 48), (3, 48), (2, 0), (3, 0)] {
         let place = crls[0].place_of(&[serial]).unwrap();
-        let mut error =
-            VerificationError::new(ErrorCode::CertificateRevoked, Stage::Revocation, "x")
-                .detail(CRL_INDEX, 0usize)
-                .detail(CRL_LISTED_AT, place);
-        report_crls(&mut error, &crls);
+        let error = VerificationError::new(ErrorCode::CertificateRevoked, Stage::Revocation, "x");
+        let error = reported(&error, naming(Some(place)), &crls);
         for entry in error.details[CRL_ENTRIES].as_array().unwrap() {
             assert_eq!(entry["serial_number"], crate::domain::hex(&[serial]));
         }
@@ -394,9 +389,6 @@ fn a_failure_reports_a_crl_alike_in_a_first_and_a_later_search() {
         assert_eq!(details.get("reason").and_then(|v| v.as_str()), reason);
         let decoded = serde_json::to_value(CrlReport::parse(der[0]).unwrap()).unwrap();
         assert_eq!(details["crl"], decoded, "{crls:?}");
-        for kept in [CRL_INDEX, CRL_LISTED_AT] {
-            assert!(details.get(kept).is_none(), "{crls:?}: {kept}");
-        }
         assert_eq!(
             details.get(CRL_ENTRIES).is_some(),
             code == "certificate_revoked"
@@ -551,21 +543,27 @@ fn unsigned(
     LoadedCrl::load(&crl).unwrap()
 }
 
+/// The first CRL of a list, and the place of the entries a revocation names.
+fn naming(listed_at: Option<usize>) -> Option<NamedCrl> {
+    Some(NamedCrl {
+        index: 0,
+        listed_at,
+    })
+}
+
 /// The details of a failure that names `crl` and its entries for
 /// `serial`, the CRL alike as the unusable one of an unknown status.
 fn held(crl: LoadedCrl, serial: &[u8]) -> serde_json::Value {
     let place = crl.place_of(serial).unwrap();
     let crls = [crl];
-    let named =
-        |code| VerificationError::new(code, Stage::Revocation, "x").detail(CRL_INDEX, 0usize);
-    let mut revoked = named(ErrorCode::CertificateRevoked).detail(CRL_LISTED_AT, place);
-    report_crls(&mut revoked, &crls);
-    let mut unknown = VerificationError::new(ErrorCode::RevocationUnknown, Stage::Revocation, "x")
-        .detail("unusable_crl", named(ErrorCode::CrlExpired));
-    report_crls(&mut unknown, &crls);
-    let nested = &unknown.details["unusable_crl"]["details"];
-    assert_eq!(nested["crl"], revoked.details["crl"]);
-    assert_eq!(nested.as_object().unwrap().len(), 1);
+    let named = |code, listed_at| {
+        let error = VerificationError::new(code, Stage::Revocation, "x");
+        reported(&error, naming(listed_at), &crls)
+    };
+    let revoked = named(ErrorCode::CertificateRevoked, Some(place));
+    let unusable = named(ErrorCode::CrlExpired, None);
+    assert_eq!(unusable.details["crl"], revoked.details["crl"]);
+    assert_eq!(unusable.details.len(), 1);
     serde_json::to_value(&revoked.details).unwrap()
 }
 

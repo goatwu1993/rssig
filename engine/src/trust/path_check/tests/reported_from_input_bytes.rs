@@ -67,11 +67,11 @@ fn revocation_evidence_holds_the_bytes_the_certificate_was_decoded_from() {
         let evidence = [&evidence];
         let listed = reports(&evidence, |outcome| {
             matches!(outcome, Outcome::Missing(None))
-        })
-        .1;
+        });
         assert_eq!(listed.len(), 1);
-        assert_eq!(listed[0].sha256, sha256(certificate.der()));
-        assert_eq!(listed[0].der_hex, crate::domain::hex(certificate.der()));
+        let report = listed[0].report();
+        assert_eq!(report.sha256, sha256(certificate.der()));
+        assert_eq!(report.der_hex, crate::domain::hex(certificate.der()));
     }
 }
 

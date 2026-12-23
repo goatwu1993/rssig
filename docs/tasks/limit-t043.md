@@ -3,7 +3,7 @@
 Task detail for **LIMIT-T043** in [TODO.md](../../TODO.md). It is also the
 design of the redesigned verification result, which six tasks build: LIB-T037,
 INSPECT-T006, CLI-T021 and LIMIT-T043 in that order (steps 1 to 4 below), then
-LIMIT-T053 (step 5), with LIMIT-T055, a refactor, before it.
+LIMIT-T053 (step 5), with LIMIT-T055, a refactor, before it (done).
 
 **Two kinds of statement.** This document fixes the owner's answers and [the
 differences from
@@ -393,28 +393,28 @@ it until step 5):
   `chain-harness` feature, return `TrustReport`, and
   `engine/tests/chain_harness.rs` reads its members. Step 4 gives them another
   type.
-- CRL retrieval, `uncovered` and `decode_report` (`engine/src/retrieval.rs`),
-  deserializes `Vec<CertificateReport>` from `details` and reads each
-  `der_hex`. That decides what `--fetch-crls` asks for. LIMIT-T055 removes it.
+- CRL retrieval read certificate reports back out of `details` to know what
+  `--fetch-crls` asks for. LIMIT-T055 removed that.
 
-`details`, all LIMIT-T055's:
+`details`, which LIMIT-T055 removed (PR #384). What each read is carried by the
+error beside `details`, crate-private and not serialized (`Carried` in
+`engine/src/domain.rs`), or is a value of its own:
 
-- `uncovered` reads `reason` (`ambiguous_issuer_keys` asks nothing) and the
-  three lists `certificates_without_crl`, `certificates_with_expired_crl` and
-  `certificates_with_replaceable_crl`.
-- The list of retrieval failures (`record_about`, `engine/src/retrieval.rs`)
-  reads and writes the count `omitted`.
-- The RDP usage ranking, `choose_usage_failure` and `completable_by_crl`
-  (`engine/src/rdp.rs`), reads the three lists, and `signer_alone` reads
-  `lifetime_signing`.
-- `completable_path` (`engine/src/trust/revocation.rs`) asks whether two of the lists are
-  there, and `report_crls_with` takes the index of a failing CRL from it
-  (`CRL_INDEX`, `CRL_LISTED_AT`).
+- Retrieval (`uncovered`) read the reason of a failure and the three lists
+  `certificates_without_crl`, `certificates_with_expired_crl` and
+  `certificates_with_replaceable_crl`; the RDP usage ranking
+  (`choose_usage_failure`, `completable_by_crl`) and `completable_path` read the
+  lists too. They read `VerificationError::asked`. Step 5 changes what the
+  lists' one writer, `VerificationError::ask_about`, puts in `details`, and
+  what the error carries.
+- `signer_alone` read `lifetime_signing`, which the error carries too.
+- The list of retrieval failures kept its count of omitted entries there, and
+  the index of a failing CRL stood there until the error was returned.
 - The test-only `predicted_report` (`engine/src/trust/differential.rs`, under
   `path-differential`) reads a serialized error's `details.failure` and
   `details.present_ekus` by JSON key, which renaming the field does not flag.
-  LIMIT-T055 leaves it as it is: what it reads is the output, which does not
-  change.
+  LIMIT-T055 left it as it is: what it reads is the output, which did not
+  change. Step 5 changes neither key.
 
 ## rssig accepts more in one way
 
@@ -523,7 +523,7 @@ first so that a check has its new home before step 4 removes the old one; the
 homes only step 4's types can give, such as Rust tests of `Path`, step 4 adds
 in the same commit.
 Step 4 is large and cannot be split without a layer that keeps both shapes,
-which AGENTS.md forbids. LIMIT-T055 changes no output and may land any time;
+which AGENTS.md forbids. LIMIT-T055 changed no output and has landed (PR #384);
 step 5 needs it.
 
 | Step | Task | What changes | Cases | Waits for |
@@ -977,3 +977,7 @@ Step 5 (LIMIT-T053):
   keep one.
 - A new name for the budget resource `reports`, which LIMIT-T052 is written
   against.
+- Making `VerificationError::details` private to `engine/src/domain.rs`, with an
+  accessor for callers: the compiler then holds the rule that only the writers
+  LIMIT-T055 adds write it. It changes the public API and the tests that read the
+  field, so it goes with the error's new shape.

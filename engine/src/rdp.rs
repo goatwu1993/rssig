@@ -1,6 +1,7 @@
 //! RDP signs selected settings, not the whole text file. No client is launched.
 use crate::report::DecodedCertificate;
 use crate::{
+    asked::ByGap,
     cms::{self, DetachedData},
     crypto::Hash,
     domain::*,
@@ -351,7 +352,8 @@ fn verify_trust(
             }
         }
     }
-    Err(match choose_usage_failure(failures) {
+    let held = || core::iter::once(leaf).chain(certificates);
+    Err(match choose_usage_failure(failures, held) {
         Some(failure) => failure,
         None => no_accepted_usage(leaf)?.into(),
     })
@@ -464,9 +466,7 @@ fn usage_steers_the_path(
 fn signer_alone(e: &anyhow::Error) -> bool {
     VerificationError::typed_layer(e).is_some_and(|error| match error.code {
         ErrorCode::InvalidKeyUsage => error.stage == Stage::Certificate,
-        ErrorCode::CertificateNotYetValid => {
-            error.details.get("lifetime_signing") == Some(&serde_json::Value::Bool(true))
-        }
+        ErrorCode::CertificateNotYetValid => error.is_of_a_lifetime_signer(),
         _ => false,
     })
 }
@@ -479,8 +479,13 @@ fn signer_alone(e: &anyhow::Error) -> bool {
 /// replace (`certificates_with_replaceable_crl`), once each, so that
 /// `--fetch-crls` can still complete that usage. Otherwise a usage that
 /// only lacks CRLs a source could supply is reported ahead of another
-/// usage's failure; on a tie, the first.
-fn choose_usage_failure(failures: Vec<anyhow::Error>) -> Option<anyhow::Error> {
+/// usage's failure; on a tie, the first. `held` gives the signer's certificate
+/// and those beside it, which every candidate path of the usages was built
+/// from.
+fn choose_usage_failure<'c, C: Iterator<Item = &'c DecodedCertificate>>(
+    failures: Vec<anyhow::Error>,
+    held: impl Fn() -> C,
+) -> Option<anyhow::Error> {
     // A failure's code is that of its typed layer, found as
     // `VerificationError::from_internal` finds it (CRL-T061).
     let revoked_at = failures
@@ -498,42 +503,30 @@ fn choose_usage_failure(failures: Vec<anyhow::Error>) -> Option<anyhow::Error> {
         }
         return chosen;
     };
-    let mut gaps: [Vec<serde_json::Value>; KEYS.len()] = Default::default();
-    for e in &failures {
-        if let Some(error) = VerificationError::typed_layer(e) {
-            for (key, into) in KEYS.iter().zip(gaps.iter_mut()) {
-                let listed = error.details.get(*key).and_then(|v| v.as_array());
-                for report in listed.into_iter().flatten() {
-                    // Once each, by SHA-256; an entry without one is kept.
-                    let sha256 = report.get("sha256").and_then(|v| v.as_str());
-                    if sha256.is_none_or(|sha256| {
-                        !into
-                            .iter()
-                            .any(|kept| kept.get("sha256").and_then(|v| v.as_str()) == Some(sha256))
-                    }) {
-                        into.push(report.clone());
-                    }
+    let mut gaps: ByGap<Vec<DecodedCertificate>> = Default::default();
+    for error in failures.iter().filter_map(VerificationError::typed_layer) {
+        for ((_, asked), into) in error.asked().zip(gaps.iter_mut()) {
+            for certificate in asked {
+                // Once each, by SHA-256. A certificate on a candidate path is
+                // the signer's or one held beside it, so it is found: with
+                // its report made, which naming it would build again
+                // (`a_merged_list_holds_the_whole_report_of_each_certificate`).
+                let same =
+                    |held: &&DecodedCertificate| held.scope().sha256(held) == certificate.sha256();
+                if !into.iter().any(|kept| same(&kept)) {
+                    into.extend(held().find(same).cloned());
                 }
             }
         }
     }
     let mut revoked = failures.into_iter().nth(position)?;
-    let add = |error: &mut VerificationError, gaps: [Vec<serde_json::Value>; KEYS.len()]| {
-        for (key, list) in KEYS.iter().zip(gaps) {
-            if !list.is_empty() {
-                error
-                    .details
-                    .insert((*key).into(), serde_json::Value::Array(list));
-            }
-        }
-    };
     // The revocation takes the names in place, keeping any context around
     // it, so the reported causes are the same with or without them.
     if let Some(error) = revoked
         .downcast_mut::<VerificationError>()
         .filter(|error| error.code == ErrorCode::CertificateRevoked)
     {
-        add(error, gaps);
+        error.ask_about(gaps);
         return Some(revoked);
     }
     // Otherwise (the revocation is the source of another error type, or sits
@@ -543,7 +536,7 @@ fn choose_usage_failure(failures: Vec<anyhow::Error>) -> Option<anyhow::Error> {
     // own. The outer error's type is not kept: nothing downcasts to it, and
     // the revocation has no sources.
     let mut error = VerificationError::typed_layer(&revoked)?;
-    add(&mut error, gaps);
+    error.ask_about(gaps);
     Some(anyhow::Error::new(error))
 }
 
@@ -554,14 +547,7 @@ fn choose_usage_failure(failures: Vec<anyhow::Error>) -> Option<anyhow::Error> {
 /// it is what the verifier returns when no path passes the path checks.
 fn completable_by_crl(e: &anyhow::Error) -> u8 {
     VerificationError::typed_layer(e).map_or(0, |error| {
-        let named = KEYS.iter().any(|key| {
-            error
-                .details
-                .get(*key)
-                .and_then(|v| v.as_array())
-                .is_some_and(|list| !list.is_empty())
-        });
-        if named && error.code != ErrorCode::CertificateRevoked {
+        if error.asks() && error.code != ErrorCode::CertificateRevoked {
             2
         } else {
             0
@@ -574,18 +560,10 @@ fn typed_code(e: &anyhow::Error) -> Option<ErrorCode> {
     VerificationError::typed_layer(e).map(|error| error.code)
 }
 
-/// The details that name certificates a CRL source could be asked about.
-/// `choose_usage_failure` keeps one merged list per key, in this order: its
-/// `gaps` array must have as many entries as there are keys.
-const KEYS: [&str; 3] = [
-    "certificates_without_crl",
-    "certificates_with_expired_crl",
-    crate::trust::WITH_REPLACEABLE_CRL,
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::asked::{Gap, tests::asked_as_listed};
     use ::der::Encode;
     use alloc::{
         format,
@@ -613,29 +591,61 @@ mod tests {
         assert_eq!(reported.details["certificate"]["sha256"], expected);
         assert_eq!(reported.details["required_eku"], "1.3.6.1.5.5.7.3.3");
     }
+    /// Certificates `a`, `b`, `e` and `u`, which the usages of a signer share.
+    fn four() -> [DecodedCertificate; 4] {
+        [1, 2, 3, 4].map(|key| {
+            let cert = crate::trust::path_forge::Cert::ca("any", key, "root", 9);
+            DecodedCertificate::decode(&cert.der()).unwrap()
+        })
+    }
+    /// `error`, asking about `certificates` for `gap`.
+    fn asking(
+        mut error: VerificationError,
+        gap: Gap,
+        certificates: &[&DecodedCertificate],
+    ) -> VerificationError {
+        error.ask_about(Gap::ALL.map(|listed| {
+            let named = certificates.iter().filter(|_| listed == gap);
+            named.map(|&certificate| certificate.clone()).collect()
+        }));
+        error
+    }
+    /// The failure the usage search chooses of `failures`, of a signer whose
+    /// file holds `held`: what it asks about is what its `details` list.
+    fn chosen_of(
+        failures: Vec<anyhow::Error>,
+        held: &[DecodedCertificate],
+    ) -> Option<anyhow::Error> {
+        let chosen = super::choose_usage_failure(failures, || held.iter());
+        if let Some(chosen) = &chosen {
+            asked_as_listed(&VerificationError::typed_layer(chosen).unwrap());
+        }
+        chosen
+    }
     #[test]
     fn a_revoked_usage_is_reported_and_names_another_usages_gaps() {
-        let report = |sha: &str| serde_json::json!({"sha256": sha});
+        let held = four();
+        let [a, b, e, u] = &held;
+        let choose_usage_failure = |failures| chosen_of(failures, &held);
+        let report =
+            |certificate: &DecodedCertificate| serde_json::to_value(certificate.report()).unwrap();
         let error = |code| VerificationError::new(code, Stage::Revocation, "x");
-        let revoked = |gaps: Vec<serde_json::Value>| {
-            let e = error(ErrorCode::CertificateRevoked);
-            anyhow::Error::from(if gaps.is_empty() {
-                e
-            } else {
-                e.detail("certificates_without_crl", gaps)
-            })
+        let revoked = |gaps: Vec<&DecodedCertificate>| {
+            anyhow::Error::from(asking(
+                error(ErrorCode::CertificateRevoked),
+                Gap::WithoutCrl,
+                &gaps,
+            ))
         };
-        let unknown = |gaps: Vec<serde_json::Value>| {
-            anyhow::Error::from(
-                error(ErrorCode::RevocationUnknown).detail("certificates_without_crl", gaps),
-            )
+        let unknown = |gaps: Vec<&DecodedCertificate>| {
+            anyhow::Error::from(asking(
+                error(ErrorCode::RevocationUnknown),
+                Gap::WithoutCrl,
+                &gaps,
+            ))
         };
-        let expired = || {
-            anyhow::Error::from(
-                error(ErrorCode::CrlExpired)
-                    .detail("certificates_with_expired_crl", vec![report("e")]),
-            )
-        };
+        let expired =
+            || anyhow::Error::from(asking(error(ErrorCode::CrlExpired), Gap::Expired, &[e]));
         let code = |e: &anyhow::Error| e.downcast_ref::<VerificationError>().unwrap().code;
         let details = |e: &anyhow::Error| {
             e.downcast_ref::<VerificationError>()
@@ -646,28 +656,32 @@ mod tests {
         // Either order: the revocation is the result, naming the gaps of the
         // usage that only lacks a CRL, so a source can still complete it.
         for failures in [
-            vec![revoked(vec![]), unknown(vec![report("a")])],
-            vec![unknown(vec![report("a")]), revoked(vec![])],
+            vec![revoked(vec![]), unknown(vec![a])],
+            vec![unknown(vec![a]), revoked(vec![])],
         ] {
             let chosen = choose_usage_failure(failures).unwrap();
             assert_eq!(code(&chosen), ErrorCode::CertificateRevoked);
             assert_eq!(
                 details(&chosen)["certificates_without_crl"],
-                serde_json::json!([report("a")])
+                serde_json::json!([report(a)])
             );
         }
         // Two revocations: the first is reported, and a later one's gaps are
         // kept; every certificate is named once.
         let chosen = choose_usage_failure(vec![
-            revoked(vec![report("a")]),
-            revoked(vec![report("b"), report("a")]),
-            unknown(vec![report("b")]),
+            revoked(vec![a]),
+            revoked(vec![b, a]),
+            unknown(vec![b]),
         ])
         .unwrap();
         assert_eq!(
             details(&chosen)["certificates_without_crl"],
-            serde_json::json!([report("a"), report("b")])
+            serde_json::json!([report(a), report(b)])
         );
+        // A source is asked about both, not only about the revoked usage's.
+        let layer = VerificationError::typed_layer(&chosen).unwrap();
+        let asked: Vec<_> = asked_as_listed(&layer).iter().map(|c| c.sha256()).collect();
+        assert_eq!(asked, [&a.report().sha256, &b.report().sha256]);
         // A certificate whose only CRL expired is named too, as for
         // candidate paths: a source can refresh it.
         let chosen = choose_usage_failure(vec![revoked(vec![]), expired(), expired()]).unwrap();
@@ -675,60 +689,120 @@ mod tests {
         assert!(!details(&chosen).contains_key("certificates_without_crl"));
         assert_eq!(
             details(&chosen)["certificates_with_expired_crl"],
-            serde_json::json!([report("e")])
+            serde_json::json!([report(e)])
         );
         // A certificate whose only CRL a source's CRL could replace is named
         // too, once each, beside the other lists.
         let replaceable = || {
-            anyhow::Error::from(
-                error(ErrorCode::CrlNotYetValid)
-                    .detail(crate::trust::WITH_REPLACEABLE_CRL, vec![report("u")]),
-            )
+            anyhow::Error::from(asking(
+                error(ErrorCode::CrlNotYetValid),
+                Gap::Replaceable,
+                &[u],
+            ))
         };
         let chosen = choose_usage_failure(vec![
             revoked(vec![]),
             replaceable(),
             replaceable(),
-            unknown(vec![report("a")]),
+            unknown(vec![a]),
         ])
         .unwrap();
         assert_eq!(code(&chosen), ErrorCode::CertificateRevoked);
         assert_eq!(
-            details(&chosen)[crate::trust::WITH_REPLACEABLE_CRL],
-            serde_json::json!([report("u")])
+            details(&chosen)[Gap::Replaceable.key()],
+            serde_json::json!([report(u)])
         );
         assert_eq!(
             details(&chosen)["certificates_without_crl"],
-            serde_json::json!([report("a")])
+            serde_json::json!([report(a)])
         );
         assert_eq!(completable_by_crl(&replaceable()), 2);
         // A revocation under added context takes the names and keeps it.
         let wrapped = revoked(vec![]).context("usage");
-        let chosen = choose_usage_failure(vec![wrapped, unknown(vec![report("a")])]).unwrap();
+        let chosen = choose_usage_failure(vec![wrapped, unknown(vec![a])]).unwrap();
         assert_eq!(chosen.to_string(), "usage");
         assert_eq!(code(&chosen), ErrorCode::CertificateRevoked);
         assert_eq!(
             details(&chosen)["certificates_without_crl"],
-            serde_json::json!([report("a")])
-        );
-        // Entries without a SHA-256 are all kept.
-        let bare = || serde_json::json!({"subject": "x"});
-        let chosen =
-            choose_usage_failure(vec![revoked(vec![]), unknown(vec![bare(), bare()])]).unwrap();
-        assert_eq!(
-            details(&chosen)["certificates_without_crl"]
-                .as_array()
-                .unwrap()
-                .len(),
-            2
+            serde_json::json!([report(a)])
         );
         // Without a revocation, the completable usage is preferred.
         let other = || anyhow::Error::from(error(ErrorCode::InvalidEku));
-        let chosen = choose_usage_failure(vec![other(), unknown(vec![report("a")])]).unwrap();
+        let chosen = choose_usage_failure(vec![other(), unknown(vec![a])]).unwrap();
         assert_eq!(code(&chosen), ErrorCode::RevocationUnknown);
         let chosen = choose_usage_failure(vec![other(), revoked(vec![])]).unwrap();
         assert_eq!(code(&chosen), ErrorCode::CertificateRevoked);
         assert!(choose_usage_failure(Vec::new()).is_none());
+    }
+    /// CRL-027: the certificates a revocation names of another usage's path
+    /// are the ones that path lists, each with its whole report, in that
+    /// path's order and not the file's. The signer's CA has two certificates
+    /// of one name and key: the one for codeSigning is revoked, and the one
+    /// for serverAuth is on a path that lacks CRLs for it and for the signer.
+    #[test]
+    fn a_merged_list_holds_the_whole_report_of_each_certificate() {
+        use crate::trust::path_forge::{self as forge, Cert, tlv};
+        let numbered = |mut cert: Cert, serial: u8| {
+            cert.serial = tlv(0x02, &[serial]);
+            cert
+        };
+        let mut signer = Cert::leaf("signer", 5, "issuing", 2);
+        signer.extensions = Some(vec![
+            forge::eku(&[forge::CODE_SIGNING, forge::SERVER_AUTH]),
+            forge::authority_key_identifier(2),
+        ]);
+        let revoked = numbered(Cert::ca("issuing", 2, "root", 1), 16)
+            .with(forge::eku(&[forge::CODE_SIGNING]));
+        let open = numbered(Cert::ca("issuing", 2, "middle", 3), 17)
+            .with(forge::eku(&[forge::SERVER_AUTH]));
+        let middle = Cert::ca("middle", 3, "root", 1);
+        let crl = crate::trust::crl_under(&forge::name("root"), 1, vec![], |crl| {
+            crl.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: 16u8.into(),
+                revocation_date: crl.this_update,
+                crl_entry_extensions: None,
+            }]);
+        });
+        let mut store = crate::TrustStore::default();
+        store
+            .add_roots(&Cert::ca("root", 1, "root", 1).der())
+            .unwrap();
+        store.add_crl(&crl).unwrap();
+        let certificates: Vec<_> = [&middle, &open, &revoked, &signer]
+            .iter()
+            .map(|cert| DecodedCertificate::decode(&cert.der()).unwrap())
+            .collect();
+        crate::report::REPORTS_BUILT.with(|built| built.set(0));
+        let error = json(
+            verify_trust(
+                &store,
+                &certificates[3],
+                // Without the signer's, which the merge has from the signer.
+                &certificates[..3],
+                None,
+                &VerifyOptions::trusted(&store, forge::NOW),
+                &Budget::default(),
+            )
+            .unwrap_err(),
+        );
+        // The signer's and the open CA's, each once: the merge takes the
+        // certificates with the reports their path made.
+        let built = crate::report::REPORTS_BUILT.with(core::cell::Cell::get);
+        assert_eq!(built, 2);
+        assert_eq!(error["code"], "certificate_revoked", "{error}");
+        let whole = |index: usize| {
+            serde_json::to_value(CertificateReport::parse(&certificates[index])).unwrap()
+        };
+        assert_eq!(
+            error["details"]["certificates_without_crl"],
+            serde_json::json!([whole(3), whole(1)])
+        );
+        for key in [
+            "certificates_with_expired_crl",
+            "certificates_with_replaceable_crl",
+        ] {
+            assert!(error["details"].get(key).is_none(), "{error}");
+        }
     }
     type Shape = fn(VerificationError) -> anyhow::Error;
 
@@ -767,8 +841,16 @@ mod tests {
     /// lookup that reads no code a `VerificationError`-only lookup misses.
     #[test]
     fn a_usage_failure_is_ranked_by_the_typed_layer_from_internal_reports() {
-        let report = |sha: &str| serde_json::json!({"sha256": sha});
+        let held = four();
+        let choose_usage_failure = |failures| chosen_of(failures, &held);
         let error = |code, stage| VerificationError::new(code, stage, "x");
+        let unknown = || {
+            asking(
+                error(ErrorCode::RevocationUnknown, Stage::Revocation),
+                Gap::WithoutCrl,
+                &[&held[0]],
+            )
+        };
         let internal = |e: anyhow::Error| {
             VerificationError::from_internal(e, ErrorCode::InternalError, Stage::Input)
         };
@@ -783,10 +865,7 @@ mod tests {
             let chosen = choose_usage_failure(vec![
                 shape(error(ErrorCode::InvalidEku, Stage::CertificateChain)),
                 shape(error(ErrorCode::CertificateRevoked, Stage::Revocation)),
-                anyhow::Error::from(
-                    error(ErrorCode::RevocationUnknown, Stage::Revocation)
-                        .detail("certificates_without_crl", vec![report("a")]),
-                ),
+                anyhow::Error::from(unknown()),
             ])
             .unwrap();
             let chosen = internal(chosen);
@@ -797,10 +876,10 @@ mod tests {
             );
             assert_eq!(
                 chosen.details["certificates_without_crl"],
-                serde_json::json!([report("a")]),
+                serde_json::json!([*held[0].report()]),
                 "{name}"
             );
-            // The ranking reads the layer's code and details.
+            // The ranking reads the layer's code and what it carries.
             assert!(
                 signer_alone(&shape(error(
                     ErrorCode::InvalidKeyUsage,
@@ -815,10 +894,6 @@ mod tests {
                 ))),
                 "{name}"
             );
-            let unknown = || {
-                error(ErrorCode::RevocationUnknown, Stage::Revocation)
-                    .detail("certificates_without_crl", vec![report("a")])
-            };
             assert_eq!(completable_by_crl(&shape(unknown())), 2, "{name}");
             let chosen = choose_usage_failure(vec![
                 shape(error(ErrorCode::InvalidEku, Stage::CertificateChain)),
@@ -842,6 +917,8 @@ mod tests {
     fn a_parser_error_with_no_typed_layer_is_ranked_by_its_kind() {
         use crate::parse::{Error, ErrorKind};
         let failure = |kind| anyhow::Error::new(Error::new(kind, anyhow::anyhow!("leaf")));
+        let held = four();
+        let choose_usage_failure = |failures| chosen_of(failures, &held);
         for (kind, code) in [
             (ErrorKind::MalformedCms, ErrorCode::MalformedCms),
             (ErrorKind::InvalidPe, ErrorCode::InvalidPe),
@@ -862,11 +939,8 @@ mod tests {
             assert!(!signer_alone(&failure(kind)));
             assert_eq!(completable_by_crl(&failure(kind)), 0);
             let unknown =
-                VerificationError::new(ErrorCode::RevocationUnknown, Stage::Revocation, "y")
-                    .detail(
-                        "certificates_without_crl",
-                        vec![serde_json::json!({"sha256": "a"})],
-                    );
+                VerificationError::new(ErrorCode::RevocationUnknown, Stage::Revocation, "y");
+            let unknown = asking(unknown, Gap::WithoutCrl, &[&held[0]]);
             let chosen =
                 choose_usage_failure(vec![failure(kind), anyhow::Error::from(unknown)]).unwrap();
             let chosen =
@@ -922,11 +996,10 @@ mod tests {
             }
         }
         let revoked = VerificationError::new(ErrorCode::CertificateRevoked, Stage::Revocation, "x");
-        let unknown = VerificationError::new(ErrorCode::RevocationUnknown, Stage::Revocation, "y")
-            .detail(
-                "certificates_without_crl",
-                vec![serde_json::json!({"sha256": "a"})],
-            );
+        let held = four();
+        let choose_usage_failure = |failures| chosen_of(failures, &held);
+        let unknown = VerificationError::new(ErrorCode::RevocationUnknown, Stage::Revocation, "y");
+        let unknown = asking(unknown, Gap::WithoutCrl, &[&held[0]]);
         let chosen = choose_usage_failure(vec![
             anyhow::Error::new(Outer(revoked)).context("usage"),
             anyhow::Error::from(unknown),
@@ -980,48 +1053,103 @@ mod tests {
     }
     #[test]
     fn only_a_named_missing_crl_ranks_a_usage_failure_as_completable() {
-        let named = serde_json::json!([{"sha256": "a"}]);
+        let [named, ..] = &four();
         let error = |code| VerificationError::new(code, Stage::Revocation, "x");
         let rank = |e: VerificationError| completable_by_crl(&anyhow::Error::from(e));
-        // Unknown or expired, naming certificates a source could cover.
-        assert_eq!(
-            rank(
-                error(ErrorCode::RevocationUnknown)
-                    .detail("certificates_without_crl", named.clone())
-            ),
-            2
-        );
-        assert_eq!(
-            rank(
-                error(ErrorCode::CrlExpired).detail("certificates_with_expired_crl", named.clone())
-            ),
-            2
-        );
+        let missing = |code| asking(error(code), Gap::WithoutCrl, &[named]);
+        // Unknown, expired or replaceable, naming certificates a source
+        // could cover.
+        assert_eq!(rank(missing(ErrorCode::RevocationUnknown)), 2);
+        let expired = asking(error(ErrorCode::CrlExpired), Gap::Expired, &[named]);
+        assert_eq!(rank(expired), 2);
+        let early = asking(error(ErrorCode::CrlNotYetValid), Gap::Replaceable, &[named]);
+        assert_eq!(rank(early), 2);
         // A revocation is chosen before any ranking: it ranks nothing.
-        assert_eq!(
-            rank(
-                error(ErrorCode::CertificateRevoked)
-                    .detail("certificates_without_crl", named.clone())
-            ),
-            0
-        );
+        assert_eq!(rank(missing(ErrorCode::CertificateRevoked)), 0);
         // An empty list names nothing to ask: no path passes the path checks.
-        let empty = serde_json::json!([]);
-        assert_eq!(
-            rank(
-                error(ErrorCode::RevocationUnknown)
-                    .detail("certificates_without_crl", empty.clone())
-            ),
-            0
-        );
+        let empty = asking(error(ErrorCode::RevocationUnknown), Gap::WithoutCrl, &[]);
+        assert_eq!(empty.details[Gap::WithoutCrl.key()], serde_json::json!([]));
+        assert_eq!(rank(empty), 0);
         assert_eq!(rank(error(ErrorCode::RevocationUnknown)), 0);
         assert_eq!(rank(error(ErrorCode::CertificateRevoked)), 0);
         // Found through added context too.
-        let wrapped = anyhow::Error::from(
-            error(ErrorCode::RevocationUnknown).detail("certificates_without_crl", named.clone()),
-        )
-        .context("usage");
+        let wrapped = anyhow::Error::from(missing(ErrorCode::RevocationUnknown)).context("usage");
         assert_eq!(completable_by_crl(&wrapped), 2);
+    }
+    /// LIMIT-T055: what an error asks about, and that its signer signs for
+    /// its lifetime, go with it through a clone and each conversion, and are
+    /// in no JSON: an error read back asks about nothing.
+    #[test]
+    fn what_a_failure_asks_about_is_kept_by_a_conversion_and_not_written() {
+        let asked = |error: &VerificationError| -> Vec<(Gap, Vec<String>)> {
+            let lists = error.asked();
+            lists
+                .map(|(gap, list)| (gap, list.iter().map(|c| c.sha256().to_string()).collect()))
+                .collect()
+        };
+        let held = four();
+        let [a, b, e, u] = &held;
+        let mut error =
+            VerificationError::new(ErrorCode::CertificateRevoked, Stage::Revocation, "x");
+        let written = serde_json::to_value(&error).unwrap();
+        error.ask_about([a, e, u].map(|c| vec![c.clone(), b.clone()]));
+        let error = error.of_a_lifetime_signer();
+        let sha = |c: &DecodedCertificate| CertificateReport::parse(c).sha256;
+        let expected = [
+            (Gap::WithoutCrl, vec![sha(a), sha(b)]),
+            (Gap::Expired, vec![sha(e), sha(b)]),
+            (Gap::Replaceable, vec![sha(u), sha(b)]),
+        ];
+        assert_eq!(asked(&error), expected);
+        assert!(error.is_of_a_lifetime_signer());
+        assert_eq!(asked(&error.clone()), expected);
+        for (name, shape) in shapes() {
+            let kept = VerificationError::from_internal(
+                shape(error.clone()),
+                ErrorCode::InternalError,
+                Stage::Input,
+            );
+            assert_eq!(asked(&kept), expected, "{name}");
+            assert!(kept.is_of_a_lifetime_signer(), "{name}");
+        }
+        // The members an error has always had, and the two details.
+        let mut json = serde_json::to_value(&error).unwrap();
+        let details = json["details"].take();
+        assert_eq!(details.as_object().unwrap().len(), Gap::ALL.len() + 1);
+        json["details"] = serde_json::json!({});
+        assert_eq!(json, written);
+        json["details"] = details;
+        let back: VerificationError = serde_json::from_value(json.clone()).unwrap();
+        assert!(!back.asks() && !back.is_of_a_lifetime_signer());
+        assert_eq!(serde_json::to_value(back).unwrap(), json);
+    }
+    /// The same of the error a retrieval its source aborted returns in place
+    /// of the unknown status.
+    #[cfg(feature = "retrieval")]
+    #[test]
+    fn what_a_failure_asks_about_is_kept_when_retrieval_is_aborted() {
+        use crate::retrieval::*;
+        struct Stops;
+        impl CrlSource for Stops {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                Err(CrlSourceError::new(CrlSourceErrorKind::Abort, "stopped"))
+            }
+        }
+        let mut store = crate::TrustStore::default();
+        store.add_roots(&fixture("root.der")).unwrap();
+        let options = VerifyOptions::trusted(&store, 1_800_000_000);
+        let error =
+            verify_with_crl_source(&fixture("good.rdp"), None, &options, &mut Stops).unwrap_err();
+        assert_eq!(error.code, ErrorCode::CrlFetchAborted, "{error:?}");
+        let listed = error.details[Gap::WithoutCrl.key()].as_array().unwrap();
+        assert!(!listed.is_empty());
+        let (gap, asked) = error.asked().next().unwrap();
+        assert_eq!(gap, Gap::WithoutCrl);
+        let asked: Vec<_> = asked.iter().map(|c| c.sha256()).collect();
+        assert_eq!(
+            asked,
+            listed.iter().map(|r| &r["sha256"]).collect::<Vec<_>>()
+        );
     }
     fn fixture(name: &str) -> Vec<u8> {
         std::fs::read(
@@ -1318,12 +1446,15 @@ mod tests {
         )));
         assert!(alone(
             error(ErrorCode::CertificateNotYetValid, Stage::CertificateChain)
-                .detail("lifetime_signing", true)
+                .of_a_lifetime_signer()
         ));
         assert!(!alone(error(
             ErrorCode::CertificateNotYetValid,
             Stage::CertificateChain
         )));
+        // What it carries besides does not make it one.
+        let unsaid = error(ErrorCode::CertificateNotYetValid, Stage::CertificateChain);
+        assert!(!alone(asking(unsaid, Gap::WithoutCrl, &[&four()[0]])));
         assert!(!alone(error(
             ErrorCode::UntrustedRoot,
             Stage::CertificateChain

@@ -254,3 +254,5 @@ if-ready TSA-T015
 if-ready TSA-T016
 required TEST-T058
 if-ready TEST-T059
+if-ready CRL-T146
+if-ready TEST-T060

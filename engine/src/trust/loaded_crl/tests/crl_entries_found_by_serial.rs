@@ -6,7 +6,7 @@ use crate::format::Format;
 use crate::trust::counts;
 use crate::trust::loaded_crl::*;
 use crate::trust::revocation::tests::{REVOKING, at, edited, evidence_signed_at, reason, signer};
-use crate::trust::revocation::{CRL_ENTRIES, Outcome, report_crls};
+use crate::trust::revocation::{CRL_ENTRIES, Outcome, reported};
 use crate::trust::*;
 use crate::verify::verify_inner_budget;
 use x509_cert::crl::CertificateList;
@@ -56,8 +56,8 @@ fn a_certificate_is_checked_without_reading_the_other_entries() {
             let evidence = evidence_signed_at(&cert, true, &crls, &[], signed_at);
             match (signed_at, evidence.outcome) {
                 (Some(_), Outcome::Good(0)) => {}
-                (None, Outcome::Revoked(mut error)) => {
-                    report_crls(&mut error, &crls);
+                (None, Outcome::Revoked(error)) => {
+                    let error = reported(&error, evidence.named, &crls);
                     assert_eq!(error.details[CRL_ENTRIES].as_array().unwrap().len(), 2);
                 }
                 _ => panic!("{signed_at:?}"),
@@ -313,10 +313,10 @@ fn a_serial_listed_twice_is_judged_by_both_entries_in_order() {
     for (first, second) in [(superseded, changed), (changed, superseded)] {
         let crls = [twice(first, second)];
         let evidence = evidence_signed_at(&cert, true, &crls, &[], None);
-        let Outcome::Revoked(mut error) = evidence.outcome else {
+        let Outcome::Revoked(error) = evidence.outcome else {
             panic!("not revoked");
         };
-        report_crls(&mut error, &crls);
+        let error = reported(&error, evidence.named, &crls);
         let times: Vec<_> = error.details[CRL_ENTRIES]
             .as_array()
             .unwrap()

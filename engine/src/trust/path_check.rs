@@ -13,7 +13,7 @@ use super::path::{CandidatePath, Decisive, PathRejection, SearchFailure};
 use super::policy::{PolicyCert, PolicyFailure, PolicyInputs};
 use super::revocation::{
     CertificateEvidence, ChosenCrl, Outcome, Position, SignatureCheck, SignedAt, completable_path,
-    evaluate_crls, names_issuer_key, report_crls, revocation_failure,
+    evaluate_crls, names_issuer_key, revocation_failure,
 };
 use super::signer::{SignerRequirements, SigningTime};
 use super::{issued_after, loading, not_after, not_before, policy};
@@ -672,7 +672,7 @@ pub(super) fn path_error(
     let viable = if revocation_rejected || search_limit {
         None
     } else {
-        completable_path(&state.outcomes)
+        completable_path(&state.outcomes, crls)
     };
     // Only rssig's check rejects a CA issued after the lifetime signing
     // time; the builder's own checks use the (later) validation time. The
@@ -740,7 +740,7 @@ pub(super) fn path_error(
         .detail("fractional_seconds", fraction);
     }
     let revocation_error = if revocation_rejected || revoked_elsewhere {
-        revocation_failure(&state.outcomes)
+        revocation_failure(&state.outcomes, crls)
     } else {
         viable
     };
@@ -748,8 +748,7 @@ pub(super) fn path_error(
         .rejections
         .iter()
         .any(|r| matches!(r, PathRejection::LacksCertSign));
-    let mut error = if let Some(mut error) = revocation_error {
-        report_crls(&mut error, crls);
+    let mut error = if let Some(error) = revocation_error {
         error
     } else if lacks_cert_sign && failure.decisive == Decisive::UnknownIssuer {
         // PATH-035: some path was rejected for a CA without keyCertSign,

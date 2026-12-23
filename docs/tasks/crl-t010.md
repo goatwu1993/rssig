@@ -1,7 +1,34 @@
 # CRL-T010 refactor: Pass uncovered certificates to retrieval as typed data
 
-Task detail for **CRL-T010** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox.
+Record of **CRL-T010**, finished in PR #384, which is LIMIT-T055's
+([limit-t055.md](limit-t055.md)).
+
+## Task scope
+
+```yaml
+outcome: >-
+  Retrieval asks about the certificates a failed result carries as typed
+  values, and reads none back out of the error's JSON.
+changelog: none
+changes:
+  - "what LIMIT-T055's scope lists; of it, this task asked for the certificates' DER beside the error, one list of the three gap keys (`engine/src/asked.rs`) and a test of the order of the requests"
+must_not_change:
+  - "what LIMIT-T055's scope lists"
+entries_read: []
+entries_changed: []
+cases: []
+done_when:
+  - "`certificates_are_asked_about_in_the_order_of_their_lists` in `engine/src/tests/failure_certificates.rs` passes, and so do the tests LIMIT-T055's scope names"
+ask_first: none
+depends_on: []
+touches: [LIMIT-T053]
+review: "opus: it is LIMIT-T055's change"
+risk: "high: it changes product code under `engine/src`"
+milestone: none
+checked_against: 015d32c 2026-12-23
+```
+
+## As it was opened
 
 From the PR #60 review. `--fetch-crls` learns which certificates lack a
 usable CRL by reading `certificates_without_crl` back out of the error's JSON

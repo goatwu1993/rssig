@@ -39,6 +39,8 @@ pub(crate) fn assert_causes_once(error: &dyn core::error::Error, alternate: &str
 #[cfg(all(feature = "verify-core", feature = "appx"))]
 mod appx;
 #[cfg(feature = "verify-core")]
+mod asked;
+#[cfg(feature = "verify-core")]
 mod cab;
 #[cfg(feature = "verify-core")]
 mod cms;
