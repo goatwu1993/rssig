@@ -115,7 +115,7 @@ const MISSING: [&str; 7] = [
 
 /// Cargo, or the script, without what the run of this test was given for its
 /// own build (a coverage run's wrapper and flags).
-fn without_the_callers_build(mut command: Command, dir: &Path) -> Command {
+pub(crate) fn without_the_callers_build(mut command: Command, dir: &Path) -> Command {
     for variable in [
         "RUSTFLAGS",
         "CARGO_ENCODED_RUSTFLAGS",

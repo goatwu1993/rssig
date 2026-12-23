@@ -175,6 +175,43 @@ fn dry_run(target: &str) -> Vec<String> {
         .collect()
 }
 
+/// TEST-T057: `make lint` reads the compiled engine's decoders of names, and
+/// the target's filter selects both tests, so a renamed module cannot pass by
+/// running none.
+#[test]
+#[cfg(unix)]
+fn lint_checks_the_compiled_decoders_of_names() {
+    let command = "echo test --locked --test repository name_decoders:: -- --ignored";
+    assert_eq!(dry_run("lint-decoders"), [command]);
+    assert!(
+        dry_run("lint").iter().any(|line| line == command),
+        "make lint does not run lint-decoders"
+    );
+    let makefile = std::fs::read_to_string(root().join("Makefile")).unwrap();
+    assert!(
+        makefile
+            .lines()
+            .any(|line| line == "\t$(MAKE) --no-print-directory lint-decoders"),
+        "the lint rule does not run lint-decoders on a line that ignores no error"
+    );
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args(["name_decoders::", "--ignored", "--list"])
+        .output()
+        .expect("the test binary runs");
+    let listed = String::from_utf8(output.stdout).unwrap();
+    let tests: Vec<&str> = listed
+        .lines()
+        .filter_map(|line| line.strip_suffix(": test"))
+        .collect();
+    assert_eq!(
+        tests,
+        [
+            "name_decoders::each_spelling_that_decodes_a_name_is_found_in_compiled_code",
+            "name_decoders::the_compiled_engine_decodes_a_name_only_where_listed",
+        ]
+    );
+}
+
 /// The commands `make quick` must keep: formatting of the four crates,
 /// lockfile drift, the repository tests and Clippy.
 const QUICK_NEEDS: [&str; 9] = [

@@ -34,7 +34,8 @@ enable, then on the whole workspace with its tests. The revocation cross-check
 compiles only with debug assertions, so what only it uses is dead code in a
 release build, which the debug runs above cannot see (BUILD-T018; `limbo/` and
 `pkits/` build their own release profile with debug assertions, CRL-T100, so the
-sets are the engine's, not those crates'). Last, it runs `make lint-features`, which runs
+sets are the engine's, not those crates'). Then it runs `make lint-decoders`,
+the [decoders of names](#decoders-of-names) in the compiled engine. Last, it runs `make lint-features`, which runs
 `cargo clippy --all-targets -- -D warnings` on each package alone under every
 reduced feature set CI's `library-features` job tests: the engine with
 `--no-default-features` and each host set of `scripts/package-features.txt`
@@ -61,6 +62,34 @@ Add stricter pedantic or restriction lints individually when they fit the
 project. If a lint needs an exception, keep it local and explain the reason
 with the lint attribute's `reason` field. Dependencies keep their own lint
 policies; these settings apply to rssig's code.
+
+### Decoders of names
+
+`make lint-decoders` (TEST-T057, part of `make lint`) runs the tests of
+`tests/repository/name_decoders.rs` that `cargo test` ignores, since they
+compile the engine again. `der` sorts an RDN by insertion (LIMIT-T051) and has no
+UniversalString (PATH-034), so a name is decoded only by `universal_string`,
+and an extension that holds one by `set_order`. The check reads the MIR `rustc`
+writes for the engine's library, which names an inferred or aliased type as
+the type it is, and reports, outside the sites it lists:
+
+- a decoder, called, taken as a value or returned by a function, of a type not
+  in its list of types that hold no name (`NO_NAME`), a type parameter
+  included;
+- a set built from members or text;
+- a listed generic helper that keeps the order it is given (`GENERIC`),
+  instantiated with such a type.
+
+A new decoder of a type without arguments that holds no name adds the type to
+`NO_NAME`.
+
+The engine is read with every feature, with each set `make lint-features` lints and
+as the product builds it (`retrieval`, no debug assertions); the application
+depends on none of `der`, `spki` and `x509-cert`. The decoders are those of
+the releases in `READ_FROM`, and `cargo test` fails when `Cargo.lock` moves one.
+The check can still miss some decoders; TEST-T059 lists them. The scan
+`a_name_or_its_extension_is_decoded_only_in_order` stays, for what a
+`cargo test` run sees.
 
 ## Development cycle
 

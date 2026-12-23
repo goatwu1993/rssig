@@ -63,9 +63,20 @@ lint: fuzz-lint limbo-lint pkits-lint ## Formatting, Clippy (release profile, fe
 	# The same features in the release profile, without debug assertions
 	# (BUILD-T018).
 	$(MAKE) --no-print-directory lint-release
+	$(MAKE) --no-print-directory lint-decoders
 	# Last, the reduced feature sets, the slowest part (BUILD-T016).
 	$(MAKE) --no-print-directory lint-features
 	$(MAKE) --no-print-directory lint-doc
+
+# TEST-T057: the engine decodes a name only at listed sites, read from the MIR
+# rustc writes, which names inferred and aliased types. The tests compile the
+# engine again for each set they read, so they are ignored in `cargo test`
+# (tests/repository/name_decoders.rs; tests/repository/cycle.rs,
+# `lint_checks_the_compiled_decoders_of_names`, requires the filter to select
+# them).
+.PHONY: lint-decoders
+lint-decoders: ## Every decoder of a name in the compiled engine is a listed one (part of lint)
+	$(CARGO) test --locked --test repository name_decoders:: -- --ignored
 
 # BUILD-T023: the documentation builds without a rustdoc warning (a link that
 # resolves to nothing, a public item linking a private one). The first run is
