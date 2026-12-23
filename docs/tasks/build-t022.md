@@ -230,7 +230,7 @@ engine/NOTICE : package`, since otherwise a test-only change ran every step.
   (BUILD-T024); CI's `package` job lacks the `thumbv7em-none-eabi` target, so
   no CI run builds the packaged engine for it (BUILD-T011); the review-loop
   skill names `make verdict-report` where a skill should defer to AGENTS.md
-  (DOC-T021, a skill change is ask-first).
+  (DOC-T021).
 
 **Edges of the private `CARGO_HOME` of `make package-check`** (BUILD-T020's
 fix; settle them before it runs beside other Cargo jobs, in the runner's

@@ -95,7 +95,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T056` | TEST-T055 test: Fail on a count of tests, cases or fixtures written by hand in a document |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
-| `DOC` | `DOC-T038` | DOC-T037 docs: Close the gaps a session taking a task met in the cold-start audit of PR #349 |
+| `DOC` | `DOC-T040` | DOC-T039 docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills |
 | `BUILD` | `BUILD-T041` | BUILD-T040 build: Give every main commit its macOS run, or stop saying it has one |
 
 ## P0 — Verification correctness and bounded work
@@ -1489,7 +1489,7 @@ that.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
   Waits for APPX-T001.
-- [ ] **DOC-T021** docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there (owner decision: it changes a skill).
+- [ ] **DOC-T021** docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there.
   `.claude/skills/review-loop/SKILL.md` step 6 names `make verdict-report` itself; keep that re-run until AGENTS.md step 6 says which checks a branch needs (BUILD-T022), then point the skill there (found in BUILD-T022).
   Waits for BUILD-T022.
 - [ ] **DOC-T025** docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision).
@@ -1516,7 +1516,7 @@ that.
 - [ ] **DOC-T034** docs: Give AGENTS.md the shape the owner chose: where to start, what always holds, what to read when.
   Owner (2026-12-22, through the selection prompt): "Short always-on list (Recommended)". The proposed file, where
   each section moves and the order of work are in [doc-t034.md](docs/tasks/doc-t034.md).
-- [ ] **DOC-T035** docs: Say how a pull request stacked on another lands, and who notices one that conflicts with main (owner decision: it changes a skill).
+- [ ] **DOC-T035** docs: Say how a pull request stacked on another lands, and who notices one that conflicts with main.
   The cold-start audit of DOC-T027 found neither stated.
 - [ ] **DOC-T036** docs: Close the coordinator's gaps that the cold-start audit of PR #349 found (owner decision: it changes a skill).
   In-flight and stopped sessions, the release gate, merge reports and what may run together; the list is in
@@ -1524,6 +1524,9 @@ that.
 - [ ] **DOC-T037** docs: Close the gaps a session taking a task met in the cold-start audit of PR #349 (owner decision: it changes a skill).
   Commands a skill needs and lacks, the review's level, and what BUILD-T008 and BUILD-T034 leave unsaid; the list is in
   [doc-t037.md](docs/tasks/doc-t037.md).
+- [ ] **DOC-T039** docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills.
+  Waits for TEST-T054. Which markers and sentences, and each gap, are in
+  [doc-t039.md](docs/tasks/doc-t039.md).
 
 ### BUILD
 

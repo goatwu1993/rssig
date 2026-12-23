@@ -84,6 +84,8 @@ required DOC-T029
 required DOC-T030
 required DOC-T032
 required DOC-T034
+required DOC-T038
+required DOC-T039
 required INSPECT-T001
 required INSPECT-T005
 required LIB-T026

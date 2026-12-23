@@ -54,7 +54,9 @@ Every citation moves with its section, in the same PR:
 
 1. Move each section, verbatim where possible, to the document or skill the
    table names, under the new headings.
-2. Replace AGENTS.md with the file below.
+2. Replace AGENTS.md with the file below, first carrying into it every
+   change made to AGENTS.md since the copy was written, or the copy
+   erases them.
 3. Repoint what "What cites a section" lists.
 4. `project_skills_have_a_name_and_a_description` reads AGENTS.md for the
    skills it names and allows no code fence in it: keep both true.
@@ -166,10 +168,15 @@ Claude conversation; nothing on GitHub is an approval.
    depend on it goes on. Ask, with the `owner-question` skill, before:
    - making rssig accept something it rejects today;
    - changing the rule of a Decided entry that pins acceptance;
-   - changing this file or a skill under `.claude/skills/`.
+   - changing this file or a skill under `.claude/skills/`, except as item 2
+     allows.
 2. **Decide and tell.** Everything else that needs a judgement is the
    agent's: a new entry, a change to diagnostics (a Decided entry's
-   included), a departure from a reference that rejects more, a reindex.
+   included), a departure from a reference that rejects more, a reindex,
+   and a change to a skill that only adds a check or a command or words a
+   rule more clearly and changes neither who decides, the review rounds
+   nor what merges (a check or command run before a push is not by itself
+   a change to what merges).
    Record the reason where the rule lives (a new entry is Observed unless
    Microsoft or the references settle it), list it in the PR description as
    decided without asking, and tell the owner when the PR merges.

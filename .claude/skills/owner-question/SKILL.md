@@ -29,6 +29,20 @@ what the code, the entries, a probe or the references can answer.
 Ask in plain words, so each question stands alone. One question per block,
 at most four, only independent ones.
 
+- **One prompt a task.** The questions a task is known to need (its entry,
+  its document, its scope's `ask_first`) go out together, in one prompt of
+  at most four. A choice that depends on another is folded into that
+  one's options where four options allow; where they do not, its question
+  follows the answer it depends on. More than four questions go in a
+  second prompt.
+- **Checked before it is shown.** A subagent that did not write the
+  question is given the question, the options, AGENTS.md and the tree, and
+  checks the question and each option against them: what it says is asked
+  first or is the agent's, and what it says rssig or the tree does today.
+  Correct the question first. A session that cannot start a subagent makes
+  the check itself and says so above the prompt. The pull request's
+  description says, beside the answer, that the question was checked.
+
 When the session has the selection prompt (the AskUserQuestion tool), ask
 through it, so that the owner selects and does not type (owner, 2026-12-22):
 
