@@ -307,8 +307,23 @@ unspecified read by date too
   (`tests/cli/validation_time.rs`): a CRL that lists the signer twice
   (CRL-064) is discounted only when both entries qualify, and one
   keyCompromise entry revokes in either order.
+  In `engine/src/trust/crosscheck/tests.rs`, that the cross-check catches a
+  discount each condition across CRLs forbids:
+  `a_discount_beside_a_listing_that_does_not_qualify_is_caught`,
+  `a_discount_beside_a_listing_out_of_scope_that_does_not_qualify_is_caught`,
+  `a_discount_of_a_listing_in_an_unusable_crl_is_caught`,
+  `a_discount_beside_a_listing_that_cannot_be_authenticated_is_caught`,
+  `a_discount_beside_a_listing_that_claims_another_root_of_the_anchor_is_caught`
+  and `a_discount_beside_a_refused_body_of_the_issuer_is_caught`, and none
+  that they allow: `a_signer_rssig_may_clear_beside_other_listings_is_no_disagreement`,
+  `a_signer_no_counting_crl_lists_is_no_disagreement`
+  and `a_released_signer_with_a_signing_time_is_no_disagreement`; and that a
+  verification hands it the time and refused bodies it reads:
+  `a_verification_that_discounts_a_listing_has_it_proved`.
 - **Note:** the webpki revocation cross-check revokes on any entry, so such a
-  certificate is its predicted difference `RevokedAfterSigning`.
+  certificate is its predicted difference `RevokedAfterSigning`. The conditions across
+  CRLs are asserted there too, from every CRL and refused body of the issuer:
+  `confirm_discount` in `engine/src/trust/crosscheck.rs` (TIME-T015).
 
 ### TIME-017: A TSA revoked after its token's time for a reason RFC 3161 keeps stays valid
 
@@ -428,12 +443,16 @@ TSA, is TIME-T016 (owner decision).
   `time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice`
   (`tests/cli/validation_time.rs`): a CRL that lists the TSA twice (CRL-064)
   is discounted only when both entries qualify, and one entry dated before
-  genTime revokes in either order.
+  genTime revokes in either order;
+  `an_unspecified_listing_beside_the_chosen_one_is_discounted_for_a_tsa_only`
+  (`engine/src/trust/crosscheck/tests.rs`): the cross-check reads unspecified
+  by date for a TSA only.
 - **Note:** the code is TIME-015's: the TSA's chain is verified with its
   token's time as the signing time (`SignedAt` in `engine/src/trust/revocation.rs`,
   with `tsa` set for a timeStamping leaf, which alone admits unspecified,
   `DatedRevocationReason::discounted`), so the webpki revocation
-  cross-check's predicted difference `RevokedAfterSigning` covers it too.
+  cross-check's predicted difference `RevokedAfterSigning` and its proof of
+  TIME-015's conditions across CRLs cover it too.
 
 ## Tier 2: availability
 

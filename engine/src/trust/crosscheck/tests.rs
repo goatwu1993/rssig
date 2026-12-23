@@ -3,6 +3,8 @@
 //! some of them wrong on purpose, and checks whether the cross-check
 //! panics.
 use super::*;
+use crate::trust::issuer_key::issuer_identity;
+use crate::trust::loading::RefusedCrl;
 use ::der::asn1::{BitString, GeneralizedTime, ObjectIdentifier, OctetString};
 use ::der::{Decode, Encode};
 use alloc::{string::String, vec, vec::Vec};
@@ -18,6 +20,19 @@ use x509_cert::{
     spki::SubjectPublicKeyInfoOwned,
     time::{Time, Validity},
 };
+
+std::thread_local! {
+    /// For each discount [`confirm_discount`] proved on this thread, the time
+    /// it judged the CRLs at and how many refused bodies it was handed.
+    static DISCOUNTS: core::cell::Cell<Vec<(u64, usize)>> =
+        const { core::cell::Cell::new(Vec::new()) };
+}
+
+pub(super) fn note_discount(now: u64, refused: usize) {
+    let mut discounts = DISCOUNTS.take();
+    discounts.push((now, refused));
+    DISCOUNTS.set(discounts);
+}
 
 const NOW: u64 = 1_800_000_000;
 /// webpki's code-signing usage, which the signers here carry.
@@ -92,6 +107,24 @@ struct Crl {
     /// Serials listed only with reasonCode superseded, at `NOW - 200`
     /// (TIME-015).
     superseded: Vec<u32>,
+    /// Serials listed only with reasonCode unspecified, at `NOW - 200`
+    /// (TIME-017).
+    unspecified: Vec<u32>,
+    /// The thisUpdate in place of `NOW - 100`.
+    issued: Option<u64>,
+    /// The nextUpdate in place of `NOW + 1_000`.
+    expires: Option<u64>,
+    /// Whether the cRLNumber is critical, which makes the CRL unusable
+    /// (CRL-052).
+    critical_number: bool,
+    /// An authorityKeyIdentifier value in place of none.
+    authority_key: Option<Vec<u8>>,
+    /// Whether the signature algorithm is one rssig cannot verify
+    /// (ecdsa-with-SHA224).
+    unverifiable: bool,
+    /// Whether the signature algorithm has NULL parameters, which rssig does
+    /// not accept though the signature is good.
+    null_parameters: bool,
     user_only: bool,
     /// An issuingDistributionPoint value in place of none (CRL-010).
     scope: Option<Vec<u8>>,
@@ -108,9 +141,16 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
     // webpki requires crlExtensions: a cRLNumber.
     let mut extensions = vec![Extension {
         extn_id: ObjectIdentifier::new_unwrap("2.5.29.20"),
-        critical: false,
+        critical: content.critical_number,
         extn_value: OctetString::new([2, 1, 1]).unwrap(),
     }];
+    if let Some(value) = content.authority_key {
+        extensions.push(Extension {
+            extn_id: ObjectIdentifier::new_unwrap("2.5.29.35"),
+            critical: false,
+            extn_value: OctetString::new(value).unwrap(),
+        });
+    }
     if content.user_only {
         // An issuingDistributionPoint with a fullName URI and
         // onlyContainsUserCerts, which webpki reads, and whose scope leaves
@@ -131,42 +171,42 @@ fn crl(issuer: &str, key: &SigningKey, content: Crl) -> LoadedCrl {
             extn_value: OctetString::new(value).unwrap(),
         });
     }
-    let revoked: Vec<RevokedCert> = content
-        .revoked
-        .iter()
-        .map(|&serial| RevokedCert {
+    let listed = [
+        (content.revoked, None),
+        (content.released, Some(8)),
+        (content.superseded, Some(4)),
+        (content.unspecified, Some(0)),
+    ];
+    let revoked: Vec<RevokedCert> = listed
+        .into_iter()
+        .flat_map(|(serials, reason)| serials.into_iter().map(move |serial| (serial, reason)))
+        .map(|(serial, reason)| RevokedCert {
             serial_number: SerialNumber::from(serial),
             revocation_date: at(NOW - 200),
-            crl_entry_extensions: None,
+            crl_entry_extensions: reason.map(|reason| {
+                vec![Extension {
+                    extn_id: ObjectIdentifier::new_unwrap("2.5.29.21"),
+                    critical: false,
+                    extn_value: OctetString::new([0x0a, 1, reason]).unwrap(),
+                }]
+            }),
         })
-        .chain(content.released.iter().map(|&serial| RevokedCert {
-            serial_number: SerialNumber::from(serial),
-            revocation_date: at(NOW - 200),
-            crl_entry_extensions: Some(vec![Extension {
-                extn_id: ObjectIdentifier::new_unwrap("2.5.29.21"),
-                critical: false,
-                extn_value: OctetString::new([0x0a, 1, 8]).unwrap(),
-            }]),
-        }))
-        .chain(content.superseded.iter().map(|&serial| RevokedCert {
-            serial_number: SerialNumber::from(serial),
-            revocation_date: at(NOW - 200),
-            crl_entry_extensions: Some(vec![Extension {
-                extn_id: ObjectIdentifier::new_unwrap("2.5.29.21"),
-                critical: false,
-                extn_value: OctetString::new([0x0a, 1, 4]).unwrap(),
-            }]),
-        }))
         .collect();
     let tbs = TbsCertList {
         version: Version::V2,
         signature: x509_cert::spki::AlgorithmIdentifierOwned {
-            oid: ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2"),
-            parameters: None,
+            oid: ObjectIdentifier::new_unwrap(if content.unverifiable {
+                "1.2.840.10045.4.3.1"
+            } else {
+                "1.2.840.10045.4.3.2"
+            }),
+            parameters: content.null_parameters.then(::der::Any::null),
         },
         issuer: name(issuer),
-        this_update: at(NOW - 100),
-        next_update: content.next_update.then(|| at(NOW + 1_000)),
+        this_update: at(content.issued.unwrap_or(NOW - 100)),
+        next_update: content
+            .next_update
+            .then(|| at(content.expires.unwrap_or(NOW + 1_000))),
         revoked_certificates: (!revoked.is_empty()).then_some(revoked),
         crl_extensions: Some(extensions),
     };
@@ -196,6 +236,13 @@ struct Case {
     last_issuer_spki: Option<Vec<u8>>,
     /// The signing time of a timestamped signer (TIME-015).
     signed_at: Option<u64>,
+    /// Whether the signer is a TSA and `signed_at` its token's time
+    /// (TIME-017).
+    tsa: bool,
+    /// Bodies a source returned that did not load (CRL-061).
+    refused: Vec<RefusedCrl>,
+    /// Configured roots the anchor stands for beside `root`.
+    other_roots: Vec<CertificateDer<'static>>,
 }
 
 impl Case {
@@ -204,7 +251,7 @@ impl Case {
     fn confirm(&self, rejects: bool) -> Option<String> {
         let path = AcceptedPath {
             intermediates: self.intermediates.clone(),
-            anchor_roots: vec![0],
+            anchor_roots: (0..=self.other_roots.len()).collect(),
         };
         let certificates: Vec<&CertificateDer<'_>> = core::iter::once(&self.signer)
             .chain(&self.intermediates)
@@ -237,17 +284,23 @@ impl Case {
                 }
             })
             .collect();
-        let roots = [self.root.clone()];
+        let roots = [&[self.root.clone()][..], &self.other_roots].concat();
+        let claimed = Default::default();
         std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| {
             confirm(
                 &self.signer,
                 &path,
                 &roots,
                 NOW,
-                self.signed_at.map(|at| SignedAt { at, tsa: false }),
+                self.signed_at.map(|at| SignedAt { at, tsa: self.tsa }),
                 CODE_SIGNING,
                 &chosen,
                 &self.crls,
+                RefusedCrls {
+                    bodies: &self.refused,
+                    names: &claimed,
+                },
+                NOW,
                 rejects,
             )
         }))
@@ -273,6 +326,9 @@ fn chain(signer_crl: Crl, ca_crl: Crl) -> Case {
         names_issuer: false,
         last_issuer_spki: None,
         signed_at: None,
+        tsa: false,
+        refused: Vec::new(),
+        other_roots: Vec::new(),
     }
 }
 
@@ -292,6 +348,9 @@ fn rollover(signer_crl: Crl, new_key_crl: Crl) -> Case {
         names_issuer: true,
         last_issuer_spki: None,
         signed_at: None,
+        tsa: false,
+        refused: Vec::new(),
+        other_roots: Vec::new(),
     }
 }
 
@@ -430,6 +489,9 @@ fn a_certificate_whose_crl_lacks_next_update_is_not_judged_with_another_crl_of_i
         names_issuer: false,
         last_issuer_spki: None,
         signed_at: None,
+        tsa: false,
+        refused: Vec::new(),
+        other_roots: Vec::new(),
     };
     assert_eq!(case.confirm(false), None);
 }
@@ -746,6 +808,9 @@ fn the_whole_path_check_fires_when_webpki_does_not_fail() {
         names_issuer: false,
         last_issuer_spki: Some(vec![0]),
         signed_at: None,
+        tsa: false,
+        refused: Vec::new(),
+        other_roots: Vec::new(),
     };
     let message = case.confirm(true).expect("the cross-check catches it");
     assert!(
@@ -1168,6 +1233,378 @@ fn a_signer_revoked_after_its_signing_time_is_a_predicted_difference() {
     case.signed_at = Some(NOW - 300);
     let message = case.confirm(false).expect("a CA is caught");
     assert!(message.contains("CertRevoked"), "{message}");
+}
+
+/// The chain with a signer signed at `NOW - 300`, its chosen CRL one that
+/// lists it as superseded after that, and `other`, a CRL rssig did not
+/// choose.
+fn beside(other: LoadedCrl) -> Case {
+    let mut case = chain(superseded(), current());
+    case.signed_at = Some(NOW - 300);
+    case.crls.push(other);
+    case
+}
+
+/// A CRL that lists the signer as superseded, after its signing time.
+fn superseded() -> Crl {
+    Crl {
+        superseded: vec![30],
+        ..current()
+    }
+}
+
+/// A CRL older than the chosen one that lists the signer without a reason,
+/// which TIME-015 never discounts.
+fn older_revoking() -> Crl {
+    Crl {
+        revoked: vec![30],
+        issued: Some(NOW - 150),
+        ..current()
+    }
+}
+
+/// The cross-check panics on `case` for a discount TIME-015 does not allow,
+/// for the reason `why`.
+#[track_caller]
+fn not_discounted(case: &Case, why: &str) {
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(message.contains("against TIME-015"), "{message}");
+    assert!(message.contains(why), "{message}");
+}
+
+/// The keyIdentifier of the chain's CA.
+fn ca_key() -> Vec<u8> {
+    let ca = certificate("CA", 20, &key(2), "root", &key(1), true);
+    let ca = Certificate::from_der(&ca).unwrap();
+    issuer_identity(&ca)
+        .unwrap()
+        .key_id
+        .expect("the CA has one")
+}
+
+/// TIME-015, across CRLs: a covering CRL that lists the signer otherwise than
+/// after its signing time keeps every listing counting, whatever its age and
+/// whether or not the chosen CRL lists the signer. One without nextUpdate is
+/// current (CRL-002), as is one issued this second, and one for end entities
+/// alone covers the signer.
+#[test]
+fn a_discount_beside_a_listing_that_does_not_qualify_is_caught() {
+    let why = "a CRL that covers it lists it otherwise";
+    let without_next_update = Crl {
+        next_update: false,
+        ..older_revoking()
+    };
+    for other in [older_revoking(), without_next_update] {
+        not_discounted(&beside(crl("CA", &key(2), other)), why);
+    }
+    let mut case = chain(current(), current());
+    case.signed_at = Some(NOW - 300);
+    let revoking = Crl {
+        issued: Some(NOW),
+        ..older_revoking()
+    };
+    case.crls.push(crl("CA", &key(2), revoking));
+    not_discounted(&case, why);
+    let for_users = Crl {
+        revoked: vec![30],
+        ..partition(&uri("mine.crl"), USERS_ONLY)
+    };
+    case.crls[2] = crl("CA", &key(2), for_users);
+    let point = tlv(0xa0, &tlv(0xa0, &uri("mine.crl")));
+    case.signer = with_points(&case.signer, tlv(0x30, &tlv(0x30, &point)), &key(2));
+    not_discounted(&case, why);
+}
+
+/// TIME-015, across CRLs: so does an authenticated CRL whose scope does not
+/// cover the signer, or cannot be read.
+#[test]
+fn a_discount_beside_a_listing_out_of_scope_that_does_not_qualify_is_caught() {
+    for scope in [
+        partition(&uri("other.crl"), &[]).scope,
+        Some(vec![0x30, 0x02, 0xff, 0x00]),
+    ] {
+        let other = Crl {
+            scope,
+            ..older_revoking()
+        };
+        not_discounted(
+            &beside(crl("CA", &key(2), other)),
+            "a CRL not known to cover it lists it otherwise",
+        );
+    }
+}
+
+/// TIME-015, across CRLs: every counting listing's CRL is usable. A CRL whose
+/// listing qualifies is not when its cRLNumber is critical (CRL-052), when its
+/// authorityKeyIdentifier does not decode, or when it covers the signer by a
+/// point with reasons, so that it does not decide alone (CRL-010).
+#[test]
+fn a_discount_of_a_listing_in_an_unusable_crl_is_caught() {
+    let why = "a CRL that covers it and is not usable lists it";
+    let critical_number = Crl {
+        critical_number: true,
+        ..superseded()
+    };
+    let malformed_authority_key = Crl {
+        authority_key: Some(vec![0x05, 0x00]),
+        ..superseded()
+    };
+    for unusable in [critical_number, malformed_authority_key] {
+        not_discounted(&beside(crl("CA", &key(2), unusable)), why);
+    }
+    let partition = Crl {
+        superseded: vec![30],
+        ..partition(&uri("mine.crl"), &[])
+    };
+    let mut case = beside(crl("CA", &key(2), partition));
+    let point = tlv(0xa0, &tlv(0xa0, &uri("mine.crl")));
+    // keyCompromise and cACompromise.
+    let reasons = tlv(0x81, &[5, 0x60]);
+    let points = tlv(0x30, &tlv(0x30, &[point, reasons].concat()));
+    case.signer = with_points(&case.signer, points, &key(2));
+    not_discounted(&case, why);
+}
+
+/// TIME-015, across CRLs: no CRL of the issuer's name that cannot be
+/// authenticated lists the signer, whatever its dates and though its listing
+/// would qualify: a forged one, one that names another key, one of an
+/// algorithm rssig cannot verify or, its parameters NULL, does not accept, and
+/// one named only as CRL-041 compares names that claims the issuer.
+#[test]
+fn a_discount_beside_a_listing_that_cannot_be_authenticated_is_caught() {
+    let naming = |key: Vec<u8>| Crl {
+        authority_key: Some(tlv(0x30, &tlv(0x80, &key))),
+        ..superseded()
+    };
+    let expired = Crl {
+        expires: Some(NOW - 1),
+        ..superseded()
+    };
+    let unverifiable = || Crl {
+        unverifiable: true,
+        ..superseded()
+    };
+    let null_parameters = Crl {
+        null_parameters: true,
+        ..superseded()
+    };
+    for other in [
+        crl("CA", &key(2), null_parameters),
+        crl("CA", &key(9), superseded()),
+        crl("CA", &key(9), expired),
+        crl("CA", &key(9), naming(vec![9])),
+        crl("CA", &key(2), unverifiable()),
+        crl("ca", &key(9), naming(ca_key())),
+    ] {
+        not_discounted(
+            &beside(other),
+            "a CRL of its issuer that cannot be authenticated lists it",
+        );
+    }
+    // One named only so that does not claim the issuer is another CA's
+    // (CRL-018), forged or not.
+    for other in [
+        crl("ca", &key(9), superseded()),
+        crl("ca", &key(9), naming(vec![9])),
+        crl("ca", &key(2), unverifiable()),
+    ] {
+        assert_eq!(beside(other).confirm(false), None);
+    }
+}
+
+/// The issuer is every configured root the anchor stands for: a CRL named
+/// only as CRL-041 compares names claims it by the keyIdentifier of any.
+#[test]
+fn a_discount_beside_a_listing_that_claims_another_root_of_the_anchor_is_caught() {
+    let root = certificate("root", 10, &key(1), "root", &key(1), true);
+    // The same key and name with another subjectKeyIdentifier.
+    let mut other_root = Certificate::from_der(&root).unwrap();
+    let extensions = other_root.tbs_certificate.extensions.as_mut().unwrap();
+    let identifier = extensions
+        .iter_mut()
+        .find(|extension| extension.extn_id == ObjectIdentifier::new_unwrap("2.5.29.14"))
+        .unwrap();
+    identifier.extn_value = OctetString::new(tlv(0x04, &[7])).unwrap();
+    let signature: Signature = key(1).sign(&other_root.tbs_certificate.to_der().unwrap());
+    other_root.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    let naming = |identifier| Crl {
+        authority_key: Some(tlv(0x30, &tlv(0x80, &[identifier]))),
+        ..superseded()
+    };
+    let case = |identifier| Case {
+        signer: certificate("signer", 30, &key(3), "root", &key(1), false),
+        intermediates: Vec::new(),
+        root: root.clone(),
+        crls: vec![
+            crl("root", &key(1), superseded()),
+            crl("ROOT", &key(9), naming(identifier)),
+        ],
+        chosen: vec![0],
+        names_issuer: false,
+        last_issuer_spki: None,
+        signed_at: Some(NOW - 300),
+        tsa: false,
+        refused: Vec::new(),
+        other_roots: vec![CertificateDer::from(other_root.to_der().unwrap())],
+    };
+    not_discounted(
+        &case(7),
+        "a CRL of its issuer that cannot be authenticated lists it",
+    );
+    assert_eq!(case(9).confirm(false), None);
+}
+
+/// TIME-015, across CRLs: no current body that did not load claims the issuer
+/// (CRL-061), whatever its age. One that is not current, or claims another
+/// issuer, says nothing.
+#[test]
+fn a_discount_beside_a_refused_body_of_the_issuer_is_caught() {
+    let with_body = |issuer: &str, this_update, next_update| {
+        let mut case = beside(crl("CA", &key(2), current()));
+        case.refused.push(RefusedCrl {
+            issuer: name(issuer).to_der().unwrap(),
+            this_update,
+            next_update,
+            blocks: None,
+        });
+        case
+    };
+    for this_update in [Some(NOW - 5_000), None] {
+        not_discounted(
+            &with_body("CA", this_update, Some(NOW + 1)),
+            "a current body that did not load claims its issuer",
+        );
+    }
+    for case in [
+        with_body("CA", Some(NOW - 5_000), Some(NOW - 1)),
+        with_body("CA", Some(NOW + 1), None),
+        with_body("another", Some(NOW - 5_000), None),
+    ] {
+        assert_eq!(case.confirm(false), None);
+    }
+}
+
+/// Nothing is reported where rssig may clear the signer: every listing
+/// qualifies, whatever the scope of its CRL; what revokes is in a CRL that is
+/// not current, or in another issuer's; or a newer CRL decides, so there is
+/// nothing to discount.
+#[test]
+fn a_signer_rssig_may_clear_beside_other_listings_is_no_disagreement() {
+    let out_of_scope = Crl {
+        superseded: vec![30],
+        ..partition(&uri("other.crl"), &[])
+    };
+    let stale = Crl {
+        expires: Some(NOW),
+        ..older_revoking()
+    };
+    let not_yet_valid = Crl {
+        issued: Some(NOW + 1),
+        ..older_revoking()
+    };
+    for other in [superseded(), out_of_scope, stale, not_yet_valid] {
+        assert_eq!(beside(crl("CA", &key(2), other)).confirm(false), None);
+    }
+    let of_another = crl("another", &key(2), older_revoking());
+    assert_eq!(beside(of_another).confirm(false), None);
+    let mut newer = beside(crl("CA", &key(2), older_revoking()));
+    newer.crls[0] = crl("CA", &key(2), current());
+    assert_eq!(newer.confirm(false), None);
+}
+
+/// Nothing is discounted, so TIME-015's conditions are not asked for, when the
+/// chosen CRL does not list the signer and no other CRL's listing counts: one
+/// in a CRL that is forged, stale or of another scope does not, alone or
+/// beside a forged one.
+#[test]
+fn a_signer_no_counting_crl_lists_is_no_disagreement() {
+    let clear_beside = |others: Vec<LoadedCrl>| {
+        let mut case = chain(current(), current());
+        case.signed_at = Some(NOW - 300);
+        case.crls.extend(others);
+        assert_eq!(case.confirm(false), None);
+    };
+    let forged = || crl("CA", &key(9), superseded());
+    let stale = Crl {
+        expires: Some(NOW - 1),
+        ..superseded()
+    };
+    let out_of_scope = Crl {
+        revoked: vec![30],
+        ..partition(&uri("other.crl"), &[])
+    };
+    clear_beside(vec![forged()]);
+    clear_beside(vec![crl("CA", &key(2), stale), forged()]);
+    clear_beside(vec![crl("CA", &key(2), out_of_scope)]);
+}
+
+/// CRL-016: a signer the chosen CRL releases needs no discount, a copy of
+/// that CRL included; another CRL's listing as new as it does.
+#[test]
+fn a_released_signer_with_a_signing_time_is_no_disagreement() {
+    let released = || Crl {
+        released: vec![30],
+        ..current()
+    };
+    let released_beside = |other| {
+        let mut case = beside(other);
+        case.crls[0] = crl("CA", &key(2), released());
+        case
+    };
+    let copy = released_beside(crl("CA", &key(2), released()));
+    assert!(copy.crls[0].same_bytes(&copy.crls[2]));
+    assert_eq!(copy.confirm(false), None);
+    not_discounted(
+        &released_beside(crl("CA", &key(2), superseded())),
+        "a CRL that covers it lists it otherwise",
+    );
+}
+
+/// TIME-017: at a TSA's token's time an unspecified listing qualifies too, as
+/// it does not for a timestamped signer (TIME-015).
+#[test]
+fn an_unspecified_listing_beside_the_chosen_one_is_discounted_for_a_tsa_only() {
+    let unspecified = Crl {
+        unspecified: vec![30],
+        ..current()
+    };
+    let mut case = beside(crl("CA", &key(2), unspecified));
+    not_discounted(&case, "a CRL that covers it lists it otherwise");
+    case.tsa = true;
+    assert_eq!(case.confirm(false), None);
+}
+
+/// A verification hands `confirm_discount` the time it judges revocation at,
+/// not the signing time it validates the path at, when the CRL here was not
+/// yet issued, and the bodies its store refused.
+#[test]
+fn a_verification_that_discounts_a_listing_has_it_proved() {
+    let mut store = crate::trust::TrustStore::default();
+    store
+        .add_roots(include_bytes!("../../../../tests/fixtures/root.der"))
+        .unwrap();
+    let crl =
+        include_bytes!("../../../../tests/fixtures/time-root-revoked-leaf-superseded-after.crl");
+    store.add_crl(crl).unwrap();
+    // A body of the root's name that expired, which keeps nothing counting.
+    store.refused.push(RefusedCrl {
+        issuer: LoadedCrl::load(crl).unwrap().issuer.der().to_vec(),
+        this_update: Some(NOW - 5_000),
+        next_update: Some(NOW - 1),
+        blocks: None,
+    });
+    DISCOUNTS.take();
+    let bundle = crate::verify::verify_inner_budget(
+        include_bytes!("../../../../tests/fixtures/time-expired-timestamped.exe"),
+        &crate::VerifyOptions::trusted(&store, NOW),
+        crate::format::Format::Pe,
+        &crate::verify::budget::Budget::default(),
+    )
+    .unwrap();
+    let trust = bundle.signatures[0].trust.as_ref().unwrap();
+    assert!(trust.validation_time < NOW - 100);
+    assert_eq!(trust.revocation.revoked_after_signing.len(), 1);
+    assert_eq!(DISCOUNTS.take(), [(NOW, 1)]);
 }
 
 /// The chain with its signer's issuer written `ca`, not the CA's `CA`:

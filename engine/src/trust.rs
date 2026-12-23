@@ -568,6 +568,11 @@ impl TrustStore {
                 eku,
                 &state.chosen,
                 &crls,
+                loading::RefusedCrls {
+                    bodies: &self.refused,
+                    names: &budget.trust.claimed,
+                },
+                now,
                 rejects,
             );
             if rejects {
