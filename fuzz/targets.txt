@@ -22,6 +22,7 @@ compare_crls crl
 policy_tree
 match_tsa_name tsaname
 order_names der crl
+decode_x509 der crl
 verify_retrieval exe crl der pem
 
 check_url

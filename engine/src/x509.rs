@@ -1,0 +1,360 @@
+//! Certificate and CRL objects (LIB-T037): a certificate or a CRL decoded from
+//! DER, with the bytes it was decoded from and readers of its fields.
+//!
+//! An object is a decoding, never a verdict: nothing here checks a signature,
+//! a validity period, a trust store or a revocation status, and an object
+//! that decodes says nothing about whether its certificate is trusted.
+//! `from_der` reads through the one boundary that decodes a certificate or a
+//! CRL in the engine (`crate::oid`), so it accepts DER exactly when
+//! verification and trust loading decode it (PATH-033, PATH-034, PATH-040).
+//!
+//! A reader gives the value a report has for the field, in the report's type
+//! but for `sha256`, which lends the text made with the object, and for the
+//! three decoded extensions, whose readers also say why one does not decode.
+//! It builds that value when it is called, but for `sha256` and a CRL's two
+//! dates, which `from_der` makes once. The three readers of a decoded extension and `extensions` read
+//! through the functions the report is built with (`crate::report`); each
+//! other field is read here and again where the report is built, and tests
+//! compare the two over the committed `.der` and `.crl` fixtures that decode.
+// No `unwrap`, `expect`, `panic!` or `unreachable!` outside tests, as in
+// `report.rs`: every reader runs on whatever DER a caller decoded.
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable
+    )
+)]
+use crate::{
+    crypto::Hash,
+    domain::{
+        BasicConstraintsReport, CertificateReport, DistinguishedName, EkuReport, ExtensionReport,
+        KeyUsageReport, OidReport, UndecodedReason, hex,
+    },
+    report,
+};
+use alloc::{string::String, sync::Arc, vec::Vec};
+use core::fmt;
+
+/// A certificate decoded from DER, with those bytes.
+///
+/// Two are equal, and hash alike, when their DER is: a certificate written
+/// two ways (an extension's `critical FALSE` written out, which DER leaves
+/// out) decodes to the same fields and is two objects (PATH-031). A clone
+/// shares the bytes and the decoding.
+#[derive(Clone)]
+pub struct Certificate(Arc<HeldCertificate>);
+
+struct HeldCertificate {
+    der: Vec<u8>,
+    sha256: String,
+    certificate: x509_cert::Certificate,
+}
+
+impl Certificate {
+    /// The certificate `der` encodes: one DER certificate and nothing after
+    /// it, not PEM. It fails on DER that does not decode, as verification
+    /// refuses a file's certificate and trust loading a root. It runs under
+    /// no budget and sets no limit of size of its own: the memory a decoding
+    /// takes grows with the DER, so a caller bounds the length of DER it
+    /// does not trust.
+    pub fn from_der(der: &[u8]) -> Result<Self, DecodeError> {
+        let certificate = crate::oid::certificate_from_der(der)
+            .map_err(|error| DecodeError::new(Decoded::Certificate, error))?;
+        Ok(Self(Arc::new(HeldCertificate {
+            der: der.to_vec(),
+            sha256: hex(&Hash::Sha256.digest(der)),
+            certificate,
+        })))
+    }
+
+    /// The bytes it was decoded from, never the decoding encoded again
+    /// (PATH-031).
+    pub fn der(&self) -> &[u8] {
+        &self.0.der
+    }
+
+    /// [`der`](Self::der) as a PEM `CERTIFICATE` block: the base64 in lines
+    /// of 64 characters, each line ended by a line feed.
+    pub fn to_pem(&self) -> String {
+        pem("CERTIFICATE", &self.0.der)
+    }
+
+    /// SHA-256 of [`der`](Self::der), in lowercase hex, as every result
+    /// names a certificate. Computed once, when the object is made.
+    pub fn sha256(&self) -> &str {
+        &self.0.sha256
+    }
+
+    /// 1, 2 or 3.
+    pub fn version(&self) -> u8 {
+        self.tbs().version as u8 + 1
+    }
+
+    /// The serial number's content octets, in lowercase hex.
+    pub fn serial_number(&self) -> String {
+        hex(self.tbs().serial_number.as_bytes())
+    }
+
+    pub fn subject(&self) -> DistinguishedName {
+        DistinguishedName::parse(&self.tbs().subject)
+    }
+
+    pub fn issuer(&self) -> DistinguishedName {
+        DistinguishedName::parse(&self.tbs().issuer)
+    }
+
+    /// notBefore, in seconds since the Unix epoch.
+    pub fn not_before(&self) -> u64 {
+        self.tbs().validity.not_before.to_unix_duration().as_secs()
+    }
+
+    /// notAfter, in seconds since the Unix epoch.
+    pub fn not_after(&self) -> u64 {
+        self.tbs().validity.not_after.to_unix_duration().as_secs()
+    }
+
+    /// The algorithm of the subject's public key.
+    pub fn public_key_algorithm(&self) -> OidReport {
+        OidReport::new(&self.tbs().subject_public_key_info.algorithm.oid)
+    }
+
+    /// The algorithm the certificate is signed with.
+    pub fn signature_algorithm(&self) -> OidReport {
+        OidReport::new(&self.0.certificate.signature_algorithm.oid)
+    }
+
+    /// Every extension, in the certificate's order, each with its value as
+    /// DER; empty for a certificate without extensions.
+    pub fn extensions(&self) -> Vec<ExtensionReport> {
+        report::extensions(self.tbs().extensions.as_deref().unwrap_or_default())
+    }
+
+    /// basicConstraints: `Ok(None)` when the certificate does not carry it,
+    /// and the reason when it is there and does not decode or is repeated,
+    /// so the two stay different answers (PATH-015).
+    pub fn basic_constraints(&self) -> Result<Option<BasicConstraintsReport>, UndecodedReason> {
+        report::basic_constraints(self.tbs())
+    }
+
+    /// keyUsage, as [`basic_constraints`](Self::basic_constraints) reads
+    /// basicConstraints.
+    pub fn key_usage(&self) -> Result<Option<KeyUsageReport>, UndecodedReason> {
+        report::key_usage(self.tbs())
+    }
+
+    /// extKeyUsage, as [`basic_constraints`](Self::basic_constraints) reads
+    /// basicConstraints. A purpose that is no DER OID makes it one that does
+    /// not decode.
+    pub fn extended_key_usage(&self) -> Result<Option<EkuReport>, UndecodedReason> {
+        report::extended_key_usage(self.tbs())
+    }
+
+    /// Its report, which [`crate::inspect::certificate`] returns.
+    pub(crate) fn report(&self) -> CertificateReport {
+        CertificateReport::new(&self.0.certificate, &self.0.der)
+    }
+
+    fn tbs(&self) -> &x509_cert::TbsCertificate {
+        &self.0.certificate.tbs_certificate
+    }
+}
+
+/// A CRL decoded from DER, with those bytes.
+///
+/// Beside its bytes it holds the CRL's header, decoded, and not its entries:
+/// it says which CRL this is,
+/// as a result's `crls` does (CRL-065), and has no reader of who is listed.
+/// Two are equal, and hash alike, when their DER is, and a clone shares the
+/// bytes and the header.
+#[derive(Clone)]
+pub struct Crl(Arc<HeldCrl>);
+
+struct HeldCrl {
+    der: Vec<u8>,
+    sha256: String,
+    issuer: x509_cert::name::Name,
+    this_update: u64,
+    next_update: Option<u64>,
+    signature_algorithm: ::der::asn1::ObjectIdentifier,
+    extensions: Vec<x509_cert::ext::Extension>,
+}
+
+impl Crl {
+    /// The CRL `der` encodes: one DER CRL and nothing after it, not PEM. It
+    /// fails on DER that does not decode, as trust loading refuses a CRL.
+    /// Decoding checks syntax only, never the CRL's signature, issuer or
+    /// dates. It runs under no budget and sets no limit of size of its own,
+    /// as [`Certificate::from_der`] does.
+    pub fn from_der(der: &[u8]) -> Result<Self, DecodeError> {
+        let crl =
+            crate::oid::crl_from_der(der).map_err(|error| DecodeError::new(Decoded::Crl, error))?;
+        let tbs = crl.tbs_cert_list;
+        Ok(Self(Arc::new(HeldCrl {
+            der: der.to_vec(),
+            sha256: hex(&Hash::Sha256.digest(der)),
+            issuer: tbs.issuer,
+            this_update: tbs.this_update.to_unix_duration().as_secs(),
+            next_update: tbs
+                .next_update
+                .map(|time| time.to_unix_duration().as_secs()),
+            signature_algorithm: crl.signature_algorithm.oid,
+            extensions: tbs.crl_extensions.unwrap_or_default(),
+        })))
+    }
+
+    /// The bytes it was decoded from.
+    pub fn der(&self) -> &[u8] {
+        &self.0.der
+    }
+
+    /// [`der`](Self::der) as a PEM `X509 CRL` block: the base64 in lines of
+    /// 64 characters, each line ended by a line feed.
+    pub fn to_pem(&self) -> String {
+        pem("X509 CRL", &self.0.der)
+    }
+
+    /// SHA-256 of [`der`](Self::der), in lowercase hex, as every result
+    /// names a CRL. Computed once, when the object is made.
+    pub fn sha256(&self) -> &str {
+        &self.0.sha256
+    }
+
+    pub fn issuer(&self) -> DistinguishedName {
+        DistinguishedName::parse(&self.0.issuer)
+    }
+
+    /// thisUpdate, in seconds since the Unix epoch.
+    pub fn this_update(&self) -> u64 {
+        self.0.this_update
+    }
+
+    /// nextUpdate, in seconds since the Unix epoch; `None` for a CRL
+    /// without one.
+    pub fn next_update(&self) -> Option<u64> {
+        self.0.next_update
+    }
+
+    /// The algorithm the CRL is signed with.
+    pub fn signature_algorithm(&self) -> OidReport {
+        OidReport::new(&self.0.signature_algorithm)
+    }
+
+    /// The CRL's own extensions, not its entries', in the CRL's order, each
+    /// with its value as DER.
+    pub fn extensions(&self) -> Vec<ExtensionReport> {
+        report::extensions(&self.0.extensions)
+    }
+}
+
+/// Equality, hashing and `Debug` by the bytes, for both objects.
+macro_rules! by_der {
+    ($object:ident) => {
+        impl PartialEq for $object {
+            fn eq(&self, other: &Self) -> bool {
+                self.0.der == other.0.der
+            }
+        }
+
+        impl Eq for $object {}
+
+        impl core::hash::Hash for $object {
+            fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+                self.0.der.hash(state);
+            }
+        }
+
+        /// Names the object by its SHA-256; the fields are behind the readers.
+        impl fmt::Debug for $object {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.debug_struct(stringify!($object))
+                    .field("sha256", &self.0.sha256)
+                    .finish_non_exhaustive()
+            }
+        }
+    };
+}
+
+by_der!(Certificate);
+by_der!(Crl);
+
+/// `der` as a PEM block of `label` (RFC 7468): the markers, and between them
+/// the base64 in lines of 64 characters, every line ended by a line feed.
+fn pem(label: &str, der: &[u8]) -> String {
+    use base64ct::{Base64, Encoding};
+    const LINE: usize = 64;
+    let body = Base64::encode_string(der);
+    let mut out = String::with_capacity(
+        body.len()
+            + body.len() / LINE
+            + 2 * label.len()
+            + "-----BEGIN -----\n-----END -----\n\n".len(),
+    );
+    out.push_str("-----BEGIN ");
+    out.push_str(label);
+    out.push_str("-----\n");
+    // Base64 is ASCII, so every index is a character boundary.
+    let mut rest = body.as_str();
+    while !rest.is_empty() {
+        let (line, after) = rest.split_at(rest.len().min(LINE));
+        out.push_str(line);
+        out.push('\n');
+        rest = after;
+    }
+    out.push_str("-----END ");
+    out.push_str(label);
+    out.push_str("-----\n");
+    out
+}
+
+/// Which object some DER did not decode as.
+#[derive(Clone, Copy, Debug)]
+enum Decoded {
+    Certificate,
+    Crl,
+}
+
+/// DER that does not decode as the object asked for.
+///
+/// `{}` says which object, `{:#}` adds the decoder's cause once, and
+/// `source()` walks it. The cause's wording is a diagnostic, not an
+/// interface: there is one failure, and nothing to match.
+#[derive(Debug)]
+pub struct DecodeError {
+    decoded: Decoded,
+    inner: anyhow::Error,
+}
+
+impl DecodeError {
+    fn new(decoded: Decoded, error: ::der::Error) -> Self {
+        Self {
+            decoded,
+            inner: crate::compat_error(error),
+        }
+    }
+}
+
+impl fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self.decoded {
+            Decoded::Certificate => "invalid certificate encoding",
+            Decoded::Crl => "invalid CRL encoding",
+        })?;
+        if f.alternate() {
+            write!(f, ": {:#}", self.inner)?;
+        }
+        Ok(())
+    }
+}
+
+impl core::error::Error for DecodeError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        let inner: &(dyn core::error::Error + 'static) = self.inner.as_ref();
+        Some(inner)
+    }
+}
+
+#[cfg(test)]
+mod tests;

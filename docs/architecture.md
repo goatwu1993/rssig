@@ -23,7 +23,8 @@ clock depends on `rssig-engine` alone.
 | `parse/msi.rs` | Optional `msi`/`std` CFB structure, extracted signature streams, and generic canonical metadata/content input; no digest comparison or reports. |
 | `parse/appx.rs` / `parse/appx/zip.rs` | Optional `appx`/`std` ZIP/DEFLATE/XML structures, parts, component inputs, identities, bundle entries and lazy block-map views. |
 | `parse/signer.rs` | Borrowed untrusted CMS signer, identifier, attribute and content views; shared structural helpers preserve verification check order. |
-| `inspect` | Public, unverified inspection reports (`pe`, `cms`, `cab`, `navx`) projected from parser values, preserving raw DER. Never calls the verifier. |
+| `inspect` | Public, unverified inspection reports (`pe`, `cms`, `cab`, `navx`) projected from parser values, preserving raw DER, and `certificate`, the report of a certificate object. Never calls the verifier. |
+| `x509` | Public certificate and CRL objects (`Certificate`, `Crl`; LIB-T037): one decoded from DER through `oid`, with those bytes and readers that give a report's own types. A decoding, never a verdict; no verification returns one yet ([limit-t043.md](tasks/limit-t043.md#order-of-work)). |
 | `pe` / `cab` / `navx` / `powershell` / `wsh` / `rdp` | Verifier-side adapters over the parsers: digests, framing and, for RDP, the detached-content pipeline. |
 | `msi` / `appx` | Package integrity checks, digest comparisons and report construction over shared structural parsers. |
 | `verify/mod.rs` | Public verification entry points, explicit options, the `Verifier` with its injected logger, and container construction. |

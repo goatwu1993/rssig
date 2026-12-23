@@ -89,6 +89,8 @@ pub mod verify;
 #[cfg(feature = "verify-core")]
 mod wsh;
 #[cfg(feature = "verify-core")]
+pub mod x509;
+#[cfg(feature = "verify-core")]
 pub use domain::{SignatureReport, VerificationBundle, VerificationError};
 #[cfg(feature = "verify-core")]
 pub use trust::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind, TrustStore};

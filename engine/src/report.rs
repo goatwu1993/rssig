@@ -422,14 +422,11 @@ impl OidReport {
         Self { oid, name }
     }
 }
-/// The extension `T` of `tbs` for the report: its criticality and value, or
-/// `None` when it is absent or cannot be decoded, which `undecoded` then
-/// records. A repeat is recorded as one whatever its values, as PATH-014
-/// names it first.
-fn decoded<T>(
-    tbs: &x509_cert::TbsCertificate,
-    undecoded: &mut Vec<UndecodedExtension>,
-) -> Option<(bool, T)>
+/// The extension `T` of `tbs`: its criticality and value, `None` when the
+/// certificate does not carry it, or the reason it cannot be decoded
+/// (PATH-015). A repeat is one reason whatever its values, as PATH-014 names
+/// it first.
+fn decoded<T>(tbs: &x509_cert::TbsCertificate) -> Result<Option<(bool, T)>, UndecodedReason>
 where
     T: for<'a> Decode<'a> + ::der::oid::AssociatedOid,
 {
@@ -438,20 +435,83 @@ where
         .iter()
         .flatten()
         .filter(|e| e.extn_id == T::OID);
-    let first = instances.next()?;
-    let reason = if instances.next().is_some() {
-        UndecodedReason::RepeatedExtension
-    } else {
-        match T::from_der(first.extn_value.as_bytes()) {
-            Ok(value) => return Some((first.critical, value)),
-            Err(_) => UndecodedReason::MalformedExtension,
-        }
+    let Some(first) = instances.next() else {
+        return Ok(None);
     };
-    undecoded.push(UndecodedExtension {
-        oid: crate::oid::dotted(&T::OID),
-        reason,
-    });
-    None
+    if instances.next().is_some() {
+        return Err(UndecodedReason::RepeatedExtension);
+    }
+    match T::from_der(first.extn_value.as_bytes()) {
+        Ok(value) => Ok(Some((first.critical, value))),
+        Err(_) => Err(UndecodedReason::MalformedExtension),
+    }
+}
+
+/// The basicConstraints of `tbs` as a report holds it: absent, decoded, or
+/// the reason it is not ([`decoded`]). A certificate report and a
+/// [`crate::x509::Certificate`] both read through it, and through the two
+/// functions below, so they cannot differ.
+pub(crate) fn basic_constraints(
+    tbs: &x509_cert::TbsCertificate,
+) -> Result<Option<BasicConstraintsReport>, UndecodedReason> {
+    use x509_cert::ext::pkix::BasicConstraints;
+    Ok(
+        decoded::<BasicConstraints>(tbs)?.map(|(critical, bc)| BasicConstraintsReport {
+            critical,
+            ca: bc.ca,
+            path_length: bc.path_len_constraint,
+        }),
+    )
+}
+
+/// The keyUsage of `tbs`, as [`basic_constraints`] reads basicConstraints.
+pub(crate) fn key_usage(
+    tbs: &x509_cert::TbsCertificate,
+) -> Result<Option<KeyUsageReport>, UndecodedReason> {
+    use x509_cert::ext::pkix::KeyUsage;
+    Ok(
+        decoded::<KeyUsage>(tbs)?.map(|(critical, ku)| KeyUsageReport {
+            critical,
+            usages: key_usage_names(&ku),
+        }),
+    )
+}
+
+/// The extKeyUsage of `tbs`, as [`basic_constraints`] reads basicConstraints.
+/// A purpose is an OID inside the extension's value, which the boundary that
+/// decoded the certificate does not read (PATH-033): one that is no DER OID, a
+/// padded arc, makes the extension one that does not decode, as a purpose
+/// const-oid refuses does, rather than name another OID.
+pub(crate) fn extended_key_usage(
+    tbs: &x509_cert::TbsCertificate,
+) -> Result<Option<EkuReport>, UndecodedReason> {
+    use x509_cert::ext::pkix::ExtendedKeyUsage;
+    let Some((critical, eku)) = decoded::<ExtendedKeyUsage>(tbs)? else {
+        return Ok(None);
+    };
+    if !eku.0.iter().all(crate::oid::is_der_oid) {
+        return Err(UndecodedReason::MalformedExtension);
+    }
+    Ok(Some(EkuReport {
+        critical,
+        usages: eku.0.iter().map(OidReport::new).collect(),
+    }))
+}
+
+/// What a report holds of an extension read by one of the three functions
+/// above: its value, or `None` with the extension `T` added to `undecoded`
+/// when it is present and does not decode.
+fn or_undecoded<T: ::der::oid::AssociatedOid, R>(
+    read: Result<Option<R>, UndecodedReason>,
+    undecoded: &mut Vec<UndecodedExtension>,
+) -> Option<R> {
+    read.unwrap_or_else(|reason| {
+        undecoded.push(UndecodedExtension {
+            oid: crate::oid::dotted(&T::OID),
+            reason,
+        });
+        None
+    })
 }
 
 #[cfg(test)]
@@ -501,44 +561,13 @@ impl CertificateReport {
         });
         use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
         let tbs = &cert.tbs_certificate;
+        // In this order: `undecoded_extensions` lists them so (PATH-015).
         let mut undecoded_extensions = Vec::new();
         let basic_constraints =
-            decoded::<BasicConstraints>(tbs, &mut undecoded_extensions).map(|(critical, bc)| {
-                BasicConstraintsReport {
-                    critical,
-                    ca: bc.ca,
-                    path_length: bc.path_len_constraint,
-                }
-            });
-        let key_usage =
-            decoded::<KeyUsage>(tbs, &mut undecoded_extensions).map(|(critical, ku)| {
-                KeyUsageReport {
-                    critical,
-                    usages: key_usage_names(&ku),
-                }
-            });
-        // A purpose is an OID inside the extension's value, which the boundary
-        // that decoded the certificate does not read (PATH-033): one that is no
-        // DER OID, a padded arc, makes the extension one the report cannot
-        // decode, as a purpose const-oid refuses does, rather than name another
-        // OID.
-        let extended_key_usage = decoded::<ExtendedKeyUsage>(tbs, &mut undecoded_extensions)
-            .and_then(|(critical, eku)| {
-                if eku.0.iter().all(crate::oid::is_der_oid) {
-                    Some(EkuReport {
-                        critical,
-                        usages: eku.0.iter().map(OidReport::new).collect(),
-                    })
-                } else {
-                    undecoded_extensions.push(UndecodedExtension {
-                        oid: crate::oid::dotted(
-                            &<ExtendedKeyUsage as ::der::oid::AssociatedOid>::OID,
-                        ),
-                        reason: UndecodedReason::MalformedExtension,
-                    });
-                    None
-                }
-            });
+            or_undecoded::<BasicConstraints, _>(basic_constraints(tbs), &mut undecoded_extensions);
+        let key_usage = or_undecoded::<KeyUsage, _>(key_usage(tbs), &mut undecoded_extensions);
+        let extended_key_usage =
+            or_undecoded::<ExtendedKeyUsage, _>(extended_key_usage(tbs), &mut undecoded_extensions);
         Self {
             sha256: hex(&Hash::Sha256.digest(der)),
             der_hex: hex(der),
@@ -558,7 +587,8 @@ impl CertificateReport {
         }
     }
 }
-fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionReport> {
+/// Each extension of `ext` as a report holds it, in their order.
+pub(crate) fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionReport> {
     ext.iter()
         .map(|e| ExtensionReport {
             oid: crate::oid::dotted(&e.extn_id),
