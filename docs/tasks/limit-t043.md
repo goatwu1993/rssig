@@ -151,9 +151,10 @@ OpenSSL.
 
 Every result type is in `engine/src/domain.rs`, is public and is the JSON. In
 memory `SignatureReport` shares one report of a certificate among signer,
-carried certificates and path; JSON prints each use in full. A
-certificate's DER is public only as hex text (`der_hex`), a CRL's not at all
-(CRL-065). The crate-internal `DecodedCertificate` (`engine/src/report.rs`)
+carried certificates and path; JSON prints each use in full. A verification
+result gives a certificate's DER only as hex text (`der_hex`), a CRL's not at
+all (CRL-065); since step 1 (LIB-T037) an object a caller decodes gives its
+own. The crate-internal `DecodedCertificate` (`engine/src/report.rs`)
 already holds a certificate with its DER. `TrustStore` hands out no certificate
 or CRL.
 `rssig parse` reads PE, CMS, CAB and NAVX (`src/cli/parse.rs`), not MSI,
@@ -181,7 +182,10 @@ A verify function returns `Result<Verification, Rejection>` (new).
 - One decoded certificate report remains, `CertificateReport`, for `rssig
   parse` and for a caller who wants a printout:
   `inspect::certificate(&Certificate)`. It is never part of a verdict.
-  `ExtensionReport`, `KeyUsageReport` and `EkuReport` stay only as its parts.
+  `ExtensionReport`, `KeyUsageReport` and `EkuReport` stay as its parts, and
+  as what the object's readers return (step 1, LIB-T037: a reader gives the
+  report's own type for the field; `sha256` lends a `&str`, and a reader of
+  a decoded extension gives the type in a `Result`).
 - Certificates compare and hash by their DER, and `sha256()` is computed once.
 - A reader that can fail returns a `Result`; `Result<Option<..>>` keeps
   PATH-015's rule: absent, and present but not decodable, stay different
@@ -197,8 +201,10 @@ A verify function returns `Result<Verification, Rejection>` (new).
 - `Certificate` must be `Send + Sync`: `Rc` becomes `Arc`, and the report
   built on first use goes at the step that drops the reports (step 4, with
   what [Open points](#open-points) says of step 1), as `alloc` has no
-  `OnceLock`. The object holds DER
-  and decodes on access; `to_pem` uses `base64ct`, already a dependency.
+  `OnceLock`. Step 1's object holds its DER and the decoded certificate, as
+  `DecodedCertificate` does, and a reader builds its value when called
+  (`sha256` is made once, in `from_der`);
+  `to_pem` uses `base64ct`, already a dependency.
   `make lint`'s feature sets and the CI job "Library features and no_std"
   check each step.
 - The logger is unchanged: it narrates and cannot change an answer.
@@ -529,7 +535,7 @@ step 5 needs it.
 | Step | Task | What changes | Cases | Waits for |
 | --- | --- | --- | --- | --- |
 | 1 | LIB-T037 | public certificate and CRL objects with `from_der` and readers, `inspect::certificate`; only additions | none | none (LIB-T036, the split of `engine/src/trust.rs`, merged as PR #372) |
-| 2 | INSPECT-T006 | the new `parse` cases, and Rust tests for the checks that leave the case list; nothing removed | added only | LIB-T037 |
+| 2 | INSPECT-T006 | the new `parse` cases, and Rust tests for the checks that leave the case list; nothing removed | added only | none (LIB-T037 merged as PR #385) |
 | 3 | CLI-T021 | `--include`, PEM for results that are not rejections; `signatures[].path` and `timestamp_verification.path`; both beside today's output | added; the chain checks move to `path` | INSPECT-T006 |
 | 4 | LIMIT-T043 | `Verification`, `Rejection`, `Signature`, `Answer`, `policy`, `warnings`, `timestamp` as an object, `schema_version` 2; POLICY-003 and CRL-065 rewritten; the report types it replaces deleted | most of the 400 | CLI-T021 |
 | before 5 | LIMIT-T055 | a failure that names certificates to ask about carries them as typed values; no product code in the engine reads a value out of `details` (copying the map whole stays), which a source scan guards | none | none |
@@ -577,7 +583,8 @@ unless it changes a code.
   rejected file's holds none at all.
 - Some 400 edited cases could hide a regression; the guards are the verdict
   report and the table of moved assertions ([Tests](#tests)).
-- A certificate decodes on each access, so a caller in a loop pays each time.
+- A reader builds its value on each call, but for `sha256` and a CRL's two
+  dates, so a caller in a loop pays each time.
 - Not copied: a verdict as text on stderr (apps/cms.c:1395); silence when
   revocation was not checked; certificates written over an existing file before
   anything is verified (apps/cms.c:1073-1083, :1549-1562); a path that a
@@ -634,15 +641,17 @@ pub struct Path                    // replaces TrustReport + RevocationReport
   anchor, validation_time, required_eku, lifetime_signing
   revocation(&self) -> &Revocation          // status, method
 
-pub struct Certificate             // cheap to clone; shared
-  from_der(der: &[u8]) -> Result<Certificate, _>   // fails closed
+pub struct Certificate             // cheap to clone; shared (as step 1 built it)
+  from_der(der: &[u8]) -> Result<Certificate, DecodeError>   // fails closed
   der, to_pem, sha256, subject, issuer, serial_number,
-  not_before, not_after, version, extensions
-  key_usage(&self) -> Result<Option<KeyUsage>, UndecodedReason>
+  not_before, not_after, version, extensions,
+  public_key_algorithm, signature_algorithm
+  key_usage(&self) -> Result<Option<KeyUsageReport>, UndecodedReason>
   extended_key_usage, basic_constraints: the same shape
 
-pub struct Crl
-  from_der, der, to_pem, sha256, issuer, this_update, next_update, extensions
+pub struct Crl                     // (as step 1 built it)
+  from_der, der, to_pem, sha256, issuer, this_update, next_update,
+  signature_algorithm, extensions
 ```
 
 ### The JSON
@@ -910,14 +919,23 @@ The same file with a CRL that revokes the signer:
 
 The design leaves these undecided or unverified; the step named settles each.
 
-Step 1 (LIB-T037):
+Step 1 (LIB-T037) settled its three, in PR #385
+([library.md](../library.md#certificate-and-crl-objects-lib-t037)):
 
-- The type and method names; `Path` would share a name with the standard
-  library's.
-- How the public objects hold what `DecodedCertificate` shares today, the
-  report and subject built on first use included, while the reports stay
-  (LIMIT-T039, LIMIT-T049).
-- Which readers can fail, when the object decodes on access.
+- The names: the module `x509`, `Certificate`, `Crl` and `DecodeError`, and a
+  reader named for the report field it gives and returning that field's
+  type (`sha256` lends a `&str`, and a reader of a decoded extension gives
+  the type in a `Result`). `Path`, which would share a name with the standard library's, is
+  step 4's to name.
+- The public objects share no data with `DecodedCertificate`: they are types
+  of their own until step 4, made only by a caller's `from_der`. A
+  `Certificate` holds its DER, the SHA-256 of it, computed in `from_der`, and
+  the decoded certificate; a `Crl` its DER, that digest and its decoded
+  header without its entries. Neither holds a report: `inspect::certificate`
+  builds one on each call. So LIMIT-T039 and LIMIT-T049 are as they were.
+- Only `basic_constraints`, `key_usage` and `extended_key_usage` can fail,
+  with the `UndecodedReason`. The object holds the decoding, so no other
+  reader can fail.
 
 Step 2 (INSPECT-T006):
 
@@ -963,11 +981,25 @@ Step 4 (LIMIT-T043):
 - The counts of "Tests" made again; the Rust tests that must change were not
   counted.
 - The bound that "Measured figures" asks for.
+- Whether the object keeps the decoded certificate beside its DER, as step 1
+  built it, once a verification holds one for every certificate of a file in
+  place of `DecodedCertificate`, or holds DER alone and decodes when read
+  (LIMIT-T049's bound). The readers' signatures allow either, but for a
+  reader that would then decode and could fail.
+- `DecodedCertificate` also shares what the trust checks have read of a
+  certificate (`CertificateScope`), which the object does not hold and which
+  must be `Sync` if it moves into it.
+- The source scan `a_certificate_or_crl_is_decoded_only_through_the_oid_check`
+  (`engine/src/tests/certificate_oids.rs`) refuses the text of a call of the
+  object's constructor in product code under `engine/src`, taking it for
+  x509-cert's decoder: step 4 names the object so that the scan tells the two
+  apart, or changes the scan with a test of both.
 
 Step 5 (LIMIT-T053):
 
 - That holding DER and decoding on access closes LIMIT-T053, and lowers what
-  LIMIT-T049 bounds, is reasoned, not measured.
+  LIMIT-T049 bounds, is reasoned, not measured; step 1's object holds the
+  decoded certificate too, and step 4 settles whether it still does.
 - One prose member on an error. `message` always equals `detail`, and the
   rejected example prints one sentence seven times. Cases assert a result
   error's `title` (487), `type` (141), `message` (174) and `detail` (146), so

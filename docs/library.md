@@ -423,6 +423,101 @@ field when such entries are present:
 issuer, become trust anchors, or bypass a failed signature check. The field is
 omitted when empty; older reports deserialize with an empty list.
 
+## Certificate and CRL objects (LIB-T037)
+
+`rssig_engine::x509::Certificate` and `rssig_engine::x509::Crl` are a
+certificate and a CRL decoded from DER, each with the bytes it was decoded
+from. They are step 1 of the redesigned result
+([limit-t043.md](tasks/limit-t043.md#the-library)): no verification returns
+them yet, and a caller makes one from DER of its own, such as the `der_hex`
+of a certificate report or a CRL it supplied.
+
+`from_der` takes one DER object and nothing after it, not PEM. It decodes
+through the boundary verification and trust loading decode through, so it
+makes an object of exactly the DER they decode
+([PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets),
+PATH-034, PATH-040), and returns `x509::DecodeError` for anything else. That
+error has one meaning and nothing to match: `{}` says which object did not
+decode, `{:#}` adds the decoder's cause once, and `source()` walks it. The
+cause's wording is a diagnostic, not an interface.
+
+An object is a decoding, not a verdict. Nothing in it checks a signature, a
+validity period or a revocation status, and a certificate that decodes is as
+untrusted as one a file carries.
+
+A verification runs under a budget that bounds its work (LIMIT-003).
+`from_der` and `inspect::certificate` run under none and set no limit of size
+of their own. The memory a decoding takes grows with the DER, and the report
+`inspect::certificate` returns holds the DER again as hex, so a program that
+decodes DER it does not trust bounds its length first.
+
+| | `Certificate` | `Crl` |
+| --- | --- | --- |
+| The bytes | `der()`, `to_pem()` (a `CERTIFICATE` block), `sha256()` | `der()`, `to_pem()` (an `X509 CRL` block), `sha256()` |
+| Readers | `version()`, `serial_number()`, `subject()`, `issuer()`, `not_before()`, `not_after()`, `public_key_algorithm()`, `signature_algorithm()`, `extensions()` | `issuer()`, `this_update()`, `next_update()`, `signature_algorithm()`, `extensions()` |
+| Readers that can fail | `basic_constraints()`, `key_usage()`, `extended_key_usage()` | none |
+
+- `der()` is the input, never the decoding encoded again (PATH-031), and
+  `sha256()` is its SHA-256 in lowercase hex, the name every result gives a
+  certificate or a CRL. It is computed once, in `from_der`. `to_pem()` writes
+  the base64 in lines of 64 characters, a line feed after every line.
+  `TrustStore::add_crl` reads a CRL's back to the same bytes, and `add_roots`
+  a certificate's where it takes the DER as a root.
+- A reader returns the value a report has for the field, in the report's
+  type (`sha256()` lends its text), and builds it when it is called
+  (`sha256()` and a CRL's two dates are made once, in `from_der`):
+  `subject()` is the `DistinguishedName` of a certificate report's `subject`,
+  `serial_number()` its lowercase hex, a date its seconds since the Unix
+  epoch. Tests compare each reader with the engine's report of the
+  same bytes over the committed `.der` and `.crl` fixtures that decode, and a
+  caller in a loop pays for each call.
+- The three readers of a decoded extension return
+  `Result<Option<_>, UndecodedReason>`: `Ok(None)` when the certificate does
+  not carry the extension, and `Err` with `MalformedExtension` or
+  `RepeatedExtension` when it is there and does not decode, so the two stay
+  different answers
+  ([PATH-015](path.md#path-015-a-certificate-report-marks-an-extension-it-cannot-decode)).
+  Each instance stays in `extensions()` as DER. Nothing else can fail once
+  `from_der` has returned.
+- Beside its bytes a `Crl` holds the CRL's header, decoded, and not its
+  entries: it says which CRL this is, as a result's `crls` does (CRL-065), and has no reader of who is listed.
+  `role`, which a `crls` entry has, says that the trust store held the CRL,
+  not that it was used, and is no property of one.
+- Both are `Send` and `Sync`. A clone shares the bytes. Two objects are equal,
+  and hash alike, when their DER is: a certificate written two ways (an
+  extension's `critical FALSE` written out) decodes to the same fields and is
+  two objects. `Debug` prints the SHA-256 alone.
+
+`inspect::certificate(&certificate)` is the `CertificateReport` of an object,
+the one a result or `rssig parse` prints for the same bytes, with
+`undecoded_extensions` for what the three readers refuse. It verifies nothing.
+
+```rust
+# #[cfg(feature = "verify")] {
+use rssig_engine::{domain::KeyUsageName, inspect, x509::{Certificate, Crl}};
+# let der = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/root.der"));
+# let crl_der = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/good.crl"));
+let certificate = Certificate::from_der(der)?;
+assert_eq!(certificate.der(), der);
+assert_eq!(certificate.subject().common_names, ["rssig test root"]);
+// Absent, and present but not decodable, are different answers.
+match certificate.key_usage() {
+    Ok(Some(key_usage)) => assert!(key_usage.usages.contains(&KeyUsageName::KeyCertSign)),
+    Ok(None) => println!("no keyUsage"),
+    Err(reason) => println!("keyUsage does not decode: {reason:?}"),
+}
+assert_eq!(inspect::certificate(&certificate).sha256, certificate.sha256());
+assert!(certificate.to_pem().starts_with("-----BEGIN CERTIFICATE-----\n"));
+
+let crl = Crl::from_der(crl_der)?;
+assert_eq!(crl.issuer().display, certificate.subject().display);
+assert!(crl.next_update().is_some_and(|next| next > crl.this_update()));
+// A CRL is no certificate, and decoding fails closed.
+assert!(Certificate::from_der(crl_der).is_err());
+# }
+# Ok::<(), rssig_engine::x509::DecodeError>(())
+```
+
 ## Fractional timestamps
 
 Canonical UTC GeneralizedTime values with fractional seconds are supported,

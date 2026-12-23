@@ -283,7 +283,7 @@ to keep another extension does not loosen it:
     today.
   - webpki 0.103.16 `src/cert.rs:290-333` (`remember_cert_extension`) keeps
     the six and hands every other extension to `Extension::unsupported`
-    (`src/x509.rs:26-31`), an error when it is critical. 0.103.17 also keeps
+    (webpki `src/x509.rs:26-31`), an error when it is critical. 0.103.17 also keeps
     the SCT list, which rssig does not process, and accepts it critical: the
     reason rssig no longer leaves this rule to webpki.
 - **Unit tests:** `only_the_extensions_rssig_or_webpki_process_may_be_critical`

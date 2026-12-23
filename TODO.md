@@ -1525,9 +1525,6 @@ that.
   Waits for LIB-T033.
 - [ ] **LIB-T035** test: Show the spec runner's log-record checks failing where they should.
   `execute` in `tests/spec.rs` compares a case's logged run with its pinned run six ways (exit code, stdout, stderr, CRL requests, certificates asked about, source problems), and no test fails if one comparison is broken; and `single_quoted_words_emptied` sets aside a Debug name in single quotes (`'InvalidSignature'`), a shape no record writes today. Found in PR #289's round 11 (LIB-T026).
-- [ ] **LIB-T037** feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them.
-  Step 1 of the redesigned result: public objects and `inspect::certificate`, only additions
-  ([limit-t043.md](docs/tasks/limit-t043.md#the-library)).
 
 ### INSPECT
 
@@ -1539,7 +1536,7 @@ that.
   "Pre-1.0 flow" item 1). From CAT-T002.
 - [ ] **INSPECT-T006** test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test.
   Step 2 of the redesigned result: adds the replacements and removes nothing
-  ([limit-t043.md](docs/tasks/limit-t043.md#tests)). Waits for LIB-T037.
+  ([limit-t043.md](docs/tasks/limit-t043.md#tests)).
 
 ### ALG
 
