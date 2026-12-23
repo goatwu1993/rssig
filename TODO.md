@@ -73,7 +73,7 @@ that.
 | Scope | Next ID | Last taken |
 |---|---|---|
 | `CRL` | `CRL-T143` | CRL-T142 feat: Give a caller of the CLI the CRLs `--fetch-crls` retrieved |
-| `TIME` | `TIME-T019` | TIME-T018 test: Pin that a countersignature's fraction in the validation second is in the future |
+| `TIME` | `TIME-T020` | TIME-T019 docs: Take the counts out of docs/validation-time.md |
 | `PATH` | `PATH-T071` | PATH-T070 docs: Reindex the PATH index so Decided PATH-033, PATH-034, PATH-037 and PATH-040 come before Observed entries of their tiers |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T016` | CMS-T015 fix: Find a signer certificate whose issuer writes a SET OF out of DER order |
@@ -1173,11 +1173,9 @@ that.
 - [ ] **TIME-T007** test: Add lifetime-signing fixtures for the formats without one.
   The `*-lifetime-*` cases cover PE (primary and nested) and RDP; MSI, MSP,
   CAB, NAVX, PowerShell, WSH and MSIX/AppX use the same trust call without one.
-- [ ] **TIME-T018** test: Pin that a countersignature's fraction in the validation second is in the future.
-  TIME-004 rejects it for RFC 3161 tokens and countersignatures alike, but no test fails when
-  `verify_timestamp` drops the fraction comparison of the countersignature branch
-  (`engine/src/verify/timestamp.rs`). TIME-013 rests on it: without it a lifetime signer could
-  reach the fractional-expiry error, which carries no lifetime details. Found in TIME-T014.
+- [ ] **TIME-T019** docs: Take the counts out of docs/validation-time.md.
+  Its "Evidence and maintenance" section counts fixtures, CRLs, cases and named tests by hand,
+  and the counts no longer match the tree. Found in review of TIME-T018.
 - [ ] **TIME-T013** docs: Correct the TIME- and TSA- entries' sources and departures the decision audit found.
   Eleven findings, two of them tracked as TIME-T012 and TSA-T012: Microsoft
   documents uncited (lifetime signing, the TSA EKU, the binding), choices

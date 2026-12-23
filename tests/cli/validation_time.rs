@@ -201,6 +201,32 @@ fn time_lifetime_signing_without_timestamp_is_reported() {
     assert_eq!(signature["trust"]["lifetime_signing"], true);
 }
 
+/// TIME-004 on a PKCS#9 countersignature: its signingTime is half a second
+/// after T - 5000, so it is future at T - 5000 and past at T - 4999.
+#[test]
+fn time_countersignature_fraction_in_the_validation_second_is_future() {
+    let file = "counter-timestamp-fraction.exe";
+    let output = run_file_at(file, T - 5000, &[]);
+    expect_failure(
+        &output,
+        1,
+        "timestamp_in_future",
+        "Timestamp is in the future",
+        Some("timestamp"),
+        None,
+    );
+    let details = details(&output);
+    assert_eq!(details["signing_time"], T - 5000);
+    assert_eq!(details["fractional_seconds"], "5");
+    assert_eq!(details["validation_time"], T - 5000);
+
+    let output = run_file_at(file, T - 4999, &[]);
+    let timestamp = &signature(&output)["timestamp_verification"];
+    assert_eq!(timestamp["kind"], "pkcs9_countersignature");
+    assert_eq!(timestamp["signing_time"], T - 5000);
+    assert_eq!(timestamp["fractional_seconds"], "5");
+}
+
 #[test]
 fn time_leaf_not_after_is_inclusive_at_whole_seconds() {
     let output = run("leaf-not-after-exact", T, true);

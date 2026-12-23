@@ -15047,6 +15047,19 @@
       ]
     },
     {
+      "file": "time-counter-timestamp-fraction.exe",
+      "sha256": "5c2172b08c5bc3fbced03d63c485958bbf50ade5126c8f30134a39b2abf4d533",
+      "bytes": 2856,
+      "description": "TIME-T018: The signer of time-counter-expired-timestamped.exe, countersigned at a GeneralizedTime half a second past that file's signingTime. Deterministic public test keys; image unchanged. Expected timestamp_in_future at that whole second, trusted success one second later.",
+      "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "time-004-countersignature-fraction-in-the-validation-second-is-future",
+        "time-004-countersignature-fraction-in-a-past-second-is-accepted"
+      ],
+      "paired_good": "time-counter-expired-timestamped.exe"
+    },
+    {
       "file": "time-lifetime-counter-expired.exe",
       "sha256": "0c0be414a53f64c3a129a2cf4bda7a66a66ce715543998f7ef8313d098bfb856",
       "bytes": 2864,
