@@ -9152,6 +9152,117 @@
       ]
     },
     {
+      "file": "good-cms-signed-nested.exe",
+      "sha256": "05d37f8da49238f591d6cb00e9e0b0368604e3e1a1b3e92f085574e44e7f328c",
+      "bytes": 4504,
+      "description": "CMS-020: two nested-signature attributes, one of a signature whose messageDigest is not of its content, among the primary SignerInfo's signed attributes. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-020-signed-nested-signature"
+      ]
+    },
+    {
+      "file": "good-cms-signed-nested-beside-unsigned.exe",
+      "sha256": "cf20ff8a51a9eb3382d16b163c811851d95f830b4f60a6fc48588dca4e00386c",
+      "bytes": 4520,
+      "description": "CMS-020: good-cms-signed-nested.exe whose SignerInfo also carries one unknown unsigned attribute. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-020-signed-nested-signature-beside-unsigned"
+      ]
+    },
+    {
+      "file": "bad-cms-signed-nested-beside-failure.exe",
+      "sha256": "fcc7fbfca976c2974caf7955a019d9944328cf57284567ffb2ddf225d530f0f4",
+      "bytes": 3344,
+      "description": "CMS-020: a primary signature whose messageDigest is not of its content, with a nested signature that would verify among its signed attributes. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-cms-signed-nested.exe",
+      "cases": [
+        "cms-020-any-does-not-read-a-signed-nested-signature",
+        "cms-020-any-does-not-read-a-signed-nested-signature-integrity-only"
+      ]
+    },
+    {
+      "file": "bad-cms-signed-nested-beside-failure-and-unsigned.exe",
+      "sha256": "74ada76e35400a186c384531f948a90d58d0dadb2190a8ec7c74c9425708cfc8",
+      "bytes": 3360,
+      "description": "CMS-020: bad-cms-signed-nested-beside-failure.exe whose SignerInfo also carries one unknown unsigned attribute. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-cms-signed-nested-beside-unsigned.exe",
+      "cases": [
+        "cms-020-any-does-not-read-a-signed-nested-signature-beside-unsigned"
+      ]
+    },
+    {
+      "file": "good-cms-signed-timestamps.exe",
+      "sha256": "eae14669fce1431c08830af7710df60e41646b88ab9329ed4a6fc8ab511770f0",
+      "bytes": 6832,
+      "description": "CMS-020: both RFC 3161 timestamp attribute OIDs, each twice, among the signed attributes, their token timestamping another signature. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-020-signed-timestamp-attributes"
+      ]
+    },
+    {
+      "file": "good-rfc3161-signed-timestamp.exe",
+      "sha256": "d659a9056e595061d60f8981dbdfc0590b30117ba7eacff7a6af3c6ec817c599",
+      "bytes": 4928,
+      "description": "CMS-020: an RFC 3161 timestamp attribute among the signed attributes, its token timestamping another signature, beside the good unsigned token. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "cms-020-signed-timestamp-beside-unsigned"
+      ]
+    },
+    {
+      "file": "good-countersignature-signed-attributes.exe",
+      "sha256": "f8e6349867a82ef678a1682658f55575ecbdeba7f787407946cf71551d733d13",
+      "bytes": 6328,
+      "description": "CMS-020: a nested-signature and both RFC 3161 timestamp attributes among a legacy countersignature's signed attributes. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "cms-020-countersigner-signed-attributes"
+      ]
+    },
+    {
+      "file": "good-rfc3161-token-signed-attributes.exe",
+      "sha256": "80f508e402cd5be487d2cffbde0333c1c1e55c6842728bf0c88670170e7bae83",
+      "bytes": 7256,
+      "description": "CMS-020: a nested-signature and both RFC 3161 timestamp attributes among an RFC 3161 token signer's signed attributes. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "cms-020-token-signer-signed-attributes"
+      ]
+    },
+    {
+      "file": "good-rdp-attributes-signed-nested.rdp",
+      "sha256": "d1f2fddec7a619a775f9fc61984715df46521e124f4d184cccd89059175e6350",
+      "bytes": 3150,
+      "description": "CMS-020: a nested signature among the RDP signer's signed attributes; deterministic test-only RDP fixture; no connections or client execution. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-rdp-attributes.rdp",
+      "cases": [
+        "cms-020-rdp-signed-nested-signature"
+      ]
+    },
+    {
+      "file": "good-rdp-attributes-signed-nested-beside-unsigned.rdp",
+      "sha256": "eaec08e72ca5afb3caa53d89471a5f16bec140562432c3ee3dcc5564685ed956",
+      "bytes": 3166,
+      "description": "CMS-020: good-rdp-attributes-signed-nested.rdp whose signer also carries one unknown unsigned attribute; deterministic test-only RDP fixture; no connections or client execution. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
+      "paired_good": "good-rdp-attributes.rdp",
+      "cases": [
+        "cms-020-rdp-signed-nested-signature-beside-unsigned"
+      ]
+    },
+    {
       "file": "bad-cms-signer-key-first.exe",
       "sha256": "59da83fffd29af924253bda75f3f439bc239671ca9dbd9cbd923581be0bc8730",
       "bytes": 2600,

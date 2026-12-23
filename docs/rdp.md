@@ -102,7 +102,10 @@ as an RDP signature.
 Supported RSA PKCS#1 v1.5 and ECDSA algorithms retain the shared engine's limits;
 SHA-1 CMS requires `--allow-sha1`. RSA-PSS and SHA-1 certificate/CRL chains remain
 unsupported. Up to 64 CMS signers are accepted and all must verify. Nested RDP
-signatures are explicitly unsupported. Optional RFC 3161 and PKCS#9 timestamps
+signatures are explicitly unsupported: a signer with a nested-signature
+attribute among its unsigned attributes is refused, and one among its signed
+attributes is not read
+([CMS-020](cms.md#cms-020-a-nested-signature-or-timestamp-among-the-signed-attributes-is-not-read)). Optional RFC 3161 and PKCS#9 timestamps
 use shared binding/EKU/trust checks; this does not claim that `rdpsign.exe`
 produces timestamps or that Windows honors these extensions.
 

@@ -60,6 +60,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-017](#cms-017-an-authenticode-signeddata-holds-one-signerinfo) | An Authenticode SignedData holds one SignerInfo | Decided | acceptance |
 | [CMS-018](#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers) | An Authenticode signature names one digest algorithm, its signer's | Observed | acceptance |
 | [CMS-019](#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it) | An attribute sits only in the set RFC 5652 allows it | Observed | acceptance |
+| [CMS-020](#cms-020-a-nested-signature-or-timestamp-among-the-signed-attributes-is-not-read) | A nested signature or timestamp among the signed attributes is not read | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -878,7 +879,7 @@ signer, once that signer is read, before the TSA's and its own
 certificate-chain work. So under `any` a verification budget that work
 would have exhausted does not fail the file (the owner's answer, below).
 This rule places these four attributes only: what any other attribute does
-is its own entry's (CMS-011's for an unknown one, CMS-T014's for a
+is its own entry's (CMS-011's for an unknown one, CMS-020's for a
 nested-signature or timestamp attribute among the signed ones), and where
 the ESS and cmsAlgorithmProtect attributes may sit is CMS-T013's question.
 
@@ -967,6 +968,72 @@ the ESS and cmsAlgorithmProtect attributes may sit is CMS-T013's question.
   done, and the TSA's and the signer's chains are skipped. The budget bounds work, not validity, and every
   signature that fails on its own before that work (a bad signature,
   CMS-018) is set aside the same way.
+
+### CMS-020: A nested signature or timestamp among the signed attributes is not read
+
+In every SignerInfo rssig verifies, an SpcNestedSignature
+(1.3.6.1.4.1.311.2.4.1), Microsoft RFC 3161 timestamp
+(1.3.6.1.4.1.311.3.3.1) or id-aa-timeStampToken
+(1.2.840.113549.1.9.16.2.14) attribute among the signed attributes is not
+read: it is signed like any other attribute, and its value is taken for
+neither a signature nor a token. rssig reads a nested signature and a
+timestamp only among the unsigned attributes. So such an attribute, repeated
+or not (CMS-009 limits only the unsigned nested-signature attribute to one),
+adds no signature and no timestamp and fails nothing of its own:
+
+- a nested signature there is not verified under `--signatures all`, and
+  passes nothing under `any`;
+- a timestamp there does not date the signature, and is not counted toward
+  [TSA-004](tsa.md#tsa-004-a-signer-has-at-most-one-timestamp)'s one
+  timestamp;
+- an RDP signer with a nested signature there is not refused, as one with it
+  among the unsigned attributes is.
+
+A countersignature among the signed attributes is rejected instead (CMS-019).
+These are not the unknown attributes of CMS-011: rssig reads all three, in
+the other set.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft,
+    [Windows Authenticode Portable Executable Signature Format](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    (version 1.0, 21 March 2008, read 2026-12-23): the timestamp "is a PKCS #9
+    v1 countersignature located in the software publisher's SignerInfo
+    unauthenticatedAttributes". It names none of the three attributes.
+  - Microsoft,
+    [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
+    (updated 2026-11-20, read 2026-12-23), `remove` option `/u`: "Remove the
+    unauthenticated attributes from the signature e.g. dual signatures and
+    timestamps." Microsoft documents nothing on either among the signed
+    attributes.
+  - RFC 3161 ([rfc3161.txt](rfc/rfc3161.txt)) Appendix A: "A sensible place to
+    store a time-stamp is in a [CMS] structure as an unsigned attribute."
+    RFC 5126 section 6.1.1 (no local copy) says of the same attribute OID,
+    "it is an unsigned attribute". Neither says what a verifier does with one
+    among the signed attributes.
+  - Timestamps: Bouncy Castle reads id-aa-timeStampToken only from the
+    unsigned attributes (`tsp/TSPUtil.java:105-114`,
+    `getSignatureTimestamps`), and OpenSSL's placement table
+    (`crypto/cms/cms_att.c:39-52`) does not list it.
+  - Nested signatures: osslsigncode `osslsigncode.c:3386-3411` and jsign
+    `SignatureUtils.java:100-105` read them only from the unsigned
+    attributes. relic 02c54d58 reads no nested signature.
+  - Written argument: a timestamp's imprint is over the signer's signature,
+    which is computed over the signed attributes, so a token among them
+    cannot timestamp that signature. Only the signer can put an attribute
+    there or take it out, and the signature is judged as it would be without
+    it, so reading past it passes no file that would fail without it.
+    Rejecting it instead would refuse files these sources give no reason to
+    refuse.
+- **Unit tests:** `an_attribute_read_only_when_unsigned_is_ignored_when_signed`
+  in `tests/cli/cms_audit.rs`;
+  `signed_set_fixtures_differ_only_by_the_signed_attributes` in
+  `engine/src/tests/cms_audit.rs`.
+- **Note:** added by CMS-T014, decided without asking: it pins what rssig
+  already did and changes neither what it accepts nor CMS-011's rule.
+  `parse` is outside this rule.
 
 ## Tier 3: result diagnostics
 

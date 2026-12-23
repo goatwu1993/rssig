@@ -769,3 +769,66 @@ fn an_authenticode_signed_data_has_version_1() {
         assert_eq!(outcomes, expected, "{input}");
     }
 }
+
+/// CMS-020: a nested-signature or timestamp attribute is read only among the
+/// unsigned attributes.
+#[test]
+fn an_attribute_read_only_when_unsigned_is_ignored_when_signed() {
+    let args = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+    ];
+    // One signature each, so no nested signature was read, and the timestamp
+    // is the unsigned one or none.
+    for (file, timestamp) in [
+        ("good-cms-signed-nested.exe", None),
+        ("good-cms-signed-nested-beside-unsigned.exe", None),
+        ("good-cms-signed-timestamps.exe", None),
+        ("good-rdp-attributes-signed-nested.rdp", None),
+        (
+            "good-rdp-attributes-signed-nested-beside-unsigned.rdp",
+            None,
+        ),
+        ("good-rfc3161-signed-timestamp.exe", Some("rfc3161")),
+        ("good-rfc3161-token-signed-attributes.exe", Some("rfc3161")),
+        (
+            "good-countersignature-signed-attributes.exe",
+            Some("pkcs9_countersignature"),
+        ),
+    ] {
+        let out = run_fixture(file, &args);
+        assert_eq!(out.exit_code, 0, "{file}: {}", out.json);
+        let signatures = out.json["results"][0]["signatures"].as_array().unwrap();
+        assert_eq!(signatures.len(), 1, "{file}: {}", out.json);
+        assert_eq!(
+            signatures[0]["timestamp_verification"]["kind"].as_str(),
+            timestamp,
+            "{file}: {}",
+            out.json
+        );
+    }
+    // Under `any` a nested signature among the signed attributes of a failed
+    // signature rescues nothing.
+    let mut any = args.to_vec();
+    any.extend(["--signatures", "any"]);
+    for file in [
+        "bad-cms-signed-nested-beside-failure.exe",
+        "bad-cms-signed-nested-beside-failure-and-unsigned.exe",
+    ] {
+        let out = run_fixture(file, &any);
+        assert_eq!(out.exit_code, 1, "{file}: {}", out.json);
+        let result = &out.json["results"][0];
+        assert_eq!(
+            result["error"]["code"], "content_digest_mismatch",
+            "{file}: {result}"
+        );
+        let outcomes = result["error"]["signature_outcomes"].as_array().unwrap();
+        assert_eq!(outcomes.len(), 1, "{file}: {result}");
+    }
+}

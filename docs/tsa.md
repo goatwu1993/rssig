@@ -152,6 +152,11 @@ for example).
 - **Sources:**
   - Written argument: with more than one candidate time, any selection rule
     lets an attacker who can add an unsigned attribute pick the time used.
+- **Note:** the attributes counted are those among the unsigned ones. An
+  RFC 3161 one among the signed ones is not read
+  ([CMS-020](cms.md#cms-020-a-nested-signature-or-timestamp-among-the-signed-attributes-is-not-read)),
+  and a countersignature there is rejected
+  ([CMS-019](cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it)).
 
 ### TSA-005: TSTInfo must follow the RFC 3161 profile exactly
 

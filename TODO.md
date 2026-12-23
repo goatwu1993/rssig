@@ -76,7 +76,7 @@ that.
 | `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
 | `PATH` | `PATH-T075` | PATH-T074 fix: Process rfc822Name and URI name constraints |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
-| `CMS` | `CMS-T019` | CMS-T018 fix: Refuse an embedded certificate with a stray field after its subjectPublicKeyInfo |
+| `CMS` | `CMS-T020` | CMS-T019 test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
 | `LIMIT` | `LIMIT-T057` | LIMIT-T056 fix: Hold a certificate whose name is millions of RDNs within the bound of a file that verifies |
@@ -769,15 +769,6 @@ that.
 - [ ] **CMS-T013** fix: Reject a misplaced or repeated ESS or cmsAlgorithmProtect attribute, and one that names other algorithms.
   Owner decision (PR #375): "Also repeats and algorithms" (2026-12-23), not the recommended option: it needs new parsing. Changes
   CMS-011 and CMS-009 (both Decided) and CMS-019 (Observed). Detail in [cms-t013.md](docs/tasks/cms-t013.md).
-- [ ] **CMS-T014** test: Pin what a nested-signature or timestamp attribute among the signed attributes does.
-  rssig reads SpcNestedSignature, Microsoft's RFC 3161 timestamp attribute,
-  id-aa-timeStampToken and countersignatures only from the unsigned set, so
-  one among the signed attributes is ignored (a countersignature there is
-  rejected by CMS-019). No case or entry pins this; no RFC
-  places the Microsoft attributes, so the reason is Microsoft's documents or
-  a written argument (found in PR #302, CMS-T011, review round 5). Asked
-  first if its rule accepts more (honouring such an attribute) or changes
-  CMS-011's rule (Decided, pins acceptance); otherwise the agent's call.
 - [ ] **CMS-T015** fix: Match a signer's issuer name as OpenSSL compares names.
   Owner decision (PR #375): "Match like OpenSSL (Recommended)" (2026-12-23); it changes CMS-003 and CMS-004 (both Decided).
   Detail in [cms-t015.md](docs/tasks/cms-t015.md).
@@ -792,6 +783,9 @@ that.
   template does not read such a certificate. rssig's path builder refuses it
   on a path; whether integrity-only verification or a report reads one is to
   be measured.
+- [ ] **CMS-T019** test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does.
+  rssig reads neither among the unsigned attributes of an RFC 3161 token's signer or a legacy countersignature, and no
+  case or entry pins that (CMS-020 covers the signed set). Honouring one there is ask-first. Found in CMS-T014.
 
 ### APPX
 
