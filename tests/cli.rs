@@ -42,6 +42,8 @@ mod policy;
 
 #[path = "cli/signature_policy.rs"]
 mod signature_policy;
+#[path = "cli/signer_certificates.rs"]
+mod signer_certificates;
 
 #[path = "cli/budgets.rs"]
 mod budgets;
