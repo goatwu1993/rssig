@@ -172,7 +172,8 @@ TIME-017), where OpenSSL and Bouncy Castle read one entry
 ([CRL-064](crl.md#crl-064-a-crl-that-lists-one-serial-number-more-than-once-is-usable)).
 A leaf or intermediate whose basicConstraints, keyUsage, extKeyUsage,
 subjectAltName, nameConstraints, cRLDistributionPoints, subjectKeyIdentifier or
-authorityKeyIdentifier does not decode fails the path
+authorityKeyIdentifier does not decode, a tagged field that stands twice or
+out of order included, fails the path
 ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path));
 other extensions are not decoded, so a malformed one is unfamiliar (PATH-006).
 A leaf or intermediate whose cRLDistributionPoints holds a point with

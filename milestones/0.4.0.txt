@@ -77,6 +77,7 @@ required CRL-T143
 required PATH-T071
 required PATH-T073
 required PATH-T074
+required CRL-T145
 required CRL-T139
 required CRL-T140
 required DOC-T017
@@ -207,6 +208,7 @@ if-ready BUILD-T038
 if-ready BUILD-T039
 if-ready BUILD-T040
 if-ready CMS-T016
+if-ready CMS-T018
 if-ready BUILD-T041
 if-ready BUILD-T042
 if-ready BUILD-T043

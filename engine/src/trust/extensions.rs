@@ -6,7 +6,7 @@ use super::counts;
 use super::policy;
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::report::DecodedCertificate;
-use crate::set_order::extension_value;
+use crate::set_order::{certificate_extension_value, extension_value};
 use crate::verify::budget::Budget;
 use ::der::oid::AssociatedOid;
 use alloc::{format, vec, vec::Vec};
@@ -133,24 +133,26 @@ fn malformed_extension(
                 Some((!subject_alt_name_decodes(value)).then_some(policy::DOES_NOT_DECODE))
             }
             NameConstraints::OID => {
-                let decoded = extension_value::<NameConstraints>(value);
+                let decoded = certificate_extension_value::<NameConstraints>(value);
                 Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
             }
             CrlDistributionPoints::OID => {
                 #[cfg(test)]
                 counts::add(&counts::CERT_POINTS_READ, 1);
-                Some(match extension_value::<CrlDistributionPoints>(value) {
-                    Err(_) => Some(policy::DOES_NOT_DECODE),
-                    Ok(points) => points
-                        .0
-                        .iter()
-                        .any(names_no_crl)
-                        .then_some(NAMELESS_DISTRIBUTION_POINT),
-                })
+                Some(
+                    match certificate_extension_value::<CrlDistributionPoints>(value) {
+                        Err(_) => Some(policy::DOES_NOT_DECODE),
+                        Ok(points) => points
+                            .0
+                            .iter()
+                            .any(names_no_crl)
+                            .then_some(NAMELESS_DISTRIBUTION_POINT),
+                    },
+                )
             }
             SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
             AuthorityKeyIdentifier::OID => {
-                let decoded = extension_value::<AuthorityKeyIdentifier>(value);
+                let decoded = certificate_extension_value::<AuthorityKeyIdentifier>(value);
                 Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
             }
             // PATH-028: the policy extensions, as policy processing reads them.

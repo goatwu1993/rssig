@@ -460,6 +460,20 @@ or an intermediate. A value decodes as DER of the extension's ASN.1 type,
 string contents included, so an IA5String (a dNSName, rfc822Name or URI) with
 a byte above 0x7F does not decode.
 
+- A tagged field that stands twice, or after a higher numbered one, is no DER
+  of its SEQUENCE, so the value does not decode: the fields of a
+  DistributionPoint, of an AuthorityKeyIdentifier and of a NameConstraints,
+  and the minimum and maximum of a GeneralSubtree. The names of a GeneralNames
+  stand in any order. rssig checks this itself, as `der` 0.7 skips such a
+  field wherever a field of a still higher number could follow: a point's
+  second name was dropped, and a signer revoked in the CRL for that name
+  verified.
+- Refusing an intermediate for its fields can accept more, as refusing any
+  candidate can: a file whose first path runs through one and failed only
+  after that path was chosen (`ambiguous_issuer_keys`, CRL-008, or a root
+  whose extension does not decode, PATH-T016) or at a work limit now goes on
+  to a later path, and verifies when that one is valid on its own (a case of
+  a key rollover and one of a second root).
 - The signer is on every path, so it fails before any path is built (after
   the check for a configured root): `certificate_chain_invalid` at
   `certificate_chain`, with `details.reason` `malformed_extension`,
@@ -544,7 +558,9 @@ a byte above 0x7F does not decode.
 - **Status:** Decided
 - **Decided by:** owner, PR #97 (PATH-T002); the report and integrity-only
   rule by the owner's answer of 2026-11-27, "follow OpenSSL", applied in
-  PR #108 (PATH-T010)
+  PR #108 (PATH-T010); a field repeated or out of order by the owner, PR #380
+  (2026-12-23, PATH-T071, in the Claude conversation's question dialog,
+  "Refuse it (Recommended)")
 - **Pins:** acceptance
 - **Sources:**
   - OpenSSL 3.3 (7f736187) decodes a certificate's extensions only when it
@@ -576,6 +592,19 @@ a byte above 0x7F does not decode.
     validator does not read extKeyUsage (left to the caller),
     subjectKeyIdentifier or authorityKeyIdentifier: it differs for those
     three, where rssig takes OpenSSL's and BoringSSL's stricter reading.
+  - A field repeated or out of order: OpenSSL 3a3f1356 reads each SEQUENCE
+    by its template (`crypto/x509/v3_crld.c:336-340`, `v3_akeya.c:17-21`,
+    `v3_ncons.c:77-88`), whose fields come once each and in order. The last
+    is not optional while octets remain, so one of another tag there fails
+    (`crypto/asn1/tasn_dec.c:440-453`), as do octets left after it
+    (`:469-471`), and the certificate is `EXFLAG_INVALID`
+    (`v3_purp.c:775-819`). Bouncy Castle
+    e03fee0b's `DistributionPoint.java:63`, `AuthorityKeyIdentifier.java:80`
+    and `NameConstraints.java:42` throw "repeated or out of order", but its
+    path validation reads no certificate's authorityKeyIdentifier, and
+    cRLDistributionPoints only when it checks revocation. rssig's path
+    builder read a nameConstraints so written as malformed before this rule,
+    in an intermediate and in a root.
   - rssig's path builder (`rssig_path/cert.rs`, `remember`) does what webpki
     0.103.16, which it was matched against, does: `cert.rs`
     (`remember_cert_extension`) requires a
@@ -611,6 +640,14 @@ a byte above 0x7F does not decode.
     certificate type or RFC 3779 extension invalid, and an empty keyUsage.
     rssig decodes none of them, so they are unfamiliar extensions (PATH-006);
     a keyUsage without bits decodes and is judged by PATH-008.
+- **Unit tests:** `only_the_extensions_rssig_or_webpki_decode_are_judged` and
+  `an_extension_whose_fields_do_not_ascend_is_malformed` in
+  `engine/src/trust/extensions/tests.rs`;
+  `a_certificate_extension_is_read_only_with_its_fields_once_and_in_order` and
+  `a_general_names_is_read_in_any_order_and_never_with_misordered_fields` in
+  `engine/src/tests/set_order.rs`;
+  `a_name_constraints_list_stands_once_and_in_order` in
+  `engine/src/trust/rssig_path/tests.rs`.
 - **Note:** Before this entry a malformed basicConstraints, keyUsage or
   extKeyUsage already failed the path from either certificate, and a
   nameConstraints from an intermediate, with a message from the decoder and no

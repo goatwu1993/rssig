@@ -9619,6 +9619,88 @@
       ]
     },
     {
+      "file": "bad-path-leaf-crldp-name-repeated.exe",
+      "sha256": "49a7f951a39ddeb4e5257600764cde44334b8910935fa2dfe171f7eaf850f37f",
+      "bytes": 2288,
+      "description": "PATH-013 signed inert PE; the signing leaf (serial 121) carries a noncritical cRLDistributionPoints extension with one DistributionPoint that writes its [0] distributionPoint twice, http://crl.invalid/sec10-a.crl and then http://crl.invalid/sec10-b.crl. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension), beside a full CRL that does not list the leaf and a partition of the second name that revokes it; verified under --integrity-only, which builds no path.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-leaf-crldp-name-repeated",
+        "path-013-good-integrity-only-leaf-crldp-name-repeated"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-crldp-name-repeated-after-reasons.exe",
+      "sha256": "4acda5252961fc6dac29416e26ddd209423507b34db8c8e1a75fd507c7370441",
+      "bytes": 2288,
+      "description": "PATH-013 signed inert PE; the signing leaf (serial 121) carries a noncritical cRLDistributionPoints extension with one DistributionPoint that writes a [0] distributionPoint (http://crl.invalid/sec10-a.crl), its [1] reasons and then a second [0] distributionPoint (http://crl.invalid/sec10-b.crl). Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension), beside a full CRL that does not list the leaf and a partition of the second name that revokes it.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-leaf-crldp-name-repeated-after-reasons"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-aki-key-after-issuer.exe",
+      "sha256": "d77851f7a3d1ed098a265ce27c7e4f8072f4c4183f572ea039d8d837705974db",
+      "bytes": 2232,
+      "description": "PATH-013 signed inert PE; the signing leaf's authorityKeyIdentifier writes its [0] keyIdentifier between its [1] authorityCertIssuer and its [2] authorityCertSerialNumber, all three naming its issuer. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-leaf-aki-key-after-issuer"
+      ]
+    },
+    {
+      "file": "bad-path-ca-aki-key-repeated.exe",
+      "sha256": "0f26bb859e86f750242dd5a3b713ce018a76fc33cb2c6be8aa5338f72b989ff9",
+      "bytes": 2224,
+      "description": "PATH-013 signed inert PE; the intermediate CA's authorityKeyIdentifier writes its [0] keyIdentifier twice, each the root's. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (malformed_extension).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-ca-aki-key-repeated"
+      ]
+    },
+    {
+      "file": "good-path-rollover-aki-key-repeated-first.exe",
+      "sha256": "06c701a731e0e5df6c51e3c755218f7809b6370378382f741d9cad9aa3f8b130",
+      "bytes": 2608,
+      "description": "PATH-013 signed inert PE; two CA certificates of one name (the root's) and one key follow the signing leaf: first a cross-certificate by the PATH-T001 root whose authorityKeyIdentifier writes its [0] keyIdentifier twice, then a well-formed one by the other root. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: verified through the second (PATH-009), with CRLs that name no key, and without revocation where the first root's extKeyUsage does not decode.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-good-rollover-beside-a-misordered-cross-certificate",
+        "path-013-good-second-root-beside-a-misordered-cross-certificate"
+      ]
+    },
+    {
       "file": "bad-path-leaf-crldp-empty-point.exe",
       "sha256": "92db53ddb53b5c4bdfd2b262d2932bda965ebb341994b68751b992cbb182fe66",
       "bytes": 2216,
@@ -10789,7 +10871,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-007-bad-leaf-no-eku-under-root-eku-not-oids"
+        "path-007-bad-leaf-no-eku-under-root-eku-not-oids",
+        "path-013-good-second-root-beside-a-misordered-cross-certificate"
       ]
     },
     {
@@ -11781,7 +11864,9 @@
         "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
         "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
         "path-007-good-leaf-no-eku-cross-root-under-other-root",
-        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
+        "path-013-good-rollover-beside-a-misordered-cross-certificate",
+        "path-013-good-second-root-beside-a-misordered-cross-certificate"
       ]
     },
     {
@@ -12561,7 +12646,8 @@
       "cases": [
         "crl-008-self-issued-rollover-with-both-crls-is-rejected",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
-        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed"
+        "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed",
+        "path-013-good-rollover-beside-a-misordered-cross-certificate"
       ]
     },
     {
@@ -17565,7 +17651,9 @@
       "cases": [
         "crl-013-dp-other-partition-revocation-is-ignored",
         "crl-013-dp-other-partition-revocation-is-ignored-first",
-        "crl-dp-other-idp-revoked-unknown"
+        "crl-dp-other-idp-revoked-unknown",
+        "path-013-bad-leaf-crldp-name-repeated",
+        "path-013-bad-leaf-crldp-name-repeated-after-reasons"
       ]
     },
     {

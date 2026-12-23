@@ -5,7 +5,7 @@
 //! The certificates and CRLs are built from DER bytes, as x509-cert writes a
 //! SET OF sorted.
 use super::*;
-use crate::set_order::{HoldsNames, Shape, extension_value};
+use crate::set_order::{HoldsNames, Shape, certificate_extension_value, extension_value};
 use crate::universal_string::{Kind, readable};
 use x509_cert::ext::pkix;
 
@@ -485,6 +485,131 @@ fn what_is_put_in_order_decodes_as_what_was_written() {
     let tag = ::der::Tag::BmpString;
     assert_eq!(error.kind(), ::der::ErrorKind::Value { tag });
     assert_eq!(error.position(), Some(::der::Length::new(11)));
+}
+
+/// Whether a certificate's extension `T` is read, by each of the two readers:
+/// with its fields judged (PATH-013) and without.
+fn read_by<T: HoldsNames>(value: &[u8]) -> (bool, bool) {
+    (
+        certificate_extension_value::<T>(value).is_ok(),
+        extension_value::<T>(value).is_ok(),
+    )
+}
+
+/// PATH-013 (PATH-T071): a certificate's extension that holds names is read
+/// only when each tagged field stands once and in the order of its number,
+/// also where `der` skips the field that does not; fields in order, some of
+/// them absent, are read.
+#[test]
+fn a_certificate_extension_is_read_only_with_its_fields_once_and_in_order() {
+    const READ: (bool, bool) = (true, true);
+    /// `der` skips a field: only the judged reading fails.
+    const SKIPPED: (bool, bool) = (false, true);
+    const FAILS: (bool, bool) = (false, false);
+    let uri = |name: &str| dp_full_name(&[uri_general_name(name)]);
+    let (a, b) = (uri("a"), uri("b"));
+    let reasons = tlv(0x81, &[6, 0x40]);
+    let crl_issuer = tlv(0xa2, &uri_general_name("i"));
+    let point = |fields: &[&Vec<u8>]| seq(&fields.iter().map(|f| f.to_vec()).collect::<Vec<_>>());
+    for (fields, expected) in [
+        (&[&a, &reasons, &crl_issuer][..], READ),
+        (&[&a, &crl_issuer], READ),
+        (&[&reasons], READ),
+        (&[], READ),
+        (&[&a, &b], SKIPPED),
+        (&[&a, &b, &crl_issuer], SKIPPED),
+        (&[&a, &reasons, &b], SKIPPED),
+        (&[&reasons, &a], SKIPPED),
+        (&[&reasons, &reasons, &crl_issuer], SKIPPED),
+        (&[&crl_issuer, &a], FAILS),
+        (&[&crl_issuer, &crl_issuer], FAILS),
+    ] {
+        let points = [point(&[&a]), point(fields)];
+        for value in [
+            seq(&points[1..]),
+            seq(&points),
+            seq(&[points[1].clone(), points[0].clone()]),
+        ] {
+            let read = read_by::<pkix::CrlDistributionPoints>(&value);
+            assert_eq!(read, expected, "{value:02x?}");
+        }
+    }
+    let key = |id: u8| tlv(0x80, &[id]);
+    let issuer = tlv(0xa1, &uri_general_name("i"));
+    let serial = tlv(0x82, &[1]);
+    for (fields, expected) in [
+        (vec![key(1), issuer.clone(), serial.clone()], READ),
+        (vec![issuer.clone(), serial.clone()], READ),
+        (vec![], READ),
+        (vec![key(1), key(2)], SKIPPED),
+        (vec![issuer.clone(), key(1)], SKIPPED),
+        (vec![issuer.clone(), key(1), serial.clone()], SKIPPED),
+        (vec![issuer.clone(), issuer.clone()], SKIPPED),
+        (vec![serial.clone(), key(1)], FAILS),
+        (vec![serial.clone(), serial.clone()], FAILS),
+    ] {
+        let value = seq(&fields);
+        let read = read_by::<pkix::AuthorityKeyIdentifier>(&value);
+        assert_eq!(read, expected, "{value:02x?}");
+    }
+    let subtree = |rest: &[Vec<u8>]| seq(&[&[tlv(0x82, b"a")][..], rest].concat());
+    let list = |tag, rest: &[Vec<u8>]| tlv(tag, &subtree(rest));
+    let (minimum, maximum) = (tlv(0x80, &[1]), tlv(0x81, &[2]));
+    for (fields, expected) in [
+        (vec![list(0xa0, &[]), list(0xa1, &[])], READ),
+        (vec![list(0xa1, &[])], READ),
+        // The base's own tag, [2], is no field's number.
+        (vec![list(0xa0, &[minimum.clone(), maximum.clone()])], READ),
+        (vec![list(0xa1, std::slice::from_ref(&maximum))], READ),
+        (vec![list(0xa0, &[]), list(0xa0, &[])], SKIPPED),
+        (
+            vec![list(0xa0, &[]), list(0xa0, &[]), list(0xa1, &[])],
+            SKIPPED,
+        ),
+        (
+            vec![list(0xa0, &[minimum.clone(), minimum.clone()])],
+            SKIPPED,
+        ),
+        (vec![list(0xa1, &[]), list(0xa0, &[])], FAILS),
+        (vec![list(0xa1, &[]), list(0xa1, &[])], FAILS),
+        (vec![list(0xa1, &[maximum.clone(), minimum.clone()])], FAILS),
+    ] {
+        let value = seq(&fields);
+        let read = read_by::<pkix::NameConstraints>(&value);
+        assert_eq!(read, expected, "{value:02x?}");
+    }
+}
+
+/// The names of a GeneralNames stand in any order and repeat, and an
+/// ediPartyName, the one SEQUENCE of tagged fields among them, does not decode
+/// when its fields do not ascend, so `fields_ascend` asks nothing of a
+/// GeneralNames.
+#[test]
+fn a_general_names_is_read_in_any_order_and_never_with_misordered_fields() {
+    let names = [
+        uri_general_name("a"),
+        tlv(0x82, b"b"),
+        tlv(0x81, b"c"),
+        tlv(0x82, b"b"),
+    ];
+    let read = read_by::<pkix::SubjectAltName>(&seq(&names));
+    assert_eq!(read, (true, true));
+    let assigner = tlv(0xa0, &tlv(0x0c, b"a"));
+    let party = tlv(0xa1, &tlv(0x0c, b"p"));
+    for (fields, expected) in [
+        (vec![assigner.clone(), party.clone()], true),
+        (vec![party.clone()], true),
+        (
+            vec![assigner.clone(), assigner.clone(), party.clone()],
+            false,
+        ),
+        (vec![party.clone(), assigner.clone()], false),
+        (vec![party.clone(), party.clone()], false),
+    ] {
+        let value = seq(&[tlv(0xa5, &fields.concat())]);
+        let read = read_by::<pkix::SubjectAltName>(&value);
+        assert_eq!(read, (expected, expected), "{value:02x?}");
+    }
 }
 
 /// A name in order, as nearly every one is, is read where it is.

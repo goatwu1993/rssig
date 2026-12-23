@@ -26,7 +26,8 @@
 //!
 //! The octets rssig hashes, verifies, compares and reports are the file's, not
 //! this copy's: only the names' decoders (`crate::universal_string`) and
-//! `extension_value` call this.
+//! `extension_value`, through which `certificate_extension_value` reads, call
+//! this.
 #[cfg(feature = "verify-core")]
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -246,17 +247,68 @@ holds_names! {
     x509_cert::ext::pkix::AuthorityKeyIdentifier: AuthorityKey,
 }
 
-/// The value of an extension that holds names, decoded as x509-cert does. The
-/// only way to decode one in the engine, as `crate::universal_string` is for a
-/// name; `make lint-decoders` pins both.
+/// The value of an extension that holds names, decoded as x509-cert does. With
+/// [`certificate_extension_value`], which calls it, the only way to decode one
+/// in the engine, as `crate::universal_string` is for a name; `make
+/// lint-decoders` pins both.
 #[cfg(feature = "verify-core")]
 pub(crate) fn extension_value<T: HoldsNames>(value: &[u8]) -> Result<T, ::der::Error> {
     T::from_der(&in_order(value, T::SHAPE))
 }
 
+/// [`extension_value`] of a certificate's extension, which also fails unless
+/// each tagged field stands once and in the order of its number (PATH-013).
+/// `der` skips one that repeats the field before it, or follows a higher
+/// numbered one, wherever the type has a field of a still higher number to
+/// look for, so the value would be read without it.
+#[cfg(feature = "verify-core")]
+pub(crate) fn certificate_extension_value<T: HoldsNames>(value: &[u8]) -> Result<T, ::der::Error> {
+    let read = extension_value(value)?;
+    if !fields_ascend(value, T::SHAPE) {
+        let tag = ::der::Tag::Sequence;
+        return Err(::der::ErrorKind::Noncanonical { tag }.into());
+    }
+    Ok(read)
+}
+
+/// Whether the optional tagged fields of each SEQUENCE in `value`, which
+/// decodes as `shape`, stand once each and in the order of their numbers. The
+/// names in a GeneralNames are no such fields: they stand in any order.
+#[cfg(feature = "verify-core")]
+fn fields_ascend(value: &[u8], shape: Shape) -> bool {
+    let ascend = |fields: &[u8]| {
+        let mut last = None;
+        elements(fields).all(|field| last.replace(number(&field)) < Some(number(&field)))
+    };
+    let Some(top) = elements(value).next() else {
+        return true;
+    };
+    match shape {
+        Shape::DistributionPoints => elements(top.body).all(|point| ascend(point.body)),
+        Shape::AuthorityKey => ascend(top.body),
+        // A subtree's minimum and maximum follow its base, a GeneralName that
+        // is tagged itself.
+        Shape::NameConstraints => {
+            ascend(top.body)
+                && elements(top.body)
+                    .flat_map(|subtrees| elements(subtrees.body))
+                    .all(|subtree| {
+                        let mut fields = subtree.body;
+                        take(&mut fields).is_ok() && ascend(fields)
+                    })
+        }
+        // An ediPartyName, the one SEQUENCE of tagged fields a GeneralNames can
+        // hold, does not decode out of order: its last field is not optional.
+        Shape::GeneralNames | Shape::GeneralName | Shape::Name => true,
+        // A CRL's, read by `extension_value` (CRL-067), and no extension.
+        Shape::IssuingPoint | Shape::Crl | Shape::Certificate => true,
+    }
+}
+
 /// The extension `T` of `tbs` and whether it is critical, as x509-cert's
-/// `TbsCertificate::get` reads it: a repeated one fails. It mirrors `get`, so it
-/// gives the criticality too, which no caller reads today.
+/// `TbsCertificate::get` reads it, but by [`certificate_extension_value`]: a
+/// repeated one fails. It gives the criticality as `get` does, though no caller
+/// reads it today.
 #[cfg(feature = "verify-core")]
 pub(crate) fn extension<T: HoldsNames>(
     tbs: &x509_cert::TbsCertificate,
@@ -269,7 +321,8 @@ pub(crate) fn extension<T: HoldsNames>(
     if next().is_some() {
         return Err(::der::ErrorKind::Failed.into());
     }
-    extension_value(first.extn_value.as_bytes()).map(|value| Some((first.critical, value)))
+    let value = certificate_extension_value(first.extn_value.as_bytes())?;
+    Ok(Some((first.critical, value)))
 }
 
 /// Fuzzing and tests only: panics unless x509-cert reads `der`, taken for each

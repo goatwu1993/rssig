@@ -2095,6 +2095,84 @@ fn generate(out: &mut Files) {
         &non_ascii,
         core::slice::from_ref(&ca),
     );
+    // PATH-013 (PATH-T071): a tagged field written twice or after a higher
+    // numbered one, which x509-cert drops while a still higher one may follow.
+    // The signer's one distribution point names the listed point and then the
+    // other one, whose partition `crl-issuer-idp-other-revoked.crl` revokes
+    // its serial.
+    let named = |point: &str| tlv(0xa0, &tlv(0xa0, &tlv(0x86, point.as_bytes())));
+    let (listed, dropped) = (named(LISTED_POINT), named(OTHER_POINT));
+    for (label, point) in [
+        ("repeated", vec![listed.clone(), dropped.clone()]),
+        (
+            "repeated-after-reasons",
+            vec![listed, tlv(0x81, &[6, 0x40]), dropped],
+        ),
+    ] {
+        let mut signer = certificate(
+            "publisher",
+            SCOPED_LEAF_SERIAL,
+            &leaf_key,
+            "issuer",
+            &ca_key,
+            false,
+        );
+        extension(&mut signer, "2.5.29.31", false, Some(seq(&[seq(&point)])));
+        sign(&mut signer, &ca_key);
+        write_pe(
+            out,
+            &format!("bad-path-leaf-crldp-name-{label}"),
+            &signer,
+            core::slice::from_ref(&ca),
+        );
+    }
+    let key_identifier_of = |issuer: &Certificate| {
+        let value = authority_key_identifier(issuer);
+        der::one(&value, 0x30).unwrap().body.to_vec()
+    };
+    // The keyIdentifier between authorityCertIssuer and the serial number.
+    let mut misordered = leaf.clone();
+    let issuer_of_ca = tlv(0xa1, &tlv(0xa4, &name("root").to_der().unwrap()));
+    let serial_of_ca = tlv(0x82, &[ISSUER_SERIAL as u8]);
+    extension(
+        &mut misordered,
+        AUTHORITY_KEY_IDENTIFIER,
+        false,
+        Some(seq(&[issuer_of_ca, key_identifier_of(&ca), serial_of_ca])),
+    );
+    sign(&mut misordered, &ca_key);
+    write_pe(
+        out,
+        "bad-path-leaf-aki-key-after-issuer",
+        &misordered,
+        core::slice::from_ref(&ca),
+    );
+    let key_twice = seq(&[key_identifier_of(&root), key_identifier_of(&root)]);
+    let mut repeating = ca.clone();
+    extension(
+        &mut repeating,
+        AUTHORITY_KEY_IDENTIFIER,
+        false,
+        Some(key_twice.clone()),
+    );
+    sign(&mut repeating, &root_key);
+    write_pe(out, "bad-path-ca-aki-key-repeated", &leaf, &[repeating]);
+    // PATH-013 with PATH-009: a rollover whose cross-certificate, first in the
+    // file, repeats its keyIdentifier, beside a certificate of the same name
+    // and key by the other root.
+    let rolled_key = key(45);
+    let mut cross = certificate("root", 170, &rolled_key, "root", &root_key, true);
+    extension(&mut cross, AUTHORITY_KEY_IDENTIFIER, false, Some(key_twice));
+    sign(&mut cross, &root_key);
+    write_pe(
+        out,
+        "good-path-rollover-aki-key-repeated-first",
+        &certificate("publisher", 172, &leaf_key, "root", &rolled_key, false),
+        &[
+            cross,
+            certificate("root", 171, &rolled_key, "other root", &other_key, true),
+        ],
+    );
     // PATH-038: a cRLDistributionPoints whose one point has neither a
     // distributionPoint nor a cRLIssuer (an empty SEQUENCE), or a cRLIssuer
     // that holds no name, which RFC 5280 section 4.2.1.13 forbids, in the
