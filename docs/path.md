@@ -537,8 +537,9 @@ a byte above 0x7F does not decode.
   signer, with a message that names the extension and no details. With
   revocation on, a CRL from a root whose keyUsage does not decode fails first:
   that keyUsage cannot show cRLSign (CRL-053), so the CRL is
-  `invalid_key_usage` at `revocation`. Whether it should
-  verify is the owner's to decide (PATH-T016).
+  `invalid_key_usage` at `revocation`. The exception
+  is to become the rule for all eight extensions (owner, PR #375, 2026-12-23:
+  PATH-T016).
 
 - **Status:** Decided
 - **Decided by:** owner, PR #97 (PATH-T002); the report and integrity-only
@@ -1003,10 +1004,10 @@ root with no version field (version 1) is read for its name and key alone
     `version_3`, `signed_data`), matched against webpki 0.103.16 `cert.rs`
     (`Cert::from_input`, `version3`, `lenient_certificate_serial_number`) and
     `signed_data.rs` (`SignedData::from_der`).
-  - Departures from RFC 5280 that PATH-T052 and PATH-T034 decide: RFC 5280
-    section 4.1.2.8 permits the unique identifiers in a version 2 or 3
-    certificate (PATH-T052), and section 4.1.2.2 requires a positive serial,
-    which the builder does not check (PATH-T034).
+  - Departures from RFC 5280: section 4.1.2.8 permits the unique identifiers
+    in a version 2 or 3 certificate (answered in PR #375; PATH-T052 carries it
+    out), and section 4.1.2.2 requires a positive serial,
+    which the builder does not check (PATH-T034 decides).
 - **Unit tests:** `the_signed_data_is_three_fields`, `only_version_3_is_read`,
   `the_serial_is_any_integer`, `the_two_signature_algorithms_must_be_equal`,
   `each_tbs_field_must_be_a_sequence`,
@@ -1087,8 +1088,11 @@ form fails a constraint of the same form. Each failure is
     0.103.16 `subject_name/mod.rs`
     (`check_presented_id_conforms_to_constraints`) and `ip_address.rs`
     (`presented_id_matches_constraint`).
-  - Departure decided later: PATH-T036 decides whether rssig processes
-    directoryName and rfc822Name constraints.
+  - Departures to end (owner, PR #375, 2026-12-23): PATH-T036 processes
+    directoryName constraints and PATH-T074 rfc822Name and URI ones. Until
+    PATH-T073, an emailAddress in the subject and a SmtpUTF8Mailbox in the
+    subjectAltName are compared with no rfc822Name constraint, so one that
+    breaks it passes.
 - **Unit tests:** `an_ip_address_must_be_within_the_subtree`,
   `directory_names_uris_and_other_forms_are_not_processed`
   (`engine/src/trust/rssig_path/tests.rs`).
@@ -1896,8 +1900,9 @@ read. Any other form fails the certificate (`certificate_chain_invalid` at
   - rssig's path builder, `rssig_path/mod.rs` (`read_time`,
     `check_validity`), matched against webpki 0.103.16 `time.rs`
     (`UnixTime::from_der`) and `verify_cert.rs` (`check_validity`).
-  - Departure decided later: RFC 5280 has no lower bound; PATH-T041 decides
-    a validity that begins before 1970 (NIST PKITS 4.2.3).
+  - Departure to end: RFC 5280 has no lower bound. A validity that begins
+    before 1970 (NIST PKITS 4.2.3) is to be read: answered in PR #375;
+    PATH-T041 carries it out.
 - **Unit tests:** `times_read_as_utc_or_generalized_time`,
   `validity_includes_both_ends` (`engine/src/trust/rssig_path/tests.rs`).
 

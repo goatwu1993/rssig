@@ -48,6 +48,7 @@ required CMS-T011
 required CMS-T012
 required CMS-T013
 required CMS-T014
+required CMS-T017
 required CRL-T020
 required CRL-T027
 required CRL-T034
@@ -74,6 +75,8 @@ required CRL-T135
 required CRL-T136
 required CRL-T143
 required PATH-T071
+required PATH-T073
+required PATH-T074
 required CRL-T139
 required CRL-T140
 required DOC-T017
@@ -205,6 +208,7 @@ if-ready BUILD-T040
 if-ready CMS-T016
 if-ready BUILD-T041
 if-ready BUILD-T042
+if-ready BUILD-T043
 if-ready DOC-T036
 if-ready DOC-T037
 if-ready CRL-T104
@@ -237,3 +241,4 @@ if-ready TIME-T010
 if-ready CMS-T015
 if-ready TIME-T019
 if-ready DOC-T041
+if-ready TSA-T015

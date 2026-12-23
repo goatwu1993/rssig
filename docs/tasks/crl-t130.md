@@ -25,8 +25,21 @@ the certificate verifies here and OpenSSL refuses it.
 `a_partition_whose_point_is_not_read_asks_for_no_name`
 (`engine/src/trust/listed_points/tests.rs`) pins that, and reading the names changes it.
 
-Either fix changes Decided entries that pin acceptance, so the task is asked
-first (AGENTS.md "Pre-1.0 flow" item 1). Today a listing in a CRL whose
+## Owner decision
+
+2026-12-23, in the Claude conversation: "Read the names (Recommended)":
+"Compare such names as OpenSSL does. Accepts more: such a list alone can clear
+a certificate. Also rejects more: its revocations count. Pro: closes a gap
+where rssig accepts a signer OpenSSL calls revoked. Con: a small name reader of
+our own; changes rules CRL-013 and CRL-010." It approves changing both entries
+(Decided, acceptance): the second of the two fixes below. OpenSSL 3a3f1356
+compares an x400Address by its bytes (`crypto/x509/v3_genn.c:37`, `:122-123`).
+A scope that is malformed, and not only of a form x509-cert cannot read, stays
+unread.
+
+## The two fixes weighed
+
+Either changes Decided entries that pin acceptance. Today a listing in a CRL whose
 issuingDistributionPoint does not decode does not revoke: that is CRL-013's
 rule, decided by the owner in PR #60 to follow
 OpenSSL, which scores such a point invalid, and Bouncy Castle, which skips
@@ -58,5 +71,9 @@ the CRL ([crl-t001.md](crl-t001.md)). `Coverage::of`
 
 Either fix also changes what CRL-010's note says of a partition whose names
 x509-cert cannot read: that what it lists does not count.
+[boundaries.md](../boundaries.md) states today's rule twice, and both change
+with it: "every named partition's listing counts and none decides on that
+name", and that a name of such a form "does not decode" (true still of a
+path's names, no longer of scope matching).
 
 Only keeping today's behavior leaves both entries as they are.

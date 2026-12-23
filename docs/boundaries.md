@@ -239,7 +239,10 @@ nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than t
 more than 39 content octets, a first sub-identifier of 120 or more, an arc of five
 octets whose last is 0x10 or more or of six or more). A name is rejected under any directoryName,
 rfc822Name or URI name constraint, inside the subtree or not, and a
-self-issued intermediate counts against pathLenConstraint (PATH-T036). A CRL
+self-issued intermediate counts against pathLenConstraint (PATH-T036,
+PATH-T074); but an emailAddress in the subject and a SmtpUTF8Mailbox are not
+compared with an rfc822Name constraint, so one that breaks it is accepted
+(PATH-T073). A CRL
 signed by another certified key of the certificate's issuer, such as a
 separate CRL-signing certificate, is not used (CRL-T092). The
 [NIST PKITS run](pkits.md) shows each.

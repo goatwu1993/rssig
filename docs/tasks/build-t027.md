@@ -148,8 +148,7 @@ Gates exit criteria 1 and 2.
 ### B. rssig's builder and CRL reader decide for themselves
 
 Gates exit criteria 3 and 7. Each task but LIB-T032, a guard test, decides
-its rule (CRL-T035 only implements an answer, and PATH-T016 implements one and
-asks the rest). A certificate, CRL or algorithm rule is
+its rule (CRL-T035 and PATH-T016 only implement an answer). A certificate, CRL or algorithm rule is
 compared with OpenSSL and Bouncy Castle ("Pinned expectations", rule 6);
 POLICY-T007, CMS-T008, CMS-T009, CMS-T010, PE-T005, PATH-T054 and
 TIME-T012, Windows-format rules, follow Microsoft's documents first and then
@@ -161,11 +160,9 @@ Bouncy Castle. A task with triage rows runs
 - **The agent's calls** (rejecting more): PATH-T032, PATH-T033, PATH-T034,
   PATH-T035, PATH-T042, ALG-T004, CRL-T090,
   CRL-T091, and POLICY-T007 (whether every primary SignerInfo of a bundle
-  and its member binds under `--signatures all`). PATH-T016 is answered in
-  part (PR #143): a configured root's basicConstraints, keyUsage, extKeyUsage
-  and the clean copy, which need the rule stated in PATH-011 and its cases;
-  whether all eight extensions of a root are judged is open, and the session
-  that takes it asks. CRL-T035 is answered too (PR #143, 2026-12-01: CRL-008 compares
+  and its member binds under `--signatures all`). PATH-T016 is answered
+  (PR #143, PR #375): a configured root with any of the eight extensions
+  damaged fails the path, a clean copy beside it or not. CRL-T035 is answered too (PR #143, 2026-12-01: CRL-008 compares
   issuer names canonically, which rejects more) and only needs implementing.
 - **One signer per Authenticode signature**, which Microsoft's Authenticode
   specification states ([cms-t008.md](cms-t008.md#evidence)): CMS-T008
@@ -200,8 +197,8 @@ Bouncy Castle. A task with triage rows runs
   matches only by CRL-041's comparison, which since CRL-T127 (PR #293) folds
   US-ASCII case and white space only, as OpenSSL's does). The session that
   takes CRL-T034 asks first if its answer accepts more.
-- **The owner's calls** (accepting more, asked by the session that takes
-  each one): PATH-T036 (a self-issued intermediate and RFC 5280's
+- **The owner's calls** (accepting more), all answered, those but
+  PATH-T040 in PR #375 and each with a "yes": PATH-T036 (a self-issued intermediate and RFC 5280's
   exemptions), PATH-T040 (finding an issuer by name comparison; answered in
   PR #277 as PATH-037, which also decided PATH-T048), PATH-T041 (validity
   before 1970), PATH-T052 (reading issuerUniqueID and subjectUniqueID, PKITS
@@ -254,7 +251,7 @@ Gates exit criterion 6, with LIB-T032.
 - **BUILD-T028** (`cfg(test)` documentation under `-D warnings`) and
   **DOC-T023** (the link check's assumptions confirmed against GitHub's
   rendering), the follow-ups of those two guards.
-- **BUILD-T008**, the MSRV CI job (an owner decision: a CI change).
+- **BUILD-T008**, the MSRV CI job (the owner's answer is in PR #375).
   [Release support](../release.md#supported-toolchain) says nothing catches a
   newer language feature in our own code; the release re-measures by hand.
 - **DOC-T017**, GitHub private vulnerability reporting: a repository setting
@@ -298,8 +295,8 @@ bounded and may otherwise be tracked for after 0.4.0.
   Some of 0.4.0's answers touch them, or will: PATH-T054's (PR #290) counts the
   configured root in its chain-wide EKU rule and leaves PATH-T037 open, so
   PATH-T037 is still not asked for 0.4.0; CRL-T127's (PR #293) finished
-  PATH-T051, whose premise was that CRL-041 folds Unicode; CRL-T130's, if it
-  lets a name x509-cert cannot read decide, reads part of what PATH-T050
+  PATH-T051, whose premise was that CRL-041 folds Unicode; CRL-T130's (PR #375)
+  lets a name x509-cert cannot read decide, so it reads part of what PATH-T050
   asks (a UniversalString in an extension's names); PATH-T057's (PR #319,
   PATH-040) refuses a BMPString or UTF8String that is no Unicode text in
   every RDN, multi-valued ones included, where PATH-T050 asks about a
