@@ -296,8 +296,9 @@ fn malformed_extension_fails_the_path(certificate: &str) {
         assert_eq!(details["extension"], oid, "{label}: {error}");
         let sha256 = details["certificate_sha256"].as_str().unwrap();
         assert_eq!(sha256.len(), 64, "{label}: {error}");
-        // details.certificate is the signer, as in every chain error. Its
-        // report marks an extension the report decodes and could not.
+        // details.certificate is the signer, as for every certificate this
+        // test changes (PATH-013). Its report marks an extension the report
+        // decodes and could not.
         let signer = &details["certificate"];
         assert!(signer.is_object(), "{error}");
         assert_eq!(signer["sha256"] == sha256, certificate == "leaf", "{label}");
@@ -373,8 +374,9 @@ fn repeated_extension_fails_the_path() {
         assert_eq!(details["reason"], "repeated_extension", "{error}");
         assert_eq!(details["extension"], oid, "{error}");
         let sha256 = details["certificate_sha256"].as_str().unwrap();
-        // details.certificate is the signer, as in every chain error. Its
-        // report marks a repeat of an extension the report decodes.
+        // details.certificate is the signer, as for every certificate this
+        // test changes (PATH-014). Its report marks a repeat of an extension
+        // the report decodes.
         let signer = &details["certificate"];
         assert!(signer.is_object(), "{error}");
         assert_eq!(

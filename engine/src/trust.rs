@@ -12472,7 +12472,9 @@ mod malformed_extensions {
             &crate::crypto::Hash::Sha256.digest(&intermediate.to_der().unwrap()),
         );
         assert_eq!(details["certificate_sha256"], sha256);
-        // details.certificate is the signer, as in every chain error.
+        // details.certificate is the signer, as in every error a failed path
+        // search reports but the signing-time and fractional-expiry ones
+        // (TIME-013).
         assert_eq!(details["certificate"]["sha256"], leaf_report.sha256);
         assert_ne!(leaf_report.sha256, sha256);
         assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.3");
