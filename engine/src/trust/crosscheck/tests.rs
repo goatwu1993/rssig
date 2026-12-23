@@ -302,12 +302,23 @@ fn with_points(
     points: Vec<u8>,
     issuer_key: &SigningKey,
 ) -> CertificateDer<'static> {
+    with_extension(certificate, "2.5.29.31", points, issuer_key)
+}
+
+/// `certificate` with the extension `oid` of value `value` added, signed
+/// again by `issuer_key`.
+fn with_extension(
+    certificate: &CertificateDer<'_>,
+    oid: &str,
+    value: Vec<u8>,
+    issuer_key: &SigningKey,
+) -> CertificateDer<'static> {
     let mut certificate = Certificate::from_der(certificate).unwrap();
     let tbs = &mut certificate.tbs_certificate;
     tbs.extensions.get_or_insert_with(Vec::new).push(Extension {
-        extn_id: ObjectIdentifier::new_unwrap("2.5.29.31"),
+        extn_id: ObjectIdentifier::new_unwrap(oid),
         critical: false,
-        extn_value: OctetString::new(points).unwrap(),
+        extn_value: OctetString::new(value).unwrap(),
     });
     let signature: Signature = issuer_key.sign(&tbs.to_der().unwrap());
     certificate.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
@@ -773,6 +784,78 @@ fn a_certificate_a_partition_matched_by_name_lists_as_revoked_is_caught() {
     assert!(message.contains("ScopeName"), "{message}");
 }
 
+/// CRL-T134: a partition that CRL-010 lets decide on a directoryName equal
+/// to the certificate's only as CRL-041 compares names (here in another
+/// ASCII case) is proved: a point's name, the certificate's issuer, an
+/// issuerAltName entry, and the expansion of an issuer-relative point.
+#[cfg(feature = "std")]
+#[test]
+fn a_partition_matched_only_by_crl_041_is_a_predicted_difference() {
+    let directory = |value: &str| tlv(0xa4, &name(value).to_der().unwrap());
+    let uri = tlv(0x86, b"http://crl.invalid/mine.crl");
+    let full = |names: &[u8]| tlv(0x30, &tlv(0xa0, &tlv(0xa0, names)));
+    let rdn = |value: &[u8]| {
+        tlv(
+            0x31,
+            &tlv(0x30, &[tlv(6, &[0x55, 4, 3]), tlv(0x0c, value)].concat()),
+        )
+    };
+    // The point's relative name expands to the CA's name and `CN=sec10`; the
+    // partition writes both in another case.
+    let relative = tlv(0x30, &tlv(0xa0, &tlv(0xa1, &rdn(b"sec10")[2..])));
+    let expanded = {
+        let ca = name("ca").to_der().unwrap();
+        let body = [crate::der::one(&ca, 0x30).unwrap().body, &rdn(b"SEC10")].concat();
+        tlv(0xa4, &tlv(0x30, &body))
+    };
+    // What matches, the signer's point, its issuerAltName, and the name the
+    // partition holds.
+    let matches = [
+        (
+            "a point's name",
+            full(&directory("point")),
+            None,
+            directory("POINT"),
+        ),
+        ("the issuer's name", full(&uri), None, directory("ca")),
+        (
+            "an issuerAltName entry",
+            full(&uri),
+            Some(tlv(0x30, &directory("other"))),
+            directory("OTHER"),
+        ),
+        ("an issuer-relative name", relative, None, expanded),
+    ];
+    let mut unproved = Vec::new();
+    for (what, points, alternative, named) in matches {
+        let mut case = chain(current(), current());
+        if let Some(alternative) = alternative {
+            case.signer = with_extension(&case.signer, "2.5.29.18", alternative, &key(2));
+        }
+        case.signer = with_points(&case.signer, tlv(0x30, &points), &key(2));
+        // A list of points that does not decode would prove nothing here.
+        Certificate::from_der(&case.signer)
+            .unwrap()
+            .tbs_certificate
+            .get::<x509_cert::ext::pkix::CrlDistributionPoints>()
+            .unwrap()
+            .expect(what);
+        case.crls[0] = crl(
+            "CA",
+            &key(2),
+            Crl {
+                scope: Some(full(&named)),
+                ..current()
+            },
+        );
+        match case.confirm(false) {
+            Some(message) => unproved.push((what, message)),
+            None => assert_eq!(counted(&case, false).scope_name, 1, "{what}"),
+        }
+    }
+    assert!(unproved.is_empty(), "{unproved:#?}");
+}
+
 /// rssig clears a signer with a partition for another point (a regression
 /// of its scope rule): webpki finds no authoritative CRL, and the
 /// `ScopeName` prediction must not cover it, as no name of the partition is
@@ -856,6 +939,21 @@ fn a_point_without_a_name_keeps_the_issuer_name_unpredicted() {
         .expect("the cross-check catches it");
     assert!(message.contains(DISAGREES), "{message}");
     assert!(!message.contains("ScopeName"), "{message}");
+}
+
+/// CRL-T134: a point whose cRLIssuer names the CRL's issuer only as CRL-041
+/// compares names is this CRL's, with a name or without one, so the issuer's
+/// name does not decide: a partition rssig chose on it (a regression of its
+/// scope rule) is no predicted difference.
+#[test]
+fn a_crl_issuer_named_only_by_crl_041_leaves_the_issuer_name_unpredicted() {
+    for with_name in [true, false] {
+        let message = issuer_named_beside_point("ca", with_name)
+            .confirm(false)
+            .unwrap_or_else(|| panic!("with_name {with_name}: the cross-check catches it"));
+        assert!(message.contains("UnknownRevocationStatus"), "{message}");
+        assert!(!message.contains("ScopeName"), "{message}");
+    }
 }
 
 /// `CN=CRL-T100 CA` with its value in UCS-4 under the tag that stands for a
@@ -992,7 +1090,7 @@ fn a_partition_whose_role_excludes_the_certificate_is_no_predicted_difference() 
 }
 
 /// The CRL-T126 review, round 8: a plain issuer-relative point expands under
-/// the certificate's issuer restored, as rssig's `scope_matches` expands it
+/// the certificate's issuer restored, as rssig's matcher expands it
 /// (`read_name`), so a partition naming the placeholder-tagged issuer with
 /// that RDN, as written, is not the point's.
 #[test]
