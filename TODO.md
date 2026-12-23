@@ -95,7 +95,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
 | `LIB` | `LIB-T037` | LIB-T036 refactor: Split `engine/src/trust.rs` into modules, each with its tests |
-| `DOC` | `DOC-T040` | DOC-T039 docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills |
+| `DOC` | `DOC-T042` | DOC-T041 docs: Say what jsign commit cf5d2ce is, where documents call it 7.6 |
 | `BUILD` | `BUILD-T041` | BUILD-T040 build: Give every main commit its macOS run, or stop saying it has one |
 
 ## P0 — Verification correctness and bounded work
@@ -1513,9 +1513,6 @@ that.
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   AGENTS.md "Pre-1.0 flow" item 4 has the owner review each call made under item 2; they are in each PR's
   description under "Decided without asking". Say how DOC-T012 collects them.
-- [ ] **DOC-T032** docs: Say where a session gets the OpenSSL and Bouncy Castle sources the decisions cite.
-  [docs/decisions.md](docs/decisions.md#entry-format) pins their commits; nothing gives a path, a clone command
-  or a host, and `.gitignore` lists only the format references, so a session cannot cite `file:line` offline.
 - [ ] **DOC-T033** docs: Settle the two statements of a PR's title (owner decision).
   "Task IDs" above and AGENTS.md "Task tracking" say the entry's type and title make it; the pr-maintenance
   skill says the description is "not the task's title copied". Settling it changes AGENTS.md or a skill.
@@ -1533,6 +1530,9 @@ that.
 - [ ] **DOC-T039** docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills.
   Waits for TEST-T054. Which markers and sentences, and each gap, are in
   [doc-t039.md](docs/tasks/doc-t039.md).
+- [ ] **DOC-T041** docs: Say what jsign commit cf5d2ce is, where documents call it 7.6.
+  The 7.6 tag is edc7b87 and is not its ancestor: cf5d2ce is a later `master` commit, "Merged Jsign 7.6
+  changes from the 7.x branch". From DOC-T032's review.
 
 ### BUILD
 

@@ -121,9 +121,10 @@ of the rule, and these fields as list items:
   sides is two entries. An acceptance pin is never loosened without a Decided
   entry.
 - **Sources:** reference locations, RFC sections or the written argument.
-  Unless stated, line numbers are for OpenSSL 3a3f1356 (3.3 where a source
-  says so), bc-java e03fee0b, BoringSSL `main` (commit not captured) and
-  webpki 0.103.16. A Windows-format entry cites Microsoft's documentation
+  Unless stated, line numbers are for OpenSSL 3a3f1356 (where a source says
+  3.3, read it at 7f736187), bc-java e03fee0b, BoringSSL `main` (commit not
+  captured) and webpki 0.103.16 ([where to get
+  them](#reference-sources)). A Windows-format entry cites Microsoft's documentation
   first and, where Microsoft documents nothing or conflicts with itself,
   osslsigncode 2.16 (04c9aa7e), jsign 7.6 (cf5d2ce) and relic 02c54d58; where
   those disagree, it may name another implementation as a tiebreaker, with its
@@ -155,6 +156,40 @@ Castle (`RFC3280CertPathUtilities`, `X509RevocationChecker`): where they
 agree, follow them; where they differ or have no equivalent, write down
 the choice. Run such comparisons as a separate maintenance step, never
 inside `cargo test` or the product.
+
+## Reference sources
+
+OpenSSL, Bouncy Castle, BoringSSL, osslsigncode, jsign and relic are read
+from Git clones at the repository root, which `.gitignore` ignores and the
+workspace excludes. They are read, never built or linked into rssig. Fetch
+the ones an entry needs, from the repository root:
+
+| Directory | Repository | Commit checked out |
+|---|---|---|
+| `openssl/` | <https://github.com/openssl/openssl> | 3a3f1356 |
+| `bc-java/` | <https://github.com/bcgit/bc-java> | e03fee0b |
+| `boringssl/` | <https://github.com/google/boringssl> | 289645a4 |
+| `osslsigncode/` | <https://github.com/mtrojnar/osslsigncode> | 04c9aa7e |
+| `jsign/` | <https://github.com/ebourg/jsign> | cf5d2ce |
+| `relic/` | <https://github.com/sassoftware/relic> | 02c54d58 |
+
+```sh
+git clone --filter=blob:none --no-checkout https://github.com/openssl/openssl openssl
+git -C openssl sparse-checkout set --no-cone '/*' '!CLAUDE.md' '!AGENTS.md' '!.claude/'
+git -C openssl checkout -q 3a3f1356
+# A file at another commit an entry names, without moving the checkout:
+git -C openssl show 7f736187:crypto/x509/v3_purp.c
+```
+
+The other rows go the same way, with their directory, repository and commit.
+The second command keeps a repository's own agent instructions out of the
+checkout (`bc-java` ships a `CLAUDE.md` and `.claude/` skills), so that an
+agent reading a source there does not load them.
+A clone has the commits of every branch, but the filter leaves a file's
+content on the server until it is first read, so clone without it where later
+reading must work offline. webpki is a test-only dependency: `cargo fetch`
+puts it in Cargo's registry, as
+`~/.cargo/registry/src/*/rustls-webpki-0.103.16/`.
 
 ## Cases
 
