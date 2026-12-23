@@ -2,7 +2,8 @@
 
 Task detail for **DOC-T039** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. From [DOC-T038](doc-t038.md): its work, its review and
-the cold-start audit of its pull request, run in both roles.
+the cold-start audit of its pull request, run in both roles; and, where a
+gap says so, from PR #348 and from the cold-start audit of PR #367.
 
 ## The markers
 
@@ -28,6 +29,9 @@ own for when its session asks.
 - Section 1 stops at a task with no open entry. A task born from an owner's
   answer has none: say who writes the entry, takes the number and adds the
   milestone line. DOC-T038's claim commit did.
+- Section 1 says only to stop at a task with no open entry. When a pull
+  request finished the task, say to name it and the follow-ups it opened
+  (#367's audit).
 - A new task's number can be one an open pull request has taken: DOC-T038
   first took a number BUILD-T033's pull request, then open, held. Say to read the
   "Next task numbers" rows of the open pull requests at the claim.
@@ -59,3 +63,24 @@ own for when its session asks.
   say whether the limit counts questions or sessions, and whether a
   question from a session whose task is not marked counts. Changing the
   limit is asked first.
+- Section 3 and `make status` do not say what
+  [build-t027.md](build-t027.md), "Order", does: one session holds the
+  LIMIT chain and no other takes a LIMIT task while it runs. `make status`
+  lists LIMIT tasks as ready (#367's audit).
+- "Which next" names the order the release task's document gives, and that
+  document's "Order" starts with a step whose tasks are all finished and
+  gives its serial workstream no share of the working places (#367's
+  audit).
+- The second prompt of its `cold-start.md` asks for an open task whose
+  document has a task scope. A scope is written when a task is taken, so
+  no open task on main had one: #367's audit used a finished
+  task's record in its place.
+
+## The review-loop skill
+
+- "Who reviews" does not say that a reviewer's scratch copy of the tree
+  takes its own `CARGO_TARGET_DIR`. Built into the checkout's `target/`,
+  its test binaries stay there and read the copy's tree, so the
+  checkout's next test run fails once the copy is removed (met in
+  PR #348 by TEST-T052's session; `cargo clean -p rssig -p rssig-engine`
+  recovers).

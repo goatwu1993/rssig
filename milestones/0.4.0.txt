@@ -93,6 +93,7 @@ required INSPECT-T005
 required LIB-T026
 required LIB-T031
 required LIB-T032
+required LIB-T036
 required LIMIT-T005
 required LIMIT-T018
 required LIMIT-T019
@@ -189,6 +190,7 @@ required TRUST-T005
 required TSA-T003
 required TSA-T012
 required TSA-T013
+required TSA-T014
 required WSH-T001
 if-ready BUILD-T034
 if-ready BUILD-T035
