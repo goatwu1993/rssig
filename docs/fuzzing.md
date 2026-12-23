@@ -268,6 +268,8 @@ shows that nothing crashed.
 ## Handling a finding
 
 1. Reproduce: `cargo +nightly fuzz run <target> fuzz/artifacts/<target>/<file>`.
+   The time it prints may cover two executions, the second to look for a leak; to
+   time a slow input, add `-- -detect_leaks=0`.
 2. Minimize: `cargo +nightly fuzz tmin <target> <file>`.
 3. Follow the [AGENTS.md](../AGENTS.md) TDD workflow: commit the minimized
    input under `tests/fixtures/` with manifest provenance, add a case to
