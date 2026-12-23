@@ -6,13 +6,14 @@
 //! The files are built here, with public test-only keys, and never run.
 use super::*;
 use crate::{
+    asked::tests::asked_as_listed as asked,
     domain::{SignatureOutcome, SignaturePolicy, VerificationError},
     format::Format,
     verify::{budget::Budget, verify_inner_budget},
 };
 use ::der::Decode;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 /// How often one failure can report one certificate: as `certificate` (the
 /// signer or the TSA whose path failed, or in two errors that carry no list, a
@@ -263,6 +264,7 @@ fn check(error: &VerificationError, own: &[&[Vec<u8>]], octets: usize) -> Held {
     assert_eq!(copy, held.outcomes[failed], "the file's error");
     held.octets += count_octets(&copy);
     lists(&serde_json::to_value(&whole).unwrap());
+    asked(error);
     held.report_json += json;
     held.json = serde_json::to_string(error).unwrap().len();
     assert!(
@@ -334,6 +336,9 @@ fn check_outcomes(outcomes: &[SignatureOutcome], own: &[&[Vec<u8>]]) -> Held {
         if let Some(error) = value.get("error") {
             held.listed.push(lists(error));
         }
+        outcome.error.iter().for_each(|error| {
+            asked(error);
+        });
         for (der, times) in &reports {
             assert!(own.contains(der), "outcome {index} reports another's");
             assert!(*times <= COPIES, "outcome {index}: {times} copies");
@@ -968,6 +973,131 @@ fn a_failure_of_the_signing_time_reports_one_certificate_once() {
         assert_eq!(times(&found, 0, &tsa.held), [0, 0], "{case}");
         assert!(found.listed[0].is_empty(), "{case}");
     }
+}
+
+/// LIMIT-T055: the certificates an error carries for the engine are those its
+/// `details` list, in each gap and in order: of the file's error and of each
+/// outcome, whatever gap (every failure the tests here build is checked so,
+/// `check`), and of a bundle member's.
+#[test]
+fn what_a_failure_asks_about_is_what_its_details_list() {
+    let parties = [0, 1].map(|n| party(n, Some(CODE_SIGNING), LATER, 0));
+    let file = file(&[&parties[0], &parties[1]]);
+    for store in [
+        trust(),
+        store_with_crl(NOW - 1, &[]),
+        store_with_crl_from(NOW + 100, LATER, &[]),
+    ] {
+        let error = failure(&file, Format::Pe, &store, true);
+        assert_eq!(asked(&error).len(), 2);
+        let outcomes = error.signature_outcomes.as_deref().unwrap();
+        assert_eq!(outcomes.len(), 2);
+        for outcome in outcomes {
+            assert_eq!(asked(outcome.error.as_ref().unwrap()).len(), 2);
+        }
+    }
+    // A bundle whose own signer the root's CRL covers, and whose member's
+    // signer has a CA without one.
+    let hash = crypto::Hash::Sha256;
+    let (member, _) = bundle_report_figures::finish(appx_fixtures::parts("", hash), false, &|c| {
+        signed_over(&parties[0].id, c, &parties[0].held, vec![])
+    });
+    let own = [identity().cert.to_der().unwrap()];
+    let (bundle, _) =
+        bundle_report_figures::bundle_of(&member, 1, &|c| signed_over(identity(), c, &own, vec![]));
+    let error = failure(&bundle, Format::Appx, &store_with_crl(LATER, &[]), true);
+    let code = crate::domain::ErrorCode::RevocationUnknown;
+    assert_eq!(error.code, code, "{error:?}");
+    assert_eq!(error.details["bundle_package"], "p00.appx");
+    let [asked] = asked(&error)[..] else {
+        panic!("the member's signer alone");
+    };
+    assert_eq!(asked.der()[..], parties[0].held[0]);
+}
+
+/// LIMIT-T055: an error holds the octets of a certificate it asks about once,
+/// with its clones and the outcome it is, and while the certificate is
+/// decoded with that. No case can show it.
+#[test]
+fn a_failure_shares_the_octets_of_what_it_asks_about() {
+    let certificate = identity().cert.to_der().unwrap();
+    let certificate = crate::report::DecodedCertificate::decode(&certificate).unwrap();
+    let mut error = VerificationError::new(
+        crate::domain::ErrorCode::RevocationUnknown,
+        crate::domain::Stage::Revocation,
+        "x",
+    );
+    error.ask_about([vec![certificate.clone()], vec![], vec![]]);
+    let shared = |error: &VerificationError| Arc::clone(asked(error)[0].der());
+    assert!(Arc::ptr_eq(&shared(&error), &certificate.shared_der()));
+    assert!(Arc::ptr_eq(
+        &shared(&error.clone()),
+        &certificate.shared_der()
+    ));
+
+    // The verification's decoded certificates are gone when it returns.
+    let parties = [0, 1].map(|n| party(n, Some(CODE_SIGNING), LATER, 0));
+    let error = failure(
+        &file(&[&parties[0], &parties[1]]),
+        Format::Pe,
+        &trust(),
+        true,
+    );
+    let outcome = error.signature_outcomes.as_ref().unwrap()[0].error.as_ref();
+    let (own, outcome) = (asked(&error), asked(outcome.unwrap()));
+    assert_eq!(own.len(), 2);
+    for (own, outcome) in own.into_iter().zip(outcome) {
+        assert!(Arc::ptr_eq(own.der(), outcome.der()));
+    }
+}
+
+/// A source is asked about the certificates without a CRL first, then those
+/// whose CRLs have expired, then those whose CRLs it could replace, whatever
+/// their order on the path (CRL-031): here each of the three on one path is
+/// in another list, in the reverse of the path's order.
+#[cfg(feature = "retrieval")]
+#[test]
+fn certificates_are_asked_about_in_the_order_of_their_lists() {
+    use crate::retrieval::{
+        CrlRequest, CrlResponse, CrlSource, CrlSourceError, verify_with_crl_source,
+    };
+    struct Recorder(Vec<Vec<u8>>);
+    impl CrlSource for Recorder {
+        fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.0.push(request.certificate.to_vec());
+            Ok(CrlResponse::default())
+        }
+    }
+    let [(outer, outer_key), (inner, inner_key)] =
+        [("outer", 500), ("inner", 501)].map(|(text, number)| (named(text), key(number)));
+    let outer_ca = ca(600, &outer, &outer_key, identity(), 0);
+    let above = Identity {
+        key: identity().key.clone(),
+        cert: identity().cert.clone(),
+        root_key: outer_key.clone(),
+        root: outer_ca.clone(),
+    };
+    let inner_ca = ca(601, &inner, &inner_key, &above, 0);
+    let id = leaf(1000, &inner, &inner_key, Some(CODE_SIGNING), LATER, 0);
+    let [signer, inner_ca, outer_ca] =
+        [&id.cert, &inner_ca, &outer_ca].map(|cert| cert.to_der().unwrap());
+    let held = vec![signer.clone(), inner_ca.clone(), outer_ca.clone()];
+    let mut store = trust();
+    for (issuer, key, from, until) in [
+        // The signer's is not yet valid, the inner CA's has expired, and
+        // the outer CA has none.
+        ("CN=inner", &inner_key, NOW + 100, LATER),
+        ("CN=outer", &outer_key, NOW - 100, NOW - 1),
+    ] {
+        let crl = crl_applicability::crl_full(issuer, key, from, Some(until), None, vec![], None);
+        store.add_crl(&crl).unwrap();
+    }
+    let mut source = Recorder(Vec::new());
+    let file = file(&[&Party { id, held }]);
+    let options = opts(Some(&store), true);
+    let error = verify_with_crl_source(&file, None, &options, &mut source).unwrap_err();
+    assert_eq!(error.code, crate::domain::ErrorCode::RevocationUnknown);
+    assert_eq!(source.0, [outer_ca, inner_ca, signer]);
 }
 
 /// CRL retrieval adds its own record to the error and no certificate: the

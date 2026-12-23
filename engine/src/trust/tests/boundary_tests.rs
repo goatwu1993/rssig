@@ -1334,9 +1334,15 @@ fn item_end(text: &[char], from: usize) -> usize {
 /// (`test_only_attribute`).
 #[cfg(feature = "std")]
 fn production_text(source: &str) -> alloc::string::String {
+    production_texts(source).0
+}
+
+/// [`production_text`], and the same with the insides of its literals.
+#[cfg(feature = "std")]
+fn production_texts(source: &str) -> (alloc::string::String, alloc::string::String) {
     let mut code: Vec<char> = blanked(source, true).chars().collect();
     // The attributes are read with their strings.
-    let attributes: Vec<char> = blanked(source, false).chars().collect();
+    let mut attributes: Vec<char> = blanked(source, false).chars().collect();
     let mut i = 0;
     while i < code.len() {
         if !(code[i] == '#' && code.get(i + 1) == Some(&'[')) {
@@ -1362,14 +1368,240 @@ fn production_text(source: &str) -> alloc::string::String {
             continue;
         }
         let item = item_end(&code, end);
-        for c in &mut code[i..item] {
-            if *c != '\n' {
-                *c = ' ';
+        for text in [&mut code, &mut attributes] {
+            for c in &mut text[i..item] {
+                if *c != '\n' {
+                    *c = ' ';
+                }
             }
         }
         i = item;
     }
-    code.into_iter().collect()
+    (code.into_iter().collect(), attributes.into_iter().collect())
+}
+
+/// The engine's sources that hold product code: every file under `src` but
+/// tests and the two modules that `trust.rs` declares for tests and
+/// test-only features alone, each with its text.
+#[cfg(feature = "std")]
+fn product_sources() -> Vec<(alloc::string::String, alloc::string::String)> {
+    const TEST_ONLY: [&str; 2] = ["differential", "webpki_path"];
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let (mut pending, mut found) = (vec![root.clone()], Vec::new());
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.strip_prefix(&root).unwrap().to_string_lossy();
+            let name = name.replace('\\', "/");
+            if path.is_dir() {
+                if name != "tests" && !name.ends_with("/tests") {
+                    pending.push(path);
+                }
+            } else if name.ends_with(".rs") && name != "tests.rs" && !name.ends_with("/tests.rs") {
+                let text = std::fs::read_to_string(&path)
+                    .unwrap()
+                    .replace("\r\n", "\n");
+                found.push((name, text));
+            }
+        }
+    }
+    let (_, trust) = found.iter().find(|(name, _)| name == "trust.rs").unwrap();
+    // As a product build compiles it, `trust.rs` declares neither.
+    let product = production_text(trust);
+    for module in TEST_ONLY {
+        let declared = alloc::format!("mod {module};");
+        assert!(
+            trust.contains(&declared) && !product.contains(&declared),
+            "{module}"
+        );
+    }
+    found.retain(|(name, _)| {
+        !TEST_ONLY
+            .iter()
+            .any(|module| *name == alloc::format!("trust/{module}.rs"))
+    });
+    found.sort();
+    found
+}
+
+/// Each form in which the product code of `source` uses the word `details`,
+/// with how often: the word with what stands directly before and after it,
+/// blanks and line breaks left out, and the call that follows, so that
+/// `.details.insert(` is one form and `.details.get(` another wherever
+/// rustfmt breaks the line. The insides of strings count, comments do not.
+#[cfg(feature = "std")]
+fn uses_of_details(source: &str) -> alloc::collections::BTreeMap<alloc::string::String, usize> {
+    const WORD: &str = "details";
+    let text: Vec<char> = production_texts(source).1.chars().collect();
+    let word: Vec<char> = WORD.chars().collect();
+    let ink = |mut at: usize| {
+        while text.get(at).is_some_and(|c| c.is_whitespace()) {
+            at += 1;
+        }
+        at
+    };
+    let mut found = alloc::collections::BTreeMap::new();
+    for at in 0..text.len() {
+        let end = at + word.len();
+        if !text[at..].starts_with(&word)
+            || at > 0 && ident_char(text[at - 1])
+            || text.get(end).copied().is_some_and(ident_char)
+        {
+            continue;
+        }
+        let before = text[..at].iter().rfind(|c| !c.is_whitespace());
+        let mut form = alloc::string::String::new();
+        form.extend(before.filter(|c| !ident_char(**c)));
+        form.push_str(WORD);
+        let mut next = ink(end);
+        form.extend(text.get(next));
+        if text.get(next) == Some(&'.') {
+            next = ink(next + 1);
+            while let Some(c) = text.get(next).filter(|c| ident_char(**c)) {
+                form.push(*c);
+                next += 1;
+            }
+            form.extend(text.get(ink(next)));
+        }
+        *found.entry(form).or_default() += 1;
+    }
+    found
+}
+
+/// What `uses_of_details` finds: every spelling of a read, however it is laid
+/// out, as a form of its own, so that a listed write cannot hide it.
+#[cfg(feature = "std")]
+#[test]
+fn every_use_of_details_is_found_in_its_form() {
+    let forms = |source: &str| -> Vec<(alloc::string::String, usize)> {
+        uses_of_details(source).into_iter().collect()
+    };
+    let one = |form: &str| vec![(alloc::string::String::from(form), 1)];
+    for (read, form) in [
+        ("e.details.get(\"reason\")", ".details.get("),
+        ("e\n    .details\n    .get(\"reason\")", ".details.get("),
+        (
+            "e.details\n    // why\n    .get_mut(\"crl\")",
+            ".details.get_mut(",
+        ),
+        ("e.details[\"crl\"]", ".details["),
+        ("e.details.contains_key(KEY)", ".details.contains_key("),
+        ("let n = e.details.remove(KEY);", ".details.remove("),
+        ("let map = &e.details;", ".details;"),
+        ("let map = e.details.clone();", ".details.clone("),
+        ("read(&e.details)", ".details)"),
+        ("let VerificationError { details, .. } = e;", "{details,"),
+        (
+            "let VerificationError { code, details: d, .. } = e;",
+            ",details:",
+        ),
+        ("value[\"details\"]", "\"details\""),
+        ("value.pointer(\"/details/crl\")", "/details/"),
+    ] {
+        assert_eq!(forms(read), one(form), "{read}");
+    }
+    // A split read beside a listed split write, the line `.details` of both
+    // alike; and a listed write turned into a read.
+    let write = "e\n    .details\n    .insert(key, value);\n";
+    let read = "e\n    .details\n    .get(key);\n";
+    assert_eq!(forms(write), one(".details.insert("));
+    assert_eq!(forms(&[write, read].concat()).len(), 2);
+    assert_ne!(forms(&write.replace("insert", "get")), forms(write));
+    // One more of a listed form is counted.
+    assert_eq!(forms(&write.repeat(2)), [(".details.insert(".into(), 2)]);
+    // Not a use: a longer name, a comment, a test.
+    for other in [
+        "e.detail(key, value); my_details.get(key); details_of(e);",
+        "// e.details.get(key)\n/* e.details[key] */",
+        "#[cfg(test)]\nmod tests {\n    fn f() { e.details.get(key); }\n}\n",
+        "#[cfg(test)]\nfn f() { e.details[\"details\"]; }\n",
+    ] {
+        assert!(forms(other).is_empty(), "{other}");
+    }
+}
+
+/// LIMIT-T055: no product code of the engine reads a value out of an error's
+/// `details`, or a retrieval failure's: they are for a caller, and what the
+/// engine needs of an error is in `VerificationError::carried`. Rust reaches
+/// a field only by its name, so every use of the word is counted, in the
+/// form it has: one that is not listed here, or one more of a listed form, is
+/// a new use to look at, and a listed one that is gone goes from the list.
+///
+/// It does not find a read that never writes the word (the whole error
+/// serialized and walked by position, or its `Debug` text), a name a macro
+/// puts together, or what a listed use does with what it gets: a callee with
+/// the map or a copy of it, or an `insert` or `remove` whose result is used.
+/// It reads no code of the application, which CRL-T146 is about.
+#[cfg(feature = "std")]
+#[test]
+fn product_code_reads_nothing_out_of_details() {
+    let listed: &[(&str, &[(&str, usize)])] = &[
+        // `record`, which writes a value into the map it is given.
+        ("detail.rs", &[("(details:", 1), ("}details.insert(", 1)]),
+        (
+            "domain.rs",
+            &[
+                // The two fields, and an error's without a detail.
+                ("details:", 2),
+                (",details:", 1),
+                // Handed to `record`, by `detail` and by `ask_about`.
+                (".details,", 2),
+            ],
+        ),
+        (
+            "retrieval.rs",
+            &[
+                // A source error's field, and its value without a detail.
+                ("details:", 1),
+                (",details:", 2),
+                // Handed to `record`, by a source error's `detail` and for
+                // each detail of the source's.
+                (".details,", 2),
+                (".details{", 1),
+                // The source's `url`, which is the engine's to set.
+                (".details.remove(", 1),
+                // The count of the entries that are not listed.
+                (".details.insert(", 1),
+                // Copied whole: into a failure entry, and into the error of
+                // an aborted run.
+                (".details.clone(", 1),
+                (".details.extend(", 1),
+                (".details)", 1),
+            ],
+        ),
+        // A method of a CRL's defect, and its call.
+        ("trust/crl_reading.rs", &[("details(", 1)]),
+        ("trust/revocation.rs", &[(".details(", 1)]),
+        // A local of that name, and the map it is copied into.
+        (
+            "trust/rssig_path/error.rs",
+            &[(",details)", 1), ("=details{", 1), (".details.extend(", 1)],
+        ),
+    ];
+    let mut scanned = 0;
+    let mut problems = Vec::new();
+    let mut keys = [0; crate::asked::Gap::ALL.len()];
+    for (name, text) in product_sources() {
+        scanned += text.len();
+        let code = production_texts(&text).1;
+        for (gap, count) in crate::asked::Gap::ALL.into_iter().zip(&mut keys) {
+            *count += code.matches(gap.key()).count();
+        }
+        let expected = listed.iter().find(|(file, _)| *file == name);
+        let expected: alloc::collections::BTreeMap<_, _> = expected
+            .iter()
+            .flat_map(|(_, forms)| forms.iter())
+            .map(|(form, count)| (alloc::string::String::from(*form), *count))
+            .collect();
+        let found = uses_of_details(&text);
+        if found != expected {
+            problems.push(alloc::format!("{name}: {found:?}, listed {expected:?}"));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    assert!(scanned > 1_000_000, "only {scanned} bytes scanned");
+    // `Gap::key` holds the only spelling of each list's name.
+    assert_eq!(keys, [1; crate::asked::Gap::ALL.len()]);
 }
 
 /// The elements of the use tree whose `{` is `chars[open]`, each as its

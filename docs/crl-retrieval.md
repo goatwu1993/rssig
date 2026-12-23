@@ -118,9 +118,7 @@ page links to them instead of restating them.
    ahead of another path's error that the path builder ranks higher (PATH-025), such as an
    expired cross certificate
    (`crl-027-cross-expired-path-beside-path-without-crl-names-the-gap`,
-   `crl-017-fetch-completes-the-path-beside-an-expired-path`). An unknown
-   status carrying `details.reason` `ambiguous_issuer_keys` (a path whose every
-   certificate had a CRL) is final: no source is asked.
+   `crl-017-fetch-completes-the-path-beside-an-expired-path`).
 2. Ask the source about exactly those certificates, once each, as OpenSSL's
    `get_crl` and Bouncy Castle look up CRLs for the certificate being
    checked; a certificate that a supplied CRL covers is never asked about

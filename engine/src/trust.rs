@@ -91,8 +91,8 @@ use path::{AcceptedPath, PathBuilder};
 pub(crate) use path_check::path_checks_hold_no_usage;
 use path_check::{PathEvaluator, builder_candidates, embedded_certificate, path_error};
 pub(crate) use policy::PolicyInputs;
+pub(crate) use revocation::SignedAt;
 use revocation::ambiguous_issuer_keys;
-pub(crate) use revocation::{SignedAt, WITH_REPLACEABLE_CRL};
 use signer::SignerRequirements;
 pub(crate) use signer::{AbsentEku, SigningTime, fails_before_any_path, signer_eku_failure};
 #[cfg(test)]
@@ -114,7 +114,7 @@ pub(crate) use crosscheck::thread_counts as crosscheck_thread_counts;
 #[cfg(all(test, feature = "verify", feature = "path-differential"))]
 pub(crate) use listed_points::tests::each_in_its_own_process;
 /// A CRL those certificates' issuers sign.
-#[cfg(all(test, feature = "verify"))]
+#[cfg(test)]
 pub(crate) use loaded_crl::tests::crl_scopes_read_once::crl_under;
 #[cfg(test)]
 pub(crate) use rssig_path::PathError;

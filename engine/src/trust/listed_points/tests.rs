@@ -2,6 +2,7 @@
 //! however many CRLs, paths and searches ask; what is kept answers as a fresh
 //! reading does; and more than 16 issuer-relative points are not matched with
 //! a CRL's (CRL-010).
+use crate::asked::Gap;
 use crate::trust::counts;
 use crate::trust::listed_points::*;
 use crate::trust::loaded_crl::tests::crl_scopes_read_once::{
@@ -748,7 +749,7 @@ fn too_many_relative_points_fail_a_certificate_beside_other_crls() {
                 details["crl"]["sha256"],
                 crate::domain::hex(&crate::crypto::Hash::Sha256.digest(named))
             );
-            for asked in ["certificates_without_crl", WITH_REPLACEABLE_CRL] {
+            for asked in [Gap::WithoutCrl, Gap::Replaceable].map(Gap::key) {
                 assert!(details.get(asked).is_none(), "{asked}");
             }
         }

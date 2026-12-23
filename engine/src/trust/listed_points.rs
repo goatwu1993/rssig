@@ -311,7 +311,7 @@ impl CertificateScope {
     }
 
     /// The SHA-256, in hex, of the bytes the certificate was decoded from.
-    pub(super) fn sha256(&self, cert: &DecodedCertificate) -> &str {
+    pub(crate) fn sha256(&self, cert: &DecodedCertificate) -> &str {
         self.sha256.get_or_init(|| {
             #[cfg(test)]
             super::counts::add(&super::counts::CERT_HASHES, 1);

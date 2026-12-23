@@ -5,6 +5,7 @@
 pub use crate::domain::CrlSourceErrorKind;
 use crate::{
     TrustStore,
+    asked::AskedCertificate,
     domain::*,
     verify::{VerifyOptions, budget::Budget, verify_inner_budget},
 };
@@ -510,8 +511,16 @@ pub fn limit(resource: &str, cap: usize, used: usize, requested: usize) -> Verif
 pub fn crl_distribution_points(cert: &Certificate) -> Result<Vec<String>, VerificationError> {
     listed_points(cert, true)?
         .into_iter()
-        .map(|point| point.map_err(|e| *e))
+        .map(|point| point.map_err(|unusable| *unusable.error))
         .collect()
+}
+
+/// Names of a certificate's cRLDistributionPoints that give no URI.
+struct Unusable {
+    error: Box<VerificationError>,
+    /// How many names `error` stands for: more than one only in the entry
+    /// for those past the bound.
+    names: u64,
 }
 
 /// Each listed name of `cert`'s cRLDistributionPoints: a URI, or
@@ -526,7 +535,7 @@ pub fn crl_distribution_points(cert: &Certificate) -> Result<Vec<String>, Verifi
 fn listed_points(
     cert: &Certificate,
     strict: bool,
-) -> Result<Vec<Result<String, Box<VerificationError>>>, VerificationError> {
+) -> Result<Vec<Result<String, Unusable>>, VerificationError> {
     let value = crate::set_order::extension::<CrlDistributionPoints>(&cert.tbs_certificate)
         .map_err(|e| error(ErrorCode::InvalidCertificate, e.to_string()))?;
     let Some((_, points)) = value else {
@@ -537,11 +546,14 @@ fn listed_points(
     // the bound they are counted, and one entry reports how many were left
     // out, so many unusable names cannot grow the report.
     let mut diagnostics = 0usize;
-    let mut omitted = 0usize;
+    let mut omitted = 0u64;
     let mut note = |listed: &mut Vec<_>, e: VerificationError| {
         if diagnostics < MAX_FAILURES_PER_CERTIFICATE {
             diagnostics += 1;
-            listed.push(Err(Box::new(e)));
+            listed.push(Err(Unusable {
+                error: Box::new(e),
+                names: 1,
+            }));
         } else {
             omitted += 1;
         }
@@ -599,13 +611,15 @@ fn listed_points(
     }
     // Counted here; the report bounds its own entries again.
     if omitted > 0 {
-        listed.push(Err(Box::new(
-            error(
-                ErrorCode::CrlFetchDenied,
-                "further unusable CRL distribution point names are not listed",
-            )
-            .detail("omitted", omitted),
-        )));
+        let error = error(
+            ErrorCode::CrlFetchDenied,
+            "further unusable CRL distribution point names are not listed",
+        )
+        .detail("omitted", omitted);
+        listed.push(Err(Unusable {
+            error: Box::new(error),
+            names: omitted,
+        }));
     }
     Ok(listed)
 }
@@ -678,8 +692,9 @@ struct Retrieval<'b, 'l> {
     /// Per certificate, the failure entries kept, up to
     /// `MAX_FAILURES_PER_CERTIFICATE`.
     kept: BTreeMap<(String, bool), usize>,
-    /// Per certificate and kind, where its entry counting the omitted ones is.
-    omitted_at: BTreeMap<(String, bool), usize>,
+    /// Per certificate and kind, where its entry counting the omitted ones is,
+    /// and their count, which that entry's `omitted` detail gives.
+    omitted_at: BTreeMap<(String, bool), (usize, u64)>,
     /// Certificates whose source abort the report already lists past the bound.
     abort_kept: BTreeSet<String>,
     budget: &'b Budget<'l>,
@@ -778,13 +793,14 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         e: VerificationError,
         kind: Option<CrlSourceErrorKind>,
     ) {
-        self.skip_about(certificate, url, e, kind, false);
+        self.skip_about(certificate, url, e, kind, false, 1);
     }
 
     /// [`Self::skip`] for an entry that is about a point even without a URL
     /// (`body`): a body the source returned under a URL outside the request
     /// is the source's answer about a point, not one of the engine's entries
-    /// about no point (CRL-024).
+    /// about no point (CRL-024). `names` is how many entries it stands for,
+    /// as [`Self::record_about`] takes it.
     fn skip_about(
         &mut self,
         certificate: &str,
@@ -792,6 +808,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         e: VerificationError,
         kind: Option<CrlSourceErrorKind>,
         body: bool,
+        names: u64,
     ) {
         let url = url.filter(|u| hygienic_url(u));
         let e = e.detail_if_some("url", url);
@@ -809,7 +826,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
                 format_args!("CRL evidence missing: {:?}", e.message),
             );
         }
-        self.record_about(certificate, url, &e, kind, about_points);
+        self.record_about(certificate, url, &e, kind, about_points, names);
     }
 
     /// One failure entry per certificate and URL, except a source's first
@@ -825,10 +842,12 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         e: &VerificationError,
         source_error: Option<CrlSourceErrorKind>,
     ) {
-        self.record_about(certificate, url, e, source_error, false);
+        self.record_about(certificate, url, e, source_error, false, 1);
     }
 
-    /// [`Self::record`] for an entry about a point even without a URL.
+    /// [`Self::record`] for an entry about a point even without a URL, or one
+    /// that stands for several `names` ([`Unusable`]): past the bound it counts
+    /// for each. A source's `omitted` detail is no count.
     fn record_about(
         &mut self,
         certificate: &str,
@@ -836,6 +855,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         e: &VerificationError,
         source_error: Option<CrlSourceErrorKind>,
         about_points: bool,
+        names: u64,
     ) {
         // A source's first abort is always kept, even where its point already
         // has an entry: it is what ended retrieval.
@@ -849,13 +869,6 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         {
             return;
         }
-        // Only the engine's own entry about unusable names carries a count
-        // (no source error, no URL); a source's details are never one.
-        let more = match (source_error, url) {
-            (None, None) => e.details.get("omitted").and_then(|n| n.as_u64()),
-            _ => None,
-        }
-        .unwrap_or(1);
         // Entries about a point and entries about none (unusable names,
         // screening, whole-request failures) are bounded apart, so one kind
         // cannot hide the other.
@@ -875,13 +888,10 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             return;
         }
         // Past the bound: one entry per bucket counts the rest.
-        if let Some(&at) = self.omitted_at.get(&bucket) {
-            let last = &mut self.report.failures[at];
-            let total = last.details.get("omitted").and_then(|n| n.as_u64());
-            last.details.insert(
-                "omitted".into(),
-                total.unwrap_or(0).saturating_add(more).into(),
-            );
+        if let Some((at, omitted)) = self.omitted_at.get_mut(&bucket) {
+            *omitted = omitted.saturating_add(names);
+            let last = &mut self.report.failures[*at];
+            last.details.insert("omitted".into(), (*omitted).into());
             return;
         }
         let marker = error(
@@ -890,9 +900,10 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         )
         .detail("resource", "crl_failure_entries")
         .detail("limit", MAX_FAILURES_PER_CERTIFICATE)
-        .detail("omitted", more)
+        .detail("omitted", names)
         .detail("about", if about_points { "points" } else { "no point" });
-        self.omitted_at.insert(bucket, self.report.failures.len());
+        self.omitted_at
+            .insert(bucket, (self.report.failures.len(), names));
         self.push_failure(certificate, None, &marker, None);
     }
 
@@ -988,8 +999,9 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         for listed in listed {
             let raw = match listed {
                 Ok(raw) => raw,
-                Err(e) => {
-                    self.skip(sha256, None, *e, None);
+                Err(unusable) => {
+                    let Unusable { error, names } = unusable;
+                    self.skip_about(sha256, None, *error, None, false, names);
                     continue;
                 }
             };
@@ -1449,7 +1461,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // a URL after it: holding it is what lets it answer the points.
         let mut refuse = |this: &mut Self, e: VerificationError| {
             if !(hold && without_url) {
-                this.skip_about(sha256, url.as_deref(), e, None, outside);
+                this.skip_about(sha256, url.as_deref(), e, None, outside, 1);
             } else if let Some(earlier) = held.replace(e) {
                 this.skip(sha256, None, earlier, None);
             }
@@ -1622,12 +1634,7 @@ fn retrieve_capped(
             // is final: asking about every selected certificate would ask
             // about covered ones.
             let targets = match uncovered(unknown) {
-                // the path builder rejected the path rssig's own evaluation
-                // accepted:
-                // every certificate on it had a usable CRL, so no source can
-                // help, and asking about covered certificates is refused.
-                // Unit-tested only: no fixture makes the two disagree.
-                // An unknown status that names nothing also arises when no
+                // An unknown status that names nothing arises when no
                 // path passes the path checks: no CRL can help and the status is
                 // no evidence, so the input is checked without revocation and
                 // that failure is the result. A definite CRL failure or
@@ -1638,14 +1645,17 @@ fn retrieve_capped(
                     }
                     break;
                 }
-                Uncovered::Listed(reports) => {
+                Uncovered::Listed(named) => {
                     let mut targets = Vec::new();
                     // A certificate already asked about is neither decoded
                     // nor charged again.
-                    for report in reports.iter().filter(|r| !asked.contains(&r.sha256)) {
+                    for certificate in named.iter().filter(|c| !asked.contains(c.sha256())) {
+                        let der = certificate.der();
+                        // Two octets for each: what its hex took in the
+                        // report it was once decoded from.
                         budget
                             .decoded_bytes
-                            .charge(report.der_hex.len())
+                            .charge(der.len().saturating_mul(2))
                             .map_err(|e| {
                                 VerificationError::from_internal(
                                     e,
@@ -1653,7 +1663,9 @@ fn retrieve_capped(
                                     Stage::Certificate,
                                 )
                             })?;
-                        targets.push(decode_report(report)?);
+                        let decoded = crate::oid::certificate_from_der(der)
+                            .map_err(|e| error(ErrorCode::InvalidCertificate, e.to_string()))?;
+                        targets.push((certificate.sha256().to_owned(), der.clone(), decoded));
                     }
                     targets
                 }
@@ -1693,9 +1705,9 @@ fn retrieve_capped(
         let cut_short = |e: &VerificationError| {
             state.aborted
                 && match uncovered(e) {
-                    Uncovered::Listed(reports) => reports.iter().any(|report| {
-                        !asked.contains(&report.sha256)
-                            || state.aborted_for.as_deref() == Some(report.sha256.as_str())
+                    Uncovered::Listed(named) => named.iter().any(|certificate| {
+                        !asked.contains(certificate.sha256())
+                            || state.aborted_for.as_deref() == Some(certificate.sha256())
                     }),
                     Uncovered::Final => false,
                 }
@@ -1713,8 +1725,10 @@ fn retrieve_capped(
                 );
                 // Keep the verifier's structured details, such as the
                 // certificates still without a CRL, its result, and the
-                // signature outcomes it reported (POLICY-004).
+                // signature outcomes it reported (POLICY-004), and what the
+                // engine reads of them.
                 aborted.details.extend(e.details);
+                aborted.carried = e.carried;
                 aborted.signature_policy = e.signature_policy;
                 aborted.signature_outcomes = e.signature_outcomes;
                 Err(aborted.detail("revocation_unknown", e.message))
@@ -1727,9 +1741,9 @@ fn retrieve_capped(
     // by the work budget or a failed check reports what was recorded until
     // then: that error is the result.
     if let Err(e) = &result
-        && let Uncovered::Listed(reports) = uncovered(e)
+        && let Uncovered::Listed(named) = uncovered(e)
     {
-        let named: Vec<String> = reports.iter().map(|r| r.sha256.clone()).collect();
+        let named: Vec<String> = named.iter().map(|c| c.sha256().to_owned()).collect();
         state.report_unused_points(&named);
     }
     match result {
@@ -1798,91 +1812,33 @@ struct Loaded {
     refused: Option<VerificationError>,
 }
 
-/// What an unknown revocation status tells retrieval to ask about.
-enum Uncovered {
-    /// The certificates the verifier reports without a usable CRL.
-    Listed(Vec<CertificateReport>),
-    /// No source can help, or nothing is named: the status is final.
+/// What a failed result tells retrieval to ask about.
+enum Uncovered<'e> {
+    /// The certificates the verifier names without a usable CRL, each once.
+    Listed(Vec<&'e AskedCertificate>),
+    /// No source can help, or nothing is named: the result is final.
     Final,
 }
 
-fn uncovered(unknown: &VerificationError) -> Uncovered {
-    if unknown.details.get("reason").and_then(|r| r.as_str()) == Some("ambiguous_issuer_keys") {
-        return Uncovered::Final;
-    }
-    let listed = |key: &str| {
-        unknown
-            .details
-            .get(key)
-            .and_then(|v| serde_json::from_value::<Vec<CertificateReport>>(v.clone()).ok())
-    };
-    // Certificates whose only CRLs have expired, or are unusable for
-    // another reason a source's CRL could replace, can be refreshed.
-    let mut expired = listed("certificates_with_expired_crl").unwrap_or_default();
-    // Once each: a certificate can be expired on one path and unusable on
-    // another.
-    for report in listed(crate::trust::WITH_REPLACEABLE_CRL).unwrap_or_default() {
-        if !expired.iter().any(|r| r.sha256 == report.sha256) {
-            expired.push(report);
+/// The certificates `failure` asks about: those without a CRL, then those
+/// whose only CRLs have expired or are unusable for another reason a source's
+/// CRL could replace, which can be refreshed. Any other result is definite
+/// evidence: only the certificates it names are worth asking about, never
+/// every selected one, which would ask about covered ones.
+fn uncovered(failure: &VerificationError) -> Uncovered<'_> {
+    let mut named: Vec<&AskedCertificate> = Vec::new();
+    // Once each: a certificate can lack a CRL on one path and have only an
+    // expired or unusable one on another.
+    for certificate in failure.asked().flat_map(|(_, certificates)| certificates) {
+        if !named.iter().any(|c| c.sha256() == certificate.sha256()) {
+            named.push(certificate);
         }
     }
-    match listed("certificates_without_crl") {
-        Some(mut reports) => {
-            // Once each: a certificate can lack a CRL on one path and have
-            // only an expired one on another.
-            for report in expired {
-                if !reports.iter().any(|r| r.sha256 == report.sha256) {
-                    reports.push(report);
-                }
-            }
-            if reports.is_empty() {
-                // The verifier's own list, but empty: the certificate
-                // without a CRL could not be named. Asking about every
-                // selected certificate would ask about covered ones, so
-                // nothing is asked.
-                Uncovered::Final
-            } else {
-                Uncovered::Listed(reports)
-            }
-        }
-        None if !expired.is_empty() => Uncovered::Listed(expired),
-        // Any other result is definite evidence: only the certificates it
-        // names are worth asking about, never every selected one.
-        None => Uncovered::Final,
+    if named.is_empty() {
+        Uncovered::Final
+    } else {
+        Uncovered::Listed(named)
     }
-}
-
-/// A reported certificate's SHA-256, DER and decoded form.
-fn decode_report(
-    report: &CertificateReport,
-) -> Result<(String, Vec<u8>, Certificate), VerificationError> {
-    if !report.der_hex.len().is_multiple_of(2) {
-        return Err(error(
-            ErrorCode::InvalidCertificate,
-            "malformed certificate report",
-        ));
-    }
-    let der = report
-        .der_hex
-        .as_bytes()
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| {
-            std::str::from_utf8(pair)
-                .ok()
-                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
-        })
-        .collect::<Option<Vec<u8>>>()
-        .ok_or_else(|| {
-            error(
-                ErrorCode::InvalidCertificate,
-                "malformed certificate report",
-            )
-        })?;
-    let cert = crate::oid::certificate_from_der(&der)
-        .map_err(|e| error(ErrorCode::InvalidCertificate, e.to_string()))?;
-    Ok((report.sha256.clone(), der, cert))
 }
 
 /// Verify the whole input without revocation: every signature, nested
@@ -3723,10 +3679,10 @@ mod tests {
             state.record("a", None, &e, None);
         }
         let many = error(ErrorCode::CrlFetchDenied, "names").detail("omitted", 200);
-        state.record("a", None, &many, None);
+        state.record_about("a", None, &many, None, false, 200);
         // A source's failure for the whole request is not hidden by them.
         let failed = Some(CrlSourceErrorKind::Failed);
-        state.record("c", None, &many, None);
+        state.record_about("c", None, &many, None, false, 200);
         for _ in 0..MAX_FAILURES_PER_CERTIFICATE {
             state.record("c", None, &e, None);
         }
@@ -4781,10 +4737,8 @@ mod tests {
             "../../tests/fixtures/path-issuer.der"
         ))
         .unwrap();
-        let report = serde_json::to_value(CertificateReport::parse(&cert)).unwrap();
-        let error = error(ErrorCode::RevocationUnknown, "x")
-            .detail("certificates_without_crl", vec![report.clone()])
-            .detail("certificates_with_expired_crl", vec![report]);
+        let mut error = error(ErrorCode::RevocationUnknown, "x");
+        error.ask_about([vec![cert.clone()], vec![cert], vec![]]);
         let Uncovered::Listed(reports) = uncovered(&error) else {
             panic!("listed");
         };
@@ -5627,10 +5581,9 @@ mod tests {
         ));
         assert!(!hygienic_url("not a url"));
     }
-    #[test]
-    fn diagnostics_for_unusable_names_are_bounded_per_certificate() {
-        // 200 dNSName names in one point: none is a URI. The report keeps a
-        // bounded number of entries and one that counts the rest.
+    /// The good-crl-discovery signer listing one point of `count` dNSName
+    /// names, none of which is a URI, and then a point for each of `uris`.
+    fn signer_with_names(count: usize, uris: &[&str]) -> Certificate {
         fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
             let mut out = vec![tag];
             match body.len() {
@@ -5641,8 +5594,11 @@ mod tests {
             out.extend_from_slice(body);
             out
         }
-        let names: Vec<u8> = (0..200).flat_map(|_| tlv(0x82, b"crl.invalid")).collect();
-        let point = tlv(0x30, &tlv(0xa0, &tlv(0xa0, &names)));
+        let point = |names: &[u8]| tlv(0x30, &tlv(0xa0, &tlv(0xa0, names)));
+        let mut points = point(&tlv(0x82, b"crl.invalid").repeat(count));
+        for uri in uris {
+            points.extend(point(&tlv(0x86, uri.as_bytes())));
+        }
         let mut cert = signer_with_points("d", 1);
         cert.tbs_certificate
             .extensions
@@ -5651,13 +5607,59 @@ mod tests {
             .iter_mut()
             .find(|e| e.extn_id.to_string() == "2.5.29.31")
             .unwrap()
-            .extn_value = ::der::asn1::OctetString::new(tlv(0x30, &point)).unwrap();
+            .extn_value = ::der::asn1::OctetString::new(tlv(0x30, &points)).unwrap();
+        cert
+    }
+    #[test]
+    fn diagnostics_for_unusable_names_are_bounded_per_certificate() {
+        // 200 dNSName names in one point: none is a URI. The report keeps a
+        // bounded number of entries and one that counts the rest.
+        let cert = signer_with_names(200, &[]);
         let listed = listed_points(&cert, false).unwrap();
         assert_eq!(listed.len(), MAX_FAILURES_PER_CERTIFICATE + 1);
         let last = listed.last().unwrap().as_ref().unwrap_err();
-        assert_eq!(last.details["omitted"], 200 - MAX_FAILURES_PER_CERTIFICATE);
+        let past = 200 - MAX_FAILURES_PER_CERTIFICATE;
+        assert_eq!(last.error.details["omitted"], past);
+        assert_eq!(last.names, past as u64);
         // The strict public discovery still fails at the first such name.
         assert!(crl_distribution_points(&cert).is_err());
+    }
+    /// CRL-024: the count of the names past the bound goes from the
+    /// certificate's points to the report, which counts each of them in its
+    /// own marker: as the first entry past the report's bound, added to a
+    /// marker that other entries (URIs that are no URL) made before it, and
+    /// kept when a later entry (a body that is no CRL and names no URL) is
+    /// added to the marker the names made.
+    #[test]
+    fn a_requests_marker_counts_every_unusable_name() {
+        struct Bodies(usize);
+        impl CrlSource for Bodies {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                let body = || SourcedCrl::new(b"not a CRL".to_vec());
+                Ok((0..self.0).fold(CrlResponse::new(), |response, _| response.with_crl(body())))
+            }
+        }
+        for (uris, bodies, omitted) in [(0, 0, 184), (5, 0, 189), (0, 1, 185)] {
+            let cert = signer_with_names(200, &vec!["not a url"; uris]);
+            let store = store();
+            let budget = Budget::default();
+            let mut state = Retrieval::new(&store, &budget);
+            ask(&mut state, "a", &cert, &mut Bodies(bodies)).unwrap();
+            let markers: Vec<_> = state
+                .report
+                .failures
+                .iter()
+                .filter(|f| f.details.get("resource") == Some(&"crl_failure_entries".into()))
+                .map(|f| serde_json::to_value(&f.details).unwrap())
+                .collect();
+            let marker = serde_json::json!({
+                "about": "no point",
+                "limit": MAX_FAILURES_PER_CERTIFICATE,
+                "omitted": omitted,
+                "resource": "crl_failure_entries",
+            });
+            assert_eq!(markers, [marker], "{uris} URIs, {bodies} bodies");
+        }
     }
     #[test]
     fn a_rejected_body_under_an_unhygienic_spelling_keeps_its_point() {
@@ -6099,33 +6101,128 @@ mod tests {
         .unwrap();
         assert_eq!(state.report.artifacts.len(), MAX_RESPONSE_ENTRIES);
     }
+    /// A certificate asked about costs twice its octets of `decoded_bytes`,
+    /// once, beside what the verifications charge (LIMIT-002). No result
+    /// shows it.
     #[test]
-    fn a_confirmation_disagreement_is_final_for_retrieval() {
-        let unknown = || error(ErrorCode::RevocationUnknown, "unknown");
-        // The verifier rejected a path every certificate of which had a CRL.
-        assert!(matches!(
-            uncovered(&unknown().detail("reason", "ambiguous_issuer_keys")),
-            Uncovered::Final
-        ));
-        assert!(matches!(uncovered(&unknown()), Uncovered::Final));
-        // The verifier's own list, empty: a certificate it could not name.
-        assert!(matches!(
-            uncovered(
-                &unknown().detail("certificates_without_crl", Vec::<CertificateReport>::new())
-            ),
-            Uncovered::Final
-        ));
-        // A revocation names what is worth asking about, or nothing is.
-        let revoked = || error(ErrorCode::CertificateRevoked, "revoked");
-        assert!(matches!(uncovered(&revoked()), Uncovered::Final));
-        assert!(matches!(
-            uncovered(
-                &revoked().detail("certificates_without_crl", Vec::<CertificateReport>::new())
-            ),
-            Uncovered::Final
-        ));
+    fn a_certificate_asked_about_is_charged_twice_its_octets() {
+        struct Nothing(Vec<usize>);
+        impl CrlSource for Nothing {
+            fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                self.0.push(request.certificate.len());
+                Ok(CrlResponse::new())
+            }
+        }
+        let file = include_bytes!("../../tests/fixtures/good-crl-discovery.exe");
+        let store = store();
+        let options = VerifyOptions::trusted(&store, 1_800_000_000);
+        let budget = Budget::default();
+        let mut source = Nothing(Vec::new());
+        retrieve(file, None, &options, &mut source, &budget).unwrap_err();
+        assert!(!source.0.is_empty());
+        // The verifications of that run: with revocation, then without.
+        let alone = Budget::default();
+        let format = crate::format::detect(file, None).unwrap();
+        verify_with(file, &options, &store, format, &alone).unwrap_err();
+        authenticate(file, &options, &store, format, &alone).unwrap();
+        assert_eq!(
+            budget.decoded_bytes.used() - alone.decoded_bytes.used(),
+            2 * source.0.iter().sum::<usize>()
+        );
     }
-
+    /// After an abort the points an earlier certificate's answer left unused
+    /// are reported when the result still names that certificate, though the
+    /// result is `crl_fetch_aborted` by then. The signer is answered with a
+    /// CRL of its issuer for CA certificates alone, which does not settle its
+    /// status, and the source stops at the issuer.
+    #[test]
+    fn an_aborted_run_reports_the_points_an_earlier_answer_left_unused() {
+        struct Source(usize);
+        impl CrlSource for Source {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                self.0 += 1;
+                match self.0 {
+                    1 => Ok(CrlResponse::new().with_crl(SourcedCrl::new(
+                        include_bytes!("../../tests/fixtures/crl-issuer-idp-match-ca.crl").to_vec(),
+                    ))),
+                    _ => Err(CrlSourceError::new(CrlSourceErrorKind::Abort, "stopped")),
+                }
+            }
+        }
+        let mut store = TrustStore::default();
+        store
+            .add_roots(include_bytes!("../../tests/fixtures/path-root.der"))
+            .unwrap();
+        let options = VerifyOptions::trusted(&store, 1_800_000_000);
+        let mut source = Source(0);
+        let error = verify_with_crl_source(
+            include_bytes!("../../tests/fixtures/crl-chain-crl-dp.exe"),
+            None,
+            &options,
+            &mut source,
+        )
+        .unwrap_err();
+        assert_eq!(source.0, 2);
+        assert_eq!(error.code, ErrorCode::CrlFetchAborted, "{error:?}");
+        let signer = &error.details["certificates_without_crl"][0]["sha256"];
+        let unused: Vec<_> = error.details["crl_retrieval"]["failures"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|failure| failure["certificate_sha256"] == *signer)
+            .map(|failure| {
+                let message = failure["message"].as_str().unwrap();
+                (failure["url"].as_str(), message.starts_with("not used"))
+            })
+            .collect();
+        assert_eq!(unused, [(Some("http://crl.invalid/sec10-a.crl"), true)]);
+    }
+    /// CRL-008: the rejection of a path whose two issuers of one name cannot
+    /// be told apart names no certificate to ask about, so no source is asked.
+    #[test]
+    fn issuers_that_cannot_be_told_apart_ask_nothing() {
+        struct Never;
+        impl CrlSource for Never {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                panic!("a source is asked about issuers that cannot be told apart")
+            }
+        }
+        let mut store = TrustStore::default();
+        store
+            .add_roots(include_bytes!("../../tests/fixtures/path-root.der"))
+            .unwrap();
+        for crl in [
+            include_bytes!("../../tests/fixtures/path-root.crl").as_slice(),
+            include_bytes!("../../tests/fixtures/path-rollover.crl").as_slice(),
+        ] {
+            store.add_crl(crl).unwrap();
+        }
+        let error = verify_with_crl_source(
+            include_bytes!("../../tests/fixtures/good-path-self-issued-rollover.exe"),
+            None,
+            &VerifyOptions::trusted(&store, 1_800_000_000),
+            &mut Never,
+        )
+        .unwrap_err();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{error:?}");
+        assert_eq!(error.details["reason"], "ambiguous_issuer_keys");
+    }
+    #[test]
+    fn a_failure_that_names_no_certificate_is_final_for_retrieval() {
+        // The verifier's own list, empty: no path passes the path checks. And
+        // one that says nothing of any list.
+        for (code, listed) in [
+            (ErrorCode::RevocationUnknown, true),
+            (ErrorCode::CertificateRevoked, false),
+        ] {
+            let mut failure = error(code, "x");
+            assert!(matches!(uncovered(&failure), Uncovered::Final));
+            failure.ask_about(Default::default());
+            let empty = failure.details.get("certificates_without_crl");
+            assert_eq!(empty, listed.then(|| serde_json::json!([])).as_ref());
+            assert!(matches!(uncovered(&failure), Uncovered::Final));
+        }
+    }
     #[test]
     fn an_over_allowance_body_reports_the_cap_it_hit() {
         let numbers = |e: VerificationError| {

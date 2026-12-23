@@ -18,7 +18,7 @@ pub(super) struct Integrity {
 
 /// A failure as the verification's boundary converts it, and whether it had
 /// a typed layer (`Walk::convert`).
-pub(super) type Failure = (VerificationError, bool);
+pub(super) type Failure = (Box<VerificationError>, bool);
 
 /// What digesting a container under one algorithm gave.
 #[derive(Clone)]
@@ -339,7 +339,7 @@ mod tests {
         format::Format,
         verify::{VerifyOptions, verify_inner},
     };
-    use alloc::{collections::BTreeSet, string::String, vec::Vec};
+    use alloc::{boxed::Box, collections::BTreeSet, string::String, vec::Vec};
 
     /// The signatures `bytes` verifies to under integrity-only checks with
     /// SHA-1 allowed, and how often the container was digested, its page
@@ -467,11 +467,11 @@ mod tests {
         let mut digests = super::Digests::default();
         let convert = |error| -> Failure {
             (
-                VerificationError::from_internal(
+                Box::new(VerificationError::from_internal(
                     error,
                     ErrorCode::InvalidCertificate,
                     Stage::Certificate,
-                ),
+                )),
                 false,
             )
         };
@@ -504,7 +504,11 @@ mod tests {
         let convert = |error| -> Failure {
             converted.set(converted.get() + 1);
             (
-                VerificationError::from_internal(error, ErrorCode::InvalidAppx, Stage::Appx),
+                Box::new(VerificationError::from_internal(
+                    error,
+                    ErrorCode::InvalidAppx,
+                    Stage::Appx,
+                )),
                 true,
             )
         };
@@ -533,7 +537,11 @@ mod tests {
     fn a_failure_is_kept_and_met_again_without_the_work() {
         let convert = |error: anyhow::Error| -> Failure {
             (
-                VerificationError::from_internal(error, ErrorCode::InvalidAppx, Stage::Appx),
+                Box::new(VerificationError::from_internal(
+                    error,
+                    ErrorCode::InvalidAppx,
+                    Stage::Appx,
+                )),
                 true,
             )
         };

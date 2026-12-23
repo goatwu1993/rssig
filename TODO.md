@@ -72,7 +72,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T146` | CRL-T145 fix: Reject a CRL whose authorityKeyIdentifier has a field out of order or repeated |
+| `CRL` | `CRL-T147` | CRL-T146 refactor: Classify the built-in CRL source's failures by typed values, not by what `details` holds |
 | `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
 | `PATH` | `PATH-T075` | PATH-T074 fix: Process rfc822Name and URI name constraints |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
@@ -93,7 +93,7 @@ that.
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T060` | TEST-T059 test: Close what the compiled-code check of decoders of names misses |
+| `TEST` | `TEST-T061` | TEST-T060 test: Find, or record as accepted, what the scan of `details` cannot see |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
 | `BUILD` | `BUILD-T048` | BUILD-T047 build: Save what the other fuzz targets found when one fails |
@@ -131,16 +131,12 @@ that.
   9,879 three-octet purposes in each CA's) holds 2,410 MB under today's counters, about 600 times its octets, with LIMIT-T049 in: the file's
   error, the outcome and its copy each hold the reports (`bundle_report_figures`, `Chains(Purposes)`; independent judge of PR #355).
   Step 5 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)): errors name certificates by subject
-  and SHA-256, CRLs by SHA-256 and header, and build no `CertificateReport` or `FailureCrlReport`. Waits for LIMIT-T043 and LIMIT-T055.
+  and SHA-256, CRLs by SHA-256 and header, and build no `CertificateReport` or `FailureCrlReport`. Waits for LIMIT-T043.
 - [ ] **LIMIT-T054** fix: Read a CRL's issuingDistributionPoint without holding every name decoded.
   `IssuingPoint::of` (`engine/src/trust/loaded_crl.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
   803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
   8 MB of empty URIs takes 44.5 times, just under LIMIT-T049's 45, and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
-- [ ] **LIMIT-T055** refactor: Carry the certificates a failure asks about as typed values, not in `details`.
-  A failure that names certificates to ask about (unknown status, revocation, expired or replaceable CRL) carries them as typed values. No product
-  code in the engine reads a value out of `details` (copying the map whole stays), which a source scan guards; no verdict or output changes
-  ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)).
 - [ ] **LIMIT-T056** fix: Hold a certificate whose name is millions of RDNs within the bound of a file that verifies.
   Such a certificate, unused in a signature that verifies, holds more of the file's octets than LIMIT-T049's record states as the most, and
   LIMIT-T027's removal relies on that bound. Lower what such a name holds, or restate the bound with its costliest input built by a test.
@@ -428,7 +424,6 @@ that.
   support itself, an indirect CRL as the only CRL, and reporting set-aside CRLs (CRL-T002).
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): add delta-CRL support (CRL-T079); an indirect CRL that is the only CRL stays unusable; reporting set-aside CRLs is CRL-T002.
 - [ ] **CRL-T007** test: Finish CRL rejection reason coverage. Deliberately skipped in PR #46. Detail in [crl-t007.md](docs/tasks/crl-t007.md).
-- [ ] **CRL-T010** refactor: Pass uncovered certificates to retrieval as typed data. From the PR #60 review. Detail in [crl-t010.md](docs/tasks/crl-t010.md).
 - [ ] **CRL-T013** feat: Identify a CRL's issuer by issuer and serial outside verification.
   Retrieval and CRL-008 read only key identifiers. Detail in
   [crl-t013.md](docs/tasks/crl-t013.md).
@@ -585,12 +580,10 @@ that.
   Decided entry that pins acceptance (AGENTS.md "Pre-1.0 flow" items 1 and 2;
   found in PR #174 review).
   Waits for CRL-T095, whose PR finishes it.
-- [ ] **CRL-T084** docs: Reword the retrieval comment that says webpki rejected a path rssig accepted.
-  `Retrieval` (`engine/src/retrieval.rs`, `uncovered`) explains a result that
-  names no certificate as webpki rejecting a path rssig's evaluation accepted;
-  since CRL-T011 webpki checks no revocation outside the test-only
-  cross-check, so only "no path passes the path checks" remains (found in PR
-  #144 review).
+- [ ] **CRL-T146** refactor: Classify the built-in CRL source's failures by typed values, not by what `details` holds.
+  `HttpCrlSource` (`src/crl.rs`) reads `source_spent` and `io_error`, which it writes itself, and `resource`, `limit`, `used` and `requested`,
+  which the engine's public `retrieval::limit` writes, back out of `details` to choose an error's kind and what it keeps. No output changes.
+  Detail in [limit-t055.md](docs/tasks/limit-t055.md).
 - [ ] **CRL-T085** feat: Report a certificate released by removeFromCRL in the revocation report.
   A certificate the only usable CRL lists only with reasonCode removeFromCRL verifies (CRL-016) with revocation status
   `good`; the release is visible only in a warn log line and in the CRL entry's raw extension bytes. Add a typed field
@@ -976,6 +969,10 @@ that.
   attribute, a decode by a type parameter or associated type named like a type of `NO_NAME`, code under a `cfg`
   none of its builds sets, a function named like a listed one in a build without that one, and a `der` re-exported to the
   application. Found in TEST-T057.
+- [ ] **TEST-T060** test: Find, or record as accepted, what the scan of `details` cannot see.
+  `product_code_reads_nothing_out_of_details` misses a read that never writes the word (an error serialized and walked), a name a macro
+  builds, and what a listed use does with a copy or a result; the compiled-code check of TEST-T057 (`make lint-decoders`) may reach them.
+  Detail in [limit-t055.md](docs/tasks/limit-t055.md).
 
 ### BUILD
 

@@ -46,7 +46,8 @@ pub(crate) struct DecodedCertificate(Rc<Held>);
 #[derive(Debug)]
 struct Held {
     certificate: Certificate,
-    der: Vec<u8>,
+    /// Shared with the errors that ask about it (`asked`, LIMIT-T055).
+    der: Arc<[u8]>,
     /// The certificate's report, once it has been asked for.
     report: OnceCell<Arc<CertificateReport>>,
     /// Its subject as the report writes it, once it has been asked for.
@@ -84,7 +85,7 @@ impl Drop for Counted {
 }
 
 impl Held {
-    fn new(certificate: Certificate, der: Vec<u8>) -> Self {
+    fn new(certificate: Certificate, der: Arc<[u8]>) -> Self {
         Self {
             certificate,
             der,
@@ -109,7 +110,7 @@ impl DecodedCertificate {
     /// `certificate` with the bytes to report for it: those the caller decoded
     /// it from, or its encoding for one built in memory.
     pub(crate) fn from_decoded(certificate: Certificate, der: &[u8]) -> Self {
-        Self(Rc::new(Held::new(certificate, der.to_vec())))
+        Self(Rc::new(Held::new(certificate, der.into())))
     }
 
     /// A certificate built in memory, whose bytes are its encoding.
@@ -117,7 +118,7 @@ impl DecodedCertificate {
     pub(crate) fn from_certificate(certificate: Certificate) -> Self {
         let der =
             crate::universal_string::certificate_der(&certificate).expect("a certificate encodes");
-        Self(Rc::new(Held::new(certificate, der)))
+        Self(Rc::new(Held::new(certificate, der.into())))
     }
 
     /// Its report, which every clone shares, built when it is first asked for:
@@ -148,6 +149,12 @@ impl DecodedCertificate {
     /// The bytes it was decoded from.
     pub(crate) fn der(&self) -> &[u8] {
         &self.0.der
+    }
+
+    /// [`Self::der`], shared: what holds it keeps the octets and not the
+    /// decoded certificate.
+    pub(crate) fn shared_der(&self) -> Arc<[u8]> {
+        Arc::clone(&self.0.der)
     }
 }
 

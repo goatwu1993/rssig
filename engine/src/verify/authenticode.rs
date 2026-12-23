@@ -415,7 +415,10 @@ fn verify_signature(
     // The binding and its AppX evidence, or the failure, for the
     // SignedData's one signer, keeping whether the failure was typed.
     let untyped = walk.untyped;
-    let convert = move |error| Walk::convert_as(untyped, error);
+    let convert = move |error| {
+        let (error, typed) = Walk::convert_as(untyped, error);
+        (Box::new(error), typed)
+    };
     // The budget is charged for each signature as before, whether the
     // container is digested again or its digest is the one kept
     // (LIMIT-T028).
@@ -502,7 +505,7 @@ fn verify_signature(
                         return walk.failed(depth, parent, limit, true);
                     }
                 }
-                walk.record(depth, parent, error.clone(), !typed)?;
+                walk.record(depth, parent, VerificationError::clone(error), !typed)?;
                 set_aside(budget, walk, depth);
                 unread_nested(budget, si, depth)
             }

@@ -274,7 +274,7 @@ impl SignerRequirements {
     /// rejection after it, add for a lifetime signer.
     pub(super) fn lifetime_details(&self, mut error: VerificationError) -> VerificationError {
         if self.lifetime_signing {
-            error = error.detail("lifetime_signing", true);
+            error = error.of_a_lifetime_signer();
         }
         if let Some(at) = self.lifetime_signed_at {
             error = error.detail("signing_time", at);
@@ -293,7 +293,7 @@ impl SignerRequirements {
             Stage::CertificateChain,
             "lifetime-signing certificate was not valid at the signing time",
         )
-        .detail("lifetime_signing", true)
+        .of_a_lifetime_signer()
         .detail("signing_time", at)
         .detail("validation_time", self.now)
         .detail("not_before", not_before(cert).as_secs())
