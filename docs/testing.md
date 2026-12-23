@@ -1530,7 +1530,11 @@ exactly and a panic on any other (there is no allowlist):
 - `IssuerNameSpelling` (PATH-037): the certificate, or one below it, has an
   issuer written otherwise than the subject above it, which rssig's builder
   matched as OpenSSL compares names. Handed the certificate's CRL alone,
-  webpki must return `UnknownIssuer`.
+  webpki must return `UnknownIssuer`, before it judges that CRL, so its
+  issuingDistributionPoint's scope is proved here (CRL-T135): by webpki's
+  matching, its role flags included (`webpki_scope_holds`), or by
+  `scope_name_holds`. For a certificate that lists no points only the role is
+  proved (CRL-T136).
 - `ScopeName` (CRL-010, CRL-009, CRL-T126): the chosen CRL is a partition
   that matches the certificate by a name webpki 0.103.16 does not compare
   (anything but a URI of a point without reasons or cRLIssuer, or the
@@ -1571,7 +1575,8 @@ counted (`RevocationCrosscheckCounts`): the spec run, `make limbo` and
 `make pkits` report the paths, the certificates confirmed, the certificates
 taking each predicted path, and the unconfirmed rejections, and
 fail a run that compared no path though an accepted row has CRLs. The
-signature, expiry and scope of a CRL a prediction replaces, and predictions made with
+signature and expiry of a CRL webpki does not judge, the scope of one decided
+under `WithoutNextUpdate` or `IssuerEncoding`, and predictions made with
 rssig's own helpers, are TEST-T041. Product builds never
 enable the cross-check, and it is also compiled out without `debug_assertions`,
 so release test runs skip it (its counts are then zero, and the spec run's

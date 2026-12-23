@@ -6,11 +6,13 @@
 //! revocation check on the accepted path with the CRLs rssig chose, the check
 //! rssig ran in production before CRL-T011, and panics if the two disagree. It
 //! guards the parts webpki can judge independently: serial lookup, the CRL
-//! signature under the adapter, scope and expiry (for a CRL webpki is handed:
-//! not one a prediction replaces, TEST-T041), and the cRLSign bit of an
-//! issuer inside a run (webpki reads no anchor's keyUsage, so the cRLSign bit
-//! of a configured root, or of the issuer made the anchor of a run, is not
-//! compared).
+//! signature under the adapter, scope and expiry (for a CRL webpki judges:
+//! not one a prediction replaces, TEST-T041, though the scope of a
+//! `ScopeName` or `IssuerNameSpelling` one is proved here instead, apart from
+//! rssig's matcher; under the latter, for a certificate that lists no points,
+//! only its role: CRL-T136), and the cRLSign bit of an issuer inside a run
+//! (webpki reads no anchor's keyUsage, so the cRLSign bit of a configured
+//! root, or of the issuer made the anchor of a run, is not compared).
 //! It cannot judge which CRL rssig chose.
 //!
 //! Every certificate on the path is judged with an unknown status denied
@@ -77,7 +79,9 @@ pub(super) enum PredictedDifference {
     /// compares names ([`spelled_from`]). webpki finds an issuer by its exact
     /// bytes and builds the run's chain from the signer up before it judges
     /// any status, so it cannot build it. Predicted: handed the
-    /// certificate's CRL alone, webpki returns `UnknownIssuer`.
+    /// certificate's CRL alone, webpki returns `UnknownIssuer`. That CRL's
+    /// scope is then proved here (CRL-T135), by [`webpki_scope_holds`] or
+    /// [`scope_name_holds`], as webpki never reaches it.
     IssuerNameSpelling,
     /// CRL-010, CRL-009 (CRL-T126): the chosen CRL is a partition whose
     /// scope rssig matches as RFC 5280 6.3.3 does, by a name that is not a
@@ -160,12 +164,15 @@ fn spelled_from(certificates: &[PathCertificate<'_>], top: &[u8]) -> Option<usiz
 }
 
 /// Whether webpki 0.103.16 finds `tbs` authoritative for `cert`, its role
-/// flags not read. A CRL whose role leaves the certificate out is one webpki
-/// does not find authoritative either, and no prediction matches that in
-/// either branch: where this returns false, `scope_name_holds` checks the
-/// role and predicts nothing; where it returns true (a matching URI),
-/// `PredictedDifference::of` predicts nothing, `RevokedAfterSigning` or
-/// `RemoveFromCrl`, which webpki's `UnknownRevocationStatus` fails. So the run fails as it should.
+/// flags not read. In `PredictedDifference::of` they need not be: a CRL
+/// whose role leaves the certificate out is one webpki does not find
+/// authoritative either, and no prediction matches that in either branch.
+/// Where this returns false, `scope_name_holds` checks the role and predicts
+/// nothing; where it returns true (a matching URI), `of` predicts nothing,
+/// `RevokedAfterSigning` or `RemoveFromCrl`, which webpki's
+/// `UnknownRevocationStatus` fails. So the run fails as it should. Under
+/// `IssuerNameSpelling` webpki does not get that far, so
+/// [`webpki_scope_holds`] reads the role there.
 /// Authoritative here means:
 /// no issuingDistributionPoint, a certificate that lists no points, or a
 /// fullName URI of the issuingDistributionPoint equal byte for byte to a
@@ -210,6 +217,42 @@ fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Cer
         .filter(|point| point.reasons.is_none() && point.crl_issuer.is_none())
         .flat_map(|point| uris(&point.distribution_point))
         .any(|uri| scope.contains(&uri))
+}
+
+/// Whether `tbs`'s issuingDistributionPoint covers `cert` as webpki 0.103.16
+/// matches it ([`webpki_authoritative`]), its role flags included, which
+/// webpki reads by the certificate's position: the signer (`end_entity`) or a
+/// CA above it. The issuers' names are compared in `confirm`, not here. It
+/// serves a certificate no run of webpki judges (`IssuerNameSpelling`), so
+/// under an issuingDistributionPoint, one that does not decode, or
+/// cRLDistributionPoints that do not, prove nothing: stricter than webpki,
+/// which skips a point it cannot read.
+fn webpki_scope_holds(
+    tbs: &x509_cert::crl::TbsCertList,
+    cert: &x509_cert::Certificate,
+    end_entity: bool,
+) -> bool {
+    use ::der::Decode;
+    use x509_cert::ext::pkix::{CrlDistributionPoints, crl::dp::IssuingDistributionPoint};
+    let Some(idp) = tbs
+        .crl_extensions
+        .iter()
+        .flatten()
+        .find(|extension| extension.extn_id == ISSUING_DISTRIBUTION_POINT)
+    else {
+        return true;
+    };
+    let Ok(idp) = IssuingDistributionPoint::from_der(idp.extn_value.as_bytes()) else {
+        return false;
+    };
+    let left_out = if end_entity {
+        idp.only_contains_ca_certs
+    } else {
+        idp.only_contains_user_certs
+    };
+    !left_out
+        && cert.tbs_certificate.get::<CrlDistributionPoints>().is_ok()
+        && webpki_authoritative(tbs, cert)
 }
 
 /// Whether `tbs`'s issuingDistributionPoint names `cert`'s scope by a name
@@ -306,9 +349,12 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
             }
         }
     };
+    // Points that do not decode are not "no points": rssig never lets a
+    // partition decide for such a certificate, by any name.
     let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
         Ok(Some((_, points))) => points.0,
-        _ => Vec::new(),
+        Ok(None) => Vec::new(),
+        Err(_) => return false,
     };
     let named = |point: &x509_cert::ext::pkix::crl::dp::DistributionPoint| {
         let base = match &point.crl_issuer {
@@ -551,6 +597,16 @@ pub(super) fn confirm(
                 "{DISAGREES}: rssig clears a certificate with a CRL ({difference:?}) of another \
                  issuer",
             );
+            // webpki judges a CRL's scope only once it has built the chain
+            // (CRL-T135).
+            if *difference == Some(PredictedDifference::IssuerNameSpelling) {
+                assert!(
+                    webpki_scope_holds(&crl.tbs, &at.certificate, position == 0)
+                        || scope_name_holds(&crl.tbs, &at.certificate),
+                    "{DISAGREES}: rssig judges certificate {position} ({difference:?}) with a \
+                     CRL whose scope is not proved to cover it",
+                );
+            }
             // Read here entry by entry, apart from the index rssig's own
             // lookups use (`CrlContent::place_of`, `listing`).
             let listed = crl
