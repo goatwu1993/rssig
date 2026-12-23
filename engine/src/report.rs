@@ -53,6 +53,34 @@ struct Held {
     subject: OnceCell<Arc<str>>,
     /// What the trust checks have read of it (LIMIT-T018, LIMIT-T048).
     scope: crate::trust::CertificateScope,
+    #[cfg(test)]
+    _counted: Counted,
+}
+
+/// Counts a decoded certificate in [`DECODED_HELD`] while it is held.
+#[cfg(test)]
+#[derive(Debug)]
+struct Counted;
+
+#[cfg(test)]
+impl Counted {
+    fn new() -> Self {
+        DECODED_HELD.with(|held| {
+            let (now, most) = held.get();
+            held.set((now + 1, most.max(now + 1)));
+        });
+        Self
+    }
+}
+
+#[cfg(test)]
+impl Drop for Counted {
+    fn drop(&mut self) {
+        DECODED_HELD.with(|held| {
+            let (now, most) = held.get();
+            held.set((now - 1, most));
+        });
+    }
 }
 
 impl Held {
@@ -63,6 +91,8 @@ impl Held {
             report: OnceCell::new(),
             subject: OnceCell::new(),
             scope: Default::default(),
+            #[cfg(test)]
+            _counted: Counted::new(),
         }
     }
 }
@@ -174,6 +204,8 @@ pub(crate) fn name_display(name: &Name) -> String {
 }
 
 impl DistinguishedName {
+    /// The report of `name`, each of its lists with the room it needs: a
+    /// result holds one for every certificate of a file (LIMIT-T049).
     pub(crate) fn parse(name: &Name) -> Self {
         let mut result = Self {
             display: name_display(name),
@@ -181,10 +213,10 @@ impl DistinguishedName {
             organizations: vec![],
             organizational_units: vec![],
             countries: vec![],
-            rdns: vec![],
+            rdns: Vec::with_capacity(name.0.len()),
         };
         for rdn in &name.0 {
-            let mut attributes = Vec::new();
+            let mut attributes = Vec::with_capacity(rdn.0.len());
             for atv in rdn.0.iter() {
                 let oid = crate::oid::dotted(&atv.oid);
                 let raw = atv.value.value();
@@ -220,6 +252,14 @@ impl DistinguishedName {
                 });
             }
             result.rdns.push(attributes);
+        }
+        for texts in [
+            &mut result.common_names,
+            &mut result.organizations,
+            &mut result.organizational_units,
+            &mut result.countries,
+        ] {
+            texts.shrink_to_fit();
         }
         result
     }
@@ -412,6 +452,17 @@ std::thread_local! {
     /// How many certificate reports this thread has built, for tests that
     /// check a certificate is not decoded again for every signer.
     pub(crate) static REPORTS_BUILT: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    /// How many certificates this thread holds decoded and the most it has
+    /// held at once, for the test that a signature's are dropped with its
+    /// reports made (LIMIT-T049).
+    pub(crate) static DECODED_HELD: core::cell::Cell<(isize, isize)> =
+        const { core::cell::Cell::new((0, 0)) };
+    /// The most certificates this thread has held decoded beside the reports
+    /// it had built, counted together as each report was built, for the test
+    /// that a signature's list does not hold both of every certificate
+    /// (LIMIT-T049).
+    pub(crate) static DECODED_AND_REPORTED: core::cell::Cell<usize> =
+        const { core::cell::Cell::new(0) };
     /// How many CRLs this thread has decoded, and hashed, for a report, for
     /// tests that check a loaded CRL is not (LIMIT-T044).
     pub(crate) static CRLS_DECODED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
@@ -435,7 +486,12 @@ impl CertificateReport {
     /// The report of `cert`, decoded from `der`.
     pub(crate) fn new(cert: &Certificate, der: &[u8]) -> Self {
         #[cfg(test)]
-        REPORTS_BUILT.with(|built| built.set(built.get() + 1));
+        REPORTS_BUILT.with(|built| {
+            built.set(built.get() + 1);
+            let decoded = DECODED_HELD.with(core::cell::Cell::get).0;
+            let together = built.get() + usize::try_from(decoded).unwrap_or(0);
+            DECODED_AND_REPORTED.with(|most| most.set(most.get().max(together)));
+        });
         use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
         let tbs = &cert.tbs_certificate;
         let mut undecoded_extensions = Vec::new();

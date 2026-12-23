@@ -474,8 +474,22 @@ one and its timestamp another. What that leaves, on these figures:
   of octets, no longer than the name for these (LIMIT-T042). LIMIT-T048 keeps
   it, and the octets of each name, to the verification's end: at most three
   times the octets of the distinct names. What a verification keeps to its end
-  grows with its certificates and CRLs: decoded, up to about 30 and 36 times
-  the octets of such names, and 50 for a certificate's report (LIMIT-T049).
+  grows with its certificates and CRLs, decoded and reported. Since LIMIT-T049
+  the process holds at most 36 times a file's octets in every file of 1 MB or
+  more measured whose signatures verify (a smaller one more, 50 times for one of
+  0.4 MB), and 43 times a store's CRLs, where it held 107 and 88: 809 MB for 64
+  signatures with six CAs each (28 MB), and 3.8 GB for 43 to 55 s for a file of
+  127 MiB of 2,050 certificates no signature uses, which today `cms_bytes`,
+  `certificates`, `decoded_bytes` and `hash_bytes` each refuse. With only the 64
+  reports left, the command line's limit of 128 MiB on its input is all that
+  caps that file, and the library has none: whether it may stay so is a
+  question for the owner, which this task puts. One CRL is not in that bound,
+  one whose issuingDistributionPoint lists so many names that they fill it:
+  reading it takes about 100 times its octets, today too (LIMIT-T054). A
+  failure that `SignaturePolicy::Any` sets aside is not in that bound: its
+  error holds its certificates' reports as JSON values, 105 times the file for
+  16 of them
+  ([limit-t049.md](limit-t049.md#what-a-verification-holds-now)).
 
 LIMIT-T030 then changes what one search may spend.
 
@@ -544,6 +558,8 @@ in its description.
 | 4i | LIMIT-T018: read a certificate's distribution points once per verification, and match no more than 16 issuer-relative ones (done; the owner chose OpenSSL's cap on 2026-12-22) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
 | 4j | LIMIT-T048: prepare a path certificate's names once for a verification (done; added on 2026-12-22, when LIMIT-T018 found it) | no |
 | 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together, or say why it is safe (added on 2026-12-23, when LIMIT-T047 found it) | not known until a bundle is measured |
+| 4l | LIMIT-T049: keep what a verification decodes and reports in lists with the room they need, and one report of each certificate (done; added on 2026-12-22, when the judges of LIMIT-T018 and LIMIT-T048 found it) | no |
+| 4m | LIMIT-T053: keep what a set-aside failure holds of its certificates in fewer octets (added on 2026-12-23, when the scope check of LIMIT-T049 found it) | not known until its fix is chosen |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |

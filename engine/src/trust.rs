@@ -93,6 +93,9 @@ use policy::{PolicyCert, PolicyFailure};
 #[cfg(test)]
 pub(crate) use webpki_path::webpki_error;
 
+/// For measurements elsewhere in the engine.
+#[cfg(all(test, feature = "verify", feature = "path-differential"))]
+pub(crate) use certificate_points_read_once::each_in_its_own_process;
 /// What the test-only CRL differential compared (CRL-T093).
 #[cfg(feature = "crl-differential")]
 pub use crl_differential::Counts as CrlDifferentialCounts;
@@ -100,6 +103,9 @@ pub use crl_differential::Counts as CrlDifferentialCounts;
 pub(crate) use crl_differential::thread_counts as crl_differential_thread_counts;
 #[cfg(feature = "crl-differential")]
 pub(crate) use crl_differential::{compare_raw as compare_crls, counts as crl_differential_counts};
+/// A CRL those certificates' issuers sign.
+#[cfg(all(test, feature = "verify"))]
+pub(crate) use crl_scopes_read_once::crl_under;
 /// What the test-only revocation cross-check compared (CRL-T100).
 #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
 pub(crate) use crosscheck::counts as crosscheck_counts;
@@ -4387,6 +4393,20 @@ fn comparable(name: &x509_cert::name::Name) -> CanonicalName {
     CanonicalName::new(name.to_der().unwrap_or_default())
 }
 
+/// How long this thread's searches were compared with webpki's since the last
+/// call, for measurements.
+#[cfg(all(test, feature = "verify", feature = "path-differential"))]
+pub(crate) fn time_compared() -> Duration {
+    differential::SPENT.with(core::cell::Cell::take)
+}
+
+/// How many names of certificates' distribution points and issuerAltNames
+/// this thread has read since the last call, for tests elsewhere.
+#[cfg(all(test, feature = "verify"))]
+pub(crate) fn point_names_read() -> usize {
+    counts::certificate_scope_work().1
+}
+
 /// How many names this thread has prepared since the last call, for tests.
 #[cfg(test)]
 pub(crate) fn names_prepared() -> usize {
@@ -6712,7 +6732,7 @@ mod crl_scopes_read_once {
     }
 
     /// [`crl`] of the CA whose name, as DER, is `issuer`.
-    pub(super) fn crl_under(
+    pub(crate) fn crl_under(
         issuer: &[u8],
         key: u8,
         extensions: Vec<Extension>,
@@ -8348,7 +8368,7 @@ mod certificate_points_read_once {
 
     /// Runs each of `rows` in a process of its own, this test run again for it
     /// alone, so that the peak memory each prints is its own.
-    fn each_in_its_own_process(test: &str, rows: &[&dyn Fn()]) {
+    pub(crate) fn each_in_its_own_process(test: &str, rows: &[&dyn Fn()]) {
         const ROW: &str = "RSSIG_FIGURE_ROW";
         if let Ok(row) = std::env::var(ROW) {
             return rows[row.parse::<usize>().unwrap()]();

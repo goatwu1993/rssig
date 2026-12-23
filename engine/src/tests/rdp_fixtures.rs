@@ -1053,6 +1053,15 @@ fn rdp_signers_naming_different_certificates_do_not_share_a_report() {
         assert_eq!(signer.certificate_sha256, signer.certificate.sha256);
         assert_eq!(signer.trust.as_ref().unwrap().chain[0].der_hex, der_hex);
     }
+    // Each lists the certificates in the order the SignedData holds them.
+    let listed = signatures[0].embedded_certificates.iter();
+    assert_eq!(
+        listed.map(|report| &report.der_hex).collect::<Vec<_>>(),
+        [&id.cert, &id.root, &other]
+            .map(|cert| crate::domain::hex(&cert.to_der().unwrap()))
+            .iter()
+            .collect::<Vec<_>>()
+    );
     assert!(!Arc::ptr_eq(
         &signatures[0].certificate,
         &signatures[1].certificate

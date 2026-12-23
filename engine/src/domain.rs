@@ -1243,10 +1243,12 @@ pub struct SignatureReport {
     /// its own.
     pub certificate: Arc<CertificateReport>,
     /// Every certificate the signature's SignedData carries, untrusted chain
-    /// candidates. The signers of one SignedData (an RDP signature's) share
-    /// one list (LIMIT-T037); each lists it when serialized, and a
-    /// deserialized report holds its own.
-    pub embedded_certificates: Arc<[CertificateReport]>,
+    /// candidates. `certificate` and those of `trust.chain` but its last are
+    /// among these reports (LIMIT-T049); the last is the configured root's
+    /// own, even when the SignedData carries that root. The signers of one
+    /// SignedData (an RDP signature's) share one list (LIMIT-T037); each lists
+    /// it when serialized, and a deserialized report holds its own.
+    pub embedded_certificates: Arc<[Arc<CertificateReport>]>,
     /// The SignedData's certificates of other forms, shared as
     /// `embedded_certificates` is.
     #[serde(default, skip_serializing_if = "<[_]>::is_empty")]
