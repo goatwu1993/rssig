@@ -15,7 +15,9 @@
 //! and the cRLSign bit of an issuer inside a run
 //! (webpki reads no anchor's keyUsage, so the cRLSign bit of a configured
 //! root, or of the issuer made the anchor of a run, is not compared).
-//! It cannot judge which CRL rssig chose.
+//! It cannot judge which CRL rssig chose. For a timestamped signer or a TSA
+//! that a counting CRL lists, it also proves TIME-015's conditions across the
+//! issuer's CRLs and refused bodies ([`confirm_discount`], TIME-T015).
 //!
 //! Every certificate on the path is judged with an unknown status denied
 //! (CRL-T100), each by its own chosen CRL and no other: webpki matches a CRL
@@ -33,12 +35,15 @@
 //! It never changes a result: the unbudgeted algorithms are used so budgets
 //! are not charged, and nothing is logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
+use super::issuer_key::IssuerKey;
 use super::loaded_crl::{LoadedCrl, listed_after_signing, lists_releasing};
+use super::loading::RefusedCrls;
 use super::path::AcceptedPath;
-use super::revocation::{ChosenCrl, SignedAt};
+use super::revocation::{ChosenCrl, SignedAt, claims_issuer};
 use super::{CanonicalName, NameKey, webpki_crl};
 use crate::RevocationCrosscheckCounts as Counts;
 use crate::crypto::ALGORITHMS;
+use crate::report::DecodedCertificate;
 use crate::set_order::{extension, extension_value};
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -100,7 +105,9 @@ pub(super) enum PredictedDifference {
     /// RFC 3161's four, unspecified included), which do not revoke it;
     /// webpki revokes on any entry.
     /// Read from the CRL and the signing time the request carries.
-    /// Predicted: handed that CRL alone, webpki returns `CertRevoked`.
+    /// Predicted: handed that CRL alone, webpki returns `CertRevoked`. That
+    /// the issuer's other CRLs and refused bodies let the listing be
+    /// discounted is proved apart ([`confirm_discount`]).
     RevokedAfterSigning,
 }
 
@@ -477,6 +484,9 @@ impl<'a> PathCertificate<'a> {
 /// (`timestamp_in_future`, pinned in `tests/cases.json`), so
 /// `validation_time <= now`, and a CRL current at `now` is current at any
 /// earlier time.
+///
+/// `refused` holds the bodies a source returned that did not load (CRL-061),
+/// which [`confirm_discount`] reads with every CRL of the signer's issuer.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn confirm(
     signer: &CertificateDer<'_>,
@@ -487,6 +497,8 @@ pub(super) fn confirm(
     eku: &'static [u8],
     chosen: &[ChosenCrl],
     crls: &[LoadedCrl],
+    refused: RefusedCrls<'_>,
+    now: u64,
     rejects: bool,
 ) {
     let ders: Vec<&CertificateDer<'_>> = core::iter::once(signer)
@@ -609,16 +621,8 @@ pub(super) fn confirm(
                      CRL whose scope is not proved to cover it",
                 );
             }
-            // Read here entry by entry, apart from the index rssig's own
-            // lookups use (`CrlContent::place_of`, `listing`).
-            let listed = crl
-                .tbs
-                .revoked_certificates
-                .iter()
-                .flatten()
-                .any(|entry| entry.serial_number.as_bytes() == at.serial);
             assert!(
-                !listed
+                !has_entry(crl, &at.serial)
                     || lists_releasing(crl, &at.serial)
                     || signed_at(position)
                         .is_some_and(|time| listed_after_signing(crl, &at.serial, time).is_some()),
@@ -752,7 +756,138 @@ pub(super) fn confirm(
              whose scope is not proved to cover it",
         );
     }
+    if let Some(signed_at) = signed_at(0) {
+        let issuers: Vec<&CertificateDer<'_>> = match path.intermediates.first() {
+            Some(issuer) => alloc::vec![issuer],
+            None => path
+                .anchor_roots
+                .iter()
+                .map(|&index| &roots[index])
+                .collect(),
+        };
+        let signer = &certificates[0];
+        let chosen = &crls[chosen[0].index];
+        confirm_discount(signer, &issuers, chosen, crls, refused, signed_at, now);
+    }
     add(tally);
+}
+
+/// Whether `crl` holds an entry for `serial`, read entry by entry, apart from
+/// the index rssig's own lookups use (`CrlContent::place_of`, `listing`).
+fn has_entry(crl: &LoadedCrl, serial: &[u8]) -> bool {
+    crl.tbs
+        .revoked_certificates
+        .iter()
+        .flatten()
+        .any(|entry| entry.serial_number.as_bytes() == serial)
+}
+
+/// Panic unless rssig may clear the path's first certificate, a signer signed
+/// at `signed_at` or a TSA at its token's time, with the CRL `chosen`, though
+/// one of `crls` lists it (TIME-015, TIME-017). `issuers` is the certificate
+/// above it, or every configured root the path's anchor stands for.
+///
+/// A listing counts in a CRL that is authenticated under the issuer's key,
+/// current at `now`, covers the certificate and is at least as new as
+/// `chosen` (CRL-016). With none there is nothing to discount, nor with none
+/// but that of `chosen`, or of a copy, when it releases the certificate; that
+/// no other CRL is usable beside a release is CRL-T144. Otherwise rssig
+/// discounted the listing, which it may do only when, whatever the age of
+/// what lists the certificate:
+/// - every authenticated, current listing is dated after the signing time for
+///   a reason that states no compromise, whether or not its CRL covers the
+///   certificate;
+/// - every such listing in a CRL that covers it is in a usable CRL;
+/// - no CRL of the issuer's name that cannot be authenticated lists it, but
+///   for one whose issuer is the certificate's only as CRL-041 compares names
+///   and that does not claim this issuer: another CA's (CRL-018);
+/// - no current refused body claims the issuer (CRL-061).
+///
+/// The conditions are asserted here apart from `evaluate_crls`; what one CRL
+/// says is read with rssig's own helpers (TEST-T041).
+fn confirm_discount(
+    signer: &PathCertificate<'_>,
+    issuers: &[&CertificateDer<'_>],
+    chosen: &LoadedCrl,
+    crls: &[LoadedCrl],
+    refused: RefusedCrls<'_>,
+    signed_at: SignedAt,
+    now: u64,
+) {
+    let serial = signer.serial.as_slice();
+    let issuer_name = CanonicalName::new(signer.issuer_name.clone());
+    let listing: Vec<&LoadedCrl> = crls
+        .iter()
+        .filter(|crl| crl.issuer.matches(&issuer_name) && has_entry(crl, serial))
+        .collect();
+    if listing.is_empty() {
+        return;
+    }
+    let decoded = |der: &CertificateDer<'_>| {
+        DecodedCertificate::decode(der).expect("a path certificate or a configured root")
+    };
+    let certificate = decoded(signer.der);
+    // The roots of one anchor share its key. Each is read as an anchor, so
+    // that its keyUsage is not: `chosen` is usable, so the issuer signs CRLs.
+    let issuers: Vec<IssuerKey> = issuers
+        .iter()
+        .map(|der| IssuerKey::of(&decoded(der), true).expect("an issuer's key and name"))
+        .collect();
+    let authenticated = |crl: &LoadedCrl| {
+        crl.algorithm_accepted && crl.signed_under(&issuers[0].spki) == Some(true)
+    };
+    let issued = |crl: &LoadedCrl| crl.tbs.this_update.to_unix_duration().as_secs();
+    let current = |crl: &LoadedCrl| {
+        let next_update = crl.tbs.next_update;
+        issued(crl) <= now && next_update.is_none_or(|next| next.to_unix_duration().as_secs() > now)
+    };
+    let coverage = |crl: &LoadedCrl| certificate.scope().coverage(&certificate, crl, true);
+    let released = lists_releasing(chosen, serial);
+    let discounted = listing.iter().any(|crl| {
+        authenticated(crl)
+            && current(crl)
+            && coverage(crl).covers
+            && issued(crl) >= issued(chosen)
+            && !(released && crl.same_bytes(chosen))
+    });
+    if !discounted {
+        return;
+    }
+    let refuse = |why: &str| -> ! {
+        panic!("{DISAGREES}: rssig clears a signer that a CRL lists, against TIME-015: {why}")
+    };
+    for crl in listing {
+        if !authenticated(crl) {
+            let key = crl.authority_key.as_ref().ok().and_then(Option::as_ref);
+            let claims = |issuer| claims_issuer(key, crl.authority_cert.as_ref(), issuer);
+            if crl.issuer.der() == issuer_name.der() || issuers.iter().any(claims) {
+                refuse("a CRL of its issuer that cannot be authenticated lists it");
+            }
+            continue;
+        }
+        if !current(crl) {
+            continue;
+        }
+        let coverage = coverage(crl);
+        let qualifies = listed_after_signing(crl, serial, signed_at).is_some();
+        if !qualifies && coverage.covers {
+            refuse("a CRL that covers it lists it otherwise than after the signing time");
+        }
+        if !qualifies && !coverage.covers {
+            refuse("a CRL not known to cover it lists it otherwise than after the signing time");
+        }
+        let usable = coverage.authority == Some(true)
+            && crl.authority_key.is_ok()
+            && crl.rejection().is_none();
+        if coverage.covers && !usable {
+            refuse("a CRL that covers it and is not usable lists it");
+        }
+    }
+    if refused.could_count(&issuer_name, 0, now) {
+        refuse("a current body that did not load claims its issuer");
+    }
+    #[cfg(test)]
+    tests::note_discount(now, refused.bodies.len());
 }
 
 /// Whether `tbs` has an issuingDistributionPoint.

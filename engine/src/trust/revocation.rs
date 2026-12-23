@@ -728,7 +728,8 @@ fn names_another_certificate(
 /// Whether an authorityKeyIdentifier claims this issuer: it names a key
 /// identifier the issuer cannot disprove (one of its own, or any when it has
 /// none, as CRL-042 holds), or one of its certificates by issuer and serial.
-fn claims_issuer(
+/// The test-only cross-check reads it too.
+pub(super) fn claims_issuer(
     crl_key: Option<&Vec<u8>>,
     named: Option<&AuthorityCert>,
     issuer: &IssuerKey,

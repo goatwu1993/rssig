@@ -1607,10 +1607,10 @@ exactly and a panic on any other (there is no allowlist):
   after the CRL's thisUpdate, for
   affiliationChanged, superseded or cessationOfOperation (for the TSA,
   unspecified too), read from the CRL
-  and the request's signing time. The prediction reads that CRL alone; the
-  conditions across CRLs (every counting listing qualifies, each CRL usable,
-  no unread listing) are not cross-checked (TIME-T015).
-  Handed that CRL alone, webpki must return `CertRevoked`.
+  and the request's signing time.
+  Handed that CRL alone, webpki must return `CertRevoked`. That the issuer's
+  other CRLs let the listing be discounted is proved apart, by
+  `confirm_discount` (below).
 
 webpki finds any partition authoritative for a certificate without
 cRLDistributionPoints, so the partition of a certificate that lists no point,
@@ -1618,6 +1618,19 @@ the extension absent or its list empty, is proved by `scope_name_holds`
 (CRL-009, CRL-T136), whatever its predicted difference, after webpki's runs.
 No partition is proved for one whose cRLDistributionPoints do not decode, and
 the run panics.
+
+Where rssig clears a timestamped signer, or the TSA, that a counting CRL lists
+(authenticated, current, covering and at least as new as the chosen CRL),
+`confirm_discount` reads every CRL and refused body of its issuer and panics
+unless TIME-015 allows the discount (TIME-T015): every authenticated, current
+listing is dated after the signing time for a reason that states no
+compromise, whatever its CRL's scope; every covering one is in a usable CRL;
+no CRL of the issuer's name that cannot be authenticated lists the
+certificate, but for another CA's (CRL-018); and no current refused body claims
+the issuer (CRL-061). A signer the chosen CRL releases (CRL-016) needs no
+discount unless a CRL of other bytes counts against it. That no other CRL is
+usable beside a release is not checked, nor is any CRL rssig did not choose
+for any other certificate (CRL-T144).
 
 A path with a certificate webpki cannot read by design (PATH-027) is not
 cross-checked. Whether the path holds issuers of one name with keys their
@@ -1638,8 +1651,8 @@ taking each predicted path, and the unconfirmed rejections, and
 fail a run that compared no path though an accepted row has CRLs. The
 signature and expiry of a CRL webpki does not judge, the scope of one decided
 under `WithoutNextUpdate` or `IssuerEncoding` for a certificate that lists a
-point, and predictions made with rssig's own helpers,
-are TEST-T041. Product builds never
+point, predictions made with rssig's own helpers, and what `confirm_discount`
+reads of each CRL with them, are TEST-T041. Product builds never
 enable the cross-check, and it is also compiled out without `debug_assertions`,
 so release test runs skip it (its counts are then zero, and the spec run's
 gate on them is skipped too); see [CRL-T011](tasks/crl-t011.md).

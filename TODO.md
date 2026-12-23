@@ -72,8 +72,8 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T144` | CRL-T143 fix: Reject a CRL whose issuingDistributionPoint has a field out of order or repeated |
-| `TIME` | `TIME-T020` | TIME-T019 docs: Take the counts out of docs/validation-time.md |
+| `CRL` | `CRL-T145` | CRL-T144 test: Cross-check a listing or a release across the CRLs of an issuer in the revocation cross-check |
+| `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
 | `PATH` | `PATH-T075` | PATH-T074 fix: Process rfc822Name and URI name constraints |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
 | `CMS` | `CMS-T018` | CMS-T017 fix: Accept signed attributes in the order received |
@@ -383,11 +383,6 @@ that.
   though it may have been made after the revocation. Requiring a date after
   T plus the accuracy rejects more and changes TIME-015's Decided rule, so
   it is ask-first. Found by PR #295's review round 6.
-
-- [ ] **TIME-T015** test: Cross-check TIME-015's conditions across CRLs in the revocation cross-check.
-  `RevokedAfterSigning` reads the chosen CRL alone, so a regression in
-  TIME-015's conditions across CRLs passes it. Detail in
-  [time-t015.md](docs/tasks/time-t015.md).
 
 - [ ] **TIME-T010** test: Pin the fractional-expiry orderings TIME-014 leaves open.
   Since TIME-T005 the comparison runs inside path building, so three results
@@ -905,6 +900,8 @@ that.
   verified every certificate of the run (record the signature checks in `Watch`), not only the one it stops at.
   Found in the review of PR #195. A CRL under `IssuerNameSpelling` (whose scope CRL-T135 proves) or `ScopeName` has
   its signature and expiry unchecked too: webpki stops before it judges either.
+  `confirm_discount` (TIME-T015) reads what each CRL of the issuer says with rssig's helpers as well (`signed_under`,
+  `coverage`, `rejection`, `listed_after_signing`, `lists_releasing`, `claims_issuer`, `RefusedCrls::could_count`).
 - [ ] **TEST-T036** test: Make the PKITS harness's agreement mean the rule PKITS tests was evaluated.
   rssig gives one rejection for a rule it evaluated and for a form it never
   evaluates, so an agreeing row (4.6.16) is weak evidence. TEST-T038 already
@@ -1106,6 +1103,13 @@ that.
   `malformed_authority_key_identifier`, and one naming another key beside a
   failing signature sets the CRL aside silently, before CRL-060's rejection is
   reported. Acceptance is unchanged. Found in the review of PR #210.
+- [ ] **CRL-T144** test: Cross-check a listing or a release across the CRLs of an issuer in the revocation cross-check.
+  `crosscheck::confirm` reads a certificate's chosen CRL alone, but for a signer or TSA with a signing time
+  (TIME-T015). So it passes a regression that clears a CA or an untimestamped signer another CRL lists and
+  counts against it (CRL-016: authenticated, current, covering, at least as new as the chosen one), that
+  releases a certificate on a removeFromCRL listing though another CRL of the issuer is usable, or that clears a
+  certificate beside a refused body no older than the chosen CRL (CRL-061). Only the unit tests of `evaluate_crls`
+  and the cases catch those. Found in TIME-T015.
 - [ ] **CRL-T042** test: Add a `tests/cases.json` case and CLI test for a certificate listing more than 16 distribution points (CRL-024): all reach the source, and the report keeps 16 entries plus one `details.omitted` entry. Needs a fixture with a many-point certificate.
 - [ ] **CRL-T043** refactor: Bound the engine's per-point state for a certificate listing many URIs; measure again after CRL-T041. Detail in [crl-t043.md](docs/tasks/crl-t043.md).
 - [ ] **CRL-T045** feat: Decide whether the CLI reuses fetched CRLs across the files of one invocation. Detail in [crl-t045.md](docs/tasks/crl-t045.md).
@@ -1137,6 +1141,12 @@ that.
 - [ ] **TIME-T007** test: Add lifetime-signing fixtures for the formats without one.
   The `*-lifetime-*` cases cover PE (primary and nested) and RDP; MSI, MSP,
   CAB, NAVX, PowerShell, WSH and MSIX/AppX use the same trust call without one.
+- [ ] **TIME-T020** test: Pin TIME-015's conditions across CRLs in `tests/cases.json`.
+  Of what keeps a qualifying listing counting, the cases hold only a covering CRL whose own listing does not qualify
+  (`time-015-superseded-after-signing-beside-key-compromise-after-signing-revokes`). None has such a listing in a CRL
+  that does not cover the signer, a qualifying one in a CRL that is not usable, a listing in a CRL that cannot be
+  authenticated, or a refused body of the issuer, each beside a CRL whose listing is discounted: with any of the four
+  taken out of `evaluate_crls`, only unit tests fail. Found in TIME-T015.
 - [ ] **TIME-T019** docs: Take the counts out of docs/validation-time.md.
   Its "Evidence and maintenance" section counts fixtures, CRLs, cases and named tests by hand,
   and the counts no longer match the tree. Found in review of TIME-T018.
