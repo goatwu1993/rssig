@@ -740,14 +740,6 @@ that.
   certificates. Not asking may accept more where the source would have
   answered a second certificate with a newer CRL: settled before any code
   (the take-task skill, section 3). Found in the CRL-T126 review.
-- [ ] **CRL-T136** test: Prove CRL-009's issuer-named partition in the cross-check for a certificate without points.
-  webpki finds any partition authoritative for a certificate that lists no
-  points, so the cross-check confirms whatever rssig decides there; since
-  CRL-T126 a partition named after the issuer or an issuerAltName entry
-  decides for it, and a wrong match is caught by the spec cases only.
-  Require `scope_name_holds`-style proof there, and under
-  `IssuerNameSpelling`, where CRL-T135 proves the role only. Found in the
-  CRL-T126 review.
 - [ ] **CRL-T076** fix: Let neither a delta CRL's removeFromCRL entry nor an indirect entry naming another CA revoke beside a full CRL.
   Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1511`, `:1817`, `:1821`, `x_crl.c:495-517`, `:553`
   and bc-java e03fee0b `PKIXCRLStoreSelector.java:214`, `RFC3280CertPathUtilities.java:1706-1708`,
@@ -964,12 +956,13 @@ that.
 - [ ] **TEST-T041** test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading.
   In `crosscheck.rs` a certificate decided by a CRL without nextUpdate, or one whose CRL matches its issuer only by
   CRL-041's comparison, not in bytes, is checked only for the CRL's listing and issuer name: webpki is not handed (or cannot match) the CRL, so its
-  signature under the issuer's key, its expiry and its scope go unchecked. And `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
+  signature under the issuer's key, its expiry and, for a certificate that lists a point, its scope go unchecked. And `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
   predicted with rssig's own helpers (`lists_releasing`, `CanonicalName::matches`, `names_issuer`), so a regression in
   one of those rules hides itself. `ScopeName`, and the same proof under `IssuerNameSpelling`, compares names with
-  `CanonicalName` too, and does not apply CRL-010's cap of 16 relative points. Verify the signature with the adapter's algorithms, check expiry, and derive each
+  `CanonicalName` too, as does that of a certificate that lists no points (CRL-T136), and
+  neither `ScopeName` nor `IssuerNameSpelling` applies CRL-010's cap of 16 relative points. Verify the signature with the adapter's algorithms, check expiry, and derive each
   prediction from webpki's parse (`find_serial`, the entry's reason code) and the CRL's authorityKeyIdentifier. Also
-  check the scope (issuingDistributionPoint) of such a CRL, and that a run's `Accepted` or `Stopped` proves webpki
+  check the scope (issuingDistributionPoint) of such a CRL for a certificate that lists a point, and that a run's `Accepted` or `Stopped` proves webpki
   verified every certificate of the run (record the signature checks in `Watch`), not only the one it stops at.
   Found in the review of PR #195. A CRL under `IssuerNameSpelling` (whose scope CRL-T135 proves) or `ScopeName` has
   its signature and expiry unchecked too: webpki stops before it judges either.

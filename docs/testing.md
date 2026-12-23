@@ -1541,8 +1541,7 @@ exactly and a panic on any other (there is no allowlist):
   webpki must return `UnknownIssuer`, before it judges that CRL, so its
   issuingDistributionPoint's scope is proved here (CRL-T135): by webpki's
   matching, its role flags included (`webpki_scope_holds`), or by
-  `scope_name_holds`. For a certificate that lists no points only the role is
-  proved (CRL-T136).
+  `scope_name_holds`, which a certificate that lists no points needs.
 - `ScopeName` (CRL-010, CRL-009, CRL-T126): the chosen CRL is a partition
   that matches the certificate by a name webpki 0.103.16 does not compare
   (anything but a URI of a point without reasons or cRLIssuer, or the
@@ -1551,10 +1550,7 @@ exactly and a panic on any other (there is no allowlist):
   directoryName compared as CRL-041 compares names and any other name by its
   encoding, its role flags included (`scope_name_holds`). Handed that
   CRL alone, webpki must return `UnknownRevocationStatus`; rssig clears the
-  certificate, so the CRL must not list it. For a certificate that lists no
-  points, webpki finds any partition authoritative and confirms what rssig
-  decides, so a wrong issuer-name match there (CRL-009) is caught by the
-  spec cases only (CRL-T136).
+  certificate, so the CRL must not list it.
 - `RevokedAfterSigning` (TIME-015, TIME-017): the chosen CRL lists the
   timestamped signer, or the TSA (the path's first certificate), only with
   entries dated after its signing time (a TSA's token's time), and not
@@ -1565,6 +1561,13 @@ exactly and a panic on any other (there is no allowlist):
   conditions across CRLs (every counting listing qualifies, each CRL usable,
   no unread listing) are not cross-checked (TIME-T015).
   Handed that CRL alone, webpki must return `CertRevoked`.
+
+webpki finds any partition authoritative for a certificate without
+cRLDistributionPoints, so the partition of a certificate that lists no point,
+the extension absent or its list empty, is proved by `scope_name_holds`
+(CRL-009, CRL-T136), whatever its predicted difference, after webpki's runs.
+No partition is proved for one whose cRLDistributionPoints do not decode, and
+the run panics.
 
 A path with a certificate webpki cannot read by design (PATH-027) is not
 cross-checked. Whether the path holds issuers of one name with keys their
@@ -1584,8 +1587,9 @@ counted (`RevocationCrosscheckCounts`): the spec run, `make limbo` and
 taking each predicted path, and the unconfirmed rejections, and
 fail a run that compared no path though an accepted row has CRLs. The
 signature and expiry of a CRL webpki does not judge, the scope of one decided
-under `WithoutNextUpdate` or `IssuerEncoding`, and predictions made with
-rssig's own helpers, are TEST-T041. Product builds never
+under `WithoutNextUpdate` or `IssuerEncoding` for a certificate that lists a
+point, and predictions made with rssig's own helpers,
+are TEST-T041. Product builds never
 enable the cross-check, and it is also compiled out without `debug_assertions`,
 so release test runs skip it (its counts are then zero, and the spec run's
 gate on them is skipped too); see [CRL-T011](tasks/crl-t011.md).

@@ -681,13 +681,13 @@ fn an_ambiguous_rollover_webpki_cannot_pair_is_counted_unconfirmed() {
         counted(&case, true)
     };
     for counts in [
-        ambiguous(
-            Crl {
-                user_only: true,
-                ..current()
-            },
-            current(),
-        ),
+        // A scoped CRL, whose point the signer lists (CRL-T136).
+        {
+            let mut case = rollover(partition(&uri("mine.crl"), &[]), current());
+            case.names_issuer = false;
+            case.signer = with_points(&case.signer, point_named(&uri("mine.crl")), &key(2));
+            counted(&case, true)
+        },
         ambiguous(
             Crl {
                 released: vec![30],
@@ -1293,7 +1293,7 @@ fn a_respelled_signer_with_a_partition_that_does_not_decode_is_caught() {
 /// CRL-T135: a respelled path whose partition does cover the certificate is
 /// predicted: by a URI webpki matches, by a directoryName only
 /// `scope_name_holds` matches, its point's or the issuer's as the CA spells
-/// it (CRL-009, CRL-041), by a full CRL, and by any partition of a signer
+/// it (CRL-009, CRL-041), by a full CRL, and by the issuer's name of a signer
 /// that lists no points (CRL-T136).
 #[cfg(feature = "std")]
 #[test]
@@ -1311,7 +1311,7 @@ fn a_respelled_signer_with_a_partition_of_its_scope_is_predicted() {
         listing(&uri("mine.crl"), partition(&uri("mine.crl"), USERS_ONLY)),
         listing(&directory, partition(&directory, &[])),
         listing(&uri("mine.crl"), current()),
-        respelled(partition(&uri("other.crl"), &[]), current()),
+        respelled(partition(&issuer, &[]), current()),
     ];
     for (at, case) in cases.iter().enumerate() {
         assert_eq!(
@@ -1319,6 +1319,131 @@ fn a_respelled_signer_with_a_partition_of_its_scope_is_predicted() {
             crate::RevocationCrosscheckCounts {
                 paths: 1,
                 issuer_name_spelling: 2,
+                ..Default::default()
+            },
+            "case {at}"
+        );
+    }
+}
+
+/// The scope proof's panic of a case, which rssig accepts, for the
+/// certificate at `position` judged with `difference`.
+fn unproved(case: &Case, position: usize, difference: Option<PredictedDifference>) {
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(
+        message.contains(&alloc::format!(
+            "certificate {position} ({difference:?}) with a CRL whose scope"
+        )),
+        "{message}"
+    );
+}
+
+/// The GeneralName of the directoryName `CN=CRL-T100 {value}`.
+fn directory(value: &str) -> Vec<u8> {
+    tlv(0xa4, &name(value).to_der().unwrap())
+}
+
+/// `partition`, of a CRL without nextUpdate, which webpki is not handed.
+fn without_next_update(name: &[u8], flags: &[u8]) -> Crl {
+    Crl {
+        next_update: false,
+        ..partition(name, flags)
+    }
+}
+
+/// CRL-T136: webpki takes any partition for a signer that lists no points, so
+/// one that names neither its issuer nor an issuerAltName entry is caught by
+/// the proof alone (CRL-009).
+#[test]
+fn a_signer_without_points_under_a_partition_for_another_name_is_caught() {
+    for name in [uri("other.crl"), directory("Other")] {
+        let case = chain(partition(&name, &[]), current());
+        unproved(&case, 0, None);
+    }
+}
+
+/// CRL-T136: the same of a CA above the signer.
+#[test]
+fn a_partition_for_another_name_above_a_signer_without_points_is_caught() {
+    let case = chain(current(), partition(&directory("Other"), &[]));
+    unproved(&case, 1, None);
+}
+
+/// CRL-T136: and under a respelled issuer, where CRL-T135 proved the role
+/// alone.
+#[test]
+fn a_respelled_signer_without_points_under_a_partition_for_another_name_is_caught() {
+    let case = respelled(partition(&uri("other.crl"), &[]), current());
+    unproved(&case, 0, Some(PredictedDifference::IssuerNameSpelling));
+}
+
+/// CRL-T136: webpki is handed no CRL without nextUpdate, so it judges neither
+/// the name nor the role: a partition for another name, and one named after
+/// the issuer that leaves the signer out.
+#[test]
+fn a_signer_without_points_is_caught_under_a_crl_without_next_update() {
+    for crl in [
+        without_next_update(&directory("Other"), &[]),
+        without_next_update(&directory("CA"), CAS_ONLY),
+    ] {
+        let case = chain(crl, current());
+        unproved(&case, 0, Some(PredictedDifference::WithoutNextUpdate));
+    }
+}
+
+/// CRL-T136: of a CRL whose issuer is spelled otherwise webpki says only that
+/// it finds none, which is what is predicted.
+#[test]
+fn a_signer_without_points_is_caught_under_a_crl_of_another_spelling() {
+    let mut case = chain(partition(&directory("Other"), &[]), current());
+    case.crls[0] = reissued_printable(&case.crls[0], &key(2));
+    unproved(&case, 0, Some(PredictedDifference::IssuerEncoding));
+}
+
+/// CRL-T136: points that do not decode are not the signer's own points, so the
+/// partition needs the proof, which `scope_name_holds` refuses them.
+#[test]
+fn a_signer_whose_points_do_not_decode_is_caught_under_a_crl_without_next_update() {
+    let mut case = chain(without_next_update(&directory("CA"), &[]), current());
+    // A SEQUENCE whose one member is no DistributionPoint.
+    case.signer = with_points(&case.signer, tlv(0x30, &tlv(0x04, &[])), &key(2));
+    unproved(&case, 0, Some(PredictedDifference::WithoutNextUpdate));
+}
+
+/// CRL-T136: an empty list of points lists no point either, though the
+/// signer has the extension.
+#[test]
+fn a_signer_with_an_empty_list_of_points_is_caught_under_a_crl_without_next_update() {
+    let mut case = chain(without_next_update(&directory("Other"), &[]), current());
+    case.signer = with_points(&case.signer, tlv(0x30, &[]), &key(2));
+    unproved(&case, 0, Some(PredictedDifference::WithoutNextUpdate));
+}
+
+/// CRL-T136: a partition that names a signer without points covers it and is
+/// confirmed: by its issuer's name as written and as CRL-041 matches it, and
+/// by an entry of its issuerAltName (CRL-009).
+#[cfg(feature = "std")]
+#[test]
+fn a_signer_without_points_under_a_partition_that_names_it_is_confirmed() {
+    let alternative = uri("alternative");
+    let mut by_alternative = chain(partition(&alternative, &[]), current());
+    by_alternative.signer = with_extension(
+        &by_alternative.signer,
+        "2.5.29.18",
+        tlv(0x30, &alternative),
+        &key(2),
+    );
+    let cases = [
+        chain(partition(&directory("CA"), &[]), current()),
+        chain(partition(&directory("ca"), &[]), current()),
+        by_alternative,
+    ];
+    for (at, case) in cases.iter().enumerate() {
+        assert_eq!(
+            counted(case, false),
+            crate::RevocationCrosscheckCounts {
+                paths: 1,
+                confirmed: 2,
                 ..Default::default()
             },
             "case {at}"

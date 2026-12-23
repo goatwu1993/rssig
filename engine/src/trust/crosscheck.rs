@@ -9,8 +9,10 @@
 //! signature under the adapter, scope and expiry (for a CRL webpki judges:
 //! not one a prediction replaces, TEST-T041, though the scope of a
 //! `ScopeName` or `IssuerNameSpelling` one is proved here instead, apart from
-//! rssig's matcher; under the latter, for a certificate that lists no points,
-//! only its role: CRL-T136), and the cRLSign bit of an issuer inside a run
+//! rssig's matcher, as is that of any partition of a certificate that lists no
+//! point, its cRLDistributionPoints absent, which webpki takes for
+//! authoritative whatever it names, or empty, CRL-T136),
+//! and the cRLSign bit of an issuer inside a run
 //! (webpki reads no anchor's keyUsage, so the cRLSign bit of a configured
 //! root, or of the issuer made the anchor of a run, is not compared).
 //! It cannot judge which CRL rssig chose.
@@ -82,7 +84,8 @@ pub(super) enum PredictedDifference {
     /// any status, so it cannot build it. Predicted: handed the
     /// certificate's CRL alone, webpki returns `UnknownIssuer`. That CRL's
     /// scope is then proved here (CRL-T135), by [`webpki_scope_holds`] or
-    /// [`scope_name_holds`], as webpki never reaches it.
+    /// [`scope_name_holds`], as webpki never reaches it; of a certificate that
+    /// lists no points, by the latter as well (CRL-T136).
     IssuerNameSpelling,
     /// CRL-010, CRL-009 (CRL-T126): the chosen CRL is a partition whose
     /// scope rssig matches as RFC 5280 6.3.3 does, by a name that is not a
@@ -175,7 +178,9 @@ fn spelled_from(certificates: &[PathCertificate<'_>], top: &[u8]) -> Option<usiz
 /// `IssuerNameSpelling` webpki does not get that far, so
 /// [`webpki_scope_holds`] reads the role there.
 /// Authoritative here means:
-/// no issuingDistributionPoint, a certificate that lists no points, or a
+/// no issuingDistributionPoint, a certificate without cRLDistributionPoints
+/// (whatever the partition names, so `confirm` proves that apart, CRL-T136),
+/// or a
 /// fullName URI of the issuingDistributionPoint equal byte for byte to a
 /// fullName URI of a point without reasons or cRLIssuer
 /// (`IssuingDistributionPoint::authoritative_for`, src/crl/types.rs:590-648).
@@ -226,7 +231,8 @@ fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Cer
 /// serves a certificate no run of webpki judges (`IssuerNameSpelling`), so
 /// under an issuingDistributionPoint, one that does not decode, or
 /// cRLDistributionPoints that do not, prove nothing: stricter than webpki,
-/// which skips a point it cannot read.
+/// which skips a point it cannot read. Of a certificate without the extension
+/// it proves the role alone: `confirm` asks for the name too (CRL-T136).
 fn webpki_scope_holds(
     tbs: &x509_cert::crl::TbsCertList,
     cert: &x509_cert::Certificate,
@@ -701,14 +707,9 @@ pub(super) fn confirm(
         if rejects { "rejects" } else { "accepts" },
     );
     if ambiguous {
-        let scoped = chosen.iter().any(|choice| {
-            crls[choice.index]
-                .tbs
-                .crl_extensions
-                .iter()
-                .flatten()
-                .any(|extension| extension.extn_id == ISSUING_DISTRIBUTION_POINT)
-        });
+        let scoped = chosen
+            .iter()
+            .any(|choice| is_partition(&crls[choice.index].tbs));
         if scoped || differences.iter().any(Option::is_some) || !in_bytes {
             tally.unconfirmed_rejections += 1;
         } else {
@@ -726,7 +727,41 @@ pub(super) fn confirm(
             );
         }
     }
+    // webpki takes any partition for a certificate without
+    // cRLDistributionPoints, so neither its run nor `webpki_scope_holds` says
+    // which one rssig may choose (CRL-T136). An empty list lists no point
+    // either, so it needs the proof too. The CRL reader admits only a partition that names a fullName
+    // point (CRL-056), so one covers such a certificate by its issuer's name or
+    // an issuerAltName entry (CRL-009). Last, so that a failure webpki shows is
+    // reported first.
+    for (position, ((at, choice), difference)) in certificates
+        .iter()
+        .zip(chosen)
+        .zip(&differences)
+        .enumerate()
+    {
+        let tbs = &crls[choice.index].tbs;
+        let lists_points = matches!(
+            extension::<x509_cert::ext::pkix::CrlDistributionPoints>(
+                &at.certificate.tbs_certificate
+            ),
+            Ok(Some((_, points))) if !points.0.is_empty()
+        );
+        assert!(
+            lists_points || !is_partition(tbs) || scope_name_holds(tbs, &at.certificate),
+            "{DISAGREES}: rssig judges certificate {position} ({difference:?}) with a CRL \
+             whose scope is not proved to cover it",
+        );
+    }
     add(tally);
+}
+
+/// Whether `tbs` has an issuingDistributionPoint.
+fn is_partition(tbs: &x509_cert::crl::TbsCertList) -> bool {
+    tbs.crl_extensions
+        .iter()
+        .flatten()
+        .any(|extension| extension.extn_id == ISSUING_DISTRIBUTION_POINT)
 }
 
 /// Panic unless webpki cannot read `der`, a CRL without nextUpdate, exactly
