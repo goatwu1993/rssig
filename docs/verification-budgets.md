@@ -105,7 +105,8 @@ has at most 64 SignerInfos per envelope (an Authenticode one holds one,
 only an RDP signature reaches the cap), opaque certificate DER recursion is
 bounded, MSI storage depth is 64 with 100,000 entries and aggregate stream lengths
 bounded by input, ZIP has 4,096 entries with 64 MiB per entry and 256 MiB total
-(a bundle and its packages share one 256 MiB total, [appx.md](appx.md#bundles)),
+(a bundle and its packages share one 256 MiB total, and their signature parts
+4 MiB, [appx.md](appx.md#bundles)),
 and AppX XML has 8 MiB and 100,000-node limits. Script/RDP encoding, signature,
 setting and XML limits are documented in their format guides. CMS inspection
 has its own shared `InspectionBudget`; it does not establish verification.

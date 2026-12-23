@@ -2,23 +2,23 @@
 use super::*;
 use base64ct::{Base64, Encoding};
 use std::io::Write;
-const CT: &str = "[Content_Types].xml";
-const BM: &str = "AppxBlockMap.xml";
-const SIG: &str = "AppxSignature.p7x";
+pub(super) const CT: &str = "[Content_Types].xml";
+pub(super) const BM: &str = "AppxBlockMap.xml";
+pub(super) const SIG: &str = "AppxSignature.p7x";
 const MANIFEST: &str = "AppxManifest.xml";
-const BUNDLE_MANIFEST: &str = "AppxMetadata/AppxBundleManifest.xml";
+pub(super) const BUNDLE_MANIFEST: &str = "AppxMetadata/AppxBundleManifest.xml";
 const CI: &str = "AppxMetadata/CodeIntegrity.cat";
 const CONTENT_TYPES: &str = "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"bin\" ContentType=\"application/octet-stream\"/><Default Extension=\"xml\" ContentType=\"application/vnd.ms-appx.manifest+xml\"/><Override PartName=\"/AppxBlockMap.xml\" ContentType=\"application/vnd.ms-appx.blockmap+xml\"/><Override PartName=\"/AppxSignature.p7x\" ContentType=\"application/vnd.ms-appx.signature\"/><Override PartName=\"/AppxMetadata/CodeIntegrity.cat\" ContentType=\"application/vnd.ms-pkiseccat\"/></Types>";
 #[derive(Clone)]
-struct Part {
-    name: String,
-    data: Vec<u8>,
+pub(super) struct Part {
+    pub(super) name: String,
+    pub(super) data: Vec<u8>,
     compressed: Vec<u8>,
     method: u16,
     sizes: Vec<usize>,
     bad_crc: bool,
 }
-fn part(name: &str, data: &[u8], deflate: bool) -> Part {
+pub(super) fn part(name: &str, data: &[u8], deflate: bool) -> Part {
     let mut sizes = Vec::new();
     let compressed = if deflate {
         let mut encoder =
@@ -51,7 +51,7 @@ fn dword(b: &mut Vec<u8>, v: u32) {
 fn qword(b: &mut Vec<u8>, v: u64) {
     b.extend(v.to_le_bytes());
 }
-fn zip(parts: &[Part], zip64: bool, descriptor: bool) -> (Vec<u8>, usize) {
+pub(super) fn zip(parts: &[Part], zip64: bool, descriptor: bool) -> (Vec<u8>, usize) {
     let mut b = Vec::new();
     let mut records = Vec::new();
     for p in parts {
@@ -138,7 +138,7 @@ fn manifest(publisher: &str) -> String {
         "<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"><Identity Name=\"rssig.test\" Publisher=\"{publisher}\" Version=\"1.0.0.0\" ProcessorArchitecture=\"neutral\"/></Package>"
     )
 }
-fn block_map(parts: &[Part], hash: crypto::Hash, bundle: bool) -> String {
+pub(super) fn block_map(parts: &[Part], hash: crypto::Hash, bundle: bool) -> String {
     let method = match hash {
         crypto::Hash::Sha256 => "http://www.w3.org/2001/04/xmlenc#sha256",
         crypto::Hash::Sha384 => "http://www.w3.org/2001/04/xmldsig-more#sha384",
@@ -176,7 +176,7 @@ fn block_map(parts: &[Part], hash: crypto::Hash, bundle: bool) -> String {
     s.push_str("</BlockMap>");
     s
 }
-fn content(hash: crypto::Hash, bundle: &[u8], is_bundle: bool) -> Vec<u8> {
+pub(super) fn content(hash: crypto::Hash, bundle: &[u8], is_bundle: bool) -> Vec<u8> {
     let suffix = match hash {
         crypto::Hash::Sha256 => 1,
         crypto::Hash::Sha384 => 2,
@@ -484,7 +484,7 @@ fn xml_attribute(s: &str) -> String {
         .replace('\n', "&#10;")
         .replace('\r', "&#13;")
 }
-fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
+pub(super) fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
     let keywords;
     let publisher = if let Some((publisher, _)) = grammar_publisher(fault) {
         keywords = publisher;
@@ -937,6 +937,8 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         let bytes = out.read(name);
         let pe = pe::Pe::parse(&bytes).unwrap();
         msi_fixtures::convert_cms(pe.certificate().unwrap(), &signed_content)
+    } else if let Some(over) = signature_filler(fault) {
+        filled_cms(&signed_content, &child, over)
     } else if fault.starts_with("publisher-keyword") {
         let id = keyword_identity();
         let si = signer_info(
@@ -953,8 +955,86 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     };
     let mut signature = b"PKCX".to_vec();
     signature.extend(cms);
-    p.push(part(SIG, &signature, false));
+    let compressed = signature_filler(fault).is_some();
+    p.push(part(SIG, &signature, compressed));
     zip(&p, zip64, descriptor).0
+}
+/// APPX-001's fixtures: how many octets past 4 MiB the signature parts of the
+/// bundle `fault` and its package expand to together.
+fn signature_filler(fault: &str) -> Option<usize> {
+    match fault {
+        "signatures-4-mib" => Some(0),
+        "signatures-over-4-mib" => Some(1),
+        _ => None,
+    }
+}
+/// APPX-001: one signature part expands to at most 4 MiB, its `PKCX` header
+/// included, stored compressed or not. The part here is a header and zeros,
+/// which parsing a package does not look into.
+#[test]
+fn a_signature_part_expands_to_at_most_4_mib() {
+    use crate::parse::{Appx, ErrorKind};
+    const PART: usize = 4 * 1024 * 1024;
+    let with_part_of = |octets: usize, compressed: bool| {
+        let mut blob = b"PKCX".to_vec();
+        blob.resize(octets, 0);
+        let mut p = parts("", crypto::Hash::Sha256);
+        p.push(part(SIG, &blob, compressed));
+        zip(&p, false, false).0
+    };
+    for compressed in [false, true] {
+        let file = with_part_of(PART, compressed);
+        assert_eq!(Appx::parse(&file).unwrap().signature().len(), PART - 4);
+        let file = with_part_of(PART + 1, compressed);
+        let error = Appx::parse(&file).err().unwrap();
+        assert_eq!(error.kind(), ErrorKind::InvalidAppx);
+        assert_eq!(
+            format!("{error:#}"),
+            "invalid MSIX/AppX package: ZIP entry exceeds size limit: AppxSignature.p7x"
+        );
+    }
+}
+/// APPX-001: `verify_appx` gives a bundle the cap itself, 4 MiB, inclusive:
+/// the tests of the check in `engine/src/verify/appx.rs` choose their own.
+#[test]
+fn a_bundle_is_verified_under_the_4_mib_signature_cap() {
+    let verify = |file: &[u8]| {
+        let options = crate::verify::VerifyOptions::integrity_only(NOW);
+        crate::verify::verify_appx(file, &options)
+    };
+    let good =
+        include_bytes!("../../../tests/fixtures/good-appxbundle-signatures-4-mib.msixbundle");
+    verify(good).unwrap();
+    let bad =
+        include_bytes!("../../../tests/fixtures/bad-appxbundle-signatures-over-4-mib.msixbundle");
+    let error = verify(bad).unwrap_err();
+    assert_eq!(error.code, crate::domain::ErrorCode::InvalidAppx);
+    assert_eq!(error.message, "bundle packages' total signature size limit");
+}
+/// The test publisher's signature of the bundle's `content`, filled by an
+/// unsigned attribute of zeros, which no report lists, until it and the
+/// signature of `child` are parts of 4 MiB and `over` octets together.
+fn filled_cms(content: &[u8], child: &[u8], over: usize) -> Vec<u8> {
+    const TOTAL: usize = 4 * 1024 * 1024;
+    let id = identity();
+    let filled = |octets: usize| {
+        // 1.3.6.1.4.1.99999.50
+        let filler = attr(
+            &[43, 6, 1, 4, 1, 134, 141, 31, 50],
+            tlv(4, &vec![0; octets]),
+        );
+        let body = der::one(content, 0x30).unwrap().body;
+        let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![filler]);
+        signed_data(id, content.to_vec(), cms::INDIRECT, si)
+    };
+    let package = crate::parse::Appx::parse(child).unwrap();
+    let room = TOTAL + over - 2 * b"PKCX".len() - package.signature().len();
+    // The signature does not cover the filler, and the lengths around it take
+    // as many octets for both sizes.
+    let other = room - 5000;
+    let cms = filled(room - (filled(other).len() - other));
+    assert_eq!(cms.len(), room);
+    cms
 }
 pub(super) fn write(out: &mut Generated) {
     let good = package(out, "", crypto::Hash::Sha256);
@@ -972,6 +1052,7 @@ pub(super) fn write(out: &mut Generated) {
         "countersignature",
         "publisher-keywords",
         "no-architecture",
+        "signatures-4-mib",
     ] {
         out.put(
             format!("good-appxbundle-{fault}.msixbundle"),
@@ -1012,6 +1093,7 @@ pub(super) fn write(out: &mut Generated) {
         "stub",
         "flat",
         "sip",
+        "signatures-over-4-mib",
     ] {
         out.put(
             format!("bad-appxbundle-{fault}.msixbundle"),

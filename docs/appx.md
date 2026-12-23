@@ -70,7 +70,7 @@ entries can use ordinary complete raw-DEFLATE streams.
 
 The file-size limits are 256 MiB input, 256 MiB total declared uncompressed data,
 64 MiB per entry, 8 MiB per XML/optional catalog footprint, 4 MiB for the package
-signature, 4,096 entries, and 100,000 nodes per XML document. Decompression must
+signature (which a bundle shares with its packages, [Bundles](#bundles)), 4,096 entries, and 100,000 nodes per XML document. Decompression must
 consume exactly the compressed bytes and emit exactly the declared byte count;
 truncation, expansion beyond bounds, trailing compressed streams, and CRC errors
 are rejected.
@@ -147,6 +147,13 @@ relic 02c54d58 verifies each package of a bundle with no count or size
 four times what each package declares before the sum is checked, so today such a
 bundle fails `resource_limit_exceeded` first; unit tests in
 `engine/src/verify/appx.rs` cover the bound.
+
+The signature parts of a bundle and of its packages expand to at most 4 MiB
+together, what one part may expand to
+([APPX-001](appx-decisions.md#appx-001-a-bundles-signature-parts-expand-to-at-most-4-mib-together)).
+The package that takes the sum past that is refused before it is verified,
+after the check above, as `invalid_appx` at `appx` with
+`details.bundle_package`.
 
 ## XML, identity, and catalogs
 

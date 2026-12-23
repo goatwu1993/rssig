@@ -5279,6 +5279,33 @@
       ]
     },
     {
+      "file": "good-appxbundle-signatures-4-mib.msixbundle",
+      "sha256": "f892f67c4eb5fe0c3f0368dddc26eb8e0cc781f74e1ddecf572646a475ac3c7d",
+      "bytes": 11049,
+      "description": "Synthetic signed bundle of one signed package (APPX-001) whose two AppxSignature.p7x parts expand to exactly 4 MiB (4,194,304 octets) together. The bundle's own part is stored DEFLATE-compressed and filled by an unsigned attribute (1.3.6.1.4.1.99999.50) of zeros, which no report lists. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-001-bundle-signatures-4-mib",
+        "appx-001-bundle-signatures-4-mib-integrity-only"
+      ]
+    },
+    {
+      "file": "bad-appxbundle-signatures-over-4-mib.msixbundle",
+      "sha256": "19fe8e62d313f6c38d1a82d92dca7165c95caf833f07927fc1c5cbee4e1305f0",
+      "bytes": 11050,
+      "description": "The same bundle with one more octet of filler, so that its signature parts expand to 4 MiB and one octet together and the package is refused before it is verified (APPX-001). Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "paired_good": "good-appxbundle-signatures-4-mib.msixbundle",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-001-bundle-signatures-over-4-mib",
+        "appx-001-bundle-signatures-over-4-mib-integrity-only",
+        "appx-001-any-bundle-signatures-over-4-mib",
+        "appx-001-any-bundle-signatures-over-4-mib-integrity-only"
+      ]
+    },
+    {
       "file": "bad-wsh-attributes.wsf",
       "sha256": "a1c06034194645d14289e6cb0524978917488154abbe90d52dc4d8725ef8f4b8",
       "bytes": 1944,

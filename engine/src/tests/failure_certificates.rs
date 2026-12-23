@@ -34,13 +34,13 @@ struct Party {
     held: Vec<Vec<u8>>,
 }
 
-fn key(number: u32) -> SigningKey {
+pub(super) fn key(number: u32) -> SigningKey {
     let mut octets = [0x47; 32];
     octets[28..].copy_from_slice(&number.to_be_bytes());
     SigningKey::from_bytes((&octets).into()).unwrap()
 }
 
-fn named(text: &str) -> Name {
+pub(super) fn named(text: &str) -> Name {
     Name::from_str(&format!("CN={text}")).unwrap()
 }
 
@@ -85,7 +85,7 @@ fn certificate(
 }
 
 /// `cert` as `change` makes it, signed again by `by`.
-fn edited(
+pub(super) fn edited(
     mut cert: Certificate,
     by: &SigningKey,
     change: impl FnOnce(&mut x509_cert::TbsCertificate),
@@ -172,7 +172,7 @@ fn signed(id: &Identity, held: &[Vec<u8>], unsigned: Vec<Vec<u8>>) -> Vec<u8> {
     signed_over(id, content, held, unsigned)
 }
 
-fn signed_over(
+pub(super) fn signed_over(
     id: &Identity,
     content: Vec<u8>,
     held: &[Vec<u8>],
@@ -364,7 +364,7 @@ fn show(case: &str, file: usize, held: &Held) {
 }
 
 /// The test root, with a CRL of `next_update` that lists `revoked`.
-fn store_with_crl(next_update: u64, revoked: &[u32]) -> TrustStore {
+pub(super) fn store_with_crl(next_update: u64, revoked: &[u32]) -> TrustStore {
     store_with_crl_from(NOW - 100, next_update, revoked)
 }
 

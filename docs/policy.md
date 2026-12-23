@@ -636,7 +636,9 @@ never masks an earlier cryptographic one.
   of its certificate (measured on the contents that write the most, a name of
   control characters the longest). An RDP file has one failure, the first
   (POLICY-002). The octets are those rssig reads: an MSIX/AppX signature may
-  be compressed in the file, and is at most 4 MiB expanded. What a failure
+  be compressed in the file, and is at most 4 MiB expanded, a bundle's and
+  its packages' together
+  ([APPX-001](appx-decisions.md#appx-001-a-bundles-signature-parts-expand-to-at-most-4-mib-together)). What a failure
   holds of a CRL is
   [CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)'s.
 
