@@ -93,7 +93,7 @@ that.
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T056` | TEST-T055 test: Fail on a count of tests, cases or fixtures written by hand in a document |
+| `TEST` | `TEST-T057` | TEST-T056 test: Fail when a task scope's `milestone` disagrees with the milestone files |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
 | `DOC` | `DOC-T040` | DOC-T039 docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills |
 | `BUILD` | `BUILD-T041` | BUILD-T040 build: Give every main commit its macOS run, or stop saying it has one |
@@ -1016,6 +1016,9 @@ that.
 - [ ] **TEST-T055** test: Fail on a count of tests, cases or fixtures written by hand in a document.
   Such a count goes stale as the tree grows, and `make pr-check` reads only a description and a commit
   message; a dated record of one run keeps its count. Found in review of TIME-T018 (see TIME-T019).
+- [ ] **TEST-T056** test: Fail when a task scope's `milestone` disagrees with the milestone files.
+  `tests/repository/harness.rs` checks only that a named milestone has its file, so a scope saying `none` for a
+  task a milestone file lists, or naming one that does not list it, passes. Found in the review of BUILD-T032.
 
 ### BUILD
 
