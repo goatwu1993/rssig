@@ -14,6 +14,15 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A timestamp's SHA-1 digest without `--allow-sha1` (an RFC 3161 token's
+  messageImprint, or the digest of a token's or countersignature's signer) is
+  now `weak_algorithm` at `timestamp`, where it was `invalid_timestamp`. An
+  Authenticode signer that digests with SHA-1 over another content digest is
+  still `invalid_signature` at `cms`, and its message no longer advises
+  `--allow-sha1`, which cannot help it. No result changes between accepted and
+  rejected
+  ([ALG-001](docs/alg.md#alg-001-a-sha-1-content-digest-is-rejected-unless---allow-sha1-is-given);
+  ALG-T010).
 - Under `--signatures any`, a nested signature that does not parse or that
   holds several SignerInfos now counts toward the 64 signatures and timestamps
   of a file, as every other signature does. A file that verified, with one or

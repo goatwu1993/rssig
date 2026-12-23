@@ -542,6 +542,34 @@ impl<'a> Content<'a> {
     }
 }
 
+/// Why a signer that digests with SHA-1 is refused without the opt-in
+/// (ALG-001), by what it signs. An Authenticode signer is not advised to opt
+/// in: it gets here only over a content digest that is not SHA-1, as a SHA-1
+/// one was refused before any signer was checked, and CMS-018 rejects that
+/// signature with the opt-in too.
+fn sha1_signer_refused(expected: Expected<'_>) -> VerificationError {
+    let (code, stage, message) = match expected {
+        Expected::Content(INDIRECT) => (
+            ErrorCode::InvalidSignature,
+            Stage::Cms,
+            "SHA-1 signer digest over an Authenticode content digest that is not SHA-1",
+        ),
+        Expected::Content(TST_INFO) | Expected::Countersignature { .. } => (
+            ErrorCode::WeakAlgorithm,
+            Stage::Timestamp,
+            "SHA-1 timestamp signer digest requires --allow-sha1",
+        ),
+        // An RDP signature's id-data, the only other content a signer here
+        // signs.
+        Expected::Content(_) => (
+            ErrorCode::WeakAlgorithm,
+            Stage::Cms,
+            "SHA-1 RDP CMS requires --allow-sha1",
+        ),
+    };
+    VerificationError::new(code, stage, message)
+}
+
 #[cfg(test)]
 std::thread_local! {
     /// How often this thread digested a signer's content, for the tests of
@@ -573,18 +601,9 @@ fn verify_signer_inner<'a, 'c>(
     let sid = der::fields(si[1].expect(0x30)?, 2)?;
     ::der::asn1::UintRef::from_der(sid[1].full).map_err(crate::compat_error)?;
     let hash = algorithm(si[2])?;
-    if allow_bare && !allow_sha1 && hash == Hash::Sha1 {
-        return Err(VerificationError::new(
-            ErrorCode::WeakAlgorithm,
-            Stage::Cms,
-            "SHA-1 RDP CMS requires --allow-sha1",
-        )
-        .into());
+    if !allow_sha1 && hash == Hash::Sha1 {
+        return Err(sha1_signer_refused(expected).into());
     }
-    ensure!(
-        allow_sha1 || hash != Hash::Sha1,
-        "SHA-1 requires --allow-sha1"
-    );
     if let Expected::Content(_) = expected {
         ensure!(
             digest_algorithms.contains(&hash),

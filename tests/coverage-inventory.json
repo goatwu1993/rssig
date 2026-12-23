@@ -114,7 +114,9 @@
       "claim": "Explicit SHA-1 opt-in",
       "cases": [
         "alg-001-cab-sha1-denied",
-        "alg-001-cab-sha1-allowed"
+        "alg-001-cab-sha1-allowed",
+        "alg-001-sha1-timestamp-imprint",
+        "alg-001-sha1-timestamp-imprint-allowed"
       ]
     },
     {

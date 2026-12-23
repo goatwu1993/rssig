@@ -26,6 +26,7 @@ mod rdp_fixtures;
 mod rsa_key_sizes;
 mod set_aside_figures;
 mod set_order;
+mod sha1_digests;
 mod signature_policy;
 mod signed_data_version;
 mod signer_selection;
@@ -223,52 +224,70 @@ fn rsa_publisher() -> &'static RsaPublisher {
         use rand::SeedableRng;
         let mut rng = rand::rngs::StdRng::seed_from_u64(18);
         let key = rsa::RsaPrivateKey::new(&mut rng, 2048).unwrap();
-        let public = rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(key.to_public_key());
-        let id = identity();
-        let mut builder = CertificateBuilder::new(
-            Profile::Leaf {
-                issuer: id.root.tbs_certificate.subject.clone(),
-                enable_key_agreement: false,
-                enable_key_encipherment: false,
-            },
-            SerialNumber::from(18u32),
-            Validity {
-                not_before: tm(NOW - 10000),
-                not_after: tm(NOW + 10000),
-            },
-            Name::from_str("CN=rssig test publisher").unwrap(),
-            SubjectPublicKeyInfoOwned::from_key(public).unwrap(),
-            &id.root_key,
-        )
-        .unwrap();
-        builder
-            .add_extension(&ExtendedKeyUsage(vec![
-                ::der::asn1::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3"),
-            ]))
-            .unwrap();
-        RsaPublisher {
-            key,
-            cert: builder.build::<p256::ecdsa::DerSignature>().unwrap(),
-        }
+        let cert = rsa_leaf(&key, 18, "CN=rssig test publisher", "1.3.6.1.5.5.7.3.3");
+        RsaPublisher { key, cert }
     })
+}
+
+/// A leaf certificate for `key` under the test root, whose extKeyUsage holds
+/// `usage` alone.
+fn rsa_leaf(key: &rsa::RsaPrivateKey, serial: u32, subject: &str, usage: &str) -> Certificate {
+    let public = rsa::pkcs1v15::VerifyingKey::<sha2::Sha256>::new(key.to_public_key());
+    let id = identity();
+    let mut builder = CertificateBuilder::new(
+        Profile::Leaf {
+            issuer: id.root.tbs_certificate.subject.clone(),
+            enable_key_agreement: false,
+            enable_key_encipherment: false,
+        },
+        SerialNumber::from(serial),
+        Validity {
+            not_before: tm(NOW - 10000),
+            not_after: tm(NOW + 10000),
+        },
+        Name::from_str(subject).unwrap(),
+        SubjectPublicKeyInfoOwned::from_key(public).unwrap(),
+        &id.root_key,
+    )
+    .unwrap();
+    builder
+        .add_extension(&ExtendedKeyUsage(vec![
+            ::der::asn1::ObjectIdentifier::new_unwrap(usage),
+        ]))
+        .unwrap();
+    builder.build::<p256::ecdsa::DerSignature>().unwrap()
 }
 
 /// A SignerInfo like `signer_info`'s, with no other attributes, by the RSA
 /// publisher, digesting `content` and signing with `hash`.
 fn rsa_signer_info(hash: crypto::Hash, content: &[u8], unsigned: Vec<Vec<u8>>) -> Vec<u8> {
+    let signed = vec![attr(
+        &[42, 134, 72, 134, 247, 13, 1, 9, 3],
+        oid(cms::INDIRECT),
+    )];
+    rsa_signer_info_by(&rsa_publisher().cert, hash, content, signed, unsigned)
+}
+
+/// A SignerInfo by `cert`, a certificate of the RSA publisher's key,
+/// digesting `content` and signing with `hash`, whose signed attributes are
+/// `signed` and messageDigest.
+fn rsa_signer_info_by(
+    cert: &Certificate,
+    hash: crypto::Hash,
+    content: &[u8],
+    signed: Vec<Vec<u8>>,
+    unsigned: Vec<Vec<u8>>,
+) -> Vec<u8> {
     use rsa::pkcs1v15::SigningKey as RsaSigner;
     use signature::SignatureEncoding;
-    let id = rsa_publisher();
-    let mut attrs = [
-        attr(&[42, 134, 72, 134, 247, 13, 1, 9, 3], oid(cms::INDIRECT)),
-        attr(
-            &[42, 134, 72, 134, 247, 13, 1, 9, 4],
-            tlv(4, &hash.digest(content)),
-        ),
-    ];
+    let mut attrs = signed;
+    attrs.push(attr(
+        &[42, 134, 72, 134, 247, 13, 1, 9, 4],
+        tlv(4, &hash.digest(content)),
+    ));
     attrs.sort();
     let encoded = tlv(0x31, &attrs.concat());
-    let key = id.key.clone();
+    let key = rsa_publisher().key.clone();
     let (signature, suffix) = match hash {
         crypto::Hash::Sha1 => (RsaSigner::<sha1::Sha1>::new(key).sign(&encoded).to_vec(), 5),
         crypto::Hash::Sha256 => (
@@ -285,8 +304,8 @@ fn rsa_signer_info(hash: crypto::Hash, content: &[u8], unsigned: Vec<Vec<u8>>) -
         ),
     };
     let sid = seq(&[
-        crate::universal_string::name_der(&id.cert.tbs_certificate.issuer).unwrap(),
-        id.cert.tbs_certificate.serial_number.to_der().unwrap(),
+        crate::universal_string::name_der(&cert.tbs_certificate.issuer).unwrap(),
+        cert.tbs_certificate.serial_number.to_der().unwrap(),
     ]);
     let mut parts = vec![
         vec![2, 1, 1],
@@ -1156,6 +1175,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     ("rdp_fixtures::write", rdp_fixtures::write),
     ("wsh_fixtures::write", wsh_fixtures::write),
     ("digest_algorithms::write", digest_algorithms::write),
+    ("sha1_digests::write", sha1_digests::write),
     ("trust_loading::write", trust_loading::write),
     ("catalog_fixtures::write", catalog_fixtures::write),
     // Last but the seeds' generator, as they read committed jsign-signed

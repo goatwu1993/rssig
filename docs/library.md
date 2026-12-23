@@ -759,6 +759,20 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A timestamp's SHA-1 digest without the opt-in is `WeakAlgorithm`
+
+With `VerifyOptions::allow_sha1` false (no `--allow-sha1`), a timestamp whose
+messageImprint, or whose token's or countersignature's signer digest, is SHA-1
+fails `ErrorCode::WeakAlgorithm` at `Stage::Timestamp`, where it was
+`ErrorCode::InvalidTimestamp` at that stage (ALG-001, ALG-T010), so a caller
+that offers the opt-in for `WeakAlgorithm` now offers it here too. The error is
+the file's, or, for a signature `SignaturePolicy::Any` set aside, the one in
+that signature's `signature_outcomes` entry, also of a file that verifies. An
+Authenticode signer that digests with SHA-1 over another content digest is
+`ErrorCode::InvalidSignature` at `Stage::Cms` as before, since CMS-018 rejects
+it with the opt-in too; its message no longer names the opt-in. No
+verification result changes.
+
 #### A nested signature that `Any` sets aside whole counts toward the 64 of a file
 
 Under `SignaturePolicy::Any` a nested signature that does not parse, or that

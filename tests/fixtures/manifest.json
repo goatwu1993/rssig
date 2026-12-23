@@ -21049,6 +21049,65 @@
       "cases": [
         "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
       ]
+    },
+    {
+      "file": "alg-sha1-timestamp-imprint.exe",
+      "sha256": "b86c30c1a8f90d54107b21cf79284acaa44669689ac0bcb40328405c1d6f2969",
+      "bytes": 3992,
+      "description": "ALG-001 fixture: a SHA-256 PE signature whose RFC 3161 token's messageImprint is the SHA-1 digest of the signature value; its signer, the RSA test TSA (issued by the test root), digests with SHA-256. Verifies only with --allow-sha1. Every other check passes. Deterministic public test-only keys; never execute.",
+      "generator": "engine/src/tests/sha1_digests.rs::regenerate_sha1_digest_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-001-sha1-timestamp-imprint",
+        "alg-001-sha1-timestamp-imprint-allowed"
+      ]
+    },
+    {
+      "file": "alg-sha1-timestamp-token-signer.exe",
+      "sha256": "c89f93d44d0a42ff69c7dba28ab7c295e1a2c1fe827936b9172d25dd84bb794b",
+      "bytes": 3984,
+      "description": "ALG-001 fixture: a SHA-256 PE signature whose RFC 3161 token has a SHA-256 messageImprint and a signer, the RSA test TSA (issued by the test root), that digests with SHA-1, the algorithm the token's digestAlgorithms lists alone. Verifies only with --allow-sha1. Every other check passes. Deterministic public test-only keys; never execute.",
+      "generator": "engine/src/tests/sha1_digests.rs::regenerate_sha1_digest_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-001-sha1-timestamp-token-signer",
+        "alg-001-sha1-timestamp-token-signer-allowed"
+      ]
+    },
+    {
+      "file": "alg-sha1-countersignature-signer.exe",
+      "sha256": "976607ef5fc5ceee14a8a59654264cbf9d2d2ee0962ca3eecaf0294099a78d70",
+      "bytes": 3224,
+      "description": "ALG-001 fixture: a SHA-256 PE signature whose PKCS#9 countersignature's signer, the RSA test TSA (issued by the test root), digests with SHA-1. Verifies only with --allow-sha1. Every other check passes. Deterministic public test-only keys; never execute.",
+      "generator": "engine/src/tests/sha1_digests.rs::regenerate_sha1_digest_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-001-sha1-countersignature-signer",
+        "alg-001-sha1-countersignature-signer-allowed"
+      ]
+    },
+    {
+      "file": "alg-sha1-signer-over-sha256-content.exe",
+      "sha256": "1c1e38add604556e618c43fd9654bddb1f5109edd2d9c4292c6c6c2e013dc607",
+      "bytes": 2552,
+      "description": "ALG-001 and CMS-018 fixture: the PE signature's SpcIndirectDataContent digests the image with SHA-256, and its one SignerInfo, by the RSA test publisher (issued by the test root), digests with SHA-1, the algorithm digestAlgorithms lists alone. An Authenticode signer digests with the algorithm its content names, so --allow-sha1 does not make it verify. Every other check passes. Deterministic public test-only keys; never execute.",
+      "generator": "engine/src/tests/sha1_digests.rs::regenerate_sha1_digest_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-001-sha1-signer-over-a-sha256-content-digest",
+        "cms-018-rejects-a-sha1-signer-over-a-sha256-content-digest-with-allow-sha1"
+      ]
+    },
+    {
+      "file": "alg-sha1-listed-by-timestamp-token.exe",
+      "sha256": "86d5895051c3e187bd62618c77c853129c2fb5b48ff02443c5a3163a743c928a",
+      "bytes": 4016,
+      "description": "ALG-001 fixture: a SHA-256 PE signature whose RFC 3161 token's digestAlgorithms lists SHA-1 beside SHA-256, which its messageImprint and its signer, the RSA test TSA (issued by the test root), both use. Verifies without --allow-sha1. Deterministic public test-only keys; never execute.",
+      "generator": "engine/src/tests/sha1_digests.rs::regenerate_sha1_digest_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "alg-001-a-timestamp-token-that-only-lists-sha1-needs-no-opt-in"
+      ]
     }
   ]
 }

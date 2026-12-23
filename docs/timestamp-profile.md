@@ -49,7 +49,10 @@ The verifier uses the same borrowed TSTInfo structural parser as inspection:
   is preserved by inspection. No global serial-uniqueness or request/nonce
   matching claim is made for embedded timestamps.
 - MessageImprint has exactly an AlgorithmIdentifier and OCTET STRING. Existing
-  digest, parameter and SHA-1 rules apply; its digest must bind the parent's exact
+  digest, parameter and SHA-1 rules apply (a SHA-1 imprint or signer digest
+  without `--allow-sha1` is `weak_algorithm` at `timestamp`,
+  [ALG-001](alg.md#alg-001-a-sha-1-content-digest-is-rejected-unless---allow-sha1-is-given));
+  its digest must bind the parent's exact
   signature bytes, independently of image/CMS content hashes.
 - genTime is GeneralizedTime, with the existing strict calendar, UTC and exact
   fractional-decimal checks. PKCS#9 signingTime also permits canonical UTCTime.
