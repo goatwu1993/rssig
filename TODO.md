@@ -72,11 +72,11 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T145` | CRL-T144 test: Cross-check a listing or a release across the CRLs of an issuer in the revocation cross-check |
+| `CRL` | `CRL-T146` | CRL-T145 fix: Reject a CRL whose authorityKeyIdentifier has a field out of order or repeated |
 | `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
 | `PATH` | `PATH-T075` | PATH-T074 fix: Process rfc822Name and URI name constraints |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
-| `CMS` | `CMS-T018` | CMS-T017 fix: Accept signed attributes in the order received |
+| `CMS` | `CMS-T019` | CMS-T018 fix: Refuse an embedded certificate with a stray field after its subjectPublicKeyInfo |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
 | `LIMIT` | `LIMIT-T057` | LIMIT-T056 fix: Hold a certificate whose name is millions of RDNs within the bound of a file that verifies |
@@ -252,12 +252,6 @@ that.
 
 ### PATH
 
-- [ ] **PATH-T071** fix: Find what a certificate extension read with a field out of order changes.
-  x509-cert skips an optional field that stands after a higher numbered one
-  (CRL-T143), and rssig reads cRLDistributionPoints, authorityKeyIdentifier
-  and others with it. Its own reader of nameConstraints seems to leave a
-  permittedSubtrees after excludedSubtrees unread, not verified. Found in
-  CRL-T136.
 - [ ] **PATH-T011** test: Pin how the PATH-013 callback rejection ranks against webpki's errors.
   Detail in [path-t011.md](docs/tasks/path-t011.md).
 - [ ] **PATH-T012** fix: Read an x400Address in a certificate's GeneralNames (owner decision: it accepts more).
@@ -677,6 +671,14 @@ that.
   Owner decision (PR #375): "Any certified signer" (2026-12-23), not the recommended option: it costs a second path search and
   revocation check, which the task must bound. Changes CRL-007 (Decided) and CRL-042 (Decided, diagnostics). Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
+- [ ] **CRL-T145** fix: Reject a CRL whose authorityKeyIdentifier has a field out of order or repeated (owner decision).
+  x509-cert drops such a field (PATH-T071), so a CRL whose keyIdentifier
+  stands after its authorityCertIssuer reads as naming no key and is used,
+  where one that does not decode is `malformed_authority_key_identifier`.
+  OpenSSL and Bouncy Castle refuse both. Refusing it can accept more, as
+  CRL-067 says of its rule: a source's CRL may then replace one that lists
+  the signer. CRL-067 also cites `tasn_dec.c:469-471` for a field OpenSSL
+  mostly refuses at `:440-453`, as PATH-013 says; correct it with this.
 - [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope.
   Owner decision (PR #375): "Read the names (Recommended)" (2026-12-23); it changes CRL-013 and CRL-010 (both Decided).
   Detail in [crl-t130.md](docs/tasks/crl-t130.md).
@@ -792,6 +794,11 @@ that.
 - [ ] **CMS-T017** fix: Accept signed attributes in the order received.
   Owner decision (PR #375): "Accept, like OpenSSL (Recommended)" (2026-12-23); it changes CMS-008 (Decided), for the order of the list
   only. Detail in [cms-t017.md](docs/tasks/cms-t017.md).
+- [ ] **CMS-T018** fix: Refuse an embedded certificate with a stray field after its subjectPublicKeyInfo.
+  x509-cert skips a `[0]` there, or a second `[1]` (PATH-T071), and OpenSSL's
+  template does not read such a certificate. rssig's path builder refuses it
+  on a path; whether integrity-only verification or a report reads one is to
+  be measured.
 
 ### APPX
 

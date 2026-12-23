@@ -2086,6 +2086,37 @@ fn constrained(
     Chain::new(&leaf, &[&ca], &root)
 }
 
+/// PATH-013 (PATH-T071): the builder reads nameConstraints itself, and fails
+/// a list that stands twice or out of order, in an intermediate as in a root,
+/// whose extensions `malformed_extension` does not judge.
+#[test]
+fn a_name_constraints_list_stands_once_and_in_order() {
+    let list = |tag| tlv(tag, &forge::seq(&[forge::dns("example.com")]));
+    let (permitted, excluded) = (list(0xa0), list(0xa1));
+    let chain = |lists: &[&Vec<u8>], in_root: bool| {
+        let (mut root, mut ca, leaf) = basic();
+        let lists: Vec<_> = lists.iter().map(|list| list.to_vec()).collect();
+        let constraints = forge::extension(&forge::id_ce(30), true, &forge::seq(&lists));
+        if in_root {
+            root = root.with(constraints);
+        } else {
+            ca = ca.with(constraints);
+        }
+        Chain::new(&leaf, &[&ca], &root)
+    };
+    for in_root in [false, true] {
+        chain(&[&permitted, &excluded], in_root).accepts(&[0]);
+        for lists in [
+            &[&permitted, &permitted][..],
+            &[&permitted, &permitted, &excluded],
+            &[&excluded, &permitted],
+            &[&excluded, &excluded],
+        ] {
+            chain(lists, in_root).fails(PathError::BadDer);
+        }
+    }
+}
+
 #[test]
 fn a_dns_name_must_be_within_the_permitted_and_outside_the_excluded() {
     let dns = forge::dns;

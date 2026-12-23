@@ -2491,6 +2491,41 @@ fn bad_path_distribution_point_without_a_name() {
     }
 }
 
+/// PATH-013 (PATH-T071): a certificate whose cRLDistributionPoints or
+/// authorityKeyIdentifier holds a field twice or out of order fails the path,
+/// reported as an extension that does not decode and naming its certificate.
+#[test]
+fn bad_path_extension_field_repeated_or_out_of_order() {
+    for (input, extension, in_signer) in [
+        ("bad-path-leaf-crldp-name-repeated.exe", "2.5.29.31", true),
+        (
+            "bad-path-leaf-crldp-name-repeated-after-reasons.exe",
+            "2.5.29.31",
+            true,
+        ),
+        ("bad-path-leaf-aki-key-after-issuer.exe", "2.5.29.35", true),
+        ("bad-path-ca-aki-key-repeated.exe", "2.5.29.35", false),
+    ] {
+        let output = run(input, "fixtures/path-root.der");
+        let error = output.failure();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
+        assert_eq!(error.stage, Stage::CertificateChain, "{input}");
+        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details["extension"], extension, "{input}");
+        assert_eq!(
+            error.message,
+            format!("certificate extension {extension} does not decode"),
+            "{input}"
+        );
+        let named = if in_signer {
+            error.details["certificate"]["sha256"].clone()
+        } else {
+            embedded_issuer(input)["sha256"].clone()
+        };
+        assert_eq!(error.details["certificate_sha256"], named, "{input}");
+    }
+}
+
 /// PATH-T031: a TSA issued by an intermediate with a critical
 /// certificatePolicies, shaped like Microsoft Time-Stamp PCA 2010, verifies;
 /// one whose certificatePolicies, or its qualifier, does not decode fails,

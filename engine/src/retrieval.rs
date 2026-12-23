@@ -6265,4 +6265,25 @@ mod tests {
             ErrorCode::InvalidCertificate
         );
     }
+    /// PATH-013 (PATH-T071): a point whose name is written twice lists no
+    /// point; the second is not dropped.
+    #[test]
+    fn discovery_rejects_a_point_with_a_repeated_name() {
+        let point = |name: u8| [0xa0, 0x05, 0xa0, 0x03, 0x86, 0x01, name];
+        let mut cert = signer_with_points("a", 1);
+        let mut listed = |points: &[&[u8]]| {
+            let ext = cert.tbs_certificate.extensions.iter_mut().flatten();
+            let ext = ext
+                .into_iter()
+                .find(|e| e.extn_id.to_string() == "2.5.29.31");
+            let names = points.concat();
+            let length = names.len() as u8;
+            let value = [&[0x30, length + 2, 0x30, length][..], &names].concat();
+            ext.unwrap().extn_value = ::der::asn1::OctetString::new(value).unwrap();
+            crl_distribution_points(&cert)
+        };
+        assert_eq!(listed(&[&point(b'a')]).unwrap(), ["a"]);
+        let twice = listed(&[&point(b'a'), &point(b'b')]);
+        assert_eq!(twice.unwrap_err().code, ErrorCode::InvalidCertificate);
+    }
 }

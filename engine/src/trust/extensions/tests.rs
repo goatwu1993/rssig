@@ -157,6 +157,51 @@ fn only_the_extensions_rssig_or_webpki_decode_are_judged() {
     assert!(malformed_extension(&x400).is_some());
 }
 
+/// PATH-013 (PATH-T071): a field that stands twice or out of order in an
+/// extension that holds names is malformed, though x509-cert decodes the value
+/// without that field.
+#[test]
+fn an_extension_whose_fields_do_not_ascend_is_malformed() {
+    let issuer = include_bytes!("../../../../tests/fixtures/path-issuer.der");
+    let issuer = Certificate::from_der(issuer).unwrap();
+    let judged = |oid: &str, value: &[u8]| {
+        let mut cert = issuer.clone();
+        let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.retain(|e| e.extn_id.to_string() != oid);
+        extensions.push(x509_cert::ext::Extension {
+            extn_id: oid.parse().unwrap(),
+            critical: false,
+            extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+        });
+        malformed_extension(&cert)
+    };
+    let malformed = |oid: &str| Some((oid.parse().unwrap(), policy::DOES_NOT_DECODE));
+    // fullName [0] twice; keyIdentifier [0] after authorityCertIssuer [1];
+    // permittedSubtrees [0] twice.
+    let name = [0xa0, 0x04, 0xa0, 0x02, 0x86, 0x00];
+    let subtrees = [0xa0, 0x05, 0x30, 0x03, 0x82, 0x01, b'a'];
+    for (oid, once, value) in [
+        (
+            "2.5.29.31",
+            [&[0x30, 0x08, 0x30, 0x06][..], &name].concat(),
+            [&[0x30, 0x0e, 0x30, 0x0c][..], &name, &name].concat(),
+        ),
+        (
+            "2.5.29.35",
+            vec![0x30, 0x07, 0x80, 0x01, 0x07, 0xa1, 0x02, 0x86, 0x00],
+            vec![0x30, 0x07, 0xa1, 0x02, 0x86, 0x00, 0x80, 0x01, 0x07],
+        ),
+        (
+            "2.5.29.30",
+            [&[0x30, 0x07][..], &subtrees].concat(),
+            [&[0x30, 0x0e][..], &subtrees, &subtrees].concat(),
+        ),
+    ] {
+        assert_eq!(judged(oid, &once), None, "{oid}");
+        assert_eq!(judged(oid, &value), malformed(oid), "{oid}");
+    }
+}
+
 /// PATH-006: a critical extension is judged unless rssig or webpki
 /// processes it on a path, and rssig rejects at least every critical
 /// extension the resolved webpki rejects, so it never accepts one webpki

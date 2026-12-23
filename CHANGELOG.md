@@ -14,6 +14,18 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A certificate whose cRLDistributionPoints or authorityKeyIdentifier has a
+  field repeated or out of order now fails the path:
+  `certificate_chain_invalid` with `details.reason` `malformed_extension`.
+  Before, rssig could miss a revocation in a CRL for a distribution point it
+  did not read. When such a certificate is an intermediate on the first path,
+  a later valid path can now verify where the first one failed, as
+  `ambiguous_issuer_keys` for one. A signer whose nameConstraints repeats its
+  permittedSubtrees, refused before too, reports `malformed_extension` as well.
+  In the library, `crl_distribution_points` fails for such a
+  cRLDistributionPoints
+  ([migration note](docs/library.md#a-certificate-extension-with-a-field-repeated-or-out-of-order-fails-the-path);
+  PATH-013, PATH-T071).
 - A timestamp's SHA-1 digest without `--allow-sha1` (an RFC 3161 token's
   messageImprint, or the digest of a token's or countersignature's signer) is
   now `weak_algorithm` at `timestamp`, where it was `invalid_timestamp`. An

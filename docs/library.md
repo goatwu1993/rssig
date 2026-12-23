@@ -981,6 +981,27 @@ root or CRL (one such root fails a whole system enumeration); and a retrieved
 CRL holding one does not load (`ErrorCode::InvalidCrl` among the retrieval
 failures). Match the codes, never the messages.
 
+#### A certificate extension with a field repeated or out of order fails the path
+
+A signer, timestamp signer, RDP signer or intermediate whose
+cRLDistributionPoints or authorityKeyIdentifier holds a tagged field twice, or
+after a higher numbered one, could verify, with or without revocation, read
+without that field: a CRL for a distribution point it dropped was not asked.
+It now fails with `ErrorCode::CertificateChainInvalid` at
+`Stage::CertificateChain`, its `details` `reason` `malformed_extension`,
+`extension` `2.5.29.31` or `2.5.29.35` and `certificate_sha256` the
+certificate, as any such extension that does not decode
+([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path);
+PATH-T071). A signer whose nameConstraints repeats its permittedSubtrees, or a
+subtree's minimum, fails as before, now with the `reason`
+`malformed_extension` and the `extension` `2.5.29.30` where it had the
+`failure` `end_entity_name_constraints`. A signature whose first path runs through such
+an intermediate can now verify by a later path that is valid on its own, where
+that first path failed as `ambiguous_issuer_keys`, at a root whose extension
+does not decode or at a work limit. `crl_distribution_points` returns
+`ErrorCode::InvalidCertificate` for such a cRLDistributionPoints.
+Integrity-only verification builds no path and does not change.
+
 #### A distribution point with neither a name nor a CRL issuer fails the path
 
 A signer, timestamp signer, RDP signer or intermediate whose

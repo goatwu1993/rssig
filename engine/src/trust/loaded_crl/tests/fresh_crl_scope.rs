@@ -32,6 +32,13 @@ fn any_of(scope: &[PointName], names: &[PointName]) -> bool {
         .any(|name| scope.iter().any(|named| named.matches(name)))
 }
 
+/// A certificate's points, read as PATH-013 judges them.
+fn certificate_points(
+    cert: &Certificate,
+) -> Result<Option<(bool, CrlDistributionPoints)>, ::der::Error> {
+    crate::set_order::extension(&cert.tbs_certificate)
+}
+
 fn matches(
     point: &DistributionPoint,
     scope: &[PointName],
@@ -90,7 +97,7 @@ pub(in crate::trust) fn listing_in_scope(
     let Some(name) = &idp.distribution_point else {
         return true;
     };
-    let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
+    let points = match certificate_points(cert) {
         Ok(points) => points.map(|(_, points)| points.0).unwrap_or_default(),
         Err(_) => return true,
     };
@@ -114,7 +121,7 @@ pub(in crate::trust) fn authority_for(
     if idp.only_contains_ca_certs && end_entity || idp.only_contains_user_certs && !end_entity {
         return Some(false);
     }
-    let points = cert.tbs_certificate.get::<CrlDistributionPoints>().ok()?;
+    let points = certificate_points(cert).ok()?;
     let points = points.map(|(_, points)| points.0);
     let name = match (&idp.distribution_point, &points) {
         (Some(name @ DistributionPointName::FullName(_)), _) => name,
