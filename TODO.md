@@ -110,11 +110,14 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T050 and LIMIT-T053.
+  counter goes. Waits for LIMIT-T052 and LIMIT-T053.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
   LIMIT-T040 fixed, or named in its PR as safe to leave with the reason.
+  Its bound must cover path-search time: with only `reports` left, a package of 250 KB (60 signatures spending the name-constraint subtrees over
+  250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
+  `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
 - [ ] **LIMIT-T043** fix: Decide whether an RDP result lists once what its signers share (owner decision).
   The signers of an RDP signature (64 at most, CMS-010) hold one report of a
   certificate they share (LIMIT-T037, LIMIT-T039), but the JSON result still
@@ -133,13 +136,23 @@ that.
   PR #346 at `e6c46b9`, 2026-12-23; main at `05a5ee0` takes the same 13 s for the 20,000). The sort is named from the growth and the source,
   not from a profile: the fix confirms it first. Covers every SET OF rssig decodes so, in each format and in a CRL's names, measured for each.
   Found by the independent judge of PR #346.
+- [ ] **LIMIT-T052** fix: Charge a report for each nested signature set aside whole.
+  Under `any`, a nested signature that does not parse, or whose SignedData holds more than one SignerInfo (CMS-017), returns through
+  `walk.failed` in `verify_signature` (`engine/src/verify/authenticode.rs`) with an outcome of its own and before any `budget.report`; only
+  `cms_objects`, which LIMIT-T027 removes, bounds either kind (LIMIT-003, the `reports` row of docs/verification-budgets.md). With only
+  `reports` left, a bundle of 173 KB, 63 members of 16,383 two-octet nested signatures each, verifies with a peak of 611 MB and 340 MB of
+  JSON (`bundle_report_figures`, `Unparsable`, 2026-12-23); the kind with several SignerInfos is read in the code and not measured. Any
+  Authenticode format can hold them. Charge each to `reports`, or say why it is safe; measure both kinds, and check which files with
+  timestamps a charge would newly refuse, since a countersignature takes a report and no CMS object. Found in LIMIT-T050.
 - [ ] **LIMIT-T053** fix: Keep what a set-aside failure holds of its certificates in fewer octets.
   Under `SignaturePolicy::Any` each failed signature keeps its `VerificationError.details`, a map of JSON values with its certificates' reports
   whole (`without_crl` and `reports` in `engine/src/trust.rs`). A PE of 7,130 KB with 16 nested signatures that fail for want of a CRL verifies
   under today's counters and holds 729 MB, about 105 times the file (row (e) of `held_memory_figures`, 2026-12-23). LIMIT-T049 bounds the
   reports of signatures that verify, not these, and LIMIT-T027 removes the counters that hold the number and size of such signatures down.
   A failed signature's decoded certificates may be dropped before its nested ones are read (`verify_signature`). Found by the scope check of
-  LIMIT-T049.
+  LIMIT-T049. An MSIX package of 42 KB whose one signature fails for want of a CRL and lists 85 certificates (4.0 MB expanded, an extKeyUsage of
+  9,879 three-octet purposes in each CA's) holds 2,410 MB under today's counters, about 600 times its octets, with LIMIT-T049 in: the file's
+  error, the outcome and its copy each hold the reports (`bundle_report_figures`, `Chains(Purposes)`; independent judge of PR #355).
 - [ ] **LIMIT-T054** fix: Read a CRL's issuingDistributionPoint without holding every name decoded.
   `IssuingPoint::of` (`engine/src/trust.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
@@ -206,15 +219,6 @@ that.
   that brings fresh keys pays again (64 searches today: 448 × 64 = 28,672 checks). The CRLs are configuration or retrieved. `crypto_operations` (1,024) holds this today, as does each search's reservation of the store's bytes (`charge_loaded`), and
   LIMIT-T027 removes those counters. Read what OpenSSL and Bouncy Castle do per chain before
   proposing a figure.
-- [ ] **LIMIT-T050** fix: Decide what bounds the certificate reports of an MSIX/AppX file whose signatures are compressed.
-  A signature part may be DEFLATE-compressed and expand to 4 MiB, and what a failure reports is bounded by the expanded octets
-  (POLICY-003): an MSIX of 22 KB whose signature holds 46 certificates of 60 KB fails with 22.8 MB of JSON, 1,022 times the file
-  (`an_msix_failure_is_bounded_by_the_signature_as_it_expands`, debug build, 2026-12-22). The command line refuses to print it
-  (LIMIT-007); a library caller has no such guard. For a bundle, read in the code and not measured: its members' signatures may expand
-  to 256 MiB together, held down today by `decoded_bytes`, `certificates` and `report_certificates`, which LIMIT-T027 removes. Measure
-  a bundle under `any` with those out of reach, then bound it or say why it is safe. Found in LIMIT-T047.
-  A success holds more than the file too: an MSIX of 27 KB whose compressed signature carries 62 unused certificates of 64 KB verifies
-  under today's counters and holds 121 MB, 4,460 times the file (release build, PR #351 before its merge, 2026-12-23).
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads
@@ -1365,7 +1369,7 @@ that.
 ### APPX
 
 - [ ] **APPX-T001** refactor: Number the `APPX-` index. Fill
-  [docs/appx-decisions.md](docs/appx-decisions.md) from its skeleton. Move an
+  [docs/appx-decisions.md](docs/appx-decisions.md) from its candidate rules. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
   Waits for RDP-T002.
 - [ ] **APPX-T010** fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision).

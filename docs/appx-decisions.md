@@ -1,6 +1,6 @@
 # MSIX/AppX format decisions
 
-**Skeleton.** This index is not numbered yet. It answers one question: **How is a MSIX/AppX file parsed and hashed for signing?** Its format and the rule for placing a decision are in [Decision indexes](decisions.md#which-index).
+This index answers one question: **How is a MSIX/AppX file parsed and hashed for signing?** Its format and the rule for placing a decision are in [Decision indexes](decisions.md#which-index). One entry is numbered; the other rules are still the [candidate rules](#candidate-rules) below, which APPX-T001 numbers.
 
 ## Scope
 
@@ -16,7 +16,70 @@ MSIX/AppX packages and bundles: ZIP, block map, Publisher, bundle members.
 
 ## Order
 
-When numbered, entries follow the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics.
+When numbered, entries follow the tiers of [CRL decisions](crl.md#order): fail-open, availability, result diagnostics. Until APPX-T001 orders the index, a new entry takes the next free number.
+
+## Index
+
+| ID | Decision | Status | Pins |
+|---|---|---|---|
+| [APPX-001](#appx-001-a-bundles-signature-parts-expand-to-at-most-4-mib-together) | A bundle's signature parts expand to at most 4 MiB together | Observed | acceptance |
+
+## Tier 2: availability
+
+### APPX-001: A bundle's signature parts expand to at most 4 MiB together
+
+The signature part of a package or bundle, `AppxSignature.p7x` with its `PKCX`
+header, may be stored compressed and expands to at most 4 MiB. The parts of a
+bundle and of all its packages expand to at most 4 MiB together, the bundle's
+own counted first and then each package's in manifest order. The package that
+takes the sum past that fails the file before it is verified, under either
+signature policy and with integrity only: `invalid_appx` at `appx`, message
+`bundle packages' total signature size limit`, `details.bundle_package` naming
+it. The check comes after that of the 256 MiB a bundle and its packages may
+declare uncompressed, whose code and stage it shares, so a package past both
+fails that one ([appx.md](appx.md#bundles)).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft: no document was found that limits the size of
+    `AppxSignature.p7x` or the number of a bundle's packages (a search of
+    learn.microsoft.com on 2026-12-23, not a reading of every page). The sizes
+    found are the Store's, of whole files, in
+    [App package requirements for MSIX app](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)
+    (page updated 2026-08-24, read 2026-12-23), "Package format requirements",
+    "Package size": ".msixbundle or .appxbundle: 25 GB maximum per bundle" and
+    ".msix or .appx packages targeting Windows 10 or Windows 11: 25 GB maximum
+    per package".
+  - jsign cf5d2ce refuses a signature entry that declares more than 1 MiB
+    (`jsign-core/src/main/java/net/jsign/appx/APPXFile.java:210`), one file at
+    a time. osslsigncode 04c9aa7e refuses a compressed entry that declares
+    more than 1 MiB and at least 100 times its compressed size
+    (`appx.c:1929-1930`). relic 02c54d58 expands the entry with no limit
+    (`lib/signappx/verify.go:167-183`) and verifies every package of a bundle
+    with no count or size (`lib/signappx/bundle.go:95-103`). None bounds the
+    signatures of a bundle together.
+  - Written argument: the figure is rssig's own, and rejects bundles that no
+    reference refuses for this. What a result, verified or failed, holds of
+    certificates grows with the signatures as they expand (POLICY-003), not
+    with the file, and up to 63 packages each bring a part. With only the 64
+    reports of LIMIT-003 to hold it, a bundle of 501 KiB gave 5 GB of JSON and
+    one of 925 KiB took over a minute and 7.9 GB of memory, on main at c191409
+    ([LIMIT-T050](tasks/limit-t050.md)). What one part may hold bounds them
+    all instead, as one ZIP's 256 MiB bounds a bundle's packages (APPX-T013),
+    so a bundle costs what one package can. It leaves 64 KiB for each of 64
+    signatures, or 128 KiB for each of 32 with a timestamp, where a signature
+    of this repository's fixtures takes about 3 KB.
+- **Unit tests:** `a_bundle_and_its_packages_share_one_signature_cap`,
+  `a_package_past_the_signature_cap_is_not_verified` and
+  `the_expansion_cap_is_checked_before_the_signature_cap`
+  (`engine/src/verify/appx.rs`); `a_signature_part_expands_to_at_most_4_mib`
+  (`engine/src/tests/appx_fixtures.rs`: one part's own limit) and
+  `a_bundle_is_verified_under_the_4_mib_signature_cap` (there: the cap
+  `verify_bundle` passes, where the first three choose their own).
+- **Note:** The cases' filler is an unsigned attribute, which counts here and
+  is in no report: the bound is of what is expanded, not of what is listed.
 
 ## Candidate rules
 

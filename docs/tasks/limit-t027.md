@@ -453,10 +453,13 @@ one and its timestamp another. What that leaves, on these figures:
 - **Time.** A report is one search, but for an RDP signer, whose search is
   made again for each of up to three usages (`USAGES`, `engine/src/rdp.rs`),
   so 64 reports are at most 64 searches, or 192 for an RDP signature of 64
-  signers. At up to 0.45 s a search (long names against many subtrees; the
-  other kinds less) that is about half a minute for the worst file measured,
-  and a minute and a half for an RDP signature built the same way, which was
-  not run. That is about what the budget admitted before LIMIT-T036 (58 to
+  signers. At up to about 0.9 s a search (long names against many subtrees;
+  the other kinds less) that is about a minute: a package of 60 such
+  signatures takes 52 s, and 63 s on a busier machine (`ConstraintSearches`
+  of `bundle_report_figures`, [limit-t050.md](limit-t050.md#the-figures),
+  2026-12-23; 0.45 s a search, as this said before, was too low). An RDP
+  signature built the same way would take about three minutes, which was not
+  run. That is about what the budget admitted before LIMIT-T036 (58 to
   100 s) and far above what it admits with LIMIT-T036 in, which is under
   five seconds here: of the files in the table, the budget refused those of
   path-build calls, of signature checks and of long names by another
@@ -557,9 +560,10 @@ in its description.
 | 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once (done) | no |
 | 4i | LIMIT-T018: read a certificate's distribution points once per verification, and match no more than 16 issuer-relative ones (done; the owner chose OpenSSL's cap on 2026-12-22) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
 | 4j | LIMIT-T048: prepare a path certificate's names once for a verification (done; added on 2026-12-22, when LIMIT-T018 found it) | no |
-| 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together, or say why it is safe (added on 2026-12-23, when LIMIT-T047 found it) | not known until a bundle is measured |
+| 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together (done; added on 2026-12-23, when LIMIT-T047 found it) | rejects more: a bundle whose signature parts, its packages' included, expand to more than 4 MiB together (APPX-001) |
 | 4l | LIMIT-T049: keep what a verification decodes and reports in lists with the room they need, and one report of each certificate (done; added on 2026-12-22, when the judges of LIMIT-T018 and LIMIT-T048 found it) | no |
 | 4m | LIMIT-T053: keep what a set-aside failure holds of its certificates in fewer octets (added on 2026-12-23, when the scope check of LIMIT-T049 found it) | not known until its fix is chosen |
+| 4n | LIMIT-T052: charge a report for each nested signature set aside whole, one that does not parse or holds several SignerInfos (added on 2026-12-23, when LIMIT-T050 found it) | rejects more, if each is charged |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
@@ -755,7 +759,14 @@ line's count must not pass
 LIMIT-002, the 64 retained CRLs, is Decided; neither reference caps a
 store, and CRL-T141 asks whether the count stays once a store's size no
 longer multiplies a verification's work. Recommended: drop the retained
-count once LIMIT-T029 and CRL-T140 have merged; keep the 32 MiB a store
+count once LIMIT-T029 and CRL-T140 have merged and LIMIT-T040 is decided:
+once LIMIT-T027 removes `crypto_operations`, the count is what bounds the
+CRL signatures of one path search, the CRLs of a name times the issuer keys
+of that name (448 checks for 64 CRLs and 7 keys, LIMIT-T040), for a store
+the command line or retrieval fills; a library caller's own store has no
+count (LIMIT-002). Without the count only the 32 MiB retrieval may add
+would bound what it adds, about 200,000 CRLs of the smallest kind (167
+octets among the fixtures). Keep the 32 MiB a store
 retains, as rssig's own, since a fetched body is a source's and not the
 caller's configuration and that cap is the engine's one bound on the memory
 retrieval adds; and keep a source's own request and time limits. Bouncy Castle's 15 s is for one read, where rssig

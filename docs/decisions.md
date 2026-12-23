@@ -27,7 +27,7 @@ section; a skeleton index has only the latter.
 | `PS-` | [ps-decisions.md](ps-decisions.md) (skeleton) | PowerShell and PowerShell XML scripts |
 | `WSH-` | [wsh-decisions.md](wsh-decisions.md) (skeleton) | Windows Script Host scripts |
 | `RDP-` | [rdp-decisions.md](rdp-decisions.md) (skeleton) | RDP signed settings |
-| `APPX-` | [appx-decisions.md](appx-decisions.md) (skeleton) | MSIX/AppX packages and bundles |
+| `APPX-` | [appx-decisions.md](appx-decisions.md) (one entry; the rest candidate rules) | MSIX/AppX packages and bundles |
 
 A new subject gets its own prefix and index file directly under `docs/`, and
 a row here. Format indexes are named `<format>-decisions.md` because the

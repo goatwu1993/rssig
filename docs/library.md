@@ -759,6 +759,14 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A bundle's signatures expand to at most 4 MiB together
+
+An MSIX/AppX bundle whose `AppxSignature.p7x` parts, its own and its
+packages', expand to more than 4 MiB together fails `invalid_appx` at `appx`,
+with `details.bundle_package` naming the package that takes them past it,
+where it could verify (APPX-001, LIMIT-T050). One part's own limit stays 4
+MiB. No API changes.
+
 #### A signer's `invalid_eku` names the signer and the required usage
 
 This changes the CLI's JSON result and the library's `VerificationError`: every

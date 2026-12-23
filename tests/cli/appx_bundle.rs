@@ -532,3 +532,50 @@ fn appxbundle_resource_boolean() {
         "appx",
     );
 }
+
+/// APPX-001: the signature parts of a bundle and its package may expand to
+/// 4 MiB together. No report lists what fills them, so the result is small.
+#[test]
+fn appx_001_bundle_signatures_of_4_mib_together_verify() {
+    success("good-appxbundle-signatures-4-mib.msixbundle", false, 1);
+}
+
+/// APPX-001: the same bundle with one octet more names the package that
+/// passes the limit, and reports nothing of the bundle, under either
+/// signature policy and with integrity only.
+#[test]
+fn appx_001_bundle_signatures_over_4_mib_together_are_refused() {
+    const TRUSTED: &[&str] = &[
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+    ];
+    for mode in [TRUSTED, &["--integrity-only"]] {
+        for policy in ["all", "any"] {
+            let options = ["--time", "1800000000", "--signatures", policy];
+            let out = run_fixture(
+                "bad-appxbundle-signatures-over-4-mib.msixbundle",
+                &[&["verify"], mode, &options].concat(),
+            );
+            expect_failure(
+                &out,
+                1,
+                "invalid_appx",
+                "Invalid MSIX/AppX package",
+                Some("appx"),
+                None,
+            );
+            let result = &out.json["results"][0];
+            let error = &result["error"];
+            assert_eq!(
+                error["message"],
+                "bundle packages' total signature size limit"
+            );
+            assert_eq!(error["details"]["bundle_package"], "neutral.appx");
+            assert!(result.get("signatures").is_none());
+            assert!(error.get("signature_outcomes").is_none());
+        }
+    }
+}

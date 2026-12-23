@@ -17,6 +17,10 @@ const MANIFEST: &str = "AppxManifest.xml";
 const BUNDLE_MANIFEST: &str = "AppxMetadata/AppxBundleManifest.xml";
 const CI: &str = "AppxMetadata/CodeIntegrity.cat";
 const XML_LIMIT: usize = 8 * 1024 * 1024;
+/// What the signature part of one package may expand to, and what those of a
+/// bundle and its packages may together (`verify::appx::verify_bundle`).
+pub(crate) const MAX_SIGNATURE_PART: usize = 4 * 1024 * 1024;
+const PKCX: &[u8] = b"PKCX";
 const BM_NS: &str = "http://schemas.microsoft.com/appx/2010/blockmap";
 const CT_NS: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
 const BUNDLE_NS: &str = "http://schemas.microsoft.com/appx/2013/bundle";
@@ -293,15 +297,15 @@ impl<'a> Appx<'a> {
             )
         })?;
         zip.unsigned_directory()?;
-        let blob = entry.read(4 * 1024 * 1024)?;
+        let blob = entry.read(MAX_SIGNATURE_PART)?;
         ensure!(
-            blob.starts_with(b"PKCX") && blob.len() > 4,
+            blob.starts_with(PKCX) && blob.len() > PKCX.len(),
             "invalid PKCX signature header"
         );
         Ok(Self {
             bytes,
             zip,
-            signature: blob[4..].to_vec(),
+            signature: blob[PKCX.len()..].to_vec(),
         })
     }
     pub fn is_bundle(&self) -> bool {
@@ -316,6 +320,11 @@ impl<'a> Appx<'a> {
     #[cfg(feature = "verify-core")]
     pub(crate) fn declared_total(&self) -> usize {
         self.zip.total
+    }
+    /// What the package's signature part expands to, its header included.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn signature_part_len(&self) -> usize {
+        PKCX.len() + self.signature.len()
     }
     /// Original immutable package bytes.
     pub fn as_bytes(&self) -> &'a [u8] {

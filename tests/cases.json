@@ -21854,6 +21854,234 @@
       }
     },
     {
+      "id": "appx-001-bundle-signatures-4-mib",
+      "decision": "APPX-001",
+      "input": "good-appxbundle-signatures-4-mib.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "bundle",
+                "bundle_packages": [
+                  {
+                    "verification": {
+                      "format": "appx_authenticode",
+                      "appx": {
+                        "kind": "package"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-001-bundle-signatures-over-4-mib",
+      "decision": "APPX-001",
+      "input": "bad-appxbundle-signatures-over-4-mib.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "bundle packages' total signature size limit",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-001-bundle-signatures-4-mib-integrity-only",
+      "decision": "APPX-001",
+      "input": "good-appxbundle-signatures-4-mib.msixbundle",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "bundle",
+                "bundle_packages": [
+                  {
+                    "verification": {
+                      "format": "appx_authenticode",
+                      "appx": {
+                        "kind": "package"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-001-bundle-signatures-over-4-mib-integrity-only",
+      "decision": "APPX-001",
+      "input": "bad-appxbundle-signatures-over-4-mib.msixbundle",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "bundle packages' total signature size limit",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-001-any-bundle-signatures-over-4-mib",
+      "decision": "APPX-001",
+      "input": "bad-appxbundle-signatures-over-4-mib.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "bundle packages' total signature size limit",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-001-any-bundle-signatures-over-4-mib-integrity-only",
+      "decision": "APPX-001",
+      "input": "bad-appxbundle-signatures-over-4-mib.msixbundle",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "bundle packages' total signature size limit",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
       "id": "wsh-bad-attributes-wsf",
       "input": "bad-wsh-attributes.wsf",
       "command": [

@@ -14,6 +14,12 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- An MSIX/AppX bundle whose signatures (`AppxSignature.p7x`), its own and its
+  packages', expand to more than 4 MiB together is now refused: `invalid_appx`
+  at `appx`, with `details.bundle_package` naming the package that passes the
+  limit. It could verify before. One signature was and is limited to 4 MiB
+  ([APPX-001](docs/appx-decisions.md#appx-001-a-bundles-signature-parts-expand-to-at-most-4-mib-together);
+  LIMIT-T050).
 - In the library, `SignatureReport.embedded_certificates` is an
   `Arc<[Arc<CertificateReport>]>`, where it was an `Arc<[CertificateReport]>`:
   the list holds the reports that `certificate` and `trust.chain` hold, where

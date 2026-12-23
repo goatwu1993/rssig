@@ -7,7 +7,10 @@ use crate::{
     appx::Appx,
     domain::*,
     format::Format,
-    parse::{BundlePackageType, appx::zip::MAX_TOTAL},
+    parse::{
+        BundlePackageType,
+        appx::{MAX_SIGNATURE_PART, zip::MAX_TOTAL},
+    },
 };
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::{Context, Result};
@@ -93,44 +96,58 @@ fn hex_digest(bytes: &[u8]) -> String {
     hex(&crate::crypto::Hash::Sha256.digest(bytes))
 }
 
-/// `sum` and the uncompressed bytes one more ZIP declares, within `cap`.
-fn expanded(
-    sum: usize,
+/// What a bundle and its packages may expand to together.
+#[derive(Clone, Copy)]
+struct Caps {
+    /// The uncompressed bytes their ZIPs declare.
     declared: usize,
-    cap: usize,
-) -> core::result::Result<usize, VerificationError> {
-    sum.checked_add(declared)
-        .filter(|sum| *sum <= cap)
-        .ok_or_else(|| {
-            VerificationError::new(
-                ErrorCode::InvalidAppx,
-                Stage::Appx,
-                "bundle packages' total uncompressed size limit",
-            )
-        })
+    /// Their signature parts (APPX-001).
+    signatures: usize,
 }
 
+/// `sum` and the `more` bytes of one more ZIP, within `cap`, or an error that
+/// says `message`.
+fn expanded(
+    sum: usize,
+    more: usize,
+    cap: usize,
+    message: &str,
+) -> core::result::Result<usize, VerificationError> {
+    sum.checked_add(more)
+        .filter(|sum| *sum <= cap)
+        .ok_or_else(|| VerificationError::new(ErrorCode::InvalidAppx, Stage::Appx, message))
+}
+const DECLARED_LIMIT: &str = "bundle packages' total uncompressed size limit";
+const SIGNATURE_LIMIT: &str = "bundle packages' total signature size limit";
+
 /// Verify a bundle's packages, which with the bundle itself declare at most
-/// `MAX_TOTAL` uncompressed bytes, as one ZIP does.
+/// `MAX_TOTAL` uncompressed bytes, as one ZIP does, and whose signature parts
+/// expand with its own to at most `MAX_SIGNATURE_PART`, as one does.
 pub(super) fn verify_bundle(
     appx: &Appx<'_>,
     verification: &mut VerificationBundle,
     options: &VerifyOptions<'_>,
     budget: &Budget,
 ) -> Result<()> {
-    verify_bundle_within(appx, verification, options, budget, MAX_TOTAL)
+    let caps = Caps {
+        declared: MAX_TOTAL,
+        signatures: MAX_SIGNATURE_PART,
+    };
+    verify_bundle_within(appx, verification, options, budget, caps)
 }
 
-/// [`verify_bundle`], with the cap on what the bundle and its packages
-/// declare a parameter for the tests.
+/// [`verify_bundle`], with the caps on what the bundle and its packages
+/// expand to a parameter for the tests.
 fn verify_bundle_within(
     appx: &Appx<'_>,
     verification: &mut VerificationBundle,
     options: &VerifyOptions<'_>,
     budget: &Budget,
-    cap: usize,
+    caps: Caps,
 ) -> Result<()> {
-    let mut total = expanded(0, appx.declared_total(), cap)?;
+    let mut total = expanded(0, appx.declared_total(), caps.declared, DECLARED_LIMIT)?;
+    let own = appx.signature_part_len();
+    let mut signatures = expanded(0, own, caps.signatures, SIGNATURE_LIMIT)?;
     let bundle_signers = binding_signers(&verification.signatures, options.signatures)
         .context("bundle has no verified signing certificate")?;
     let bundle_digests = binding_digests(&bundle_signers)?;
@@ -158,10 +175,17 @@ fn verify_bundle_within(
             .detail("file_name", package.file_name.as_str())
             .into());
         }
-        // Each package is a ZIP with a total of its own: bound their sum
-        // before this one is verified. Parsing read only its signature part.
-        total = expanded(total, nested.declared_total(), cap)
-            .map_err(|error| error.detail("bundle_package", package.file_name.as_str()))?;
+        // Each package is a ZIP with a total and a signature part of its own:
+        // bound their sums before this one is verified. Parsing read only its
+        // signature part.
+        let named =
+            |error: VerificationError| error.detail("bundle_package", package.file_name.as_str());
+        let declared = nested.declared_total();
+        total = expanded(total, declared, caps.declared, DECLARED_LIMIT).map_err(named)?;
+        // What a report holds of a signature grows with what it expands to,
+        // not with the file (APPX-001).
+        let part = nested.signature_part_len();
+        signatures = expanded(signatures, part, caps.signatures, SIGNATURE_LIMIT).map_err(named)?;
         let package_verification = verify_container_budget(
             package.bytes,
             options,
@@ -328,24 +352,32 @@ mod tests {
 
     const MIB: usize = 1024 * 1024;
     const OVER: &str = "bundle packages' total uncompressed size limit";
+    const SIGNATURES_OVER: &str = "bundle packages' total signature size limit";
 
     /// What a ZIP's directory declares its entries expand to together.
     fn declared(appx: &Appx<'_>) -> usize {
         appx.parts().map(|part| part.uncompressed_size()).sum()
     }
 
-    /// Verify the packages of `file`, a good bundle, again within `cap` and
+    fn declaring_at_most(declared: usize) -> Caps {
+        Caps {
+            declared,
+            signatures: MAX_SIGNATURE_PART,
+        }
+    }
+
+    /// Verify the packages of `file`, a good bundle, again within `caps` and
     /// `budget`.
     fn packages_within(
         file: &[u8],
-        cap: usize,
+        caps: Caps,
         budget: &Budget,
     ) -> core::result::Result<usize, VerificationError> {
         let options = VerifyOptions::integrity_only(1_800_000_000);
         let mut verification = crate::verify::verify_appx(file, &options).unwrap();
         verification.appx.as_mut().unwrap().bundle_packages = None;
         let appx = Appx::parse(file).unwrap();
-        verify_bundle_within(&appx, &mut verification, &options, budget, cap)
+        verify_bundle_within(&appx, &mut verification, &options, budget, caps)
             .map(|()| {
                 let report = verification.appx.unwrap();
                 report.bundle_packages.unwrap().len()
@@ -377,7 +409,10 @@ mod tests {
             panic!("the fixture holds two packages");
         };
         let all = own + first + second;
-        assert_eq!(packages_within(file, all, &Budget::default()).unwrap(), 2);
+        assert_eq!(
+            packages_within(file, declaring_at_most(all), &Budget::default()).unwrap(),
+            2
+        );
         for (cap, name, containers, verified) in [
             (all - 1, Some("arm64.msix"), 2, 1),
             (own + first, Some("arm64.msix"), 2, 1),
@@ -386,7 +421,7 @@ mod tests {
             (own - 1, None, 0, 0),
         ] {
             let budget = Budget::default();
-            let error = packages_within(file, cap, &budget).unwrap_err();
+            let error = packages_within(file, declaring_at_most(cap), &budget).unwrap_err();
             assert_eq!(
                 (error.code, error.stage, error.message.as_str()),
                 (ErrorCode::InvalidAppx, Stage::Appx, OVER),
@@ -405,12 +440,118 @@ mod tests {
         }
     }
 
+    /// The signature parts' lengths as the directories of the ZIPs give them.
+    fn signature_part(appx: &Appx<'_>) -> usize {
+        appx.parts().last().unwrap().uncompressed_size()
+    }
+
+    fn signatures_at_most(signatures: usize) -> Caps {
+        Caps {
+            declared: MAX_TOTAL,
+            signatures,
+        }
+    }
+
+    fn named(error: &VerificationError) -> Option<&str> {
+        let name = error.details.get("bundle_package")?;
+        name.as_str()
+    }
+
+    /// APPX-001: a bundle's own signature part and every package's are one
+    /// sum, bounded by one inclusive cap, and the package that takes it past
+    /// the cap is named.
+    #[test]
+    fn a_bundle_and_its_packages_share_one_signature_cap() {
+        let file = include_bytes!("../../../tests/fixtures/good-appxbundle-multi.msixbundle");
+        let appx = Appx::parse(file).unwrap();
+        let own = signature_part(&appx);
+        let packages = appx.bundle_packages().unwrap();
+        let [first, second] = [0, 1].map(|index: usize| {
+            let package = Appx::parse(packages[index].bytes).unwrap();
+            signature_part(&package)
+        });
+        let all = own + first + second;
+        let within = |cap| packages_within(file, signatures_at_most(cap), &Budget::default());
+        assert_eq!(within(all).unwrap(), 2);
+        for (cap, name) in [
+            (all - 1, Some("arm64.msix")),
+            (own + first, Some("arm64.msix")),
+            (own + first - 1, Some("x64.appx")),
+            (own, Some("x64.appx")),
+            (own - 1, None),
+        ] {
+            let error = within(cap).unwrap_err();
+            assert_eq!(
+                (error.code, error.stage, error.message.as_str()),
+                (ErrorCode::InvalidAppx, Stage::Appx, SIGNATURES_OVER),
+                "{cap}"
+            );
+            assert_eq!(named(&error), name, "{cap}");
+        }
+    }
+
+    /// APPX-001: a package past the cap is refused before it is verified. The
+    /// package here has a bad signature, which is what fails at the cap; one
+    /// octet under it, the cap does, under either signature policy.
+    #[test]
+    fn a_package_past_the_signature_cap_is_not_verified() {
+        let good = include_bytes!("../../../tests/fixtures/good.msixbundle");
+        let bad =
+            include_bytes!("../../../tests/fixtures/bad-appxbundle-child-signature.msixbundle");
+        let appx = Appx::parse(bad).unwrap();
+        let package = Appx::parse(appx.bundle_packages().unwrap()[0].bytes).unwrap();
+        let all = signature_part(&appx) + signature_part(&package);
+        for (cap, signatures, code) in [
+            (all, SignaturePolicy::All, ErrorCode::InvalidSignature),
+            (all, SignaturePolicy::Any, ErrorCode::InvalidSignature),
+            (all - 1, SignaturePolicy::All, ErrorCode::InvalidAppx),
+            (all - 1, SignaturePolicy::Any, ErrorCode::InvalidAppx),
+        ] {
+            let options = VerifyOptions {
+                signatures,
+                ..VerifyOptions::integrity_only(1_800_000_000)
+            };
+            // The signer's certificate is the good bundle's.
+            let mut verification = crate::verify::verify_appx(good, &options).unwrap();
+            let caps = signatures_at_most(cap);
+            let budget = Budget::default();
+            let error = verify_bundle_within(&appx, &mut verification, &options, &budget, caps)
+                .unwrap_err();
+            let error = VerificationError::from_internal(
+                error,
+                ErrorCode::InternalError,
+                Stage::Certificate,
+            );
+            assert_eq!(error.code, code, "{error:?}");
+            assert_eq!(named(&error), Some("neutral.appx"));
+        }
+    }
+
+    /// A package past both caps fails the one on what the ZIPs declare, whose
+    /// error came first (APPX-T013).
+    #[test]
+    fn the_expansion_cap_is_checked_before_the_signature_cap() {
+        let file = include_bytes!("../../../tests/fixtures/good.msixbundle");
+        let appx = Appx::parse(file).unwrap();
+        for package in [0, 1] {
+            // Past both with the bundle's own, then with the package.
+            let caps = Caps {
+                declared: declared(&appx) + package - 1,
+                signatures: signature_part(&appx) + package - 1,
+            };
+            let error = packages_within(file, caps, &Budget::default()).unwrap_err();
+            assert_eq!(error.message, OVER);
+            assert_eq!(named(&error), [None, Some("neutral.appx")][package]);
+        }
+    }
+
     /// The sum is refused, not wrapped, when it passes `usize`.
     #[test]
     fn the_expansion_sum_does_not_wrap() {
-        assert_eq!(expanded(1, usize::MAX - 1, usize::MAX).unwrap(), usize::MAX);
+        let expanded = |sum, more| expanded(sum, more, usize::MAX, OVER);
+        assert_eq!(expanded(1, usize::MAX - 1).unwrap(), usize::MAX);
         for (sum, declared) in [(usize::MAX, 1), (1, usize::MAX), (usize::MAX, usize::MAX)] {
-            let error = expanded(sum, declared, usize::MAX).unwrap_err();
+            let error = expanded(sum, declared).unwrap_err();
             assert_eq!(
                 (error.code, error.stage, error.message.as_str()),
                 (ErrorCode::InvalidAppx, Stage::Appx, OVER)
