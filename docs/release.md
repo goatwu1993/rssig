@@ -39,7 +39,7 @@ How it stays true:
   dev-dependency, declares a newer
   `rust-version` than the workspace, or a package declares another value than
   the root package's (only workspace members are held to equality). CI's
-  `verify` jobs run it on Linux and, on main, weekly and on demand, on macOS,
+  `verify` jobs run it on Linux and, daily and when started by hand, on macOS,
   so each platform's own dependencies (such as `security-framework` on macOS)
   are judged where they are built;
   every run also judges `thumbv7em-none-eabi`'s. "Host" is Cargo's host
@@ -67,7 +67,7 @@ Fuzzing (`fuzz/`) needs nightly and is outside the MSRV ([fuzzing](fuzzing.md)).
 | Target | Status | Where |
 | --- | --- | --- |
 | `x86_64-unknown-linux-gnu` | **tested at runtime** | CI `verify` (ubuntu-latest): `cargo test --locked` for both packages with default features (the "default" rows below); `library-features`: every other combination below but `rssig` with none; `lint`, `package` and `coverage` |
-| `aarch64-apple-darwin` | **tested at runtime** | CI `verify` (macos-latest, Apple silicon), on pushes to main, weekly and on demand: `cargo test --locked` with default features only. Every pull request: CI `lint` runs Clippy for this target on both packages with all targets, from Linux (no linking or running) |
+| `aarch64-apple-darwin` | **tested at runtime** | CI `verify` (macos-latest, Apple silicon), daily and when started by hand: `cargo test --locked` with default features only. Every push to main and pull request: CI `lint` runs Clippy for this target on both packages with all targets, from Linux (no linking or running) |
 | `thumbv7em-none-eabi` | **compiled only** | CI `library-features`: Clippy type-checks the engine library without std, with no features, `xml` and `verify-core` (no code generation or linking; the proposed MSRV job would build it). `make package-check` builds the packaged engine for it with its no_std sets (code generation, no linking; [packaged crates](testing.md#packaged-crates)) where the target is installed; CI's `package` job does not install it and skips them. Nothing runs there; it shows the no_std build has no `std` or host dependency |
 | `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `*-linux-musl` and any other Unix | **untested** | Expected to build (pure Rust; the only target-specific code is OS-root enumeration through `rustls-native-certs`, the CLI's Unix `O_NONBLOCK` input open, and the binary's startup probe of stdout, `src/startup.rs`, compiled for Linux and macOS only, so that on another Unix a closed stdout is not found, CLI-T020 in [TODO](../TODO.md)), never built or run in CI |
 | Windows | **untested, not a goal** | rssig verifies Windows formats on macOS and Linux ([AGENTS.md](../AGENTS.md)); a Windows build is not attempted |
@@ -217,19 +217,26 @@ check green, every required task of its milestone but the release task done
    `cargo +1.89.0 test --locked`, the engine's `thumbv7em-none-eabi` builds
    with no features, `xml` and `verify-core`, and
    `cargo +1.89.0 test --locked -p rssig-engine --no-default-features --features verify-core`.
-4. **Tag.** Merge the release PR, then tag its squash commit with an annotated
+4. **macOS run.** Merge the release PR, then start the `Rust verification`
+   workflow by hand on main (`gh workflow run ci.yml --ref main`) and see
+   `Verify (macos-latest)` pass before the tag: no push runs it. The run's
+   commit must be the release's squash commit; when main has moved on, start it
+   on a branch that points at that commit. A macOS job cancelled with no steps
+   never got a runner and tested nothing: run it again. One cancelled after 20
+   minutes timed out: read its log.
+5. **Tag.** Tag the release PR's squash commit with an annotated
    tag `v<version>` whose message is the changelog section, and push the tag.
    The owner pushes the tag ("The tag is the owner's, after the merge.",
    in the squash commit of 0.3.0, f2cab79, PR #259); the session prepares
    the tag's message.
-5. **Artifacts** (only when binaries are distributed; BUILD-T009 decides). For
+6. **Artifacts** (only when binaries are distributed; BUILD-T009 decides). For
    each runtime-tested target, build reproducibly (below), archive
    `rssig-<version>-<target>.tar.gz` holding the binary, `README.md`,
    `LICENSE` and `NOTICE`, and record `sha256sum rssig-*.tar.gz > SHA256SUMS`.
    These commands assume GNU tar and coreutils; on macOS use `gtar` (Homebrew
    `gnu-tar`) and `shasum -a 256`, which writes the same format.
    Attach the archives and `SHA256SUMS` to the GitHub release.
-6. **Crates.** Only once publishing is decided (not for 0.2.0 or 0.3.0):
+7. **Crates.** Only once publishing is decided (not for 0.2.0 or 0.3.0):
    `cargo publish -p rssig-engine`, then `-p rssig`. Before the first publish, add `repository` and `documentation`
    to both manifests (`cargo package` warns that they are missing).
 

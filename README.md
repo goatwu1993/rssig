@@ -294,8 +294,8 @@ is atomic: unsupported anchors, malformed bundles and partial native enumeration
 reject configuration; exact DER duplicates are deduplicated. Loading a CRL does
 not authenticate it. See `AGENTS.md` for supported algorithms
 and additional compatibility limits. GitHub Actions runs formatting, Clippy,
-and Rust tests on Linux, and on macOS for every commit on main (pull requests
-type-check the macOS build from Linux). A coverage job publishes Cobertura XML and
+and Rust tests on Linux, and the Rust tests on macOS daily (every push to main and
+every pull request type-checks the macOS build from Linux). A coverage job publishes Cobertura XML and
 openable HTML reports. External signing tools are not required for CI.
 
 CLI input, trust-file, batch, and retained-report growth is bounded. See

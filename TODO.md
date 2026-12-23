@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
-| `BUILD` | `BUILD-T044` | BUILD-T043 build: Fuzz main once a night instead of on every push |
+| `BUILD` | `BUILD-T045` | BUILD-T044 build: Check that the first daily run on main tests on macOS and a push's run does not |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1065,12 +1065,13 @@ that.
   BUILD-T035's cargo-mutants mutates Rust only. Before round 1 of a change to that script, break each documented
   rule in turn, run `tests/repository/pr_check.rs` and list the rules no test fails without; document the run in
   docs/testing.md.
-- [ ] **BUILD-T040** build: Run the macOS tests daily instead of on every push, and correct the texts.
-  Owner decision (PR #375): "Daily macOS run (Recommended)" (2026-12-23).
-  Detail in [build-t040.md](docs/tasks/build-t040.md).
 - [ ] **BUILD-T043** build: Fuzz main once a night instead of on every push.
   Owner decision (PR #375): "One nightly run" (2026-12-23), not the recommended option: a crash on main shows a day or more late.
   Detail in [build-t043.md](docs/tasks/build-t043.md).
+- [ ] **BUILD-T044** build: Check that the first daily run on main tests on macOS and a push's run does not.
+  GitHub runs a schedule only from main, so no pull request can show it. The first scheduled run of
+  `.github/workflows/ci.yml` after BUILD-T040 merges has a `Verify (macos-latest)` job, and a push's run none.
+  Check too that a push to main made while that run is unfinished gets a run that neither waits for it nor cancels it.
 - [ ] **BUILD-T041** build: Check the test docs the copy's rewrite misses.
   `scripts/lint-doc-tests.sh` rewrites `#[test]` only where it is first on its line, in a file that is no
   symlink, so the docs stay unread behind a `cfg_attr`, in a macro body rustfmt leaves as written, or in
