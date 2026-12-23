@@ -72,9 +72,9 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T143` | CRL-T142 feat: Give a caller of the CLI the CRLs `--fetch-crls` retrieved |
+| `CRL` | `CRL-T144` | CRL-T143 fix: Reject a CRL whose issuingDistributionPoint has a field out of order or repeated |
 | `TIME` | `TIME-T020` | TIME-T019 docs: Take the counts out of docs/validation-time.md |
-| `PATH` | `PATH-T071` | PATH-T070 docs: Reindex the PATH index so Decided PATH-033, PATH-034, PATH-037 and PATH-040 come before Observed entries of their tiers |
+| `PATH` | `PATH-T072` | PATH-T071 fix: Find what a certificate extension read with a field out of order changes |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
 | `CMS` | `CMS-T016` | CMS-T015 fix: Find a signer certificate whose issuer writes a SET OF out of DER order |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
@@ -260,6 +260,12 @@ that.
 
 ### PATH
 
+- [ ] **PATH-T071** fix: Find what a certificate extension read with a field out of order changes.
+  x509-cert skips an optional field that stands after a higher numbered one
+  (CRL-T143), and rssig reads cRLDistributionPoints, authorityKeyIdentifier
+  and others with it. Its own reader of nameConstraints seems to leave a
+  permittedSubtrees after excludedSubtrees unread, not verified. Found in
+  CRL-T136.
 - [ ] **PATH-T011** test: Pin how the PATH-013 callback rejection ranks against webpki's errors.
   Detail in [path-t011.md](docs/tasks/path-t011.md).
 - [ ] **PATH-T012** fix: Read an x400Address in a certificate's GeneralNames (owner decision: it accepts more).
@@ -1132,12 +1138,6 @@ that.
   pins acceptance (AGENTS.md "Pre-1.0 flow" items 1 and 2).
   Waits for CRL-T095.
 - [ ] **CRL-T108** docs: Say, and guard, why equally ranked `unknown_status` failures need no content order. `unknown_status` keeps the first of equally ranked failures across certificates or paths; CRL-T102 judged that order to come from the certificate and path, not from `--crl`, but named no test that fails when it does. Add one (the same failures with the `--crl` arguments reversed) or order them by content as CRL-059 does (found while doing CRL-T102, PR #214).
-- [ ] **CRL-T104** fix: Decide what the reader does with a repeated field of an issuingDistributionPoint.
-  The reader admits a repeated onlyContainsUserCerts or onlyContainsCACerts
-  inside the extension's SEQUENCE, as webpki does (`rssig_crl.rs`,
-  `issuing_distribution_point`), and keeps the last; a repeated extension is
-  CRL-060's. OpenSSL and Bouncy Castle have not been compared on it. Found in
-  CRL-T068.
 - [ ] **CRL-T105** fix: Compare a CRL's extnIDs as OIDs, not as the octets of their encoding.
   The reader's repeat check (CRL-060) takes `55 1d 14` and `55 1d 80 14`, which
   x509-cert both decodes to 2.5.29.20, for two extensions; OpenSSL and Bouncy

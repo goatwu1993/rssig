@@ -259,6 +259,31 @@ fn scope_forms() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
+/// CRL-067 issuingDistributionPoints whose fields stand out of DER order or
+/// twice, as (label, extension value). Each is `crl-issuer-idp-{label}.crl`
+/// and revokes nothing. x509-cert reads neither as written: it drops a
+/// distributionPoint that follows onlyContainsUserCerts.
+fn misordered_scope_forms() -> Vec<(&'static str, Vec<u8>)> {
+    vec![
+        ("point-after-role", point_after_role()),
+        ("role-repeated", role_repeated()),
+    ]
+}
+
+/// onlyContainsUserCerts, then the other URI.
+fn point_after_role() -> Vec<u8> {
+    seq(&[tlv(0x81, &[0xff]), full_name(&[uri(OTHER_POINT)])])
+}
+
+/// The listed URI, then onlyContainsUserCerts twice.
+fn role_repeated() -> Vec<u8> {
+    seq(&[
+        full_name(&[uri(LISTED_POINT)]),
+        tlv(0x81, &[0xff]),
+        tlv(0x81, &[0]),
+    ])
+}
+
 /// CRL-T126 issuer partitions that revoke signers, as (label, extension
 /// value, revoked serials). Each is `crl-issuer-idp-{label}.crl`: every
 /// serial it revokes is a signer whose point RFC 5280 6.3.3 matches with
@@ -1517,10 +1542,56 @@ fn generate(out: &mut Files) {
             core::slice::from_ref(&ca),
         );
     }
-    for (label, scope) in scope_forms() {
+    for (label, scope) in scope_forms().into_iter().chain(misordered_scope_forms()) {
         let file = format!("crl-issuer-idp-{label}.crl");
         write_scoped_crl(out, &file, (&ca, &ca_key), Some(scope), None);
     }
+    // CRL-067: the repeated-role partition revoking the `crl-leaf-crl-dp`
+    // signer, older than the issuer's other CRLs (thisUpdate NOW - 200).
+    put(
+        out,
+        "crl-issuer-idp-role-repeated-revoked.crl",
+        crl_applicability::crl_full(
+            &ca.tbs_certificate.subject.to_string(),
+            &ca_key,
+            NOW - 200,
+            Some(NOW + 1000),
+            None,
+            vec![x509_cert::ext::Extension {
+                extn_id: "2.5.29.28".parse().unwrap(),
+                critical: true,
+                extn_value: OctetString::new(role_repeated()).unwrap(),
+            }],
+            Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: scoped.tbs_certificate.serial_number.clone(),
+                revocation_date: tm(NOW - 250),
+                crl_entry_extensions: None,
+            }]),
+        ),
+    );
+    // CRL-067: a full issuer CRL that lists `good-path-basic.exe`'s signer
+    // with reasonCode removeFromCRL (8), which releases it (CRL-016).
+    put(
+        out,
+        "crl-issuer-remove-from-crl-basic.crl",
+        crl_applicability::crl_full(
+            &ca.tbs_certificate.subject.to_string(),
+            &ca_key,
+            NOW - 100,
+            Some(NOW + 1000),
+            None,
+            vec![],
+            Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: SerialNumber::from(120u32),
+                revocation_date: tm(NOW - 250),
+                crl_entry_extensions: Some(vec![x509_cert::ext::Extension {
+                    extn_id: "2.5.29.21".parse().unwrap(),
+                    critical: false,
+                    extn_value: OctetString::new([0x0a, 1, 8]).unwrap(),
+                }]),
+            }]),
+        ),
+    );
     // CRL-T126: partitions revoking signers that RFC 5280 6.3.3 matches with
     // their names, and a signer that lists no point but names
     // ISSUER_ALT_POINT in its issuerAltName.
@@ -2299,6 +2370,15 @@ fn generate(out: &mut Files) {
         core::slice::from_ref(&rollover),
     );
     write_crl(out, &rollover, &rollover_key, "rollover");
+    // CRL-067: a partition of the rollover key that names no key and holds
+    // onlyContainsUserCerts before its distributionPoint.
+    write_scoped_crl(
+        out,
+        "crl-rollover-idp-point-after-role.crl",
+        (&rollover, &rollover_key),
+        Some(point_after_role()),
+        None,
+    );
     // PATH-037, CRL-T035: the same rollover with a name spelled in another
     // ASCII case, which the builder still links (OpenSSL's name comparison),
     // so CRL-008 must still see two issuers of one name. First the signer's
@@ -3879,7 +3959,7 @@ fn crl_distribution_point_forms_are_signed_and_encoded() {
             "{name}"
         );
     }
-    for (label, scope) in scope_forms() {
+    for (label, scope) in scope_forms().into_iter().chain(misordered_scope_forms()) {
         assert_crl(
             &format!("crl-issuer-idp-{label}.crl"),
             &issuer,

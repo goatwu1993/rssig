@@ -280,3 +280,51 @@ fn a_planted_other_reading_of_a_repeat_panics() {
         &CrlReading::Admitted,
     );
 }
+
+/// CRL-067: a CRL whose issuingDistributionPoint has a field out of order or
+/// repeated is `Rejected(MalformedExtensions)` for rssig's reader and admitted
+/// by webpki, which the differential predicts, so `compare` does not panic.
+#[test]
+fn a_misordered_point_field_is_a_predicted_difference() {
+    let difference = PredictedDifference::MisorderedPointField;
+    for der in [
+        &include_bytes!("../../../../tests/fixtures/crl-issuer-idp-point-after-role.crl")[..],
+        &include_bytes!("../../../../tests/fixtures/crl-issuer-idp-role-repeated.crl")[..],
+    ] {
+        let ours = super::super::rssig_crl::reading(der);
+        assert_eq!(ours, difference.ours());
+        assert_eq!(difference.predicted(der), CrlReading::Admitted);
+        assert_eq!(webpki_crl::verdict(der), CrlReading::Admitted);
+        compare(der, &ours);
+        expect_predicted(der, &ours, difference);
+    }
+}
+
+/// webpki reading a CRL with a misordered field otherwise than predicted
+/// panics.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_unpredicted_reading_of_a_misordered_field_panics() {
+    let der = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-point-after-role.crl");
+    check_predicted(
+        der,
+        &PredictedDifference::MisorderedPointField.ours(),
+        PredictedDifference::MisorderedPointField,
+        &CrlReading::Admitted,
+        &CrlReading::Rejected(CrlDefect::DeltaCrl),
+    );
+}
+
+/// As above, for a prediction that is not what webpki read.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_wrong_prediction_of_a_misordered_field_panics() {
+    let der = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-point-after-role.crl");
+    check_predicted(
+        der,
+        &PredictedDifference::MisorderedPointField.ours(),
+        PredictedDifference::MisorderedPointField,
+        &CrlReading::Rejected(CrlDefect::DeltaCrl),
+        &CrlReading::Admitted,
+    );
+}

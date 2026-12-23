@@ -71,6 +71,8 @@ required CRL-T133
 required CRL-T134
 required CRL-T135
 required CRL-T136
+required CRL-T143
+required PATH-T071
 required CRL-T139
 required CRL-T140
 required DOC-T017

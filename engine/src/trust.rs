@@ -7078,11 +7078,11 @@ mod crl_scopes_read_once {
         assert_eq!(
             reasons,
             [
-                ("good", 10),
+                ("good", 9),
                 ("invalid_crl distribution_point_scope -", 22),
                 ("invalid_crl indirect_crl -", 1),
-                ("invalid_crl issuing_distribution_point -", 11),
-                ("invalid_crl malformed_extensions -", 2),
+                ("invalid_crl issuing_distribution_point -", 10),
+                ("invalid_crl malformed_extensions -", 4),
                 ("invalid_crl revocation_reasons_partitioning -", 1),
                 ("invalid_crl unsupported_or_malformed bad_der", 1),
                 ("invalid_crl unsupported_or_malformed trailing_data", 3),

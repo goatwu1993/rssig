@@ -10,8 +10,9 @@
 //!
 //! rssig's reader admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do (every entry
-//! read), apart from a CRL or entry that repeats an extension (CRL-060),
-//! which webpki reads past, gives each rejection the [`CrlDefect`] webpki's
+//! read), apart from a CRL or entry that repeats an extension (CRL-060) and
+//! an issuingDistributionPoint with a field out of order or repeated
+//! (CRL-067), which webpki reads past, gives each rejection the [`CrlDefect`] webpki's
 //! error maps to,
 //! and, for [`CrlDefect::UnsupportedOrMalformed`], the [`Malformation`]
 //! webpki's error stands for (such as `bad_der` or

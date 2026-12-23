@@ -2679,3 +2679,34 @@ fn crl_065_every_format_lists_the_crls_once_by_digest_and_header() {
         assert!(unchecked.success().crls.is_empty(), "{input}");
     }
 }
+
+/// CRL-067: a partition whose issuingDistributionPoint has a field out of DER
+/// order or repeated is unusable, as OpenSSL and Bouncy Castle refuse it. In
+/// DER order, the point before the role, it is read: for a signer that lists
+/// no points it names another point, and is out of scope (CRL-009).
+#[test]
+fn crl_067_a_partition_whose_fields_are_out_of_order_or_repeated_is_unusable() {
+    for (input, crl) in [
+        ("good-path-basic.exe", "crl-issuer-idp-point-after-role.crl"),
+        ("crl-leaf-crl-dp.exe", "crl-issuer-idp-role-repeated.crl"),
+    ] {
+        let output = run_path_crls(input, &[crl]);
+        expect_failure(
+            &output,
+            1,
+            "invalid_crl",
+            "Invalid CRL",
+            Some("revocation"),
+            None,
+        );
+        let details = &output.json["results"][0]["error"]["details"];
+        assert_eq!(details["reason"], "malformed_extensions", "{crl}");
+        assert!(details["crl"]["sha256"].is_string(), "{crl}");
+    }
+    let ordered = run_path_crls("good-path-basic.exe", &["crl-issuer-idp-match-user.crl"]);
+    assert_eq!(
+        ordered.json["results"][0]["error"]["details"]["reason"], "distribution_point_scope",
+        "{:?}",
+        ordered.json
+    );
+}

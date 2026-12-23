@@ -11,7 +11,7 @@
 //! a reading. rssig's reader is authoritative; the second reading changes
 //! nothing.
 //!
-//! Two differences are deliberate and typed, predicted differences
+//! Three differences are deliberate and typed, predicted differences
 //! (`PredictedDifference`): where rssig reports a reading webpki cannot
 //! give, the differential predicts exactly what webpki reports for the same
 //! octets and panics on anything else.
@@ -80,13 +80,19 @@ const DIFFERENCE: &str = "CRL-T093 CRL differential: webpki differs from rssig's
 /// Panic unless webpki reads `der` as rssig's reader did (`first`).
 pub(super) fn compare(der: &[u8], first: &CrlReading) {
     let second = webpki_crl::verdict(der);
-    // A repeated extension webpki reads past (CRL-060) is the one difference
-    // that is not a reading rssig alone can give: rssig rejects a CRL webpki
-    // admits, or rejects for another defect. Whatever else differs panics.
-    let repeated = PredictedDifference::RepeatedExtension;
-    if *first != second && *first == repeated.ours() {
-        check_predicted(der, first, repeated, &repeated.predicted(der), &second);
-        return;
+    // A repeated extension webpki reads past (CRL-060) and an
+    // issuingDistributionPoint field out of order (CRL-067) are the two
+    // differences that are not a reading rssig alone can give: rssig rejects
+    // a CRL webpki admits, or rejects for another defect. Whatever else
+    // differs panics.
+    for difference in [
+        PredictedDifference::RepeatedExtension,
+        PredictedDifference::MisorderedPointField,
+    ] {
+        if *first != second && *first == difference.ours() {
+            check_predicted(der, first, difference, &difference.predicted(der), &second);
+            return;
+        }
     }
     compare_readings(der, first, &second);
 }
@@ -124,6 +130,12 @@ pub(super) enum PredictedDifference {
     /// (`rssig_crl::webpki_reading`), whether it admits them or rejects them
     /// for another defect, which the repeat may precede in the reader's order.
     RepeatedExtension,
+    /// CRL-067: the issuingDistributionPoint has a field out of order or
+    /// repeated, which rssig rejects as malformed extensions and webpki reads
+    /// past. Predicted as for [`Self::RepeatedExtension`]: webpki reads the
+    /// octets as rssig's reader does without that rule, whether it admits
+    /// them or rejects them for a defect that comes after the extension.
+    MisorderedPointField,
 }
 
 impl PredictedDifference {
@@ -134,6 +146,7 @@ impl PredictedDifference {
             Self::RepeatedExtension => CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
                 Malformation::RepeatedExtension,
             )),
+            Self::MisorderedPointField => CrlReading::Rejected(CrlDefect::MalformedExtensions),
         }
     }
 
@@ -141,7 +154,9 @@ impl PredictedDifference {
     fn predicted(self, der: &[u8]) -> CrlReading {
         match self {
             Self::StandInDoesNotEncode => super::rssig_crl::reading(der),
-            Self::RepeatedExtension => super::rssig_crl::webpki_reading(der),
+            Self::RepeatedExtension | Self::MisorderedPointField => {
+                super::rssig_crl::webpki_reading(der)
+            }
         }
     }
 

@@ -780,12 +780,12 @@ two readings are compared: admitted or rejected, the `CrlDefect`, and the
 report it gives (`details.reason` and message). A difference panics with a
 message that starts `CRL-T093 CRL differential: webpki differs from rssig's
 reader` and gives both readings and the CRL's octets in hexadecimal, whole,
-so it can be replayed. Nothing is skipped and there is no allowlist, the two
+so it can be replayed. Nothing is skipped and there is no allowlist, the three
 predicted differences below aside; a CRL without
 nextUpdate that does not re-encode to its own bytes is not read by either
 reader (`Unjudged::NotCanonical`), so there is no reading to compare.
 
-Two differences are deliberate and typed, predicted differences
+Three differences are deliberate and typed, predicted differences
 (`PredictedDifference`). The first (CRL-T094): a
 CRL without nextUpdate whose stand-in copy does not encode is
 `NotJudged(StandInDoesNotEncode)`, reported with its own message, where
@@ -810,11 +810,18 @@ reader's order, and panics when webpki reads them otherwise. It applies only
 where rssig's reading is `repeated_extension` and webpki's differs; it is not
 counted. The revocation cross-check never meets such a CRL, since it is handed
 only CRLs the reader admits.
+
+The third (CRL-067, `MisorderedPointField`) is an issuingDistributionPoint
+with a field out of order or repeated, which rssig's reader rejects as
+`malformed_extensions` and webpki reads past. It is predicted and checked as
+the second is, and applies only where rssig's reading is
+`malformed_extensions` and webpki's differs.
 `engine/src/trust/crl_differential/tests.rs` plants a difference in the
 reading, the defect, the name and between a reading and none, and in the
 first predicted difference (another unjudged cause, another name, an
 admission, a prediction of admission) and in the second (a webpki reading the
-rule-free reading does not give), and checks that each panics.
+rule-free reading does not give), in the third likewise, and checks that each
+panics.
 
 `tests/spec.rs` checks that the `tests/cases.json` run compared both
 admitted and rejected readings on its own thread
