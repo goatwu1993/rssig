@@ -700,6 +700,130 @@ fn committed_manifest_fixtures_and_cases_are_consistent() {
     assert!(problems.is_empty(), "{problems:#?}");
 }
 
+/// `text`, a JSON document, as the manifest is written: two spaces a level, a
+/// member or element a line, an empty object or array on one line, every
+/// character of a string outside printable ASCII escaped in lower case, and a
+/// final newline. Names keep their order, and numbers their text.
+fn canonical_print(text: &str) -> String {
+    fn string(printed: &mut String, value: &str) {
+        printed.push('"');
+        for c in value.chars() {
+            match c {
+                '"' => printed.push_str("\\\""),
+                '\\' => printed.push_str("\\\\"),
+                '\n' => printed.push_str("\\n"),
+                '\r' => printed.push_str("\\r"),
+                '\t' => printed.push_str("\\t"),
+                '\u{8}' => printed.push_str("\\b"),
+                '\u{c}' => printed.push_str("\\f"),
+                ' '..='~' => printed.push(c),
+                _ => {
+                    for unit in c.encode_utf16(&mut [0; 2]) {
+                        printed.push_str(&format!("\\u{unit:04x}"));
+                    }
+                }
+            }
+        }
+        printed.push('"');
+    }
+    let line = |printed: &mut String, depth: usize| {
+        printed.push('\n');
+        printed.push_str(&"  ".repeat(depth));
+    };
+    let mut printed = String::new();
+    let mut depth = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '"' => {
+                let mut escaped = false;
+                let end = chars
+                    .by_ref()
+                    .find(|&(_, c)| {
+                        let closes = c == '"' && !escaped;
+                        escaped = c == '\\' && !escaped;
+                        closes
+                    })
+                    .expect("a string of the manifest closes")
+                    .0;
+                let value: String = serde_json::from_str(&text[at..=end]).expect("a JSON string");
+                string(&mut printed, &value);
+            }
+            '{' | '[' => {
+                printed.push(c);
+                while chars.next_if(|(_, c)| c.is_ascii_whitespace()).is_some() {}
+                if let Some((_, close)) = chars.next_if(|&(_, c)| c == '}' || c == ']') {
+                    printed.push(close);
+                } else {
+                    depth += 1;
+                    line(&mut printed, depth);
+                }
+            }
+            '}' | ']' => {
+                depth -= 1;
+                line(&mut printed, depth);
+                printed.push(c);
+            }
+            ',' => {
+                printed.push(c);
+                line(&mut printed, depth);
+            }
+            ':' => printed.push_str(": "),
+            _ if c.is_ascii_whitespace() => {}
+            _ => printed.push(c),
+        }
+    }
+    printed.push('\n');
+    printed
+}
+
+#[test]
+fn the_manifest_is_in_its_canonical_print() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join(FIXTURES)
+        .join(MANIFEST);
+    // A checkout that ends lines in CRLF is read as one that ends them in LF.
+    let text = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+    let printed = canonical_print(&text);
+    let differs = text
+        .lines()
+        .zip(printed.lines())
+        .position(|(written, printed)| written != printed);
+    assert!(
+        text == printed,
+        "{MANIFEST} is not in its canonical print, first at line {}: {:?} where {:?} \
+         is written (a tool that rewrites escapes or indentation does this)",
+        differs.map_or_else(|| printed.lines().count(), |at| at + 1),
+        differs.and_then(|at| text.lines().nth(at)),
+        differs.and_then(|at| printed.lines().nth(at)),
+    );
+}
+
+#[test]
+fn a_rewritten_manifest_is_not_its_canonical_print() {
+    let written = "{\n  \"b\": [],\n  \"a\": [\n    1.50,\n    true,\n    {}\n  ],\n  \
+                   \"s\": \"\\u00eb \\ud83d\\ude00 \\\" \\\\ / \\n \\u007f \\u0001\"\n}\n";
+    assert_eq!(canonical_print(written), written);
+    for (from, to) in [
+        ("\\u00eb", "\u{eb}"),
+        ("\\u00eb", "\\u00EB"),
+        ("\\ud83d\\ude00", "\u{1f600}"),
+        (" / ", " \\/ "),
+        (" / ", " \\u002f "),
+        ("\\u007f", "\u{7f}"),
+        ("  \"b\"", "    \"b\""),
+        ("\"b\": []", "\"b\": [\n  ]"),
+        ("\"b\": ", "\"b\":"),
+        ("\n    true", " true"),
+        ("}\n", "}"),
+    ] {
+        assert!(written.contains(from), "{from:?}");
+        let rewritten = written.replacen(from, to, 1);
+        assert_ne!(canonical_print(&rewritten), rewritten, "{from:?} -> {to:?}");
+    }
+}
+
 // Each rule must reject a narrowly broken copy of the committed corpus, and
 // report exactly the expected problems.
 const FILE: &str = "bad-image-digest.exe";

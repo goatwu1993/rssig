@@ -14,11 +14,84 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// The starts a "Decided by" may have: the forms docs/decisions.md, "Entry
+/// format", lists.
+const DECIDERS: [&str; 14] = [
+    "owner, ",
+    "owner (",
+    "Microsoft documents",
+    "references agree",
+    "OpenSSL followed",
+    "BoringSSL followed",
+    "Bouncy Castle followed",
+    "osslsigncode followed",
+    "jsign followed",
+    "relic followed",
+    "written argument",
+    "written choice",
+    "review fix, PR #",
+    "\u{2014}",
+];
+
+/// The clauses of a "Decided by": it is split at each `;` outside brackets,
+/// quotation marks and code.
+fn clauses(by: &str) -> Vec<&str> {
+    let (mut depth, mut quoted, mut code, mut from) = (0_i32, false, false, 0);
+    let mut found = Vec::new();
+    for (at, c) in by.char_indices() {
+        match c {
+            '`' => code = !code,
+            '"' if !code => quoted = !quoted,
+            '(' if !code && !quoted => depth += 1,
+            // One that closes nothing, as after a list's letter, joins no
+            // later clauses.
+            ')' if !code && !quoted => depth = (depth - 1).max(0),
+            ';' if !code && !quoted && depth == 0 => {
+                found.push(&by[from..at]);
+                from = at + 1;
+            }
+            _ => {}
+        }
+    }
+    found.push(&by[from..]);
+    found
+}
+
+/// What is wrong with the form of a "Decided by": it starts with none of
+/// [`DECIDERS`], or an owner's answer it names (`owner, ` or `owner (`) has
+/// no `PR #N` after it in its clause, before the clause's next answer.
+fn decided_by_problem(by: &str) -> Option<String> {
+    if !DECIDERS.iter().any(|start| by.starts_with(start)) {
+        return Some(format!(
+            "starts with no form the entry format lists: {by:?}"
+        ));
+    }
+    let numbered = |text: &str| {
+        text.match_indices("PR #")
+            .any(|(at, pr)| text[at + pr.len()..].starts_with(|c: char| c.is_ascii_digit()))
+    };
+    clauses(by).into_iter().find_map(|clause| {
+        let answers: Vec<(usize, usize)> = clause
+            .match_indices("owner")
+            .map(|(at, word)| (at, at + word.len()))
+            .filter(|(at, end)| {
+                !clause[..*at].ends_with(|c: char| c.is_alphanumeric())
+                    && (clause[*end..].starts_with(", ") || clause[*end..].starts_with(" ("))
+            })
+            .collect();
+        answers.iter().enumerate().find_map(|(index, (at, end))| {
+            let until = answers.get(index + 1).map_or(clause.len(), |next| next.0);
+            (!numbered(&clause[*end..until]))
+                .then(|| format!("an owner's answer has no PR: {:?}", &clause[*at..]))
+        })
+    })
+}
+
 /// Reads every decision entry (AGENTS.md, "Pinned expectations") from the
 /// given documents, each ID with what it pins (`acceptance` or
 /// `diagnostics`): a level-three heading `### PREFIX-NNN: title`
-/// followed by `- **Status:**`, `- **Decided by:**` and `- **Pins:**` lines
-/// before the next heading. Status is `Decided` or `Observed`: a dropped entry
+/// followed by `- **Status:**`, `- **Decided by:**` and `- **Pins:**` fields
+/// before the next heading, a field going on over indented lines. Status is `Decided` or `Observed`: a dropped entry
 /// leaves its index in a reindex instead of staying as a tombstone
 /// (docs/decisions.md, "IDs").
 fn parse_decisions(
@@ -47,7 +120,12 @@ fn parse_decisions(
             while let Some(next) = lines.next_if(|l| !l.starts_with('#')) {
                 for key in ["Status", "Decided by", "Pins"] {
                     if let Some(value) = next.strip_prefix(&format!("- **{key}:**")) {
-                        field.insert(key, value.trim().to_owned());
+                        let mut value = value.trim().to_owned();
+                        while let Some(more) = lines.next_if(|l| l.starts_with("  ")) {
+                            value.push(' ');
+                            value.push_str(more.trim());
+                        }
+                        field.insert(key, value);
                     }
                 }
             }
@@ -60,6 +138,9 @@ fn parse_decisions(
                 return Err(format!(
                     "{name}: {id} needs decided by `—` exactly when Observed, got {by:?}"
                 ));
+            }
+            if let Some(problem) = decided_by_problem(&by) {
+                return Err(format!("{name}: {id} \"Decided by\" {problem}"));
             }
             if !matches!(pins.as_str(), "acceptance" | "diagnostics") {
                 return Err(format!(
@@ -5076,6 +5157,53 @@ fn decision_index_rejects_malformed_entries() {
     assert!(parse(two).unwrap_err().contains("duplicate"));
     let missing = "### CRL-001: A rule\n\n- **Status:** Decided\n".to_owned();
     assert!(parse(missing).unwrap_err().contains("decided by"));
+}
+
+#[test]
+fn a_decided_by_out_of_form_is_reported() {
+    for by in [
+        "owner, PR #1",
+        "owner (delegated the call), PR #60; written argument",
+        "owner, 2026-12-10 (Claude conversation; PR #244): \"a; b\"",
+        "written argument, PR #40 (PATH-T001); narrowed by the owner on 2026-12-10",
+        "references agree (OpenSSL, Bouncy Castle); the owner's approval (owner, PR #9)",
+        "Microsoft documents",
+        "review fix, PR #43; a choice",
+        "Bouncy Castle followed (OpenSSL has none)",
+        "\u{2014}",
+    ] {
+        assert_eq!(decided_by_problem(by), None, "{by}");
+    }
+    for (by, problem) in [
+        ("the reviewer", "starts with no form"),
+        ("review fix", "starts with no form"),
+        ("webpki followed", "starts with no form"),
+        ("Owner, PR #1", "starts with no form"),
+        ("owner, 2026-12-10", "has no PR"),
+        ("owner (delegated the call)", "has no PR"),
+        ("owner, PR #", "has no PR"),
+        ("owner, PR #1; owner, 2026-12-10 (PATH-T006)", "has no PR"),
+        (
+            "owner, 2026-12-15 (CRL-T127), replaced by owner, PR #319: refused",
+            "has no PR",
+        ),
+        ("owner, 2026-12-10; carried out in PR #2", "has no PR"),
+        (
+            "references agree; owner, the pull request of CRL-T039",
+            "has no PR",
+        ),
+        (
+            "owner, 2026-12-10: a) x; written argument, PR #1",
+            "has no PR",
+        ),
+        (
+            "written argument, PR #1: read any OID; owner, 2026-12-10",
+            "has no PR",
+        ),
+    ] {
+        let found = decided_by_problem(by).unwrap_or_default();
+        assert!(found.contains(problem), "{by}: {found:?}");
+    }
 }
 
 /// The CRL-037 cases run the built-in source offline only because it refuses

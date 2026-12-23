@@ -29,8 +29,9 @@ reads everything. So:
 
 - **A name is checked.** Where a document under `docs/` or a skill names
   AGENTS.md or [testing.md](testing.md) and quotes it directly after the
-  name, a test finds the words there. TEST-T052 will do the same for the
-  other names documents give.
+  name, or before it with "in" or "of", a test finds the words there. The
+  names of code, tests and predicted differences that documents give are
+  checked too ([testing](testing.md#repository-checks)).
 - **A commit is checked.** `make pr-check` reads a commit and its
   description before each push
   ([Checks before a push](testing.md#checks-before-a-push)).

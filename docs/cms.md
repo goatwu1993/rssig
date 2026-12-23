@@ -353,7 +353,7 @@ a second value fails as the timestamp does, `invalid_timestamp` at
     this attribute may occur with an electronic signature, from different
     TSAs." Neither OpenSSL nor Bouncy Castle limits it
     (`crypto/cms/cms_att.c:39-53`). The count of timestamps is TSA-004's rule,
-    enforced at `engine/src/verify/timestamp.rs:22-28` and `:114-118`.
+    enforced by `verify_timestamp` in `engine/src/verify/timestamp.rs`.
   - RFC 5652 section 5.3: both attribute sets are
     `SET SIZE (1..MAX) OF Attribute` with no uniqueness rule, and OpenSSL and
     Bouncy Castle restrict only the listed attributes, so a repeated unknown
@@ -613,7 +613,7 @@ one was an unsupported algorithm.
   PR #229 (TSA-T011, 2026-12-09, Claude conversation): read any valid DER OID,
   reject a non-minimal one, no length limit. The OIDs inside an opaque
   CertificateChoice: owner, 2026-12-10 (Claude conversation, INSPECT-T004,
-  relayed by the parent session): accept both, a valid DER OID const-oid
+  relayed by the parent session; PR #234): accept both, a valid DER OID const-oid
   refuses in an opaque CertificateChoice (`[3]` otherCertFormat, `[2]`
   attribute-certificate signatureAlgorithm) is read, so
   `oid-other-choice-short.exe` and `oid-opaque-choice-short.exe` verify (they

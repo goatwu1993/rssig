@@ -27,6 +27,8 @@ mod harness;
 mod links;
 #[path = "repository/milestones.rs"]
 mod milestones;
+#[path = "repository/names.rs"]
+mod names;
 #[path = "repository/pr_check.rs"]
 mod pr_check;
 #[path = "repository/release.rs"]
@@ -1432,15 +1434,13 @@ fn security_review_problems(root: &Path, text: &str) -> Vec<String> {
         }
     }
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    // Whole words of the sources, not parts of longer names.
+    let held: BTreeSet<&str> = names::words(&sources).collect();
     for span in &spans {
         let name = span.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
             && span.chars().all(word)
             && (span.contains('_') || span.chars().any(|c| c.is_ascii_uppercase()));
-        // A whole word of the sources, not part of a longer name.
-        let found = sources.match_indices(span.as_str()).any(|(at, _)| {
-            !sources[..at].ends_with(word) && !sources[at + span.len()..].starts_with(word)
-        });
-        if name && !found {
+        if name && !held.contains(span.as_str()) {
             problems.push(format!("`{span}` is in none of the files named"));
         }
     }

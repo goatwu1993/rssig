@@ -1,0 +1,219 @@
+# Names a document gives that the tree's code does not hold (TEST-T052,
+# tests/repository/names.rs): another project's, or one rssig removed. A line
+# ending in `*` takes every name that starts so. A line no document gives
+# fails the test.
+
+# OpenSSL
+ASN1_*
+B_ASN1_*
+CMS_ATTR_F_*
+CMS_NO_*
+CMS_R_*
+CRL_SCORE_*
+EXFLAG_*
+PEM_FLAG_*
+PEM_R_*
+PKCS7_R_*
+RSA_R_*
+TS_R_*
+TS_VFY_*
+X509_*
+ossl_*
+AKID_ISSUER_SERIAL_MISMATCH
+CRL_SIGNATURE_FAILURE
+GEN_X400
+HTTP_R_MAX_RESP_LEN_EXCEEDED
+IDP_INVALID
+NAME_CHECK_MAX
+OPENSSL_RSA_MAX_MODULUS_BITS
+OSSL_HTTP_DEFAULT_MAX_CRL_LEN
+SELF_SIGNED_CERT_IN_CHAIN
+S_DOALTERNATE
+UNABLE_TO_GET_CRL
+asn1_check_eoc
+asn1_d2i_ex_primitive
+asn1_get_length
+asn1_item_embed_d2i
+by_dir
+canon_enc
+check_ca
+check_issued
+check_key_level
+check_pem
+check_purpose_code_sign
+check_purpose_timestamp_sign
+check_sig_alg_match
+check_signing_allowed
+cms_check_attribute
+cms_sd_set_version
+crl_akid_check
+crls_http_cb
+get0_best_issuer_sk
+get_crldp_full_names
+get_dp_url
+get_header_and_data
+in_utf8
+internal_verify
+is_unicode_valid
+ku_reject
+load_crl
+load_crl_crldp
+nc_dns
+nc_match
+nc_minmax_valid
+partial_line_read
+pkcs7_create
+pkcs7_get_content_digest
+policy_id
+rsa_ossl_public_decrypt
+sanitize_line
+scan_ext_flags
+store_setup_crl_download
+tree_calculate_user_set
+tree_init
+tree_link_any
+tree_link_nodes
+tree_prune
+ts_find_name
+ts_verify_cert
+x509_name_canon
+x509_store_add_obj
+
+# Authenticode's object identifiers, as osslsigncode and Microsoft name them
+SPC_*
+
+# Bouncy Castle
+CertPathValidator
+CertStatus
+CertificateFactory
+CrlCache
+DataLengthException
+PrincipalUtils
+SignerInformation
+TimeStampToken
+X500Name
+X500Principal
+X509CertSelector
+
+# webpki
+bit_string_with_no_unused_bits
+build_chain
+build_chain_inner
+check_name_constraints
+check_presented_id_conforms_to_constraints
+check_signed_chain
+check_signed_chain_name_constraints
+find_serial
+general_subtree
+public_values_eq
+
+# osslsigncode
+MS_CATALOG_LIST
+MS_CTL_OBJID
+cab_add_header
+cab_check_file
+cab_ctx_get
+cabd_read_headers
+cat_add_content_type
+pe_append_pkcs7
+pe_ctx_get
+pe_digest_calc_bio
+pe_page_hash_calc
+pe_pkcs7_get_file
+pe_verify_page_hash
+signature_list_create
+verify_additional_hashes
+verify_content_member_digest
+verify_digests
+verify_signed_file
+
+# libmspack
+block_resv
+
+# jsign
+CertificateVerifier
+
+# relic
+MakePatch
+NotSignedError
+OidCatalogList
+OidCertTrustList
+VerifyCab
+
+# Go, .NET, the Rust `der` crate and the other implementations cited
+CalculateFirstPageHash
+ExtKeyUsageAny
+GetCert
+GetOnlySigner
+Ia5StringRef
+SignedCms
+der_sort
+
+# The projects docs/comparison.md compares rssig with
+AuthenticodeInfo
+PeSign
+TimestampRule
+UntrustedCertificateChain
+VerifyResult
+all_ok
+ignore_cdp
+ignore_crl
+tsa_ca_certs
+
+# Microsoft
+CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT
+CERT_CHAIN_TIMESTAMP_TIME
+CycleDetectionModulus
+EnableCertPaddingCheck
+GetSystemInfo
+MaximumCachedCertificates
+NestedSignature
+SpcNested
+WINTRUST_ACTION_GENERIC_VERIFY_V2
+WINTRUST_SIGNATURE_SETTINGS
+
+# Cargo, Clippy, Rust and its crates, C
+CARGO_BUILD_TARGET_DIR
+CARGO_ENCODED_RUSTFLAGS
+CARGO_GC_AUTO_FREQUENCY
+FilesystemLoop
+INT_MAX
+MAX_PUB_EXPONENT
+MIN_PUB_EXPONENT
+SOURCE_DATE_EPOCH
+absurd_extreme_comparisons
+from_boxed
+from_f64
+try_unwrap
+
+# removed from rssig, named by what records the removal
+InformationReport
+InvalidArguments
+InvalidTestSuite
+MAX_REQUESTS
+SEARCH_WORK
+TestAssertionFailed
+TestSuite
+add_crl_typed
+add_roots_typed
+asked_issuers
+certificate_entries
+certificate_report_error
+check_host_limits
+from_system
+from_system_typed
+in_flight
+missing_next_update
+
+# the frontmatter of a skill
+when_to_use
+
+# an `asn1_tag` value of rssig's reports, which `format!` builds
+private_28
+
+# a trait docs/library-architecture.md describes and rssig never added
+SignedContainer
+
+# ways of casing a name
+CamelCase
+SCREAMING_CASE

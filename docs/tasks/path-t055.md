@@ -74,9 +74,9 @@ Nothing was built or run.
   > the EKU value for code signing: szOID_PKIX_KP_CODE_SIGNING 1.3.6.1.5.5.7.3.3"
 
   Case `path-007-bad-leaf-no-eku` (and the MSI twin `path-007-msi-*`, which uses the same
-  generator) uses a chain with no EKU anywhere. The generator in
-  `engine/src/tests/certificate_paths.rs:255-294` gives an EKU only to the leaf (`if !ca`),
-  and the `leaf-no-eku` label removes it (`:1360`). Under Microsoft's documented rule that
+  generator) uses a chain with no EKU anywhere. The generator's
+  `certificate` function (`engine/src/tests/certificate_paths.rs`) gives an EKU only to the leaf (`if !ca`),
+  and the `leaf-no-eku` label removes it (in `generate`). Under Microsoft's documented rule that
   chain is acceptable. rssig pins `invalid_eku` at `certificate`.
 - **The crypto references:** OpenSSL 3a3f1356 has an equivalent purpose that the entry also
   does not cite: `X509_PURPOSE_CODE_SIGN`, `crypto/x509/v3_purp.c:71-73`, checked by

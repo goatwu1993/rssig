@@ -282,7 +282,7 @@ built, so integrity-only mode checks it too.
 - **Decided by:** written choice, PR #42 (TSA-T001), which rejected both
   fields; the `tsa` rule, owner, PR #153 (2026-12-02, in the Claude
   conversation, TSA-T004, option B); owner, 2026-12-10 (Claude conversation,
-  relayed by the parent session, PATH-T006, "1 A"): the `tsa` directoryName
+  relayed by the parent session, PATH-T006, "1 A", PR #249): the `tsa` directoryName
   and the subject may write a name value as a UniversalString, which compares
   as text (PATH-034, CRL-041); owner, 2026-12-15 (Claude conversation,
   CRL-T127, "1 A", PR #293): the directoryName comparison folds ASCII only,
