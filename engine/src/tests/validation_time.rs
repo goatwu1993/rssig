@@ -11,7 +11,7 @@ const VALID_ROLLOVER_SERIAL: u32 = 911;
 enum Stamp {
     None,
     Rfc(i64, Option<&'static str>),
-    Counter(i64),
+    Counter(i64, Option<&'static str>),
 }
 
 /// One embedded intermediate CA.
@@ -143,6 +143,9 @@ pub(super) const LABELS: &[&str] = &[
     "intermediate-expired-then-not-after-fraction",
     "untimestamped",
     "counter-expired-timestamped",
+    // TIME-004 (TIME-T018): the same signer, countersigned half a second
+    // later.
+    "counter-timestamp-fraction",
     "lifetime-intermediate-late",
     "lifetime-intermediate-rollover",
     "lifetime-intermediate-late-ca-usage",
@@ -186,7 +189,7 @@ fn spec(label: &'static str) -> Spec {
         "lifetime-expired" | "lifetime-nested-expired" | "lifetime-rdp-expired" => {
             ((-9000, -1000), true, Root, Stamp::Rfc(-5000, None))
         }
-        "lifetime-counter-expired" => ((-9000, -1000), true, Root, Stamp::Counter(-5000)),
+        "lifetime-counter-expired" => ((-9000, -1000), true, Root, Stamp::Counter(-5000, None)),
         "lifetime-valid" => ((-9000, 0), true, Root, Stamp::Rfc(-5000, None)),
         "lifetime-before-not-before" | "lifetime-before-not-before-critical-extension" => {
             ((-4000, 9000), true, Root, Stamp::Rfc(-5000, None))
@@ -282,7 +285,13 @@ fn spec(label: &'static str) -> Spec {
             Stamp::Rfc(-3001, Some("5")),
         ),
         "untimestamped" => ((-100, 100), false, Root, Stamp::None),
-        "counter-expired-timestamped" => ((-9000, -1000), false, Root, Stamp::Counter(-5000)),
+        "counter-expired-timestamped" => ((-9000, -1000), false, Root, Stamp::Counter(-5000, None)),
+        "counter-timestamp-fraction" => (
+            (-9000, -1000),
+            false,
+            Root,
+            Stamp::Counter(-5000, Some("5")),
+        ),
         "lifetime-intermediate-late" => (
             (-9000, 9000),
             true,
@@ -648,25 +657,31 @@ fn tsa(spec: &Spec) -> (Identity, Vec<Certificate>) {
     (id, intermediates)
 }
 
+/// A DER GeneralizedTime `offset` seconds from `NOW`, with `fraction` as its
+/// fractional digits.
+fn generalized_time(offset: i64, fraction: Option<&str>) -> Vec<u8> {
+    let encoded = tm(at(offset)).to_der().unwrap();
+    let mut text = der::one(&encoded, 0x18).unwrap().body[..14].to_vec();
+    if let Some(fraction) = fraction {
+        text.push(b'.');
+        text.extend(fraction.as_bytes());
+    }
+    text.push(b'Z');
+    tlv(0x18, &text)
+}
+
 /// Unsigned timestamp attributes over the parent signature value.
 fn timestamp(spec: &Spec, parent: &[u8]) -> Vec<Vec<u8>> {
     let (tsa, tsa_intermediates) = tsa(spec);
     match spec.stamp {
         Stamp::None => vec![],
         Stamp::Rfc(offset, fraction) => {
-            let encoded = tm(at(offset)).to_der().unwrap();
-            let mut text = der::one(&encoded, 0x18).unwrap().body[..14].to_vec();
-            if let Some(fraction) = fraction {
-                text.push(b'.');
-                text.extend(fraction.as_bytes());
-            }
-            text.push(b'Z');
             let info = seq(&[
                 tlv(2, &[1]),
                 oid(&[42, 3, 4]),
                 seq(&[sha256_alg(), tlv(4, &crypto::Hash::Sha256.digest(parent))]),
                 tlv(2, &[9]),
-                tlv(0x18, &text),
+                generalized_time(offset, fraction),
             ]);
             let token = signed_data_extra(
                 &tsa,
@@ -680,13 +695,13 @@ fn timestamp(spec: &Spec, parent: &[u8]) -> Vec<Vec<u8>> {
             );
             vec![attr(cms::RFC3161, token)]
         }
-        Stamp::Counter(offset) => vec![attr(
+        Stamp::Counter(offset, fraction) => vec![attr(
             cms::COUNTERSIGN,
             signer_info(
                 &tsa,
                 parent,
                 None,
-                vec![attr(SIGNING_TIME, tm(at(offset)).to_der().unwrap())],
+                vec![attr(SIGNING_TIME, generalized_time(offset, fraction))],
                 vec![],
             ),
         )],
@@ -1342,7 +1357,7 @@ fn check_signer(spec: &Spec, certs: &[Certificate], si: der::Node<'_>, direct: O
         for value in attr[1].children().unwrap() {
             if attr[0].body == cms::COUNTERSIGN {
                 math(value, &tsa, None);
-                let Stamp::Counter(offset) = spec.stamp else {
+                let Stamp::Counter(offset, fraction) = spec.stamp else {
                     unreachable!()
                 };
                 let signed = value.children().unwrap()[3].children().unwrap();
@@ -1355,7 +1370,7 @@ fn check_signer(spec: &Spec, certs: &[Certificate], si: der::Node<'_>, direct: O
                     .unwrap()[0];
                 let time = crate::parse::ParsedTime::parse(time.full).unwrap();
                 assert_eq!(time.unix_seconds(), at(offset), "{label}");
-                assert_eq!(time.fractional_seconds(), None, "{label}");
+                assert_eq!(time.fractional_seconds(), fraction, "{label}");
             } else {
                 let token = cms::SignedData::parse_timestamp_token(value.full).unwrap();
                 token.verify(token.signers[0], false).unwrap();
@@ -1494,7 +1509,7 @@ fn revoked_after_signing_crls_are_dated_against_their_files() {
     ] {
         let spec = spec(label);
         let at = match spec.stamp {
-            Stamp::Rfc(at, None) | Stamp::Counter(at) => at,
+            Stamp::Rfc(at, None) | Stamp::Counter(at, None) => at,
             _ => panic!("{label} has a whole-second timestamp"),
         };
         assert_eq!(NOW as i64 + at, STAMPED_AT as i64, "{label}");

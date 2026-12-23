@@ -55145,6 +55145,75 @@
       }
     },
     {
+      "id": "time-004-countersignature-fraction-in-the-validation-second-is-future",
+      "input": "time-counter-timestamp-fraction.exe",
+      "decision": "TIME-004",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1799995000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "timestamp_in_future",
+                "stage": "timestamp",
+                "details": {
+                  "signing_time": 1799995000,
+                  "fractional_seconds": "5",
+                  "validation_time": 1799995000
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "time-004-countersignature-fraction-in-a-past-second-is-accepted",
+      "input": "time-counter-timestamp-fraction.exe",
+      "decision": "TIME-004",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1799995001"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 1799995000,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 1799995000,
+                    "fractional_seconds": "5"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "time-001-lifetime-expired",
       "input": "time-lifetime-expired.exe",
       "decision": "TIME-001",
