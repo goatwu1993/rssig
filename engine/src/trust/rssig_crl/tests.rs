@@ -710,10 +710,42 @@ fn each_rule_reads_as_webpki_reads_it() {
             point(&[FULL_NAME, &[0x81, 0x01, 0xff]]).der(),
             admitted.clone(),
         ),
+        // CRL-067: the fields stand once each, in DER order.
         (
             "onlyContainsCACerts, twice",
             point(&[FULL_NAME, &[0x82, 0x01, 0xff], &[0x82, 0x01, 0x00]]).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "indirectCRL FALSE, twice",
+            point(&[FULL_NAME, &[0x84, 0x01, 0x00], &[0x84, 0x01, 0x00]]).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "onlyContainsUserCerts before the point",
+            point(&[&[0x81, 0x01, 0xff], FULL_NAME]).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "onlyContainsCACerts before onlyContainsUserCerts",
+            point(&[FULL_NAME, &[0x82, 0x01, 0x00], &[0x81, 0x01, 0xff]]).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "onlyContainsUserCerts, then onlyContainsCACerts",
+            point(&[FULL_NAME, &[0x81, 0x01, 0x00], &[0x82, 0x01, 0x00]]).der(),
             admitted.clone(),
+        ),
+        // Another rule's defect is reported first, as before CRL-067.
+        (
+            "indirectCRL before the point",
+            point(&[&[0x84, 0x01, 0xff], FULL_NAME]).der(),
+            CrlReading::Rejected(CrlDefect::IndirectCrl),
+        ),
+        (
+            "a role before no point",
+            point(&[&[0x82, 0x01, 0xff], &[0x81, 0x01, 0xff]]).der(),
+            CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         ),
         (
             "a flag of two octets",

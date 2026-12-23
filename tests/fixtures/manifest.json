@@ -10912,7 +10912,9 @@
         "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points",
         "crl-009-issuer-named-partition-alone-decides",
         "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected",
-        "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer"
+        "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer",
+        "crl-067-partition-whose-point-follows-its-role-is-rejected",
+        "crl-067-remove-from-crl-releases-beside-such-a-partition"
       ]
     },
     {
@@ -11035,7 +11037,8 @@
         "crl-008-self-issued-rollover-with-both-crls-is-rejected",
         "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
-        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed"
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
+        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
       ]
     },
     {
@@ -12234,7 +12237,11 @@
         "crl-010-seventeen-relative-points-partition-unusable",
         "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
         "crl-010-seventeen-relative-points-partition-before-full-crl-unusable",
-        "crl-010-seventeen-relative-points-full-crl"
+        "crl-010-seventeen-relative-points-full-crl",
+        "crl-067-partition-whose-point-follows-its-role-is-rejected",
+        "crl-067-partition-with-a-repeated-role-is-rejected",
+        "crl-067-source-replaces-such-a-partition-that-lists-the-signer",
+        "crl-067-remove-from-crl-releases-beside-such-a-partition"
       ]
     },
     {
@@ -12408,7 +12415,12 @@
         "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
         "crl-010-seventeen-relative-points-partition-before-full-crl-unusable",
         "crl-010-seventeen-relative-points-full-crl",
-        "crl-010-seventeen-relative-points-no-revocation"
+        "crl-010-seventeen-relative-points-no-revocation",
+        "crl-067-partition-whose-point-follows-its-role-is-rejected",
+        "crl-067-partition-with-a-repeated-role-is-rejected",
+        "crl-067-source-replaces-such-a-partition-that-lists-the-signer",
+        "crl-067-remove-from-crl-releases-beside-such-a-partition",
+        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
       ]
     },
     {
@@ -12611,7 +12623,8 @@
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
-        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed"
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
+        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
       ]
     },
     {
@@ -12632,7 +12645,8 @@
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
-        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed"
+        "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
+        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
       ]
     },
     {
@@ -17177,7 +17191,9 @@
         "crl-030-fetch-expired-partition-for-another-point-still-fetches",
         "crl-034-fetch-by-certificate-answer-requests-no-listed-point",
         "crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer",
-        "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points"
+        "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points",
+        "crl-067-partition-with-a-repeated-role-is-rejected",
+        "crl-067-source-replaces-such-a-partition-that-lists-the-signer"
       ]
     },
     {
@@ -17223,7 +17239,8 @@
         "crl-061-a-certificate-claiming-the-issuer-beside-a-good-crl-is-skipped",
         "crl-061-a-crl-with-an-empty-body-line-beside-a-good-crl-leaves-status-unknown",
         "crl-061-the-same-crl-unreadable-then-loaded-decides-good",
-        "crl-061-the-same-crl-loaded-then-unreadable-decides-good"
+        "crl-061-the-same-crl-loaded-then-unreadable-decides-good",
+        "crl-067-source-replaces-such-a-partition-that-lists-the-signer"
       ]
     },
     {
@@ -20878,6 +20895,87 @@
       "description": "TSA-T005 fuzz-only match_tsa_name seed, read by no case: a run of DER objects, the TSTInfo tsa field, the TSA certificate's subject, then its subjectAltName extensions' extnValue OCTET STRINGs, as engine/tests/common/tsa_name_input.rs splits them. Built (PATH-040, PATH-T057): a directoryName whose commonName is a BMPString of odd length (no Unicode text), against a subject CN=A that decodes. OpenSSL refuses to read such a name, and so does rssig. Intended outcome, pinned by the_edge_seeds_reach_each_kind_of_name in engine/src/tests/tsa_name_seeds.rs: malformed, also as a subjectAltName, and no certificate as a subject.",
       "generator": "engine/src/tests/tsa_name_seeds.rs::regenerate_tsa_name_seeds",
       "license": "Apache-2.0"
+    },
+    {
+      "file": "crl-issuer-idp-point-after-role.crl",
+      "sha256": "5019be28a688631ae82814f04a7b4f84a81834244e0564e3f498d0a8e0fcb5f7",
+      "bytes": 235,
+      "description": "CRL-067: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint holds onlyContainsUserCerts TRUE before its distributionPoint (http://crl.invalid/sec10-b.crl), out of DER order. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-067-partition-whose-point-follows-its-role-is-rejected",
+        "crl-067-remove-from-crl-releases-beside-such-a-partition"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-role-repeated.crl",
+      "sha256": "9f6776fc21dc811b9f35d62ebca9f3dc152f15cdc319401ad7c8e25b0c2143e7",
+      "bytes": 239,
+      "description": "CRL-067: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint names http://crl.invalid/sec10-a.crl and then repeats onlyContainsUserCerts (TRUE, FALSE). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-067-partition-with-a-repeated-role-is-rejected"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-role-repeated-revoked.crl",
+      "sha256": "735b2edbc3c7996c25f09dae836650363cb4e066688bd07e21f46bc4b5dcb563",
+      "bytes": 265,
+      "description": "CRL-067: crl-issuer-idp-role-repeated.crl's issuingDistributionPoint on a CRL of thisUpdate 1799999800 that revokes the crl-leaf-crl-dp.exe signer. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-067-source-replaces-such-a-partition-that-lists-the-signer"
+      ]
+    },
+    {
+      "file": "crl-issuer-remove-from-crl-basic.crl",
+      "sha256": "9ca110f6960d57b53e8373f6a6ca6ce7bc493a0a0dafb3c1301a6571426b7597",
+      "bytes": 222,
+      "description": "CRL-067: Correctly signed, fresh full CRL from the PATH-T001 issuer that lists the good-path-basic.exe signer (serial 120) with reasonCode removeFromCRL (8). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-067-remove-from-crl-releases-beside-such-a-partition"
+      ]
+    },
+    {
+      "file": "crl-rollover-idp-point-after-role.crl",
+      "sha256": "e00feb5d55c288089926e0252e344e7f294c4f7819f48e9f4d6d422dd80e0882",
+      "bytes": 235,
+      "description": "CRL-067: Correctly signed, fresh, empty CRL from the CRL-T004 rollover key, with no authorityKeyIdentifier, whose critical issuingDistributionPoint holds onlyContainsUserCerts TRUE before its distributionPoint (http://crl.invalid/sec10-b.crl). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
+      ]
     }
   ]
 }

@@ -24,6 +24,13 @@ tracking"); a release renames that section to its version.
   also keeps what it decodes in fewer octets. The JSON result is unchanged
   ([migration note](docs/library.md#a-signatures-certificate-reports-are-shared);
   LIMIT-T049).
+- A CRL whose issuingDistributionPoint has a field out of DER order, or twice,
+  is now unusable: `invalid_crl` at `revocation` with `details.reason`
+  `malformed_extensions`. Before, rssig could accept a certificate under a
+  partition that names another distribution point. As with any unusable CRL, a
+  `--fetch-crls` source may replace one that lists the signer, and a
+  removeFromCRL listing in another CRL now releases beside it, and on a CA key
+  rollover it no longer causes `ambiguous_issuer_keys`.
 - A certificate that lists more than 16 distribution points named relative to
   the CRL issuer (nameRelativeToCRLIssuer) now fails its revocation check when
   a CRL of its issuer with an issuingDistributionPoint is to be matched with

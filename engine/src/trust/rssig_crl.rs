@@ -5,9 +5,10 @@
 //! It admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
 //! read, with the same error at the same place (CRL-056, CRL-057), but for
-//! one rule webpki lacks: a CRL, or an entry, that repeats an extension is
-//! rejected (CRL-060, `Rules::Rssig`). The rejection is part of what is
-//! reported (`crl_reading.rs`). The rules, in the order they are checked,
+//! two rules webpki lacks (`Rules::Rssig`): a CRL, or an entry, that repeats
+//! an extension is rejected (CRL-060), and so is an issuingDistributionPoint
+//! whose fields are out of order or repeated (CRL-067). The rejection is part
+//! of what is reported (`crl_reading.rs`). The rules, in the order they are checked,
 //! with webpki's source for each:
 //!
 //! 1. The CRL is one SEQUENCE of fewer than 2^32 - 1 octets of three
@@ -36,7 +37,9 @@
 //!    `IssuingDistributionPoint::from_der`), after the whole tbsCertList:
 //!    only its first SEQUENCE is read, each field in turn; the CRL is
 //!    rejected for onlyContainsAttributeCerts, indirectCRL, onlySomeReasons,
-//!    and a distribution point that is absent or not a fullName.
+//!    and a distribution point that is absent or not a fullName; after
+//!    these, for fields out of tag order or repeated (CRL-067; webpki reads
+//!    them past, but for a repeated distributionPoint or onlySomeReasons).
 //! 5. Octets after the CRL (`der.rs`, `read_all`).
 //! 6. Each entry (`types.rs`, `BorrowedRevokedCert::from_der`): an INTEGER
 //!    serial of any sign and length, the revocationDate, and entry
@@ -49,7 +52,7 @@
 //! reader departs alike, and the spot names the task that decides it. With
 //! the test-only `crl-differential` feature, webpki reads every CRL this
 //! reader reads and any difference but the predicted differences (CRL-T094,
-//! CRL-060) panics (`crl_differential.rs`).
+//! CRL-060, CRL-067) panics (`crl_differential.rs`).
 use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::rssig_path::PathError;
 use super::rssig_path::read_time;
@@ -124,9 +127,9 @@ pub(super) fn reading(der: &[u8]) -> CrlReading {
     read_by(der, Rules::Rssig)
 }
 
-/// The verdict of the reader without rssig's own rule (CRL-060): what webpki
-/// reads `der` as, which the CRL differential predicts for a CRL that rule
-/// rejects.
+/// The verdict of the reader without rssig's own rules (CRL-060, CRL-067):
+/// what webpki reads `der` as, which the CRL differential predicts for a CRL
+/// one of them rejects.
 #[cfg(any(test, feature = "crl-differential"))]
 pub(super) fn webpki_reading(der: &[u8]) -> CrlReading {
     read_by(der, Rules::Webpki)
@@ -142,8 +145,9 @@ fn read_by(der: &[u8], rules: Rules) -> CrlReading {
 /// Which rules the reader applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Rules {
-    /// rssig's: webpki's, and a CRL or entry that repeats an extension is
-    /// rejected (CRL-060).
+    /// rssig's: webpki's, and a CRL or entry that repeats an extension
+    /// (CRL-060), or an issuingDistributionPoint with a field out of order or
+    /// repeated (CRL-067), is rejected.
     Rssig,
     /// webpki 0.103.16's alone, which repeats only the
     /// issuingDistributionPoint, reasonCode and invalidityDate refuse.
@@ -153,6 +157,10 @@ enum Rules {
 
 impl Rules {
     fn rejects_repeats(self) -> bool {
+        self == Self::Rssig
+    }
+
+    fn rejects_disorder(self) -> bool {
         self == Self::Rssig
     }
 }
@@ -363,7 +371,7 @@ fn certificate_list(der: &[u8], rules: Rules) -> Result<(), Fault> {
         let (tbs, algorithm) = read_all(value, outer.clone(), signed_data)?;
         let (point, entries) = read_all(tbs, BAD_DER, |tbs| tbs_cert_list(tbs, algorithm, rules))?;
         if let Some(point) = point {
-            issuing_distribution_point(point)?;
+            issuing_distribution_point(point, rules)?;
         }
         Ok(entries)
     })?;
@@ -510,7 +518,10 @@ fn crl_number(value: &[u8]) -> Result<(), Fault> {
 }
 
 /// An issuingDistributionPoint's value (rule 4).
-fn issuing_distribution_point(value: &[u8]) -> Result<(), Fault> {
+fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
+    // Every field read below has a tag number under 31, in its low five bits.
+    let mut last = None;
+    let mut disordered = false;
     let mut point = None;
     let mut reasons = None;
     let mut indirect = false;
@@ -524,11 +535,11 @@ fn issuing_distribution_point(value: &[u8]) -> Result<(), Fault> {
         |fields| {
             while !fields.at_end() {
                 let (tag, value) = fields.tlv()?;
+                disordered |= last.replace(tag & 0x1f) >= Some(tag & 0x1f);
                 match tag {
                     0xa0 => once(&mut point, || Ok(value))?,
                     // onlyContainsUserCerts and onlyContainsCACerts, which
-                    // scope the CRL (`trust.rs`); a repeat is admitted, as
-                    // in webpki (CRL-T104).
+                    // scope the CRL (`trust.rs`).
                     0x81 | 0x82 => {
                         boolean(value)?;
                     }
@@ -557,7 +568,16 @@ fn issuing_distribution_point(value: &[u8]) -> Result<(), Fault> {
         Some(Ok((0xa0, _))) => Ok(()),
         Some(Ok((0xa1, _))) | None => Err(Fault::UnsupportedCrlIssuingDistributionPoint),
         Some(_) => Err(Fault::MalformedExtensions),
+    }?;
+    // The fields of a SEQUENCE stand once each, in the order of their tags.
+    // x509-cert, which reads the fields a certificate is matched with
+    // (`trust.rs`), discards one that follows a higher tag, so a CRL read
+    // past it would be matched short (CRL-067). After webpki's own rules, so
+    // that a CRL one of them rejects keeps its reason.
+    if disordered && rules.rejects_disorder() {
+        return Err(Fault::MalformedExtensions);
     }
+    Ok(())
 }
 
 /// An issuingDistributionPoint BOOLEAN's value: one octet, 0xff or 0x00
