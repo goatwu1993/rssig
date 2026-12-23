@@ -17,6 +17,9 @@ enum Shape {
     EmptyCns,
     /// RDNs of `CN=` with one letter: 12 octets.
     Cns,
+    /// RDNs of two attributes, each an OU of one letter in a VisibleString: 22
+    /// octets, the filling found to hold the most for its octets (LIMIT-T056).
+    Pairs,
     /// RDNs of 40 attributes each, of three-octet types and two-octet values: 11
     /// octets an attribute.
     Attributes,
@@ -28,10 +31,11 @@ enum Shape {
     /// octets.
     Uris,
 }
-const SHAPES: [Shape; 7] = [
+const SHAPES: [Shape; 8] = [
     Shape::Rdns,
     Shape::EmptyCns,
     Shape::Cns,
+    Shape::Pairs,
     Shape::Attributes,
     Shape::Extensions,
     Shape::Purposes,
@@ -43,6 +47,10 @@ fn long_name(shape: Shape, mark: &str, octets: usize) -> Vec<u8> {
     let one = match shape {
         Shape::Rdns => vec![0x31, 9, 0x30, 7, 6, 3, 0x2a, 3, 4, 5, 0],
         Shape::Cns => vec![0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, b'a'],
+        Shape::Pairs => {
+            let attribute = |letter| [0x30, 8, 6, 3, 0x55, 4, 11, 0x1a, 1, letter];
+            tlv(0x31, &[attribute(b'A'), attribute(b'B')].concat())
+        }
         Shape::Attributes => {
             let attributes =
                 (0..40u8).flat_map(|n| [0x30, 9, 6, 3, 0x2a, 3, 4, 0x0c, 2, b'A' + n, b'a']);
@@ -62,6 +70,9 @@ fn uris(octets: usize) -> Vec<u8> {
     let point = tlv(0x30, &tlv(0xa0, &tlv(0xa0, &names)));
     forge::extension(&forge::id_ce(31), false, &tlv(0x30, &point))
 }
+
+/// What refuses a name over 1 MiB (PATH-041).
+const OVER: &str = "ResourceLimitExceeded \"certificate_name_bytes\"";
 
 /// The most octets of a certificate the path builder reads, but for the 600
 /// or so of its other fields.
@@ -99,7 +110,8 @@ fn identity_of(signs: &Signs) -> Identity {
     let root = identity();
     Identity {
         key: forge::key(signs.key),
-        cert: crate::oid::certificate_from_der(&signs.der).unwrap(),
+        // By x509-cert alone: a signer over a limit of rssig's is made too.
+        cert: ::der::Decode::from_der(&signs.der).unwrap(),
         root_key: root.root_key.clone(),
         root: root.root.clone(),
     }
@@ -145,6 +157,14 @@ struct Input {
     crls: Vec<Vec<u8>>,
     /// Whether it is verified under `SignaturePolicy::Any`.
     any: bool,
+    /// Whether only its integrity is verified, with no trust store.
+    integrity_only: bool,
+    /// The task that takes what it holds, for a file or store outside the
+    /// figures [`print_held`] asserts.
+    excepted: Option<&'static str>,
+    /// What refuses it with only `reports` left, as [`print_held`] says it, for
+    /// a file that must not verify there.
+    refused: Option<&'static str>,
 }
 
 /// The SignerInfo of an RDP file by the certificate `der`, of key 1.
@@ -200,15 +220,18 @@ fn rdp_points(signers: u16) -> Input {
             full_crl(&r, 3),
         ],
         any: false,
+        integrity_only: false,
+        excepted: None,
+        refused: None,
     }
 }
 
 /// (a) An RDP file of `signers` signers, each with a certificate of its own
-/// under one issuer name as long as fits, that lists the three usages of
+/// under one issuer name in `shape` as long as fits, that lists the three usages of
 /// which the issuer allows the last, beside `crls` CRLs of that issuer; and
 /// `others` more certificates no signer uses.
-fn rdp_signers(signers: u16, crls: usize, others: usize) -> Input {
-    let long = long_name(Shape::Cns, "issuer", ROOM);
+fn rdp_signers(signers: u16, crls: usize, others: usize, shape: Shape) -> Input {
+    let long = long_name(shape, "issuer", ROOM);
     let usages: [&[u8]; 3] = [
         &[43, 6, 1, 5, 5, 7, 3, 3],
         &[43, 6, 1, 5, 5, 7, 3, 1],
@@ -243,6 +266,9 @@ fn rdp_signers(signers: u16, crls: usize, others: usize) -> Input {
         file: rdp_of(&certificates, infos),
         crls: held,
         any: false,
+        integrity_only: false,
+        excepted: None,
+        refused: None,
     }
 }
 
@@ -278,6 +304,9 @@ fn chains(signatures: usize, cas: usize, shape: Shape) -> Input {
         file: pe_of(&chain(0, cas, shape, &nested)),
         crls: vec![],
         any: false,
+        integrity_only: false,
+        excepted: None,
+        refused: None,
     }
 }
 
@@ -299,6 +328,9 @@ fn failures_set_aside(failing: usize) -> Input {
         file: pe_of(&primary),
         crls: vec![full_crl(&forge::name("R"), 3)],
         any: true,
+        integrity_only: false,
+        excepted: Some("LIMIT-T053"),
+        refused: None,
     }
 }
 
@@ -313,6 +345,277 @@ fn unused(count: usize, octets: usize, shape: Shape) -> Input {
         file: pe_of(&authenticode(&Signs { der, key: 1 }, &certificates, &[])),
         crls: vec![full_crl(&forge::name("R"), 3)],
         any: false,
+        integrity_only: false,
+        excepted: None,
+        // Half in each name.
+        refused: (octets / 2 > 1 << 20).then_some(OVER),
+    }
+}
+
+/// The most octets of a name OpenSSL reads (`X509_NAME_MAX`,
+/// `crypto/x509/x_name.c`), less what [`long_name`] puts before its RDNs.
+#[cfg(feature = "path-differential")]
+const NAME: usize = (1 << 20) - 100;
+
+/// (c) An integrity-only PE of one signature whose signer's own certificate has
+/// a subject of about `octets` octets in `shape`: the path builder, which reads
+/// no certificate that long, is not asked.
+#[cfg(feature = "path-differential")]
+fn long_signer(octets: usize, shape: Shape) -> Input {
+    let mut leaf = Cert::leaf("signer", 1, "R", 3);
+    leaf.subject = long_name(shape, "signer", octets);
+    let der = leaf.der();
+    let signer = Signs {
+        der: der.clone(),
+        key: 1,
+    };
+    Input {
+        file: pe_of(&authenticode(&signer, &[der], &[])),
+        crls: vec![],
+        any: false,
+        integrity_only: true,
+        excepted: None,
+        refused: (octets > 1 << 20).then_some(OVER),
+    }
+}
+
+/// (f) An integrity-only PE of `count` signatures, all but the first nested in
+/// it, each of a signer of its own whose subject is as long as rssig reads (PATH-041).
+#[cfg(feature = "path-differential")]
+fn long_signers(count: usize, shape: Shape) -> Input {
+    let one = |n: usize, nested: &[Vec<u8>]| {
+        let mut leaf = Cert::leaf("signer", 1, "R", 3);
+        leaf.subject = long_name(shape, &format!("{n}"), NAME);
+        let der = leaf.der();
+        let signer = Signs {
+            der: der.clone(),
+            key: 1,
+        };
+        authenticode(&signer, &[der], nested)
+    };
+    let nested: Vec<_> = (1..count).map(|n| one(n, &[])).collect();
+    Input {
+        file: pe_of(&one(0, &nested)),
+        crls: vec![],
+        any: false,
+        integrity_only: true,
+        excepted: None,
+        refused: None,
+    }
+}
+
+/// (f) An integrity-only MSIX package whose signature holds, unused, three
+/// certificates of an issuer as long as rssig reads: a few KB, as its
+/// signature part is compressed, which the 4 MiB of APPX-001 bound expanded.
+#[cfg(feature = "path-differential")]
+fn long_names_in_a_package(shape: Shape) -> Input {
+    let sign = |content: Vec<u8>| {
+        let id = identity();
+        let mut held = vec![id.cert.to_der().unwrap()];
+        held.extend((0..3).map(|n| {
+            let mut cert = Cert::ca("another", 5, "another", 5);
+            cert.issuer = long_name(shape, &format!("{n}"), NAME);
+            cert.der()
+        }));
+        failure_certificates::signed_over(id, content, &held, vec![])
+    };
+    let parts = appx_fixtures::parts("", crypto::Hash::Sha256);
+    let (file, _) = bundle_report_figures::finish(parts, false, &sign);
+    Input {
+        file,
+        crls: vec![],
+        any: false,
+        integrity_only: true,
+        excepted: None,
+        refused: None,
+    }
+}
+
+/// (g) An integrity-only package, or a bundle of `members` of it, whose signature is short:
+/// beside a payload of 60 MiB, or with a manifest and content types of about 8 MiB
+/// and 99,000 elements each.
+#[cfg(feature = "path-differential")]
+fn expanding(xml: bool, members: Option<usize>) -> Input {
+    Input {
+        file: bundle_report_figures::expanding(xml, members),
+        crls: vec![],
+        any: false,
+        integrity_only: true,
+        excepted: None,
+        refused: None,
+    }
+}
+
+/// An integrity-only MSIX package whose manifest has `declared` in its root's tag
+/// and holds `elements`.
+#[cfg(feature = "path-differential")]
+fn manifest_of(declared: &str, elements: &str) -> Input {
+    use appx_fixtures::{BM, block_map, part};
+    let mut parts = appx_fixtures::parts("", crypto::Hash::Sha256);
+    let manifest = parts.iter_mut().find(|part| part.name == MANIFEST).unwrap();
+    let text = core::str::from_utf8(&manifest.data).unwrap();
+    assert!(text.contains("<Package ") && text.contains("</Package>"));
+    let text = text
+        .replacen("<Package ", &format!("<Package{declared} "), 1)
+        .replace("</Package>", &format!("{elements}</Package>"));
+    *manifest = part(MANIFEST, text.as_bytes(), true);
+    let map = block_map(&parts, crypto::Hash::Sha256, false);
+    *parts.iter_mut().find(|part| part.name == BM).unwrap() = part(BM, map.as_bytes(), true);
+    let sign = |content: Vec<u8>| {
+        let id = identity();
+        failure_certificates::signed_over(id, content, &[id.cert.to_der().unwrap()], vec![])
+    };
+    Input {
+        file: bundle_report_figures::finish(parts, false, &sign).0,
+        crls: vec![],
+        any: false,
+        integrity_only: true,
+        excepted: None,
+        refused: None,
+    }
+}
+
+/// (g) A manifest of the most elements the parser reads, but for a few, each of
+/// as many empty attributes as `XML_LIMIT` leaves room for: what is found to make
+/// XML hold the most for its octets, but for namespaces.
+#[cfg(feature = "path-differential")]
+fn small_attributes() -> Input {
+    let attributes: String = ('a'..='p').map(|name| format!(" {name}=\"\"")).collect();
+    manifest_of("", &format!("<x{attributes}/>").repeat(97_000))
+}
+
+/// (h) A manifest that declares `count` namespaces at its root and holds 99,000
+/// elements that declare one each: the XML parser copies the root's into every
+/// one of them. Over 300 it holds more than a package's other XML does, which
+/// LIMIT-T058 is to end, so nothing is asserted of what it holds.
+#[cfg(feature = "path-differential")]
+fn namespaces(count: usize) -> Input {
+    let declared: String = (0..count).map(|n| format!(" xmlns:n{n:x}=\"u\"")).collect();
+    Input {
+        excepted: (count > 300).then_some("LIMIT-T058"),
+        ..manifest_of(&declared, &"<x xmlns:z=\"u\"/>".repeat(99_000))
+    }
+}
+
+/// (h) A manifest of one element of `count` empty attributes, each of which the XML
+/// parser compares with every one before it: the time, which no test asserts, is
+/// LIMIT-T058's, and what it holds is within the bound.
+#[cfg(feature = "path-differential")]
+fn attributes(count: usize) -> Input {
+    let attributes: String = (0..count).map(|n| format!(" a{n:x}=\"\"")).collect();
+    manifest_of("", &format!("<x{attributes}/>"))
+}
+
+/// (h) An integrity-only WSF whose job declares 300 namespaces and holds 99,000 elements
+/// that declare one each, as [`namespaces`]; signed, or with a signature of two octets,
+/// which does not parse, to show that the cost comes before a signature is read.
+#[cfg(feature = "path-differential")]
+fn namespaces_in_a_wsf(signed: bool) -> Input {
+    let declared: String = (0..300).map(|n| format!(" xmlns:n{n:x}=\"u\"")).collect();
+    let elements = "<x xmlns:z=\"u\"/>".repeat(99_000);
+    let body = format!("<job{declared}>{elements}</job>\r\n");
+    let sign = |content: &[u8]| {
+        let id = identity();
+        let held = [id.cert.to_der().unwrap()];
+        match signed {
+            true => failure_certificates::signed_over(id, content.to_vec(), &held, vec![]),
+            false => vec![0x30, 0],
+        }
+    };
+    Input {
+        file: wsh_fixtures::wsf_signed_by(&body, &sign),
+        crls: vec![],
+        any: false,
+        integrity_only: true,
+        excepted: Some("LIMIT-T058"),
+        refused: (!signed).then_some("MalformedCms \"expected 2 DER fields, got 0\""),
+    }
+}
+
+/// (i) An integrity-only MSI of `streams` empty streams below `depth` storages, whose names
+/// are of 31 characters of three octets each: what reads a storage's entries
+/// holds the whole path of each (LIMIT-T059).
+#[cfg(feature = "path-differential")]
+fn deep_streams(streams: usize, depth: usize) -> Input {
+    let sign = |content: &[u8]| {
+        let id = identity();
+        let held = [id.cert.to_der().unwrap()];
+        failure_certificates::signed_over(id, content.to_vec(), &held, vec![])
+    };
+    Input {
+        file: msi_fixtures::deep(streams, depth, &sign),
+        crls: vec![],
+        any: false,
+        integrity_only: true,
+        excepted: (depth > 0).then_some("LIMIT-T059"),
+        refused: None,
+    }
+}
+
+/// (f) An MSI of one signature by a short certificate under the root, beside one
+/// unused of two names as long as rssig reads: its verification copies the
+/// signature out of the file, which a PE's borrows.
+#[cfg(feature = "path-differential")]
+fn long_names_in_an_msi(shape: Shape) -> Input {
+    let der = Cert::leaf("signer", 1, "R", 3).der();
+    let held = [der.clone(), filled(shape, "0", 2 * NAME)];
+    let id = identity_of(&Signs { der, key: 1 });
+    Input {
+        file: msi_fixtures::signed_by(&|content| {
+            failure_certificates::signed_over(&id, content.to_vec(), &held, vec![])
+        }),
+        crls: vec![full_crl(&forge::name("R"), 3)],
+        any: false,
+        integrity_only: false,
+        excepted: None,
+        refused: None,
+    }
+}
+
+/// (f) An integrity-only MSI of one signature and its PKCS#9 countersignature, each of
+/// a signer of its own whose subject is as long as rssig reads: two certificates
+/// that a verification needs decoded at once.
+#[cfg(feature = "path-differential")]
+fn long_countersigner_in_an_msi(shape: Shape) -> Input {
+    let party = |mark: &str, purpose: u8, serial: u8| {
+        let mut leaf = Cert::leaf("signer", 1, "R", 3);
+        leaf.subject = long_name(shape, mark, NAME);
+        leaf.serial = tlv(2, &[serial]);
+        leaf.extensions.as_mut().unwrap()[0] = forge::eku(&[&[43, 6, 1, 5, 5, 7, 3, purpose]]);
+        let der = leaf.der();
+        (
+            identity_of(&Signs {
+                der: der.clone(),
+                key: 1,
+            }),
+            der,
+        )
+    };
+    let ((signer, own), (tsa, tsa_der)) = (party("signer", 3, 5), party("authority", 8, 6));
+    let sign = |content: &[u8]| {
+        let body = der::one(content, 0x30).unwrap().body;
+        // Deterministic, so the countersigned value is the one written below.
+        let plain = signer_info(&signer, body, Some(cms::INDIRECT), vec![], vec![]);
+        let value = der::one(&plain, 0x30).unwrap().children().unwrap()[5].body;
+        let time = attr(
+            &[42, 134, 72, 134, 247, 13, 1, 9, 5],
+            tm(NOW).to_der().unwrap(),
+        );
+        let countersignature = signer_info(&tsa, value, None, vec![time], vec![]);
+        failure_certificates::signed_over(
+            &signer,
+            content.to_vec(),
+            &[own.clone(), tsa_der.clone()],
+            vec![attr(cms::COUNTERSIGN, countersignature)],
+        )
+    };
+    Input {
+        file: msi_fixtures::signed_by(&sign),
+        crls: vec![],
+        any: false,
+        integrity_only: true,
+        excepted: None,
+        refused: None,
     }
 }
 
@@ -391,6 +694,7 @@ fn stored(count: usize, octets: usize, filling: Filling) -> Input {
     crls.push(full_crl(&short, 3));
     Input {
         crls,
+        excepted: matches!(filling, Filling::EmptyUris).then_some("LIMIT-T054"),
         ..unused(0, 0, Shape::Rdns)
     }
 }
@@ -470,8 +774,10 @@ impl Room {
 /// lists of a certificate's report that do not grow with it are not counted.
 #[test]
 fn what_is_decoded_and_reported_holds_no_room_to_spare() {
-    // The most found are 8.7 and 17.7 times, on a 64-bit target.
-    let (decoded_times, reported_times) = (9, 18);
+    // The most found are 8.7 and 17.7 times, on a 64-bit target, but for a
+    // report of `Pairs`, 18.6 (LIMIT-T056).
+    let decoded_times = 9;
+    let reported_times = |shape| if shape == Shape::Pairs { 19 } else { 18 };
     let held = |what: &str, room: Room, octets: usize, times: usize| {
         assert!(
             room.0 <= times * octets,
@@ -497,7 +803,7 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
             &format!("the report of {shape:?}"),
             room,
             der.len(),
-            reported_times,
+            reported_times(shape),
         );
         let tbs = crate::oid::certificate_from_der(&der)
             .unwrap()
@@ -508,7 +814,7 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
         room.extensions(tbs.extensions);
         held(&format!("{shape:?}"), room, der.len(), decoded_times);
     }
-    let fillings = SHAPES[..4].iter().map(|shape| Filling::Issuer(*shape));
+    let fillings = SHAPES[..5].iter().map(|shape| Filling::Issuer(*shape));
     for filling in fillings.chain([
         Filling::Entries,
         Filling::Reasons,
@@ -521,11 +827,15 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
         let mut room = Room::default();
         room.reported_name(&report.issuer);
         room.reported_extensions(&report.extensions);
+        let shape = match filling {
+            Filling::Issuer(shape) => shape,
+            _ => Shape::Rdns,
+        };
         held(
             &format!("the report of a CRL, {filling:?}"),
             room,
             der.len(),
-            reported_times,
+            reported_times(shape),
         );
         let tbs = crl.tbs_cert_list;
         let mut room = Room::default();
@@ -637,7 +947,7 @@ fn a_signature_holds_one_report_of_each_certificate() {
     // and a certificate neither uses in one SignedData.
     for (input, format, certificates, sets) in [
         (chains(2, 2, Shape::Cns), Format::Pe, 3, 2),
-        (rdp_signers(2, 1, 1), Format::Rdp, 4, 1),
+        (rdp_signers(2, 1, 1, Shape::Cns), Format::Rdp, 4, 1),
     ] {
         let (bundle, built, _) = verified(&input, format);
         assert_eq!(bundle.signatures.len(), 2);
@@ -683,6 +993,9 @@ fn a_carried_root_has_its_own_report_and_the_signer_never_has() {
         file: pe_of(&authenticode(&Signs { der, key: 1 }, &certificates, &[])),
         crls: vec![],
         any: false,
+        integrity_only: false,
+        excepted: None,
+        refused: None,
     };
     let (bundle, built, _) = verified(&input, Format::Pe);
     let signature = &bundle.signatures[0];
@@ -739,7 +1052,7 @@ fn a_certificate_is_not_held_decoded_beside_its_report() {
     // With the signer's, and for the RDP file its issuer's.
     for (input, format, certificates) in [
         (unused(20, 600, Shape::Cns), Format::Pe, 21),
-        (rdp_signers(1, 1, 20), Format::Rdp, 22),
+        (rdp_signers(1, 1, 20, Shape::Cns), Format::Rdp, 22),
     ] {
         DECODED_AND_REPORTED.with(|most| most.set(0));
         let (bundle, ..) = verified(&input, format);
@@ -765,12 +1078,58 @@ fn the_signers_of_many_points_have_them_all_read() {
     assert_eq!(crate::trust::point_names_read(), 2 * (ROOM / 4));
 }
 
+#[cfg(feature = "path-differential")]
+const MANIFEST: &str = "AppxManifest.xml";
+
+/// What a row is allowed for a package or bundle beside the file's own octets:
+/// what its signature and XML parts, and those of a bundle's packages, expand
+/// to; what the file holds them as; and the largest other entry as it expands.
+/// The signature is the bound's; the XML and the entry are the package's
+/// structure, which the bound leaves out (docs/parser-bounds.md).
+#[cfg(feature = "path-differential")]
+#[derive(Default)]
+struct Expands {
+    parts: usize,
+    stored: usize,
+    largest: usize,
+}
+
+#[cfg(feature = "path-differential")]
+impl Expands {
+    fn add(&mut self, bytes: &[u8]) {
+        use appx_fixtures::{BM, BUNDLE_MANIFEST, CT, SIG};
+        let appx = crate::appx::Appx::parse(bytes).unwrap();
+        let packages = if appx.is_bundle() {
+            appx.bundle_packages().unwrap()
+        } else {
+            vec![]
+        };
+        for part in appx.parts() {
+            if packages.iter().any(|one| one.file_name == part.name()) {
+                continue;
+            }
+            if [SIG, CT, BM, BUNDLE_MANIFEST, MANIFEST].contains(&part.name()) {
+                self.parts += part.uncompressed_size();
+                self.stored += part.compressed_bytes().len();
+            } else {
+                self.largest = self.largest.max(part.uncompressed_size());
+            }
+        }
+        packages.iter().for_each(|package| self.add(package.bytes));
+    }
+}
+
 /// Verifies what `make` makes with the counters of today, or with none but
 /// the 64 reports, and prints what it took: the time, and how much of it the
 /// test build spent comparing its searches with webpki's; the peak memory of
 /// the process while it verified, less what it held before it read the file
-/// and the store, so with both; that as a multiple of their octets; and what
-/// refused it. MB and KB are of 2^20 and 2^10 octets. The input is made by
+/// and the store, so with both; that as a multiple of their octets, with those
+/// a package's signature and XML parts expand to; what the bound of
+/// `docs/tasks/limit-t056.md` allows, and for a package what its structure may
+/// hold too; and what refused it. A file that verifies
+/// and is no exception to the bound fails the test if it holds more, and so does a row that,
+/// with none but the reports, neither verifies nor is refused as its input says it
+/// is, or whose process ends any other way, as one out of memory does. MB and KB are of 2^20 and 2^10 octets. The input is made by
 /// another process, which leaves no memory here that a verification could
 /// reuse, and the peak is counted from when the store is loaded, as loading
 /// a CRL takes more than holding it.
@@ -786,6 +1145,15 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         if input.any {
             std::fs::write(at.join("any"), "").unwrap();
         }
+        if input.integrity_only {
+            std::fs::write(at.join("integrity_only"), "").unwrap();
+        }
+        if let Some(task) = input.excepted {
+            std::fs::write(at.join("excepted"), task).unwrap();
+        }
+        if let Some(refused) = input.refused {
+            std::fs::write(at.join("refused"), refused).unwrap();
+        }
         for (n, crl) in input.crls.iter().enumerate() {
             std::fs::write(at.join(format!("{n}.crl")), crl).unwrap();
         }
@@ -796,10 +1164,12 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
             .status()
             .unwrap();
         std::fs::remove_dir_all(&at).unwrap();
-        // One that ran out of memory says so itself.
+        // One that needs more than the `ulimit` ends on a signal: no row may.
+        // Printed too: the test shows what a failing row printed, not its panic.
         if !run.success() {
-            std::println!("{what}, {counters}: no searches in it: {run}");
+            std::println!("{what}, today's counters {counters}: ended with {run}");
         }
+        assert!(run.success());
         return;
     };
     let read = |name: &str| std::fs::read(std::path::Path::new(&at).join(name));
@@ -821,6 +1191,12 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     }
     let format = if file.starts_with(b"MZ") {
         Format::Pe
+    } else if file.starts_with(b"PK") {
+        Format::Appx
+    } else if file.starts_with(&[0xd0, 0xcf]) {
+        Format::Msi
+    } else if file.starts_with(b"<job") {
+        Format::Wsh(crate::parse::wsh::Kind::Wsf)
     } else {
         Format::Rdp
     };
@@ -836,6 +1212,9 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     if read("any").is_ok() {
         options.signatures = crate::domain::SignaturePolicy::Any;
     }
+    if read("integrity_only").is_ok() {
+        options.trust = None;
+    }
     // Counts the peak again from here.
     std::fs::write("/proc/self/clear_refs", "5").unwrap();
     let loaded = status("VmHWM") - empty;
@@ -844,6 +1223,7 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
     let took = start.elapsed();
     let (peak, compared) = (status("VmHWM") - empty, crate::trust::time_compared());
+    let verifies = result.is_ok();
     let said = match result {
         Ok(bundle) => format!("{} signatures good", bundle.signatures.len()),
         Err(error) => {
@@ -860,19 +1240,50 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
             )
         }
     };
+    // Counted after the peak is read, as it takes memory itself.
+    let mut expands = Expands::default();
+    if format == Format::Appx {
+        expands.add(&file);
+    }
+    let bound = 40 * (file.len() - expands.stored + expands.parts + root().len())
+        + 50 * crls
+        + (24 << 20)
+        + expands.largest;
+    let excepted = read("excepted").map(|task| String::from_utf8(task).unwrap());
     std::println!(
-        "{what}, {}: file {} KB, CRLs {} KB: searches in {took:.2?}, \
-         {compared:.2?} of it webpki's, holds {} MB ({} loaded), {:.1} times, {said}",
+        "{what}, {}: file {} KB, CRLs {} KB{}: searches in {took:.2?}, \
+         {compared:.2?} of it webpki's, holds {} MB ({} loaded), {:.1} times, {}, {said}",
         if counters { "today's" } else { "none" },
         file.len() / 1024,
         crls / 1024,
+        match expands.parts {
+            0 => String::new(),
+            octets => format!(", expanded {} KB", octets / 1024),
+        },
         peak >> 20,
         loaded >> 20,
-        peak as f64 / (file.len() + crls) as f64,
+        peak as f64 / (file.len() + crls + expands.parts) as f64,
+        match &excepted {
+            Ok(task) => format!("no bound ({task})"),
+            Err(_) => format!("{} MB allowed", bound >> 20),
+        },
+    );
+    if !counters {
+        let refused = read("refused").ok();
+        let refused = refused.map(|text| String::from_utf8(text).unwrap());
+        let ended = (!verifies).then_some(said);
+        assert_eq!(ended, refused, "{what}: what refuses it, if anything");
+    }
+    assert!(
+        !verifies || excepted.is_ok() || peak <= bound,
+        "{what} holds {peak} octets of {bound}"
     );
 }
 
-/// `cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture`
+/// `(ulimit -v 9000000; cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)`
+///
+/// `RSSIG_FIGURE_ONLY=<text>` prints only the rows whose input contains the
+/// text, as `(f)` does for those of LIMIT-T056.
 #[cfg(feature = "path-differential")]
 #[test]
 #[ignore = "measures; run by hand in a release build"]
@@ -881,22 +1292,22 @@ fn held_memory_figures() {
     let mut inputs: Vec<Row> = vec![
         (
             "(a) 64 RDP signers".into(),
-            Box::new(|| rdp_signers(64, 62, 0)),
+            Box::new(|| rdp_signers(64, 62, 0, Shape::Cns)),
         ),
         (
             "(a) and 50 other certificates".into(),
-            Box::new(|| rdp_signers(64, 62, 50)),
+            Box::new(|| rdp_signers(64, 62, 50, Shape::Cns)),
         ),
         (
             "(a) 1 RDP signer and 112 other certificates".into(),
-            Box::new(|| rdp_signers(1, 1, 112)),
+            Box::new(|| rdp_signers(1, 1, 112, Shape::Cns)),
         ),
     ];
     inputs.push((
         "(a) 64 RDP signers of 16,200 distribution point names".into(),
         Box::new(|| rdp_points(64)),
     ));
-    for shape in [Shape::Rdns, Shape::Cns, Shape::Attributes] {
+    for shape in [Shape::Rdns, Shape::Cns, Shape::Pairs, Shape::Attributes] {
         inputs.push((
             format!("(b) 64 chains of 7, {shape:?}"),
             Box::new(move || chains(64, 6, shape)),
@@ -925,16 +1336,20 @@ fn held_memory_figures() {
         Box::new(|| unused(21, 1_000_000, Shape::Cns)),
     ));
     // As many as the 128 MiB the command line reads hold.
-    inputs.push((
-        "(c) 2,050 unused, Cns".into(),
-        Box::new(|| unused(2_050, ROOM, Shape::Cns)),
-    ));
+    for shape in [Shape::Cns, Shape::Pairs] {
+        inputs.push((
+            format!("(c) 2,050 unused, {shape:?}"),
+            Box::new(move || unused(2_050, ROOM, shape)),
+        ));
+    }
     // CRLs a search judges, which are kept decoded, by an RDP file of one
     // signer.
-    inputs.push((
-        "(d) 62 CRLs of the signer's issuer".into(),
-        Box::new(|| rdp_signers(1, 62, 0)),
-    ));
+    for shape in [Shape::Cns, Shape::Pairs] {
+        inputs.push((
+            format!("(d) 62 CRLs of the signer's issuer, {shape:?}"),
+            Box::new(move || rdp_signers(1, 62, 0, shape)),
+        ));
+    }
     // What a failure holds is not bounded by LIMIT-T049 but LIMIT-T053's.
     inputs.push((
         "(e) 16 failures set aside".into(),
@@ -943,8 +1358,11 @@ fn held_memory_figures() {
     for (count, octets, filling) in [
         (62, ROOM, Filling::Issuer(Shape::Rdns)),
         (62, ROOM, Filling::Issuer(Shape::Cns)),
+        (62, ROOM, Filling::Issuer(Shape::Pairs)),
         (3, 8_000_000, Filling::Issuer(Shape::Rdns)),
         (3, 8_000_000, Filling::Issuer(Shape::Cns)),
+        (1, 8_000_000, Filling::Issuer(Shape::Pairs)),
+        (3, 8_000_000, Filling::Issuer(Shape::Pairs)),
         (3, 8_000_000, Filling::Entries),
         (3, 8_000_000, Filling::Reasons),
         (3, 8_000_000, Filling::Extensions),
@@ -958,6 +1376,97 @@ fn held_memory_figures() {
             format!("(d) {count} CRLs, {filling:?}"),
             Box::new(move || stored(count, octets, filling)),
         ));
+    }
+    // (f) Names of many attributes (LIMIT-T056): in one certificate as long as
+    // the file, which is refused (PATH-041), and in as many of two names of the
+    // most octets read as fill one.
+    for shape in [Shape::Cns, Shape::Pairs] {
+        for megabytes in [20, 32, 48, 127] {
+            inputs.push((
+                format!("(f) 1 unused of {megabytes} MB, {shape:?}"),
+                Box::new(move || unused(1, megabytes << 20, shape)),
+            ));
+        }
+        for count in [1, 2, 16, 63] {
+            inputs.push((
+                format!("(f) {count} unused of two names of 1 MB, {shape:?}"),
+                Box::new(move || unused(count, 2 * NAME, shape)),
+            ));
+        }
+        inputs.push((
+            format!("(f) 16 signers of own subjects of 1 MB, {shape:?}"),
+            Box::new(move || long_signers(16, shape)),
+        ));
+        inputs.push((
+            format!("(f) a package of three unused with issuers of 1 MB, {shape:?}"),
+            Box::new(move || long_names_in_a_package(shape)),
+        ));
+        inputs.push((
+            format!("(f) an MSI of 1 unused of two names of 1 MB, {shape:?}"),
+            Box::new(move || long_names_in_an_msi(shape)),
+        ));
+        inputs.push((
+            format!("(f) an MSI of a signer and a countersigner of 1 MB, {shape:?}"),
+            Box::new(move || long_countersigner_in_an_msi(shape)),
+        ));
+        for (megabytes, octets) in [(1, NAME), (32, 32 << 20)] {
+            inputs.push((
+                format!("(f) the signer's own subject of {megabytes} MB, {shape:?}"),
+                Box::new(move || long_signer(octets, shape)),
+            ));
+        }
+    }
+    // (g) Packages and bundles whose other parts expand: found by the independent judge of
+    // PR #386, past the bound as first stated.
+    for (what, xml, members) in [
+        ("a package beside a payload of 60 MB", false, None),
+        ("a package of two XML parts of 8 MB", true, None),
+        ("a bundle of 4 beside payloads of 60 MB", false, Some(4)),
+        ("a bundle of 15 of two XML parts of 8 MB", true, Some(15)),
+    ] {
+        inputs.push((
+            format!("(g) {what}"),
+            Box::new(move || expanding(xml, members)),
+        ));
+    }
+    inputs.push((
+        "(g) a package's manifest of 97,000 elements of 16 attributes".into(),
+        Box::new(small_attributes),
+    ));
+    // (h) What LIMIT-T058 is to bound: the last of each takes most of a minute, twice.
+    for count in [0, 300, 600] {
+        inputs.push((
+            format!("(h) a package's manifest of {count} namespaces"),
+            Box::new(move || namespaces(count)),
+        ));
+    }
+    for (what, signed) in [("a WSF", true), ("a WSF of no signature", false)] {
+        inputs.push((
+            format!("(h) {what} of 300 namespaces"),
+            Box::new(move || namespaces_in_a_wsf(signed)),
+        ));
+    }
+    for count in [40_000, 80_000, 160_000] {
+        inputs.push((
+            format!("(h) a package's manifest of one element of {count} attributes"),
+            Box::new(move || attributes(count)),
+        ));
+    }
+    // (i) The directory of an MSI (LIMIT-T059): prints alone, but for the flat one.
+    for depth in [0, 62] {
+        inputs.push((
+            format!("(i) an MSI of 10,000 empty streams at depth {depth}"),
+            Box::new(move || deep_streams(10_000, depth)),
+        ));
+    }
+    // Before the rows are numbered: each process sees the same list.
+    if let Ok(only) = std::env::var("RSSIG_FIGURE_ONLY") {
+        inputs.retain(|(what, _)| what.contains(&only));
+        // A text that matches no row would run nothing and pass.
+        assert!(
+            !inputs.is_empty(),
+            "RSSIG_FIGURE_ONLY={only:?} matches no row"
+        );
     }
     let rows: Vec<Box<dyn Fn()>> = inputs
         .into_iter()

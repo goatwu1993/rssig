@@ -307,6 +307,55 @@ pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
     let signature = cms(&content(&digest, crypto::Hash::Sha256));
     container(Some(&signature), Some(&prehash), cfb::Version::V3)
 }
+/// An MSI of `streams` empty streams below `depth` storages, one in another,
+/// signed by what `cms` makes of its SHA-256 content. Every name is of 31
+/// characters of three octets in UTF-8. The digest is rssig's own: a file to
+/// measure, not evidence of the hash.
+#[cfg(feature = "path-differential")]
+pub(super) fn deep(streams: usize, depth: usize, cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let mut cf =
+        cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(vec![])).unwrap();
+    let mut storage = String::new();
+    for _ in 0..depth {
+        storage.push('/');
+        storage.push_str(&"\u{4e00}".repeat(31));
+        cf.create_storage(&storage).unwrap();
+    }
+    for n in 0..streams {
+        // Five digits of characters of three octets, the last varying first
+        // so that the tree of names, which the writer does not balance, stays shallow.
+        let digits: String = format!("{n:05}")
+            .bytes()
+            .rev()
+            .map(|digit| char::from_u32(0x4e00 + u32::from(digit)).unwrap())
+            .collect();
+        let name = digits + &"\u{4e00}".repeat(26);
+        cf.create_stream(format!("{storage}/{name}")).unwrap();
+    }
+    let sign = |mut cf: cfb::CompoundFile<Cursor<Vec<u8>>>, signature: &[u8]| {
+        cf.create_stream(SIG).unwrap().write_all(signature).unwrap();
+        cf.into_inner().into_inner()
+    };
+    let unsigned = cf.into_inner().into_inner();
+    let open = || cfb::CompoundFile::open(Cursor::new(unsigned.clone())).unwrap();
+    let draft = sign(open(), &[0x30, 0]);
+    let mut hashed = Vec::new();
+    crate::parse::Msi::parse(&draft)
+        .unwrap()
+        .update_content(&mut Hashed(&mut hashed))
+        .unwrap();
+    let digest = crypto::Hash::Sha256.digest(&hashed);
+    sign(open(), &cms(&content(&digest, crypto::Hash::Sha256)))
+}
+/// Keeps what a hasher is fed.
+#[cfg(feature = "path-differential")]
+struct Hashed<'a>(&'a mut Vec<u8>);
+#[cfg(feature = "path-differential")]
+impl digest::Update for Hashed<'_> {
+    fn update(&mut self, data: &[u8]) {
+        self.0.extend_from_slice(data);
+    }
+}
 pub(super) fn write(out: &mut Generated) {
     let (digest, prehash) = recipe(true, crypto::Hash::Sha256);
     let package = content(&digest, crypto::Hash::Sha256);

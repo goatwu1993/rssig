@@ -79,7 +79,7 @@ that.
 | `CMS` | `CMS-T020` | CMS-T019 test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T057` | LIMIT-T056 fix: Hold a certificate whose name is millions of RDNs within the bound of a file that verifies |
+| `LIMIT` | `LIMIT-T061` | LIMIT-T060 test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -110,7 +110,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T053 and LIMIT-T056.
+  counter goes. Waits for LIMIT-T053 and LIMIT-T058.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -137,10 +137,17 @@ that.
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
   803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
   8 MB of empty URIs takes 44.5 times, just under LIMIT-T049's 45, and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
-- [ ] **LIMIT-T056** fix: Hold a certificate whose name is millions of RDNs within the bound of a file that verifies.
-  Such a certificate, unused in a signature that verifies, holds more of the file's octets than LIMIT-T049's record states as the most, and
-  LIMIT-T027's removal relies on that bound. Lower what such a name holds, or restate the bound with its costliest input built by a test.
-  Detail in [limit-t056.md](docs/tasks/limit-t056.md).
+- [ ] **LIMIT-T057** fix: Restate the time bound of LIMIT-T049's rows (a) on what a product build does.
+  The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
+  row since LIMIT-T049, or restate the bound without that part. Detail in [limit-t056.md](docs/tasks/limit-t056.md#with-the-cap).
+- [ ] **LIMIT-T058** fix: Bound what the namespaces and attributes of a package's or WSF's XML cost to read.
+  The XML parser copies every namespace in scope into each element that declares one, and compares each attribute of an element with those
+  before it, so a small file takes time, and with namespaces memory, by the product. Detail in [limit-t058.md](docs/tasks/limit-t058.md).
+- [ ] **LIMIT-T059** fix: Hold an MSI's directory by its entries, not by the depth of their paths.
+  Each entry read from a storage holds its whole path, and a storage's are held together, so many streams in deep storages hold
+  far more than their directory entries. Detail in [limit-t059.md](docs/tasks/limit-t059.md).
+- [ ] **LIMIT-T060** test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md.
+  LIMIT-T056's bound is of signatures, certificates and CRLs alone. Detail in [limit-t060.md](docs/tasks/limit-t060.md).
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by

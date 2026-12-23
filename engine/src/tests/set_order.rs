@@ -455,7 +455,11 @@ fn what_is_put_in_order_decodes_as_what_was_written() {
         let holding = |at: usize| places()[at].2(&rdn);
         let repeated = Some(::der::ErrorKind::SetDuplicate);
         let certificate = crate::oid::certificate_from_der(&holding(0));
-        assert_eq!(certificate.err().map(|error| error.kind()), repeated);
+        let kind = certificate.err().and_then(|error| match error {
+            crate::parse::CertificateError::Der(error) => Some(error.kind()),
+            crate::parse::CertificateError::Limit(_) => None,
+        });
+        assert_eq!(kind, repeated);
         let crl = crate::oid::crl_from_der(&holding(1));
         assert_eq!(crl.err().map(|error| error.kind()), repeated);
     }

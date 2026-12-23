@@ -68,11 +68,14 @@ its hash, its key as an issuer's, and whether a CRL's issuer is its own. The nam
 once for them all, and so is the issuer each body that did not load claims. Whether a CRL may apply to a search is looked up
 by a digest of its issuer's name among those of the search's certificates and roots, each made once (LIMIT-T048).
 What is decoded and reported is kept in lists with the room they need, and the certificates of a signature that verifies are dropped
-decoded once its reports are made, where a failed one keeps them while its nested signatures are read (LIMIT-T053): a file of 1 MB or more takes at most 40 times the octets of itself, its store's CRLs and
-its roots, and the CRLs 45 times theirs (LIMIT-T049, [the figures](tasks/limit-t049.md#the-bound)), but for a certificate whose name is millions of
-RDNs of one letter, with which a file takes 42 to 43 times its own (LIMIT-T056), a failure set aside
-(LIMIT-T053) and a CRL whose issuingDistributionPoint lists so many names that they fill it (LIMIT-T054); an MSIX/AppX signature counts as it
-expands, not as the file holds it (LIMIT-T050).
+decoded once its reports are made, where a failed one keeps them while its nested signatures are read (LIMIT-T053): with only the 64 reports
+left, what a verification whose signatures verify holds for its signatures, certificates and CRLs is at most 40 times the octets of
+the file and its roots, 50 times those of its store's CRLs, and 24 MiB, a package's signature counted as it expands ([the bound](tasks/limit-t056.md#the-bound), LIMIT-T049, LIMIT-T050, LIMIT-T056), but for a failure
+set aside (LIMIT-T053) and a CRL whose issuingDistributionPoint lists so many names that they fill it (LIMIT-T054). What reading the file's own
+structure holds is not in this bound; it is each format's own ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
+Two values of `details.resource` are no counter of this budget but limits of one certificate, each from none:
+`certificate_name_bytes`, 1,048,576 octets of its issuer or subject, and `certificate_fields`, 16,384 elements of its tbsCertificate
+([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)). They stay when a counter goes.
 A result lists the store's CRLs once, by digest and header (CRL-065); decoding for
 that one listing each that no search judged is within the reservation every path search of the verification made for the loaded CRLs,
 so it is charged nothing more.

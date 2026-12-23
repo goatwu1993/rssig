@@ -21399,6 +21399,78 @@
       "cases": [
         "alg-001-a-timestamp-token-that-only-lists-sha1-needs-no-opt-in"
       ]
+    },
+    {
+      "file": "limit-certificate-name-1048576.msix",
+      "sha256": "0d8428be497a25a7996a94f437b27e897b8cd7d6f83dfd9e5547fc3969a259a2",
+      "bytes": 4215,
+      "description": "PATH-041 fixture. Signed MSIX package whose signature also holds, unused, a certificate whose issuer is a Name of one title of 1,048,576 octets, the most rssig reads, tag and length included: it verifies. The signature part, about 1 MiB, is compressed. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/certificate_limits.rs::regenerate_certificate_limit_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-041-an-unused-certificate-whose-issuer-is-1048576-octets-verifies"
+      ]
+    },
+    {
+      "file": "limit-certificate-name-1048577.msix",
+      "sha256": "f3313e08abc6b280fb066080495db7cf71b892f59774c111529c4f0cbbbd566a",
+      "bytes": 4218,
+      "description": "PATH-041 fixture. limit-certificate-name-1048576.msix with an issuer one octet longer: resource_limit_exceeded, certificate_name_bytes. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/certificate_limits.rs::regenerate_certificate_limit_fixtures",
+      "paired_good": "limit-certificate-name-1048576.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-041-an-unused-certificate-whose-issuer-is-1048577-octets-is-refused",
+        "path-041-an-unused-certificate-whose-issuer-is-1048577-octets-is-refused-integrity-only"
+      ]
+    },
+    {
+      "file": "limit-certificate-name-in-token.msix",
+      "sha256": "417bdf5c8a99d1a2dd9ec9550c304ae6bda28b7efd266faf7428c8cc51724238",
+      "bytes": 4692,
+      "description": "PATH-041 fixture. Signed MSIX package whose RFC 3161 token holds, beside the test TSA's, the certificate of limit-certificate-name-1048577.msix: resource_limit_exceeded, certificate_name_bytes, at cms. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/certificate_limits.rs::regenerate_certificate_limit_fixtures",
+      "paired_good": "limit-certificate-name-1048576.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-041-a-timestamp-tokens-certificate-whose-issuer-is-1048577-octets-is-refused"
+      ]
+    },
+    {
+      "file": "limit-certificate-name-nested.msix",
+      "sha256": "5f35ef16638b8bc3ad41c37fd981e1d129d05788dbe20379421ba955ea9f6b2d",
+      "bytes": 4424,
+      "description": "PATH-041 fixture. MSIX package whose primary signature verifies and whose nested signature holds the certificate of limit-certificate-name-1048577.msix: the file fails under any too, resource_limit_exceeded, certificate_name_bytes. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/certificate_limits.rs::regenerate_certificate_limit_fixtures",
+      "paired_good": "limit-certificate-name-1048576.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-041-any-refuses-a-nested-signatures-certificate-whose-issuer-is-1048577-octets"
+      ]
+    },
+    {
+      "file": "limit-certificate-name-no-text-nested.msix",
+      "sha256": "32775cd0d3c3c8f16d95dfd420258cec37618da2060ad3e03c4861c0f1b53039",
+      "bytes": 4419,
+      "description": "PATH-041 fixture. limit-certificate-name-nested.msix whose long issuer is a UTF8String of 0xff octets, no Unicode text: the length is asked first, so the file fails under any, resource_limit_exceeded, certificate_name_bytes. Refused for its text (PATH-040), the nested signature would be set aside and the primary would verify. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/certificate_limits.rs::regenerate_certificate_limit_fixtures",
+      "paired_good": "limit-certificate-name-1048576.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-041-any-refuses-a-nested-signatures-certificate-over-the-cap-whose-issuer-is-no-text"
+      ]
+    },
+    {
+      "file": "limit-certificate-fields.msix",
+      "sha256": "41142843fbb1ba71eb6c4dc35406359376a5f9c2422eb5cfeea2319c091b2c71",
+      "bytes": 2832,
+      "description": "PATH-041 fixture. Signed MSIX package whose signature also holds, unused, a certificate with 16,385 empty [0] fields (80 00) before its extensions: resource_limit_exceeded, certificate_fields. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/certificate_limits.rs::regenerate_certificate_limit_fixtures",
+      "paired_good": "good.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-041-an-unused-certificate-of-more-than-16384-fields-is-refused"
+      ]
     }
   ]
 }

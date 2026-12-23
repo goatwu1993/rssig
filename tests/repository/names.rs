@@ -44,7 +44,7 @@ const CODE: [&str; 10] = [
 /// The names that mark a citation of a source path outside `engine/` as
 /// another project's when one stands before it on its line, as a word of its
 /// own. A project the documents come to cite is added here.
-const REFERENCES: [&str; 17] = [
+const REFERENCES: [&str; 18] = [
     "webpki",
     "OpenSSL",
     "BoringSSL",
@@ -60,6 +60,7 @@ const REFERENCES: [&str; 17] = [
     "rsigncode",
     "pe-sign",
     "const-oid",
+    "roxmltree",
     "der ",
     "`der`",
 ];

@@ -65,6 +65,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-038](#path-038-a-distribution-point-with-neither-a-name-nor-a-crl-issuer-fails-the-path) | A distribution point with neither a name nor a CRL issuer fails the path | Observed | acceptance |
 | [PATH-039](#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) | A path certificate must carry the key identifiers RFC 5280 requires of it | Observed | acceptance |
 | [PATH-040](#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it) | A name holding a BMPString or UTF8String that is no Unicode text refuses what holds it | Decided | acceptance |
+| [PATH-041](#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit) | A certificate with a name over 1 MiB or over 16,384 fields is refused as a limit | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -1852,7 +1853,117 @@ byte the same verified where OpenSSL refuses to read the file.
   `every_certificate_name_compares_alike_as_written_and_re_encoded` in
   `engine/src/tests/issuer_names.rs`; the named test
   `a_name_that_is_no_unicode_text_refuses_what_holds_it`
-  (`tests/cli/certificate_paths.rs`).
+  (`tests/cli/certificate_paths.rs`); such a name is refused in a certificate of
+  any number of fields, where one of over 16,384 was read with it until
+  PATH-041 refused it for them: `a_certificate_of_many_fields_hides_no_name`
+  (`engine/src/tests/certificate_limits.rs`).
+
+### PATH-041: A certificate with a name over 1 MiB or over 16,384 fields is refused as a limit
+
+An X.509 certificate is not decoded when its tbsCertificate has more than
+16,384 elements, or when its issuer or its subject takes more than 1,048,576
+octets, tag and length included (`certificate_from_der`, `engine/src/oid.rs`,
+which decodes every certificate in the engine). The refusal is
+`resource_limit_exceeded` at `cms`, whether the certificate is used or not and
+whether the signature's own set or its timestamp token's holds it, in trusted
+and integrity-only verification and in `parse`. Its `details` are as a budget
+counter's:
+
+| `resource` | `limit` | `used` | `requested` |
+|---|---|---|---|
+| `certificate_fields` | 16384 elements | those read: 16384 | 1 |
+| `certificate_name_bytes` | 1048576 octets of one name | 0 | the name's octets |
+
+Both are asked before anything is decoded, the fields first, then the length of
+the names, and both before what the names hold: a certificate over either limit
+that PATH-034 or PATH-040 would refuse too reports the limit. Their refusal is
+`malformed_cms`, which `any` sets aside where a limit fails the file (below).
+
+A certificate that `x509-cert` decodes and whose two names rssig cannot walk to the last value is
+refused as `certificate_fields` too, with the elements it has as `used`; none is
+known. The library's `parse::SignedData::parse` fails with
+`parse::ErrorKind::MalformedCms`, as the parser has no budget, and
+`x509::Certificate::from_der` with its one `x509::DecodeError`, whose cause is the
+limit; `x509::Crl::from_der` has none.
+
+It fails the file under every signature policy, as a budget refusal does
+(POLICY-001, POLICY-002). `malformed_cms` would not: a malformed nested
+SignedData is that signature's own failure, "and the others are still checked"
+(POLICY-001), so under `any` a file would verify through another signature with
+what is nested in the refused one never read, a nesting past eight, which
+fails the file, included (LIMIT-004).
+
+Only a certificate has these limits. A CRL's issuer, an issuerAndSerialNumber, a
+TSTInfo `tsa` name and a name inside an extension have none, where OpenSSL
+caps every name: rssig is narrower. What the cap is for, the memory of a name
+held decoded and reported, a certificate's names take; and a CRL that did not
+load, or a compared name that did not decode, would be gone on without. A
+CRL's issuer or distribution point padded with white space is the same name
+(CRL-041), so a CRL that revokes would stop revoking
+([limit-t056.md](tasks/limit-t056.md#where-the-cap-does-not-apply-and-why)).
+
+A configured or system root over either limit was refused before this entry too:
+the path builder reads none over 65,534 octets (PATH-011, PATH-016) and none with
+other fields after its key (PATH-017). It now does not decode
+(`TrustLoadErrorCode::InvalidEncoding`, where it was `UnsupportedAnchor`).
+
+The entry is here and not in the `LIMIT-` index, though its code is
+`resource_limit_exceeded`: it says how any certificate is read, on a path or not,
+as PATH-033, PATH-034 and PATH-040 do, and bounds the shape of one object, as
+PATH-024 and PATH-029 do, not the work of a verification
+([limit.md](limit.md#boundaries)).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - OpenSSL 3a3f1356 `crypto/x509/x_name.c:24` (`X509_NAME_MAX`, 1024 * 1024:
+    "much larger than anything we should ever see in practice") and `:163-164`
+    (the decoder reads no more of a name than that, header included), so
+    a longer one does not decode, nor the certificate or SignedData that holds
+    it. OpenSSL 3.0.13 (the `openssl` binary of the build container, a check and
+    no dependency) read a certificate whose issuer was 1,048,576 octets and
+    refused one of 1,048,577.
+  - Bouncy Castle e03fee0b has no cap on a name: `X500Name.java` (the constructor
+    from an `ASN1Sequence`) holds every RDN, and `StreamUtil.java:47`
+    (`findLimit`) bounds an element by its input, the heap or a property the
+    caller sets. The references differ; rssig takes OpenSSL's figure, which
+    rejects more (LIMIT-T056, the agent's call, AGENTS.md "Pre-1.0 flow" item 2).
+  - The fields: 16,384 is the parser's bound on an element's children
+    (`Node::children`, `engine/src/der.rs`). Neither reference has a count, as
+    neither reads a field RFC 5280 section 4.1 does not name: OpenSSL
+    `crypto/x509/x_x509.c` (`X509_CINF`) and Bouncy Castle `TBSCertificate.java`
+    (`parse`) refuse the first. `x509-cert` skips such a field, so before this
+    entry a certificate of more than 16,384 was decoded without its names being looked
+    at, and those PATH-040 refuses, and PATH-034's placeholder, passed. This
+    entry refuses the count; CMS-T018 is to refuse any such field.
+  - Written argument for the code: above; a second place that makes a
+    `malformed_cms` fatal under `any` would be outside POLICY-002's one match over
+    `ErrorCode`.
+- **Unit tests:** `a_certificates_names_are_read_up_to_a_mebibyte` and
+  `every_certificate_x509_cert_decodes_has_its_names_located` in
+  `engine/src/universal_string.rs`;
+  `a_certificate_over_a_limit_fails_the_file_wherever_it_is`,
+  `a_certificate_over_a_limit_does_not_hide_a_deeper_refusal`,
+  `a_name_over_the_cap_is_refused_for_its_length_whatever_it_holds`,
+  `a_certificate_of_many_fields_hides_no_name`,
+  `a_root_over_a_limit_does_not_decode`,
+  `a_crl_whose_point_is_named_past_the_cap_still_revokes`,
+  `a_retrieved_crl_whose_issuer_is_named_past_the_cap_still_revokes` and
+  `a_crl_named_past_the_cap_does_not_lose_the_one_beside_it` in
+  `engine/src/tests/certificate_limits.rs`;
+  `a_certificate_limit_is_a_typed_layer_wherever_it_is` in
+  `engine/src/domain.rs`;
+  `a_certificate_object_has_names_of_at_most_a_mebibyte` and
+  `a_certificate_object_has_at_most_16384_fields` in
+  `engine/src/x509/tests.rs`;
+  `a_certificate_over_a_limit_is_refused_wherever_a_file_holds_it` and
+  `parse_refuses_a_certificate_over_a_limit` in
+  `tests/cli/certificate_paths.rs`.
+- **Note:** The 1 MiB holds what one certificate takes, decoded and reported, to
+  a fixed amount whatever the file's size
+  ([the bound](tasks/limit-t056.md#the-bound)). The cases' long name is one title
+  (2.5.4.12) and their packages are a few KB, as an MSIX signature is compressed.
 
 ## Tier 2: availability
 
@@ -2560,7 +2671,11 @@ that check has no text for (APPX-T008 decides what that key becomes).
   `a_malformed_narrow_string_facing_a_universal_string_compares_by_its_bytes`
   (`engine/src/trust/names.rs`), and
   `a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary`
-  (`engine/src/tests/certificate_oids.rs`).
+  (`engine/src/tests/certificate_oids.rs`);
+  the placeholder is refused in a certificate of any number of fields, which
+  one of over 16,384 passed until PATH-041 refused it for them:
+  `a_certificate_of_many_fields_hides_no_name`
+  (`engine/src/tests/certificate_limits.rs`).
 - **Note:** A chain written with UniversalStrings is found under a root
   that spells the names another way (UTF8String, say) by the path's name
   comparison (PATH-037), as OpenSSL chains them (PATH-037's case of such a

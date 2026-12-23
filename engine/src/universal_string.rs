@@ -10,7 +10,7 @@
 //! this identifier octet, and the order of the attributes of an RDN that are
 //! not in DER order (`crate::set_order`, LIMIT-T051), which `der` would put in
 //! order itself. Neither changes a length, so no offset after them moves. Before
-//! `x509-cert` reads a certificate or CRL, [`readable`] re-tags each UniversalString
+//! `x509-cert` reads a certificate or CRL, `readable` re-tags each UniversalString
 //! attribute value of its issuer and subject as a primitive PRIVATE tag
 //! number 28 (0xDC), which `der` holds as any other value: the length and
 //! contents do not move, so no offset does. Whatever re-encodes a decoded
@@ -49,6 +49,10 @@
 //! (its Name is compared from its own bytes), so a value under 0xDC in it is
 //! not refused: it decoded before, and nothing reads it as a UniversalString.
 //! A value that is no Unicode text is refused there too (PATH-040).
+//!
+//! A certificate is refused before any of this when its issuer or subject is
+//! over 1 MiB, or when it has more fields than the walk to its names reads
+//! (PATH-041); a CRL, a bare Name and a GeneralName are not.
 #[cfg(feature = "verify-core")]
 use ::der::Encode;
 use ::der::{Error, ErrorKind, Length};
@@ -58,6 +62,7 @@ use x509_cert::Certificate;
 use x509_cert::{crl::CertificateList, name::Name};
 
 use crate::der::{Node, one, take};
+use crate::parse::{CertificateError, CertificateLimit};
 use crate::set_order::Shape;
 
 /// The identifier octet of a UniversalString.
@@ -213,7 +218,13 @@ fn offset(whole: &[u8], part: &[u8]) -> usize {
 /// sorts the attributes of an RDN as it decodes them, by type and then by tag,
 /// so the placeholder (a larger tag) could move it past another attribute of
 /// its type and write the RDN back in another order than the file's.
+#[cfg(feature = "verify-core")]
 pub(crate) fn readable(der: &[u8], kind: Kind) -> Result<Cow<'_, [u8]>, Error> {
+    walked_readable(der, kind).map(|(readable, _)| readable)
+}
+
+/// `readable`, and whether the names were walked to their last value.
+fn walked_readable(der: &[u8], kind: Kind) -> Result<(Cow<'_, [u8]>, bool), Error> {
     let mut changed: Vec<usize> = Vec::new();
     let mut refused = None;
     #[cfg(feature = "verify-core")]
@@ -258,7 +269,33 @@ pub(crate) fn readable(der: &[u8], kind: Kind) -> Result<Cow<'_, [u8]>, Error> {
         Kind::GeneralName => Shape::GeneralName,
     };
     crate::set_order::put_in_order(der, shape, &mut readable);
-    Ok(readable.map_or(Cow::Borrowed(der), Cow::Owned))
+    let readable = readable.map_or(Cow::Borrowed(der), Cow::Owned);
+    Ok((readable, walked.is_some()))
+}
+
+/// How many fields the tbsCertificate of `der` has, up to the first that is
+/// not whole; or the limit that refuses the certificate (PATH-041), asked
+/// before anything of it is decoded: more fields than `names` reads, which
+/// would leave its names unread by the walk, or a name longer than OpenSSL
+/// reads. Only a certificate's names are capped: a CRL that did not load, or a
+/// compared name that did not decode, would be gone on without, and white space
+/// makes any name as long as its writer likes (CRL-041).
+fn fields_within_limits(der: &[u8]) -> Result<usize, CertificateLimit> {
+    let tbs = one(der, 0x30).and_then(|top| take(&mut { top.body }));
+    let (mut rest, mut fields) = (tbs.map_or(&[][..], |tbs| tbs.body), 0);
+    while !rest.is_empty() && take(&mut rest).is_ok() {
+        if fields == CertificateLimit::FIELDS {
+            return Err(CertificateLimit::Fields(fields));
+        }
+        fields += 1;
+    }
+    let names = names(der, Kind::Certificate).unwrap_or_default();
+    match names.iter().map(|name| name.full.len()).max() {
+        Some(octets) if octets > CertificateLimit::NAME_OCTETS => {
+            Err(CertificateLimit::Name(octets))
+        }
+        _ => Ok(fields),
+    }
 }
 
 /// `der`, the encoding of a certificate, a CRL or a Name that `x509-cert`
@@ -291,10 +328,18 @@ fn trim_name(name: &mut x509_cert::name::Name) {
 
 /// A certificate decoded as `x509-cert` decodes it, but for the
 /// UniversalString names described in the module documentation, its lists
-/// with the room they need.
-pub(crate) fn decode_certificate(der: &[u8]) -> Result<Certificate, Error> {
+/// with the room they need. One over a limit is not decoded (PATH-041), nor is
+/// one `x509-cert` decodes whose names the walk does not read whole: what it
+/// would refuse there was not looked at. None is known
+/// (`every_certificate_x509_cert_decodes_has_its_names_located`).
+pub(crate) fn decode_certificate(der: &[u8]) -> Result<Certificate, CertificateError> {
     use ::der::Decode;
-    let mut certificate = Certificate::from_der(&readable(der, Kind::Certificate)?)?;
+    let fields = fields_within_limits(der)?;
+    let (readable, walked) = walked_readable(der, Kind::Certificate)?;
+    let mut certificate = Certificate::from_der(&readable)?;
+    if !walked {
+        return Err(CertificateLimit::Fields(fields).into());
+    }
     let tbs = &mut certificate.tbs_certificate;
     trim_name(&mut tbs.issuer);
     trim_name(&mut tbs.subject);
@@ -365,8 +410,13 @@ mod tests {
     use alloc::vec;
 
     fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
-        assert!(body.len() < 128);
-        let mut out = vec![tag, body.len() as u8];
+        let mut out = vec![tag];
+        match body.len() {
+            short @ 0..128 => out.push(short as u8),
+            short @ 128..256 => out.extend([0x81, short as u8]),
+            short @ 256..0x1_0000 => out.extend([0x82, (short >> 8) as u8, short as u8]),
+            long => out.extend([0x83, (long >> 16) as u8, (long >> 8) as u8, long as u8]),
+        }
         out.extend_from_slice(body);
         out
     }
@@ -375,6 +425,10 @@ mod tests {
         text.chars()
             .flat_map(|c| u32::from(c).to_be_bytes())
             .collect()
+    }
+
+    fn seq(body: &[u8]) -> Vec<u8> {
+        tlv(0x30, body)
     }
 
     /// `CN=<value>` with the value of the given identifier octet.
@@ -580,6 +634,110 @@ mod tests {
     fn a_name_that_is_not_a_name_is_left_to_x509_cert() {
         for der in [vec![], vec![0x30], vec![0x31, 0], vec![0x30, 2, 0x31, 0]] {
             assert!(matches!(readable(&der, Kind::Name), Ok(Cow::Borrowed(_))));
+        }
+    }
+
+    /// PATH-041: a certificate's issuer and subject are read up to 1,048,576
+    /// octets each, as OpenSSL reads a name, and no other name has a cap: a CRL
+    /// or a compared name that did not decode would be gone on without.
+    #[test]
+    fn a_certificates_names_are_read_up_to_a_mebibyte() {
+        const MOST: usize = 1 << 20;
+        let name = |octets: usize| {
+            // The headers of the SEQUENCE, SET, SEQUENCE and value are of five octets.
+            let value = tlv(0x0c, &vec![b'a'; octets - 25]);
+            let name = seq(&tlv(
+                0x31,
+                &seq(&[&[6, 3, 0x55, 4, 12][..], &value].concat()),
+            ));
+            assert_eq!(name.len(), octets);
+            name
+        };
+        let algorithm = seq(&[6, 3, 42, 3, 4]);
+        let time = tlv(0x17, b"270101000000Z");
+        let bits = [3, 1, 0];
+        let certificate = |issuer: &[u8], subject: &[u8]| {
+            let validity = seq(&[&time[..], &time].concat());
+            let key = seq(&[&algorithm[..], &bits].concat());
+            let tbs = [&[2, 1, 1][..], &algorithm, issuer, &validity, subject, &key];
+            seq(&[&seq(&tbs.concat())[..], &algorithm, &bits].concat())
+        };
+        let (most, over) = (name(MOST), name(MOST + 1));
+        assert!(decode_certificate(&certificate(&most, &most)).is_ok());
+        for (issuer, subject) in [(&over, &most), (&most, &over)] {
+            let decoded = decode_certificate(&certificate(issuer, subject));
+            // Not the certificate, which a failure would print whole.
+            let text = decoded
+                .err()
+                .map(|error| alloc::format!("{error}"))
+                .unwrap_or_default();
+            assert!(text.contains("1048577 octets"), "{text}");
+        }
+        let crl = seq(&[
+            &seq(&[&[2, 1, 1][..], &algorithm, &over, &time].concat())[..],
+            &algorithm,
+            &bits,
+        ]
+        .concat());
+        assert!(decode_crl(&crl).is_ok());
+        assert!(name_from_der(&over).is_ok());
+        assert!(decode_general_name(&tlv(0xa4, &over)).is_ok());
+    }
+
+    /// PATH-041: only the count of its fields keeps a certificate that
+    /// `x509-cert` decodes from having its names walked to the last value, where
+    /// the cap, PATH-040 and PATH-034's placeholder are checked. For each
+    /// committed certificate, and each change of one octet of two small ones.
+    /// Where another way appears, such a certificate is refused as a limit, and
+    /// this fails.
+    #[test]
+    fn every_certificate_x509_cert_decodes_has_its_names_located() {
+        use ::der::Decode;
+        let located = |der: &[u8]| {
+            let decodes = Certificate::from_der(der).is_ok();
+            if decodes {
+                assert_eq!(
+                    names(der, Kind::Certificate).map(|names| names.len()),
+                    Some(2)
+                );
+                assert!(walk(der, Kind::Certificate, |_, _| {}).is_some());
+            }
+            decodes
+        };
+        let fixtures = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures");
+        let mut committed = 0;
+        for entry in std::fs::read_dir(fixtures).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|extension| extension == "der") {
+                committed += usize::from(located(&std::fs::read(&path).unwrap()));
+            }
+        }
+        assert!(committed > 10, "{committed}");
+        let root = std::fs::read(std::path::Path::new(fixtures).join("root.der")).unwrap();
+        // Of no extensions and one attribute a name.
+        let name = seq(&rdn(&[(3, 0x0c, b"a")]));
+        let algorithm = seq(&[6, 3, 42, 3, 4]);
+        let validity = seq(&tlv(0x17, b"270101000000Z").repeat(2));
+        let key = seq(&[&algorithm[..], &[3, 1, 0]].concat());
+        let tbs = [
+            &[0xa0, 3, 2, 1, 2, 2, 1, 1][..],
+            &algorithm,
+            &name,
+            &validity,
+            &name,
+            &key,
+        ];
+        let small = seq(&[&seq(&tbs.concat())[..], &algorithm, &[3, 1, 0]].concat());
+        for whole in [small, root] {
+            assert!(located(&whole));
+            let mut changed = whole.clone();
+            for at in 0..whole.len() {
+                for octet in 0..=u8::MAX {
+                    changed[at] = octet;
+                    located(&changed);
+                }
+                changed[at] = whole[at];
+            }
         }
     }
 }

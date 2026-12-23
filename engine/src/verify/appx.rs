@@ -57,8 +57,7 @@ fn binding_digest(signature: &SignatureReport) -> Result<String> {
         })
         .collect::<Option<Vec<u8>>>()
         .context("malformed certificate report")?;
-    let certificate =
-        crate::report::DecodedCertificate::decode(&der).map_err(crate::compat_error)?;
+    let certificate = crate::report::DecodedCertificate::decode(&der)?;
     let reencoded =
         crate::universal_string::certificate_der(&certificate).map_err(crate::compat_error)?;
     Ok(hex_digest(&reencoded))

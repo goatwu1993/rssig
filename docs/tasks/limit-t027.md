@@ -477,20 +477,24 @@ one and its timestamp another. What that leaves, on these figures:
   of octets, no longer than the name for these (LIMIT-T042). LIMIT-T048 keeps
   it, and the octets of each name, to the verification's end: at most three
   times the octets of the distinct names. What a verification keeps to its end
-  grows with its certificates and CRLs, decoded and reported. Since LIMIT-T049
-  the process holds at most 36 times a file's octets in every file of 1 MB or
-  more measured whose signatures verify (a smaller one more, 50 times for one of
-  0.4 MB), but for one whose certificate has a name of millions of RDNs of one letter, found since:
-  42 times, 1,358 MB for 32 MB, past the 40 that LIMIT-T049's record states, so the removal
-  waits for LIMIT-T056; and 43 times a store's CRLs, where it held 107 and 88: 809 MB for 64
-  signatures with six CAs each (28 MB), and 3.8 GB for 43 to 55 s for a file of
-  127 MiB of 2,050 certificates no signature uses, which today `cms_bytes`,
+  grows with its certificates and CRLs, decoded and reported: since LIMIT-T049 and
+  LIMIT-T056, what one whose signatures verify holds for its signatures, certificates and CRLs is
+  at most 40 times the octets of the file and its roots, 50 times those of
+  its store's CRLs, and 24 MiB, a package's signature counted as it expands ([the bound](limit-t056.md#the-bound)), where it held 107
+  and 88 times. That is 878 MB for 64
+  signatures with six CAs each (28 MB), and 4,155 MB for 46 to 62 s (46.0 s at a load average of about
+  3.5, 61.5 s at 1 to 2.5, and 47.7 s in LIMIT-T056's scope check) for a file of
+  127 MiB of 2,050 certificates of 64 KB no signature uses, filled with the costliest names
+  found (`Pairs`), which today `cms_bytes`,
   `certificates`, `decoded_bytes` and `hash_bytes` each refuse. With only the 64
   reports left, the command line's limit of 128 MiB on its input is all that
   caps that file, and the library has none: whether it may stay so is a
   question for the owner, which this task puts. One CRL is not in that bound,
   one whose issuingDistributionPoint lists so many names that they fill it:
-  reading it takes about 100 times its octets, today too (LIMIT-T054). A
+  reading it takes about 100 times its octets, today too (LIMIT-T054). What reading the file's own structure holds is not in it either; it is each
+  format's own ([parser-bounds.md](../parser-bounds.md#what-reading-a-structure-holds)). A name inside a
+  certificate's extension has no limit of length, as its issuer and subject have, but
+  takes about 7 times its octets. A
   failure that `SignaturePolicy::Any` sets aside is not in that bound: its
   error holds its certificates' reports as JSON values, 105 times the file for
   16 of them
@@ -499,14 +503,13 @@ one and its timestamp another. What that leaves, on these figures:
   several SignerInfos are decoded, though none is reported, and with
   `certificates` and `cms_bytes` gone only the file's size bounds them. They are
   dropped before the next signature is read, so what a verification adds to the file
-  follows the largest single nested signature: up to about 31 times its octets, the most found in a PE,
-  1,488 MB for one of 48 MB and 992 MB for one of 32 MB, which today's budget accepts too
-  (`LongName`, [limit-t052.md](limit-t052.md#the-figures)); a package also holds its expanded
+  follows the largest single nested signature: 13.6 times its octets for 32 MB of certificates of two names of
+  1 MiB, the longest read, and at most 31 times for one certificate, 62 MB for the largest such
+  (`LongNames`, [limit-t056.md](limit-t056.md#with-the-cap)); a package also holds its expanded
   signature part, 35 MB in all, 32 times, for one of 1.1 MB. They take about 0.13 s for each
-  MB. The same certificate in a signature that verifies takes more of both, 1,987 MB and
-  23 s for the 48 MB (LIMIT-T056). A signature set aside so adds nothing to the question of the file of
-  127 MiB above; the same filling in a signature that verifies would, by its ratio, take more than that file
-  at that size (about 5.4 GB and 60 s, not measured), and it is measured under LIMIT-T056 before the question is put.
+  MB. The same certificates in a signature that verifies take more of both, and are within the
+  bound above. A signature set aside so adds nothing to the question of the file of
+  127 MiB above.
 - **How the peaks are counted.** `bundle_report_figures` and `set_aside_figures` count the
   peak from the start of the verification, so they give what it adds to the file it holds;
   the peaks recorded in [limit-t050.md](limit-t050.md#the-figures) include building the file.
@@ -583,7 +586,8 @@ in its description.
 | 4l | LIMIT-T049: keep what a verification decodes and reports in lists with the room they need, and one report of each certificate (done; added on 2026-12-22, when the judges of LIMIT-T018 and LIMIT-T048 found it) | no |
 | 4m | LIMIT-T053: keep what a set-aside failure holds of its certificates in fewer octets (added on 2026-12-23, when the scope check of LIMIT-T049 found it) | not known until its fix is chosen |
 | 4n | LIMIT-T052: charge a report for each nested signature set aside whole, one that does not parse or holds several SignerInfos (done; added on 2026-12-23, when LIMIT-T050 found it) | rejects more: a file with such a signature and a PKCS#9 countersignature, whose signatures and timestamps are more than 64 together |
-| 4o | LIMIT-T056: hold a certificate whose name is millions of RDNs within the bound of a file that verifies (added on 2026-12-23, when the judge of LIMIT-T052 found it) | not known until its fix is chosen |
+| 4o | LIMIT-T056: refuse a certificate whose issuer or subject is over 1 MiB, or of more than 16,384 fields, so that no file's signatures, certificates and CRLs hold more than the bound (done; added on 2026-12-23, when the judge of LIMIT-T052 found it) | rejects more: a file whose signature or timestamp token carries such a certificate (PATH-041) |
+| 4p | LIMIT-T058: bound what the namespaces and attributes of a package's or WSF's XML cost to read (added on 2026-12-23, when the restated bound of LIMIT-T056 was checked against the code). Before step 5, as `decoded_bytes` holds down today what a bundle's members expand to together, and without it one bundle multiplies that cost by its members, up to the 64 reports and the 256 MiB a bundle may declare. LIMIT-T027 does not wait for LIMIT-T059 (an MSI's directory) or LIMIT-T060 (the formats not measured): a file has one directory, and no counter holds its cost down today | not known until its fix is chosen |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |

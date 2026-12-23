@@ -148,6 +148,14 @@ GetOnlySigner
 Ia5StringRef
 SignedCms
 
+# roxmltree
+resolve_attributes
+resolve_namespaces
+tree_order
+
+# cfb
+join_path
+
 # The projects docs/comparison.md compares rssig with
 AuthenticodeInfo
 PeSign

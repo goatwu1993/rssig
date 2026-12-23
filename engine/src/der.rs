@@ -50,6 +50,9 @@ pub(crate) fn one(input: &[u8], tag: u8) -> Result<Node<'_>> {
     node.expect(tag)
 }
 
+/// The most children read of one element (LIMIT-T035).
+pub(crate) const MAX_CHILDREN: usize = 16_384;
+
 impl<'a> Node<'a> {
     pub fn expect(self, tag: u8) -> Result<Self> {
         ensure!(
@@ -63,7 +66,7 @@ impl<'a> Node<'a> {
         let mut bytes = self.body;
         let mut result = Vec::new();
         while !bytes.is_empty() {
-            ensure!(result.len() < 16384, "too many DER elements");
+            ensure!(result.len() < MAX_CHILDREN, "too many DER elements");
             result.push(take(&mut bytes)?);
         }
         Ok(result)

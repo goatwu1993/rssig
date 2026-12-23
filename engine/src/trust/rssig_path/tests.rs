@@ -33,8 +33,11 @@ pub(crate) mod forge {
             out.extend([0x81, len as u8]);
         } else if len <= 0xffff {
             out.extend([0x82, (len >> 8) as u8, len as u8]);
-        } else {
+        } else if len <= 0xff_ffff {
             out.extend([0x83, (len >> 16) as u8, (len >> 8) as u8, len as u8]);
+        } else {
+            out.push(0x84);
+            out.extend(u32::try_from(len).unwrap().to_be_bytes());
         }
         out.extend_from_slice(value);
         out

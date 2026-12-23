@@ -164,7 +164,15 @@ With no counter but the 64 reports:
 - **a file of 1 MB or more, (a) to (c), whatever fills its X.509 certificates:
   at most 40 times the octets of the file, its store's CRLs and its roots.**
   (One filling found since passes it: the correction of 2026-12-23 under
-  [What a verification holds now](#what-a-verification-holds-now), LIMIT-T056.) A
+  [What a verification holds now](#what-a-verification-holds-now), LIMIT-T056.)
+  Restated on 2026-12-23 (LIMIT-T056), here and for the CRLs below: with only the 64 reports
+  left, what a verification whose signatures verify holds for its signatures, certificates
+  and CRLs is at most 40 times the octets of the file and its roots, 50 times those of its
+  store's CRLs, and 24 MiB, a package's signature counted as it expands, for a file of any size,
+  but for (e) (LIMIT-T053) and the CRLs of empty URIs (LIMIT-T054). What reading the file's own
+  structure holds is not in this bound; it is each format's own
+  ([parser-bounds.md](../parser-bounds.md#what-reading-a-structure-holds),
+  [the bound](limit-t056.md#the-bound)). A
   smaller one may take more, 50 times for one signature of seven long
   certificates, 21 MB: an empty run already holds 4 MB. An MSIX/AppX
   signature counts as it expands (LIMIT-T050). The floor was added after the
@@ -188,6 +196,10 @@ With no counter but the 64 reports:
   4 to 10). The time grows with the file: 0.35 to 0.43 s for each MB of (c),
   for 250 certificates as for 2,050. These are measurements to compare with, not
   a guarantee: no test pins time.
+  Corrected on 2026-12-23 (LIMIT-T056): the 30 s no longer holds. The row (a) of 64 signers
+  and 50 other certificates took 31.0 to 36.7 s on main at 95b3174, more than half of it
+  webpki's comparison ([the runs](limit-t056.md#with-the-cap)); LIMIT-T057 is to restate
+  the figure or find what slowed the row.
 
 (e), and the CRLs of empty URIs, have no bound here.
 
@@ -242,4 +254,8 @@ filling, and a costlier file that today's counters accept was found. One certifi
 whose issuer's name is RDNs of a CN of one letter, unused in a signature that verifies, holds
 1,358 MB, 42.4 times the file (`LongName` in a `VerifyingPe`,
 [the figures](limit-t052.md#the-figures); the judge of PR #371, who found it, counted a peak
-of 1,389 MB, 43.4 times). LIMIT-T056 tracks it.
+of 1,389 MB, 43.4 times).
+Corrected again on 2026-12-23 (LIMIT-T056): a certificate with a name over 1 MiB, that one among them, is now
+refused, and the costliest filling found, RDNs of two attributes, takes 62 CRLs of the signer's issuer to 184 MB,
+47.9 times their octets, over the 45 above. The bound that holds, its rows and the costliest file it accepts are in
+[limit-t056.md](limit-t056.md#the-bound).

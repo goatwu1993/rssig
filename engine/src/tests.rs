@@ -3,6 +3,7 @@ mod bundle_report_figures;
 mod cab_fixtures;
 mod catalog_fixtures;
 mod certificate_choices;
+mod certificate_limits;
 mod certificate_oids;
 mod certificate_paths;
 mod cms_audit;
@@ -1194,6 +1195,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     // After every format's generator, whose recipes it signs with a
     // SignedData of another version (CMS-010).
     ("signed_data_version::write", signed_data_version::write),
+    ("certificate_limits::write", certificate_limits::write),
     // Last of all: it verifies every committed fixture, so it reads the
     // files of every generator before it.
     ("tsa_name_seeds::write", tsa_name_seeds::write),

@@ -6,7 +6,7 @@
 use super::{
     appx_fixtures::parts,
     bundle_report_figures::{
-        Fill, MIB, budget, bundle_of, finish, issued_by, json, many_chains, minimal, peak,
+        Fill, MIB, budget, bundle_of, finish, json, many_chains, minimal, names, peak,
         processor_time, reset_peak,
     },
     signature_policy::{Sig, pe_content, signature},
@@ -45,17 +45,16 @@ pub(super) enum Kind {
     /// [`Kind::TwoSigners`] with 85 certificates of about 12 KiB, whose names
     /// hold the attributes found to take the most time to decode.
     DenseCertificates,
-    /// [`Kind::TwoSigners`] with one certificate whose issuer's name is so many
-    /// RDNs of 12 octets, each a CN of one letter, and one RDN of two
-    /// attributes out of DER order, so that the name is copied to put it in
-    /// order: what is found to take the most memory for its octets.
-    LongName(usize),
+    /// [`Kind::TwoSigners`] with so many certificates of two names each as
+    /// long as rssig reads (PATH-041), of RDNs of 12 octets, each a CN of one
+    /// letter, and one RDN of two attributes out of DER order, so that the
+    /// certificate is copied to put it in order: what is found to take the most
+    /// memory for its octets.
+    LongNames(usize),
 }
-/// As many RDNs of [`Kind::LongName`] as today's 64 MiB of `cms_bytes` allow
-/// one that is set aside, which counts in its primary's octets too: 32 MiB.
-const RDNS: usize = (32 * MIB - 4000) / 12;
-/// Just more than a list that doubles as it grows has room for: 48 MiB.
-const DOUBLED: usize = (1 << 22) + 10;
+/// The RDNs of 12 octets of one such name, of 1 MiB with the one of two
+/// attributes and its header.
+const RDNS: usize = (MIB - 40) / 12;
 
 /// The kinds of few octets: what they cost is their number's.
 const SMALL: [Kind; 5] = [
@@ -66,11 +65,13 @@ const SMALL: [Kind; 5] = [
     Kind::ManySigners,
 ];
 
-/// The certificate of [`Kind::LongName`].
-fn long_name(rdns: usize) -> Vec<u8> {
+/// The certificates of [`Kind::LongNames`].
+fn long_names(certificates: usize) -> Vec<u8> {
     let attribute = |arc: u8| seq(&[oid(&[85, 4, 2 + arc]), tlv(0x0c, b"a")]);
     let unordered = tlv(0x31, &[attribute(2), attribute(1)].concat());
-    issued_by(&[tlv(0x31, &attribute(1)).repeat(rdns), unordered].concat())
+    let name = [tlv(0x31, &attribute(1)).repeat(RDNS), unordered].concat();
+    assert!((MIB - 40..=MIB).contains(&tlv(0x30, &name).len()));
+    names(&name, &name).repeat(certificates)
 }
 
 fn envelope(algorithms: Vec<u8>, certificates: Vec<u8>, signers: usize) -> Vec<u8> {
@@ -99,7 +100,7 @@ impl Kind {
             Kind::DenseCertificates => {
                 envelope(vec![], many_chains(Fill::Dense, MIB).1.concat(), 2)
             }
-            Kind::LongName(rdns) => envelope(vec![], long_name(rdns), 2),
+            Kind::LongNames(certificates) => envelope(vec![], long_names(certificates), 2),
         }
     }
 }
@@ -112,7 +113,7 @@ enum File {
     /// fails and its error repeats every outcome.
     FailingPe,
     /// A PE of one signature that verifies and itself holds, unused, the
-    /// certificate of a [`Kind::LongName`]: nothing is set aside.
+    /// certificates of a [`Kind::LongNames`]: nothing is set aside.
     VerifyingPe,
     Package,
     /// A bundle of so many members, each with the carriers.
@@ -160,11 +161,11 @@ fn build(input: Input) -> (Vec<u8>, Format) {
             (attach(base_pe(true), &signed, true), Format::Pe)
         }
         File::VerifyingPe => {
-            let Kind::LongName(rdns) = input.kind else {
+            let Kind::LongNames(certificates) = input.kind else {
                 unreachable!()
             };
             let (id, content) = (identity(), pe_content(crypto::Hash::Sha256));
-            let held = [id.cert.to_der().unwrap(), long_name(rdns)];
+            let held = [id.cert.to_der().unwrap(), long_names(certificates)];
             let signed = failure_certificates::signed_over(id, content, &held, vec![]);
             (attach(base_pe(true), &signed, true), Format::Pe)
         }
@@ -313,10 +314,10 @@ fn set_aside_figures() {
     }
     // The most memory for the octets, which the largest one decides; and the
     // same certificate where a signature that verifies holds it.
-    for rdns in [RDNS, DOUBLED] {
-        add(Kind::LongName(rdns), File::Pe, 1, 1);
-        add(Kind::LongName(rdns), File::FailingPe, 1, 1);
-        add(Kind::LongName(rdns), File::VerifyingPe, 1, 0);
+    for certificates in [1, 16, 24] {
+        add(Kind::LongNames(certificates), File::Pe, 1, 1);
+        add(Kind::LongNames(certificates), File::FailingPe, 1, 1);
+        add(Kind::LongNames(certificates), File::VerifyingPe, 1, 0);
     }
     if let Ok(row) = std::env::var(ROW) {
         let (input, today) = rows[row.parse::<usize>().unwrap()];

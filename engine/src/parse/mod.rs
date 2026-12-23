@@ -32,6 +32,7 @@ pub use cab::Cab;
 pub use cms::{AlgorithmIdentifier, CertificateChoice, SignedData};
 #[cfg(all(test, feature = "verify-core"))]
 pub(crate) use error::Outer;
+pub(crate) use error::{CertificateError, CertificateLimit};
 pub use error::{Error, ErrorKind};
 pub use navx::Navx;
 pub use nested::{
