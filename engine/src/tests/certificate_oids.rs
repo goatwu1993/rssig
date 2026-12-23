@@ -489,8 +489,10 @@ fn a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary() {
 /// `extension`, which give `der` each RDN in order: another call of
 /// x509-cert's decoder in code that is not a test would let `der` sort an RDN
 /// by insertion. This finds one that names the type, as `decoded_out_of_order`
-/// says; one whose type `rustc` infers, or that goes by an alias, no scan of the
-/// text finds (TEST-T057).
+/// says, in a run of `cargo test`; one whose type `rustc` infers, or that goes
+/// by an alias, and a set built from members, no scan of the text finds:
+/// `make lint-decoders` reads those from the compiled code
+/// (`tests/repository/name_decoders.rs`).
 #[test]
 fn a_name_or_its_extension_is_decoded_only_in_order() {
     let mut scanned = 0;

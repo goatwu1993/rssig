@@ -33,6 +33,8 @@ mod links;
 mod lint_doc;
 #[path = "repository/milestones.rs"]
 mod milestones;
+#[path = "repository/name_decoders.rs"]
+mod name_decoders;
 #[path = "repository/names.rs"]
 mod names;
 #[path = "repository/pr_check.rs"]

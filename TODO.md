@@ -93,7 +93,7 @@ that.
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
+| `TEST` | `TEST-T060` | TEST-T059 test: Close what the compiled-code check of decoders of names misses |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
 | `BUILD` | `BUILD-T048` | BUILD-T047 build: Save what the other fuzz targets found when one fails |
@@ -961,9 +961,14 @@ that.
 - [ ] **TEST-T056** test: Fail when a task scope's `milestone` disagrees with the milestone files.
   `tests/repository/harness.rs` checks only that a named milestone has its file, so a scope saying `none` for a
   task a milestone file lists, or naming one that does not list it, passes. Found in the review of BUILD-T032.
-- [ ] **TEST-T057** test: Find every spelling that decodes a name outside `set_order` and `universal_string`.
-  `decoded_out_of_order` (`engine/src/tests/certificate_oids.rs`) misses a type `rustc` infers (`let n: Name = Decode::from_der(raw)`), an alias, and a set built from members out of order (`SetOfVec::try_from`, `insert`).
-  No production code decodes one so today; the manifest's Publisher builds sets of one attribute. Found by the independent judge of PR #356.
+- [ ] **TEST-T058** test: Find an encode of a decoded name that bypasses `universal_string`, by the compiled code.
+  `a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary` matches `.issuer.to_der(` and a few
+  other spellings, so a name bound to another variable writes the placeholder tag unseen. Found in TEST-T057.
+- [ ] **TEST-T059** test: Close what the compiled-code check of decoders of names misses.
+  `make lint-decoders` passes a `TryFrom` or `TryInto` into a helper's type parameter from a type that names no
+  attribute, a decode by a type parameter or associated type named like a type of `NO_NAME`, code under a `cfg`
+  none of its builds sets, a function named like a listed one in a build without that one, and a `der` re-exported to the
+  application. Found in TEST-T057.
 
 ### BUILD
 

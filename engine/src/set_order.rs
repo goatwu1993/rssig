@@ -248,7 +248,7 @@ holds_names! {
 
 /// The value of an extension that holds names, decoded as x509-cert does. The
 /// only way to decode one in the engine, as `crate::universal_string` is for a
-/// name; a source scan pins both.
+/// name; `make lint-decoders` pins both.
 #[cfg(feature = "verify-core")]
 pub(crate) fn extension_value<T: HoldsNames>(value: &[u8]) -> Result<T, ::der::Error> {
     T::from_der(&in_order(value, T::SHAPE))
