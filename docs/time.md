@@ -573,8 +573,9 @@ builder rejects it first, so it is not named.
 
 The `ambiguous_issuer_keys` rejection of an accepted path
 ([CRL-008](crl.md#crl-008-a-rollover-path-with-crls-that-name-no-key-is-rejected))
-is not a validity error. It names the signer and the required EKU as a failed
-path search's errors do, and for a lifetime signer it adds the same
+is not a validity error. It names the signer and the required EKU, as every
+error a failed path search reports but the signing-time and fractional-expiry
+ones does, and for a lifetime signer it adds the same
 `lifetime_signing` and `signing_time`. A failure of the signer alone judged
 before any path is built carries neither, its extension failure (PATH-013),
 say, except the signing-time one (TIME-009); nor does the untyped rejection of
@@ -582,6 +583,8 @@ a configured root whose report cannot be built (PATH-T016). The
 fractional-expiry error never concerns a lifetime signer: TIME-004 rejects a
 fraction in the validation time's second, so a certificate expired at the
 fraction is expired at the validation time, which the builder rejects first.
+The fractional-expiry error has no `required_eku` either: the path search gives
+it only `certificate`, `validation_time` and `fractional_seconds`.
 
 A CRL failure on the TSA's chain (TIME-012) is the TSA's error: it names the
 TSA in `details.certificate`, with the timeStamping `required_eku`, and
@@ -595,7 +598,8 @@ signer's own path carries both (TIME-010).
   signing-time details, the builder's errors and the TSA's CRL errors
   stated in TIME-T008, PR #267; the CRL-008 rejection's lifetime details,
   decided without asking (AGENTS.md "Pre-1.0 flow" item 2) in TIME-T014,
-  PR #337
+  PR #337; the fractional-expiry error's lack of `required_eku`, decided
+  without asking (AGENTS.md "Pre-1.0 flow" item 2) in PATH-T053, PR #353
 - **Pins:** diagnostics
 - **Sources:**
   - Written argument: a change in the path builder's search order must not
@@ -609,13 +613,19 @@ signer's own path carries both (TIME-010).
   - The CRL-008 rejection: written argument. No reference has lifetime
     signing; a consumer that reads `lifetime_signing` from a failed path
     search's errors gets it from this rejection too.
+  - The fractional-expiry error: written argument. A path rejected only for
+    this comparison has passed every other check of the path search, the
+    usage asked for among them (TIME-014), so that usage is not in question
+    and the error names no `required_eku`; the certificate, the second and
+    the fraction are what failed.
 - **Note:** also pinned by named tests in `tests/cli/validation_time.rs`
   (`time_signing_time_details_hold_both_times`,
   `time_builder_validity_errors_name_the_leaf`, which covers a signer
-  without the lifetime EKU too, and
-  `time_tsa_chain_crl_errors_carry_no_lifetime_signing` and
-  `time_ambiguous_issuer_keys_keeps_the_lifetime_signing_details` among
-  them), and the
+  without the lifetime EKU too,
+  `time_tsa_chain_crl_errors_carry_no_lifetime_signing`,
+  `time_ambiguous_issuer_keys_keeps_the_lifetime_signing_details` and
+  `time_leaf_fraction_after_not_after_is_expired` among them; the last pins
+  the fractional-expiry error's three details), and the
   required field by `core_checks_trust_revocation_and_integrity` in
   `engine/tests/verification_core.rs`. That `certificate` is always present
   is guarded by `every_decoded_certificate_is_reported_from_its_own_bytes`

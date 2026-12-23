@@ -1223,10 +1223,6 @@ that.
   [PATH-011](docs/path.md#path-011-configured-anchors-are-keys) accepts such a
   path, but its cases pin anchors at the validation time only; add a paired
   fixture.
-- [ ] **PATH-T053** docs: Narrow the claims that every chain error names the signer and the required EKU.
-  PATH-006, PATH-013, PATH-030, `docs/problems.md` and three comments say so;
-  TIME-009 and TIME-014 reports and the signer's own extension failure differ.
-  Detail in [path-t053.md](docs/tasks/path-t053.md).
 
 - [ ] **PATH-T055** docs: Correct the PATH- entries' sources and departures the decision audit found.
   Eleven findings, one of them (F1) settled by PATH-T054 in PR #290: departures from OpenSSL

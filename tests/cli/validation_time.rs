@@ -228,6 +228,12 @@ fn time_leaf_fraction_after_not_after_is_expired() {
         details["certificate"]["subject"]["display"],
         "CN=SEC-09 leaf-not-after-fraction"
     );
+    // TIME-013: no `required_eku`, `lifetime_signing` or `signing_time`.
+    let names: Vec<_> = details.as_object().unwrap().keys().collect();
+    assert_eq!(
+        names,
+        ["certificate", "fractional_seconds", "validation_time"]
+    );
 }
 
 #[test]
