@@ -507,6 +507,12 @@ fn countersigned_pe_signed(signed: Vec<Vec<u8>>) -> Vec<u8> {
 /// `countersigned_pe_signed` whose countersignature also carries the given
 /// unsigned attributes.
 fn countersigned_pe_attributes(signed: Vec<Vec<u8>>, unsigned: Vec<Vec<u8>>) -> Vec<u8> {
+    countersigned_pe_signer(|tsa, parent| signer_info(tsa, parent, None, signed, unsigned))
+}
+
+/// A PE whose publisher signature carries a PKCS#9 countersignature whose
+/// SignerInfo `signer` makes of the TSA and the publisher's signature value.
+fn countersigned_pe_signer(signer: impl FnOnce(&Identity, &[u8]) -> Vec<u8>) -> Vec<u8> {
     let id = identity();
     let tsa = tsa_identity();
     let base = base_pe(true);
@@ -514,10 +520,7 @@ fn countersigned_pe_attributes(signed: Vec<Vec<u8>>, unsigned: Vec<Vec<u8>>) -> 
     let body = der::one(&content, 0x30).unwrap().body;
     let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
     let parent = der::one(&si, 0x30).unwrap().children().unwrap()[5].body;
-    let counter = attr(
-        cms::COUNTERSIGN,
-        signer_info(&tsa, parent, None, signed, unsigned),
-    );
+    let counter = attr(cms::COUNTERSIGN, signer(&tsa, parent));
     let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![counter]);
     attach(
         base,
@@ -553,6 +556,12 @@ fn rfc3161_pe_attributes(
     rfc3161_pe_with_parent(vec![], content_type, extra, unsigned)
 }
 
+/// `rfc3161_pe_attributes` whose token's SignerInfo `signer` makes of the TSA
+/// and the TSTInfo.
+fn rfc3161_pe_signer(signer: impl FnOnce(&Identity, &[u8]) -> Vec<u8>) -> Vec<u8> {
+    rfc3161_pe_token(vec![], |signature| rfc3161_token_signer(signature, signer))
+}
+
 /// An RFC 3161 token that timestamps the signature `signature`, its signer
 /// naming `content_type` and carrying the given extra signed and unsigned
 /// attributes.
@@ -561,6 +570,16 @@ fn rfc3161_token(
     content_type: &[u8],
     extra: Vec<Vec<u8>>,
     unsigned: Vec<Vec<u8>>,
+) -> Vec<u8> {
+    rfc3161_token_signer(signature, |tsa, info| {
+        signer_info(tsa, info, Some(content_type), extra, unsigned)
+    })
+}
+
+/// `rfc3161_token` whose SignerInfo `signer` makes of the TSA and the TSTInfo.
+fn rfc3161_token_signer(
+    signature: &[u8],
+    signer: impl FnOnce(&Identity, &[u8]) -> Vec<u8>,
 ) -> Vec<u8> {
     let tsa = tsa_identity();
     let info = seq(&[
@@ -573,7 +592,7 @@ fn rfc3161_token(
         vec![2, 1, 1],
         tm(NOW).to_der().unwrap(),
     ]);
-    let ts = signer_info(&tsa, &info, Some(content_type), extra, unsigned);
+    let ts = signer(&tsa, &info);
     signed_data(&tsa, tlv(4, &info), cms::TST_INFO, ts)
 }
 
@@ -585,6 +604,14 @@ fn rfc3161_pe_with_parent(
     extra: Vec<Vec<u8>>,
     unsigned: Vec<Vec<u8>>,
 ) -> Vec<u8> {
+    rfc3161_pe_token(parent_extra, |signature| {
+        rfc3161_token(signature, content_type, extra, unsigned)
+    })
+}
+
+/// A PE whose publisher signer carries the given extra signed attributes and
+/// the RFC 3161 token `token` makes of its signature.
+fn rfc3161_pe_token(parent_extra: Vec<Vec<u8>>, token: impl FnOnce(&[u8]) -> Vec<u8>) -> Vec<u8> {
     let id = identity();
     let tsa = tsa_identity();
     let base = base_pe(true);
@@ -592,10 +619,7 @@ fn rfc3161_pe_with_parent(
     let body = der::one(&content, 0x30).unwrap().body;
     let si = signer_info(id, body, Some(cms::INDIRECT), parent_extra.clone(), vec![]);
     let parent = der::one(&si, 0x30).unwrap().children().unwrap()[5].body;
-    let token = attr(
-        cms::RFC3161,
-        rfc3161_token(parent, content_type, extra, unsigned),
-    );
+    let token = attr(cms::RFC3161, token(parent));
     let si = signer_info(id, body, Some(cms::INDIRECT), parent_extra, vec![token]);
     attach(
         base,
@@ -915,6 +939,217 @@ fn regenerate_cms_attribute_multiplicity_fixtures() {
 #[ignore = "explicit fixture maintenance"]
 fn regenerate_cms_structure_fixtures() {
     regenerate("cms_audit::write");
+}
+
+/// `signer`, a SignerInfo whose signed attributes are in DER order, with them
+/// put in another by `order`: signed again as written with `key`, or, without
+/// one, with the signature it had over the sorted list.
+fn reordered(signer: &[u8], order: fn(&mut [&[u8]]), key: Option<&SigningKey>) -> Vec<u8> {
+    let parts = der::one(signer, 0x30).unwrap().children().unwrap();
+    let mut attrs: Vec<&[u8]> = parts[3]
+        .children()
+        .unwrap()
+        .iter()
+        .map(|a| a.full)
+        .collect();
+    assert!(attrs.windows(2).all(|pair| pair[0] < pair[1]));
+    order(&mut attrs);
+    assert!(!attrs.is_sorted());
+    let attrs = attrs.concat();
+    let mut parts: Vec<Vec<u8>> = parts.iter().map(|part| part.full.to_vec()).collect();
+    parts[3] = tlv(0xa0, &attrs);
+    if let Some(key) = key {
+        let signature: Signature = key.sign(&tlv(0x31, &attrs));
+        parts[5] = tlv(4, signature.to_der().as_bytes());
+    }
+    seq(&parts)
+}
+
+/// A PE whose publisher SignerInfo is `change` of the one `good-pe64.exe` has.
+fn pe_signer(change: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let id = identity();
+    signature_policy::pe_signed_by(&|content| {
+        let body = der::one(content, 0x30).unwrap().body;
+        let signer = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+        signed_data(id, content.to_vec(), cms::INDIRECT, change(&signer))
+    })
+}
+
+/// `good-rdp-attributes.rdp` whose SignerInfo is `change` of its own.
+fn rdp_signer(change: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    use super::rdp_fixtures::{ec_signer, envelope, frame};
+    let id = identity();
+    let signer = change(&ec_signer(&id.cert, true));
+    frame(&envelope(&id.cert, crypto::Hash::Sha256, &signer, &[])).into_bytes()
+}
+
+/// How a CMS-008 fixture's signed list is made of the sorted one: reversed
+/// or, for the file each is paired with, unchanged.
+type Change = fn(&[u8], &SigningKey) -> Vec<u8>;
+const UNCHANGED: Change = |signer, _| signer.to_vec();
+const AS_WRITTEN: Change = |signer, key| reordered(signer, |list| list.reverse(), Some(key));
+const AFTER_SIGNING: Change = |signer, _| reordered(signer, |list| list.reverse(), None);
+
+fn publisher_order(change: Change) -> Vec<u8> {
+    pe_signer(|signer| change(signer, &identity().key))
+}
+fn token_order(change: Change) -> Vec<u8> {
+    rfc3161_pe_signer(|tsa, info| {
+        let signer = signer_info(tsa, info, Some(cms::TST_INFO), vec![], vec![]);
+        change(&signer, &tsa.key)
+    })
+}
+fn countersigner_order(change: Change) -> Vec<u8> {
+    countersigned_pe_signer(|tsa, parent| {
+        let time = attr(SIGNING_TIME, tm(NOW).to_der().unwrap());
+        change(
+            &signer_info(tsa, parent, None, vec![time], vec![]),
+            &tsa.key,
+        )
+    })
+}
+fn rdp_order(change: Change) -> Vec<u8> {
+    rdp_signer(|signer| change(signer, &identity().key))
+}
+
+/// CMS-008: the order of the signed list. Each fixture's name, its builder,
+/// what is done to the sorted list, and the committed file the builder makes
+/// of the list unchanged.
+type OrderFixture = (&'static str, fn(Change) -> Vec<u8>, Change, &'static str);
+const ORDER_FIXTURES: [OrderFixture; 8] = [
+    (
+        "good-cms-attribute-order.exe",
+        publisher_order,
+        AS_WRITTEN,
+        "good-pe64.exe",
+    ),
+    (
+        "bad-cms-attribute-order-changed.exe",
+        publisher_order,
+        AFTER_SIGNING,
+        "good-pe64.exe",
+    ),
+    (
+        "good-rfc3161-token-attribute-order.exe",
+        token_order,
+        AS_WRITTEN,
+        "good-rfc3161.exe",
+    ),
+    (
+        "bad-rfc3161-token-attribute-order-changed.exe",
+        token_order,
+        AFTER_SIGNING,
+        "good-rfc3161.exe",
+    ),
+    (
+        "good-countersignature-attribute-order.exe",
+        countersigner_order,
+        AS_WRITTEN,
+        "good-countersignature.exe",
+    ),
+    (
+        "bad-countersignature-attribute-order-changed.exe",
+        countersigner_order,
+        AFTER_SIGNING,
+        "good-countersignature.exe",
+    ),
+    (
+        "good-rdp-attribute-order.rdp",
+        rdp_order,
+        AS_WRITTEN,
+        "good-rdp-attributes.rdp",
+    ),
+    (
+        "bad-rdp-attribute-order-changed.rdp",
+        rdp_order,
+        AFTER_SIGNING,
+        "good-rdp-attributes.rdp",
+    ),
+];
+
+pub(super) fn write_attribute_order(out: &mut Generated) {
+    for (name, build, change, _) in ORDER_FIXTURES {
+        out.put(name, build(change));
+    }
+}
+
+#[test]
+fn attribute_order_fixtures_differ_only_by_the_order_of_the_list() {
+    let committed =
+        |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    for (name, build, change, sorted) in ORDER_FIXTURES {
+        assert!(build(UNCHANGED) == committed(sorted), "{name}: {sorted}");
+        assert!(build(change) == committed(name), "{name}");
+    }
+}
+
+/// CMS-009 and CMS-019 hold in a list out of DER order (CMS-008), which can
+/// put another attribute between two of one OID.
+#[test]
+fn a_list_out_of_order_hides_no_repeated_or_misplaced_attribute() {
+    let id = identity();
+    let verify = |extra: Vec<Vec<u8>>, order: fn(&mut [&[u8]])| {
+        let bytes = signature_policy::pe_signed_by(&|content| {
+            let body = der::one(content, 0x30).unwrap().body;
+            let signer = signer_info(id, body, Some(cms::INDIRECT), extra.clone(), vec![]);
+            let signer = reordered(&signer, order, Some(&id.key));
+            signed_data(id, content.to_vec(), cms::INDIRECT, signer)
+        });
+        verify_pe(&bytes, &opts(None, false)).map(|_| ())
+    };
+    // The unknown attribute sorts first: contentType, messageDigest, unknown.
+    verify(vec![attr(UNKNOWN, tlv(2, &[1]))], |list| {
+        list.rotate_left(1)
+    })
+    .unwrap();
+    for (extra, order, message) in [
+        // contentType, messageDigest, contentType.
+        (
+            attr(CONTENT_TYPE, oid(cms::DATA)),
+            (|list| list.swap(1, 2)) as fn(&mut [&[u8]]),
+            "duplicate CMS attribute",
+        ),
+        // The countersignature last, where DER order puts it first.
+        (
+            attr(cms::COUNTERSIGN, seq(&[])),
+            |list| list.reverse(),
+            "countersignature must be an unsigned attribute",
+        ),
+    ] {
+        let error = verify(vec![extra], order).unwrap_err();
+        assert!(format!("{error:#}").contains(message), "{error:#}");
+    }
+}
+
+/// CMS-008: OpenSSL and Bouncy Castle sort an attribute's values again before
+/// they check the signature, so they accept this file; rssig does not.
+#[test]
+fn values_put_out_of_order_after_signing_are_refused() {
+    let mut bytes =
+        std::fs::read(generated_fixtures::fixtures_dir().join("good-cms-structure.exe")).unwrap();
+    verify_pe(&bytes, &opts(None, false)).unwrap();
+    let values = tlv(0x31, &[2, 1, 1, 2, 1, 2]);
+    let found: Vec<usize> = (0..bytes.len() - values.len())
+        .filter(|&at| bytes[at..].starts_with(&values))
+        .collect();
+    let [at] = found[..] else {
+        panic!("the values are not in the file once: {found:?}")
+    };
+    bytes[at..at + values.len()].copy_from_slice(&tlv(0x31, &[2, 1, 2, 2, 1, 1]));
+    let error = verify_pe(&bytes, &opts(None, false)).unwrap_err();
+    assert_eq!(
+        (error.code, error.stage),
+        (
+            crate::domain::ErrorCode::InvalidSignature,
+            crate::domain::Stage::Cms
+        )
+    );
+}
+
+#[test]
+#[ignore = "explicit fixture maintenance"]
+fn regenerate_attribute_order_fixtures() {
+    regenerate("cms_audit::write_attribute_order");
 }
 
 #[test]

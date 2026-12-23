@@ -8586,6 +8586,98 @@
       ]
     },
     {
+      "file": "good-cms-attribute-order.exe",
+      "sha256": "1f23f153334b45f429dc933a01baae6831165678d545a0b6bda5eb8e5105e350",
+      "bytes": 2176,
+      "description": "CMS-008: the publisher's signed attributes are in the reverse of DER order and signed as written; otherwise good-pe64.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-008-good-attribute-order",
+        "cms-008-good-attribute-order-integrity-only",
+        "cms-008-parse-attribute-order"
+      ]
+    },
+    {
+      "file": "bad-cms-attribute-order-changed.exe",
+      "sha256": "8bf273c90912581a595ab6dcbe45a574c000ef33125e0cfaf0b57db5ac1928f1",
+      "bytes": 2176,
+      "description": "CMS-008: good-pe64.exe with the publisher's signed attributes put in the reverse order after signing, so its signature does not verify over them as written. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-008-bad-attribute-order-changed-after-signing",
+        "cms-008-bad-attribute-order-changed-after-signing-integrity-only"
+      ]
+    },
+    {
+      "file": "good-rfc3161-token-attribute-order.exe",
+      "sha256": "78cd61acf4a94a8dab4ad6dd2c5ceef0dbb5dcc23fa78c81ea71d43db05ea43e",
+      "bytes": 3760,
+      "description": "CMS-008: the RFC 3161 token signer's signed attributes are in the reverse of DER order and signed as written; otherwise good-rfc3161.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "cms-008-good-rfc3161-token-attribute-order",
+        "cms-008-good-rfc3161-token-attribute-order-integrity-only"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-token-attribute-order-changed.exe",
+      "sha256": "8755ec7b5947559a7004f25ad1744f4244e7fca0711448b584bdb50eca9e56a7",
+      "bytes": 3760,
+      "description": "CMS-008: good-rfc3161.exe with the token signer's signed attributes put in the reverse order after signing, so its signature does not verify over them as written. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "cms-008-bad-rfc3161-token-attribute-order-changed-after-signing"
+      ]
+    },
+    {
+      "file": "good-countersignature-attribute-order.exe",
+      "sha256": "59573dfddcf3a3697f7d589a22974c74cd81646ba98dcccbd3d41dbe2bb81ec8",
+      "bytes": 2832,
+      "description": "CMS-008: the PKCS#9 countersignature's signed attributes are in the reverse of DER order and signed as written; otherwise good-countersignature.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "cms-008-good-countersignature-attribute-order"
+      ]
+    },
+    {
+      "file": "bad-countersignature-attribute-order-changed.exe",
+      "sha256": "6e1ce4dcc29d00c4bade4ea1656501ce6753e5cdcc7b46f8f94889b1a30ba205",
+      "bytes": 2832,
+      "description": "CMS-008: good-countersignature.exe with the PKCS#9 countersignature's signed attributes put in the reverse order after signing, so its signature does not verify over them as written. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "cms-008-bad-countersignature-attribute-order-changed-after-signing"
+      ]
+    },
+    {
+      "file": "good-rdp-attribute-order.rdp",
+      "sha256": "899a825e96addcc30be9c2d2976688c4b91abe75b6a7852106d5498173bce5e7",
+      "bytes": 1594,
+      "description": "CMS-008: the RDP signer's signed attributes are in the reverse of DER order and signed as written; otherwise good-rdp-attributes.rdp. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
+      "paired_good": "good-rdp-attributes.rdp",
+      "cases": [
+        "cms-008-good-rdp-attribute-order"
+      ]
+    },
+    {
+      "file": "bad-rdp-attribute-order-changed.rdp",
+      "sha256": "c325e36663aae5755cc5d128758839b4b1af6e0bde2cb30bc0d469b4944183a5",
+      "bytes": 1598,
+      "description": "CMS-008: good-rdp-attributes.rdp with the RDP signer's signed attributes put in the reverse order after signing, so its signature does not verify over them as written. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
+      "paired_good": "good-rdp-attributes.rdp",
+      "cases": [
+        "cms-008-bad-rdp-attribute-order-changed-after-signing"
+      ]
+    },
+    {
       "file": "good-cms-structure.exe",
       "sha256": "94ecfaac08be8d121707b29b9ebf286a695a612da26a75d8ec766acd82cfde9f",
       "bytes": 2192,

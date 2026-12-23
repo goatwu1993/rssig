@@ -148,7 +148,8 @@ arcs of a DER OID of any length, with arcs up to 128 bits; one that is not a DER
 OID, such as a padded arc, fails the parse with `MalformedCms`, as does the OID
 of an opaque certificate choice (CMS-016; they were `ObjectIdentifier`s read
 with const-oid before, which refused a valid OID such as `2a 03`). `Attributes::parse` accepts implicit signed `[0]` and unsigned `[1]` sets,
-preserving their original tags and bytes. Signed attribute order must be canonical;
+preserving their original tags and bytes, and the order of the attributes. The
+values of one signed attribute must be in DER order (CMS-008);
 both sets reject attributes with empty value sets and malformed OIDs, and keep
 a repeated OID (verification limits which attributes may repeat, CMS-009). Empty
 attribute sets are inspectable, but cannot meet mandatory verification attributes.
@@ -853,6 +854,18 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### Signed attributes are accepted in the order received
+
+A SignerInfo whose signed attributes are not in DER order verifies when its
+signature is correct over them as written, in a file's own signature, an RDP
+signature and a timestamp (CMS-008, CMS-T017). It failed
+`ErrorCode::InvalidSignature` at `Stage::Cms`, or `ErrorCode::InvalidTimestamp`
+at `Stage::Timestamp` in a timestamp. `Attributes::parse`, `SignerInfo::parse`
+and `SignedData::inspect` return such a list, in the order received, where they
+failed `ErrorKind::MalformedCms`, so a caller that relied on a sorted list
+sorts it itself. The values of one signed attribute must still be in DER order.
+No API changes.
 
 #### A timestamp's SHA-1 digest without the opt-in is `WeakAlgorithm`
 

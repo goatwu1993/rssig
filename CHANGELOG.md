@@ -14,6 +14,14 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A signature or timestamp whose signed attributes are not in DER order is now
+  accepted when it is correct over them as written, as OpenSSL accepts it:
+  before, it was `invalid_signature` at `cms`, or `invalid_timestamp` at
+  `timestamp`, in every mode. `parse` now reads such a file, where it was
+  `malformed_cms`. The values inside one signed attribute must still be in DER
+  order
+  ([CMS-008](docs/cms.md#cms-008-signed-attributes-are-verified-exactly-as-encoded-in-the-order-received);
+  CMS-T017).
 - A certificate whose cRLDistributionPoints or authorityKeyIdentifier has a
   field repeated or out of order now fails the path:
   `certificate_chain_invalid` with `details.reason` `malformed_extension`.

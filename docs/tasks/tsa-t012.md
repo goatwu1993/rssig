@@ -180,4 +180,3 @@ Of the Microsoft packages' files, by the issuer of the timestamp's certificate
 - The rejections on real files: no file broke either rule, so only synthetic
   inputs can reach them.
 - *Every ID* on the second run.
-- OpenSSL and Bouncy Castle on the four files of CMS-T017.

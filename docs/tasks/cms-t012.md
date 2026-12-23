@@ -205,6 +205,7 @@ audit wrote it.
 
 ### F7. CMS-008 says "written choice" and cites no reference, but OpenSSL and Bouncy Castle differ on signed-attribute order
 
+- **Finished:** by CMS-T017 in PR #389, on the owner's answer of 2026-12-23: the list is accepted in the order received, as OpenSSL does; the order of one attribute's values stays checked.
 - **Entry:** CMS-008 (Decided, acceptance).
 - **Checks:** 4 and 5.
 - **What is wrong:**

@@ -64,10 +64,11 @@ impl<'a> Attribute<'a> {
 }
 
 /// An implicitly tagged signed or unsigned attribute set, with original bytes.
-/// Signed sets require canonical attribute order; both reject empty value sets
-/// and malformed OIDs. A repeated OID is accepted here: which attributes may
-/// occur once only is a verification rule (CMS-009). Values remain opaque,
-/// including nested CMS/timestamps.
+/// The attributes keep the order received; the values of one signed attribute
+/// must be in DER order (CMS-008). Both sets reject empty value sets and
+/// malformed OIDs. A repeated OID is accepted here: which attributes may occur
+/// once only is a verification rule (CMS-009). Values remain opaque, including
+/// nested CMS/timestamps.
 #[derive(Debug)]
 pub struct Attributes<'a> {
     node: Node<'a>,
@@ -89,12 +90,6 @@ impl<'a> Attributes<'a> {
             "invalid CMS attribute set tag"
         );
         let children = node.children()?;
-        if node.tag == 0xa0 {
-            ensure!(
-                children.windows(2).all(|w| w[0].full <= w[1].full),
-                "noncanonical signed attribute order"
-            );
-        }
         let mut attributes: Vec<Attribute<'a>> = Vec::new();
         for attr in children {
             let f = der::fields(attr.expect(0x30)?, 2)?;
