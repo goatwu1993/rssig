@@ -412,12 +412,12 @@ fn the_package_check_reports_test_material_and_a_missing_library() {
 const PACKAGE_SETS: &str = "scripts/package-features.txt";
 
 /// The sets `scripts/package-features.txt` must keep, as `(kind, set)`:
-/// those of the CI `library-features` job, which builds each on the host
-/// (its `verify` is the default build) and type-checks the no_std ones for
-/// `thumbv7em-none-eabi` (BUILD-T010). Each compiles `cfg` code no other
-/// packaged build does (the file says which), so dropping one would leave
-/// code no packaged build compiles, which placing every feature does not
-/// notice. The file may add sets.
+/// those of the CI jobs `library-features` and `verification-features`, which
+/// build each on the host (`verify` is the default build) and type-check the
+/// no_std ones for `thumbv7em-none-eabi` (BUILD-T010). Each compiles `cfg`
+/// code no other packaged build does (the file says which), so dropping one
+/// would leave code no packaged build compiles, which placing every feature
+/// does not notice. The file may add sets.
 const REQUIRED_PACKAGE_SETS: [(&str, &str); 11] = [
     ("host", "-"),
     ("host", "xml"),

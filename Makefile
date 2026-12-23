@@ -73,10 +73,14 @@ lint: fuzz-lint limbo-lint pkits-lint ## Formatting, Clippy (release profile, fe
 # engine again for each set they read, so they are ignored in `cargo test`
 # (tests/repository/name_decoders.rs; tests/repository/cycle.rs,
 # `lint_checks_the_compiled_decoders_of_names`, requires the filter to select
-# them).
+# them). `cargo test` builds the binary that holds them with optimised
+# dependencies, which cost CI's lint job a minute and which they do not need,
+# so `--config` takes that back (BUILD-T051). The cost is local: in a target
+# directory `cargo test` also uses, the dependencies are built a second time,
+# once after a clean or a lockfile change, and both copies stay on disk.
 .PHONY: lint-decoders
 lint-decoders: ## Every decoder of a name in the compiled engine is a listed one (part of lint)
-	$(CARGO) test --locked --test repository name_decoders:: -- --ignored
+	$(CARGO) test --locked --config 'profile.test.package."*".opt-level=0' --test repository name_decoders:: -- --ignored
 
 # BUILD-T023: the documentation builds without a rustdoc warning (a link that
 # resolves to nothing, a public item linking a private one). The first run is
@@ -113,11 +117,11 @@ lint-doc: ## Rustdoc with `-D warnings`: public and private items and test code,
 	CARGO="$(CARGO)" scripts/lint-doc-tests.sh "$(LINT_ENGINE_SETS)" "$(LINT_APP_SETS)"
 
 # BUILD-T016: Clippy on every target, tests included, of each package alone
-# under the reduced feature sets CI's `library-features` job tests, so code
-# only such a build compiles (a test helper whose tests need `std`, say)
-# fails on a warning there too. The engine's sets are the host sets of
-# scripts/package-features.txt (which a repository test holds to that job's
-# sets) and `verify`, the default features without the application's; the
+# under the reduced feature sets CI's `library-features` and
+# `verification-features` jobs test, so code only such a build compiles (a
+# test helper whose tests need `std`, say) fails on a warning there too. The
+# engine's sets are the host sets of scripts/package-features.txt (which a
+# repository test holds to those jobs' sets) and `verify`, the default features without the application's; the
 # application's are its collaborators one at a time.
 # It fails when it reads no host set, so a file that moves or changes shape
 # cannot leave it checking `verify` alone

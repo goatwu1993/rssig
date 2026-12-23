@@ -231,7 +231,9 @@ engine/NOTICE : package`, since otherwise a test-only change ran every step
 - `[profile.dev.package."*"] opt-level = 2` about halves the specification
   runner (30 s to 15 s) and the CLI tests (7 s to 3.5 s); the engine's unit
   tests did not change (about 28 s). The first build after a lockfile change
-  costs about a minute and a half more.
+  costs about a minute and a half more. BUILD-T051 set it for
+  the `test` profile alone, since `dev` slowed CI's lint job, and measured again
+  ([record](build-t051.md#measured)): the engine's unit tests gain too.
 - `scripts/verdict-report.sh` ran four specification runs one after another;
   its base and head sides share nothing and run side by side (281 s to 139 s
   in the lane run).
@@ -243,7 +245,7 @@ engine/NOTICE : package`, since otherwise a test-only change ran every step
   `limbo-lint` then `limbo`, `pkits-lint` then `pkits`, `package-check` (in
   its own build directory) and `verdict-report`.
 - Follow-ups step 1 does not need, each already a task: CI's
-  `library-features` tests and the macOS Clippy have no local command
+  reduced-feature tests and the macOS Clippy have no local command
   (BUILD-T024); CI's `package` job lacks the `thumbv7em-none-eabi` target, so
   no CI run builds the packaged engine for it (BUILD-T011); the review-loop
   skill names `make verdict-report` where a skill should defer to AGENTS.md

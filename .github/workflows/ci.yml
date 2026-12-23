@@ -69,6 +69,9 @@ jobs:
       - name: Run Rust tests against committed fixtures
         run: cargo test --locked
 
+  # Each package alone under its reduced feature sets, in two jobs side by
+  # side: `verification-features` tests the engine with `verify` and with
+  # `retrieval`, and this one runs every other command (BUILD-T051).
   library-features:
     name: Library features and no_std
     runs-on: ubuntu-latest
@@ -101,10 +104,6 @@ jobs:
           cargo test --locked -p rssig-engine --no-default-features --features msi
           cargo test --locked -p rssig-engine --no-default-features --features appx
           cargo clippy -p rssig-engine --all-targets --locked --no-default-features --features msi,appx -- -D warnings
-      - name: Test verification without CRL retrieval
-        run: cargo test --locked -p rssig-engine --no-default-features --features verify
-      - name: Test CRL retrieval through an injected source
-        run: cargo test --locked -p rssig-engine --no-default-features --features retrieval
       # The application package: its default collaborators one at a time.
       - name: Test the HTTP CRL source without CLI or native roots
         run: cargo test --locked -p rssig --no-default-features --features crl-fetch
@@ -112,6 +111,22 @@ jobs:
         run: cargo test --locked -p rssig --no-default-features --features system-roots
       - name: Test CLI with explicit roots only
         run: cargo test --locked -p rssig --no-default-features --features cli
+
+  verification-features:
+    name: Verification and retrieval features
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      # The engine package alone, as in `library-features`.
+      - name: Test verification without CRL retrieval
+        run: cargo test --locked -p rssig-engine --no-default-features --features verify
+      - name: Test CRL retrieval through an injected source
+        run: cargo test --locked -p rssig-engine --no-default-features --features retrieval
 
   package:
     name: Packaged crates

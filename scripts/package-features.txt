@@ -9,7 +9,8 @@
 # Every engine feature is in a host set or covered, and every name here is an
 # engine feature (tests/repository/release.rs,
 # `every_engine_feature_has_a_packaged_build`). The host sets are those of the
-# CI `library-features` job, whose `verify` is the default build.
+# CI jobs `library-features` and `verification-features`, whose `verify` is the
+# default build.
 host    -            the no_std crate root, and `not(feature = "xml")` without std
 host    xml          the XML adapter without std
 host    std          std without the XML adapter (`not(feature = "xml")` with std) or a host adapter

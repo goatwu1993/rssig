@@ -205,8 +205,8 @@ A verify function returns `Result<Verification, Rejection>` (new).
   `DecodedCertificate` does, and a reader builds its value when called
   (`sha256` is made once, in `from_der`);
   `to_pem` uses `base64ct`, already a dependency.
-  `make lint`'s feature sets and the CI job "Library features and no_std"
-  check each step.
+  `make lint`'s feature sets and the CI jobs "Library features and no_std" and
+  "Verification and retrieval features" check each step.
 - The logger is unchanged: it narrates and cannot change an answer.
 
 ## The command
