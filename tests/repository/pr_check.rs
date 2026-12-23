@@ -1,7 +1,7 @@
 //! BUILD-T033: `scripts/pr-check.sh` (`make pr-check`) fails a branch for
 //! each thing it checks, and passes one that breaks none. Each test builds a
 //! repository of its own, with a bare `origin`, and stands a script in for
-//! `gh`.
+//! `gh`. DOC-T040 added the risk class and the report CI makes.
 
 use std::path::Path;
 
@@ -34,6 +34,44 @@ fn the_verdict_report_names_its_head_and_inputs() {
     assert!(script.contains(r#"scripts/verdict-inputs.sh" "$root")""#));
     assert!(script.contains("echo \"head: "), "no head line");
     assert!(script.contains(", inputs $inputs\""), "no inputs digest");
+}
+
+/// DOC-T040: CI makes the report of a pull request's head itself, against
+/// the pull request's base, and ends it with the line up to which the
+/// command of the pr-maintenance skill reads the job's log. It has no run
+/// on main, where the wait for a merge commit's checks would read one.
+#[test]
+fn the_workflow_makes_the_report_the_command_reads() {
+    let workflow = read(".github/workflows/verdict.yml");
+    for needed in [
+        "\non:\n  pull_request:\n\npermissions:\n  contents: read\n\nconcurrency:",
+        "    name: Verdict report\n",
+        "          ref: ${{ github.event.pull_request.head.sha }}\n",
+        "          fetch-depth: 0\n",
+        "          BASE_REF: ${{ github.base_ref }}\n",
+        "          make -s verdict-report VERDICT_BASE=\"origin/$BASE_REF\"\n",
+        "          echo \"verdict report: end\"\n",
+    ] {
+        assert!(workflow.contains(needed), "the workflow lacks {needed:?}");
+    }
+    assert!(
+        read("Makefile").contains("\tscripts/verdict-report.sh $(VERDICT_BASE)\n"),
+        "the target passes the base on"
+    );
+    assert!(
+        read("scripts/verdict-report.sh").contains("echo \"base: merge-base of "),
+        "the report's first line"
+    );
+    let commands = read(".claude/skills/pr-maintenance/commands.md");
+    for needed in [
+        r#"select(.name == "Verdict report")"#,
+        "sed -E 's/^[0-9-]+T[0-9:.]+Z //'",
+        "awk '/^base: merge-base of / { on = 1 }",
+        "/^verdict report: end$/ { printf \"%s\", text; ended = 1; exit }",
+        "END { exit !ended }",
+    ] {
+        assert!(commands.contains(needed), "the commands lack {needed:?}");
+    }
 }
 
 #[cfg(unix)]
@@ -79,8 +117,54 @@ mod on_a_branch {
         std::fs::write(path, text).unwrap();
     }
 
+    /// A task document whose scope gives this `risk`, or none. The block
+    /// above the scope's and the line under it are not the scope's.
+    fn scope_document(risk: Option<&str>) -> String {
+        let risk = risk.map_or_else(String::new, |risk| format!("risk: \"{risk}\"\n"));
+        format!(
+            "# CRL-T001\n\n## An example\n\n```yaml\nrisk: \"low: another block\"\n```\n\n\
+             ## Task scope\n\n```yaml\noutcome: One read.\n{risk}\
+             milestone: none\n```\n\nrisk: \"low: a line outside the block\"\n"
+        )
+    }
+
     impl Branch {
+        /// The commit changes product code, so it is high risk.
         fn new(name: &str) -> Self {
+            let branch = Branch::based(name);
+            branch.file("engine/src/lib.rs", "fn a_test_in_the_tree() { }\n");
+            branch.git(&["add", "-A"]);
+            branch.commit_message(&format!("{SUBJECT}\n\nOne read, not two.\n"));
+            branch
+        }
+
+        /// The commit changes documents alone: a note, and its task's
+        /// document, whose scope gives this `risk`.
+        fn of_documents(name: &str, risk: Option<&str>) -> Self {
+            Branch::of_documents_on(Branch::based(name), risk)
+        }
+
+        fn of_documents_on(branch: Branch, risk: Option<&str>) -> Self {
+            branch.file("notes.md", "A note.\n");
+            branch.file("docs/tasks/crl-t001.md", &scope_document(risk));
+            branch.git(&["add", "-A"]);
+            branch.commit_message(&format!("{SUBJECT}\n\nOne read, not two.\n"));
+            branch
+        }
+
+        /// A repository with `main` pushed and the task's branch checked
+        /// out, nothing committed on it yet.
+        fn based(name: &str) -> Self {
+            Branch::based_with(
+                name,
+                "| Prefix | Index | Covers |\n|---|---|---|\n\
+                 | `CRL-` | [crl.md](crl.md) | Revocation |\n\
+                 | `APPX-` | [appx-decisions.md](appx-decisions.md) (skeleton) | Packages |\n",
+            )
+        }
+
+        /// The same, main holding this text as `docs/decisions.md`.
+        fn based_with(name: &str, decisions: &str) -> Self {
             let top = Path::new(env!("CARGO_TARGET_TMPDIR"))
                 .join(format!("repository-pr-check-{name}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&top);
@@ -100,14 +184,50 @@ mod on_a_branch {
             );
             branch.file("engine/src/lib.rs", "fn a_test_in_the_tree() {}\n");
             branch.file("notes.md", "`a_name_only_documents_write`\n");
+            branch.file("docs/decisions.md", decisions);
+            branch.file("docs/crl.md", "### CRL-001: a rule\n");
+            std::os::unix::fs::symlink("crl.md", branch.work.join("docs/a-link.md")).unwrap();
             branch.git(&["add", "-A"]);
             branch.git(&["commit", "-q", "-m", "base"]);
             branch.git(&["push", "-q", "origin", "main"]);
             branch.git(&["checkout", "-q", "-b", "a-task"]);
-            branch.file("engine/src/lib.rs", "fn a_test_in_the_tree() { }\n");
-            branch.git(&["add", "-A"]);
-            branch.commit_message(&format!("{SUBJECT}\n\nOne read, not two.\n"));
             branch
+        }
+
+        /// The branch's commit, amended to hold this file too.
+        fn amend_with(&self, path: &str, text: &str) {
+            self.file(path, text);
+            self.git(&["add", "-A"]);
+            self.git(&["commit", "-q", "--amend", "--no-edit"]);
+        }
+
+        /// The branch's commit, amended to leave this file as main has it.
+        fn amend_without(&self, path: &str) {
+            let base = self.git(&["merge-base", "origin/main", "HEAD"]);
+            if self
+                .git(&["ls-tree", "--name-only", &base, "--", path])
+                .is_empty()
+            {
+                self.git(&["rm", "-q", "-f", "--", path]);
+            } else {
+                self.git(&["checkout", "-q", &base, "--", path]);
+            }
+            self.git(&["commit", "-q", "--amend", "--no-edit"]);
+        }
+
+        /// Main moves past the branch by a commit that writes this file.
+        fn main_moves(&self, path: &str, text: &str) {
+            self.git(&["checkout", "-q", "main"]);
+            self.file(path, text);
+            self.git(&["add", "-A"]);
+            self.git(&["commit", "-q", "-m", "moved"]);
+            self.git(&["push", "-q", "origin", "main"]);
+            // The script fetches: the local record of main is put back.
+            self.git(&["update-ref", "refs/remotes/origin/main", "HEAD~1"]);
+            self.git(&["checkout", "-q", "a-task"]);
+            // The local branch stays behind, so it is not the main the
+            // script must read.
+            self.git(&["update-ref", "refs/heads/main", "main~1"]);
         }
 
         fn git_in(&self, directory: &Path, arguments: &[&str]) -> String {
@@ -268,16 +388,374 @@ mod on_a_branch {
         fails(branch.check(), "0 commits");
     }
 
+    /// A high-risk commit is rebased: this one changes product code.
     #[test]
     fn a_branch_main_has_moved_past_fails() {
         let branch = Branch::new("behind");
-        branch.git(&["checkout", "-q", "main"]);
-        branch.git(&["commit", "-q", "--allow-empty", "-m", "moved"]);
-        branch.git(&["push", "-q", "origin", "main"]);
-        // The script fetches: the local record of main is put back.
-        branch.git(&["update-ref", "refs/remotes/origin/main", "HEAD~1"]);
-        branch.git(&["checkout", "-q", "a-task"]);
-        fails(branch.check(), "main has moved");
+        branch.main_moves("moved.md", "moved\n");
+        let (code, printed) = branch.check();
+        assert!(
+            printed.contains("risk class: high (it changes engine/src/lib.rs)"),
+            "{printed}"
+        );
+        fails(
+            (code, printed),
+            "main has moved: origin/main is no ancestor",
+        );
+    }
+
+    /// DOC-T040: a commit whose scope says low is not rebased while git
+    /// merges it with main. One whose scope says high, or gives no class,
+    /// is high.
+    #[test]
+    fn a_low_risk_commit_main_has_moved_past_passes() {
+        let branch = Branch::of_documents("behind-low", Some("low: a note"));
+        // Main moves in product code: what it changed is not the commit's.
+        branch.main_moves("engine/src/moved.rs", "fn moved() {}\n");
+        let (code, printed) = branch.check();
+        assert!(printed.contains("risk class: low"), "{printed}");
+        assert!(printed.contains("main has moved; a low-risk"), "{printed}");
+        passes((code, printed));
+        for risk in [Some("high: a rule"), Some("lower: a note"), None] {
+            branch.amend_with("docs/tasks/crl-t001.md", &scope_document(risk));
+            let (code, printed) = branch.check();
+            assert!(printed.contains("risk class: high"), "{printed}");
+            fails(
+                (code, printed),
+                "main has moved: origin/main is no ancestor",
+            );
+        }
+        // The scope is the head's: one not committed says nothing.
+        branch.file(
+            "docs/tasks/crl-t001.md",
+            &scope_document(Some("low: a note")),
+        );
+        fails(branch.check(), "main has moved: origin/main is no ancestor");
+    }
+
+    /// A branch that shares no commit with main has no commit to compare
+    /// with: it is high, and main is not its ancestor.
+    #[test]
+    fn a_branch_that_shares_no_commit_with_main_fails() {
+        let branch = Branch::of_documents("orphan", Some("low: a note"));
+        branch.git(&["checkout", "-q", "--orphan", "another-history"]);
+        branch.git(&["commit", "-q", "-m", SUBJECT]);
+        let (code, printed) = branch.check();
+        assert!(
+            printed.contains("risk class: high (it shares no commit"),
+            "{printed}"
+        );
+        fails(
+            (code, printed),
+            "main has moved: origin/main is no ancestor",
+        );
+    }
+
+    #[test]
+    fn a_low_risk_commit_that_conflicts_with_main_fails() {
+        let branch = Branch::of_documents("conflict", Some("low: a note"));
+        branch.main_moves("notes.md", "Another note.\n");
+        fails(branch.check(), "git does not merge the commit with it");
+    }
+
+    /// A commit of no task has no scope: it is low unless it changes a
+    /// decision index, the claims file or a path that is high for every
+    /// commit.
+    #[test]
+    fn a_commit_of_no_task_is_low_unless_it_changes_an_index() {
+        let branch = Branch::of_documents("no-task", None);
+        branch.commit_message("docs: add a note\n");
+        branch.main_moves("engine/src/moved.rs", "fn moved() {}\n");
+        let (code, printed) = branch.check();
+        assert!(printed.contains("risk class: low"), "{printed}");
+        passes((code, printed));
+        for path in [
+            "docs/crl.md",
+            "docs/appx-decisions.md",
+            "tests/decision-claims.json",
+            "scripts/a.sh",
+        ] {
+            branch.amend_with(path, "x\n");
+            let (code, printed) = branch.check();
+            assert!(
+                printed.contains(&format!("changes {path})")),
+                "{path}: {printed}"
+            );
+            fails(
+                (code, printed),
+                "main has moved: origin/main is no ancestor",
+            );
+            branch.amend_without(path);
+        }
+        // An index taken away with its row was one before the commit.
+        branch.git(&["rm", "-q", "docs/crl.md"]);
+        branch.amend_with("docs/decisions.md", "| Prefix | Index | Covers |\n");
+        let (code, printed) = branch.check();
+        assert!(printed.contains("changes docs/crl.md)"), "{printed}");
+        fails(
+            (code, printed),
+            "main has moved: origin/main is no ancestor",
+        );
+        branch.amend_without("docs/crl.md");
+        branch.amend_without("docs/decisions.md");
+        // So is one the commit adds with its row.
+        let table = std::fs::read_to_string(branch.work.join("docs/decisions.md")).unwrap();
+        branch.file("docs/new-decisions.md", "### NEW-001: a rule\n");
+        branch.amend_with(
+            "docs/decisions.md",
+            &format!("{table}| `NEW-` | [new-decisions.md](new-decisions.md) | New |\n"),
+        );
+        let (code, printed) = branch.check();
+        assert!(
+            printed.contains("changes docs/new-decisions.md)"),
+            "{printed}"
+        );
+        fails(
+            (code, printed),
+            "main has moved: origin/main is no ancestor",
+        );
+        branch.amend_without("docs/new-decisions.md");
+        branch.amend_without("docs/decisions.md");
+        // A document that is no index.
+        branch.amend_with("docs/crl-retrieval.md", "x\n");
+        passes(branch.check());
+    }
+
+    /// Where no index is listed, before the commit or by it, nothing says
+    /// the commit changes none.
+    #[test]
+    fn a_commit_of_no_task_is_high_where_no_index_is_listed() {
+        let branch = Branch::of_documents_on(
+            Branch::based_with("no-list", "A table the check cannot read.\n"),
+            None,
+        );
+        branch.commit_message("docs: add a note\n");
+        branch.main_moves("moved.md", "moved\n");
+        let (code, printed) = branch.check();
+        assert!(printed.contains("lists no index)"), "{printed}");
+        fails(
+            (code, printed),
+            "main has moved: origin/main is no ancestor",
+        );
+    }
+
+    /// Each path that makes a commit high by itself, under a scope that
+    /// says low: what the verdict report is made from, as its script lists
+    /// it, AGENTS.md, a skill and each kind of checking script.
+    #[test]
+    fn a_scope_that_says_low_fails_over_a_path_that_is_high() {
+        let branch = Branch::of_documents("floor", Some("low: a note"));
+        let (code, printed) = branch.check();
+        assert!(printed.contains("risk class: low"), "{printed}");
+        passes((code, printed));
+        let script = super::read("scripts/verdict-inputs.sh");
+        let listed = script.split_once("paths=(").expect("the list").1;
+        let listed = listed.split_once(')').expect("its end").0;
+        let mut paths: Vec<String> = listed
+            .split_whitespace()
+            .map(|path| {
+                let file = path.rsplit('/').next().unwrap();
+                if file.contains('.') {
+                    path.to_owned()
+                } else {
+                    format!("{path}/a.rs")
+                }
+            })
+            .collect();
+        assert!(
+            paths.len() >= 10 && paths.contains(&"tests/cases.json".to_owned()),
+            "the scan finds the inputs: {paths:?}"
+        );
+        paths.extend(
+            [
+                "engine/src/tests.rs",
+                "src/cli/tests/a.rs",
+                "AGENTS.md",
+                "engine/AGENTS.md",
+                "CLAUDE.md",
+                "CLAUDE.local.md",
+                "docs/CLAUDE.md",
+                "docs/CLAUDE.local.md",
+                "docs/.claude/a.md",
+                "engine/.claude/skills/a-skill/SKILL.md",
+                ".claude/skills/a-skill/SKILL.md",
+                ".claude/settings.json",
+                ".claude/hooks/a.sh",
+                "scripts/a.sh",
+                "tests/repository/a.rs",
+                "tests/repository.rs",
+                "tests/manifest.rs",
+                "Makefile",
+                "GNUmakefile",
+                "makefile",
+                ".github/workflows/a.yml",
+                ".github/actions/an-action/action.yml",
+                ".github/dependabot.yml",
+                ".cargo/config.toml",
+                "build.rs",
+                "engine/build.rs",
+                "rust-toolchain.toml",
+                "rust-toolchain",
+                "fuzz-like/rust-toolchain.toml",
+                "clippy.toml",
+                ".clippy.toml",
+                "engine/clippy.toml",
+                "rustfmt.toml",
+                ".rustfmt.toml",
+                "tests/rustfmt.toml",
+                "fuzz/check.sh",
+                "fuzz/targets.txt",
+                "limbo/run.sh",
+                "limbo/src/a.rs",
+                "pkits/triaged.txt",
+                // A name outside ASCII, which git quotes unless asked not to.
+                "tests/fixtures/\u{e9}.ps1",
+                "engine/src/\u{fc}.rs",
+            ]
+            .map(str::to_owned),
+        );
+        for path in &paths {
+            branch.amend_with(path, "x\n");
+            // The paths are the commit's: the working tree has lost the file.
+            std::fs::remove_file(branch.work.join(path)).unwrap();
+            let (code, printed) = branch.check();
+            assert!(
+                printed.contains(&format!("the commit changes {path},")),
+                "{path}: {printed}"
+            );
+            fails((code, printed), "which makes it high risk");
+            branch.amend_without(path);
+        }
+        // Tests and documents beside those paths stay low.
+        for path in [
+            "engine/tests/a.rs",
+            "tests/cli/a.rs",
+            "docs/src/a.md",
+            "docs/Makefile",
+            "docs/build.rs.md",
+            "docs/rust-toolchain.md",
+            "docs/CLAUDE.md.txt",
+            "docs/NOT-CLAUDE.md",
+            "docs/NOT-AGENTS.md",
+            "docs/claude/a.md",
+            "docs/a.claude/a.md",
+            "docs/.github/a.md",
+            "docs/a-clippy.toml",
+            "docs/rustfmt.toml.md",
+            "docs/fuzz/a.md",
+            "docs/crl.md",
+        ] {
+            branch.amend_with(path, "x\n");
+            passes(branch.check());
+        }
+    }
+
+    /// Where git cannot list the paths a commit changes, no path is known
+    /// to be low: the commit is high, whatever its scope says, and the
+    /// check is no pass. So for a commit of no task.
+    #[test]
+    fn a_commit_whose_paths_cannot_be_listed_is_high_and_no_pass() {
+        let branch = Branch::of_documents("unlisted", Some("low: a note"));
+        for message in [None, Some("docs: add a note\n")] {
+            if let Some(message) = message {
+                branch.commit_message(message);
+            }
+            let (code, printed) = branch.check();
+            assert!(printed.contains("risk class: low"), "{printed}");
+            passes((code, printed));
+            // `git diff` fails over an order file that is not there.
+            branch.git(&["config", "diff.orderFile", "no-such-file"]);
+            let (code, printed) = branch.check();
+            assert_eq!(code, Some(3), "{printed}");
+            assert!(
+                printed.contains("NOT CHECKED: the risk class: git could not list"),
+                "{printed}"
+            );
+            assert!(
+                printed.contains("risk class: high (the paths it changes could not be listed)"),
+                "{printed}"
+            );
+            assert!(!printed.contains("pr-check: passed"), "{printed}");
+            branch.git(&["config", "--unset", "diff.orderFile"]);
+        }
+        // High, so a main that has moved fails it where low would pass.
+        branch.main_moves("engine/src/moved.rs", "fn moved() {}\n");
+        passes(branch.check());
+        branch.git(&["config", "diff.orderFile", "no-such-file"]);
+        fails(branch.check(), "main has moved: origin/main is no ancestor");
+    }
+
+    /// A symbolic link can stand for a high path under another name, so
+    /// one the commit adds, points elsewhere or removes makes it high,
+    /// wherever it is and whatever it points to.
+    #[test]
+    fn a_symbolic_link_the_commit_touches_makes_it_high() {
+        use std::os::unix::fs::symlink;
+        let branch = Branch::of_documents("link", Some("low: a note"));
+        passes(branch.check());
+        // Added: a name under `docs/` for product code.
+        symlink("../engine/src", branch.work.join("docs/product")).unwrap();
+        branch.git(&["add", "-A"]);
+        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        fails(
+            branch.check(),
+            "the commit changes the symbolic link docs/product,",
+        );
+        branch.amend_without("docs/product");
+        passes(branch.check());
+        // Moved: git would report one renamed file, with no mode of its own.
+        branch.git(&["mv", "docs/a-link.md", "docs/b-link.md"]);
+        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        fails(
+            branch.check(),
+            "the commit changes the symbolic link docs/a-link.md,",
+        );
+        branch.git(&["mv", "docs/b-link.md", "docs/a-link.md"]);
+        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        passes(branch.check());
+        // Pointed elsewhere.
+        std::fs::remove_file(branch.work.join("docs/a-link.md")).unwrap();
+        symlink("decisions.md", branch.work.join("docs/a-link.md")).unwrap();
+        branch.git(&["add", "-A"]);
+        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        fails(
+            branch.check(),
+            "the commit changes the symbolic link docs/a-link.md,",
+        );
+        // Removed.
+        branch.git(&["rm", "-q", "docs/a-link.md"]);
+        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        fails(
+            branch.check(),
+            "the commit changes the symbolic link docs/a-link.md,",
+        );
+        // A file put in its place.
+        branch.amend_with("docs/a-link.md", "A file.\n");
+        fails(
+            branch.check(),
+            "the commit changes the symbolic link docs/a-link.md,",
+        );
+        // A commit of no task has no scope to contradict: it is high.
+        branch.commit_message("docs: add a note\n");
+        branch.main_moves("moved.md", "moved\n");
+        let (code, printed) = branch.check();
+        assert!(
+            printed.contains("risk class: high (it changes the symbolic link docs/a-link.md)"),
+            "{printed}"
+        );
+        fails(
+            (code, printed),
+            "main has moved: origin/main is no ancestor",
+        );
+    }
+
+    /// A file moved out of such a path is changed under its old name too.
+    #[test]
+    fn a_file_moved_out_of_a_high_path_still_makes_the_commit_high() {
+        let branch = Branch::of_documents("moved-out", Some("low: a note"));
+        branch.git(&["mv", "engine/src/lib.rs", "docs/lib.rs"]);
+        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        fails(branch.check(), "the commit changes engine/src/lib.rs,");
     }
 
     #[test]

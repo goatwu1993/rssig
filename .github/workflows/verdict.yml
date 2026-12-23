@@ -1,0 +1,44 @@
+name: Verdict report
+
+# DOC-T040: the verdict report of a pull request's head (`make verdict-report`,
+# docs/testing.md "Verdict report"), made here for every pushed head and not
+# in a session. The job fails when the report cannot be made, never for a
+# verdict it lists: the session pastes the report into the description, where
+# the review reads it and `make pr-check` checks it against the head's inputs.
+# A workflow of its own, on pull requests alone, so that a commit on main has
+# no skipped run of it.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verdict-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verdict-report:
+    name: Verdict report
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The head itself, not its merge with the base, and the history its
+      # merge-base is found in: the report's `head:` line then names the head
+      # and the digest `scripts/verdict-inputs.sh` gives for it.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      # The last line ends the report for whoever reads this job's log
+      # (.claude/skills/pr-maintenance/commands.md).
+      - name: List the verdicts the head moves
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          make -s verdict-report VERDICT_BASE="origin/$BASE_REF"
+          echo "verdict report: end"

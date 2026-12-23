@@ -5,8 +5,14 @@
 #
 # Usage: scripts/pr-check.sh
 #
-# The commit: one on main, which is fetched and is its ancestor; a subject in
-# the form of a title; no message line that starts with `#`. The text of the
+# The commit: one on main, which is fetched; a subject in the form of a
+# title; no message line that starts with `#`. Its risk class (DOC-T040;
+# docs/glossary.md, "risk class"): high unless its task's scope says
+# `risk: "low: ..."`; with no task, low unless it changes a decision index
+# or the claims file; and high in either case when it changes a path
+# listed under "The risk class" below. Main is the ancestor of a high-risk
+# commit; a low-risk one that main has moved past merges with it without a
+# conflict. The text of the
 # message and of the description: no `snake_case` name in the message that
 # only Markdown writes or nothing does, no count of tests, cases or fixtures
 # with no command on its line, no field over five lines but a list. The pull
@@ -43,8 +49,6 @@ git fetch --quiet origin main 2>/dev/null ||
 if git rev-parse --quiet --verify origin/main >/dev/null; then
   count="$(git rev-list --count origin/main..HEAD)"
   [ "$count" = 1 ] || fail "$count commits on origin/main..HEAD, not one"
-  git merge-base --is-ancestor origin/main HEAD ||
-    fail "main has moved: origin/main is no ancestor of HEAD; rebase on it"
 else
   not_checked "there is no origin/main to compare with"
 fi
@@ -74,6 +78,102 @@ if [[ $subject =~ $title_form ]]; then
 fi
 [ -n "$titled" ] ||
   fail "the subject is not \`type(scope): ID description\` (pr-maintenance, \"Titles and merge messages\"): $subject"
+
+# The risk class. What makes a commit high by its paths alone: product code
+# and what else `scripts/verdict-inputs.sh` lists, an AGENTS.md, CLAUDE.md
+# or CLAUDE.local.md and all of a `.claude/` in any directory (the skills,
+# and settings that can add hooks and permissions; a session reads nested
+# ones too), and a checking script (docs/glossary.md): `scripts/`,
+# the repository checks, the manifest test, a makefile, all of `.github/`,
+# Cargo's configuration, the toolchain file, Clippy's and rustfmt's
+# configuration, a build script and the detached crates. A rename counts
+# under both of its names, and a symbolic link the commit adds, changes or
+# removes makes it high wherever it is: it can stand for one of these paths.
+high_paths='^(engine/src/|src/|engine/Cargo\.toml$|Cargo\.toml$|Cargo\.lock$|tests/cases\.json$|tests/cases\.schema\.json$|tests/fixtures/|tests/spec\.rs$|tests/common/|(.*/)?AGENTS\.md$|(.*/)?CLAUDE(\.local)?\.md$|(.*/)?\.claude/|scripts/|tests/repository/|tests/repository\.rs$|tests/manifest\.rs$|Makefile$|GNUmakefile$|makefile$|\.github/|\.cargo/|build\.rs$|.*/build\.rs$|(.*/)?rust-toolchain(\.toml)?$|(.*/)?\.?clippy\.toml$|(.*/)?\.?rustfmt\.toml$|fuzz/|limbo/|pkits/)'
+# The `risk` of the scope in a task's document, as the head holds it.
+scope_risk() {
+  git show "HEAD:$1" 2>/dev/null | awk '
+    /^## Task scope[ \t]*$/ { at = 1; next }
+    at == 1 && /^```yaml[ \t]*$/ { at = 2; next }
+    at == 2 && /^```[ \t]*$/ { exit }
+    at == 2 && /^risk: "(low|high): / { sub(/^risk: "/, ""); sub(/:.*/, ""); print; exit }'
+}
+# The decision indexes the table of docs/decisions.md links, as a commit
+# holds it.
+indexes_of() {
+  git show "$1:docs/decisions.md" 2>/dev/null |
+    sed -nE 's/^\| `[A-Z0-9]+-` \| \[[^]]*\]\(([^)#]+)[)#].*$/docs\/\1/p'
+}
+risk=high
+because="its task's scope does not say low"
+if ! git rev-parse --quiet --verify origin/main >/dev/null; then
+  : # Said above: there is nothing to compare with.
+elif base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
+  # What the commit changes, as git holds it, two lines a file: its modes
+  # and then its path. `-z` leaves a name outside ASCII unquoted. Every
+  # line that is no line of modes is read as a path, so a name that holds a
+  # line break hides none after it. A list git could not make is no list of
+  # nothing: the commit stays high and the check is not a pass.
+  task="$(sed -nE 's/^[a-z]+\([a-z0-9]+\): ([A-Z][A-Z0-9]*-T[0-9]{3}) .*$/\1/p' <<<"$subject")"
+  listed=yes
+  raw="$(git diff --raw --no-renames -z "$base" HEAD | tr '\0' '\n')" || listed=""
+  changed="$(grep -vE '^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ [A-Z]$' <<<"$raw" || true)"
+  # The symbolic links among them: mode 120000 before the commit or after.
+  links="$(awk '/^:120000 [0-7]+ [0-9a-f]+ [0-9a-f]+ [A-Z]$/ || /^:[0-7]+ 120000 [0-9a-f]+ [0-9a-f]+ [A-Z]$/ { getline; print }' <<<"$raw")"
+  if [ -z "$listed" ]; then
+    not_checked "the risk class: git could not list the paths the commit changes"
+    changed=""
+    links=""
+    because="the paths it changes could not be listed"
+  elif [ -n "$task" ]; then
+    document="docs/tasks/$(tr '[:upper:]' '[:lower:]' <<<"$task").md"
+    if [ "$(scope_risk "$document")" = low ]; then
+      risk=low
+      because="the scope in $document says so"
+    fi
+  else
+    # No task and so no scope: an acceptance entry cannot be told from
+    # another, so a decision index or the claims file makes it high. The
+    # indexes are those listed before the commit or by it; none listed is
+    # no reason to call it low.
+    indexes="$({
+      indexes_of "$base"
+      indexes_of HEAD
+    } | sort -u)"
+    entry="$(grep -m 1 -xF -e tests/decision-claims.json -e "${indexes:-tests/decision-claims.json}" <<<"$changed" || true)"
+    if [ -z "$indexes" ]; then
+      because="it has no task and docs/decisions.md lists no index"
+    elif [ -n "$entry" ]; then
+      because="it has no task and changes $entry"
+    else
+      risk=low
+      because="it has no task and changes no decision index"
+    fi
+  fi
+  floor="$(grep -m 1 -E "$high_paths" <<<"$changed" || true)"
+  [ -n "$floor" ] || [ -z "$links" ] || floor="the symbolic link $(head -n 1 <<<"$links")"
+  if [ -n "$floor" ]; then
+    [ "$risk" = high ] || [ -z "$task" ] ||
+      fail "the scope says \`risk: \"low: ...\"\`, and the commit changes $floor, which makes it high risk (docs/glossary.md, \"risk class\")"
+    risk=high
+    because="it changes $floor"
+  fi
+  echo "risk class: $risk ($because)"
+  if ! git merge-base --is-ancestor origin/main HEAD; then
+    if [ "$risk" = high ]; then
+      fail "main has moved: origin/main is no ancestor of HEAD; rebase on it"
+    elif git merge-tree --write-tree origin/main HEAD >/dev/null 2>&1; then
+      echo "main has moved; a low-risk commit that git merges with it is not rebased"
+    else
+      fail "main has moved and git does not merge the commit with it (a conflict, or a git older than 2.38); rebase on it"
+    fi
+  fi
+else
+  # No commit shared with main: an unrelated history, or a clone too
+  # shallow to hold one.
+  echo "risk class: high (it shares no commit with origin/main)"
+  fail "main has moved: origin/main is no ancestor of HEAD; rebase on it"
+fi
 
 hashed="$(grep -n '^#' <<<"$message" || true)"
 [ -z "$hashed" ] || fail "a message line starts with \`#\`: $(head -n 1 <<<"$hashed")"
@@ -260,11 +360,11 @@ if [ -n "$body" ]; then
   if grep -qE '^## Verdict report|^[[:space:]]*base: merge-base of' <<<"$body"; then
     reported="$(sed -nE 's/^[[:space:]]*head: [0-9a-f]+, inputs ([0-9a-f]+)[[:space:]]*$/\1/p' <<<"$body")"
     if [ -z "$reported" ]; then
-      fail "the verdict report names no inputs; run \`make verdict-report\` again"
+      fail "the verdict report names no inputs; take it out of the description, push, and paste the report CI makes for the head (pr-maintenance, \"Title and description\")"
     elif ! current="$("$scripts/verdict-inputs.sh" "$root" HEAD)"; then
       not_checked "the verdict report: the head's inputs could not be listed"
     elif grep -qvxF -e "$current" <<<"$reported"; then
-      fail "the verdict report was made from other inputs than the head's (an uncommitted file under them counts); commit or remove such files and run \`make verdict-report\` again"
+      fail "the verdict report was made from other inputs than the head's (an uncommitted file under them counts); take it out of the description, push, and paste the report CI makes for the head (pr-maintenance, \"Title and description\")"
     fi
   fi
 fi

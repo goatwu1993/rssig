@@ -36,6 +36,27 @@ reads everything. So:
   description before each push
   ([Checks before a push](testing.md#checks-before-a-push)).
 
+## Risk decides the review, and CI runs the heavy checks
+
+Every pull request had the full review loop on the latest main, and every
+head ran the complete suite three times: in the session before the push, in
+CI and in each review round. The owner's two answers of 2026-12-23, whose
+words are in [doc-t040.md](tasks/doc-t040.md):
+
+- **"Risk decides both."** A pull request's risk class
+  ([glossary](glossary.md)) decides how much review it gets and whether it
+  is rebased before it merges; the rule is item 3 of AGENTS.md's "Pre-1.0
+  flow". The cost the owner accepted: a mistake a fix introduces in a
+  document goes unreviewed, and main may briefly carry a stale sentence. A
+  scope names the class, the reviewer confirms it, and `make pr-check`
+  refuses a low one over a path that is high by itself.
+- **"CI runs the heavy checks."** A session runs the quick checks before a
+  push; CI runs the complete suite, `make lint` and the verdict report for
+  the pushed head. A review round starts at the push, beside CI, and its
+  reviewer reads CI's result before it reports. The cost: a failure the
+  complete suite would have caught in the session costs a round trip
+  through CI.
+
 ## The task scope
 
 The owner asked for a spec for each task, "so the reviewer know the scope".

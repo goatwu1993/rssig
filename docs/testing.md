@@ -73,20 +73,31 @@ build): `cargo fmt --check` for the root package and the detached `fuzz/`,
 repository` (the [repository checks](#repository-checks)) and Clippy. It runs
 only commands `make lint` runs, besides those repository tests
 (`quick_runs_only_what_lint_runs_besides_the_repository_tests`), so a check
-that passes it cannot fail CI's lint job for a reason it checks. What a
-branch should run before a push is AGENTS.md's TDD step 6, which is the
-minimum; which further checks a branch needs, chosen from the files it
-changes, is the rest of BUILD-T022. The commands it would choose among:
-`cargo test --locked` (every test), `make lint` (formatting, Clippy also in
+that passes it cannot fail CI's lint job for a reason it checks. Before a
+push a session runs `make quick`, the tests of what it changed and `make
+pr-check` (the commit and pull request:
+[Checks before a push](#checks-before-a-push)), and none of the heavy
+checks below (owner,
+2026-12-23, in [doc-t040.md](tasks/doc-t040.md); AGENTS.md, "Commands").
+The release checklist is the exception: its session runs `cargo test
+--locked` and `make lint` itself
+([release.md](release.md#release-checklist)).
+[CI](#ci) runs for each pushed head: `cargo test --locked` (every
+test), `make lint` (formatting, Clippy also in
 the release profile and under the reduced feature sets, the detached crates'
 lockfile drift and unit tests), `make package-check` (each package built from
-its packaged copy), `make verdict-report` (what a change moves in what rssig
-accepts or rejects: AGENTS.md, "Pre-1.0 flow"), `make pr-check` (the commit
-and pull request: [Checks before a push](#checks-before-a-push)) and `make
-limbo` and `make pkits` (the path validation against two corpora). CI runs more: the
+its packaged copy) and, for a pull request, `make verdict-report` (what a
+change moves in what rssig accepts or rejects: AGENTS.md, "Pre-1.0 flow"). A
+review round starts at the push, beside CI: its reviewer reads their
+results before it reports, and the session before it judges the round and
+before the merge. Running one in a session is for finding why it failed.
+`make limbo` and `make pkits` (the path validation against two corpora) are
+not among them: CI runs the first only for the paths its workflow lists
+and never the second ([CI](#ci); BUILD-T019 holds running it there). CI
+also runs what has no local command: the
 reduced-feature test runs of the `library-features` job, its Clippy runs for
-`thumbv7em-none-eabi` and Clippy for `aarch64-apple-darwin` have no local
-command (BUILD-T024; `make lint` does not check the macOS target, whatever
+`thumbv7em-none-eabi` and Clippy for `aarch64-apple-darwin`
+(BUILD-T024; `make lint` does not check the macOS target, whatever
 AGENTS.md's "Commands" line says), and a pull request merges once its checks
 are green (AGENTS.md, "Pre-1.0 flow").
 
@@ -98,11 +109,32 @@ have to. It runs on the committed head, after the amend.
 
 | Read | It fails when |
 |---|---|
-| the branch | `origin/main`, fetched, is no ancestor of the head, or the branch holds other than one commit on it |
+| the branch | it holds other than one commit on `origin/main`, fetched; `origin/main` is no ancestor of a high-risk head; git does not merge a low-risk head with `origin/main` |
+| the risk class | the scope says `risk: "low: ..."` and the commit changes a path that is high whatever a scope says |
 | the subject | it is not `<type>(<scope>): <TASK-ID> <description>` with a scope of `scopes.yml` and an ID of that scope, or `<type>: <description>`; the description starts in lower case |
 | the message | a line starts with `#`; a backticked `snake_case` name is written by no tracked file but Markdown (a removed name goes without backticks) |
 | the message and the description | a code block is not closed; a count of tests, cases or fixtures (one word may stand between, and a singular noun counts only after `1`; numbers in digits only) has no command in backticks on its line (`make`, `cargo`, `git`, `gh`, `bash`, `sh`, `grep`, `rg`, `python3` or a script's path); a field over five lines is not a list |
 | the pull request | its title is not the subject; its verdict report names no inputs, or not those of the head (`scripts/verdict-inputs.sh`) |
+
+The risk class ([glossary](glossary.md); DOC-T040) is high unless the scope
+in the task's document, as the head holds it, says `risk: "low: <reason>"`.
+A commit of no task has no scope: it is low unless it changes a decision
+index (a file the table of `docs/decisions.md` links) or
+`tests/decision-claims.json`, the indexes being those linked before the
+commit or by it, and high where none is linked. Whatever a scope says, a
+commit is high when
+it changes `engine/src`, `src` or what else `scripts/verdict-inputs.sh`
+lists, an `AGENTS.md`, `CLAUDE.md` or `CLAUDE.local.md` or anything
+under a `.claude/`, in any directory (the skills among it), or a checking
+script ([glossary](glossary.md)), a
+file moved out of one of these included, or when it adds, changes or
+removes a symbolic link anywhere. A branch that shares no commit
+with `origin/main` is high and fails. Where git cannot list the paths the
+commit changes, the commit is high and the check is not a pass (exit 3).
+The script prints the class and the
+reason. A low-risk head
+that main has moved past passes while `git merge-tree --write-tree` merges
+the two, which needs git 2.38.
 
 A field is a `##` section of the description, or a paragraph or labelled line
 (`Cases:`) of the message. The subject, code blocks, the attribution lines and
@@ -410,9 +442,11 @@ runner through the base's verifier and through the head's, once as written and
 once with `--signatures any` added after `verify` (a case that already sets
 `--signatures` keeps its own), and prints each case whose exit code, `ok`, or
 any input's error code or stage moves, REJECT-TO-ACCEPT first, per input
-(`scripts/verdict-report.sh`, TEST-T031). It is offline and on demand, never
-part of `cargo test --locked`. A PR that may change what rssig accepts pastes
-its output in the description before review (AGENTS.md, "Pre-1.0 flow").
+(`scripts/verdict-report.sh`, TEST-T031). It is offline and never
+part of `cargo test --locked`. CI makes it for the head of every pull request
+([CI](#ci)), and a PR that may change what rssig accepts pastes that
+output in the description before review (AGENTS.md, "Pre-1.0 flow"; the
+pr-maintenance skill's "Title and description" gives the order).
 
 Under the base the report names the head and a digest of what the run is made
 from, the uncommitted included (`scripts/verdict-inputs.sh`, which leaves out
@@ -895,6 +929,14 @@ then open `html/index.html`; `cobertura.xml` is alongside the HTML directory.
 The job posts no pull request comment and no check beyond its own job status,
 and enforces no coverage threshold; it runs with the workflow's read-only
 token.
+
+The `Verdict report` workflow (`.github/workflows/verdict.yml`, DOC-T040)
+runs `make verdict-report` for the head of every pull request against the
+pull request's base branch. It checks out the head itself with its history,
+not GitHub's merge of it with the base, so the report names the head and
+the digest of its inputs. It fails when the report cannot be made, never for
+a move the report lists, and it has no run on main.
+
 The ordinary test jobs require no coverage tool. No job regenerates fixtures or
 needs Java, Go, external signing tools, system trust contents, or network CRLs.
 The separate `x509-limbo` workflow runs the [x509-limbo harness](#x509-limbo-harness)
@@ -1110,7 +1152,7 @@ with a pattern.
 | Task scopes and citations | `tests/repository/harness.rs`. `every_task_scope_has_its_fields_and_names_what_exists`: the YAML block under "## Task scope" in a `docs/tasks/` document holds the fields of [the template](../.claude/skills/take-task/scope.md) and no other, each of its shape: a date is one of the calendar, `depends_on` is one line `depends_on: [<ID>, <ID>]` as `scripts/status.sh` reads it, and a task under `depends_on` or `touches` has a task ID's shape and a listed scope (it may have finished since). A `#` heading that differs from "## Task scope" in level, case, spacing or indent, or by words or punctuation after it, fails. For an open task each `dir/file.ext` in single backticks under `changes`, `must_not_change` and `done_when` is in the tree unless marked "(new)", each entry under `entries_read` is a heading of an index, and the block may be the claim (`claimed: <date>`) alone. A finished task's block has no `claimed` and no `not answered`, and the record of a task finished in a pull request numbered above `SCOPE_REQUIRED_AFTER_PR` has the block. `words_quoted_from_agents_md_and_testing_md_are_in_them`: where a Markdown file under `docs/` or `.claude/skills/` names AGENTS.md or testing.md and then quotes it (after a backtick, a space, a comma, a colon, "section", a bracket or "'s"), that document holds the quoted words, a heading's among them, in any case and however they wrap. Outside a finished task's record, a quotation of one or two words also starts a heading, paragraph, list item or table cell, and two more forms are read: a further quotation joined to the first by a comma, "and" or "or", and one before the name (`"words" in` or `of` it, "rule", "section" or "bullet" allowed between). A further quotation that itself goes on "in" or "of" is not read with the first. A code span that holds a quotation mark cites nothing, so a command's words go in one. |
 | Names documents give | `tests/repository/names.rs` reads every Markdown file that says how things are now: not a finished task's record, CHANGELOG.md or `docs/rfc/`. A code span, in the text or in the YAML block of a task scope under `docs/tasks/`, shaped as a Rust name (`snake_case`, `SCREAMING_CASE`, a `CamelCase` of two words or more, alone or as parts of an `a::b` path) is a word of the tree's code (every file but Markdown and the fixtures in the code directories, `Makefile` and `Cargo.toml`, though of `names.rs` only what follows `fn` or `mod`; and file names), is marked "(new)" right after, or is in `tests/repository/foreign-names.txt`, which holds no line that no document gives and no `*` line that takes a name rssig defines. A name of one word or in another language's casing is not read, and, as in the security review, a word in a comment or string counts. No line of rssig's own Rust source is cited (`path.rs:N`, `#LN`, `~N`, "line N", with a comma or "at" between, or a parenthesis, save before `~N`, the number also at the start of the next line; a path that does not start `engine/` is another project's when a name in `names.rs`'s list of references, such as webpki, stands before it on the line with no "rssig" after it; a project the documents come to cite is added to that list). An entry's test field is labelled "Unit tests:", each `snake_case` span outside parentheses in it is a `fn` or `mod` of a `.rs` file the field names, and a field that names a file names such a test or takes them all as "those of" the file. Each variant of a `PredictedDifference` enum under `engine/src/` is named in the glossary and in this document. |
 | Forms of decisions and the manifest | `tests/spec.rs`: an entry's "Decided by" has a form the [entry format](decisions.md#entry-format) lists, and each owner's answer in it its PR. `tests/manifest.rs` (`the_manifest_is_in_its_canonical_print`): `tests/fixtures/manifest.json` is written two spaces a level with every character outside printable ASCII escaped, so a tool that rewrites its escapes fails. |
-| Checks before a push | `tests/repository/pr_check.rs` (BUILD-T033; see [Checks before a push](#checks-before-a-push)). Runs `scripts/pr-check.sh` on repositories of its own, with a stand-in for `gh`: each check passes a good branch and fails one broken in that way; `the_verdict_report_names_its_head_and_inputs` reads `scripts/verdict-report.sh` for the line the check reads. |
+| Checks before a push | `tests/repository/pr_check.rs` (BUILD-T033; see [Checks before a push](#checks-before-a-push)). Runs `scripts/pr-check.sh` on repositories of its own, with a stand-in for `gh`: each check passes a good branch and fails one broken in that way; `the_verdict_report_names_its_head_and_inputs` reads `scripts/verdict-report.sh` for the line the check reads, and `the_workflow_makes_the_report_the_command_reads` the workflow and the pr-maintenance skill's commands for the report CI makes (DOC-T040). |
 | Fuzz seed exclusions | `tests/repository/fuzz_seed_exclude.rs` (`every_excluded_seed_fixture_exists_and_has_a_reason`) requires every line of `fuzz/seed-exclude.txt` to name an existing fixture in `tests/fixtures/` and give a reason, and no name twice; `every_seed_fixture_over_the_fuzz_input_limit_is_excluded` requires every fixture that would seed a target of `fuzz/targets.txt` and is longer than the `-max_len` of the Makefile's `FUZZ_FLAGS` to be listed, and fails if it finds no such fixture, so it cannot pass on nothing; `the_seed_script_skips_and_purges_an_excluded_fixture` (Unix) runs the script in a scratch tree and requires it to skip an excluded fixture, delete a hash-named byte copy, keep other files, and fail when the list is missing (BUILD-T025). |
 | Text-only anyhow contexts | `tests/repository/typed_text.rs` (`no_code_attaches_a_typed_error_as_an_anyhow_context`) reads every `.rs` file under `engine/src` and `src`, and each file they compile in from elsewhere with `#[path = ".."]`, `#[cfg_attr(.., path = "..")]` or `include!` with any delimiter (resolved from the including file's directory, so a target that does not resolve fails, and so do a `path` attribute inside an inline module, a nested `cfg_attr`, another form of argument, and a `mod name;` without a `path` in a file compiled in from outside the two directories, whose module file the scan would not find), as tokens, so comments and string contents are skipped, and requires every `.context(..)` and `anyhow::Error::msg(..)` argument to be a string literal, a `format!` call, or `String::clone(..)` or `String::from(..)` (which the compiler keeps a `String`), and every `.with_context(..)` argument a closure without parameters returning one (its body may be a block). `VerificationError::from_internal` finds a typed error only as a chain entry, so a typed value attached this way would take the caller's default code ([CLI candidate rule `typed-layer`](cli.md#candidate-rules)). There are no exceptions; any `::msg` path segment is judged as `Error::msg` (an alias or `<anyhow::Error>::msg` too), and one passed as a function, a `context` or `with_context` named as a path (`Context::context`, `Error::context`, `<_ as Context<..>>::context`) and a `.context` or `.with_context` with a turbofish are reported, since their argument cannot be judged. A raw identifier (`r#context`) is its name; a `.context` followed by neither `(` nor `::` is a field and is skipped; a symbolic link it would read (either directory, a `.rs` file or directory under it, an included file or a directory on the way to one) fails the check, and a file whose name starts with `.` is skipped (no `mod name;` loads one), so by-products such as an editor's `.#name.rs` lock or a macOS `._name.rs` do not fail it. A `path` attribute on an inline module fails the check too. The check fails if either directory has no such call, so a scan that reads nothing does not pass. |
 | `unsafe` only in the startup probe | `tests/repository/unsafe_scope.rs` (`only_the_startup_probe_allows_unsafe`, CLI-T019) requires every workspace lint table to have the `rssig` package's twin, equal to it but for `unsafe_code = "deny"`, the engine's to be the workspace's (`[lints] workspace = true`), a lint table in any other spelling to fail it, no Cargo configuration in the repository (a `.cargo/config*` at any depth but build output and the reference clones) to name `unsafe_code` or `unsafe-code` (`deny`, unlike `forbid`, gives way to `-A`), Cargo's list of the package's targets (`cargo metadata`) to hold only the library, binaries and tests, each declared under `src/` or `tests/` with no symbolic link on the way, and each target's own file among those scanned (no build script, example or bench, however the manifest spells them; a target's modules are found where it is declared), no `.rs` file (in any case) under `tests/fixtures/`, and, reading every `.rs` file under `src/` and `tests/` but `tests/fixtures/` (fixtures are data) and what they compile in from elsewhere as tokens (the scan of the text-only anyhow contexts, so comments and string contents are skipped), the `unsafe` keyword and the `unsafe_code` lint only where `src/lib.rs` forbids the lint and `src/startup.rs` allows it on its constructor and its `fcntl` call. `deny` lets any target allow the lint again, which `forbid` did not. Code in a fenced block (```` ``` ```` or `~~~`) or an indented block of a `///` or `//!` doc comment, of both packages, is read too, as a doc test is a crate of its own that no lint table reaches; a document taken as doc text, `#[doc = include_str!("..")]` (TEST-T050), is read the same way, every code block of it as code, whatever its tag; doc text in a form this reading does not follow, a block doc comment or another `doc = ..` attribute, fails the check. `the_unsafe_scan_sees_through_strings_and_skips_text` pins the scan, and `the_guards_helpers_find_lint_tables_links_and_rust_at_any_depth` its helpers. |

@@ -45,10 +45,18 @@ reads what a step points to.
 
 ## Commands
 
-- `cargo test --locked`: every test, both packages.
+Before a push a session runs `make quick`, the tests of what it changed and
+`make pr-check`; CI runs those marked "CI's" for each pushed head (owner,
+2026-12-23).
+
+- `make quick`: formatting, lockfile drift, the repository checks and Clippy.
+- `make pr-check`: the commit and its pull request.
+- `cargo test --locked`: every test, both packages. CI's.
 - `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`.
 - `make lint`: also the feature sets, the macOS target and fuzz lockfile drift.
+  CI's.
 - `make verdict-report`: the verdicts a change moves (see "Pre-1.0 flow").
+  CI's, for a pull request.
 - `make status`: where the open milestone stands, computed from the tree and
   the open pull requests.
 
@@ -96,7 +104,12 @@ Claude conversation; nothing on GitHub is an approval.
    written message. A PR that may change what rssig accepts or rejects
    carries the output of `make verdict-report` (every case whose verdict it
    moves, reject-to-accept first; it covers what the cases run, see
-   docs/testing.md) in its description before review starts. `/review-loop`
+   docs/testing.md), as CI made it for the head, in its description before
+   review starts. A PR's risk class decides its review and its rebase
+   (owner, 2026-12-23). High risk: product code (`engine/src`, `src`), a
+   case, a fixture, an acceptance entry, AGENTS.md, a skill or a checking
+   script; low risk: everything else (docs/glossary.md has the detail). A
+   high-risk PR merges from the latest main, and `/review-loop`
    runs ten rounds at most, each reviewing the PR's one commit whole, then
    at most two extra: from the tenth round's findings on, only a new finding
    the agent judges a real defect is fixed, and a push that changes the
@@ -104,9 +117,16 @@ Claude conversation; nothing on GitHub is an approval.
    "Stop" finds the commit unchanged) gets one more whole-PR round, one
    round covering every push since the last, up to two extra rounds in all.
    After those, only a real defect is fixed and the head merges (owner,
-   2026-12-15 and 2026-12-16). A PR with no unanswered ask-first change
-   merges by squash, without asking, once its checks are green (the fuzz job
-   may still be running), and the owner is told what merged.
+   2026-12-15 and 2026-12-16). A low-risk PR has one such round; the fixes
+   of a round's findings are checked by the test suite, which CI runs, and
+   by `make pr-check`, with no further round. Any other change to its
+   commit, a rebase for a conflict included, gets a round, and any change,
+   a fix included, that makes the PR high risk puts it under the rules
+   above, where it stays. A low-risk PR merges without
+   a rebase when git reports no conflict. A PR with no unanswered
+   ask-first change merges by squash, without asking, once its checks are
+   green (the fuzz job may still be running), and the owner is told what
+   merged.
 4. **The 1.0 gate** (DOC-T012). Before 1.0.0 the owner reviews every
    Observed entry and every call made under item 2, and this section is
    replaced.
@@ -200,10 +220,12 @@ GitHub issues to track tasks or sub-items.
    existing good and bad expectations; never relax expected failures to hide a
    verifier regression. Changing a pinned expectation on purpose follows
    "Pinned expectations" below.
-5. Run `cargo test --locked` for the complete suite. Add focused unit tests
+5. Run the tests of what changed; CI runs `cargo test --locked`, the
+   complete suite, for each pushed head. Add focused unit tests
    for parser bounds and cryptographic invariants where black-box cases cannot
    isolate the issue. Refactor only while the suite stays green.
-6. Run `cargo fmt --check` and `cargo clippy --all-targets --locked -- -D warnings`.
+6. Before a push run `make quick` and `make pr-check`; CI runs `make lint`
+   and, for a pull request, `make verdict-report`.
    Record any validation that could not run, including missing target platforms.
 
 Fixtures, cases and the manifest under `tests/` are shared by both packages

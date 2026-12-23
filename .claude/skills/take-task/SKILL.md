@@ -57,6 +57,10 @@ Write the scope over the claim from [scope.md](scope.md), which says what
 each field holds, then amend and push. A scope that was already there is
 checked line by line against main, and `checked_against` is set again.
 
+- **`risk`** is the pull request's risk class (docs/glossary.md, "risk
+  class"): `low` only when it changes nothing that row calls high, and high
+  when the field is absent. `make pr-check` fails a low one over a path
+  that is high, and the round's reviewer confirms it first.
 - **`touches`** names the tasks that change the same function, table row or
   decision entry, for the reviewer and for the rebase. It is never a reason
   to wait or to ask: only `depends_on` and an open pull request on the same
@@ -95,10 +99,16 @@ point AGENTS.md "Pre-1.0 flow" item 1 makes ask-first:
 AGENTS.md "Required TDD workflow" gives the order, and the `pr-maintenance`
 skill the commit, the title and the description. What they leave open:
 
-- **The checks before a push.** A claim push: `make quick`. Every later
-  push: `cargo test --locked`, `cargo fmt --check` and Clippy (steps 5 and
-  6 of that workflow). Say which could not run.
-- **The commit and the pull request.** Before every push, after the amend,
+- **The checks before a push.** A claim push: `make quick`, and `make
+  pr-check` as the next point says. Every later
+  push: `make quick` and the tests of what changed, which are those the
+  commit adds or edits and those of the code it edits (steps 5 and 6 of
+  that workflow). CI runs the complete suite, `make lint` and the verdict
+  report for the pushed head (owner, 2026-12-23), and its result is read
+  before a round is judged and before a merge (pr-maintenance, "Title and
+  description" and "Merge"). Say which could not run.
+- **The commit and the pull request.** Before every push, the claim's
+  included, after the amend,
   `PR_CHECK_DESCRIPTION=<file> make pr-check`, the file holding the
   description about to be sent; a changed subject goes to the pull
   request's title first
@@ -129,7 +139,9 @@ skill the commit, the title and the description. What they leave open:
    description says why `if-ready`; a task in no milestone adds none).
 2. Mark the pull request ready and run the `review-loop` skill. Each
    round's reviewer is a subagent on the model the scope's `review` names,
-   given what its "Each round" step 1 lists.
+   given what its "Each round" step 1 lists. The scope's `risk` decides
+   how many rounds there are (its "Stop") and whether the merge needs a
+   rebase (pr-maintenance, "Merge").
 3. A change that rests on a figure is judged first
    ([Measured figures](../../../docs/testing.md#measured-figures)).
 4. Merge and report as the `pr-maintenance` skill's "Merge" says, and add
@@ -142,8 +154,9 @@ Only on the owner's word or the coordinating session's, when the task's
 pull request is open and its session has stopped. With no such pull
 request, say so and start at section 1.
 
-1. Open no second pull request: fetch the open one's branch, rebase it on
-   main, and check its scope again as section 3 says.
+1. Open no second pull request: fetch the open one's branch, rebase it
+   where the `pr-maintenance` skill's "Branch" says, and check its scope
+   again as section 3 says.
 2. Write "Taken over on <date>" in the description and go on from where it
    stands: a claim alone, section 3; a checked scope, section 5; already
    ready, the review, whose rounds go on from the ledger.
