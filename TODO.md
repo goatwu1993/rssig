@@ -79,10 +79,10 @@ that.
 | `CMS` | `CMS-T017` | CMS-T016 fix: Give the right octet in the message for a certificate that does not decode |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T055` | LIMIT-T054 fix: Read a CRL's issuingDistributionPoint without holding every name decoded |
+| `LIMIT` | `LIMIT-T056` | LIMIT-T055 refactor: Carry the certificates a failure asks about as typed values, not in `details` |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
-| `CLI` | `CLI-T021` | CLI-T020 fix: Find an unwritable stdout at start where the startup probe cannot |
-| `INSPECT` | `INSPECT-T006` | INSPECT-T005 docs: List every `format` a `parse` result can name in docs/library.md |
+| `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
+| `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
 | `PE` | `PE-T008` | PE-T007 docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005 |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T008` | CAB-T007 test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders |
@@ -94,7 +94,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
-| `LIB` | `LIB-T037` | LIB-T036 refactor: Split `engine/src/trust.rs` into modules, each with its tests |
+| `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
 | `BUILD` | `BUILD-T043` | BUILD-T042 test: Pass the lint-doc Makefile test with a space in the target directory |
 
@@ -118,17 +118,9 @@ that.
   Its bound must cover path-search time: with only `reports` left, a package of 250 KB (60 signatures spending the name-constraint subtrees over
   250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
   `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
-- [ ] **LIMIT-T043** fix: Decide whether an RDP result lists once what its signers share (owner decision).
-  The signers of an RDP signature (64 at most, CMS-010) hold one report of a
-  certificate they share (LIMIT-T037, LIMIT-T039), but the JSON result still
-  lists it for each: each signer's `certificate`, `embedded_certificates` and
-  path. The serialized result of 64 signers naming one certificate of 8 MB, a
-  file of 10.7 MB, is 4.1 GB (release build, the budget's counters out of
-  reach, 2026-12-22). The command line refuses a result over 8 MiB without
-  building it (LIMIT-007); a library caller that serializes a result to memory
-  has no such guard once LIMIT-T027 removes the counters that refuse the file
-  today, and docs/library.md says so. Listing them once, as CRL-065 does a
-  store's CRLs, changes the JSON of every RDP result. Found in LIMIT-T039.
+- [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
+  Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go. Waits for CLI-T021.
+  Owner decision (PR #373): "Inside the JSON (Recommended)" and "In 0.4.0 (Recommended)" (2026-12-23).
 - [ ] **LIMIT-T052** fix: Charge a report for each nested signature set aside whole.
   Under `any`, a nested signature that does not parse, or whose SignedData holds more than one SignerInfo (CMS-017), returns through
   `walk.failed` in `verify_signature` (`engine/src/verify/authenticode.rs`) with an outcome of its own and before any `budget.report`; only
@@ -146,11 +138,17 @@ that.
   LIMIT-T049. An MSIX package of 42 KB whose one signature fails for want of a CRL and lists 85 certificates (4.0 MB expanded, an extKeyUsage of
   9,879 three-octet purposes in each CA's) holds 2,410 MB under today's counters, about 600 times its octets, with LIMIT-T049 in: the file's
   error, the outcome and its copy each hold the reports (`bundle_report_figures`, `Chains(Purposes)`; independent judge of PR #355).
+  Step 5 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)): errors name certificates by subject
+  and SHA-256, CRLs by SHA-256 and header, and build no `CertificateReport` or `FailureCrlReport`. Waits for LIMIT-T043 and LIMIT-T055.
 - [ ] **LIMIT-T054** fix: Read a CRL's issuingDistributionPoint without holding every name decoded.
   `IssuingPoint::of` (`engine/src/trust/loaded_crl.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
   803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
   8 MB of empty URIs takes 44.5 times, just under LIMIT-T049's 45, and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
+- [ ] **LIMIT-T055** refactor: Carry the certificates a failure asks about as typed values, not in `details`.
+  A failure that names certificates to ask about (unknown status, revocation, expired or replaceable CRL) carries them as typed values. No product
+  code in the engine reads a value out of `details` (copying the map whole stays), which a source scan guards; no verdict or output changes
+  ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)).
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by
@@ -450,13 +448,11 @@ that.
 ### CRL
 
 - [ ] **CRL-T002** feat: Report CRL evidence actually used. Distinguish supplied artifacts from CRLs authenticated and used for each selected chain. Detail in [crl-t002.md](docs/tasks/crl-t002.md).
+  Waits for LIMIT-T043: the redesigned result gives the CRL a path used its place ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)).
 - [ ] **CRL-T142** feat: Give a caller of the CLI the CRLs `--fetch-crls` retrieved.
-  Until CRL-T140 a result held every CRL's DER (`der_hex`), a retrieved one's
-  included; it now names a CRL by SHA-256 and header (`crls`,
-  `crl_retrieval.artifacts`, CRL-065), so a caller of the CLI cannot keep or
-  check again the retrieved CRLs a verdict rested on (a library caller's
-  `CrlSource` holds them). Decide the form, a directory to write them to for
-  one, with CRL-T002.
+  A result names a CRL without its bytes, so a caller of the CLI cannot keep or check again what a verdict rested on. CLI-T021
+  adds `--include crls` for accepted files; left are a rejected file's ([limit-t043.md](docs/tasks/limit-t043.md#--include)).
+  Waits for LIMIT-T053.
 - [ ] **CRL-T141** fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision).
   OpenSSL fetches a CRL of at most 32 MiB over at most 50 redirections, and
   Bouncy Castle waits 15 s; neither caps the CRLs or the bytes a store holds,
@@ -1479,6 +1475,9 @@ that.
   CLI-T003 (PR #186) linted the CLI's own modules and LIB-T023 parts of the engine; the application's CRL source and root loader have neither the lints nor a recorded reason. Apply them, or record each place they cannot hold (found in the audit of task reports, 2026-12-09).
 - [ ] **CLI-T017** test: Pin that a Unix-socket input is `read_failed` with `io_kind` `other`.
   docs give EOPNOTSUPP for a socket on macOS (LIB-T020, PR #182) but no test opens one on either OS; only the errno-to-name mapping is unit-tested (found in the audit of task reports, 2026-12-09).
+- [ ] **CLI-T021** feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON.
+  Step 3 of the redesigned result, beside today's output; its PR finishes the accepted-file part of CRL-T142
+  ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)). Waits for INSPECT-T006.
 
 ### DOC
 
@@ -1559,6 +1558,9 @@ that.
   Waits for LIB-T033.
 - [ ] **LIB-T035** test: Show the spec runner's log-record checks failing where they should.
   `execute` in `tests/spec.rs` compares a case's logged run with its pinned run six ways (exit code, stdout, stderr, CRL requests, certificates asked about, source problems), and no test fails if one comparison is broken; and `single_quoted_words_emptied` sets aside a Debug name in single quotes (`'InvalidSignature'`), a shape no record writes today. Found in PR #289's round 11 (LIB-T026).
+- [ ] **LIB-T037** feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them.
+  Step 1 of the redesigned result: public objects and `inspect::certificate`, only additions
+  ([limit-t043.md](docs/tasks/limit-t043.md#the-library)).
 
 ### INSPECT
 
@@ -1568,6 +1570,9 @@ that.
   CLI `format-detection`). Detecting could turn a rejection into a successful
   inspection (`parse-pe-catalog` would exit 0), so it is asked first (AGENTS.md
   "Pre-1.0 flow" item 1). From CAT-T002.
+- [ ] **INSPECT-T006** test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test.
+  Step 2 of the redesigned result: adds the replacements and removes nothing
+  ([limit-t043.md](docs/tasks/limit-t043.md#tests)). Waits for LIB-T037.
 
 ### ALG
 

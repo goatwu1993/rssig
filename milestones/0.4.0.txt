@@ -39,6 +39,7 @@ required CLI-T011
 required CLI-T015
 required CLI-T018
 required CLI-T019
+required CLI-T021
 required CMS-T007
 required CMS-T008
 required CMS-T009
@@ -91,10 +92,12 @@ required DOC-T039
 required DOC-T040
 required INSPECT-T001
 required INSPECT-T005
+required INSPECT-T006
 required LIB-T026
 required LIB-T031
 required LIB-T032
 required LIB-T036
+required LIB-T037
 required LIMIT-T005
 required LIMIT-T018
 required LIMIT-T019
@@ -124,6 +127,7 @@ required LIMIT-T051
 required LIMIT-T052
 required LIMIT-T053
 required LIMIT-T054
+required LIMIT-T055
 required MSI-T001
 required NAVX-T001
 required PATH-T004

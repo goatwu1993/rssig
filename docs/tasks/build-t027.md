@@ -34,7 +34,10 @@ names a decision entry, every index is numbered, every certificate and CRL
 rule that the conformance suites find open is decided by rssig rather than
 inherited, and the contract changes the backlog already knows of (members,
 codes, what an error names) are made while incompatible changes are still
-free. 0.4.0 adds no format, algorithm, network capability or option.
+free. 0.4.0 adds no format, algorithm or network capability, and no option but
+`--include certificates` and `--include crls`, part of the redesigned result
+([limit-t043.md](limit-t043.md)) that the owner put in 0.4.0 ("In 0.4.0
+(Recommended)", 2026-12-23, PR #373).
 
 ## Exit criteria
 
@@ -280,7 +283,9 @@ bounded and may otherwise be tracked for after 0.4.0.
   refusal of CRLs without nextUpdate (CRL-T117), and the P0 CRL `feat` tasks
   that add a member or an option to the result (CRL-T002, CRL-T013,
   CRL-T014, CRL-T024, CRL-T085, CRL-T120, CRL-T142): members are additive
-  after 1.0 too.
+  after 1.0 too. Of CRL-T142, CLI-T021 gives an accepted file's retrieved CRLs
+  in 0.4.0, with the redesigned result the owner put there ("In 0.4.0
+  (Recommended)", PR #373); a rejected file's stay out.
 - **A package for the path builder** (LIB-T033, LIB-T034): the owner's answer
   on 2026-12-15 was "not yet"; LIB-T032 in workstream B only guards the
   boundary.
@@ -308,7 +313,7 @@ bounded and may otherwise be tracked for after 0.4.0.
 
 The order of the open tasks is in their entries' "Waits for" lines. One
 session holds the LIMIT chain (owner, 2026-12-22, "One worker session"), so no
-other session takes a LIMIT task while it runs; the redesign's order is in
+other session takes a LIMIT task while it runs; the limits redesign's order is in
 [limit-t027.md](limit-t027.md#order-of-work).
 
 1. Guards: TEST-T044, LIB-T032, BUILD-T023, DOC-T018; then TEST-T014,
