@@ -482,3 +482,224 @@ fn a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary() {
         "only {scanned} bytes of production code scanned"
     );
 }
+
+/// LIMIT-T051: a name, or an extension that holds one, is decoded in the
+/// engine only by `universal_string` and by `set_order::extension_value` and
+/// `extension`, which give `der` each RDN in order: another call of
+/// x509-cert's decoder in code that is not a test would let `der` sort an RDN
+/// by insertion. This finds one that names the type, as `decoded_out_of_order`
+/// says; one whose type `rustc` infers, or that goes by an alias, no scan of the
+/// text finds (TEST-T057).
+#[test]
+fn a_name_or_its_extension_is_decoded_only_in_order() {
+    let mut scanned = 0;
+    for (path, text) in generated_fixtures::rust_sources() {
+        if path.starts_with("tests/")
+            || path.starts_with("src/tests")
+            || path.ends_with("/tests.rs")
+            || path == "src/set_order.rs"
+            || path == "src/universal_string.rs"
+        {
+            continue;
+        }
+        let production = production_part(&text);
+        scanned += production.len();
+        // A comment may name a decoder, webpki's among them.
+        let code = |line: &&str| !line.trim_start().starts_with("//");
+        let code: String = production.split_inclusive('\n').filter(code).collect();
+        let found = decoded_out_of_order(&code);
+        assert!(
+            found.is_none(),
+            "{path} decodes with `{}`: use crate::set_order or crate::universal_string",
+            found.unwrap()
+        );
+    }
+    assert!(scanned > 500_000, "only {scanned} bytes scanned");
+    // Each spelling it must find, and those it must not.
+    for call in [
+        "Name::from_der(raw)",
+        "x509_cert::name::Name::decode(reader)",
+        "NameConstraints::from_der_partial(value)",
+        "as_type::<NameConstraints>(value)",
+        "decoded::<x509_cert::ext::pkix::AuthorityKeyIdentifier>(tbs, out)",
+        "tbs.get::<CrlDistributionPoints>()",
+        "tbs.filter::<IssuerAltName>()",
+        "<GeneralName as ::der::Decode>::from_der(value)",
+        "value.decode_as::<RelativeDistinguishedName>()",
+        "value.map(SubjectAltName::from_der)",
+        "SetOfVec::<Any>::from_der(value)",
+        "Vec::<GeneralName>::from_der(value)",
+        "Vec::<Vec<GeneralName>>::from_der(value)",
+        "<Vec<GeneralName> as Decode>::from_der(value)",
+        "<Name>::from_der(value)",
+        "decoded::<Vec<GeneralName>>(tbs, out)",
+        "tbs.get::<Option<(bool, Vec<x509_cert::ext::pkix::name::GeneralName>)>>()",
+        "tbs.get::<\n    CrlDistributionPoints,\n>()",
+        "x509_cert::name::Name\n    ::from_der(value)",
+        "Name::from_pem(value)",
+        "AuthorityInfoAccessSyntax::from_der(value)",
+        "Vec::<AccessDescription>::from_der(value)",
+        "TbsCertList::decode(reader)",
+        "names::<NameConstraints>(value)",
+        "as_type::<x509_cert::ext::pkix::FreshestCrl>(value)",
+        "<SubjectAltName as ::der::Decode>\n    ::from_der(value)",
+        "DistinguishedName::from_der(value)",
+        "Vec::<x509_cert::Certificate>::from_der(value)",
+        "<x509_cert::crl::CertificateList>::from_der(value)",
+        "x509_cert::certificate::PkiPath::from_der(value)",
+        "x509_cert::anchor::TrustAnchorChoice::from_der(value)",
+    ] {
+        assert!(decoded_out_of_order(call).is_some(), "{call}");
+    }
+    for call in [
+        "extension_value::<NameConstraints>(value)",
+        "crate::set_order::extension::<CrlDistributionPoints>(tbs)",
+        "BasicConstraints::from_der(value)",
+        "OtherFileName::from_der(value)",
+        "Name::from_str(text)",
+        "<SubjectAltName as AssociatedOid>::OID",
+        "extension_value::<\n    NameConstraints,\n>(value)",
+        "Vec::<Name>::new()",
+        "fn f(a: &Name) -> Vec<Name> { BasicConstraints::from_der(a) }",
+        "if a < b { let x: Vec<Name> = c; } BasicConstraints::from_der(a)",
+    ] {
+        assert!(decoded_out_of_order(call).is_none(), "{call}");
+    }
+}
+
+/// `source` in one line, with no blank but around `as`, so that a call reads
+/// alike however it is laid out.
+fn unspaced(source: &str) -> String {
+    source
+        .replace(" as ", "\u{0}")
+        .split_whitespace()
+        .fold(String::new(), |mut line, word| {
+            let word_ends = |c: char| c.is_alphanumeric() || c == '_';
+            let apart = line.ends_with(word_ends) && word.starts_with(word_ends);
+            line.push_str(if apart { " " } else { "" });
+            line + word
+        })
+        .replace('\u{0}', " as ")
+}
+
+/// The first call in `source` that decodes a type holding an RDN with
+/// x509-cert's own decoder: the type before `::from_der` or another name of a
+/// decoder, also as `<T as Decode>`, or as the type argument, on any line and
+/// inside any other type, of such a type or of a call that is not one of
+/// [`IN_ORDER`]. A type `rustc` infers and an alias are not seen.
+fn decoded_out_of_order(source: &str) -> Option<String> {
+    const HOLDING: [&str; 35] = [
+        "Certificate",
+        "CertificateList",
+        "PkiPath",
+        "TrustAnchorChoice",
+        "TrustAnchorInfo",
+        "CertPathControls",
+        "Name",
+        "DistinguishedName",
+        "RdnSequence",
+        "RelativeDistinguishedName",
+        "SetOfVec",
+        "SetOf",
+        "Attribute",
+        "Attributes",
+        "CertReq",
+        "CertReqInfo",
+        "TbsCertificate",
+        "TbsCertificateInner",
+        "TbsCertList",
+        "GeneralName",
+        "GeneralNames",
+        "GeneralSubtree",
+        "GeneralSubtrees",
+        "DistributionPointName",
+        "DistributionPoint",
+        "SubjectAltName",
+        "IssuerAltName",
+        "NameConstraints",
+        "CrlDistributionPoints",
+        "FreshestCrl",
+        "IssuingDistributionPoint",
+        "AuthorityKeyIdentifier",
+        "AuthorityInfoAccessSyntax",
+        "SubjectInfoAccessSyntax",
+        "AccessDescription",
+    ];
+    let source = unspaced(source);
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    HOLDING.iter().find_map(|name| {
+        source.match_indices(name).find_map(|(at, _)| {
+            let end = at + name.len();
+            let whole = !source[..at].ends_with(word) && !source[end..].starts_with(word);
+            let from = at.saturating_sub(30);
+            let decodes = whole && decodes_type(&source, at, end);
+            decodes.then(|| source.get(from..end + 30).unwrap_or(name).to_owned())
+        })
+    })
+}
+
+/// Whether the type at `start..end` of `source`, or one it is an argument of,
+/// is decoded by a call that names it.
+fn decodes_type(source: &str, start: usize, end: usize) -> bool {
+    const IN_ORDER: [&str; 2] = ["extension_value", "extension"];
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    // What follows the bracket that closes the one open before `rest`.
+    let closed = |rest: &str| {
+        let mut depth = 1;
+        for (at, c) in rest.char_indices() {
+            match c {
+                '<' => depth += 1,
+                '>' if !rest[..at].ends_with(['-', '=']) => depth -= 1,
+                ';' | '{' | '}' => return None,
+                _ => {}
+            }
+            if depth == 0 {
+                return Some(rest.len() - at - 1);
+            }
+        }
+        None
+    };
+    let decoder = |rest: &str| {
+        ["::from_der", "::decode", "::from_pem", "::load_pem"]
+            .iter()
+            .any(|call| rest.starts_with(call))
+    };
+    let mut after = &source[end..];
+    // Its own arguments, `SetOfVec::<T>` or `SetOfVec<T>`.
+    let arguments = after.strip_prefix("::<").or(after.strip_prefix('<'));
+    if let Some(left) = arguments.and_then(closed) {
+        after = &source[source.len() - left..];
+    }
+    if decoder(after) {
+        return true;
+    }
+    // The bracket it is in, past what closed before it.
+    let mut depth = 0;
+    let open = source[..start].char_indices().rev().find(|(at, c)| {
+        match c {
+            '>' if !source[..*at].ends_with(['-', '=']) => depth += 1,
+            '<' if depth > 0 => depth -= 1,
+            '<' | ';' | '{' | '}' => return true,
+            _ => {}
+        }
+        false
+    });
+    let Some((open, '<')) = open else {
+        return false;
+    };
+    let Some(left) = closed(&source[open + 1..]) else {
+        return false;
+    };
+    let (before, after) = (&source[..open], source.len() - left);
+    let path = before.trim_end_matches("::");
+    let of = &path[path.trim_end_matches(word).len()..];
+    if of.is_empty() {
+        // `<T>::from_der` and `<T as Decode>::from_der`.
+        decoder(&source[after..])
+    } else if of.starts_with(char::is_lowercase) {
+        before.ends_with("::") && !IN_ORDER.contains(&of)
+    } else {
+        // An argument of another type, which is then the one decoded.
+        decoder(&source[after..]) || decodes_type(source, path.len() - of.len(), after)
+    }
+}

@@ -74,9 +74,9 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T144` | CRL-T143 fix: Reject a CRL whose issuingDistributionPoint has a field out of order or repeated |
 | `TIME` | `TIME-T020` | TIME-T019 docs: Take the counts out of docs/validation-time.md |
-| `PATH` | `PATH-T072` | PATH-T071 fix: Find what a certificate extension read with a field out of order changes |
+| `PATH` | `PATH-T073` | PATH-T072 docs: Record that a certificate or CRL whose RDN repeats an attribute is refused |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
-| `CMS` | `CMS-T016` | CMS-T015 fix: Find a signer certificate whose issuer writes a SET OF out of DER order |
+| `CMS` | `CMS-T017` | CMS-T016 fix: Give the right octet in the message for a certificate that does not decode |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
 | `LIMIT` | `LIMIT-T055` | LIMIT-T054 fix: Read a CRL's issuingDistributionPoint without holding every name decoded |
@@ -93,7 +93,7 @@ that.
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T057` | TEST-T056 test: Fail when a task scope's `milestone` disagrees with the milestone files |
+| `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
 | `DOC` | `DOC-T040` | DOC-T039 docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills |
 | `BUILD` | `BUILD-T041` | BUILD-T040 build: Give every main commit its macOS run, or stop saying it has one |
@@ -129,13 +129,6 @@ that.
   has no such guard once LIMIT-T027 removes the counters that refuse the file
   today, and docs/library.md says so. Listing them once, as CRL-065 does a
   store's CRLs, changes the JSON of every RDP result. Found in LIMIT-T039.
-- [ ] **LIMIT-T051** fix: Decode a SET OF without time quadratic in its members.
-  Decoding a SET OF whose members are not in DER order sorts them by insertion (`der` 0.7.10, `der_sort`, `src/asn1/set_of.rs`), quadratic in
-  their count, and no counter holds it. A good RDP file with one more certificate, whose issuer holds one RDN of 20,000 attributes in reverse
-  order, verifies in 13 s at 403 KB and, of 40,000, in 53 s at 803 KB; with the attributes in order, in 0.2 s (release build, today's counters,
-  PR #346 at `e6c46b9`, 2026-12-23; main at `05a5ee0` takes the same 13 s for the 20,000). The sort is named from the growth and the source,
-  not from a profile: the fix confirms it first. Covers every SET OF rssig decodes so, in each format and in a CRL's names, measured for each.
-  Found by the independent judge of PR #346.
 - [ ] **LIMIT-T052** fix: Charge a report for each nested signature set aside whole.
   Under `any`, a nested signature that does not parse, or whose SignedData holds more than one SignerInfo (CMS-017), returns through
   `walk.failed` in `verify_signature` (`engine/src/verify/authenticode.rs`) with an outcome of its own and before any `budget.report`; only
@@ -380,6 +373,9 @@ that.
   PATH-033, PATH-034 and PATH-037 sit after Observed entries in tier 3. A reindex PR renumbers them,
   their cases, fixtures and tests; a reindex is the agent's call, decided and reported (AGENTS.md,
   "Pre-1.0 flow" item 2). Found in PR #319's review (round 4).
+- [ ] **PATH-T072** docs: Record that a certificate or CRL whose RDN repeats an attribute is refused.
+  `der` refuses it (`SetDuplicate`); OpenSSL 3a3f1356 pushes every member (`crypto/asn1/tasn_dec.c:662-692`) and Bouncy Castle e03fee0b keeps them (`ASN1InputStream.java:215-216`, `DLSet.java:70-96`).
+  TSA-006 records this for a `tsa` name, PATH-037's departures do not. Reading one would accept more: ask first. Guarded by `what_is_put_in_order_decodes_as_what_was_written`. Found in LIMIT-T051.
 - [ ] **PATH-T069** fix: Decide whether a directoryName in an extension whose BMPString or UTF8String is no Unicode text fails its certificate or CRL.
   PATH-040 refuses such a value in a certificate's or CRL's issuer or subject and in a TSTInfo `tsa` name;
   in a directoryName of an authorityKeyIdentifier, subjectAltName, nameConstraints, cRLDistributionPoints,
@@ -863,6 +859,9 @@ that.
   `verify_signer_inner` (`engine/src/cms.rs`) compares a certificate's issuer re-encoded, its SET OF sorted (CMS-003),
   with the SignerInfo's as written, so one copying an out-of-order issuer is `invalid_signature`. Accepting it is
   ask-first; compare OpenSSL and Bouncy Castle first (found in CRL-T129).
+- [ ] **CMS-T016** fix: Give the right octet in the message for a certificate that does not decode.
+  A PE of 218,552 octets reports `at DER byte 432069`, past its end: the position `der` 0.7 gives from inside nested readers is not the octet's
+  (it reports 6 for a bad tag at octet 11, 23, 35 and 71 alike). The message's text alone is wrong, no code or verdict. Found in LIMIT-T051.
 
 ### APPX
 
@@ -1029,6 +1028,9 @@ that.
 - [ ] **TEST-T056** test: Fail when a task scope's `milestone` disagrees with the milestone files.
   `tests/repository/harness.rs` checks only that a named milestone has its file, so a scope saying `none` for a
   task a milestone file lists, or naming one that does not list it, passes. Found in the review of BUILD-T032.
+- [ ] **TEST-T057** test: Find every spelling that decodes a name outside `set_order` and `universal_string`.
+  `decoded_out_of_order` (`engine/src/tests/certificate_oids.rs`) misses a type `rustc` infers (`let n: Name = Decode::from_der(raw)`), an alias, and a set built from members out of order (`SetOfVec::try_from`, `insert`).
+  No production code decodes one so today; the manifest's Publisher builds sets of one attribute. Found by the independent judge of PR #356.
 
 ### BUILD
 

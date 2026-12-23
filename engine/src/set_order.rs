@@ -1,0 +1,332 @@
+//! Putting the attributes of a relative distinguished name in DER order before
+//! `der` reads them (LIMIT-T051).
+//!
+//! An RDN is a SET OF, and `der` 0.7 sorts the members of one by insertion as
+//! it decodes them (`der_sort`, `src/asn1/set_of.rs`): an RDN whose attributes
+//! are in no order takes time quadratic in their count, minutes for one that
+//! OpenSSL reads in a moment. [`put_in_order`] sorts them first, in n log n, in
+//! a copy that the decoder alone reads, as Bouncy Castle came to sort a SET
+//! (`ASN1Set.java:473-506`). What is decoded is the same:
+//!
+//! - `der` orders attributes by their tag, length, type and value, each as its
+//!   octets are, and reads only minimal lengths, so its order is that of the
+//!   attributes' octets.
+//! - An RDN is put in order only when each of its attributes decodes; in any
+//!   other, `der` fails at the first that does not, before it sorts. Nothing
+//!   changes length, so an error names the octet it did. A repeated attribute
+//!   stays one, which `der` refuses.
+//!
+//! `der` sorts an RDN before it reads what comes after it, so the walk to the
+//! RDNs asks nothing of the rest: it takes one element after another, however
+//! many there are, and stops only where one is not whole, as `der` does. `der`
+//! also skips a context-specific field whose number is under the one it wants
+//! and looks on, and reads a field that is not marked constructed before it
+//! refuses it, so a field is known by its number alone, wherever it stands. An
+//! RDN that `der` never comes to may be put in order too, which nothing sees.
+//!
+//! The octets rssig hashes, verifies, compares and reports are the file's, not
+//! this copy's: only the names' decoders (`crate::universal_string`) and
+//! `extension_value` call this.
+#[cfg(feature = "verify-core")]
+use alloc::borrow::Cow;
+use alloc::vec::Vec;
+
+use crate::der::{Node, take};
+
+/// What an encoding holds, which says where its names are.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Shape {
+    Certificate,
+    #[cfg(feature = "verify-core")]
+    Crl,
+    #[cfg(feature = "verify-core")]
+    Name,
+    #[cfg(feature = "verify-core")]
+    GeneralName,
+    /// A subjectAltName or an issuerAltName.
+    #[cfg(feature = "verify-core")]
+    GeneralNames,
+    #[cfg(feature = "verify-core")]
+    NameConstraints,
+    #[cfg(feature = "verify-core")]
+    DistributionPoints,
+    #[cfg(feature = "verify-core")]
+    IssuingPoint,
+    #[cfg(feature = "verify-core")]
+    AuthorityKey,
+}
+
+/// Writes in `copy`, which is made from `der` when there is none yet, the
+/// attributes of each RDN of `der` that are out of order, in order.
+pub(crate) fn put_in_order(der: &[u8], shape: Shape, copy: &mut Option<Vec<u8>>) {
+    each_rdn(der, shape, &mut |rdn| {
+        if let Some(attributes) = sorted(rdn) {
+            let mut at = rdn.as_ptr() as usize - der.as_ptr() as usize;
+            let copy = copy.get_or_insert_with(|| der.to_vec());
+            for attribute in attributes {
+                copy[at..at + attribute.len()].copy_from_slice(attribute);
+                at += attribute.len();
+            }
+        }
+    });
+}
+
+/// The attributes of an RDN of these contents in DER order; `None` when they
+/// are in it, or when one does not decode.
+fn sorted(rdn: &[u8]) -> Option<Vec<&[u8]>> {
+    use ::der::Decode;
+    let (mut count, mut in_order) = (0usize, true);
+    let (mut rest, mut before) = (rdn, &[][..]);
+    while !rest.is_empty() {
+        let attribute = take(&mut rest).ok()?.full;
+        in_order &= before <= attribute;
+        before = attribute;
+        count += 1;
+    }
+    if in_order {
+        return None;
+    }
+    // As many as there are: a list that grew would take twice the room.
+    let mut attributes = Vec::with_capacity(count);
+    attributes.extend(elements(rdn).map(|attribute| attribute.full));
+    let decodes = |der: &&[u8]| x509_cert::attr::AttributeTypeAndValue::from_der(der).is_ok();
+    if !attributes.iter().all(decodes) {
+        return None;
+    }
+    attributes.sort_unstable();
+    Some(attributes)
+}
+
+/// The elements of `body` up to the first that is not whole.
+fn elements(mut body: &[u8]) -> impl Iterator<Item = Node<'_>> {
+    core::iter::from_fn(move || {
+        if body.is_empty() {
+            return None;
+        }
+        take(&mut body).ok()
+    })
+}
+
+/// Calls `visit` on the contents of each RDN of `der`.
+fn each_rdn<'a>(der: &'a [u8], shape: Shape, visit: &mut impl FnMut(&'a [u8])) {
+    let Some(top) = elements(der).next() else {
+        return;
+    };
+    match shape {
+        // [0] version, serial, signature, issuer, validity, subject.
+        Shape::Certificate => {
+            let tbs = elements(top.body).next();
+            let mut fields = elements(tbs.map_or(&[], |tbs| tbs.body))
+                .enumerate()
+                .filter(|(at, field)| *at > 0 || field.tag != 0xa0)
+                .map(|(_, field)| field);
+            for name in [fields.nth(2), fields.nth(1)].into_iter().flatten() {
+                each_of_name(name, visit);
+            }
+        }
+        // version, signature, issuer.
+        #[cfg(feature = "verify-core")]
+        Shape::Crl => {
+            let tbs = elements(top.body).next();
+            if let Some(name) = elements(tbs.map_or(&[], |tbs| tbs.body)).nth(2) {
+                each_of_name(name, visit);
+            }
+        }
+        #[cfg(feature = "verify-core")]
+        Shape::Name => each_of_name(top, visit),
+        #[cfg(feature = "verify-core")]
+        Shape::GeneralName => each_of_general_name(top, visit),
+        #[cfg(feature = "verify-core")]
+        Shape::GeneralNames => each_of_general_names(top, visit),
+        // [0] and [1], each of subtrees that begin with a GeneralName.
+        #[cfg(feature = "verify-core")]
+        Shape::NameConstraints => {
+            for subtree in elements(top.body)
+                .filter(|field| matches!(number(field), Some(0 | 1)))
+                .flat_map(|subtrees| elements(subtrees.body))
+            {
+                if let Some(base) = elements(subtree.body).next() {
+                    each_of_general_name(base, visit);
+                }
+            }
+        }
+        // Each [0] distributionPoint, [1] reasons, [2] cRLIssuer.
+        #[cfg(feature = "verify-core")]
+        Shape::DistributionPoints => {
+            for field in elements(top.body).flat_map(|point| elements(point.body)) {
+                match number(&field) {
+                    Some(0) => each_of_point_name(field, visit),
+                    Some(2) => each_of_general_names(field, visit),
+                    _ => {}
+                }
+            }
+        }
+        // [0] distributionPoint, then flags and reasons.
+        #[cfg(feature = "verify-core")]
+        Shape::IssuingPoint => elements(top.body)
+            .filter(|field| number(field) == Some(0))
+            .for_each(|field| each_of_point_name(field, visit)),
+        // [0] keyIdentifier, [1] authorityCertIssuer, [2] its serial number.
+        #[cfg(feature = "verify-core")]
+        Shape::AuthorityKey => elements(top.body)
+            .filter(|field| number(field) == Some(1))
+            .for_each(|field| each_of_general_names(field, visit)),
+    }
+}
+
+/// The number of a context-specific field, marked constructed or not.
+#[cfg(feature = "verify-core")]
+fn number(field: &Node<'_>) -> Option<u8> {
+    (field.tag & 0xc0 == 0x80).then_some(field.tag & 0x1f)
+}
+
+fn each_of_name<'a>(name: Node<'a>, visit: &mut impl FnMut(&'a [u8])) {
+    if name.tag == 0x30 {
+        elements(name.body)
+            .take_while(|rdn| rdn.tag == 0x31)
+            .for_each(|rdn| visit(rdn.body));
+    }
+}
+
+/// Of a directoryName, `[4] EXPLICIT Name`: no other holds an RDN.
+#[cfg(feature = "verify-core")]
+fn each_of_general_name<'a>(name: Node<'a>, visit: &mut impl FnMut(&'a [u8])) {
+    if name.tag == 0xa4
+        && let Some(name) = elements(name.body).next()
+    {
+        each_of_name(name, visit);
+    }
+}
+
+#[cfg(feature = "verify-core")]
+fn each_of_general_names<'a>(names: Node<'a>, visit: &mut impl FnMut(&'a [u8])) {
+    elements(names.body).for_each(|name| each_of_general_name(name, visit));
+}
+
+/// Of a DistributionPointName: `[0]` a fullName, `[1]` an RDN.
+#[cfg(feature = "verify-core")]
+fn each_of_point_name<'a>(field: Node<'a>, visit: &mut impl FnMut(&'a [u8])) {
+    match elements(field.body).next() {
+        Some(names) if names.tag == 0xa0 => each_of_general_names(names, visit),
+        Some(rdn) if rdn.tag == 0xa1 => visit(rdn.body),
+        _ => {}
+    }
+}
+
+/// `der` with each RDN in order, not copied when each is.
+#[cfg(feature = "verify-core")]
+fn in_order(der: &[u8], shape: Shape) -> Cow<'_, [u8]> {
+    let mut copy = None;
+    put_in_order(der, shape, &mut copy);
+    copy.map_or(Cow::Borrowed(der), Cow::Owned)
+}
+
+/// An extension whose value holds names.
+#[cfg(feature = "verify-core")]
+pub(crate) trait HoldsNames: for<'a> ::der::Decode<'a> + ::der::oid::AssociatedOid {
+    const SHAPE: Shape;
+}
+
+#[cfg(feature = "verify-core")]
+macro_rules! holds_names {
+    ($($extension:path: $shape:ident,)*) => {
+        $(impl HoldsNames for $extension {
+            const SHAPE: Shape = Shape::$shape;
+        })*
+    };
+}
+
+#[cfg(feature = "verify-core")]
+holds_names! {
+    x509_cert::ext::pkix::SubjectAltName: GeneralNames,
+    x509_cert::ext::pkix::IssuerAltName: GeneralNames,
+    x509_cert::ext::pkix::NameConstraints: NameConstraints,
+    x509_cert::ext::pkix::CrlDistributionPoints: DistributionPoints,
+    x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint: IssuingPoint,
+    x509_cert::ext::pkix::AuthorityKeyIdentifier: AuthorityKey,
+}
+
+/// The value of an extension that holds names, decoded as x509-cert does. The
+/// only way to decode one in the engine, as `crate::universal_string` is for a
+/// name; a source scan pins both.
+#[cfg(feature = "verify-core")]
+pub(crate) fn extension_value<T: HoldsNames>(value: &[u8]) -> Result<T, ::der::Error> {
+    T::from_der(&in_order(value, T::SHAPE))
+}
+
+/// The extension `T` of `tbs` and whether it is critical, as x509-cert's
+/// `TbsCertificate::get` reads it: a repeated one fails. It mirrors `get`, so it
+/// gives the criticality too, which no caller reads today.
+#[cfg(feature = "verify-core")]
+pub(crate) fn extension<T: HoldsNames>(
+    tbs: &x509_cert::TbsCertificate,
+) -> Result<Option<(bool, T)>, ::der::Error> {
+    let mut found = tbs.extensions.iter().flatten();
+    let mut next = || found.find(|extension| extension.extn_id == T::OID);
+    let Some(first) = next() else {
+        return Ok(None);
+    };
+    if next().is_some() {
+        return Err(::der::ErrorKind::Failed.into());
+    }
+    extension_value(first.extn_value.as_bytes()).map(|value| Some((first.critical, value)))
+}
+
+/// Fuzzing and tests only: panics unless x509-cert reads `der`, taken for each
+/// kind of encoding that holds names, the same with its RDNs put in order as
+/// it was written: one value, or one error at one octet. The value of each
+/// extension of a certificate or CRL is read so too. And unless each RDN is
+/// then in the order of its attributes' octets, which `der` would sort it into
+/// again whatever this gave it, but in quadratic time. `None`, unread, for more
+/// octets than `der` sorts in a moment, as it is the oracle.
+#[cfg(any(
+    all(test, feature = "verify"),
+    all(feature = "fuzzing", feature = "verify-core")
+))]
+pub(crate) fn check(der: &[u8]) -> Option<()> {
+    use x509_cert::{crl::CertificateList, ext::pkix, name::Name};
+    fn same<T>(der: &[u8], shape: Shape) -> Option<T>
+    where
+        T: for<'a> ::der::Decode<'a> + PartialEq + core::fmt::Debug,
+    {
+        let ordered = in_order(der, shape);
+        assert_eq!(ordered.len(), der.len(), "{shape:?}");
+        let read = T::from_der(&ordered);
+        assert_eq!(read, T::from_der(der), "{shape:?}");
+        each_rdn(&ordered, shape, &mut |rdn| {
+            let attributes: Vec<&[u8]> = elements(rdn).map(|attribute| attribute.full).collect();
+            let decodes = attributes.concat().len() == rdn.len()
+                && attributes.iter().all(|der| {
+                    <x509_cert::attr::AttributeTypeAndValue as ::der::Decode>::from_der(der).is_ok()
+                });
+            assert!(!decodes || attributes.is_sorted(), "{shape:?} out of order");
+        });
+        read.ok()
+    }
+    fn value(der: &[u8]) {
+        same::<pkix::SubjectAltName>(der, Shape::GeneralNames);
+        same::<pkix::NameConstraints>(der, Shape::NameConstraints);
+        same::<pkix::CrlDistributionPoints>(der, Shape::DistributionPoints);
+        same::<pkix::crl::dp::IssuingDistributionPoint>(der, Shape::IssuingPoint);
+        same::<pkix::AuthorityKeyIdentifier>(der, Shape::AuthorityKey);
+    }
+    const MOST: usize = 8 * 1024;
+    if der.len() > MOST {
+        return None;
+    }
+    value(der);
+    if let Some(name) = same::<Name>(der, Shape::Name) {
+        // What `der` writes of a name it has sorted is what it was given.
+        let written = ::der::Encode::to_der(&name).expect("a name that decodes");
+        assert_eq!(written, *in_order(der, Shape::Name), "not in `der`'s order");
+    }
+    same::<pkix::name::GeneralName>(der, Shape::GeneralName);
+    let certificate = same::<x509_cert::Certificate>(der, Shape::Certificate);
+    let crl = same::<CertificateList>(der, Shape::Crl);
+    let of_certificate = certificate.and_then(|certificate| certificate.tbs_certificate.extensions);
+    let of_crl = crl.and_then(|crl| crl.tbs_cert_list.crl_extensions);
+    for extension in of_certificate.iter().chain(&of_crl).flatten() {
+        value(extension.extn_value.as_bytes());
+    }
+    Some(())
+}

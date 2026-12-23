@@ -527,9 +527,7 @@ fn listed_points(
     cert: &Certificate,
     strict: bool,
 ) -> Result<Vec<Result<String, Box<VerificationError>>>, VerificationError> {
-    let value = cert
-        .tbs_certificate
-        .get::<CrlDistributionPoints>()
+    let value = crate::set_order::extension::<CrlDistributionPoints>(&cert.tbs_certificate)
         .map_err(|e| error(ErrorCode::InvalidCertificate, e.to_string()))?;
     let Some((_, points)) = value else {
         return Ok(Vec::new());

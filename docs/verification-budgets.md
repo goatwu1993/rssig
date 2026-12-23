@@ -50,6 +50,8 @@ A CRL its searches' results name is hashed once for them all, and reported witho
 What its extensions say of the certificates it covers is read once too, with the names of its issuingDistributionPoint and
 authorityKeyIdentifier sorted, so that a certificate's name is looked up among them, not compared with each; and two
 CRLs that only their bytes order are compared once (LIMIT-T046).
+No counter holds the order of a name's attributes: rssig puts those of each RDN in DER order before `der` reads them,
+in n log n, as `der` sorts a SET OF by insertion, in time quadratic in its members (LIMIT-T051).
 What a failed search's error holds of a CRL is bounded by no counter but by
 [CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)'s
 figures, whatever the CRL holds: 16 entries, eight extensions of the CRL and three of an entry, and values

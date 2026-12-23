@@ -22,6 +22,42 @@ fn extension(oid: &str, critical: bool, value: &[u8]) -> Extension {
     }
 }
 
+/// CRL-056 (LIMIT-T051): a CRL without nextUpdate whose issuer has an RDN out
+/// of DER order does not encode to its own octets, so it is not judged. The
+/// reader is given the octets of the file, never the copy whose RDNs are put
+/// in order for x509-cert, which would pass.
+#[test]
+fn a_crl_without_next_update_whose_issuer_is_out_of_order_is_not_judged() {
+    let node = |tag: u8, body: &[u8]| {
+        let mut der = vec![tag];
+        ::der::Encode::encode(&::der::Length::try_from(body.len()).unwrap(), &mut der).unwrap();
+        [&der[..], body].concat()
+    };
+    let attribute = |kind: u8| node(0x30, &[6, 3, 0x55, 4, kind, 0x0c, 1, b'a']);
+    let named = |first: u8, second: u8| {
+        let rdn = node(0x31, &[attribute(first), attribute(second)].concat());
+        let outer = crate::der::one(BASE, 0x30).unwrap().children().unwrap();
+        let fields = outer[0].children().unwrap();
+        // version, signature, issuer.
+        let mut tbs: Vec<Vec<u8>> = fields.iter().map(|field| field.full.to_vec()).collect();
+        tbs[2] = node(0x30, &rdn);
+        let tbs = node(0x30, &tbs.concat());
+        node(0x30, &[&tbs, outer[1].full, outer[2].full].concat())
+    };
+    let reading = |crl: &[u8]| {
+        let crl = crate::trust::LoadedCrl::load(crl).unwrap();
+        assert!(crl.tbs.next_update.is_none());
+        crl.reading.clone()
+    };
+    let (sorted, unsorted) = (named(3, 10), named(10, 3));
+    assert_eq!(sorted.len(), unsorted.len());
+    assert!(!matches!(reading(&sorted), CrlReading::NotJudged(_)));
+    assert_eq!(
+        reading(&unsorted),
+        CrlReading::NotJudged(Unjudged::NotCanonical)
+    );
+}
+
 /// The reading of `crl` as it is, and with a nextUpdate after its
 /// thisUpdate: the stand-in judges a CRL without nextUpdate as the reader
 /// judges the same CRL with one.

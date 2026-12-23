@@ -150,6 +150,7 @@ required PATH-T062
 required PATH-T066
 required PATH-T068
 required PATH-T069
+required PATH-T072
 required PE-T005
 required PE-T006
 required POLICY-T002
@@ -172,6 +173,7 @@ required TEST-T050
 required TEST-T051
 required TEST-T052
 required TEST-T054
+required TEST-T057
 required TIME-T004
 required TIME-T008
 required TIME-T011
@@ -193,6 +195,7 @@ if-ready BUILD-T035
 if-ready BUILD-T038
 if-ready BUILD-T039
 if-ready BUILD-T040
+if-ready CMS-T016
 if-ready DOC-T036
 if-ready DOC-T037
 if-ready CRL-T104

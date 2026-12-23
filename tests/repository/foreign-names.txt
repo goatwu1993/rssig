@@ -147,7 +147,6 @@ GetCert
 GetOnlySigner
 Ia5StringRef
 SignedCms
-der_sort
 
 # The projects docs/comparison.md compares rssig with
 AuthenticodeInfo

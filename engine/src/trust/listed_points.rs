@@ -32,6 +32,8 @@
 //! which is held once. OpenSSL makes a copy of the issuer's name for each and
 //! frees them after each check of a certificate (`crypto/x509/x509_vfy.c`,
 //! `:1407-1441` and `:1534`).
+use crate::set_order::extension;
+
 use super::{
     CanonicalName, CrlContent, CrlScope, DecodedCertificate, ExtensionDefect, IssuerIdentity,
     IssuingNames, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable, extension_defect,
@@ -387,7 +389,7 @@ impl CertificateScope {
         use x509_cert::ext::pkix::IssuerAltName;
         self.alternatives
             .get_or_init(|| {
-                let names = cert.tbs_certificate.get::<IssuerAltName>().ok()?;
+                let names = extension::<IssuerAltName>(&cert.tbs_certificate).ok()?;
                 let names = names.iter().flat_map(|(_, names)| &names.0);
                 let names: ScopeNames = names.filter_map(PointName::of).collect();
                 #[cfg(test)]
@@ -429,7 +431,7 @@ impl ListedPoints {
         };
         #[cfg(test)]
         super::counts::add(&super::counts::CERT_POINTS_READ, 1);
-        let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
+        let points = match extension::<CrlDistributionPoints>(&cert.tbs_certificate) {
             Ok(Some((_, points))) => points.0,
             Ok(None) => return Self::default(),
             // One unsupported name fails the whole extension.
