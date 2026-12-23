@@ -237,32 +237,15 @@ pub(crate) fn refused_crls_each(
     claims: &dyn Fn(&[u8]) -> bool,
     sink: &mut dyn FnMut(RefusedCrl) -> bool,
 ) {
-    const HEADER: &[u8] = b"-----BEGIN X509 CRL-----";
-    const FOOTER: &[u8] = b"-----END X509 CRL-----";
-    let find = |from: &[u8], needle: &[u8]| from.windows(needle.len()).position(|w| w == needle);
     let mut decoded_any = false;
-    if find(bytes, HEADER).is_some() {
-        let mut rest = bytes;
-        while let Some(first) = find(rest, HEADER) {
-            let Some(footer) = find(&rest[first..], FOOTER) else {
-                break;
-            };
-            let end = first + footer + FOOTER.len();
-            // The header nearest the footer: an earlier one with no footer of
-            // its own does not hide the block that follows it.
-            let start = (first..end - HEADER.len() + 1)
-                .rev()
-                .find(|at| rest[*at..].starts_with(HEADER))
-                .unwrap_or(first);
-            if let Some(decoded) = lenient_pem(&rest[start..end]) {
-                decoded_any = true;
-                for read in envelope(&decoded, held, claims) {
-                    if !sink(read) {
-                        return;
-                    }
+    for block in pem_blocks(bytes, <[u8]>::starts_with) {
+        if let Some(decoded) = lenient_pem(block) {
+            decoded_any = true;
+            for read in envelope(&decoded, held, claims) {
+                if !sink(read) {
+                    return;
                 }
             }
-            rest = &rest[end..];
         }
     }
     // A body that starts like DER is read as one too, whatever text it holds:
@@ -275,6 +258,45 @@ pub(crate) fn refused_crls_each(
             }
         }
     }
+}
+
+/// Each `X509 CRL` PEM block of `bytes`, header to footer, in order. A block
+/// starts at the header nearest its footer, so an earlier header with no
+/// footer of its own does not hide the block that follows it. `starts` is
+/// [`marker_offsets`]'s.
+#[cfg(feature = "retrieval")]
+fn pem_blocks<'a>(
+    bytes: &'a [u8],
+    starts: impl Fn(&[u8], &[u8]) -> bool + 'a,
+) -> impl Iterator<Item = &'a [u8]> {
+    const HEADER: &[u8] = b"-----BEGIN X509 CRL-----";
+    const FOOTER: &[u8] = b"-----END X509 CRL-----";
+    let mut rest = bytes;
+    core::iter::from_fn(move || {
+        let first = marker_offsets(rest, HEADER, &starts).next()?;
+        let footer = marker_offsets(&rest[first..], FOOTER, &starts).next()?;
+        let end = first + footer + FOOTER.len();
+        let nearest = marker_offsets(&rest[first..end], HEADER, &starts).next_back();
+        let start = nearest.map_or(first, |at| first + at);
+        let block = &rest[start..end];
+        rest = &rest[end..];
+        Some(block)
+    })
+}
+
+/// The offsets at which `marker`, which is not empty, stands whole in `bytes`,
+/// searched from either end. `starts` says whether it starts its first
+/// argument, and is asked only where the marker's first octet stands: asking
+/// at every offset is a call an octet, which the fuzz build's instrumentation
+/// turns into seconds for a body of megabytes (BUILD-T032).
+#[cfg(feature = "retrieval")]
+fn marker_offsets<'a>(
+    bytes: &'a [u8],
+    marker: &'a [u8],
+    starts: impl Fn(&[u8], &[u8]) -> bool + 'a,
+) -> impl DoubleEndedIterator<Item = usize> + 'a {
+    let first = marker[0];
+    (0..bytes.len()).filter(move |&at| bytes[at] == first && starts(&bytes[at..], marker))
 }
 
 /// [`refused_crls_each`] collected, for a test that reads one body whole.
@@ -761,6 +783,30 @@ mod tests {
         fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
             assert!(body.len() < 128);
             [&[tag, body.len() as u8][..], body].concat()
+        }
+
+        #[test]
+        fn a_pem_marker_is_compared_only_where_its_first_octet_stands() {
+            // BUILD-T032: finding the blocks of a body costs a comparison only
+            // at a marker's first octet. The count is exact, so that no one of
+            // the three searches can go back to every offset, or leave
+            // `starts`, unseen.
+            const BLOCK: &str = "-----BEGIN X509 CRL-----x-----END X509 CRL-----";
+            let asked = core::cell::Cell::new(0);
+            let starts = |tail: &[u8], marker: &[u8]| {
+                assert_eq!(tail.first(), marker.first());
+                asked.set(asked.get() + 1);
+                tail.starts_with(marker)
+            };
+            let zeros = [0; 4096];
+            assert_eq!(pem_blocks(&zeros, starts).count(), 0);
+            assert_eq!(asked.get(), 0);
+            let body = [&zeros[..], BLOCK.as_bytes(), &zeros].concat();
+            let blocks: Vec<&[u8]> = pem_blocks(&body, starts).collect();
+            assert_eq!(blocks, [BLOCK.as_bytes()]);
+            // The header at its first hyphen; the footer at the header's ten
+            // and its own first; the nearest header, backwards, at all twenty.
+            assert_eq!(asked.get(), 1 + 11 + 20);
         }
 
         #[test]
