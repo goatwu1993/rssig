@@ -5,7 +5,7 @@
 //! So `.exe` seeds fuzz the artifact and `.crl`/`.der`/`.pem` seeds the
 //! response, once as a response of its own and once repeated past the response
 //! entry bound, whose bodies are never loaded but are read for the issuer they
-//! claim (CRL-062), and, for one input in sixteen, as every body of a source
+//! claim (CRL-062), and, for one input in sixteen (`gets_padded`), as every body of a source
 //! that ignores its allowance, so `fetch_each` reads the envelope of each over-cap
 //! body after the first (CRL-062). Reaches retrieval ordering, the DER issuer walker over
 //! certificates and fetched CRLs, the envelope reader of bodies that do not
@@ -24,6 +24,9 @@ use rssig_engine::retrieval::{
     SourcedCrl, fetch_each, verify_with_crl_source,
 };
 use rssig_engine::verify::VerifyOptions;
+
+#[path = "../../engine/tests/common/retrieval_padding.rs"]
+mod padding;
 
 /// Fixed validation time (2027-01-15T07:59:59Z), matching the pinned test clock.
 const NOW: u64 = 1_799_999_999;
@@ -144,7 +147,7 @@ fuzz_target!(|data: &[u8]| {
         let _ = verify_with_crl_source(input, None, &options, &mut Flood(data));
         let _ = verify_with_crl_source(input, None, &options, &mut HoldsBack(data));
         // Padding is a body of megabytes, so only some inputs are given it.
-        if data.first().is_some_and(|b| b % 16 == 0) {
+        if padding::gets_padded(data) {
             let input = include_bytes!("../../tests/fixtures/crl-leaf-crl-dp-multi.exe");
             let options = VerifyOptions::trusted(&PATH_ROOT, NOW);
             let _ = verify_with_crl_source(input, None, &options, &mut Padded(data));

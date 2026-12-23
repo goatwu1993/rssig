@@ -1019,13 +1019,6 @@ that.
 
 ### BUILD
 
-- [ ] **BUILD-T032** build: Find why the verify_retrieval fuzz target spends over 600 seconds on its seeds.
-  The fuzz job's `verify_retrieval` run is 60 s, but libFuzzer reads every
-  seed before it stops: about 2,000 seeds took 994 s and 1,198 s on runs before
-  LIMIT-T021 (#317), and 646 s and 1,212 s after it, against about 130 s for
-  `verify_trusted`'s 3,000. Profile the seeds through the target, as RDP-T007
-  did for `verify_trusted`, and make the slow ones cheaper or keep them out with
-  a reason (`fuzz/seed-exclude.txt`). Found in RDP-T007.
 - [ ] **BUILD-T002** build: Exercise 32-bit behavior and independent consumers. Current
   bare-metal checks compile the parser but do not execute it there. Add a
   practical 32-bit execution path for bounds regressions and tiny external
