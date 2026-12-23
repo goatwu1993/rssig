@@ -9,6 +9,9 @@ cross-authenticode
 rsigncode
 pe-sign
 verifysign
+openssl
+bc-java
+boringssl
 
 /target/
 

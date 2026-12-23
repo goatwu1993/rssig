@@ -17,7 +17,8 @@ default-members = [".", "engine"]
 # Cargo takes it for a stray member of this workspace.
 exclude = [
     "jsign", "relic", "osslsigncode", "authenticode-rs", "authenticode-parser",
-    "cross-authenticode", "rsigncode", "pe-sign", "verifysign",
+    "cross-authenticode", "rsigncode", "pe-sign", "verifysign", "openssl",
+    "bc-java", "boringssl",
 ]
 resolver = "3"
 
