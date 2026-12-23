@@ -586,7 +586,7 @@ fn unspaced(source: &str) -> String {
 /// x509-cert's own decoder: the type before `::from_der` or another name of a
 /// decoder, also as `<T as Decode>`, or as the type argument, on any line and
 /// inside any other type, of such a type or of a call that is not one of
-/// [`IN_ORDER`]. A type `rustc` infers and an alias are not seen.
+/// `IN_ORDER`. A type `rustc` infers and an alias are not seen.
 fn decoded_out_of_order(source: &str) -> Option<String> {
     const HOLDING: [&str; 35] = [
         "Certificate",
