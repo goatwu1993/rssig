@@ -279,14 +279,15 @@ on every release.
 The owner reserved CI changes (`.github/workflows/`) for themselves when
 assigning BUILD-T005 (2026-12-01, in the Claude conversation), so this change
 proposes jobs instead of adding them. These jobs would keep the
-claims above true; BUILD-T008 and BUILD-T009 in [TODO.md](../TODO.md) track
-them as owner decisions. The exact YAML is in their task documents,
+claims above true. The owner chose the MSRV job on 2026-12-23 (BUILD-T008 in
+[TODO.md](../TODO.md)); the release job (BUILD-T009) is still theirs to
+decide. The exact YAML is in their task documents,
 [build-t008.md](tasks/build-t008.md) and [build-t009.md](tasks/build-t009.md).
 
 - **MSRV** (BUILD-T008): on ubuntu-latest, install 1.89.0 with the
-  `thumbv7em-none-eabi` target, then `cargo test --locked` and the engine's
-  `verify-core` builds. It is the only check that catches a newer language
-  feature in our own code.
+  `thumbv7em-none-eabi` target, then compile both packages and their tests
+  (`cargo test --locked --no-run`) and the engine's no_std builds. It is the
+  only check that catches a newer language feature in our own code.
 - **Release artifacts** (BUILD-T009): on a `v*` tag push, build the
   runtime-tested targets as in [Reproducible artifacts](#reproducible-artifacts),
   twice from different paths, fail if the digests differ, and upload the

@@ -27,16 +27,20 @@ auditors' readings, with file and line at the pinned commits.
 
 ## What this task does
 
-Correct each entry's Sources, "Decided by" and Notes as the findings below
-say, and record each departure in the entry that makes it. It changes no
-verdict and no rule. Four findings are behaviour changes tracked on their own
-and only cross-referenced here: F1 was carried out by CMS-T010 (CMS-010,
-PR #292), F2 was carried out by CMS-T009 (CMS-018, PR #291), F3 was carried
-out by PE-T005 (PE-008, PR #294, which also corrected POLICY-002's and
-PE-004's Sources) and F4 was carried out by CMS-T011 (CMS-019, PR #302).
-Record F16's two departures (SpcSpOpusInfo
-not required; more than one unsigned attribute accepted) in an entry, or
-open a task to change them.
+Correct each entry's Sources, "Decided by" and Notes as the findings below say,
+and record each departure in the entry that makes it. It changes no verdict and
+no rule. Four findings are behaviour changes tracked on their own and only
+cross-referenced here: F1 was carried out by CMS-T010 (CMS-010, PR #292), F2
+was carried out by CMS-T009 (CMS-018, PR #291), F3 was carried out by PE-T005
+(PE-008, PR #294, which also corrected POLICY-002's and PE-004's Sources) and
+F4 was carried out by CMS-T011 (CMS-019, PR #302). F5 and F6 are settled by
+CMS-T013, F7 by CMS-T017 and F8 by CMS-T015, each answered by the owner on
+2026-12-23 ([cms-t013.md](cms-t013.md), [cms-t017.md](cms-t017.md),
+[cms-t015.md](cms-t015.md)): each corrects the Sources of the entries it
+changes, and this task leaves those findings to them. F8 stays here if CMS-T015
+has not merged first: record CMS-003's departure as it stands then. Record
+F16's two departures (SpcSpOpusInfo not required; more than one unsigned
+attribute accepted) in an entry, or open a task to change them.
 
 Before writing a correction, read the cited lines again at the pinned commit:
 a finding here is a reading, not a pinned result. A finding judged wrong on

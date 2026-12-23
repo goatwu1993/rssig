@@ -13,9 +13,9 @@ agent's (AGENTS.md, "Pre-1.0 flow", items 1 and 2, and "skill upkeep" in the
 decision)" marker. TEST-T054 marks the entries by TEST-T052's rule, so this
 task waits for it and judges only what it left of:
 
-- the marker of DOC-T033, whose entry gives a change to a skill as one
-  reason of two (DOC-T028, which gave it as the reason, left with
-  DOC-T040), and of DOC-T036 and DOC-T037,
+- the markers of DOC-T036 and DOC-T037 (DOC-T028, whose entry gave a change
+  to a skill as the reason, left with DOC-T040; DOC-T033, which gave it as
+  one reason of two, lost its marker with the owner's answer in PR #375),
   each marked "it changes a skill", with what DOC-T037's document says is
   asked first of BUILD-T034.
 

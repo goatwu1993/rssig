@@ -1,4 +1,4 @@
-# TSA-T014 fix: Reject an RFC 3161 token that has no signed signingCertificate or signingCertificateV2 attribute
+# TSA-T014 fix: Reject an RFC 3161 token whose signed signingCertificate or signingCertificateV2 is missing or does not name its signer first
 
 Task detail for **TSA-T014** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox.
@@ -21,21 +21,44 @@ signing-certificate attributes "are not validated".
   (`TimeStampToken.java:127-156`); each accepts a token that has
   signingCertificateV2 alone, and each checks that the attribute names the
   certificate that signed.
+- They differ on the later IDs. OpenSSL looks for a certificate for every ID
+  (`crypto/ess/ess_lib.c:348-358`); Bouncy Castle reads the first alone, of
+  signingCertificate when the token has both (`TimeStampToken.java:135-172`).
+- Microsoft's .NET `Rfc3161TimestampToken.VerifySignatureForSignerInfo`
+  (https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.pkcs.rfc3161timestamptoken.verifysignatureforsignerinfo,
+  updated 2026-07-01, read 2026-12-23) requires that the TSA certificate
+  "matches the token's embedded ESSCertID or ESSCertID2 identifier".
+  Microsoft's Authenticode documents say nothing of it, by a research
+  subagent's search.
 
-## Why the owner is asked
+## Owner decision
 
-[CMS-011](../cms.md) (Decided, pins acceptance) says an unknown attribute
-stays opaque: its value does not bear on the verdict. Requiring one of these
-two in a token, and checking what it names, makes an attribute's value decide
-acceptance, which changes that entry's rule (AGENTS.md, "Pre-1.0 flow",
-item 1). CMS-T013 and F5 of [cms-t012.md](cms-t012.md) weigh where these
-attributes may sit and whether they may repeat; this task is their presence
-in a token.
+2026-12-23, in the Claude conversation: "Require and match (Recommended)":
+"Rejects more: the note must exist and its first entry must name the signer.
+Pro: as Bouncy Castle and Microsoft's .NET library do (both versions built); no
+real file changed in either run. Con: looser than OpenSSL, which checks every
+entry; changes decided CMS-011; 87 passing test cases fail until about 150 test
+files are rebuilt."
 
-## The work, once answered
+It approves changing the rule of [CMS-011](../cms.md) (Decided, acceptance),
+by which an unknown attribute's value does not bear on the verdict.
 
-Require one of the two among the token signer's signed attributes, check that
-it names the certificate that signed, record the rule in an entry, and
-regenerate every committed fixture that carries an RFC 3161 token: no file
-under `tests/fixtures/` holds either attribute's OID (read on 2026-12-23), so
-each such token lacks both, `good-rfc3161.exe`'s among them.
+The first entry only, because every Microsoft token in
+[the test on real files](tsa-t012.md#the-test-on-real-files) carries a second
+ID that names no certificate of the token: OpenSSL's reading fails them all.
+
+## The work
+
+- Require one of the two among the token signer's signed attributes, and its
+  first ID to name the certificate that signed: the hash, and the issuer and
+  serial when the ID has them. Settle what a token with both does when they
+  disagree.
+- Record the rule in an entry and correct
+  [timestamp-profile.md](../timestamp-profile.md), which says the attributes
+  "are not validated".
+- Regenerate every committed fixture that carries an RFC 3161 token: no file
+  under `tests/fixtures/` holds either attribute's OID (read on 2026-12-23),
+  so each such token lacks both, `good-rfc3161.exe`'s among them.
+- A legacy countersignature has no such rule.
+- CMS-T013 rules where these attributes may sit and that they may not repeat;
+  this task is their presence in a token. One reader serves both.

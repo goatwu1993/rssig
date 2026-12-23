@@ -20,11 +20,6 @@ choose **Report a vulnerability** (GitHub's
 [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)).
 The report and the discussion stay private until an advisory is published.
 
-If the Security tab shows no **Report a vulnerability** button, private
-reporting is not enabled yet. Then open a public issue that only asks the
-maintainer for a private channel, with no details of the vulnerability, and
-wait for an answer before sending any.
-
 A useful report has:
 
 - the rssig commit or tag, and the platform;

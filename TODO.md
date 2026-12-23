@@ -74,9 +74,9 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T144` | CRL-T143 fix: Reject a CRL whose issuingDistributionPoint has a field out of order or repeated |
 | `TIME` | `TIME-T020` | TIME-T019 docs: Take the counts out of docs/validation-time.md |
-| `PATH` | `PATH-T073` | PATH-T072 docs: Record that a certificate or CRL whose RDN repeats an attribute is refused |
-| `TSA` | `TSA-T015` | TSA-T014 fix: Reject an RFC 3161 token that has no signed signingCertificate or signingCertificateV2 attribute |
-| `CMS` | `CMS-T017` | CMS-T016 fix: Give the right octet in the message for a certificate that does not decode |
+| `PATH` | `PATH-T075` | PATH-T074 fix: Process rfc822Name and URI name constraints |
+| `TSA` | `TSA-T016` | TSA-T015 docs: Correct the count of signed files under `tools/wv2winrt/` in docs/tsa.md |
+| `CMS` | `CMS-T018` | CMS-T017 fix: Accept signed attributes in the order received |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
 | `LIMIT` | `LIMIT-T056` | LIMIT-T055 refactor: Carry the certificates a failure asks about as typed values, not in `details` |
@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
-| `BUILD` | `BUILD-T043` | BUILD-T042 test: Pass the lint-doc Makefile test with a space in the target directory |
+| `BUILD` | `BUILD-T044` | BUILD-T043 build: Fuzz main once a night instead of on every push |
 
 ## P0 — Verification correctness and bounded work
 
@@ -210,6 +210,7 @@ that.
   that brings fresh keys pays again (64 searches today: 448 × 64 = 28,672 checks). The CRLs are configuration or retrieved. `crypto_operations` (1,024) holds this today, as does each search's reservation of the store's bytes (`charge_loaded`), and
   LIMIT-T027 removes those counters. Read what OpenSSL and Bouncy Castle do per chain before
   proposing a figure.
+  Waits for CRL-T092: its CRL signer keys change these figures; measure again after it, then ask.
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads
@@ -267,17 +268,10 @@ that.
   `x509-cert` 0.2 has no x400Address [3] choice, so since PATH-013 a path
   certificate whose subjectAltName (or another GeneralNames) holds one fails
   the path, where OpenSSL reads it (`GEN_X400`; found in PR #97).
-- [ ] **PATH-T016** fix: Decide whether a path may end at a configured root whose basicConstraints, keyUsage or extKeyUsage does not decode.
-  Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143): a configured root
-  whose basicConstraints or keyUsage does not decode keeps failing the path (OpenSSL 3a3f1356 `v3_purp.c:662-663`,
-  `:691-692`, `x509_vfy.c:505-516`; bc-java e03fee0b `X509CertificateObject.java:311-358`), to be stated in PATH-011.
-  Still the owner's: judging all eight extensions in a root.
-  It fails today, a leftover of the report that could not be built (found in
-  PR #108), while a root with a malformed subjectKeyIdentifier verifies.
+- [ ] **PATH-T016** fix: Fail a path that ends at a configured root with one of the eight extensions that does not decode, even beside a clean copy.
+  Owner decision (PR #375): "Reject all eight (Recommended)" (2026-12-23), after the first three and the clean copy (PR #143, 2026-12-01);
+  it changes PATH-011 and PATH-013 (both Decided). Today five damaged ones can pass, and a clean copy loaded first hides any from the path check.
   Detail in [path-t016.md](docs/tasks/path-t016.md).
-  Owner decision (PR #143, 2026-12-01, in the Claude conversation): keep rejecting a root whose extKeyUsage does not decode too, and do not let a clean copy serve beside a malformed one; state the rule in PATH-011.
-  `chain_report` judges only the first configured root of a key (`anchor_roots.first()`), so a malformed copy configured
-  after a clean one can go unjudged; the answer of PR #143 rejects it. PATH-013 still says "Whether it should verify is the owner's to decide": correct it with the rule.
 - [ ] **PATH-T019** fix: Decide whether an embedded certificate webpki cannot parse is blamed when no path is found.
   It replaces `untrusted_root`, and hides PATH-008's `invalid_key_usage`.
   Detail in [path-t019.md](docs/tasks/path-t019.md).
@@ -324,23 +318,16 @@ that.
   PATH-007 requires the usage listed explicitly and says nothing of
   anyExtendedKeyUsage beside it; rssig and webpki accept. x509-limbo
   `webpki::eku::ee-anyeku` ([limbo triage](docs/limbo.md#fail-open)).
-- [ ] **PATH-T036** fix: Decide the RFC 5280 path rules webpki rejects (owner decision).
-  webpki counts a self-issued intermediate against pathLenConstraint and
-  applies name constraints to it (RFC 5280 section 6.1.4 (l) and 6.1.3 (b)
-  exempt it), and rejects a name under a directoryName or rfc822Name
-  constraint instead of processing it. Accepting any of them accepts more:
-  ask first. Exempting a self-issued certificate from the count also changes
-  `good-intermediate-behind-repeated-decoys.exe` (PATH-T049), which relies on
-  its self-issued decoys counting against the real intermediate's pathLen 0
-  to stay under the signature-check limit: re-derive that fixture then.
-  x509-limbo `pathlen::self-issued-certs-pathlen`,
-  `rfc5280::nc::permitted-self-issued`, `rfc5280::nc::permitted-dn-match` and
-  five `rfc5280::nc::nc-permits-email-*` cases ([limbo triage](docs/limbo.md#fail-closed)).
-  NIST PKITS fails closed the same way on 4.6.15 and 4.6.17 (a self-issued
-  intermediate), and rejects 4.13.19 for it ([PKITS triage](docs/pkits.md#fail-closed));
-  PKITS requires rejecting a name under a constraint form the application
-  cannot process, so the directoryName, rfc822Name and URI rows agree.
-  Where: `engine/src/trust/rssig_path/mod.rs`, `Search::extend` (the count) and `check_basic_constraints`; `engine/src/trust/rssig_path/names.rs`, `check_path`, `check_certificates`.
+- [ ] **PATH-T036** fix: Exempt a self-issued certificate from pathLenConstraint and name constraints, and process directoryName constraints.
+  Owner decision (PR #375): "Exempt from both (Recommended)" and, for directoryName, "Names, emails, URIs (Recommended)" (2026-12-23); the first
+  changes the rules of PATH-004 and PATH-005 (Decided). Emails and URIs are PATH-T074's. Detail in [path-t036.md](docs/tasks/path-t036.md).
+  Waits for PATH-T073.
+- [ ] **PATH-T073** fix: Check a subject's emailAddress and a SmtpUTF8Mailbox against an rfc822Name constraint.
+  rssig accepts a signer whose subject emailAddress breaks its CA's email constraint, where RFC 5280 section 4.2.1.10 and both references
+  reject it. Rejects more, so it is not asked. Detail in [path-t073.md](docs/tasks/path-t073.md).
+- [ ] **PATH-T074** fix: Process rfc822Name and URI name constraints.
+  Owner decision (PR #375): "Names, emails, URIs (Recommended)" (2026-12-23). Split from PATH-T036, which takes directoryName.
+  Detail in [path-t074.md](docs/tasks/path-t074.md). Waits for PATH-T073.
 - [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts (owner decision).
   PATH-011 reads only whether a configured root carries an EKU (for
   PATH-007's rule for a signer without one, PATH-T054), not what it lists, so
@@ -354,13 +341,9 @@ that.
   PATH-T054's answer (PR #290) counts the configured root as part of "the
   entire certificate chain" in Microsoft's rule, which argues for restricting
   but does not decide it.
-- [ ] **PATH-T041** fix: Decide whether a certificate whose validity begins before 1970 is read (owner decision).
-  NIST PKITS 4.2.3, a valid path whose end entity has notBefore 1950-01-01 as a
-  UTCTime, fails: x509-cert does not decode the time (`invalid_certificate` from
-  the harness, a CMS parse failure in a signed file), and both builders refuse
-  it too (`BadDerTime`) ([PKITS triage](docs/pkits.md#fail-closed)). No entry
-  owns the rule ([path builder](docs/path-builder.md#each-certificate)).
-  Reading it accepts more: ask first.
+- [ ] **PATH-T041** fix: Read a certificate whose validity begins before 1970.
+  Owner decision (PR #375): "Read the date" (2026-12-23), not the recommended option: the decoder needs a workaround and the JSON
+  `not_before` must allow negative numbers. Changes PATH-020 (Observed). Detail in [path-t041.md](docs/tasks/path-t041.md).
 - [ ] **PATH-T047** fix: Let a signer written twice verify through the copy its issuer signed (owner decision: it accepts more).
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
@@ -391,16 +374,9 @@ that.
   where `rdp::usage_steers_the_path` charges `decoded_bytes` for the same work. Linear, so a
   budget gap rather than amplification. Found in PR #277's post-merge review.
   Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget there is nothing to charge.
-- [ ] **PATH-T052** fix: Decide whether a certificate that carries issuerUniqueID or subjectUniqueID is read (owner decision).
-  RFC 5280 section 4.1.2.8 permits both in a version 2 or 3 certificate; both
-  builders refuse to read one (`trailing_data` after the extensions, as
-  webpki does), so NIST PKITS 4.3.6, a valid path, fails
-  ([PKITS triage](docs/pkits.md#fail-closed)). Reading them accepts more: ask
-  first. Split from PATH-T034 for the 0.4.0 milestone
-  ([build-t027.md](docs/tasks/build-t027.md)).
-  Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; a change
-  also adds PATH-T052 to the lists of later departures in the comments on
-  `cert::Reading` and at the top of `engine/src/trust/differential.rs`.
+- [ ] **PATH-T052** fix: Read a certificate or configured root that carries issuerUniqueID or subjectUniqueID, and ignore the field.
+  Owner decision (PR #375): "Read and ignore (Recommended)" (2026-12-23). Changes PATH-017 and TRUST-003 (both Observed). NIST PKITS 4.3.6.
+  Detail in [path-t052.md](docs/tasks/path-t052.md).
 
 ### TIME
 
@@ -433,17 +409,14 @@ that.
 
 ### TSA
 
-- [ ] **TSA-T012** fix: Decide whether a PKCS#9 signingTime is read by RFC 5652's encoding rules (owner decision).
-  TSA-005 (Decided, acceptance) reads signingTime with the genTime profile,
-  which accepts GeneralizedTime with fractional seconds and in any year. RFC
-  5652 section 11.3 requires UTCTime from 1950 to 2049 and forbids fractional
-  seconds; OpenSSL and Bouncy Castle accept both. Rejecting them changes
-  TSA-005's rule, so it is ask-first. Found by the decision audit; detail in
-  [time-t013.md](docs/tasks/time-t013.md), F5.
-- [ ] **TSA-T014** fix: Reject an RFC 3161 token that has no signed signingCertificate or signingCertificateV2 attribute (owner decision: it changes CMS-011).
-  rssig accepts such a token; RFC 3161 section 2.4.2 says the attribute
-  "MUST be included", and OpenSSL and Bouncy Castle refuse the token.
+- [ ] **TSA-T012** fix: Reject a PKCS#9 signingTime with a four-digit year before 2050 or with a fraction.
+  Owner decision (PR #375): "Enforce the RFC (Recommended)" (2026-12-23); it changes TSA-005 (Decided) and two cases of TIME-004 (Decided).
+  Detail, and the test on real files, in [tsa-t012.md](docs/tasks/tsa-t012.md).
+- [ ] **TSA-T014** fix: Reject an RFC 3161 token whose signed signingCertificate or signingCertificateV2 is missing or does not name its signer first.
+  Owner decision (PR #375): "Require and match (Recommended)" (2026-12-23); it changes CMS-011 (Decided).
   Detail in [tsa-t014.md](docs/tasks/tsa-t014.md).
+- [ ] **TSA-T015** docs: Correct the count of signed files under `tools/wv2winrt/` in docs/tsa.md.
+  TSA-003's count of signed files is stale: count again and give the command. Detail in [tsa-t015.md](docs/tasks/tsa-t015.md).
 
 ### CRL
 
@@ -709,26 +682,16 @@ that.
   `unsupported_or_malformed` (`bad_der`) or `crl_version`. OpenSSL and Bouncy
   Castle decode the version and crlExtensions as optional.
   CRL-063 covers a CRL with other extensions only (PR #305 review).
-- [ ] **CRL-T092** feat: Decide whether a CRL signed by another certified key of the certificate's issuer gives its status (owner decision).
-  rssig authenticates a CRL under the path's issuer key only, so eight NIST
-  PKITS tests of a separate CRL-signing key or a key rollover that expect a
-  valid path fail ([fail-closed](docs/pkits.md#fail-closed)), and twelve
-  that expect a rejection are rejected for another reason
-  ([rejected for another reason](docs/pkits.md#rejected-for-another-reason)).
-  Using such a CRL accepts more: ask first. Detail in [crl-t092.md](docs/tasks/crl-t092.md).
+- [ ] **CRL-T092** feat: Use a CRL signed by another certified key of the certificate's issuer.
+  Owner decision (PR #375): "Any certified signer" (2026-12-23), not the recommended option: it costs a second path search and
+  revocation check, which the task must bound. Changes CRL-007 (Decided) and CRL-042 (Decided, diagnostics). Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
-- [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope (owner decision).
-  A name x509-cert cannot decode (an x400Address, a UniversalString) in a
-  partition's issuingDistributionPoint puts it out of scope, so its listing
-  does not count where OpenSSL's does. Either fix changes CRL-013's rule,
-  and CRL-010's rule (failing closed) or note (reading the names from
-  their DER), Decided entries that pin acceptance, and the second accepts
-  more: ask first. Found in CRL-T126; detail in
-  [crl-t130.md](docs/tasks/crl-t130.md).
-- [ ] **CRL-T132** fix: Use a partition whose issuingDistributionPoint names its point relative to the issuer (owner decision).
-  rssig's reader rejects it (CRL-056), so PKITS 4.14.5 to 4.14.8 disagree;
-  using it accepts more, so it is ask-first. Found in CRL-T126; detail in
-  [crl-t132.md](docs/tasks/crl-t132.md).
+- [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope.
+  Owner decision (PR #375): "Read the names (Recommended)" (2026-12-23); it changes CRL-013 and CRL-010 (both Decided).
+  Detail in [crl-t130.md](docs/tasks/crl-t130.md).
+- [ ] **CRL-T132** fix: Use a partition whose issuingDistributionPoint names its point relative to the issuer.
+  Owner decision (PR #375): "Use the list (Recommended)" (2026-12-23). Changes CRL-056 (Observed) and CRL-010's note (Decided).
+  NIST PKITS 4.14.5 to 4.14.8. Detail in [crl-t132.md](docs/tasks/crl-t132.md).
 - [ ] **CRL-T133** fix: Reverify the certificates a fetched partition named after their issuer covers.
   Since CRL-T126 such a partition decides for every certificate of its issuer
   that no point matches, but retrieval reverifies only after a full CRL
@@ -821,23 +784,15 @@ that.
   PR #291, CMS-T009; F1 done as CMS-010's version rule in PR #292, CMS-T010;
   F3 done as PE-008 in PR #294, PE-T005, which also corrected POLICY-002's
   and PE-004's Sources; F4 done as CMS-019 in PR #302, CMS-T011). The rest:
-  wrong "Decided by" labels, references described wrongly (CMS-009's attribute
-  limits, LIMIT-001's bounds), unrecorded departures (CMS-003, CMS-008,
-  CMS-011, the SpcSpOpusInfo profile) and drifted citations. No verdict
-  changes. Detail in [cms-t012.md](docs/tasks/cms-t012.md).
+  wrong "Decided by" labels, references described wrongly (LIMIT-001's
+  bounds), unrecorded departures (CMS-003, the SpcSpOpusInfo profile) and drifted citations. No verdict
+  changes. F5 to F7 now belong to CMS-T013 and CMS-T017, and F8 to
+  CMS-T015: F8 stays here if CMS-T015 has not merged first.
+  Detail in [cms-t012.md](docs/tasks/cms-t012.md).
   Waits for CMS-T007 and POLICY-T010.
-- [ ] **CMS-T013** fix: Decide where the ESS and cmsAlgorithmProtect attributes may sit (owner decision).
-  CMS-019 places only RFC 5652's four attributes. OpenSSL
-  `crypto/cms/cms_att.c:49-51` also fails signingCertificate,
-  signingCertificateV2 and receiptRequest among the unsigned attributes, and
-  Bouncy Castle `cms/SignerInformation.java:588-589` cmsAlgorithmProtect
-  (RFC 6211); each reference checks only its own, and rssig accepts all four
-  there. Asked first: rssig reads none of the four, so they are unknown
-  attributes under CMS-011 (Decided, acceptance), whose value "does not
-  affect verification"; rejecting them by placement changes that rule
-  (found in PR #302, CMS-T011). The same four attributes' multiplicity and
-  cmsAlgorithmProtect's verification are CMS-T012's
-  ([cms-t012.md](docs/tasks/cms-t012.md), F5 and F6); decide them together.
+- [ ] **CMS-T013** fix: Reject a misplaced or repeated ESS or cmsAlgorithmProtect attribute, and one that names other algorithms.
+  Owner decision (PR #375): "Also repeats and algorithms" (2026-12-23), not the recommended option: it needs new parsing. Changes
+  CMS-011 and CMS-009 (both Decided) and CMS-019 (Observed). Detail in [cms-t013.md](docs/tasks/cms-t013.md).
 - [ ] **CMS-T014** test: Pin what a nested-signature or timestamp attribute among the signed attributes does.
   rssig reads SpcNestedSignature, Microsoft's RFC 3161 timestamp attribute,
   id-aa-timeStampToken and countersignatures only from the unsigned set, so
@@ -847,13 +802,15 @@ that.
   a written argument (found in PR #302, CMS-T011, review round 5). Asked
   first if its rule accepts more (honouring such an attribute) or changes
   CMS-011's rule (Decided, pins acceptance); otherwise the agent's call.
-- [ ] **CMS-T015** fix: Find a signer certificate whose issuer writes a SET OF out of DER order (owner decision).
-  `verify_signer_inner` (`engine/src/cms.rs`) compares a certificate's issuer re-encoded, its SET OF sorted (CMS-003),
-  with the SignerInfo's as written, so one copying an out-of-order issuer is `invalid_signature`. Accepting it is
-  ask-first; compare OpenSSL and Bouncy Castle first (found in CRL-T129).
+- [ ] **CMS-T015** fix: Match a signer's issuer name as OpenSSL compares names.
+  Owner decision (PR #375): "Match like OpenSSL (Recommended)" (2026-12-23); it changes CMS-003 and CMS-004 (both Decided).
+  Detail in [cms-t015.md](docs/tasks/cms-t015.md).
 - [ ] **CMS-T016** fix: Give the right octet in the message for a certificate that does not decode.
   A PE of 218,552 octets reports `at DER byte 432069`, past its end: the position `der` 0.7 gives from inside nested readers is not the octet's
   (it reports 6 for a bad tag at octet 11, 23, 35 and 71 alike). The message's text alone is wrong, no code or verdict. Found in LIMIT-T051.
+- [ ] **CMS-T017** fix: Accept signed attributes in the order received.
+  Owner decision (PR #375): "Accept, like OpenSSL (Recommended)" (2026-12-23); it changes CMS-008 (Decided), for the order of the list
+  only. Detail in [cms-t017.md](docs/tasks/cms-t017.md).
 
 ### APPX
 
@@ -1081,12 +1038,11 @@ that.
   Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: `BLOCKED:` lines, a parallel runner and the speedups, and the edges of the private `CARGO_HOME`. DOC-T040 took the rest: AGENTS.md names the commands, and no command picks pre-push checks from the changed files, since CI runs the heavy ones. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
 - [ ] **BUILD-T024** build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy (owner decision: it changes AGENTS.md).
   CI's `library-features` job tests `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), its three `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` runs (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and its lint job's Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
-- [ ] **BUILD-T029** build: Run the `rssig` binary's unit tests under the release profile in CI (owner decision: CI change).
-  No CI job builds or tests the release profile (`lto = true`, `strip = true`), so
-  `the_constructor_ran_before_main_and_recorded_stdout` (`src/startup.rs`, CLI-T019)
-  guards the startup probe's link section in debug builds only; a release-only loss
-  of the entry would bring back the silent exit 0 or 1 for a closed stdout. From the
-  CLI-T019 review (PR #287).
+- [ ] **BUILD-T029** build: Run the release binary with a closed stdout in CI.
+  Owner decision (PR #375): "Run the real binary (Recommended)" (2026-12-23). In `verify`, on each system it runs on, build the release
+  program, run `rssig --version >&-` and expect exit 2: no job builds the release `rssig` program, so losing the probe's link section
+  (`src/startup.rs`, one for Linux and one for macOS) would go unseen. `output-stream` in docs/cli.md names only the unit test: add this check.
+  Its cost, as the option stated: about 2 to 3 runner minutes a job (an estimate).
 - [ ] **BUILD-T034** build: Merge the changelog's unreleased lines by union, and rename a task whose number main took with a script.
   Rebases conflict in CHANGELOG.md's "Unreleased" and in a task number main took first
   ([DOC-T026](docs/tasks/doc-t026.md)). Give `CHANGELOG.md` `merge=union` in `.gitattributes` (BUILD-T006 adds
@@ -1109,9 +1065,12 @@ that.
   BUILD-T035's cargo-mutants mutates Rust only. Before round 1 of a change to that script, break each documented
   rule in turn, run `tests/repository/pr_check.rs` and list the rules no test fails without; document the run in
   docs/testing.md.
-- [ ] **BUILD-T040** build: Give every main commit its macOS run, or stop saying it has one (owner decision: CI change).
-  The comment over `concurrency` in `.github/workflows/ci.yml` says so (BUILD-T017), but GitHub cancels
-  `Verify (macos-latest)` when no macOS runner takes the job, and nothing runs it again for that commit.
+- [ ] **BUILD-T040** build: Run the macOS tests daily instead of on every push, and correct the texts.
+  Owner decision (PR #375): "Daily macOS run (Recommended)" (2026-12-23).
+  Detail in [build-t040.md](docs/tasks/build-t040.md).
+- [ ] **BUILD-T043** build: Fuzz main once a night instead of on every push.
+  Owner decision (PR #375): "One nightly run" (2026-12-23), not the recommended option: a crash on main shows a day or more late.
+  Detail in [build-t043.md](docs/tasks/build-t043.md).
 - [ ] **BUILD-T041** build: Check the test docs the copy's rewrite misses.
   `scripts/lint-doc-tests.sh` rewrites `#[test]` only where it is first on its line, in a file that is no
   symlink, so the docs stay unread behind a `cfg_attr`, in a macro body rustfmt leaves as written, or in
@@ -1404,11 +1363,6 @@ that.
   by DOC-T013, in `tests/repository.rs`.
 - [ ] **DOC-T012** docs: Hold the 1.0 gate for decisions (owner decision). Detail in [doc-t012.md](docs/tasks/doc-t012.md).
 - [ ] **DOC-T016** test: Decide what counts as an XML tag in a project skill's `description`, which the Agent Skills field requirements forbid without defining, and check it in `tests/repository.rs`; Claude Code shows a description's angle brackets escaped ([Skill field limits](docs/testing.md#skill-field-limits)).
-- [ ] **DOC-T017** docs: Enable GitHub private vulnerability reporting (owner decision).
-  [SECURITY.md](SECURITY.md) names the Security tab's "Report a vulnerability"
-  as the reporting channel, but it is disabled (`private-vulnerability-reporting`
-  answered `enabled: false` on 2026-12-01). Only the owner can turn it on, in the
-  repository settings' security section ("Private vulnerability reporting"); then drop SECURITY.md's fallback. From DOC-T008.
 - [ ] **DOC-T023** test: Confirm against GitHub's rendering the link check's assumptions that no offline source settles. Detail in [doc-t023.md](docs/tasks/doc-t023.md).
 
 ### ALG
@@ -1494,17 +1448,18 @@ that.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
   Waits for APPX-T001.
-- [ ] **DOC-T025** docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision).
-  From the tenth round's findings on, the review-loop skill's "Stop" fixes only a real defect, and a push after the twelfth round merges with no round. A push that carries the owner's answer to an ask-first question is no defect fix: whether it may be made from round ten on, and whether one made after round twelve may merge unreviewed, is the owner's call. Until then such a push, like any that changes the commit, gets an extra round while one remains (found in PR #300's round 8).
-- [ ] **DOC-T030** docs: Name a change under `.github/workflows/` in AGENTS.md's ask-first list (owner decision).
-  The owner reserved CI changes on 2026-12-01; the ruling is in docs/release.md "Proposed CI jobs" and in the
-  markers of BUILD tasks only. It changes AGENTS.md.
+- [ ] **DOC-T025** docs: Give an owner's answer pushed after the twelfth review round one round of its own.
+  Owner decision (PR #375): "Review it once (Recommended)" (2026-12-23); from the tenth round on such a push may be made. Changes AGENTS.md
+  and two skills. Detail in [doc-t025.md](docs/tasks/doc-t025.md).
+- [ ] **DOC-T030** docs: Say in AGENTS.md that a CI change is asked first only when it weakens a check or widens what a job may do.
+  Owner decision (PR #375): "Only when checks weaken (Recommended)" (2026-12-23). Changes AGENTS.md, "Task IDs" above and docs/release.md, and
+  frees BUILD-T011, and BUILD-T019 if its job uses only actions the workflows use already and read permission. Detail in [doc-t030.md](docs/tasks/doc-t030.md).
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   AGENTS.md "Pre-1.0 flow" item 4 has the owner review each call made under item 2; they are in each PR's
   description under "Decided without asking". Say how DOC-T012 collects them.
-- [ ] **DOC-T033** docs: Settle the two statements of a PR's title (owner decision).
-  "Task IDs" above and AGENTS.md "Task tracking" say the entry's type and title make it; the pr-maintenance
-  skill says the description is "not the task's title copied". Settling it changes AGENTS.md or a skill.
+- [ ] **DOC-T033** docs: Say that a pull request's title says what changed and keeps the task ID.
+  Owner decision (PR #375): "say what change but keep task id in title" (2026-12-23), typed by the owner, who picked no option. Changes
+  AGENTS.md "Task tracking" and "Task IDs" above. Detail in [doc-t033.md](docs/tasks/doc-t033.md).
 - [ ] **DOC-T034** docs: Give AGENTS.md the shape the owner chose: where to start, what always holds, what to read when.
   Owner (2026-12-22, through the selection prompt): "Short always-on list (Recommended)". The proposed file, where
   each section moves and the order of work are in [doc-t034.md](docs/tasks/doc-t034.md).
@@ -1534,10 +1489,9 @@ that.
   limbo class-4 and PKITS fail-closed rows are decided, and the known contract
   changes are made before the 1.0 freeze. Its exit criteria, workstreams and
   order of work are in [build-t027.md](docs/tasks/build-t027.md).
-- [ ] **BUILD-T008** build: Add an MSRV CI job (owner decision). Build and test
-  both packages and the engine's no_std `verify-core` build on the declared
-  MSRV (1.89.0), the only check that catches a newer language feature in our
-  code. Detail and the proposed job in [build-t008.md](docs/tasks/build-t008.md).
+- [ ] **BUILD-T008** build: Build both packages, their tests and the no_std engine on the MSRV in CI.
+  Owner decision (PR #375): "Build only, every PR (Recommended)" (2026-12-23). The tests are compiled, not run.
+  Detail and the job in [build-t008.md](docs/tasks/build-t008.md).
 - [ ] **BUILD-T009** build: Build reproducible release artifacts in CI (owner
   decision). On a `v*` tag, build the runtime-tested Linux and macOS targets
   twice from different paths, fail on differing digests, and upload archives
