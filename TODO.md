@@ -95,7 +95,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
 | `LIB` | `LIB-T037` | LIB-T036 refactor: Split `engine/src/trust.rs` into modules, each with its tests |
-| `DOC` | `DOC-T042` | DOC-T041 docs: Say what jsign commit cf5d2ce is, where documents call it 7.6 |
+| `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
 | `BUILD` | `BUILD-T043` | BUILD-T042 test: Pass the lint-doc Makefile test with a space in the target directory |
 
 ## P0 — Verification correctness and bounded work
@@ -1082,7 +1082,7 @@ that.
 - [ ] **BUILD-T021** build: Make `make lint-release` refuse to run when the environment turns debug assertions on.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
 - [ ] **BUILD-T022** build: Give every agent one development cycle (the later steps remain).
-  Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: a command that picks the pre-push checks from the changed files, `BLOCKED:` lines, AGENTS.md naming the commands (asked first), a parallel runner and the speedups, and the edges of the private `CARGO_HOME`. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
+  Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: `BLOCKED:` lines, a parallel runner and the speedups, and the edges of the private `CARGO_HOME`. DOC-T040 took the rest: AGENTS.md names the commands, and no command picks pre-push checks from the changed files, since CI runs the heavy ones. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
 - [ ] **BUILD-T024** build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy (owner decision: it changes AGENTS.md).
   CI's `library-features` job tests `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), its three `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` runs (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and its lint job's Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
 - [ ] **BUILD-T029** build: Run the `rssig` binary's unit tests under the release profile in CI (owner decision: CI change).
@@ -1495,18 +1495,8 @@ that.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
   Waits for APPX-T001.
-- [ ] **DOC-T021** docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there.
-  `.claude/skills/review-loop/SKILL.md` step 6 names `make verdict-report` itself; keep that re-run until AGENTS.md step 6 says which checks a branch needs (BUILD-T022), then point the skill there (found in BUILD-T022).
-  Waits for BUILD-T022.
 - [ ] **DOC-T025** docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision).
   From the tenth round's findings on, the review-loop skill's "Stop" fixes only a real defect, and a push after the twelfth round merges with no round. A push that carries the owner's answer to an ask-first question is no defect fix: whether it may be made from round ten on, and whether one made after round twelve may merge unreviewed, is the owner's call. Until then such a push, like any that changes the commit, gets an extra round while one remains (found in PR #300's round 8).
-- [ ] **DOC-T028** docs: Say what a rebase that leaves the commit unchanged must run again, and how a merge is known not to wait for the fuzz job (owner decision).
-  The pr-maintenance skill's "Branch" has every rebase run the checks again
-  without saying whether `make verdict-report` is one when the patch ID is
-  unchanged, and no rule says how a session learns the other checks are green
-  while the fuzz job runs. `make pr-check` fails a report whose inputs a rebase
-  moved (BUILD-T033). It changes a skill. From PR #334's session
-  ([doc-t026.md](docs/tasks/doc-t026.md)); BUILD-T022 and DOC-T021 are near it.
 - [ ] **DOC-T030** docs: Name a change under `.github/workflows/` in AGENTS.md's ask-first list (owner decision).
   The owner reserved CI changes on 2026-12-01; the ruling is in docs/release.md "Proposed CI jobs" and in the
   markers of BUILD tasks only. It changes AGENTS.md.
@@ -1533,6 +1523,10 @@ that.
 - [ ] **DOC-T041** docs: Say what jsign commit cf5d2ce is, where documents call it 7.6.
   The 7.6 tag is edc7b87 and is not its ancestor: cf5d2ce is a later `master` commit, "Merged Jsign 7.6
   changes from the 7.x branch". From DOC-T032's review.
+- [ ] **DOC-T042** docs: Say whether a low-risk pull request's rebase for a conflict needs a review round (owner decision).
+  The owner's answer of 2026-12-23 (DOC-T040) gives a low-risk PR one round and no rebase unless git reports a conflict; it does not say
+  whether that rebase's push gets a round. Until answered it gets one: AGENTS.md "Pre-1.0 flow" item 3, the glossary's "review round" row,
+  the review-loop skill's "Stop" and the pr-maintenance skill's "Branch" say so, and an answer that frees it changes all four.
 
 ### BUILD
 

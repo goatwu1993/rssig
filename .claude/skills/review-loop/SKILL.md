@@ -3,15 +3,17 @@ name: review-loop
 description: >-
   Run /code-review on the current PR or diff in rounds, fix every valid
   finding, track valid findings that don't belong in this PR, and stop when a
-  round brings no new valid finding in code or tests. Use on your own, without
+  round brings no new valid finding in code or tests, or after a low-risk
+  PR's one round. Use on your own, without
   being asked, once a PR is marked ready for review and before it merges (a
   draft is not reviewed); also when asked to review a PR or diff.
 ---
 
 Review and fix in rounds, in this same turn, with no timer or wakeup. Start
 it yourself: a PR is not ready to merge until a run has finished
-(pr-maintenance, "Merge"). The rounds below, ten and at most two extra
-("Stop"), count per PR, not per run: starting it again does not reset them.
+(pr-maintenance, "Merge"). The rounds below, ten and at most two extra for
+a high-risk PR and one for a low-risk PR, or more where "Stop" gives it
+another, count per PR, not per run: starting it again does not reset them.
 
 Why it works this way (the review loops of ten merged PRs, read on
 2026-12-02, TEST-T031): of 44 real defects found in round 4 or later, 20 were
@@ -53,9 +55,11 @@ revoked-to-good path) were all in PRs of the first kind.
 ## Before round 1
 
 1. **Measure acceptance.** If the PR may change what rssig accepts or
-   rejects, run `make verdict-report` and put its output in the PR
-   description (AGENTS.md, "Pre-1.0 flow"). Any REJECT-TO-ACCEPT line is
-   either the owner's recorded answer or a defect to fix before review.
+   rejects, its description holds the verdict report CI made for the head
+   before round 1 (AGENTS.md, "Pre-1.0 flow"); pr-maintenance, "Title and
+   description", gives the order of the push, the paste and `make pr-check`
+   for every later push. Any REJECT-TO-ACCEPT line is either the owner's
+   recorded answer or a defect to fix before review.
 2. **Start the ledger:** a list in the PR description, under "Review
    ledger", one line a round (pr-maintenance, "Title and description"): the
    head commit it reviewed whole, the reviewer, and each finding in a few
@@ -76,16 +80,32 @@ revoked-to-good path) were all in PRs of the first kind.
 ## Each round
 
 1. The reviewer ("Who reviews") reviews the PR. Every round, the last included, reviews the
-   whole PR: its one amended, rebased commit (pr-maintenance) against main,
+   whole PR: its one commit, amended and rebased as pr-maintenance says,
+   against main,
    `git diff origin/main...HEAD` after a fetch, and its message, `git log -1
    --format=%B`, whose body is the squash-merge body (pr-maintenance). Never
    review a fix alone: not the patch between two pushes, not a diff from an
    earlier head, not a list of what changed since the last round. A round
    given less than the whole commit is not a round.
+   A round starts at the push, beside CI, except as pr-maintenance's
+   "Title and description" says for round 1. Its reviewer runs none of
+   `cargo test --locked`, `make lint` and `make verdict-report` (owner,
+   2026-12-23); a test it needs to prove a finding is its own to run.
+   Before it reports, the reviewer reads the check runs of the head and,
+   for a PR that may change what rssig accepts or rejects, CI's verdict
+   report from the job's log (commands.md has both, and "Wait for CI"),
+   waiting for those to finish if they have not, the fuzz job aside. A red
+   check, or a moved verdict the description does not explain, is a
+   finding.
+   Tell the reviewer to confirm the PR's risk class first (docs/glossary.md,
+   "risk class"): the scope's `risk` or, with no task, what `make pr-check`
+   prints. A PR called low that changes anything that row calls high is
+   high, its scope is corrected and "Stop" treats it so.
    Give the reviewer the whole-PR diff command, the commit message, the
    task text (with no task, the owner's request) and the PR description as
    written (including the owner's answers, what was decided without asking,
-   the ledger and the verdict report). Tell it what is not under review
+   the ledger and, once pasted, the verdict report). Tell it what is not
+   under review
    (DOC-T026):
    - The description's prose and its ledger are context for the round, not
      its subject. What AGENTS.md or docs/testing.md "Measured figures"
@@ -100,7 +120,12 @@ revoked-to-good path) were all in PRs of the first kind.
      evidence; list those points in the round's prompt.
 2. Judge every finding yourself against the code and the cited sources. The
    reviewer's severity is a hint, not a judgement. A finding the ledger
-   already judges is not re-argued.
+   already judges is not re-argued. No round is judged before the checks of
+   the head it reviewed have finished, the fuzz job aside, and, where the PR carries a verdict
+   report, CI's is pasted and `make pr-check` fails nothing about it
+   (pr-maintenance, "Title and description"). That main has moved holds
+   up no judging: the next push rebases, and a high-risk PR still merges
+   only from the latest main.
 3. Valid and belongs in this PR: fix it at its cause. Where the reviewer
    offers a structural fix and a narrower patch, take the structural one or
    say in the ledger why not. Every fix comes with a test that fails without
@@ -133,15 +158,35 @@ revoked-to-good path) were all in PRs of the first kind.
    finding that is wrong on the facts, such as one that reviewed the wrong
    diff, needs no test; say what it misread.
 6. Add the round to the ledger, run the checks before a push (the
-   `take-task` skill, section 5), re-run
-   `make verdict-report` if a fix touched verification code, commit as the
-   PR requires, and push.
+   `take-task` skill, section 5), commit as the PR requires, and push: the
+   round's fixes and the fix of a red check it reported go in one push
+   (for a low-risk PR the fix of any other red check is another change:
+   "Stop"), and a verdict
+   report in the description follows the order pr-maintenance's "Title and
+   description" gives.
 
 Code and tests come first: findings about wording, comments, citations or
 task text are collected and fixed together, unless they make a statement
 false (fix those at once).
 
 ## Stop
+
+A low-risk PR (docs/glossary.md, "risk class"; owner, 2026-12-23) has one
+round, which reviews the commit whole and whose findings are judged, fixed
+or tracked as "Each round" says. The push that fixes a round's findings
+gets no further round: the checks before a push and CI's checks of the
+head stand in for it, and the ledger gets a line for each such push. A
+finding closed by a task the push adds to `TODO.md` is fixed for this
+(AGENTS.md, "Review findings"). Anything else in that push makes it
+another change. Any
+other change to the commit gets a round, a rebase for a conflict with main
+included, and that round's fixes are pushed in the same way. The fix
+of a red check the round did not report, one that went red after the fix
+push included, is such a change and gets a round. Any change, a fix included, or a finding that makes
+the PR high risk moves it to the rules below, the
+rounds it has had counted, and it stays there. Up to "However the loop
+stops", the rest of this section is for a high-risk PR; the reports after
+it are for every PR.
 
 When a round up to the ninth brings no new valid finding in code or
 tests, push the collected wording fixes, if any. If the PR changed after

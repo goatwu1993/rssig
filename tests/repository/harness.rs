@@ -46,7 +46,13 @@ const REQUIRED: [&str; 14] = [
     "milestone",
     "checked_against",
 ];
-const OPTIONAL: [&str; 3] = ["already_done", "open_points", CLAIMED];
+const OPTIONAL: [&str; 4] = ["already_done", "open_points", RISK, CLAIMED];
+
+/// The risk class a scope gives its pull request (docs/glossary.md, "risk
+/// class"): `low: <reason>` or `high: <reason>`, and high when the field is
+/// absent. `scripts/pr-check.sh` reads the line, so it starts on the key's
+/// line in double quotes.
+const RISK: &str = "risk";
 
 /// The field a session writes first, alone, with the date: the task is held
 /// and its scope is being written (the take-task skill, section 2). It is
@@ -321,6 +327,26 @@ fn scope_problems(
             ));
         }
     }
+    if let Some(risk) = text(RISK, &mut problems) {
+        let class = ["low", "high"].into_iter().find(|class| {
+            risk.strip_prefix(class)
+                .and_then(|rest| rest.strip_prefix(": "))
+                .is_some_and(|reason| !reason.trim().is_empty())
+        });
+        match class {
+            None => problems.push(format!(
+                "{id}: `{RISK}` is not `low: <reason>` or `high: <reason>`"
+            )),
+            Some(class) => {
+                let start = format!("{RISK}: \"{class}: ");
+                if !yaml.lines().any(|line| line.starts_with(&start)) {
+                    problems.push(format!(
+                        "{id}: `{RISK}` does not start on one line as `{start}`"
+                    ));
+                }
+            }
+        }
+    }
     if let Some(milestone) = text("milestone", &mut problems)
         && milestone != "none"
         && !milestones.contains(&milestone)
@@ -579,6 +605,14 @@ checked_against: 30c69b1 2026-12-22
             "ask_first: none\nalready_done: [one thing]\nopen_points: [another]",
         ),
         ("sonnet: documents", "opus: code"),
+        (
+            "ask_first: none",
+            "ask_first: none\nrisk: \"low: one document\"",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: none\nrisk: \"high: a case\n  and its fixture\"",
+        ),
         // An entry the task adds is in no index yet, and only `depends_on`
         // keeps to one line.
         ("entries_changed: []", "entries_changed: [PATH-099]"),
@@ -672,6 +706,27 @@ checked_against: 30c69b1 2026-12-22
             "sonnet: documents and one test",
             "haiku: cheap",
             "`review` is not",
+        ),
+        // The class, and the one line `scripts/pr-check.sh` reads it from.
+        (
+            "ask_first: none",
+            "ask_first: none\nrisk: medium",
+            "`risk` is not",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: none\nrisk: \"low: \"",
+            "`risk` is not",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: none\nrisk: >-\n  low: one document",
+            "`risk` does not start on one line",
+        ),
+        (
+            "ask_first: none",
+            "ask_first: none\nrisk: 'high: a case'",
+            "`risk` does not start on one line",
         ),
         (
             "\"0.4.0\"",

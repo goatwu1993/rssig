@@ -8,6 +8,14 @@ conversation on 2026-12-09 ("design carefully. other agent must use this dev
 flow indefinitely long"; "yes go ahead"). It touches BUILD-T020: step 4 runs
 `package-check` with a private `CARGO_HOME`, which finishes that task too.
 
+Part of this design is read as superseded by the owner's answer of
+2026-12-23 (DOC-T040, in [doc-t040.md](doc-t040.md); the agent's reading,
+which the answer does not state): CI runs the heavy checks, so no command picks pre-push
+checks from the files a branch changes, `make pr-check` checks the commit
+and its pull request (BUILD-T033) and runs no step of "The cycle", and the
+"AGENTS.md text" below was not taken; AGENTS.md's "Commands" says what a
+session runs.
+
 ## Goal
 
 Every session, today and in a year, runs the same checks in the same order
@@ -183,24 +191,33 @@ push" is not settled: in review `make lint` and `make package-check` never
 failed in ten runs, the bugs came from the review rounds, and the verdict
 report and the PKITS and limbo harnesses matter only for verifier code), and
 the `BLOCKED:` lines of the corpus scripts and `package-check.sh` (nothing
-reads them until a runner exists). Both stay wanted for the later steps and
-are listed in the task's entry in TODO.md.
+reads them until a runner exists). The `BLOCKED:` lines stay wanted for the
+later steps and are listed in the task's entry in TODO.md; DOC-T040 wrote
+AGENTS.md's "Commands" and its steps 5 and 6, by the owner's answer of
+2026-12-23.
 
 **Owner decisions made while the whole design was built (2026-12-09, relayed
-by the parent session), still wanted for the later steps:** `make check`
-instead of `make pr-check`, and a target `make check-all` instead of
+by the parent session).** They are kept as recorded. Those that pick steps
+from the files a branch changes are read as superseded by the owner's
+answer of 2026-12-23 (DOC-T040; the agent's reading), each marked
+"(superseded)", and a session of the later steps builds none of them; the others stay wanted for the runner: `make check`
+instead of `make pr-check` (superseded: `make pr-check` is BUILD-T033's
+check of the commit and its pull request, and no command picks steps), and
+a target `make check-all` instead of
 `PR_CHECK_ALL=1` (no variable changes which steps run), with
-`scripts/check.sh`, `scripts/check.map` and `target/check/summary.md`;
+`scripts/check.sh`, `scripts/check.map` (superseded) and
+`target/check/summary.md`;
 `make check-plan` (a dry run: base, changed paths, each step with its rule),
-printed first by `make check`; `make doctor` (the tools and versions the
+printed first by `make check` (superseded); `make doctor` (the tools and versions the
 steps need, each with its install command; a tool a triggered step needs
 missing fails there, only a corpus that cannot be had leaves limbo or pkits
 blocked); the planner in Rust, called directly by the repository tests, kept
 out of both packages (a detached std-only crate), with shell only running the
-chosen steps; per-step logs under `target/check/<step>.log`, with only results,
+chosen steps (superseded); per-step logs under `target/check/<step>.log`, with only results,
 times and log paths on the terminal; two map rules beyond the design,
 `tests/** engine/tests/** : lint` and `LICENSE NOTICE engine/LICENSE
-engine/NOTICE : package`, since otherwise a test-only change ran every step.
+engine/NOTICE : package`, since otherwise a test-only change ran every step
+(superseded).
 
 **Measured while building it** (four cores, `make check-all`, every job):
 
@@ -230,7 +247,7 @@ engine/NOTICE : package`, since otherwise a test-only change ran every step.
   (BUILD-T024); CI's `package` job lacks the `thumbv7em-none-eabi` target, so
   no CI run builds the packaged engine for it (BUILD-T011); the review-loop
   skill names `make verdict-report` where a skill should defer to AGENTS.md
-  (DOC-T021).
+  (DOC-T021, which DOC-T040 finished).
 
 **Edges of the private `CARGO_HOME` of `make package-check`** (BUILD-T020's
 fix; settle them before it runs beside other Cargo jobs, in the runner's

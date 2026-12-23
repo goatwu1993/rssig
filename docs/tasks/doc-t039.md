@@ -13,13 +13,11 @@ agent's (AGENTS.md, "Pre-1.0 flow", items 1 and 2, and "skill upkeep" in the
 decision)" marker. TEST-T054 marks the entries by TEST-T052's rule, so this
 task waits for it and judges only what it left of:
 
-- the markers of DOC-T028 and DOC-T033, whose entries give a change to a
-  skill as the reason, or as one of two, and of DOC-T036 and DOC-T037,
+- the marker of DOC-T033, whose entry gives a change to a skill as one
+  reason of two (DOC-T028, which gave it as the reason, left with
+  DOC-T040), and of DOC-T036 and DOC-T037,
   each marked "it changes a skill", with what DOC-T037's document says is
-  asked first of BUILD-T034;
-- DOC-T021, which lost its marker in DOC-T038: it puts a pointer where the
-  review-loop skill names a re-run of `make verdict-report`, and if the
-  re-run would no longer be required, that removes a check.
+  asked first of BUILD-T034.
 
 A marker stays or goes by those rules alone; an entry states no rule of its
 own for when its session asks.

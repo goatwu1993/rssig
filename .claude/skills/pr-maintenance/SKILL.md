@@ -2,7 +2,8 @@
 name: pr-maintenance
 description: >-
   Keep a pull request as exactly one commit with a current title and
-  description, rebased on main, and merge it by squash with a written message.
+  description, rebased on main where its risk class asks for it, and merge
+  it by squash with a written message.
   Use whenever you commit to, push, rebase, describe or merge a PR branch.
 ---
 
@@ -16,7 +17,9 @@ is how to keep them. The command for each GitHub step is in
   fix, a rebase, a regenerated fixture) into it with `git commit --amend`;
   work that does not belong in it is another task with its own PR.
 - Before every push, `git rev-list --count origin/main..HEAD` prints `1`. If
-  it does not, `git reset --soft origin/main` and commit once.
+  it does not, `git reset --soft "$(git merge-base origin/main HEAD)"` and
+  commit once: the merge-base, because on a branch main has moved past a
+  reset to `origin/main` stages the undoing of what main merged since.
 - The commit message is the merge message: the PR title as subject and the
   body "Title and description" gives. Rewrite it whenever the change it
   describes changes.
@@ -37,13 +40,17 @@ is how to keep them. The command for each GitHub step is in
 
 ## Branch
 
-- Work only on the PR's own branch. Rebase on the latest main, never merge it
-  in (`git fetch origin main && git rebase origin/main`), then run the checks
-  again.
+- Work only on the PR's own branch. A high-risk PR (docs/glossary.md, "risk
+  class") is rebased on the latest main before each push and the merge,
+  never merged with it (`git fetch origin main && git rebase origin/main`).
+  A low-risk PR is rebased only when git reports a conflict with main
+  (owner, 2026-12-23): `make pr-check` fails it then, commands.md has
+  GitHub's answer, and that push gets a round (review-loop, "Stop").
 - Push with `git push --force-with-lease origin <branch>`. If the lease is
   refused, fetch and look before anything else; never plain `--force`, and
   never drop a commit you did not write without the owner's word.
-- Run the checks the `take-task` skill's section 5 lists before each push.
+- Run the checks the `take-task` skill's section 5 lists before each push,
+  a rebase's included; CI runs the others for the pushed head.
 
 ## Titles and merge messages
 
@@ -125,11 +132,28 @@ The description:
 - `<command>`: <its result>
 
 ## Verdict report
-<the output of `make verdict-report`, when AGENTS.md "Pre-1.0 flow" asks for it>
+<the report CI made for the head, when AGENTS.md "Pre-1.0 flow" asks for it>
 
 ## Review ledger
 - round <n>, `<head>`, <reviewer>: <each finding in a few words, with its judgement>
+- no round, `<head>`: <the fixes a low-risk PR pushed after a round>
 ```
+
+The verdict report is the one CI's "Verdict report" job made for the head
+(owner, 2026-12-23), and `make pr-check` fails one made from other inputs
+than the head's. So a push that changes those inputs goes in this order:
+take the section out of the description, heading included; push, and start
+the round if one is due, beside CI (review-loop, "Each round"); when the
+head's checks have finished, paste the report from the job's log and run
+`make pr-check` again (commands.md has the commands), which must fail
+nothing about the report; then judge the round,
+and merge or fix. Its failure that main has moved holds up no judging: the
+next push rebases, and "Merge" still asks for the latest main. Between the
+push and the paste the description holds no
+report. A push that leaves the inputs unchanged keeps the pasted report,
+which then names an older head and the same inputs. Round 1 is the
+exception: the report is in the description before
+review starts (AGENTS.md, "Pre-1.0 flow").
 
 A PR that has no task has no "Task scope" field and writes its outcome
 itself. A PR that changes AGENTS.md or a skill lists the cold-start audit
@@ -140,17 +164,31 @@ marked ready and does not merge.
 
 ## Merge
 
-- Merge when AGENTS.md "Pre-1.0 flow" allows: one commit on the latest main,
-  checks green (the fuzz job may still be running), review finished, no
+- Merge when AGENTS.md "Pre-1.0 flow" allows: one commit, on the latest main
+  for a high-risk PR and, for a low-risk one, with no conflict GitHub
+  reports (commands.md),
+  checks green (the fuzz job may still be running),
+  review finished, no
   ask-first change unanswered, every `done_when` item of the scope holds,
   and, for a change docs/testing.md
   "Measured figures" covers, the subagent's judgement that it passes.
-  Review is finished when `/review-loop` has
+  Where AGENTS.md "Pre-1.0 flow" asks for a verdict report, the description
+  carries the one CI made for this head, or for an earlier head with the
+  same inputs ("Title and description"). `make pr-check` checks only that
+  report's inputs line against the head's: it passes with no report and
+  cannot tell who made one, so read the section against the job's log
+  before merging (commands.md has the command).
+  Start `/review-loop` yourself once the PR is marked ready for review,
+  without waiting to be asked. A draft is not reviewed. For a high-risk
+  PR, review is finished when `/review-loop` has
   run and stopped and the head that merges is the head the last round
   reviewed whole, or the same commit by the test below, or any head pushed
-  after the twelfth round, the only case that merges unreviewed
-  (review-loop, "Stop"); start it yourself once the PR is marked ready for
-  review, without waiting to be asked. A draft is not reviewed.
+  after the twelfth round, the only case in which a high-risk PR merges
+  unreviewed (review-loop, "Stop"). For a
+  low-risk PR, review is finished when a round has run, each finding is
+  fixed, tracked or judged invalid, and nothing but the fixes of a round's
+  findings was pushed since the last round (review-loop, "Stop"); the next
+  bullet is for a high-risk PR.
 - A push after the last round reopens the review for one more whole-PR
   round, an extra round if it comes after the tenth, until two extra rounds
   are spent; a push after the twelfth round reopens nothing (review-loop,
@@ -162,6 +200,12 @@ marked ready and does not merge.
   `<reviewed-head>` and `HEAD`.
 - Squash, with the head you checked pinned (`sha`; commands.md), the PR title
   as subject and the commit body as body; never GitHub's default message.
+- After a merge without a rebase, read main's checks of the merge commit
+  (commands.md): the PR's own ran on a merge with an older main. One this
+  change turned red is fixed at once, in a pull request of a new task.
+  Not such a failure: `Verify (macos-latest)` cancelled for want of a
+  runner (BUILD-T040), and a run that a newer commit on main replaced while
+  it was queued, which is read on that commit.
 - Then tell the owner in the conversation: the merge commit, the checks
   passed or ignored, what was decided without asking, the follow-ups, the
   judgement under "Measured figures" if there was one, and what the review
