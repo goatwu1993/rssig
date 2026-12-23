@@ -95,8 +95,8 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T061` | TEST-T060 test: Find, or record as accepted, what the scan of `details` cannot see |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
-| `BUILD` | `BUILD-T053` | BUILD-T052 build: Measure a build cache and a split Lint job now that dependencies are optimised |
+| `DOC` | `DOC-T049` | DOC-T048 docs: Add the checks the LIMIT-T052 review named |
+| `BUILD` | `BUILD-T054` | BUILD-T053 build: Keep two sessions' builds out of one target directory |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1080,6 +1080,9 @@ that.
 - [ ] **BUILD-T052** build: Measure a build cache and a split Lint job now that dependencies are optimised (owner decision: CI change).
   A build cache was estimated to save too little to be offered, before BUILD-T051 made compiling take longer; a split of the Lint
   job, whose Clippy and documentation passes run one after another, was not offered. Neither was measured. Detail in [build-t052.md](docs/tasks/build-t052.md).
+- [ ] **BUILD-T053** build: Keep two sessions' builds out of one target directory.
+  Two checkouts that name one `CARGO_TARGET_DIR` can run each other's test binaries. Make the sharing fail, or
+  the name unique. Detail in [build-t053.md](docs/tasks/build-t053.md).
 
 ### CRL
 
@@ -1500,6 +1503,21 @@ that.
   The owner's answer of 2026-12-23 (DOC-T040) gives a low-risk PR one round and no rebase unless git reports a conflict; it does not say
   whether that rebase's push gets a round. Until answered it gets one: AGENTS.md "Pre-1.0 flow" item 3, the glossary's "review round" row,
   the review-loop skill's "Stop" and the pr-maintenance skill's "Branch" say so, and an answer that frees it changes all four.
+- [ ] **DOC-T044** docs: Hold each open task in a file of its own (owner decision: the skill steps the move replaces).
+  Owner decision (PR #383): "One file per task (Recommended)" (2026-12-23): the list and the next number are
+  derived from the files, and the milestone file goes. Detail in [doc-t044.md](docs/tasks/doc-t044.md).
+- [ ] **DOC-T045** docs: Notice a high-risk pull request that merged onto a main its head did not hold.
+  The merge call pins the head and nothing of the base. Preventing it takes a branch setting of the owner's;
+  noticing it does not. Detail in [doc-t045.md](docs/tasks/doc-t045.md).
+- [ ] **DOC-T046** docs: Say in a skill when a change raises the harness's version.
+  No skill or check makes a session read the rules of `docs/harness.md` for the version and for the history's
+  answered rows. Detail in [doc-t046.md](docs/tasks/doc-t046.md).
+- [ ] **DOC-T047** docs: Write the merge window into the coordinate-release skill.
+  Owner decision (PR #383): "Never: keep one at a time" (2026-12-23): each high-risk pull request still merges
+  from the latest main, one turn at a time. Detail in [doc-t047.md](docs/tasks/doc-t047.md).
+- [ ] **DOC-T048** docs: Add the checks the LIMIT-T052 review named.
+  Candidates for its session to weigh, some held in part by other tasks and two asked first. Detail in
+  [doc-t048.md](docs/tasks/doc-t048.md).
 
 ### BUILD
 

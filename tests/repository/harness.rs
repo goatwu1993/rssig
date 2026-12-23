@@ -436,6 +436,120 @@ fn document_problems(
     (problems, has_scope)
 }
 
+/// What is wrong with the harness's version (docs/glossary.md, "harness
+/// version"): the first line under the title of `harness` gives it and links
+/// the history page, no later line gives one, and the headings under "##
+/// Versions" in `history` are numbered from 1 with none left out or repeated,
+/// the last being it, with no numbered one outside that section.
+fn version_problems(harness: &str, history: &str) -> Vec<String> {
+    let numbered = |text: &str| text.starts_with(|first: char| first.is_ascii_digit());
+    let mut under_title = harness.lines().skip(1).skip_while(|line| line.is_empty());
+    let first = under_title.next();
+    let Some(stated) = first
+        .filter(|line| line.contains("](harness-history.md)"))
+        .and_then(|line| line.strip_prefix("Version ")?.split_once(' '))
+        .and_then(|(number, _)| number.parse::<usize>().ok())
+    else {
+        return vec![format!(
+            "docs/harness.md gives no \"Version <number>\" line that links its history: {first:?}"
+        )];
+    };
+    let mut problems: Vec<String> = under_title
+        .filter(|line| line.strip_prefix("Version ").is_some_and(numbered))
+        .map(|line| format!("docs/harness.md has a second version line: {line:?}"))
+        .collect();
+    let (mut versions, mut headings) = (false, Vec::new());
+    for line in history.lines() {
+        if let Some(section) = line.strip_prefix("## ") {
+            versions = section == "Versions";
+        } else if let Some(heading) = line.strip_prefix("### ") {
+            if versions {
+                headings.push(heading);
+            } else if numbered(heading) {
+                problems.push(format!("{heading:?} is headed outside \"Versions\""));
+            }
+        }
+    }
+    problems.extend(
+        (1..)
+            .zip(&headings)
+            .filter(|(number, heading)| !heading.starts_with(&format!("{number}: ")))
+            .map(|(number, heading)| format!("version {number} is headed {heading:?}")),
+    );
+    if headings.len() != stated {
+        problems.push(format!(
+            "docs/harness.md gives version {stated} and the history has {} versions",
+            headings.len()
+        ));
+    }
+    problems
+}
+
+#[test]
+fn the_harness_version_is_the_history_pages_last() {
+    let problems = version_problems(&read("docs/harness.md"), &read("docs/harness-history.md"));
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn a_harness_version_that_disagrees_with_its_history_is_named() {
+    let line = "# The harness\n\nVersion 2 of it; [history](harness-history.md).\n\nProse.\n";
+    let history = "## Versions\n\n### 1: a (d)\n\n### 2: b (d)\n\n## After\n\n### Not one\n";
+    assert_eq!(version_problems(line, history), Vec::<String>::new());
+    let differs = |harness: &str, history: &str, named: &[&str]| {
+        let found = version_problems(harness, history);
+        assert!(
+            found.len() == named.len() && found.iter().zip(named).all(|(f, n)| f.contains(n)),
+            "{harness:?} {history:?}: {found:?}"
+        );
+    };
+    // The line and the history differ, each way.
+    let more = line.replace("Version 2", "Version 3");
+    differs(&more, history, &["gives version 3 and the history has 2"]);
+    let fewer = line.replace("Version 2", "Version 1");
+    differs(&fewer, history, &["gives version 1 and the history has 2"]);
+    // No line, a line with no number, one with no link, one that is not first
+    // under the title, and a second line.
+    for harness in [
+        "# The harness\n\nHow work\n".to_owned(),
+        line.replace("Version 2", "Version two"),
+        line.replace("harness-history.md", "x.md"),
+        line.replace(
+            "[history](harness-history.md)",
+            "[harness-history.md](x.md)",
+        ),
+        line.replace("Version 2", "Prose.\n\nVersion 2"),
+    ] {
+        differs(&harness, history, &["gives no \"Version <number>\" line"]);
+    }
+    let twice = line.replace("Prose.", "Version 3 of it.");
+    differs(&twice, history, &["has a second version line"]);
+    // A heading with no colon, a number repeated, one left out, one headed
+    // outside "Versions" (with a colon, without, and under a longer name),
+    // and no "Versions" section.
+    let no_colon = history.replace("### 2: b", "### 2 b");
+    differs(line, &no_colon, &["version 2 is headed \"2 b (d)\""]);
+    let repeated = history.replace("### 2", "### 1");
+    differs(line, &repeated, &["version 2 is headed \"1: b (d)\""]);
+    let left_out = history.replace("### 1", "### 3");
+    differs(line, &left_out, &["version 1 is headed \"3: a (d)\""]);
+    let outside = history.replace("### Not one", "### 3: c (d)");
+    differs(line, &outside, &["\"3: c (d)\" is headed outside"]);
+    let outside_no_colon = history.replace("### Not one", "### 3 c (d)");
+    differs(line, &outside_no_colon, &["\"3 c (d)\" is headed outside"]);
+    let longer_name = history.replace(
+        "## After\n\n### Not one",
+        "## Versions of x\n\n### 3: c (d)",
+    );
+    differs(line, &longer_name, &["\"3: c (d)\" is headed outside"]);
+    let none = history.replace("## Versions", "## Past");
+    differs(
+        line,
+        &none,
+        &["\"1: a (d)\"", "\"2: b (d)\"", "the history has 0 versions"],
+    );
+}
+
 #[test]
 fn every_task_scope_has_its_fields_and_names_what_exists() {
     let todo = read("TODO.md");
