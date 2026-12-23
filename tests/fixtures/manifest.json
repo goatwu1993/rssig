@@ -11567,7 +11567,8 @@
         "path-013-bad-root-malformed-eku-padded-purpose-before-a-clean-copy",
         "path-013-bad-root-malformed-aki-with-revocation",
         "path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation",
-        "path-013-good-damaged-root-of-another-key"
+        "path-013-good-damaged-root-of-another-key",
+        "path-022-good-no-email-under-email-constraint"
       ]
     },
     {
@@ -12401,7 +12402,9 @@
         "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
         "path-007-good-leaf-no-eku-cross-root-under-other-root",
         "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
-        "path-013-bad-fetch-completes-the-path-to-a-damaged-root"
+        "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
+        "path-022-good-rollover-beside-a-root-with-an-email-constraint",
+        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected"
       ]
     },
     {
@@ -12432,7 +12435,12 @@
         "path-013-good-second-root-beside-a-misordered-cross-certificate",
         "path-013-bad-root-malformed-bc-with-a-path-to-another-root",
         "path-013-bad-root-malformed-ski-with-a-path-to-another-root",
-        "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc"
+        "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
+        "path-022-good-rollover-beside-a-root-with-an-email-constraint",
+        "path-022-good-second-root-beside-an-undecodable-root-with-an-email-constraint",
+        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
+        "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for",
+        "path-022-good-second-root-beside-a-constrained-root-with-a-malformed-ski"
       ]
     },
     {
@@ -12454,7 +12462,8 @@
         "path-007-bad-leaf-no-eku-under-root-eku-and-constrained-root",
         "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku",
         "path-007-good-leaf-no-eku-under-constrained-root",
-        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku-without-revocation"
+        "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku-without-revocation",
+        "path-022-good-email-subject-beside-dns-name"
       ]
     },
     {
@@ -12519,6 +12528,148 @@
       },
       "cases": [
         "path-023-bad-root-no-subtrees"
+      ]
+    },
+    {
+      "file": "good-path-email-subject.exe",
+      "sha256": "08eef638f3cf67ce015f64c3b5d7f89219d2354492104760aab2729ecc3364d2",
+      "bytes": 2240,
+      "description": "PATH-T073 signed inert PE; email-subject: the signer of good-path-basic.exe with emailAddress=publisher@mail.invalid in its subject and no subjectAltName. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root with an rfc822Name constraint.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-email-subject",
+        "path-022-bad-email-subject-not-permitted",
+        "path-022-bad-email-subject-excluded"
+      ]
+    },
+    {
+      "file": "good-path-email-subject-dns-name.exe",
+      "sha256": "4f5310120de61f914b408461c4199a858bf166b6ab191b12f926dfe0c18bf7c3",
+      "bytes": 2272,
+      "description": "PATH-T073 signed inert PE; email-subject-dns-name: the signer of good-path-root-name.exe (dNSName app.allowed.invalid) with emailAddress=publisher@mail.invalid in its subject. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root with an rfc822Name constraint.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-email-subject-beside-dns-name",
+        "path-022-bad-email-subject-beside-dns-name-excluded"
+      ]
+    },
+    {
+      "file": "good-path-smtp-utf8-mailbox.exe",
+      "sha256": "8eb24ac299cfadf2530bb6e5f6bbd4e4b00d49639b023c7516527373e1bd4ced",
+      "bytes": 2248,
+      "description": "PATH-T073 signed inert PE; smtp-utf8-mailbox: the signer of good-path-basic.exe with a subjectAltName holding one SmtpUTF8Mailbox (RFC 9598) at mail.invalid. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root with an rfc822Name constraint.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-smtp-utf8-mailbox",
+        "path-022-bad-smtp-utf8-mailbox-not-permitted",
+        "path-022-bad-smtp-utf8-mailbox-excluded"
+      ]
+    },
+    {
+      "file": "good-path-rollover-email-subject.exe",
+      "sha256": "bf37b24a2857601df7098763a16306f626e59694a642bf071fb635f0be2f247a",
+      "bytes": 2624,
+      "description": "PATH-T073 signed inert PE; a rollover: the signer of good-path-rollover-aki-key-repeated-first.exe with emailAddress=publisher@mail.invalid in its subject, followed by two CA certificates of one name (the root's) and one key, the first by the PATH-T001 root and the second by the other root. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: ambiguous_issuer_keys with CRLs that name no key; verified through the second certificate where the first root has an rfc822Name constraint.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-rollover-beside-a-root-with-an-email-constraint",
+        "path-022-good-second-root-beside-an-undecodable-root-with-an-email-constraint",
+        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
+        "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for",
+        "path-022-good-second-root-beside-a-constrained-root-with-a-malformed-ski"
+      ]
+    },
+    {
+      "file": "path-root-email-excluded-eku-not-oids.der",
+      "sha256": "70ecdff42eef1649787ea8f0eda77b4a482a1a1742b223bf46266a5b0cefbbf7",
+      "bytes": 434,
+      "description": "PATH-T073 certificate witness/configured anchor: root-email-excluded-eku-not-oids, path-root-email-excluded.der with the extKeyUsage of path-root-eku-not-oids.der, a SEQUENCE that holds no OID. Variants are re-signed with public deterministic test keys. Expected outcome with a signer that has an email name: no path ends at it, and another root's can verify.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-second-root-beside-an-undecodable-root-with-an-email-constraint"
+      ]
+    },
+    {
+      "file": "path-root-email-excluded-undecodable-ski.der",
+      "sha256": "2ae160143197d342f67449ff18570ee16a37e700ca50142d77c9175df77ecb64",
+      "bytes": 400,
+      "description": "PATH-T073 certificate witness/configured anchor: root-email-excluded-undecodable-ski, path-root-email-excluded.der with the subjectKeyIdentifier of path-root-undecodable-ski.der, whose value does not decode. Variants are re-signed with public deterministic test keys. Expected outcome with a signer that has an email name: no path ends at it, and another root's can verify.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-second-root-beside-a-constrained-root-with-a-malformed-ski"
+      ]
+    },
+    {
+      "file": "path-root-email-permitted.der",
+      "sha256": "89034909333af77235c4abb9fed2b73c524c04651bbe6020d60e9327078f5db9",
+      "bytes": 426,
+      "description": "PATH-T073 certificate witness/configured anchor: root-email-permitted, path-root.der with one critical nameConstraints added: a permitted rfc822Name elsewhere.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer that has an email name: certificate_chain_invalid at certificate_chain, name_constraint_violation; with good-path-basic.exe, which has none: trusted chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-bad-email-subject-not-permitted",
+        "path-022-bad-smtp-utf8-mailbox-not-permitted",
+        "path-022-good-no-email-under-email-constraint"
+      ]
+    },
+    {
+      "file": "path-root-email-excluded.der",
+      "sha256": "858701bf10c09c2eab15d9e1bcf61b6b41c9c8977a20f437539338b15cbf7cbf",
+      "bytes": 420,
+      "description": "PATH-T073 certificate witness/configured anchor: root-email-excluded, path-root.der with one critical nameConstraints added: an excluded rfc822Name mail.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer that has an email name: certificate_chain_invalid at certificate_chain, name_constraint_violation, unless a path to another configured root is valid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-bad-email-subject-excluded",
+        "path-022-bad-email-subject-beside-dns-name-excluded",
+        "path-022-bad-smtp-utf8-mailbox-excluded",
+        "path-022-good-rollover-beside-a-root-with-an-email-constraint"
       ]
     },
     {
@@ -12929,7 +13080,9 @@
         "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys",
         "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
         "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
-        "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root"
+        "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root",
+        "path-022-good-rollover-beside-a-root-with-an-email-constraint",
+        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected"
       ]
     },
     {
@@ -13139,7 +13292,11 @@
         "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
         "path-013-bad-fetch-keeps-the-revocation-of-a-path-to-a-damaged-root",
         "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
-        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc",
+        "path-022-good-email-subject",
+        "path-022-good-smtp-utf8-mailbox",
+        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
+        "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for"
       ]
     },
     {
@@ -13255,7 +13412,9 @@
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed",
         "path-013-good-rollover-beside-a-misordered-cross-certificate",
-        "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys"
+        "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys",
+        "path-022-good-rollover-beside-a-root-with-an-email-constraint",
+        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected"
       ]
     },
     {
@@ -13367,7 +13526,24 @@
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
-        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
+        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies",
+        "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for"
+      ]
+    },
+    {
+      "file": "path-rollover-akid-revoked-signer.crl",
+      "sha256": "35d9eca0135c52dfd64558cf5ee78401c86c50754e4bc5e4cb39bc809f2d287d",
+      "bytes": 239,
+      "description": "PATH-T073: path-rollover-akid.crl with a later thisUpdate and one entry, the signer of good-path-rollover-email-subject.exe (serial 172), correctly signed by the rollover key; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for"
       ]
     },
     {

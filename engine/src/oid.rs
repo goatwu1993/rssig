@@ -74,14 +74,21 @@ fn read_oid(content: &[u8], mask: u128) -> Option<String> {
 /// [`dotted_oid`] is, so also for a sub-identifier past 128 bits, which is an
 /// OID that no report could write exactly.
 pub(crate) fn exact_oid(content: &[u8]) -> Option<String> {
+    if !is_oid_content(content) {
+        return None;
+    }
+    dotted_oid(content)
+}
+
+/// Whether content octets are a DER OID's (X.690 8.19): an arc completes at
+/// the last octet and none is padded with a leading 0x80. A sub-identifier
+/// past 128 bits, which [`exact_oid`] cannot write, is one here.
+pub(crate) fn is_oid_content(content: &[u8]) -> bool {
     let padded = content
         .iter()
         .enumerate()
         .any(|(i, &octet)| octet == 0x80 && (i == 0 || content[i - 1] & 0x80 == 0));
-    if content.last().is_none_or(|last| last & 0x80 != 0) || padded {
-        return None;
-    }
-    dotted_oid(content)
+    content.last().is_some_and(|last| last & 0x80 == 0) && !padded
 }
 
 /// Whether the octets x509-cert holds for `oid` are a DER OID ([`exact_oid`]):

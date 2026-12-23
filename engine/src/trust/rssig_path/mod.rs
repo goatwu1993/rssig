@@ -9,9 +9,9 @@
 //! rssig's rules, and agrees with webpki 0.103.16 exactly, including where
 //! webpki departs from RFC 5280 (every such place names the task that will
 //! decide it), but for the rules rssig decided otherwise on purpose: the
-//! path differential's predicted differences (PATH-027, PATH-023,
-//! PATH-036, PATH-039), which `Reading::Webpki` undoes. Each rule, with the decision
-//! entry that owns it and the webpki source it was matched against, is
+//! path differential's predicted differences (PATH-027, PATH-022, PATH-023,
+//! PATH-036, PATH-037, PATH-039), which `Reading::Webpki` undoes. Each rule,
+//! with the decision entry that owns it and the webpki source it was matched against, is
 //! listed in `docs/path-builder.md`.
 //!
 //! A search is depth-first from the signer. At each certificate it applies
@@ -170,7 +170,7 @@ impl PathBuilder for Rssig {
 /// of what webpki does (`differential.rs`). It reads roots as rssig's
 /// builder does, since no predicted difference touches how an anchor is
 /// read; its search applies an anchor's name constraints as webpki does
-/// (PATH-023).
+/// (PATH-022, PATH-023).
 #[cfg(feature = "path-differential")]
 pub(crate) struct Prediction;
 
@@ -231,7 +231,7 @@ pub(crate) fn readings(
 }
 
 /// Test-only: each certificate of a search under whose name-constraint rule
-/// webpki 0.103.16 lacks (PATH-023, PATH-036) rssig's search may fail where
+/// webpki 0.103.16 lacks (PATH-022, PATH-023, PATH-036) rssig's search may fail where
 /// webpki's does not, with the failure: a search with one is one in which
 /// rssig's builder may differ from webpki by design, so the path
 /// differential compares webpki with `Prediction` there
@@ -242,7 +242,10 @@ pub(crate) fn readings(
 /// (`MalformedNameConstraint`) only when the signer or a candidate has a
 /// dNSName that could be compared with it (`names::may_compare_dns`), so a
 /// search with none, as most code-signing chains are, is still compared with
-/// rssig's builder itself. A certificate that does not read has none.
+/// rssig's builder itself; and `NameConstraintViolation` when it has an
+/// rfc822Name subtree and the signer or a candidate an email name webpki
+/// compares with none (`names::holds_email_name`). A certificate that does
+/// not read has none.
 #[cfg(feature = "path-differential")]
 pub(crate) fn constraint_rules<'a>(
     signer: &'a [u8],
@@ -252,6 +255,9 @@ pub(crate) fn constraint_rules<'a>(
     let dns = core::iter::once(signer)
         .chain(candidates.iter().copied())
         .any(names::may_compare_dns);
+    let email = core::iter::once(signer)
+        .chain(candidates.iter().copied())
+        .any(names::holds_email_name);
     let mut found = Vec::new();
     if let Some(error) = Cert::read(signer)
         .ok()
@@ -260,11 +266,16 @@ pub(crate) fn constraint_rules<'a>(
         found.push((signer, error));
     }
     for der in candidates.iter().chain(roots).copied() {
-        let error = Anchor::read(der)
+        let Some(constraints) = Anchor::read(der)
             .ok()
             .and_then(|anchor| anchor.name_constraints)
-            .and_then(names::constraints_rule);
-        match error {
+        else {
+            continue;
+        };
+        if email && names::constrains_email(constraints) {
+            found.push((der, PathError::NameConstraintViolation));
+        }
+        match names::constraints_rule(constraints) {
             Some(PathError::MalformedNameConstraint) if !dns => {}
             Some(error) => found.push((der, error)),
             None => {}
@@ -534,7 +545,7 @@ enum Role {
 struct Search<'s, 'p> {
     /// How each candidate issuer is read, and whether rssig's name-constraint
     /// rules and key-identifier rule that webpki does not have are taken
-    /// (`names.rs`, PATH-023, PATH-036; `path_key_identifiers`, PATH-039).
+    /// (`names.rs`, PATH-022, PATH-023, PATH-036; `path_key_identifiers`, PATH-039).
     reading: Reading,
     anchors: &'s [Anchor<'p>],
     candidates: &'p [CertificateDer<'p>],

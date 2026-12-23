@@ -30,9 +30,10 @@ certificate otherwise: a critical policy extension is let through
 (PATH-027), for rssig's check to process, where webpki rejects it
 (`UnsupportedCriticalExtension`); it is a `Reading` of a certificate
 (`cert.rs`), told apart by `PredictedDifference::of`. The others are
-name-constraint rules of the search that webpki does not have (PATH-023,
-PATH-036): an empty subtree list or none, a dNSName constraint with a
-leading period, and a signer's constraints, taken under `Reading::Rssig`
+name-constraint rules of the search that webpki does not have (PATH-022,
+PATH-023, PATH-036): an empty subtree list or none, a dNSName constraint with
+a leading period, a signer's constraints, and an rfc822Name constraint over an
+emailAddress in a subject or a SmtpUTF8Mailbox, taken under `Reading::Rssig`
 only (`names.rs`) and told apart by `PredictedDifference::of_constraints`
 for the signer, each candidate and each root. PATH-039's key-identifier
 rule is one more of the search (`key_identifiers` in `mod.rs`): a signer or
@@ -129,7 +130,8 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | Each subjectAltName name, then the subject as a directoryName, is checked against the permitted then the excluded subtrees; octets after the subtrees fail only once every name passes | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `subject_name/mod.rs`, `check_name_constraints`, `check_presented_id_conforms_to_constraints` |
 | A dNSName is within a constraint that is a suffix on a label boundary; an empty constraint matches all; a wildcard name matches an excluded subtree by its first label; a malformed name or constraint fails | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `dns_name.rs`, `presented_id_matches_reference_id`, `is_valid_dns_id` |
 | An iPAddress is within an address-and-prefix-mask subtree of its family; a mask that is not a prefix fails | [PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed) | `ip_address.rs`, `presented_id_matches_constraint` |
-| A directoryName or URI constraint is not processed: it never permits and always excludes a name of its form; a name of another unsupported form fails a constraint of the same form, and an emailAddress in the subject is compared with none (PATH-T036, PATH-T073, PATH-T074) | [PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed) | `subject_name/mod.rs`, `check_presented_id_conforms_to_constraints` |
+| A directoryName or URI constraint is not processed: it never permits and always excludes a name of its form; a name of another unsupported form fails a constraint of the same form (PATH-T036, PATH-T074) | [PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed) | `subject_name/mod.rs`, `check_presented_id_conforms_to_constraints` |
+| An emailAddress in the subject, beside a subjectAltName or not, and a SmtpUTF8Mailbox fail an rfc822Name constraint as an rfc822Name does, with no comparison charged for it | [PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed) | none: webpki compares neither with one (`PredictedDifference::EmailNameConstraint`) |
 | A subtree with a minimum or maximum fails (`TrailingData(GeneralName)`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | `subject_name/mod.rs`, `general_subtree` |
 | A nameConstraints with neither subtree list, or a list with no subtree, fails before any name is compared (`EmptyNameConstraints`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as no constraint (`PredictedDifference::EmptyNameConstraints`) |
 | A dNSName constraint with a leading period is malformed where a dNSName is compared with it (`MalformedNameConstraint`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as any name below it (`PredictedDifference::LeadingPeriodDnsConstraint`) |

@@ -5,13 +5,27 @@
 //! RFC 5280 says otherwise (PATH-T036 decides those departures), but for
 //! the constraints RFC 5280 forbids, which rssig refuses and webpki reads
 //! (PATH-023, PATH-036, PATH-T033): an empty subtree list or none, a dNSName
-//! constraint with a leading period, and a signer's constraints. Those are
+//! constraint with a leading period, and a signer's constraints; and for the
+//! email names webpki compares with no rfc822Name constraint (PATH-022): an
+//! emailAddress in the subject and a SmtpUTF8Mailbox. Those are
 //! taken under `Reading::Rssig` only; `Reading::Webpki` reads them as
 //! webpki does, for the path differential's prediction.
 use super::Limits;
 use super::cert::{Cert, Reading, Remembered};
 use super::error::{PathError, Structure};
-use super::reader::{CONTEXT_0, CONTEXT_1, Reader, SEQUENCE, read_all, read_all_optional};
+use super::reader::{CONTEXT_0, CONTEXT_1, OID, Reader, SEQUENCE, read_all, read_all_optional};
+
+/// `SET OF`, as a RelativeDistinguishedName is.
+const SET: u8 = 0x31;
+
+/// emailAddress, 1.2.840.113549.1.9.1 (RFC 5280 appendix A.1).
+const EMAIL_ADDRESS: [u8; 9] = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x01];
+
+/// id-on-SmtpUTF8Mailbox, 1.3.6.1.5.5.7.8.9 (RFC 9598 section 3).
+const SMTP_UTF8_MAILBOX: [u8; 8] = [0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x08, 0x09];
+
+/// The tag number of an rfc822Name, as `Name::Unsupported` holds it.
+const RFC822_NAME: u8 = 1;
 
 /// One GeneralName, as far as name constraints read it.
 #[derive(Clone, Copy)]
@@ -24,8 +38,11 @@ enum Name<'a> {
     /// A uniformResourceIdentifier. Its value is never compared: any URI
     /// constraint fails it.
     Uri,
-    /// otherName, rfc822Name, x400Address, ediPartyName or registeredID, by
-    /// its tag number.
+    /// An otherName's content octets. Read only for its type, which may make
+    /// it an email name (`is_mailbox`).
+    Other(&'a [u8]),
+    /// rfc822Name, x400Address, ediPartyName or registeredID, by its tag
+    /// number.
     Unsupported(u8),
 }
 
@@ -37,9 +54,47 @@ fn general_name<'a>(reader: &mut Reader<'a>) -> Result<Name<'a>, PathError> {
         0xa4 => Name::Directory,
         0x87 => Name::Ip(value),
         0x86 => Name::Uri,
-        0xa0 | 0x81 | 0xa3 | 0xa5 | 0x88 => Name::Unsupported(tag & 0x1f),
+        0xa0 => Name::Other(value),
+        0x81 | 0xa3 | 0xa5 | 0x88 => Name::Unsupported(tag & 0x1f),
         _ => return Err(PathError::BadDer),
     })
+}
+
+/// Whether an otherName is a SmtpUTF8Mailbox, which an rfc822Name constraint
+/// covers (RFC 9598 section 6), by its type-id. One whose type-id does not
+/// read as a DER OID counts as one, since it cannot be told from one.
+fn is_mailbox(other_name: &[u8]) -> bool {
+    match Reader::new(other_name).expect(OID) {
+        Ok(id) => may_be(id, &SMTP_UTF8_MAILBOX),
+        Err(_) => true,
+    }
+}
+
+/// Whether an OID's content octets are `sought`, or are no DER OID and so
+/// cannot be told from it.
+fn may_be(id: &[u8], sought: &[u8]) -> bool {
+    id == sought || !crate::oid::is_oid_content(id)
+}
+
+/// Whether a subject (a Name's content octets) holds an emailAddress, in any
+/// RDN and at any place in it, whatever its value. A subject that does not
+/// read as far as that, or an attribute whose type is no DER OID, counts as
+/// one.
+pub(super) fn holds_email_address(subject: &[u8]) -> bool {
+    fn search(subject: &[u8]) -> Result<bool, PathError> {
+        let mut rdns = Reader::new(subject);
+        while !rdns.at_end() {
+            let mut attributes = Reader::new(rdns.expect(SET)?);
+            while !attributes.at_end() {
+                let mut attribute = Reader::new(attributes.expect(SEQUENCE)?);
+                if may_be(attribute.expect(OID)?, &EMAIL_ADDRESS) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+    search(subject).unwrap_or(true)
 }
 
 /// Whether a subtree permits or excludes.
@@ -86,8 +141,10 @@ pub(super) fn signer_constraints(signer: &Cert<'_>, reading: Reading) -> Result<
 }
 
 /// One NameConstraints value against `certificates`: each one's
-/// subjectAltName names, in order, then its subject as a directoryName.
-/// Octets after the subtrees fail it, but only once every certificate has
+/// subjectAltName names, in order, then its subject as a directoryName. An
+/// emailAddress in the subject, beside a subjectAltName or not, and a
+/// SmtpUTF8Mailbox count as rfc822Names too (PATH-022), which webpki 0.103.16
+/// does not take them for. Octets after the subtrees fail it, but only once every certificate has
 /// passed (`read_all_optional`). Under `Reading::Rssig`, a value that is
 /// otherwise read whole but has neither subtree list, or a list with no
 /// subtree, fails before any name is compared (PATH-023); webpki 0.103.16
@@ -111,12 +168,15 @@ fn check_certificates<'v>(
             let mut names = Reader::new(names);
             while !names.at_end() {
                 let name = general_name(&mut names)?;
-                conforms(name, permitted, excluded, limits, reading)?;
+                let email = reading == Reading::Rssig
+                    && matches!(name, Name::Other(other) if is_mailbox(other));
+                conforms(name, email, permitted, excluded, limits, reading)?;
             }
         }
         // The subject, whatever it holds, is checked as a directoryName:
         // PATH-T036 decides processing a directoryName constraint.
-        conforms(Name::Directory, permitted, excluded, limits, reading)?;
+        let email = reading == Reading::Rssig && cert.subject_holds_email();
+        conforms(Name::Directory, email, permitted, excluded, limits, reading)?;
     }
     Ok(())
 }
@@ -160,6 +220,54 @@ pub(super) fn constraints_rule(value: &[u8]) -> Option<PathError> {
     None
 }
 
+/// Test-only: whether a NameConstraints value (its content octets) has an
+/// rfc822Name subtree, as far as it reads. The path differential's
+/// prediction (`differential.rs`, `PredictedDifference::of_constraints`).
+#[cfg(feature = "path-differential")]
+pub(super) fn constrains_email(value: &[u8]) -> bool {
+    fn search(value: &[u8]) -> Result<bool, PathError> {
+        let mut value = Reader::new(value);
+        for tag in [CONTEXT_0, CONTEXT_1] {
+            let mut list = Reader::new(subtrees(&mut value, tag)?.unwrap_or_default());
+            while !list.at_end() {
+                let base = general_name(&mut Reader::new(list.expect(SEQUENCE)?))?;
+                if matches!(base, Name::Unsupported(RFC822_NAME)) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+    search(value).unwrap_or(false)
+}
+
+/// Test-only: whether `der`, read as a signer or candidate is, has an email
+/// name webpki 0.103.16 compares with no rfc822Name constraint: an
+/// emailAddress in its subject, or a SmtpUTF8Mailbox in its subjectAltName as
+/// far as that reads. A certificate that does not read has none: it is on no
+/// path.
+#[cfg(feature = "path-differential")]
+pub(super) fn holds_email_name(der: &[u8]) -> bool {
+    let Ok(cert) = Cert::read(der) else {
+        return false;
+    };
+    if cert.subject_holds_email() {
+        return true;
+    }
+    let mut names = Reader::new(
+        cert.extension(Remembered::SubjectAltName)
+            .unwrap_or_default(),
+    );
+    while !names.at_end() {
+        match general_name(&mut names) {
+            Ok(Name::Other(other)) if is_mailbox(other) => return true,
+            Ok(_) => {}
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
 /// Test-only: whether a dNSName of `der`, read as a signer or candidate is,
 /// could be compared with a dNSName constraint: it has a subjectAltName
 /// that holds one, or one that does not read as far as that (so whether it
@@ -195,9 +303,13 @@ fn subtrees<'v>(value: &mut Reader<'v>, tag: u8) -> Result<Option<&'v [u8]>, Pat
 /// One name against the permitted subtrees, then the excluded ones. A name
 /// passes a permitted list unless some subtree of its form does not match
 /// it and none does; any excluded subtree of its form that matches it fails
-/// it. Every subtree read counts against the comparison limit.
+/// it. Every subtree read counts against the comparison limit. With `email`
+/// the name is, or holds, an email name that is no rfc822Name, and any
+/// rfc822Name subtree fails it, as one fails an rfc822Name: the form is not
+/// processed (PATH-022, PATH-T074).
 fn conforms(
     name: Name<'_>,
+    email: bool,
     permitted: Option<&[u8]>,
     excluded: Option<&[u8]>,
     limits: &mut Limits<'_>,
@@ -228,6 +340,12 @@ fn conforms(
                     kind == Kind::Excluded
                 }
                 (Name::Unsupported(name), Name::Unsupported(base)) if name == base => {
+                    return Err(PathError::NameConstraintViolation);
+                }
+                (Name::Other(_), Name::Other(_)) => {
+                    return Err(PathError::NameConstraintViolation);
+                }
+                (_, Name::Unsupported(RFC822_NAME)) if email => {
                     return Err(PathError::NameConstraintViolation);
                 }
                 _ => continue,

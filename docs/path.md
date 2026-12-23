@@ -1178,8 +1178,11 @@ names. An iPAddress is within an address-and-mask subtree of its own family
 (`InvalidNetworkMaskConstraint`). The other forms are not processed: a
 directoryName or URI constraint never permits and always excludes a name of
 its form, the subject counting as a directoryName, and a name of any other
-form fails a constraint of the same form. Each failure is
-`certificate_chain_invalid` at `certificate_chain`.
+form fails a constraint of the same form. An emailAddress in the subject,
+whether the certificate has a subjectAltName or not, and a SmtpUTF8Mailbox in
+the subjectAltName fail an rfc822Name constraint as an rfc822Name does; so do
+a subject and an otherName that cannot be read far enough to tell. Each
+failure is `certificate_chain_invalid` at `certificate_chain`.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -1190,19 +1193,90 @@ form fails a constraint of the same form. Each failure is
     instance of that name form appears in the subject field or
     subjectAltName extension of a subsequent certificate, then the
     application MUST either process the constraint or reject the
-    certificate."
+    certificate." Without a subjectAltName, "the rfc822Name constraint MUST
+    be applied to the attribute of type emailAddress in the subject
+    distinguished name"; it does not say what holds beside one.
+  - RFC 9598 section 6, which updates that section "to extend rfc822Name name
+    constraints to SmtpUTF8Mailbox subjectAltNames": validators "will apply
+    name constraint comparison to the subject distinguished name and both
+    forms of subject alternative names, rfc822Name and SmtpUTF8Mailbox".
+  - OpenSSL 3a3f1356 checks every emailAddress of the subject, beside a
+    subjectAltName or not (`crypto/x509/v3_ncons.c:300-331`), and a
+    SmtpUTF8Mailbox as an email name (`:508-516`). Bouncy Castle e03fee0b
+    checks every emailAddress of the subject alike
+    (`prov/.../RFC3280CertPathUtilities.java:1024-1038`), and compares a
+    SmtpUTF8Mailbox with otherName constraints only
+    (`core/.../PKIXNameConstraintValidator.java:65-125`), so it accepts one
+    an rfc822Name constraint excludes; rssig follows RFC 9598 there. Both
+    skip a self-issued certificate that is not the last, which rssig does not
+    until PATH-T036.
   - rssig's path builder, `rssig_path/names.rs`, matched against webpki
     0.103.16 `subject_name/mod.rs`
     (`check_presented_id_conforms_to_constraints`) and `ip_address.rs`
-    (`presented_id_matches_constraint`).
+    (`presented_id_matches_constraint`), but for the subject's emailAddress
+    and the SmtpUTF8Mailbox, which webpki compares with no rfc822Name
+    constraint: the path differential predicts webpki there
+    (`PredictedDifference::EmailNameConstraint`).
   - Departures to end (owner, PR #375, 2026-12-23): PATH-T036 processes
-    directoryName constraints and PATH-T074 rfc822Name and URI ones. Until
-    PATH-T073, an emailAddress in the subject and a SmtpUTF8Mailbox in the
-    subjectAltName are compared with no rfc822Name constraint, so one that
-    breaks it passes.
+    directoryName constraints and PATH-T074 rfc822Name and URI ones.
 - **Unit tests:** `an_ip_address_must_be_within_the_subtree`,
-  `directory_names_uris_and_other_forms_are_not_processed`
-  (`engine/src/trust/rssig_path/tests.rs`).
+  `directory_names_uris_and_other_forms_are_not_processed`,
+  `an_email_name_fails_under_any_email_constraint`,
+  `a_subject_that_does_not_read_counts_as_an_email_name` and
+  `a_path_failed_for_an_email_name_does_not_stop_the_search`
+  (`engine/src/trust/rssig_path/tests.rs`);
+  `an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_prediction`
+  (`engine/src/trust/differential/tests.rs`);
+  `bad_path_email_name_under_an_email_constraint` and
+  `good_path_email_name_without_an_email_constraint`
+  (`tests/cli/certificate_paths.rs`); and
+  `the_email_name_cases_rest_on_one_added_name_or_constraint`
+  (`engine/src/tests/certificate_paths.rs`), which pins what each fixture
+  changes.
+- **Note:** before PATH-T073 an emailAddress in the subject and a
+  SmtpUTF8Mailbox were compared with no rfc822Name constraint, as webpki
+  compares them with none, so one that broke it passed.
+- **Owner decision (2026-12-24, PR #390, "Keep simple rule
+  (Recommended)"):** a path that fails for an email name does not stop the
+  search: it spends no later comparison and nothing of what rssig's check
+  charges, and the next candidate is tried (PATH-009). So a search that
+  before PATH-T073 ran into a limit on such a path (the name comparisons, or
+  the policy steps of PATH-029) may now accept a later candidate whose path
+  is valid on its own. The owner kept that, as for PATH-023 and PATH-039,
+  rather than fail the path only after rssig's check
+  (`a_path_failed_for_an_email_name_does_not_stop_the_search`). Bouncy Castle
+  e03fee0b searches on in the same way, with what is left of its one limit
+  (`prov/.../PKIXCertPathBuilderSpi.java:207-214`, `:254-269`); OpenSSL
+  3a3f1356 tries no other chain (`crypto/x509/x509_vfy.c:271`, `:288`).
+- **Owner decision (2026-12-24, PR #390, "Allow it (Recommended)", twice, and
+  "Yes, all eight (Recommended)"):** a path that fails for an email name fails
+  before rssig's check, so what that check, or a CRL asked for the path, would
+  have done to the file no longer happens, and the file may verify by another
+  path or signature that is valid on its own. Before PATH-T073 such a file was
+  rejected in these ways:
+  - no other path was tried after the chosen one was refused:
+    `ambiguous_issuer_keys` (CRL-008), or a root with one of PATH-013's eight
+    extensions that does not decode, three of them until PATH-T016; for the root,
+    the other path must end at one of another name or key, which PATH-013
+    judges in turn
+    (`good_path_beside_one_that_breaks_an_email_constraint` in
+    `tests/cli/certificate_paths.rs`);
+  - with `--fetch-crls`, when the other path needed a CRL too, what the first
+    path's request brought or used up counted against it: the source aborted
+    (CRL-047), or the CRL was newer and listed the signer, did not load
+    (CRL-061) or filled the store (LIMIT-002)
+    (`crl_fetch_asks_nothing_for_a_path_that_breaks_an_email_constraint` in
+    `tests/cli/crl_fetch.rs`).
+
+  So a newer CRL that only such a path's request would have brought is not
+  seen, though it is genuine; each certificate of the accepted path below its
+  root still needs a current CRL of its own. The owner allowed this rather
+  than judge email names after every other check: every other name constraint
+  fails a path at the same point, and the CA certificate that opens the first
+  path is not signed content, so damaging it had the same effect. Bouncy
+  Castle e03fee0b also drops a failed path and tries the next
+  (`PKIXCertPathBuilderSpi.java:254-269`); OpenSSL 3a3f1356 builds one chain
+  and checks its revocation before its names (`x509_vfy.c:271-288`).
 
 ### PATH-023: A name constraint outside RFC 5280's syntax fails the path
 

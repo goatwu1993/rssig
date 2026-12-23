@@ -26,8 +26,13 @@ PATH-022 (Observed).
 - [certificate-paths.md](../certificate-paths.md) says "URI constraints are
   rejected when a URI SAN is present", and that other unsupported forms are
   rejected: it changes with the rule.
-- It waits for PATH-T073, which makes the subject's emailAddress and a
-  SmtpUTF8Mailbox count as email names.
+- The subject's emailAddress and a SmtpUTF8Mailbox count as email names
+  since PATH-T073, and fail every rfc822Name constraint until this task
+  compares them. OpenSSL refuses an emailAddress that is not an IA5String
+  (`crypto/x509/v3_ncons.c:323-324`), and RFC 9598 section 6, before it
+  compares a SmtpUTF8Mailbox, converts U-labels to A-labels (section 5's
+  setup), lowercases both sides and strips the Local-part and "@". The path
+  differential's `EmailNameConstraint` then covers an rfc822Name too.
 - The flags `rfc822-name-constraints` and `uri-name-constraints` in
   `CAPABILITIES` (`pkits/src/main.rs`) are `false` and choose the expected
   result of the 4.13 rows: set each when its form is processed, and correct

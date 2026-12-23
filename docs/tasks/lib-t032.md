@@ -20,7 +20,7 @@ Outside `trust/` the non-test code takes only:
 | `crate::verify::budget` | `Budget` | the builder charges its work (LIMIT-T015) |
 | `crate::crypto` | `BudgetedAlgorithm` | signature checks are charged |
 | `crate::domain` | `ErrorCode`, `Stage`, `VerificationError`, `hex` | `error.rs` writes the path reports of the JSON contract (LIB-T021) |
-| `crate::oid` | `exact_oid` | a path error names an OID from its octets |
+| `crate::oid` | `exact_oid`, and since PATH-T073 `is_oid_content` | a path error names an OID from its octets; an attribute or otherName type that is no DER OID counts as an email name's (PATH-022) |
 | `crate::universal_string` | `crl_der` | the CRL reader re-encodes the CRL and its stand-in copy |
 
 Beyond the engine's own modules, `error.rs` writes its reports with

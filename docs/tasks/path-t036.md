@@ -79,8 +79,11 @@ not been sized.
   4.13 agree only for that
   ([what the agreement is worth](../pkits.md#triage-of-2026-12-08)). Derive their expected
   result again once the form is processed.
-- It waits for PATH-T073: today a directoryName constraint fails every
-  signer, so it hides a broken email constraint beside it.
+- Since PATH-T073 an email name fails an rfc822Name constraint on its own, so
+  a processed directoryName constraint beside one uncovers no broken email
+  constraint. The exemption reverses the self-issued intermediate that
+  `an_email_name_fails_under_any_email_constraint`
+  (`engine/src/trust/rssig_path/tests.rs`) pins as rejected.
 - **What states today's behaviour and carries no task ID.** The 4.6.16
   paragraph of [pkits.md](../pkits.md#triage-of-2026-12-08) ("both builders
   count" a self-issued CA against pathLenConstraint) and TEST-T036's example

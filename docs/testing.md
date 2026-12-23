@@ -807,23 +807,28 @@ first spelled otherwise up (`issuer_name_spelling` in its counts). The revocatio
 cross-check skips an accepted path with such a certificate, which webpki
 cannot read.
 
-**The search's predicted differences (PATH-023, PATH-036, PATH-T033).** Three
+**The search's predicted differences (PATH-022, PATH-023, PATH-036).** Four
 name-constraint rules of rssig's search are not webpki's: a nameConstraints
 with neither subtree list or an empty one fails the path, a dNSName
 constraint with a leading period is malformed where a dNSName is compared
-with it, and a signer that carries nameConstraints fails. They read no
+with it, a signer that carries nameConstraints fails, and an emailAddress in a
+subject or a SmtpUTF8Mailbox fails an rfc822Name constraint. They read no
 certificate otherwise, so `PredictedDifference::of` does not see them:
 `PredictedDifference::of_constraints` asks `rssig_path::constraint_rules`
 which rule, if any, the signer, each candidate and each configured root
 meets (`EmptyNameConstraints`, `LeadingPeriodDnsConstraint`,
-`SignerNameConstraints`), whether or not the search reaches it; a leading
+`SignerNameConstraints`, `EmailNameConstraint`), whether or not the search
+reaches it; a leading
 period counts only when the signer or a candidate has a dNSName that could
-be compared with it (`names::may_compare_dns`), so a chain with none, as
+be compared with it (`names::may_compare_dns`), and an rfc822Name constraint
+only when one has such an email name (`names::holds_email_name`), so a chain
+with none, as
 most code-signing chains are, is still compared with rssig's builder. A search
 with one is compared with the same prediction, whose search takes none of
-the three (`Reading::Webpki` in `rssig_path/names.rs`), and counted as
+the four (`Reading::Webpki` in `rssig_path/names.rs`), and counted as
 `predicted` alike; the signer reads alike in both, so it has a search
-(`a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction`).
+(`a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction`,
+`an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_prediction`).
 rssig only rejects more paths under them, so the revocation cross-check, which
 judges accepted paths, needs no skip for them. PATH-039's key-identifier rule
 (PATH-T032) is predicted the same way: `PredictedDifference::of_key_identifiers`
@@ -1541,6 +1546,9 @@ shared result code, each pins its own entry's part:
 - `crl-048-a-crl-signed-by-another-key-is-never-evidence` and
   `crl-048-an-authentic-crl-from-a-source-revokes` (CRL-048: a source is never
   trusted; its CRL is authenticated like a supplied one)
+- `crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for` (CRL-048:
+  a CRL returned for one certificate, whose issuer's key did not sign it, still
+  revokes another certificate that the CRL's own key issued)
 - `crl-045-body-over-the-size-cap-is-no-answer` (a body over
   the 8 MiB cap is no answer, so the result is `revocation_unknown` with no
   artifact; `crl-049-an-over-cap-body-is-recorded-for-the-point-it-left`

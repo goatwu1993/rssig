@@ -310,13 +310,9 @@ that.
 - [ ] **PATH-T036** fix: Exempt a self-issued certificate from pathLenConstraint and name constraints, and process directoryName constraints.
   Owner decision (PR #375): "Exempt from both (Recommended)" and, for directoryName, "Names, emails, URIs (Recommended)" (2026-12-23); the first
   changes the rules of PATH-004 and PATH-005 (Decided). Emails and URIs are PATH-T074's. Detail in [path-t036.md](docs/tasks/path-t036.md).
-  Waits for PATH-T073.
-- [ ] **PATH-T073** fix: Check a subject's emailAddress and a SmtpUTF8Mailbox against an rfc822Name constraint.
-  rssig accepts a signer whose subject emailAddress breaks its CA's email constraint, where RFC 5280 section 4.2.1.10 and both references
-  reject it. Rejects more, so it is not asked. Detail in [path-t073.md](docs/tasks/path-t073.md).
 - [ ] **PATH-T074** fix: Process rfc822Name and URI name constraints.
   Owner decision (PR #375): "Names, emails, URIs (Recommended)" (2026-12-23). Split from PATH-T036, which takes directoryName.
-  Detail in [path-t074.md](docs/tasks/path-t074.md). Waits for PATH-T073.
+  Detail in [path-t074.md](docs/tasks/path-t074.md).
 - [ ] **PATH-T077** fix: Say, and ask the owner about, what PATH-023 and PATH-039 newly accept other than at a work limit (owner decision).
   By an uncommitted probe, a path they refuse can let a file verify on a second path where it would otherwise have failed; neither entry
   says so. Detail in [path-t077.md](docs/tasks/path-t077.md).
@@ -1205,7 +1201,7 @@ that.
   [path-t055.md](docs/tasks/path-t055.md).
   Waits for PATH-T004.
 - [ ] **PATH-T056** test: Compare rssig's own result in a search the path differential predicts.
-  Where a search has a predicted difference (PATH-027, PATH-023, PATH-036),
+  Where a search has a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039),
   `compare_predicted` compares webpki with the prediction only, so rssig's own
   result there is compared with nothing, even when no predicted rule fired in
   it. Record which predicted rules rssig's search hit, and require its result

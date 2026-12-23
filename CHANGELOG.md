@@ -87,6 +87,21 @@ tracking"); a release renames that section to its version.
   ([PATH-041](docs/path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit),
   [migration note](docs/library.md#a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused);
   LIMIT-T056).
+- A certificate on the path with an emailAddress in its subject, or with a
+  SmtpUTF8Mailbox in its subjectAltName, is now rejected under a root or
+  intermediate with an rfc822Name name constraint, as one with an rfc822Name
+  is: `certificate_chain_invalid` at `certificate_chain`, with
+  `details.failure` `name_constraint_violation`. Before, rssig compared
+  neither with the constraint and accepted a signer that broke it. An address
+  the constraint permits is rejected too, until rssig processes the form.
+  When a path is rejected so, another valid path can now verify a file that
+  failed as `ambiguous_issuer_keys`, at a root whose extension does not decode
+  or at a work limit, and `--fetch-crls` asks for no CRL that only the rejected
+  path needs, so a revocation or failure that only that request would have
+  shown is not reported
+  ([PATH-022](docs/path.md#path-022-only-dns-and-ip-name-constraints-are-processed),
+  [migration note](docs/library.md#an-email-name-under-an-rfc822name-constraint-fails-the-path);
+  PATH-T073).
 - A timestamp's SHA-1 digest without `--allow-sha1` (an RFC 3161 token's
   messageImprint, or the digest of a token's or countersignature's signer) is
   now `weak_algorithm` at `timestamp`, where it was `invalid_timestamp`. An

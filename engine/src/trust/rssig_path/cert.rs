@@ -49,6 +49,8 @@ pub(crate) struct Cert<'a> {
     /// a critical one is still `UnsupportedCriticalExtension`, and a repeated
     /// or malformed one is rssig's check's (PATH-014, PATH-013).
     pub(super) key_identifiers: KeyIdentifiers<'a>,
+    /// [`Cert::subject_holds_email`], once asked.
+    subject_email: core::cell::OnceCell<bool>,
 }
 
 /// A certificate's authorityKeyIdentifier and subjectKeyIdentifier values
@@ -129,7 +131,7 @@ pub(crate) enum Reading {
     /// Every predicted difference undone: a critical policy extension is
     /// `UnsupportedCriticalExtension`, as webpki 0.103.16 rejects it
     /// (PATH-027), the search takes none of rssig's name-constraint rules
-    /// webpki lacks (`names.rs`, PATH-023, PATH-036) nor its key-identifier
+    /// webpki lacks (`names.rs`, PATH-022, PATH-023, PATH-036) nor its key-identifier
     /// rule (`key_identifiers`, PATH-039), and it compares names by their
     /// bytes, as webpki does (PATH-037). Test builds only.
     #[cfg(any(
@@ -155,6 +157,17 @@ impl<'a> Cert<'a> {
     /// encoding, or the content octets of any other's SEQUENCE.
     pub(super) fn extension(&self, which: Remembered) -> Option<&'a [u8]> {
         self.remembered[which as usize]
+    }
+
+    /// Whether the subject holds an emailAddress
+    /// (`names::holds_email_address`), read when a name constraint is first
+    /// applied to this copy of the certificate and once however many are: a
+    /// path holds its own copy of an issuer, and the signer's serves the
+    /// whole search.
+    pub(super) fn subject_holds_email(&self) -> bool {
+        *self
+            .subject_email
+            .get_or_init(|| super::names::holds_email_address(self.subject))
     }
 
     /// Read a signer or a candidate issuer (webpki `Cert::from_der`), as
@@ -211,6 +224,7 @@ impl<'a> Cert<'a> {
                     spki,
                     remembered: [None; 6],
                     key_identifiers: KeyIdentifiers::default(),
+                    subject_email: core::cell::OnceCell::new(),
                 };
                 // Nothing may follow subjectPublicKeyInfo but `[3]`
                 // extensions: issuerUniqueID and subjectUniqueID are refused

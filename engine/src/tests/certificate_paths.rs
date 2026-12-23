@@ -596,6 +596,37 @@ fn constraints(cert: &mut Certificate, permitted: &str, excluded: Option<&str>) 
     }
     extension(cert, "2.5.29.30", true, Some(seq(&fields)));
 }
+/// PATH-T073: the publisher's subject with `emailAddress=publisher@mail.invalid`
+/// (1.2.840.113549.1.9.1, an IA5String) as a second RDN.
+fn email_subject() -> Name {
+    use ::der::Decode;
+    let mut subject = name("publisher");
+    let attribute = seq(&[
+        tlv(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 9, 1]),
+        tlv(0x16, b"publisher@mail.invalid"),
+    ]);
+    subject.0.push(
+        x509_cert::name::RelativeDistinguishedName::from_der(&tlv(0x31, &attribute)).unwrap(),
+    );
+    subject
+}
+/// PATH-T073: an otherName of type SmtpUTF8Mailbox (1.3.6.1.5.5.7.8.9, RFC
+/// 9598) whose local part is not ASCII, at mail.invalid.
+fn smtp_utf8_mailbox() -> Vec<u8> {
+    tlv(
+        0xa0,
+        &[
+            tlv(0x06, &[0x2b, 6, 1, 5, 5, 7, 8, 9]),
+            tlv(0xa0, &tlv(0x0c, "\u{51fa}\u{7248}@mail.invalid".as_bytes())),
+        ]
+        .concat(),
+    )
+}
+/// PATH-T073: a nameConstraints with one list, of tag `list`, of one
+/// rfc822Name subtree.
+fn email_constraint(list: u8, host: &[u8]) -> Vec<u8> {
+    seq(&[tlv(list, &seq(&[tlv(0x81, host)]))])
+}
 fn write_pe(out: &mut Files, label: &str, leaf: &Certificate, candidates: &[Certificate]) {
     let base = base_pe(true);
     let content = image_content(&base, true, None);
@@ -2580,6 +2611,17 @@ fn generate(out: &mut Files) {
     );
     write_crl_with(out, &root, &root_key, "root-akid", true, None);
     write_crl_with(out, &rollover, &rollover_key, "rollover-akid", true, None);
+    // PATH-022 (PATH-T073): a newer CRL of the same key that lists the signer
+    // of good-path-rollover-email-subject.exe.
+    write_crl_at(
+        out,
+        &rollover,
+        &rollover_key,
+        "rollover-akid-revoked-signer",
+        true,
+        Some(172),
+        (NOW - 50, NOW + 1000),
+    );
     // CRL-058 (CRL-T103): path-rollover.crl, naming no key, padded with an
     // extension the reader ignores so that it is larger than
     // path-rollover-akid.crl: the CRL that names no key decides although a
@@ -2773,6 +2815,84 @@ fn generate(out: &mut Files) {
         &constrained_signer,
         &[ca.clone()],
     );
+    // PATH-022 (PATH-T073): the two email names a certificate can hold beside
+    // an rfc822Name, each at mail.invalid: an emailAddress in the subject, of
+    // a signer with no subjectAltName and of one with the dNSName of
+    // good-path-root-name.exe, and a SmtpUTF8Mailbox in the subjectAltName.
+    // The roots permit an rfc822Name at another host, and exclude this one.
+    for (label, from) in [("email-subject", &leaf), ("email-subject-dns-name", &named)] {
+        let mut email = from.clone();
+        email.tbs_certificate.subject = email_subject();
+        sign(&mut email, &ca_key);
+        write_pe(out, &format!("good-path-{label}"), &email, &[ca.clone()]);
+    }
+    let mut mailbox = leaf.clone();
+    extension(
+        &mut mailbox,
+        "2.5.29.17",
+        false,
+        Some(seq(&[smtp_utf8_mailbox()])),
+    );
+    sign(&mut mailbox, &ca_key);
+    write_pe(out, "good-path-smtp-utf8-mailbox", &mailbox, &[ca.clone()]);
+    // PATH-022 with PATH-009: a rollover whose signer has an email name, its
+    // CA certified first by the root an rfc822Name constraint can be on and
+    // then by the other root.
+    let mut rolled = certificate("publisher", 172, &leaf_key, "root", &rolled_key, false);
+    rolled.tbs_certificate.subject = email_subject();
+    sign(&mut rolled, &rolled_key);
+    write_pe(
+        out,
+        "good-path-rollover-email-subject",
+        &rolled,
+        &[
+            certificate("root", 170, &rolled_key, "root", &root_key, true),
+            certificate("root", 171, &rolled_key, "other root", &other_key, true),
+        ],
+    );
+    for (label, value) in [
+        (
+            "root-email-permitted",
+            email_constraint(0xa0, b"elsewhere.invalid"),
+        ),
+        (
+            "root-email-excluded",
+            email_constraint(0xa1, b"mail.invalid"),
+        ),
+    ] {
+        let mut constrained = root.clone();
+        extension(&mut constrained, "2.5.29.30", true, Some(value));
+        sign(&mut constrained, &root_key);
+        write_cert(out, label, &constrained);
+        // PATH-013 (PATH-T016): the excluding root with an extKeyUsage that
+        // does not decode, as `root-eku-not-oids`.
+        if label == "root-email-excluded" {
+            extension(
+                &mut constrained,
+                "2.5.29.37",
+                false,
+                Some(seq(&[tlv(2, &[0])])),
+            );
+            sign(&mut constrained, &root_key);
+            write_cert(out, "root-email-excluded-eku-not-oids", &constrained);
+            // The same with the subjectKeyIdentifier of `root-undecodable-ski`.
+            let mut damaged = constrained.clone();
+            damaged
+                .tbs_certificate
+                .extensions
+                .as_mut()
+                .unwrap()
+                .retain(|e| e.extn_id.to_string() != "2.5.29.37");
+            extension(
+                &mut damaged,
+                "2.5.29.14",
+                false,
+                Some(MALFORMED_VALUE.to_vec()),
+            );
+            sign(&mut damaged, &root_key);
+            write_cert(out, "root-email-excluded-undecodable-ski", &damaged);
+        }
+    }
     use ::der::EncodePem;
     let pem = [
         root_deny.to_pem(::der::pem::LineEnding::LF).unwrap(),
@@ -5063,6 +5183,123 @@ fn the_name_constraint_cases_rest_on_one_added_extension() {
         extension_value(
             &committed_certificate("path-root-constrained.der"),
             NAME_CONSTRAINTS
+        )
+    );
+}
+
+/// PATH-022 (PATH-T073): each email-name case rests on a committed certificate
+/// with one email name or one rfc822Name constraint added. Three fixtures change
+/// one more thing, which is checked too: the rollover's first CA certificate
+/// has a well-formed authorityKeyIdentifier, and two constrained roots an
+/// extension that does not decode.
+#[test]
+fn the_email_name_cases_rest_on_one_added_name_or_constraint() {
+    let without = |cert: &Certificate, oid: &str| {
+        let mut tbs = cert.tbs_certificate.clone();
+        tbs.extensions
+            .as_mut()
+            .unwrap()
+            .retain(|e| e.extn_id.to_string() != oid);
+        tbs
+    };
+    let (root, issuer, leaf) = (
+        committed_certificate("path-root.der"),
+        committed_certificate("path-issuer.der"),
+        committed_certificate("path-leaf.der"),
+    );
+    for (file, value) in [
+        (
+            "path-root-email-permitted.der",
+            email_constraint(0xa0, b"elsewhere.invalid"),
+        ),
+        (
+            "path-root-email-excluded.der",
+            email_constraint(0xa1, b"mail.invalid"),
+        ),
+    ] {
+        let changed = committed_certificate(file);
+        assert_eq!(
+            without(&changed, "2.5.29.30"),
+            root.tbs_certificate,
+            "{file}"
+        );
+        assert_eq!(extension_value(&changed, "2.5.29.30"), value, "{file}");
+    }
+    for (file, base) in [
+        ("good-path-email-subject.exe", &leaf),
+        (
+            "good-path-email-subject-dns-name.exe",
+            &embedded("good-path-root-name.exe", &issuer),
+        ),
+    ] {
+        let signer = embedded(file, &issuer);
+        assert_eq!(
+            signer.tbs_certificate.subject.to_string(),
+            "EMAIL=publisher@mail.invalid,CN=SEC-06 publisher",
+            "{file}"
+        );
+        let mut tbs = signer.tbs_certificate.clone();
+        tbs.subject = base.tbs_certificate.subject.clone();
+        assert_eq!(tbs, base.tbs_certificate, "{file}");
+    }
+    let mailbox = embedded("good-path-smtp-utf8-mailbox.exe", &issuer);
+    assert_eq!(without(&mailbox, "2.5.29.17"), leaf.tbs_certificate);
+    assert_eq!(
+        extension_value(&mailbox, "2.5.29.17"),
+        seq(&[smtp_utf8_mailbox()])
+    );
+    // The rollover: the signer of `good-path-rollover-aki-key-repeated-first.exe`
+    // with an email name, under the same two certificates of one name and key,
+    // the first with a well-formed authorityKeyIdentifier.
+    let certificates = |file: &str| {
+        let signed = committed(file);
+        let pe = pe::Pe::parse(&signed).unwrap();
+        plain(
+            &cms::SignedData::parse(pe.certificate().unwrap())
+                .unwrap()
+                .certs,
+        )
+    };
+    let (email, base) = (
+        certificates("good-path-rollover-email-subject.exe"),
+        certificates("good-path-rollover-aki-key-repeated-first.exe"),
+    );
+    assert_eq!((email.len(), base.len()), (3, 3));
+    let mut signer = email[0].tbs_certificate.clone();
+    assert_eq!(signer.subject, email_subject());
+    signer.subject = base[0].tbs_certificate.subject.clone();
+    assert_eq!(signer, base[0].tbs_certificate);
+    assert_eq!(
+        without(&email[1], AUTHORITY_KEY_IDENTIFIER),
+        without(&base[1], AUTHORITY_KEY_IDENTIFIER)
+    );
+    assert_eq!(
+        extension_value(&email[1], AUTHORITY_KEY_IDENTIFIER),
+        extension_value(
+            &committed_certificate("path-root.der"),
+            AUTHORITY_KEY_IDENTIFIER
+        )
+    );
+    assert_eq!(email[2], base[2]);
+    let changed = committed_certificate("path-root-email-excluded-undecodable-ski.der");
+    assert_eq!(
+        without(&changed, "2.5.29.14"),
+        without(
+            &committed_certificate("path-root-email-excluded.der"),
+            "2.5.29.14"
+        )
+    );
+    assert_eq!(extension_value(&changed, "2.5.29.14"), MALFORMED_VALUE);
+    let changed = committed_certificate("path-root-email-excluded-eku-not-oids.der");
+    assert_eq!(
+        without(&changed, "2.5.29.37"),
+        committed_certificate("path-root-email-excluded.der").tbs_certificate
+    );
+    assert_eq!(
+        extension_value(&changed, "2.5.29.37"),
+        extension_value(
+            &committed_certificate("path-root-eku-not-oids.der"),
+            "2.5.29.37"
         )
     );
 }
