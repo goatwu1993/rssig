@@ -1,6 +1,6 @@
 # Aggregate verification budgets (LIMIT-T002)
 
-The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page, LIMIT-001 for the path search); this page describes the budget.
+The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page, LIMIT-001 and LIMIT-011 for the path search); this page describes the budget.
 
 Every public verification call creates one consumable budget. All CMS signers,
 nested signatures, RFC 3161 tokens, PKCS#9 countersigners, RDP signers, and embedded AppX bundle children share it. Parsed-container entry
@@ -17,7 +17,7 @@ fixed engine limits; there is no implicit bypass in integrity-only mode.
 | `decoded_bytes` | 512 MiB of conservatively reserved decoding/copy work |
 | `hash_bytes` | 1 GiB of conservatively reserved digest input work |
 | `containers` | 64 containers, including the outer bundle and all verified children |
-| `path_searches` | 64 path searches, counted when each begins (an RDP usage retry is another search) |
+| `path_searches` | 64 path searches, counted when each begins (an RDP usage retry is another search, and so is the search for the path of a CRL's signer, LIMIT-011) |
 | `path_work` | 12,800,000 issuers tried by the path builder, one per path-build call, charged as each is made (64 searches' worth of its 200,000-call limit) |
 | `name_constraint_comparisons` | 16,000,000 name-constraint subtrees read, charged as each is read (64 searches' worth of 250,000) |
 | `policy_steps` | 6,400,000 certificate-policy tree steps, charged before they are taken (64 searches' worth of 100,000, PATH-029) |
@@ -118,6 +118,13 @@ typed budget error after the builder returns, even if the builder translates
 it into an ordinary signature/path failure or finds another path. Each counter retains the
 first rejected charge’s original usage and requested amount, so later callbacks
 cannot alter the structured exhaustion evidence.
+
+One path search makes at most 8 tries of embedded certificates as the signers
+of CRLs that the path's issuers did not sign (one can take more than one try,
+[LIMIT-011](limit.md#limit-011-one-path-search-tries-at-most-eight-signers-of-other-keys-crls)),
+and refuses the ninth with `resource_limit_exceeded` (`crl_signers`); the search for each one's path is
+charged as any other
+([LIMIT-011](limit.md#limit-011-one-path-search-tries-at-most-eight-signers-of-other-keys-crls)).
 
 Existing local structural caps remain in force: DER children are bounded, CMS
 has at most 64 SignerInfos per envelope (an Authenticode one holds one,

@@ -1563,7 +1563,9 @@ and is not failed by the count, though the other policy rules judge it as
 on a fresh one. Each is a rejection of that
 path, ranked as every policy rejection (PATH-025): the search goes on, and
 the builder's signature-check limit bounds how many paths are judged, while
-the shared count bounds the policy work they cost together.
+the shared count bounds the policy work they cost together. The search for a
+CRL signer's own path that finds none after such a rejection fails the
+verification (LIMIT-011).
 
 - **Status:** Observed
 - **Decided by:** —
@@ -1591,7 +1593,8 @@ the shared count bounds the policy work they cost together.
     `policy_steps` as they are taken (LIMIT-001), and a batch its budget
     refuses fails the path as the cap does, though the verification then
     reports `resource_limit_exceeded`. The node cap bounds one tree's size,
-    not work, and stays a limit of the path alone.
+    not work, and stays a limit of the path alone, but on a CRL signer's own
+    path (LIMIT-011).
 - **Unit tests:** `the_tree_is_bounded` and
   `the_trees_of_one_search_share_the_step_cap`
   (`engine/src/trust/policy/tests.rs`),
@@ -2516,7 +2519,8 @@ policies (PATH-027, PATH-029) is reported as `certificate_chain_invalid` at
   anyPolicy`, with `details.extension` `2.5.29.33` and
   `details.certificate_sha256` the certificate that carries the mapping;
 - `policy_tree_limit`, message `certificate policies: the policy tree exceeds
-  1000 nodes or its search's 100000 steps`.
+  1000 nodes or its search's 100000 steps`; also for a CRL signer's own path,
+  whatever the signer's search found (LIMIT-011).
 
 As in every error a failed path search reports but the signing-time and
 fractional-expiry ones (TIME-013), `details.certificate` names the signer
@@ -2695,7 +2699,7 @@ replaced: the owner has decided that they are read (ALG-T009).
   what the boundary admits (a root is checked by it before webpki reads it). A
   retrieved CRL body that is refused (a padded OID, or a third-kind OID) is
   not loaded, and leaves the status of the issuer it claims unknown unless a
-  newer usable CRL of that issuer decides (CRL-061): a fetched CRL whose only
+  newer usable CRL that the issuer's key on the path signed decides (CRL-061): a fetched CRL whose only
   fault is a padded OID revoked before and no longer does, but it no longer
   lets another current CRL of its issuer that is not newer decide good.
 - **Unit tests:**

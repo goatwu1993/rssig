@@ -432,6 +432,31 @@ impl CertificateScope {
         })
     }
 
+    /// Whether `crl`, whose scope reads and is not for the certificate, is
+    /// known not to be: by its role, or as each name of its point and of the
+    /// certificate's issuer, points and issuerAltName is one OpenSSL finds
+    /// equal only when it matches here ([`PointName::plain`]).
+    pub(super) fn known_apart(
+        &self,
+        cert: &DecodedCertificate,
+        crl: &LoadedCrl,
+        end_entity: bool,
+    ) -> bool {
+        match &crl.scope().point {
+            IssuingPoint::Read {
+                only_user_certs,
+                only_ca_certs,
+                named: Some(names),
+            } => {
+                let role = *only_ca_certs && end_entity || *only_user_certs && !end_entity;
+                role || names.plain
+                    && self.plain(cert)
+                    && self.alternatives(cert).is_some_and(|names| names.plain)
+            }
+            _ => true,
+        }
+    }
+
     /// What `crl` says of the certificate, judged as an end entity or a CA:
     /// asked of the two once for a verification.
     pub(super) fn coverage(
@@ -841,7 +866,7 @@ impl CertificateScope {
             names.directories.sorted().kept() + names.others.kept()
         });
         let identity = self.identity.get().map_or(0, |identity| {
-            identity.spki.capacity() + identity.key_id.as_ref().map_or(0, Vec::capacity)
+            identity.spki.len() + identity.key_id.as_ref().map_or(0, Vec::capacity)
         });
         let digests = [
             self.subject_digest.get().map(|_| 32),

@@ -163,7 +163,14 @@ impl PathBuilder for Rssig {
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
-        search(Reading::Rssig, signer, anchors, request, check)
+        search(
+            Reading::Rssig,
+            Role::Signer,
+            signer,
+            anchors,
+            request,
+            check,
+        )
     }
 }
 
@@ -195,7 +202,14 @@ impl PathBuilder for Prediction {
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
-        search(Reading::Webpki, signer, anchors, request, check)
+        search(
+            Reading::Webpki,
+            Role::Signer,
+            signer,
+            anchors,
+            request,
+            check,
+        )
     }
 }
 
@@ -345,9 +359,52 @@ pub(crate) fn count(count: &'static std::thread::LocalKey<core::cell::Cell<usize
     count.with(|count| count.set(count.get() + 1));
 }
 
-/// One search, reading candidates as `reading` does.
+/// What a search for a CRL signer's path needs (`crl_signer.rs`, CRL-007): a
+/// [`PathRequest`] without a usage.
+pub(super) struct CrlSignerRequest<'a> {
+    pub(super) candidates: &'a [CertificateDer<'a>],
+    pub(super) time: u64,
+    pub(super) budget: &'a Budget<'a>,
+    pub(super) algorithms: &'a [&'a dyn SignatureVerificationAlgorithm],
+}
+
+/// Search for a path from the CRL signer `signer` to one of `anchors`, as
+/// `PathBuilder::search` does from a file's signer, but for what only a file's
+/// signer must be: a CRL signer may be a CA, and so may carry
+/// nameConstraints, and no certificate's extKeyUsage is read, as OpenSSL
+/// verifies this path for `X509_PURPOSE_CRL_SIGN`, whatever purpose the file's
+/// signer is verified for (`crypto/x509/x509_vfy.c`,
+/// `check_chain`). Its KeyUsage is the caller's to read. The path differential
+/// does not run beside it: webpki has no search without a usage, nor one from
+/// a CA (this module's tests pin each check).
+pub(super) fn search_crl_signer(
+    signer: &Cert<'_>,
+    anchors: &[Anchor<'_>],
+    request: &CrlSignerRequest<'_>,
+    check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
+) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
+    let CrlSignerRequest {
+        candidates,
+        time,
+        budget,
+        algorithms,
+    } = *request;
+    let request = PathRequest {
+        candidates,
+        time,
+        usage: &[],
+        budget,
+        algorithms,
+    };
+    let first = Role::CrlSigner;
+    search(Reading::Rssig, first, signer, anchors, &request, check)
+}
+
+/// One search, reading candidates as `reading` does, from a certificate judged
+/// as `first`; from a CRL signer the request's usage is not read.
 fn search(
     reading: Reading,
+    first: Role,
     signer: &Cert<'_>,
     anchors: &[Anchor<'_>],
     request: &PathRequest<'_>,
@@ -369,10 +426,11 @@ fn search(
     let own = RefCell::default();
     let mut search = Search {
         reading,
+        first,
         anchors,
         candidates: request.candidates,
         time: request.time,
-        usage: request.usage,
+        usage: (first != Role::CrlSigner).then_some(request.usage),
         algorithms: &algorithms,
         check,
         rejections: Vec::new(),
@@ -537,10 +595,12 @@ impl<'p> Path<'p, 'p> {
     }
 }
 
-/// Whether a certificate is judged as the signer or as an issuer.
+/// Whether a certificate is judged as the signer, as the CRL signer a search
+/// starts from, or as an issuer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
     Signer,
+    CrlSigner,
     Issuer,
 }
 
@@ -549,10 +609,13 @@ struct Search<'s, 'p> {
     /// rules and key-identifier rule that webpki does not have are taken
     /// (`names.rs`, PATH-022, PATH-023, PATH-036; `path_key_identifiers`, PATH-039).
     reading: Reading,
+    /// What the certificate the search starts from is judged as.
+    first: Role,
     anchors: &'s [Anchor<'p>],
     candidates: &'p [CertificateDer<'p>],
     time: u64,
-    usage: &'static [u8],
+    /// None on a CRL signer's path, whose extKeyUsages are not read.
+    usage: Option<&'static [u8]>,
     algorithms: &'s [&'s dyn SignatureVerificationAlgorithm],
     check: &'s dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     rejections: Vec<PathRejection>,
@@ -706,9 +769,11 @@ impl<'p> Search<'_, 'p> {
         }
         let role = match mark.at {
             None => {
-                issuer_independent(head, self.time, Role::Signer, sub_cas, self.usage)?;
-                names::signer_constraints(head, self.reading)?;
-                Role::Signer
+                issuer_independent(head, self.time, self.first, sub_cas, self.usage)?;
+                if self.first == Role::Signer {
+                    names::signer_constraints(head, self.reading)?;
+                }
+                self.first
             }
             Some(at) => {
                 self.issuer_independent(head, at, sub_cas)?;
@@ -730,7 +795,7 @@ impl<'p> Search<'_, 'p> {
         }
         // The signer's issuer starts the count; each issuer above it adds one.
         let next_sub_cas = match role {
-            Role::Signer => sub_cas,
+            Role::Signer | Role::CrlSigner => sub_cas,
             Role::Issuer => sub_cas + 1,
         };
         let issuers = self.issuers();
@@ -928,7 +993,7 @@ impl<'p> Search<'_, 'p> {
                 continue;
             }
             let role = if at == signer {
-                Role::Signer
+                self.first
             } else {
                 Role::Issuer
             };
@@ -994,21 +1059,22 @@ impl<'p> Search<'_, 'p> {
 
 /// The checks of one certificate that need no issuer, in this order:
 /// validity at `time`, basicConstraints for its role and the path length,
-/// then extKeyUsage (webpki 0.103.16 `verify_cert.rs`,
-/// `check_issuer_independent_properties`).
+/// then extKeyUsage, unless no usage is asked for (webpki 0.103.16
+/// `verify_cert.rs`, `check_issuer_independent_properties`).
 fn issuer_independent(
     cert: &Cert<'_>,
     time: u64,
     role: Role,
     sub_cas: usize,
-    usage: &[u8],
+    usage: Option<&[u8]>,
 ) -> core::result::Result<(), PathError> {
     before_usage(cert, time, role, sub_cas)?;
     usage_listed(cert, usage)
 }
 
 /// The first two of [`issuer_independent`]'s checks: validity at `time`,
-/// then basicConstraints for the role and the path length.
+/// then basicConstraints for the role and the path length. A CRL signer may be
+/// a CA or not, and issues nothing on its path, so its are not judged.
 fn before_usage(
     cert: &Cert<'_>,
     time: u64,
@@ -1018,6 +1084,9 @@ fn before_usage(
     read_all(cert.validity, PathError::BadDer, |validity| {
         check_validity(validity, time)
     })?;
+    if role == Role::CrlSigner {
+        return Ok(());
+    }
     read_all_optional(
         cert.extension(Remembered::BasicConstraints),
         PathError::BadDer,
@@ -1027,7 +1096,10 @@ fn before_usage(
 
 /// The last of [`issuer_independent`]'s checks: extKeyUsage, which is the
 /// certificate's alone, whatever its place on a path.
-fn usage_listed(cert: &Cert<'_>, usage: &[u8]) -> core::result::Result<(), PathError> {
+fn usage_listed(cert: &Cert<'_>, usage: Option<&[u8]>) -> core::result::Result<(), PathError> {
+    let Some(usage) = usage else {
+        return Ok(());
+    };
     #[cfg(all(test, feature = "std"))]
     count(&USAGES_READ);
     read_all_optional(

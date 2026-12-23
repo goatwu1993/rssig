@@ -128,6 +128,7 @@ fn no_child_module_reexports_webpki() {
         ("counts", include_str!("../counts.rs")),
         ("crl_differential", include_str!("../crl_differential.rs")),
         ("crl_reading", include_str!("../crl_reading.rs")),
+        ("crl_signer", include_str!("../crl_signer.rs")),
         ("crosscheck", include_str!("../crosscheck.rs")),
         ("differential", include_str!("../differential.rs")),
         ("error", include_str!("../error.rs")),

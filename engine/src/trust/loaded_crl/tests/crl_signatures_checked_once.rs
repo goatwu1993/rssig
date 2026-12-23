@@ -5,6 +5,7 @@
 use crate::VerifyOptions;
 use crate::format::Format;
 use crate::trust::counts;
+use crate::trust::issuer_key::Spki;
 use crate::trust::loaded_crl::*;
 use crate::trust::*;
 use crate::verify::verify_inner_budget;
@@ -107,13 +108,14 @@ fn an_outcome_is_the_crls_not_its_places_in_a_store() {
 #[test]
 fn each_key_keeps_its_own_outcome() {
     let crl = LoadedCrl::load(GOOD_CRL).unwrap();
-    let root = Certificate::from_der(ROOT)
+    let root: Spki = Certificate::from_der(ROOT)
         .unwrap()
         .tbs_certificate
         .subject_public_key_info
         .to_der()
-        .unwrap();
-    let other = rssig_path::tests::forge::spki(0x5a);
+        .unwrap()
+        .into();
+    let other = rssig_path::tests::forge::spki(0x5a).into();
     counts::crl_signature_work();
     for _ in 0..2 {
         assert_eq!(crl.signed_under(&other), Some(false));

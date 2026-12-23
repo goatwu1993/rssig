@@ -3,7 +3,7 @@
 use super::crl_reading::CrlDefect;
 use super::error::RevocationFailure;
 use super::extensions::with_extension_defect;
-use super::issuer_key::IssuerKey;
+use super::issuer_key::{IssuerKey, Spki};
 use super::listed_points::{self, Coverage};
 use super::loaded_crl::{
     AuthorityCert, DiscountedEntry, LoadedCrl, Rejection, listed_after_signing, lists_releasing,
@@ -14,20 +14,83 @@ use super::names::CanonicalName;
 use crate::asked::{ByGap, Gap};
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::report::DecodedCertificate;
-use alloc::{format, string::String, vec::Vec};
+use alloc::{format, rc::Rc, string::String, vec::Vec};
 
 /// CRL signature results by (CRL index, issuer SPKI): `Ok(None)` when the
 /// algorithm is unsupported, `Err` when the work budget is spent.
 pub(super) type SignatureCheck = core::result::Result<Option<bool>, ()>;
 
+/// Which key of a certificate's issuer signed a CRL, as [`evaluate_crls`]
+/// asks it.
+pub(super) trait CrlKeys {
+    /// Whether the key that issued the certificate on this path signed it.
+    fn path_issuer(&mut self, index: usize, crl: &LoadedCrl) -> SignatureCheck;
+    /// Whether another certified key of the issuer did: asked only of a CRL
+    /// that names another certificate than the path's issuer and that its key
+    /// did not sign (CRL-007).
+    fn another(&mut self, index: usize, crl: &LoadedCrl) -> AnotherKey;
+    /// Whether that is not to be asked yet, as a CRL source may still have a
+    /// CRL of the issuer's own key and none is usable (CRL-007).
+    fn set_aside(&self, _index: usize, _crl: &LoadedCrl) -> bool {
+        false
+    }
+    /// Whether a CRL source is still to be asked for a CRL of the issuer's own
+    /// key, so that no other key's clears `cert`, the certificate judged, yet
+    /// (CRL-007).
+    fn awaits_own(&self, cert: &DecodedCertificate) -> bool;
+}
+
+/// What is known of the certificate a CRL names as its signer, when it is not
+/// the path's issuer (`crl_signer.rs`).
+#[derive(Clone)]
+pub(super) enum AnotherKey {
+    /// It signed the CRL and may sign for the issuer.
+    Certified(Rc<IssuerKey>),
+    /// It signed the CRL, but no path certifies it: on one, it or a
+    /// certificate above it is revoked (CRL-068), or passes every other check
+    /// and has no status.
+    Refused { revoked: bool, no_status: bool },
+    /// On a CRL signer's own path: no certificate above the issuer signed it,
+    /// and it names an embedded one, whose own path is not searched for, so
+    /// whether that one may sign for the issuer is not known.
+    NotAsked,
+    /// No certificate that may sign for the issuer signed it.
+    Unknown,
+}
+
+/// A test that has only the path issuer's key answers with a closure.
+#[cfg(test)]
+impl<F: FnMut(usize, &LoadedCrl) -> SignatureCheck> CrlKeys for F {
+    fn path_issuer(&mut self, index: usize, crl: &LoadedCrl) -> SignatureCheck {
+        self(index, crl)
+    }
+    fn another(&mut self, _: usize, _: &LoadedCrl) -> AnotherKey {
+        AnotherKey::Unknown
+    }
+    fn awaits_own(&self, _: &DecodedCertificate) -> bool {
+        false
+    }
+}
+
 /// The CRL that decided one certificate's status on the accepted path.
 pub(super) struct ChosenCrl {
+    /// Its index among the loaded CRLs.
     pub(super) index: usize,
-    /// Whether its authorityKeyIdentifier names the key of the issuer it was
-    /// authenticated under.
+    /// Whether another certified key of the issuer signed it (CRL-007).
+    pub(super) by_another: bool,
+    /// Whether its authorityKeyIdentifier names, by key identifier, the key it
+    /// was authenticated under: the issuer's, or another certified key of the
+    /// issuer (CRL-007).
     pub(super) names_issuer: bool,
-    /// That issuer's subjectPublicKeyInfo.
-    pub(super) issuer_spki: Vec<u8>,
+    /// The CRLs of the certificate's issuer that another certified key of it
+    /// signed, by index, with that key's subjectPublicKeyInfo: this one is
+    /// among them when such a key signed it. The test-only cross-check reads
+    /// them.
+    #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
+    pub(super) by_another_key: Vec<(usize, Spki)>,
+    /// The subjectPublicKeyInfo of the certificate's issuer on the path,
+    /// whichever key signed the CRL: CRL-008 asks of the path's issuers.
+    pub(super) issuer_spki: Spki,
     /// The certificate's issuer name, re-encoded, compared as a CRL is
     /// matched to an issuer by name (CRL-041): the ambiguity CRL-008 guards
     /// against is a CRL matched by name to the other issuer, so two
@@ -39,7 +102,8 @@ pub(super) struct ChosenCrl {
 
 /// Whether the accepted path has two issuers of one name with different
 /// keys whose CRLs cannot be told apart: at least one of the two CRLs chosen
-/// for them does not name its issuer's key in an authorityKeyIdentifier.
+/// for them does not name the key that signed it, by key identifier, in an
+/// authorityKeyIdentifier.
 /// `chosen` is in path order, the signer's first.
 ///
 /// Matching a CRL to a certificate by issuer name alone gives both
@@ -67,16 +131,18 @@ pub(super) fn same_name_different_keys(
             chosen[position + 1..]
                 .iter()
                 .filter(move |second| {
-                    // One CRL cannot verify under two keys; skipped as the
-                    // former rule did.
-                    first.index != second.index
-                        // The issuers' names on the path, compared as CRL-041
-                        // matches a CRL's issuer (CRL-T035), not the CRLs'
-                        // issuer fields, which CRL-041 lets differ in
-                        // encoding: neither a CRL nor a certificate can escape
-                        // this rule by spelling an issuer differently.
-                        && first.issuer_name.matches(&second.issuer_name)
+                    // The issuers' names on the path, compared as CRL-041
+                    // matches a CRL's issuer (CRL-T035), not the CRLs' issuer
+                    // fields, which CRL-041 lets differ in encoding: neither a
+                    // CRL nor a certificate can escape this rule by spelling
+                    // an issuer differently. The two may have one CRL that,
+                    // for one of them, another key signed (CRL-007); one that
+                    // verifies under both issuers' own keys, as when their
+                    // certificates write one key two ways, leaves nothing to
+                    // tell apart.
+                    first.issuer_name.matches(&second.issuer_name)
                         && first.issuer_spki != second.issuer_spki
+                        && (first.index != second.index || first.by_another || second.by_another)
                 })
                 .map(move |second| (first, second))
         })
@@ -107,6 +173,24 @@ pub(super) struct CertificateEvidence {
     /// The CRL the outcome's error is about, if it has one. Its report is
     /// made once, for the error returned ([`reported`]).
     pub(super) named: Option<NamedCrl>,
+    /// The CRLs another certified key of the issuer signed, with that key
+    /// (CRL-007).
+    pub(super) by_another_key: Vec<(usize, Rc<IssuerKey>)>,
+    /// On a good status, the most specific reason a CRL could not be used, and
+    /// that CRL: the outcome where the deciding CRL, another key's, is not
+    /// used after all (CRL-008).
+    pub(super) unused: Option<(NamedCrl, (u8, VerificationError))>,
+}
+
+impl CertificateEvidence {
+    /// The status without the CRL of another key that made it good: what it
+    /// was with no usable CRL.
+    pub(super) fn without_another_key(&mut self) {
+        let (named, failure) = self.unused.take().unzip();
+        self.named = named;
+        self.outcome = Outcome::Missing(failure);
+        self.released = false;
+    }
 }
 
 /// The CRL a rejected path's evidence names.
@@ -125,6 +209,18 @@ pub(super) struct NamedCrl {
 pub(super) struct Discounted {
     pub(super) crl: usize,
     pub(super) entry: DiscountedEntry,
+}
+
+/// The order in which [`evaluate_crls`] judges a certificate's CRLs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    /// Those the issuer's key on the path signed, or that are judged as its.
+    Own,
+    /// Those that name another certificate, but for the next.
+    Another,
+    /// Those of them older than the issuer's own CRL that decides, unless
+    /// that one only releases the certificate.
+    Older,
 }
 
 pub(super) enum Outcome {
@@ -162,6 +258,20 @@ pub(super) enum Position {
 /// that is forged for this key, from an issuer without cRLSign, unsupported,
 /// out of scope, or not current is set aside when another is usable. Only
 /// when none is usable does the most specific of their failures decide.
+///
+/// The CRLs the issuer's key on this path signed are judged first. Then those
+/// that name another certificate, where another certified key of the issuer
+/// signed them (CRL-007), as the issuer's own are but for these rules. A usable
+/// CRL of the issuer's own key decides over any of theirs, whatever its age,
+/// as OpenSSL scores a CRL of the certificate's issuer above every other
+/// (`crl_akid_check`), so beside one another key's is looked for only where it
+/// can keep the certificate from being cleared. A listing under the issuer's
+/// own key counts beside a deciding CRL of another key however old it is. One
+/// in a CRL of its own that does not count so, unless the CRL is set aside as
+/// one for other certificates, one in a CRL that may be its own and whose
+/// signature algorithm is unsupported, and a body that did not load keep the
+/// certificate from being cleared there. So no other key clears a certificate
+/// its issuer lists.
 pub(super) fn evaluate_crls(
     cert: &DecodedCertificate,
     position: Position,
@@ -169,7 +279,7 @@ pub(super) fn evaluate_crls(
     crls: &[LoadedCrl],
     refused: loading::RefusedCrls<'_>,
     now: u64,
-    verify_signature: &mut dyn FnMut(usize, &LoadedCrl) -> SignatureCheck,
+    keys: &mut dyn CrlKeys,
 ) -> Option<CertificateEvidence> {
     // The bytes the certificate was decoded from, not its re-encoding: they
     // are what `chain` names, what a source is asked about and what the
@@ -189,15 +299,19 @@ pub(super) fn evaluate_crls(
     let serial = cert.tbs_certificate.serial_number.as_bytes();
     let lists_points = cert.scope().lists_points(cert);
     let mut usable = None;
+    // The usable CRL that decides among those the issuer's own key signed.
+    let mut own_usable: Option<(usize, u64)> = None;
+    // The CRLs that name another certificate and that the issuer's own key
+    // did not sign, judged after all others.
+    let mut naming_another: Vec<usize> = Vec::new();
+    let mut by_another_key: Vec<(usize, Rc<IssuerKey>)> = Vec::new();
     // Every usable CRL: the deciding one releases a removeFromCRL listing
     // only when no other is usable (CRL-016, CRL-T022).
     let mut usable_crls: Vec<usize> = Vec::new();
-    // Each with its thisUpdate: the newest usable CRL decides, and a listing
-    // counts only from a CRL at least as new.
-    let mut authenticated_listing: Option<(usize, u64)> = None;
     // Every listing that would count beside a usable CRL (current and
     // covering), with its CRL's thisUpdate: compared with the deciding CRL
-    // once it is known, whatever the order of the CRLs.
+    // once it is known, whatever the order of the CRLs. The newest usable CRL
+    // decides, and a listing counts only from a CRL at least as new.
     let mut counting_listings: Vec<(usize, u64)> = Vec::new();
     // CRLs whose current, covering listing of a timestamped signer is dated
     // after the signing time for a reason that states no compromise
@@ -213,6 +327,19 @@ pub(super) fn evaluate_crls(
     // TIME-015 would not discount, whether or not its scope covers the
     // certificate or can be read: it keeps every listing counting.
     let mut blocking_listing = false;
+    // Whether the serial is listed in a CRL of the issuer's own key where the
+    // listing does not count (not current, or not known to cover the
+    // certificate), unless the CRL is set aside as one for other certificates,
+    // or in one that may be its own and whose algorithm is unsupported: no CRL
+    // of another key clears the certificate beside it (CRL-007).
+    let mut own_unread = false;
+    // Of the current CRLs whose signer may be a certified one, as far as is
+    // known: whether there is one, and the newest that lists the serial. On a
+    // CRL signer's own path, those that name an embedded signer that is not
+    // asked for; on any other, where no CRL of the issuer's own is usable,
+    // those a signer without a status signed.
+    let mut in_doubt = false;
+    let mut doubted_listing: Option<u64> = None;
     // The CRL whose issuingDistributionPoint asks for the names of more
     // issuer-relative points of the certificate than are matched (CRL-010):
     // of several, the one with the smallest encoding (as CRL-059).
@@ -233,44 +360,154 @@ pub(super) fn evaluate_crls(
             failure = Some((rank, error()));
         }
     };
-    for (index, crl) in crls.iter().enumerate() {
+    let every = 0..crls.len();
+    for (pass, index) in [Pass::Own, Pass::Another, Pass::Older]
+        .into_iter()
+        .flat_map(|pass| every.clone().map(move |index| (pass, index)))
+    {
+        let crl = &crls[index];
+        let another_key = pass != Pass::Own;
+        if another_key && !naming_another.contains(&index) {
+            continue;
+        }
         let names = cert.scope().issuer_names(cert, crl);
         if !names.same {
             continue;
         }
         // Authenticate under this path's issuer key first: what an
         // authenticated CRL lists counts whatever else is wrong with it.
-        // A CRL that names another key and is not signed by this one is not
-        // this issuer's: it is set aside without a failure.
+        // A CRL that names another key and is signed neither by this one nor
+        // by another certified key of the issuer is not this issuer's: it is
+        // set aside without a failure.
         let named_key = crl.authority_key.as_ref().ok().and_then(Option::as_ref);
         // A CRL whose issuer equals the certificate's only under CRL-041
         // (another ASCII case, ASCII spacing or string type), and whose
         // authorityKeyIdentifier does not claim this issuer, is another CA's
         // unless its signature proves otherwise: set aside, so it neither
-        // forges a result nor stops retrieval (CRL-018). One that claims this
-        // issuer's key or certificate is judged like an exactly named CRL.
+        // forges a result nor stops retrieval (CRL-018), though a listing in
+        // one of an unsupported algorithm keeps another key's CRL from
+        // clearing (CRL-007). One that claims this issuer's key or certificate
+        // is judged like an exactly named CRL.
         let loose = !names.alike && !claims_issuer(named_key, crl.authority_cert.as_ref(), issuer);
-        match verify_signature(index, crl) {
+        let this_update = crl.tbs.this_update.to_unix_duration().as_secs();
+        let current = this_update <= now
+            && crl
+                .tbs
+                .next_update
+                .is_none_or(|next| next.to_unix_duration().as_secs() > now);
+        let signed = if another_key {
+            // Beside a usable CRL of the issuer's own key, only a current one
+            // is looked for: one with a listing at least as new, and any where
+            // the issuer's own only releases the certificate, which it does
+            // alone (CRL-016). Then one with an older listing, where a listing
+            // that counts may be discounted for the signing time (TIME-015,
+            // TIME-017), which the older one can keep it from.
+            let older = own_usable.is_some_and(|(own, decided)| {
+                this_update < decided && !lists_releasing(&crls[own], serial)
+            });
+            if older != (pass == Pass::Older) {
+                continue;
+            }
+            let matters = own_usable.is_none_or(|(own, decided)| {
+                current
+                    && if older {
+                        let counts = |&(_, listed): &(usize, u64)| listed >= decided;
+                        signed_at.is_some()
+                            && crl.lists(serial)
+                            && counting_listings.iter().any(counts)
+                    } else {
+                        crl.lists(serial) || lists_releasing(&crls[own], serial)
+                    }
+            });
+            let mut doubt = |this_update: u64| {
+                if current {
+                    in_doubt = true;
+                    if crl.lists(serial) {
+                        doubted_listing = doubted_listing.max(Some(this_update));
+                    }
+                }
+            };
+            let signer = if matters && !(own_usable.is_none() && keys.set_aside(index, crl)) {
+                keys.another(index, crl)
+            } else {
+                AnotherKey::Unknown
+            };
+            match signer {
+                AnotherKey::Certified(key) => {
+                    by_another_key.push((index, key));
+                    Ok(Some(true))
+                }
+                // Beside what such a CRL gets without a signer, below.
+                AnotherKey::Refused { revoked, no_status } => {
+                    // Not for a CRL that is set aside for its scope whoever
+                    // signed it, as below (CRL-013).
+                    let for_others = || {
+                        let scope = cert.scope().coverage(cert, crl, end_entity);
+                        lists_points && crl.scope_trusted() && scope.authority == Some(false)
+                    };
+                    if revoked && !for_others() {
+                        fail(index, REPLACEABLE, &|| {
+                            revocation_error(
+                                &sha256,
+                                ErrorCode::InvalidCrl,
+                                "the certificate whose key signed the CRL, or one on its path, \
+                                 is revoked",
+                            )
+                            .detail("reason", "crl_signer_revoked")
+                        });
+                    }
+                    if no_status && own_usable.is_none() {
+                        doubt(this_update);
+                    }
+                    Ok(Some(false))
+                }
+                AnotherKey::NotAsked => {
+                    doubt(this_update);
+                    Ok(Some(false))
+                }
+                AnotherKey::Unknown => Ok(Some(false)),
+            }
+        } else {
+            keys.path_issuer(index, crl)
+        };
+        // Whether it names, with no key identifier, a certificate other than
+        // the path's issuer: asked once.
+        let names_certificate = signed == Ok(Some(false))
+            && named_key.is_none()
+            && (another_key
+                || names_another_certificate(named_key, crl.authority_cert.as_ref(), issuer));
+        // One that names a certificate other than the path's issuer, by that
+        // or by a key identifier the issuer does not have (one it cannot
+        // disprove included, CRL-042), waits for the other keys. One that
+        // names no certificate is used under the path issuer's key only
+        // (CRL-007).
+        if !another_key
+            && signed == Ok(Some(false))
+            && crl.authority_key.is_ok()
+            && (names_certificate || named_key.is_some_and(|named| !issuer.names(named)))
+        {
+            naming_another.push(index);
+            continue;
+        }
+        match signed {
             Ok(Some(true)) => {}
             Ok(Some(false))
-                if loose
-                    || names_another_key(named_key, issuer)
-                    || names_another_certificate(
-                        named_key,
-                        crl.authority_cert.as_ref(),
-                        issuer,
-                    ) =>
+                if loose || names_certificate || names_another_key(named_key, issuer) =>
             {
-                // A CRL of this issuer's name that another of its keys or
-                // certificates signed (CRL-018) is not this path's, but what
-                // it lists of the serial cannot be read here: TIME-015
-                // discounts nothing beside it.
+                // A CRL of this issuer's name that names another of its keys
+                // or certificates (CRL-018), none of which is known to have
+                // signed it for this issuer: what it lists of the serial
+                // cannot be read here, so TIME-015 discounts nothing beside
+                // it.
                 unjudged_listing |= !loose && crl.lists(serial);
                 continue;
             }
             // Nor is a loosely named CRL that cannot be verified this
-            // issuer's unsupported CRL.
-            Ok(None) if loose => continue,
+            // issuer's unsupported CRL; but nor is it known not to be.
+            Ok(None) if loose => {
+                own_unread |= crl.lists(serial);
+                continue;
+            }
             Ok(Some(false)) => {
                 unjudged_listing |= crl.lists(serial);
                 fail(index, FORGED, &|| {
@@ -281,6 +518,7 @@ pub(super) fn evaluate_crls(
             // An algorithm the engine cannot verify: unsupported, not forged.
             Ok(None) => {
                 unjudged_listing |= crl.lists(serial);
+                own_unread |= crl.lists(serial);
                 fail(index, UNUSABLE, &|| {
                     revocation_error(
                         &sha256,
@@ -302,14 +540,7 @@ pub(super) fn evaluate_crls(
         // OpenSSL (`ossl_x509_check_crl_time`), Bouncy Castle (`PKIXCRLUtil`)
         // and BoringSSL: it is judged as one with nextUpdate still to come,
         // so it revokes, releases and clears alike (CRL-002, the owner's
-        // answer in CRL-T098). The newest listing is kept, to be compared
-        // with the deciding CRL.
-        let this_update = crl.tbs.this_update.to_unix_duration().as_secs();
-        let current = this_update <= now
-            && crl
-                .tbs
-                .next_update
-                .is_none_or(|next| next.to_unix_duration().as_secs() > now);
+        // answer in CRL-T098).
         // Nor does one in a CRL that does not cover this certificate (a
         // partition for another point or role): OpenSSL gives it no scope
         // score and Bouncy Castle's processCRLB2 rejects it, so neither reads
@@ -342,18 +573,23 @@ pub(super) fn evaluate_crls(
         // asked about (CRL-028, CRL-052).
         if current && covers && lists {
             counting_listings.push((index, this_update));
-            // Among equally new listings the smaller encoding is named, not
-            // the first loaded (CRL-059).
-            if authenticated_listing.is_none_or(|(held, newest)| {
-                this_update > newest || (this_update == newest && crl.order(&crls[held]).is_lt())
-            }) {
-                authenticated_listing = Some((index, this_update));
-            }
         }
+        // One that does not count this way is still the issuer's word, unless
+        // the CRL is known to be for other certificates and is set aside for
+        // it below: not where OpenSSL may match a name that differs here.
+        let for_others = || {
+            crl.scope_trusted()
+                && authority == Some(false)
+                && !covers
+                && lists_points
+                && cert.scope().known_apart(cert, crl, end_entity)
+        };
+        own_unread |= !another_key && lists && !(current && covers) && !for_others();
         // An issuer without cRLSign signs no usable CRL, whatever else is
         // wrong with this one: recorded first, so that the certificate is
-        // not offered to a source.
-        if !issuer.crl_sign {
+        // not offered to a source for it. Another key signs only with cRLSign
+        // (`crl_signer.rs`).
+        if !another_key && !issuer.crl_sign {
             fail(index, NO_CRL_SIGN, &|| {
                 let error =
                     reported_revocation_error(&sha256, RevocationFailure::IssuerNotCrlSigner);
@@ -473,13 +709,28 @@ pub(super) fn evaluate_crls(
             // content decides (CRL-058, CRL-059), not the order they were
             // loaded in: neither OpenSSL (the first in its list) nor Bouncy
             // Castle (a hash set's order) has a rule to follow.
+            // One of the issuer's own key, if any, decides over every one of
+            // another key.
             Some(true) => {
                 usable_crls.push(index);
-                if usable.is_none_or(|(held, newest): (usize, u64)| {
-                    this_update > newest
-                        || (this_update == newest && tie_order(crl, &crls[held], issuer).is_lt())
-                }) {
+                let names_its_key = |crl: &LoadedCrl| {
+                    if another_key {
+                        names_a_key(crl)
+                    } else {
+                        names_issuer_key(crl, issuer)
+                    }
+                };
+                if own_usable.is_none_or(|_| !another_key)
+                    && usable.is_none_or(|(held, newest): (usize, u64)| {
+                        this_update > newest
+                            || (this_update == newest
+                                && tie_order(crl, &crls[held], names_its_key).is_lt())
+                    })
+                {
                     usable = Some((index, this_update));
+                }
+                if !another_key {
+                    own_usable = usable;
                 }
             }
             Some(false) => {}
@@ -518,7 +769,8 @@ pub(super) fn evaluate_crls(
     // discount anything beside a listing it cannot read: in a CRL of this
     // issuer that could not be authenticated, or in a current body a source
     // returned that did not load and claims this issuer, whatever its age
-    // (CRL-061 judges such a body only against the deciding CRL).
+    // (CRL-061 judges such a body only against a deciding CRL of the issuer's
+    // own key).
     // So does an authenticated, current listing it would not discount in a
     // CRL whose scope does not cover the certificate or cannot be read. The
     // refused bodies are read last, and only when the rest allows it.
@@ -530,26 +782,47 @@ pub(super) fn evaluate_crls(
             .all(|(j, _)| qualifying.contains(j) && usable_crls.contains(j))
         && !unread_listing()
     {
-        authenticated_listing = None;
         core::mem::take(&mut counting_listings)
     } else {
         Vec::new()
     };
+    // Whether a listing in a CRL of this thisUpdate counts beside a deciding
+    // CRL from `decided`: one at least as new, or, where another key's CRL
+    // decides, any the issuer's own key signed.
+    let counts = |j: usize, listed: u64, decided: u64| {
+        listed >= decided
+            || (own_usable.is_none() && !by_another_key.iter().any(|(other, _)| *other == j))
+    };
+    // The newest listing that counts; of equally new ones the smaller
+    // encoding, not the first loaded (CRL-059).
+    let counting = usable.and_then(|(_, decided)| {
+        counting_listings
+            .iter()
+            .filter(|&&(j, listed)| counts(j, listed, decided))
+            .max_by(|&&(a, a_listed), &&(b, b_listed)| {
+                a_listed
+                    .cmp(&b_listed)
+                    .then_with(|| crls[b].order(&crls[a]))
+            })
+            .map(|&(j, _)| j)
+    });
+    let own_unread = own_unread && own_usable.is_none();
     let mut released = false;
     let mut named = None;
-    let outcome = match (usable, authenticated_listing) {
+    let outcome = match (usable, counting) {
         // A current authoritative CRL makes the status known; a listing in
-        // a current CRL authenticated by this issuer key that covers the
-        // certificate then revokes, unless the deciding CRL is newer: a
-        // superseded CRL's entry may be a hold that was since released. The
+        // a current, authenticated CRL that covers the certificate then
+        // revokes, unless the deciding CRL is newer: a superseded CRL's entry
+        // may be a hold that was since released. The
         // one exception: the deciding CRL alone lists the certificate, only
         // with removeFromCRL, and no other CRL is usable (CRL-016).
-        (Some((index, decided)), Some((listing, listed))) if listed >= decided => {
+        (Some((index, decided)), Some(listing)) => {
             let other = |j: usize| !crls[j].same_bytes(&crls[index]);
-            let alone = !usable_crls.iter().any(|&j| other(j))
+            let alone = !own_unread
+                && !usable_crls.iter().any(|&j| other(j))
                 && !counting_listings
                     .iter()
-                    .any(|&(j, listed)| other(j) && listed >= decided);
+                    .any(|&(j, listed)| other(j) && counts(j, listed, decided));
             if alone && lists_releasing(&crls[index], serial) {
                 released = true;
                 Outcome::Good(index)
@@ -557,11 +830,13 @@ pub(super) fn evaluate_crls(
                 // The newest counting listing that revokes is named, if
                 // any: beside it, a removeFromCRL listing is not the cause.
                 // One TIME-015 would have discounted is named only when no
-                // other listing that counts here (at least as new as the
-                // deciding CRL) revokes: the other is the cause.
+                // other listing that counts here revokes: the other is the
+                // cause.
                 let revoking = counting_listings
                     .iter()
-                    .filter(|&&(j, listed)| listed >= decided && lists_revoking(&crls[j], serial))
+                    .filter(|&&(j, listed)| {
+                        counts(j, listed, decided) && lists_revoking(&crls[j], serial)
+                    })
                     .max_by(|&&(a, a_listed), &&(b, b_listed)| {
                         let rank = |j, listed| (!qualifying.contains(&j), listed);
                         rank(a, a_listed)
@@ -583,35 +858,67 @@ pub(super) fn evaluate_crls(
                 ))
             }
         }
-        (Some((index, _)), _) => Outcome::Good(index),
-        // Without one the status is unknown, even if a CRL lists it.
-        (None, _) => {
+        (Some((index, _)), None) if !own_unread => Outcome::Good(index),
+        // Without one the status is unknown, even if a CRL lists it, as it is
+        // beside another key's CRL where the issuer's own lists it unread.
+        _ => {
+            named = failure.is_some().then_some(NamedCrl {
+                index: failing,
+                listed_at: None,
+            });
+            Outcome::Missing(failure.take())
+        }
+    };
+    // Whether another key's CRL clears the certificate before the source's
+    // turn came for it.
+    let waits =
+        matches!(outcome, Outcome::Good(_)) && own_usable.is_none() && keys.awaits_own(cert);
+    // Named as one without a CRL, whatever another of its CRLs failed for or a
+    // body did not load, so that the source is asked about it, but where one
+    // asks for the names of too many points, below.
+    let outcome = match outcome {
+        Outcome::Good(_) if waits => {
+            released = false;
+            named = None;
+            Outcome::Missing(None)
+        }
+        outcome => outcome,
+    };
+    // A body a source returned that did not load, and claims this issuer, is
+    // read as a CRL with a listing that cannot be read: it makes the status
+    // unknown unless the deciding CRL is newer than it (CRL-061). It cannot
+    // say which key signed it, so a deciding CRL of another key supersedes
+    // none of them, current or not, as it clears no listing of the issuer's
+    // own key, and the status is what it was with no usable CRL. A revocation
+    // stays one.
+    let outcome = match (outcome, usable) {
+        (Outcome::Good(_), Some((_, decided)))
+            if (own_usable.is_none() && refused.any_claims(issuer_name))
+                || refused.could_count(issuer_name, decided, now)
+                // A signer that only lacks a status may be certified: its
+                // listing might count, and its CRL beside one that releases
+                // might keep that one from doing so (CRL-016).
+                || doubted_listing.is_some_and(|listed| listed >= decided)
+                || (released && in_doubt) =>
+        {
+            released = false;
+            let failure = failure.take().filter(|_| own_usable.is_none());
             named = failure.is_some().then_some(NamedCrl {
                 index: failing,
                 listed_at: None,
             });
             Outcome::Missing(failure)
         }
-    };
-    // A body a source returned that did not load, and claims this issuer, is
-    // read as a CRL with a listing that cannot be read: it makes the status
-    // unknown unless the deciding CRL is newer than it (CRL-061). A
-    // revocation stays one.
-    let outcome = match (outcome, usable) {
-        (Outcome::Good(_), Some((_, decided)))
-            if refused.could_count(issuer_name, decided, now) =>
-        {
-            released = false;
-            Outcome::Missing(None)
-        }
         (outcome, _) => outcome,
     };
     // CRL-010: a certificate one of whose CRLs asks for the names of too many
     // issuer-relative points fails its revocation check, whatever another CRL
     // says of it but that it is revoked, as OpenSSL ends the certificate's
-    // check there (`get_crl_sk`, `check_cert_crl`). A source is not asked: no
-    // CRL could change it. A CRL failure ranked above this one is reported
-    // where no usable CRL stood beside it.
+    // check there (`get_crl_sk`, `check_cert_crl`). A source is not asked:
+    // beside one of the issuer's own key no CRL clears it, and one of another
+    // key is read only once other keys' CRLs count (CRL-007). A CRL failure
+    // ranked above this one is reported where no usable CRL cleared the
+    // certificate.
     let outcome = match (too_many_names, outcome) {
         (Some(_), Outcome::Missing(Some((rank, error)))) if rank > UNUSABLE => {
             Outcome::Missing(Some((rank, error)))
@@ -647,7 +954,7 @@ pub(super) fn evaluate_crls(
     let revoked_after_signing = match (&outcome, usable, signed_at) {
         (Outcome::Good(_), Some((_, decided)), Some(at)) => discounted
             .iter()
-            .filter(|&&(_, listed)| listed >= decided)
+            .filter(|&&(j, listed)| counts(j, listed, decided))
             .max_by(|&&(a, a_listed), &&(b, b_listed)| {
                 a_listed
                     .cmp(&b_listed)
@@ -668,7 +975,7 @@ pub(super) fn evaluate_crls(
             for &(j, listed) in &discounted {
                 let named =
                     revoked_after_signing.is_some_and(|named| crls[j].same_bytes(&crls[named.crl]));
-                if listed >= decided
+                if counts(j, listed, decided)
                     && !named
                     && !others.iter().any(|&k| crls[k].same_bytes(&crls[j]))
                 {
@@ -698,6 +1005,15 @@ pub(super) fn evaluate_crls(
             .count(),
         _ => 0,
     };
+    let unused = failure
+        .filter(|_| matches!(outcome, Outcome::Good(_)))
+        .map(|failure| {
+            let named = NamedCrl {
+                index: failing,
+                listed_at: None,
+            };
+            (named, failure)
+        });
     Some(CertificateEvidence {
         path: 0,
         path_viable: true,
@@ -709,7 +1025,22 @@ pub(super) fn evaluate_crls(
         certificate: cert.clone(),
         outcome,
         named,
+        by_another_key,
+        unused,
     })
+}
+
+/// Whether a CRL's authorityKeyIdentifier names the certificate `key` is of,
+/// by key identifier or, with none, by issuer and serial number.
+pub(super) fn names_signer(crl: &LoadedCrl, key: &IssuerKey) -> bool {
+    match &crl.authority_key {
+        Ok(Some(named)) => key.names(named),
+        Ok(None) => {
+            let named = crl.authority_cert.as_ref();
+            named.and_then(|named| names_issuer_certificate(named, key)) == Some(true)
+        }
+        Err(_) => false,
+    }
 }
 
 /// A CRL that fails under this issuer's key and whose authorityKeyIdentifier
@@ -777,14 +1108,25 @@ pub(super) fn names_issuer_key(crl: &LoadedCrl, issuer: &IssuerKey) -> bool {
     matches!(crl.authority_key.as_ref(), Ok(Some(named)) if issuer.names(named))
 }
 
+/// Whether a CRL names its signer by key identifier: of one another key signed,
+/// which it names (`names_signer`), whether by that and not by issuer and
+/// serial number alone.
+pub(super) fn names_a_key(crl: &LoadedCrl) -> bool {
+    matches!(crl.authority_key, Ok(Some(_)))
+}
+
 /// How usable CRLs with one thisUpdate are told apart, the smallest first
-/// (CRL-058, CRL-059): one that does not name the issuer's key (the safe
-/// side of `ambiguous_issuer_keys`), then one without nextUpdate (so the
+/// (CRL-058, CRL-059): one that does not name the key that signed it (the
+/// safe side of `ambiguous_issuer_keys`), then one without nextUpdate (so the
 /// report shows the reliance on a CRL that never expires), then the smaller
 /// DER encoding. Every field is the CRL's own, so the order the CRLs were
 /// loaded in never decides (CRL-T101).
-fn tie_order(crl: &LoadedCrl, held: &LoadedCrl, issuer: &IssuerKey) -> core::cmp::Ordering {
-    let rank = |crl: &LoadedCrl| (names_issuer_key(crl, issuer), crl.tbs.next_update.is_some());
+fn tie_order(
+    crl: &LoadedCrl,
+    held: &LoadedCrl,
+    names_its_key: impl Fn(&LoadedCrl) -> bool,
+) -> core::cmp::Ordering {
+    let rank = |crl: &LoadedCrl| (names_its_key(crl), crl.tbs.next_update.is_some());
     rank(crl).cmp(&rank(held)).then_with(|| crl.order(held))
 }
 
@@ -1024,13 +1366,15 @@ fn reported_with<'a, R: serde::Serialize>(
 // supported, or is malformed. OpenSSL and BoringSSL score such a CRL below a
 // valid one, or drop it when decoding, and then look the issuer's CRLs up
 // in the store (`get_crl_delta`, `get_crl`), and Bouncy Castle fetches after
-// any CRL failure. Above it, a source is not asked, by decision: a fetched
-// usable CRL would still decide if supplied, but OpenSSL and BoringSSL do
+// any CRL failure. Above it, a source is not asked for the failure, by
+// decision (it is where another key's CRL makes the certificate wait for the
+// source, CRL-007): a fetched usable CRL would still decide if supplied, but OpenSSL and BoringSSL do
 // not score the signature and report its failure (or an unsupported
 // signature algorithm) without another lookup (BoringSSL decides the tie
 // with Bouncy Castle); an issuer without cRLSign signs no usable CRL; and a
 // certificate whose own points cannot be read, or that lists more
-// issuer-relative ones than are matched (CRL-010), is itself at fault. (A
+// issuer-relative ones than a CRL of the issuer's own key may ask for
+// (CRL-010), is itself at fault. (A
 // missing nextUpdate is no defect, CRL-002: the CRL's other defects rank
 // it.) A CRL
 // scoped to a point, for a certificate that lists none, is replaceable: the
@@ -1047,7 +1391,7 @@ const NOT_YET_VALID: u8 = 2;
 /// that lists none): offered to a source.
 const REPLACEABLE: u8 = 3;
 
-/// Stuck, a source is not asked: a CRL signed with an algorithm the engine
+/// Stuck, a source is not asked for it: a CRL signed with an algorithm the engine
 /// cannot verify, or a certificate whose own points cannot be matched with a
 /// CRL's, as they cannot be read or more of them are issuer-relative than
 /// [`listed_points::MAX_RELATIVE_POINTS`].

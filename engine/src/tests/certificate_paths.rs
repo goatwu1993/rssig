@@ -525,14 +525,14 @@ thread_local! {
         const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
 }
 /// The public test-only P-256 key `[byte; 32]`.
-fn key(byte: u8) -> SigningKey {
+pub(super) fn key(byte: u8) -> SigningKey {
     KEYS_USED.with(|used| used.borrow_mut().insert(byte));
     SigningKey::from_bytes((&[byte; 32]).into()).unwrap()
 }
 fn name(value: &str) -> Name {
     Name::from_str(&format!("CN=SEC-06 {value}")).unwrap()
 }
-fn certificate(
+pub(super) fn certificate(
     subject: &str,
     serial: u32,
     subject_key: &SigningKey,
@@ -573,18 +573,18 @@ fn certificate(
     }
     builder.build::<p256::ecdsa::DerSignature>().unwrap()
 }
-const AUTHORITY_KEY_IDENTIFIER: &str = "2.5.29.35";
-const SUBJECT_KEY_IDENTIFIER: &str = "2.5.29.14";
+pub(super) const AUTHORITY_KEY_IDENTIFIER: &str = "2.5.29.35";
+pub(super) const SUBJECT_KEY_IDENTIFIER: &str = "2.5.29.14";
 /// An authorityKeyIdentifier value naming `issuer`'s key: its
 /// subjectKeyIdentifier as the keyIdentifier, as a cross-certificate's must
 /// (PATH-039).
-fn authority_key_identifier(issuer: &Certificate) -> Vec<u8> {
+pub(super) fn authority_key_identifier(issuer: &Certificate) -> Vec<u8> {
     use ::der::Decode;
     let ski = extension_value(issuer, SUBJECT_KEY_IDENTIFIER);
     let key_id = OctetString::from_der(&ski).unwrap();
     seq(&[tlv(0x80, key_id.as_bytes())])
 }
-fn extension(cert: &mut Certificate, oid: &str, critical: bool, value: Option<Vec<u8>>) {
+pub(super) fn extension(cert: &mut Certificate, oid: &str, critical: bool, value: Option<Vec<u8>>) {
     let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
     extensions.retain(|e| e.extn_id.to_string() != oid);
     if let Some(value) = value {
@@ -668,11 +668,11 @@ fn repeat_extension(cert: &mut Certificate, oid: &str) {
         });
     extensions.push(copy);
 }
-fn sign(cert: &mut Certificate, key: &SigningKey) {
+pub(super) fn sign(cert: &mut Certificate, key: &SigningKey) {
     let sig: Signature = key.sign(&cert.tbs_certificate.to_der().unwrap());
     cert.signature = BitString::from_bytes(sig.to_der().as_bytes()).unwrap();
 }
-fn bc(cert: &mut Certificate, ca: bool, path_len: Option<u8>) {
+pub(super) fn bc(cert: &mut Certificate, ca: bool, path_len: Option<u8>) {
     extension(
         cert,
         "2.5.29.19",
@@ -733,7 +733,12 @@ fn smtp_utf8_mailbox() -> Vec<u8> {
 fn email_constraint(list: u8, host: &[u8]) -> Vec<u8> {
     seq(&[tlv(list, &seq(&[tlv(0x81, host)]))])
 }
-fn write_pe(out: &mut Files, label: &str, leaf: &Certificate, candidates: &[Certificate]) {
+pub(super) fn write_pe(
+    out: &mut Files,
+    label: &str,
+    leaf: &Certificate,
+    candidates: &[Certificate],
+) {
     let base = base_pe(true);
     let content = image_content(&base, true, None);
     let cms = signed_data(&content, leaf, candidates);
@@ -5556,4 +5561,116 @@ fn the_key_identifier_cases_rest_on_one_changed_extension() {
             cert.tbs_certificate.subject
         );
     }
+}
+
+/// LIMIT-011: no CRL signer is tried where the source has the issuer's own CRL,
+/// which verifies the file as it does when it is supplied; where it has none,
+/// the ninth ends the run as a refused charge of the budget does.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_source_is_asked_before_nine_crl_signers_are_tried() {
+    use crate::domain::ErrorCode;
+    use crate::retrieval::{
+        CrlRequest, CrlResponse, CrlSource, CrlSourceError, SourcedCrl, verify_with_crl_source,
+    };
+    const OWN: &str = "crl-signer-issuer-older.crl";
+    struct Answers(bool, usize);
+    impl CrlSource for Answers {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.1 += 1;
+            let answer = CrlResponse::new();
+            Ok(if self.0 {
+                answer.with_crl(SourcedCrl::new(committed(OWN)))
+            } else {
+                answer
+            })
+        }
+    }
+    let verify = |crls: &[&str], has_own| {
+        let mut store = crate::TrustStore::default();
+        store.add_roots(&committed("crl-signer-root.der")).unwrap();
+        for crl in crls {
+            store.add_crl(&committed(crl)).unwrap();
+        }
+        let mut source = Answers(has_own, 0);
+        let result = verify_with_crl_source(
+            &committed("limit-crl-signers-9.exe"),
+            None,
+            &verify::VerifyOptions::trusted(&store, NOW),
+            &mut source,
+        );
+        (result.map(|_| ()).map_err(|error| error.code), source.1)
+    };
+    let supplied = ["crl-signer-root.crl", "crl-signer-ninth.crl"];
+    let refused = Err(ErrorCode::ResourceLimitExceeded);
+    assert_eq!(verify(&supplied, true), (Ok(()), 1));
+    assert_eq!(verify(&supplied, false), (refused, 1));
+    assert_eq!(verify(&[supplied[0], supplied[1], OWN], false), (Ok(()), 0));
+}
+
+/// CRL-007: a source is asked for the issuer's own CRL before a supplied CRL
+/// of another key clears a certificate, which it does when the source has
+/// none or stops.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_source_is_asked_for_the_issuers_own_crl_before_another_keys_clears() {
+    use crate::domain::ErrorCode;
+    use crate::retrieval::{
+        CrlRequest, CrlResponse, CrlSource, CrlSourceError, CrlSourceErrorKind, SourcedCrl,
+        verify_with_crl_source,
+    };
+    /// Answers each request alike, and counts the requests.
+    struct Answers(Result<Option<&'static str>, CrlSourceErrorKind>, usize);
+    impl CrlSource for Answers {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.1 += 1;
+            match self.0 {
+                Ok(crl) => Ok(crl.into_iter().fold(CrlResponse::new(), |answer, crl| {
+                    answer.with_crl(SourcedCrl::new(committed(crl)))
+                })),
+                Err(kind) => Err(CrlSourceError::new(kind, "no answer")),
+            }
+        }
+    }
+    let verify = |crls: &[&str], answer| {
+        let mut store = crate::TrustStore::default();
+        store.add_roots(&committed("crl-signer-root.der")).unwrap();
+        for crl in crls {
+            store.add_crl(&committed(crl)).unwrap();
+        }
+        let mut source = Answers(answer, 0);
+        let result = verify_with_crl_source(
+            &committed("good-crl-signers.exe"),
+            None,
+            &verify::VerifyOptions::trusted(&store, NOW),
+            &mut source,
+        );
+        (result.map(|_| ()).map_err(|error| error.code), source.1)
+    };
+    let supplied = ["crl-signer-root.crl", "crl-signer-separate.crl"];
+    let lists = "crl-signer-issuer-older-lists-signer.crl";
+    assert_eq!(
+        verify(&supplied, Ok(Some(lists))),
+        (Err(ErrorCode::CertificateRevoked), 1)
+    );
+    for answer in [
+        Ok(Some("crl-signer-issuer-older.crl")),
+        // A CRL already held, none, and no answer.
+        Ok(Some(supplied[1])),
+        Ok(None),
+        Err(CrlSourceErrorKind::Failed),
+        Err(CrlSourceErrorKind::Abort),
+    ] {
+        assert_eq!(verify(&supplied, answer), (Ok(()), 1), "{answer:?}");
+    }
+    // Beside a usable CRL of the issuer's own nothing is asked.
+    let own = [supplied[0], supplied[1], "crl-signer-issuer-older.crl"];
+    assert_eq!(verify(&own, Ok(Some(lists))), (Ok(()), 0));
+    // Nor where a newer one of another key revokes beside it.
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    let newer = "crl-signer-separate-lists-signer.crl";
+    let beside = [supplied[0], newer, "crl-signer-issuer-older.crl"];
+    assert_eq!(verify(&beside, Ok(None)), (revoked, 0));
+    // Where another key's CRL revokes it is asked too, as without that CRL.
+    assert_eq!(verify(&[supplied[0], newer], Ok(None)), (revoked, 1));
 }

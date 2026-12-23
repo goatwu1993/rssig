@@ -179,14 +179,16 @@ fn a_certificates_name_is_not_compared_with_each_name_of_a_point() {
 /// Nor is the certificate an issuer has compared with each directoryName
 /// of an authorityKeyIdentifier, asked of a CRL its key did not sign: one
 /// that names the issuer's certificate is forged, one that names another
-/// is another's (CRL-043).
+/// is another's (CRL-043), and is then asked whether it names an embedded
+/// certificate of its serial number (CRL-007): here the issuer's, the only
+/// one.
 #[test]
 fn an_issuer_is_not_compared_with_each_name_of_an_authority_key_identifier() {
     const NAMES: usize = 1_000;
     let (root, leaf, issuers) = chain(&[]);
-    for (last, code) in [
-        ("r", ErrorCode::InvalidCrlSignature),
-        ("other", ErrorCode::RevocationUnknown),
+    for (last, code, asked) in [
+        ("r", ErrorCode::InvalidCrlSignature, 1),
+        ("other", ErrorCode::RevocationUnknown, 2),
     ] {
         let mut names: Vec<_> = (0..NAMES - 1).map(|n| directory(&format!("{n}"))).collect();
         names.push(directory(last));
@@ -200,7 +202,10 @@ fn an_issuer_is_not_compared_with_each_name_of_an_authority_key_identifier() {
         let error = searched(&store, &leaf, issuers, None, &Budget::default()).unwrap_err();
         assert_eq!(error.code, code);
         let compared = counts::CRL_NAMES_COMPARED.with(Cell::take);
-        assert!((1..=11).contains(&compared), "{compared} names compared");
+        assert!(
+            (1..=asked * 11).contains(&compared),
+            "{compared} names compared"
+        );
     }
 }
 

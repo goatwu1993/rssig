@@ -3,6 +3,7 @@
 #[cfg(test)]
 use super::counts;
 use super::crl_reading::{CrlDefect, CrlReading, Unjudged};
+use super::issuer_key::Spki;
 use super::names::{CanonicalName, NameDigest, NameIndex, Sorted};
 use super::revocation::SignedAt;
 use super::rssig_crl;
@@ -106,11 +107,13 @@ pub(super) struct CrlContent {
     /// critical extensions), reported as `invalid_crl`.
     pub(super) reading: CrlReading,
     /// What [`signed_by`] said of this CRL under each issuer key it was
-    /// checked under, by the key's SubjectPublicKeyInfo DER: the outcome
+    /// checked under, by the SHA-256 of the key's SubjectPublicKeyInfo DER, which
+    /// may be as long as the file (`Spki`): the outcome
     /// depends on the key and on this CRL alone, which is decoded once per
     /// verification (`TrustCache`), so a verification checks each pair once
     /// however many path searches ask (LIMIT-T038).
-    pub(super) signatures: core::cell::RefCell<alloc::collections::BTreeMap<Vec<u8>, Option<bool>>>,
+    pub(super) signatures:
+        core::cell::RefCell<alloc::collections::BTreeMap<[u8; 32], Option<bool>>>,
     /// The digest of `signed` under each digest algorithm, by
     /// [`crate::crypto::Hash::index`], computed the first time a check needs
     /// it: a check under another key verifies over it (LIMIT-T038, as
@@ -509,8 +512,8 @@ impl CrlContent {
     /// [`signed_by`] for this CRL under `spki`, checked once for this CRL
     /// and key (`signatures`). The caller charges the budget first and checks
     /// `algorithm_accepted`.
-    pub(super) fn signed_under(&self, spki: &[u8]) -> Option<bool> {
-        if let Some(outcome) = self.signatures.borrow().get(spki) {
+    pub(super) fn signed_under(&self, spki: &Spki) -> Option<bool> {
+        if let Some(outcome) = self.signatures.borrow().get(&spki.sha256) {
             return *outcome;
         }
         #[cfg(test)]
@@ -524,7 +527,7 @@ impl CrlContent {
                 })
                 .clone()
         });
-        self.signatures.borrow_mut().insert(spki.to_vec(), outcome);
+        self.signatures.borrow_mut().insert(spki.sha256, outcome);
         outcome
     }
 

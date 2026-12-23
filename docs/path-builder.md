@@ -72,6 +72,13 @@ webpki's data, copied (NOTICE).
    highest rank (PATH-025), and reports it as webpki reported the error it
    stands for (PATH-026).
 
+The path of a CRL's signer (CRL-007) is searched for in the same way
+(`search_crl_signer`), to the one root the file's own path ends at, with no
+extKeyUsage asked of any certificate and without the three rules that hold for
+a file's signer alone: that it is no CA (PATH-003), carries no nameConstraints
+(PATH-036) and lists the usage. webpki has no such search, so the path
+differential does not run beside it; unit tests pin each check.
+
 ## Rule inventory
 
 Each rule the builder implements, the decision entry that owns it (PATH-T029

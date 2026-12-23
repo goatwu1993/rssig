@@ -5,8 +5,8 @@
 //! holds only what depends on the trust store alone, and which of the names the
 //! path searches compared are one name (whose octets decide it), never a judgement of a path, and never
 //! an error: work that fails is done again, and fails alike, each time it is
-//! asked for. The one exception says which verification is running
-//! ([`TrustCache::before_requests`]). (That the prefilter cannot read a CRL's issuer
+//! asked for. The exceptions say which verification is running
+//! ([`TrustCache::before_requests`], `own_crls_first`). (That the prefilter cannot read a CRL's issuer
 //! is no error but its reading, kept as any other: the CRL is then loaded
 //! and judged.) What a store holds is known by the identity of
 //! its `Arc`, of which the cache keeps a clone: the allocation is neither
@@ -25,7 +25,13 @@ use super::{
     rssig_path::{Anchor, AnchorFields, Names, anchor_fields, anchors_from},
 };
 use crate::domain::{CertificateReport, NamedCertificate};
-use alloc::{collections::BTreeMap, rc::Rc, sync::Arc, vec::Vec};
+use alloc::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+    string::String,
+    sync::Arc,
+    vec::Vec,
+};
 use anyhow::{Context, Result};
 use core::cell::{Cell, OnceCell, RefCell};
 use rustls_pki_types::CertificateDer;
@@ -45,6 +51,17 @@ pub(crate) struct TrustCache {
     /// Whether the verification running is the one made before the first
     /// request ([`TrustCache::before_requests`]).
     before_requests: Cell<bool>,
+    /// While a CRL source is asked, the certificates whose turn came, by
+    /// SHA-256 (`own_crls_first`).
+    asked: RefCell<Option<BTreeSet<String>>>,
+    /// Those that wait for their turn in the last verification, by SHA-256
+    /// ([`TrustCache::awaits_own_crl`]).
+    awaited: RefCell<BTreeSet<String>>,
+    /// While a CRL source is asked, whether the CRLs of other keys are still
+    /// set aside ([`TrustCache::sets_other_keys_aside`]).
+    own_keys_only: Cell<bool>,
+    /// Whether the last verification set one aside so.
+    set_aside: Cell<bool>,
 }
 
 impl core::fmt::Debug for TrustCache {
@@ -69,6 +86,83 @@ impl TrustCache {
     /// Whether [`TrustCache::before_requests`] is running.
     pub(super) fn is_before_requests(&self) -> bool {
         self.before_requests.get()
+    }
+
+    /// Until [`TrustCache::every_crl_counts`], no CRL that another key of a
+    /// certificate's issuer signed clears it on a path of the file's before
+    /// the source's turn came for it ([`TrustCache::asked_about`]), as the
+    /// issuer's own may list it (CRL-007). And until
+    /// [`TrustCache::other_keys_count`] none is read, on a path of the file's,
+    /// for a certificate without a usable CRL of its issuer's own: the source
+    /// may have one, and what another key's costs to read would be spent for
+    /// nothing.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn own_crls_first(&self) {
+        self.asked.replace(Some(BTreeSet::new()));
+        self.own_keys_only.set(true);
+    }
+
+    /// Read other keys' CRLs from now on. Whether the last verification set one
+    /// aside, so that the input is to be verified once more.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn other_keys_count(&self) -> bool {
+        self.own_keys_only.replace(false) && self.set_aside.get()
+    }
+
+    /// Whether a CRL of another key, of a certificate without a usable one of
+    /// its issuer's own, is set aside for now; `may_count` says whether a
+    /// certificate it names could have signed it.
+    pub(super) fn sets_other_keys_aside(&self, may_count: impl FnOnce() -> bool) -> bool {
+        let aside = self.own_keys_only.get();
+        if aside && !self.set_aside.get() && may_count() {
+            self.set_aside.set(true);
+        }
+        aside
+    }
+
+    /// The source's turn came for the certificate `sha256`: it is asked about
+    /// it, or there is no room for an answer.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn asked_about(&self, sha256: &str) {
+        if let Some(asked) = self.asked.borrow_mut().as_mut() {
+            asked.insert(sha256.into());
+        }
+    }
+
+    /// Whether, in the last verification, what decides the status of the
+    /// certificate `sha256` is a CRL of another key, and the source is still to
+    /// be asked about it.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn waits(&self, sha256: &str) -> bool {
+        self.awaited.borrow().contains(sha256)
+    }
+
+    /// End [`TrustCache::own_crls_first`]. Whether the last verification set a
+    /// CRL aside or a certificate waited in it, so that the input is to be
+    /// verified once more.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn every_crl_counts(&self) -> bool {
+        self.asked.replace(None);
+        let set_aside = self.other_keys_count();
+        !self.awaited.take().is_empty() || set_aside
+    }
+
+    /// Another verification of the input starts.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn verifies_again(&self) {
+        self.awaited.borrow_mut().clear();
+        self.set_aside.set(false);
+    }
+
+    /// Whether the source is still to be asked about `certificate`.
+    pub(super) fn awaits_own_crl(&self, certificate: &DecodedCertificate) -> bool {
+        let sha256 = certificate.scope().sha256(certificate);
+        let asked = self.asked.borrow();
+        let awaits = asked.as_ref().is_some_and(|asked| !asked.contains(sha256));
+        if awaits {
+            self.awaited.borrow_mut().insert(sha256.into());
+        }
+        awaits
     }
 
     /// The names its path searches compared so far, to give more to.

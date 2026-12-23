@@ -104,9 +104,9 @@ pub(super) fn filled(shape: Shape, mark: &str, octets: usize) -> Vec<u8> {
 }
 
 /// A certificate and the key that signs with it.
-struct Signs {
-    der: Vec<u8>,
-    key: u8,
+pub(super) struct Signs {
+    pub(super) der: Vec<u8>,
+    pub(super) key: u8,
 }
 
 fn identity_of(signs: &Signs) -> Identity {
@@ -122,7 +122,11 @@ fn identity_of(signs: &Signs) -> Identity {
 
 /// An Authenticode SignedData over `base_pe(true)` by `signer`, whose
 /// certificate set is `certificates`, with `nested` in it.
-fn authenticode(signer: &Signs, certificates: &[Vec<u8>], nested: &[Vec<u8>]) -> Vec<u8> {
+pub(super) fn authenticode(
+    signer: &Signs,
+    certificates: &[Vec<u8>],
+    nested: &[Vec<u8>],
+) -> Vec<u8> {
     let content = image_content(&base_pe(true), true, None);
     let body = der::one(&content, 0x30).unwrap().body.to_vec();
     let unsigned = if nested.is_empty() {
@@ -140,7 +144,7 @@ fn authenticode(signer: &Signs, certificates: &[Vec<u8>], nested: &[Vec<u8>]) ->
     )
 }
 
-fn pe_of(signature: &[u8]) -> Vec<u8> {
+pub(super) fn pe_of(signature: &[u8]) -> Vec<u8> {
     attach(base_pe(true), signature, true)
 }
 
@@ -329,6 +333,52 @@ fn unused(count: usize, octets: usize, shape: Shape) -> Input {
         crls: vec![full_crl(&forge::name("R"), 3)],
         // Half in each name.
         refused: (octets / 2 > 1 << 20).then_some(OVER),
+        ..Input::default()
+    }
+}
+
+/// (l) A PE of one signature whose issuer `X` has `keys` more certificates,
+/// each of a public key of its own, of `octets` octets, that signs nothing,
+/// and one that signed the 62 CRLs of `X` (CRL-007): each CRL names, by its key
+/// identifier, all of them, so its signature is checked under each key. Found
+/// by the independent judge of PR #395.
+#[cfg(feature = "path-differential")]
+fn long_keys_crls_name(keys: u8, octets: usize) -> Input {
+    let extension = |id: &str, value: Vec<u8>| Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(id),
+        critical: false,
+        extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+    };
+    let signer = 20;
+    let another = |serial| {
+        let mut cert = Cert::ca("X", signer, "R", 3);
+        cert.serial = tlv(2, &[serial]);
+        cert
+    };
+    let der = Cert::leaf("signer", 1, "X", 2).der();
+    let mut certificates = vec![der.clone(), Cert::ca("X", 2, "R", 3).der()];
+    certificates.extend((0..keys).map(|n| {
+        let rsa = seq(&[
+            oid(&[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1]),
+            tlv(5, &[]),
+        ]);
+        let mut bits = vec![0, n];
+        bits.resize(octets, 0x5a);
+        let mut cert = another(100 + n);
+        cert.spki = seq(&[rsa, tlv(3, &bits)]);
+        cert.der()
+    }));
+    certificates.push(another(signer).der());
+    let crls = (0..62).map(|mark| {
+        let extensions = vec![
+            extension("2.5.29.35", seq(&[tlv(0x80, &[signer; 4])])),
+            extension("1.2.3.4", vec![4, 1, mark]),
+        ];
+        crate::trust::crl_under(&forge::name("X"), signer, extensions, |_| {})
+    });
+    Input {
+        file: pe_of(&authenticode(&Signs { der, key: 1 }, &certificates, &[])),
+        crls: crls.chain([full_crl(&forge::name("R"), 3)]).collect(),
         ..Input::default()
     }
 }
@@ -1647,6 +1697,14 @@ fn held_memory_figures() {
         inputs.push((
             format!("(i) an MSI of 10,000 empty streams at depth {depth}"),
             Box::new(move || deep_streams(10_000, depth)),
+        ));
+    }
+    // (l) Keys that CRLs are checked under and that sign none (CRL-T092): the
+    // bound is nearest where one key fills the file.
+    for (keys, megabytes) in [(1, 2), (7, 1), (7, 3), (7, 16)] {
+        inputs.push((
+            format!("(l) {keys} CRL signers of keys of {megabytes} MB that 62 CRLs name"),
+            Box::new(move || long_keys_crls_name(keys, megabytes << 20)),
         ));
     }
     // (e) and (k) Files whose signatures fail (LIMIT-T053).

@@ -46,7 +46,8 @@ const LOGGED_POINTS: usize = 16;
 pub const MAX_RESPONSE_ENTRIES: usize = 64;
 
 /// The single interface through which the engine obtains CRLs, asked once per
-/// certificate that lacks a usable CRL (unless the CRL bytes or the CRLs the
+/// certificate that lacks a usable CRL, or that only a CRL of another key of
+/// its issuer clears (CRL-007) (unless the CRL bytes or the CRLs the
 /// verification retains are at or over their cap, when it is not asked), with
 /// every point it lists, like
 /// OpenSSL's `get_crl` (by certificate) or `lookup_crls` (by issuer name).
@@ -625,10 +626,12 @@ fn listed_points(
 }
 
 /// Verify with required revocation against the supplied CRLs; while the
-/// result names certificates without a usable CRL (`revocation_unknown`, a
+/// result names certificates without a usable CRL, or ones that only a CRL of
+/// another key of their issuer clears (CRL-007) (`revocation_unknown`, a
 /// revocation naming another path's gap, or the failure of a CRL a source
 /// could replace: `crl_expired`, `crl_not_yet_valid`, `invalid_crl`), ask
-/// the source about exactly those certificates, and verify again. A good
+/// the source about exactly those certificates (under `--signatures any`, also
+/// ones another signature waits for under CRL-007), and verify again. A good
 /// result or any other failure is final. When the source aborts before one of
 /// the named certificates was asked about, or while one was being asked about
 /// (CRL-047), an unknown status becomes `crl_fetch_aborted` and the
@@ -1562,7 +1565,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
     }
 }
 
-fn retrieve(
+pub(crate) fn retrieve(
     bytes: &[u8],
     filename: Option<&str>,
     options: &VerifyOptions<'_>,
@@ -1604,99 +1607,133 @@ fn retrieve_capped(
         // names is recorded as not tried (`Retrieval::request`), and the
         // verifier's result with the supplied evidence stands (LIMIT-T004).
         // The verifier decides first, with the supplied CRLs: a good result
-        // is final, and so is any failure that names no certificate to ask
+        // is final, and so is any failure with no certificate to ask
         // about. An unknown status names the certificates that lacked a
         // usable CRL; a revocation on one candidate path may name those of
         // another path that could still verify with a CRL; and the failure
         // of a CRL a source could replace (expired, not yet valid, or
         // another replaceable `invalid_crl`) names its certificates. Those
         // are asked about, and the result stands if nothing usable is found.
-        let mut result = verify_with(bytes, options, &state.store, format, budget);
+        // A CRL of another key of a certificate's issuer is set aside until
+        // that would leave a failure for the result, unless one of the
+        // issuer's own is usable: the source may hold one of those. Then the
+        // input is verified with it, and a certificate that only it clears is
+        // still named as one without a CRL until it was asked about (CRL-007).
+        // Where no source may be asked about it any more, that CRL counts.
+        let verify = |store: &TrustStore| {
+            budget.trust.verifies_again();
+            verify_with(bytes, options, store, format, budget)
+        };
+        // Verified again for the CRLs of other keys alone, a definite failure
+        // stays where the work budget has no room for it (CRL-029): `None`.
+        // LIMIT-011's limit, of one path search, is the result all the same.
+        let with_other_keys = |failure: &VerificationError, store: &TrustStore| {
+            let again = verify(store);
+            let definite = failure.code != ErrorCode::RevocationUnknown;
+            let ran_out = |again: &VerificationError| {
+                again.code == ErrorCode::ResourceLimitExceeded && budget.ran_out()
+            };
+            (!definite || !again.as_ref().is_err_and(ran_out)).then_some(again)
+        };
+        budget.trust.own_crls_first();
+        let mut result = verify(&state.store);
         let mut asked = BTreeSet::new();
         let mut authenticated = false;
-        loop {
-            let unknown = match &result {
-                Err(e) if e.code == ErrorCode::RevocationUnknown => e,
-                // Any other result that names certificates to ask about (a
-                // revocation naming another path's gap, or the failure of a
-                // CRL a source could replace): `uncovered` alone decides,
-                // so a new code cannot be handled here and not there.
-                Err(e) if matches!(uncovered(e), Uncovered::Listed(_)) => e,
-                _ => break,
-            };
+        while let Err(failure) = &result {
             if state.aborted {
-                break;
+                if limited(failure) || !budget.trust.every_crl_counts() {
+                    break;
+                }
+                let Some(again) = with_other_keys(failure, &state.store) else {
+                    break;
+                };
+                result = again;
+                continue;
             }
             // Ask about exactly the certificates the verifier reports without
             // a usable CRL, as OpenSSL and Bouncy Castle look up CRLs for the
             // certificate being checked. The report carries each certificate,
-            // whichever candidate path it was on. A result that names none
-            // is final: asking about every selected certificate would ask
-            // about covered ones.
-            let targets = match uncovered(unknown) {
+            // whichever candidate path it was on, and `uncovered` alone reads
+            // it (a revocation can name another path's gap, and the failure of
+            // a CRL a source could replace its certificates), so a new code
+            // cannot be handled here and not there. A result that names none
+            // is final, but for `waiting`: asking about every selected
+            // certificate would ask about covered ones.
+            let mut named = match uncovered(failure) {
+                Uncovered::Listed(named) => named.into_iter().cloned().collect(),
+                Uncovered::Final => Vec::new(),
+            };
+            // A certificate already asked about is neither decoded nor
+            // charged again.
+            named.retain(|c| !asked.contains(c.sha256()));
+            if named.is_empty() {
+                named = waiting(failure, budget);
+                named.retain(|c| !asked.contains(c.sha256()));
+            }
+            if named.is_empty() && !limited(failure) && budget.trust.other_keys_count() {
+                let Some(again) = with_other_keys(failure, &state.store) else {
+                    break;
+                };
+                result = again;
+                continue;
+            }
+            if named.is_empty() {
                 // An unknown status that names nothing arises when no
                 // path passes the path checks: no CRL can help and the status is
                 // no evidence, so the input is checked without revocation and
                 // that failure is the result. A definite CRL failure or
-                // revocation keeps its code, as without `--fetch-crls`.
-                Uncovered::Final => {
-                    if unknown.code == ErrorCode::RevocationUnknown && !authenticated {
-                        authenticate(bytes, options, &state.store, format, budget)?;
-                    }
-                    break;
-                }
-                Uncovered::Listed(named) => {
-                    let mut targets = Vec::new();
-                    // A certificate already asked about is neither decoded
-                    // nor charged again.
-                    for certificate in named.iter().filter(|c| !asked.contains(c.sha256())) {
-                        let der = certificate.der();
-                        // Two octets for each: what its hex took in the
-                        // report it was once decoded from.
-                        budget
-                            .decoded_bytes
-                            .charge(der.len().saturating_mul(2))
-                            .map_err(|e| {
-                                VerificationError::from_internal(
-                                    e,
-                                    ErrorCode::InvalidCertificate,
-                                    Stage::Certificate,
-                                )
-                            })?;
-                        let decoded = crate::oid::certificate_from_der(der)
-                            .map_err(|e| error(ErrorCode::InvalidCertificate, e.to_string()))?;
-                        targets.push((certificate.sha256().to_owned(), der.clone(), decoded));
-                    }
-                    targets
-                }
-            };
-            let mut added = false;
-            let mut any = false;
-            for (sha256, der, cert) in &targets {
-                if asked.contains(sha256) {
-                    continue;
-                }
-                // Verification with required revocation stops at the first
-                // signer without a CRL: later signers, nested signatures and
-                // bundle members are not yet checked. Before the first
-                // request, the whole input must pass integrity and trust
-                // checks, so that no source is asked about a file that
-                // fails them and that failure is the result.
-                if !authenticated {
+                // revocation keeps its code, as without `--fetch-crls`, but
+                // where another key's CRL waited for the source (CRL-007). (Where
+                // the ones it names were asked about, the input was checked.)
+                if failure.code == ErrorCode::RevocationUnknown && !authenticated {
                     authenticate(bytes, options, &state.store, format, budget)?;
-                    authenticated = true;
                 }
+                break;
+            }
+            let mut targets = Vec::new();
+            for certificate in &named {
+                let der = certificate.der();
+                // Two octets for each: what its hex took in the
+                // report it was once decoded from.
+                budget
+                    .decoded_bytes
+                    .charge(der.len().saturating_mul(2))
+                    .map_err(|e| {
+                        VerificationError::from_internal(
+                            e,
+                            ErrorCode::InvalidCertificate,
+                            Stage::Certificate,
+                        )
+                    })?;
+                let decoded = crate::oid::certificate_from_der(der)
+                    .map_err(|e| error(ErrorCode::InvalidCertificate, e.to_string()))?;
+                targets.push((certificate.sha256().to_owned(), der.clone(), decoded));
+            }
+            // Verification with required revocation stops at the first
+            // signer without a CRL: later signers, nested signatures and
+            // bundle members are not yet checked. Before the first
+            // request, the whole input must pass integrity and trust
+            // checks, so that no source is asked about a file that
+            // fails them and that failure is the result.
+            if !authenticated {
+                authenticate(bytes, options, &state.store, format, budget)?;
+                authenticated = true;
+            }
+            let mut added = false;
+            for (sha256, der, cert) in &targets {
                 asked.insert(sha256.clone());
-                any = true;
+                // A CRL of another key that waited for this counts now.
+                added |= budget.trust.waits(sha256);
+                budget.trust.asked_about(sha256);
                 added |= state.request(sha256, der, cert, source)?;
                 if state.aborted || core::mem::take(&mut state.reverify) {
                     break;
                 }
             }
-            if !any || !added {
-                break;
+            // With nothing new the result stands.
+            if added {
+                result = verify(&state.store);
             }
-            result = verify_with(bytes, options, &state.store, format, budget);
         }
         // Evidence is still missing because the source stopped: say so, so
         // that "the source gave up" is distinct from "no CRL was available".
@@ -1736,14 +1773,20 @@ fn retrieve_capped(
             result => result,
         }
     })();
-    // A certificate the failed result still names, whose source answered by
+    // A certificate the failed result still names, or under `--signatures any`
+    // another signature's failure in it, whose source answered by
     // certificate, reports the points that answer left unused. A run ended
     // by the work budget or a failed check reports what was recorded until
-    // then: that error is the result.
-    if let Err(e) = &result
-        && let Uncovered::Listed(named) = uncovered(e)
-    {
-        let named: Vec<String> = named.iter().map(|c| c.sha256().to_owned()).collect();
+    // then: that error is the result, but where a definite one stays (CRL-029).
+    if let Err(failure) = &result {
+        let outcomes = failure.signature_outcomes.iter().flatten();
+        let others = outcomes.filter_map(|outcome| outcome.error.as_ref());
+        let named: Vec<String> = core::iter::once(failure)
+            .chain(others)
+            .flat_map(VerificationError::asked)
+            .flat_map(|(_, certificates)| certificates)
+            .map(|c| c.sha256().to_owned())
+            .collect();
         state.report_unused_points(&named);
     }
     match result {
@@ -1775,8 +1818,8 @@ fn body_over_allowance(len: usize, total: usize, max_bytes: usize) -> Option<Ver
 /// never reaches the engine as a body, so neither has a class here. Both
 /// classes may be a CRL of the certificate's issuer: `settle` reads the CRL
 /// envelope of the body, and one claiming that issuer leaves the certificates
-/// it could cover unknown unless a usable CRL of the issuer that is newer
-/// decides; a body that is no CRL envelope, or claims another issuer, is no
+/// it could cover unknown unless a usable CRL that the issuer's key on the
+/// path signed and that is newer decides; a body that is no CRL envelope, or claims another issuer, is no
 /// evidence and has no effect (other usable CRLs decide, and with none the
 /// status is unknown as before).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1816,14 +1859,16 @@ struct Loaded {
 enum Uncovered<'e> {
     /// The certificates the verifier names without a usable CRL, each once.
     Listed(Vec<&'e AskedCertificate>),
-    /// No source can help, or nothing is named: the result is final.
+    /// No source can help, or nothing is named: the result is final, but for
+    /// what [`waiting`] finds.
     Final,
 }
 
 /// The certificates `failure` asks about: those without a CRL, then those
 /// whose only CRLs have expired or are unusable for another reason a source's
 /// CRL could replace, which can be refreshed. Any other result is definite
-/// evidence: only the certificates it names are worth asking about, never
+/// evidence: only the certificates it names (and those [`waiting`] adds) are
+/// worth asking about, never
 /// every selected one, which would ask about covered ones.
 fn uncovered(failure: &VerificationError) -> Uncovered<'_> {
     let mut named: Vec<&AskedCertificate> = Vec::new();
@@ -1839,6 +1884,36 @@ fn uncovered(failure: &VerificationError) -> Uncovered<'_> {
     } else {
         Uncovered::Listed(named)
     }
+}
+
+/// Whether `failure`, or that of a signature it lists, is a limit's, which
+/// ends the run (LIMIT-011): nothing more is asked but what a primary before
+/// it names itself.
+fn limited(failure: &VerificationError) -> bool {
+    let limit = |error: &VerificationError| error.code == ErrorCode::ResourceLimitExceeded;
+    let mut outcomes = failure.signature_outcomes.iter().flatten();
+    limit(failure) || outcomes.any(|outcome| outcome.error.as_ref().is_some_and(limit))
+}
+
+/// The certificates to ask about that `failure` does not name itself: under
+/// `--signatures any` it is one signature's, and the failure of another names
+/// those that wait for the source before a CRL of another key of their issuer
+/// clears them (CRL-007).
+fn waiting(failure: &VerificationError, budget: &Budget) -> Vec<AskedCertificate> {
+    let mut waiting: Vec<AskedCertificate> = Vec::new();
+    if limited(failure) {
+        return waiting;
+    }
+    let outcomes = failure.signature_outcomes.iter().flatten();
+    for error in outcomes.filter_map(|outcome| outcome.error.as_ref()) {
+        for certificate in error.asked().flat_map(|(_, certificates)| certificates) {
+            let sha256 = certificate.sha256();
+            if budget.trust.waits(sha256) && !waiting.iter().any(|c| c.sha256() == sha256) {
+                waiting.push(certificate.clone());
+            }
+        }
+    }
+    waiting
 }
 
 /// Verify the whole input without revocation: every signature, nested
@@ -6104,6 +6179,46 @@ mod tests {
         .unwrap();
         assert_eq!(state.report.artifacts.len(), MAX_RESPONSE_ENTRIES);
     }
+    /// CRL-007: a file of one signature is verified once more for a CRL of
+    /// another key, and only where the source did not send the issuer's own,
+    /// which takes no more searches than without the other.
+    #[test]
+    fn a_crl_of_another_key_costs_one_verification_more_at_most() {
+        struct Answers(Option<&'static [u8]>);
+        impl CrlSource for Answers {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                let crls = self.0.map(|crl| SourcedCrl::new(crl.to_vec()));
+                Ok(crls
+                    .into_iter()
+                    .fold(CrlResponse::new(), CrlResponse::with_crl))
+            }
+        }
+        let file = include_bytes!("../../tests/fixtures/good-crl-signers.exe");
+        let own = include_bytes!("../../tests/fixtures/crl-signer-issuer-older.crl");
+        let another = include_bytes!("../../tests/fixtures/crl-signer-separate.crl");
+        let mut alone = TrustStore::default();
+        let root = include_bytes!("../../tests/fixtures/crl-signer-root.der");
+        alone.add_roots(root).unwrap();
+        let root_crl = include_bytes!("../../tests/fixtures/crl-signer-root.crl");
+        alone.add_crl(root_crl).unwrap();
+        let mut beside = alone.clone();
+        beside.add_crl(another).unwrap();
+        for (store, answer, searches) in [
+            (&beside, None, 4),
+            (&beside, Some(&own[..]), 3),
+            (&alone, Some(&own[..]), 3),
+            (&alone, Some(&another[..]), 5),
+        ] {
+            let options = VerifyOptions::trusted(store, 1_800_000_000);
+            let budget = Budget::default();
+            retrieve(file, None, &options, &mut Answers(answer), &budget).unwrap();
+            // Verifications of one path search each: with the CRLs held,
+            // without revocation, and with what the source sent, if anything.
+            // One more also searches for the signer of the other key's CRL.
+            assert_eq!(budget.path_searches.used(), searches);
+        }
+    }
+
     /// A certificate asked about costs twice its octets of `decoded_bytes`,
     /// once, beside what the verifications charge (LIMIT-002). No result
     /// shows it.

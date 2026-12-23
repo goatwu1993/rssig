@@ -522,9 +522,9 @@ bytes do not match a signature fails in this mode as in any other.
   this entry's cases verifying an input the entry's own `verify` cases
   reject. One case is held per entry, so an entry holding several checks
   may be pinned in this mode through one of them only.
-  Four `LIMIT-` entries judge no file in this mode: LIMIT-001 bounds the
-  path search, LIMIT-002 the CRL store, and LIMIT-008 `parse`, none of which
-  this mode runs; LIMIT-006 refuses a 129th file as a command error
+  Five `LIMIT-` entries judge no file in this mode: LIMIT-001 bounds the
+  path search, LIMIT-002 the CRL store, LIMIT-008 `parse` and LIMIT-011 the
+  signers of CRLs, none of which this mode runs; LIMIT-006 refuses a 129th file as a command error
   (exit 2), before any file is verified, and bounds a store of roots and
   CRLs this mode takes none of. No diagnostics entry is held,
   since those pin how a failure reads, not that the check runs, and no other

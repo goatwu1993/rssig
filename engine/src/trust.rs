@@ -8,6 +8,7 @@ mod counts;
 #[cfg(feature = "crl-differential")]
 mod crl_differential;
 mod crl_reading;
+mod crl_signer;
 #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
 mod crosscheck;
 /// The test-only path differential (PATH-T028): webpki beside rssig's
@@ -493,6 +494,7 @@ impl TrustStore {
             anchor_certificates,
             anchor_crl_sign,
             crls: &crls,
+            crl_signers: crl_signer::CrlSigners::new(&intermediates, &anchors),
             refused: loading::RefusedCrls {
                 bodies: &self.refused,
                 names: &budget.trust.claimed,
@@ -555,6 +557,17 @@ impl TrustStore {
         differential::SPENT.with(|spent| spent.set(spent.get() + compared_from.elapsed()));
         budget.crypto.check()?;
         budget.check_path()?;
+        // A CRL signer that could not be tried may have signed a CRL that
+        // lists a certificate (LIMIT-011).
+        budget.path_searches.check()?;
+        evaluator.crl_signers.tried.check()?;
+        // Nor is it known of one whose search ended at a limit of its own, or
+        // found no path after rejecting one for its policy tree: the
+        // verification fails with that limit.
+        let path = match evaluator.crl_signers.unfinished.take() {
+            Some(failure) => Err(failure),
+            None => path,
+        };
         budget.hash_bytes.check()?;
         budget.decoded_bytes.check()?;
         if path.is_err()

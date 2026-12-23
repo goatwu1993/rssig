@@ -211,15 +211,18 @@ for its revocationDate, one reasonCode and at most one invalidityDate, none
 of them critical; an entry with a repeated one, or with any other critical
 extension, revokes, and nothing in a CRL with a critical extension on any
 entry is discounted, as CRL-016 releases nothing from such a CRL. The listings are discounted only when every listing of the
-certificate that counts (in any current, covering, authenticated CRL,
+certificate that counts (in any current, covering, authenticated CRL, one that
+another certified key of the issuer signed included, [CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer),
 whatever its age) qualifies and each such CRL is itself usable; then those
 CRLs are read as not listing the certificate, and the deciding CRL is chosen
-as before (CRL-004, CRL-059) and clears it. Any other listing keeps them all
+as before (CRL-004, CRL-059) and clears it, unless another key signed it and
+CRL-007 keeps it from clearing. Any other listing keeps them all
 counting, an older keyCompromise listing or one in a CRL the reader rejects
 included, so the certificate is revoked as before TIME-015; so is a listing
 rssig cannot read, in a CRL of the issuer's name that cannot be authenticated
 under this path's key (forged, of an unsupported algorithm, or signed by
-another of its keys or certificates, CRL-018) or in a current body a source returned that did not load (CRL-061), whatever its
+another key or certificate not known to be a certified signer of the issuer,
+CRL-007, CRL-018) or in a current body a source returned that did not load (CRL-061), whatever its
 age, and so is an authenticated, current listing it would not discount in a
 CRL whose scope does not cover the certificate or cannot be read. When the
 listings are not discounted, the revocation names the newest
@@ -303,7 +306,9 @@ unspecified read by date too
     or none, revokes whatever the date.
 - **Unit tests:** `listed_after_signing_reads_every_reason_and_both_dates`
   and `a_listing_after_the_signing_time_clears_and_is_named`
-  (`engine/src/trust/revocation/tests.rs`); `revoked_after_signing_crls_are_dated_against_their_files`
+  (`engine/src/trust/revocation/tests.rs`);
+  `a_listing_after_the_signing_time_is_discounted_whichever_key_signed_it`
+  (`engine/src/trust/crl_signer/tests.rs`); `revoked_after_signing_crls_are_dated_against_their_files`
   (`engine/src/tests/validation_time.rs`), which checks every entry of each
   CRL, those that list the certificate twice included;
   `time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice`

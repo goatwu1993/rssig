@@ -3675,7 +3675,8 @@ fn an_algorithm_is_reported_by_its_oid_and_octets() {
 /// `issuer_independent` and once for each candidate a path takes up
 /// (`Search::issuer_independent`), which hands it to `check_usage`, which
 /// compares it with that certificate's extKeyUsage and names it in the
-/// failure. RDP's
+/// failure. A CRL signer's search asks for none (`search_crl_signer`), so
+/// `usage_listed` reads none there. RDP's
 /// `usage_steers_the_path` (LIMIT-T007) rests on this: a path check that
 /// read the usage anywhere else, in any file under `rssig_path/` but its
 /// tests (declared for tests only, and no module brought in by `#[path]`),
@@ -3738,13 +3739,15 @@ pub(crate) fn usage_is_read_once() {
     for (name, source) in &files {
         let expected: &[&str] = if name == "mod.rs" {
             &[
-                "usage: request.usage,",
-                "usage: &'static [u8],",
-                "issuer_independent(head, self.time, Role::Signer, sub_cas, self.usage)?;",
+                "usage: &[],",
+                "usage: (first != Role::CrlSigner).then_some(request.usage),",
+                "usage: Option<&'static [u8]>,",
+                "issuer_independent(head, self.time, self.first, sub_cas, self.usage)?;",
                 ".or_insert_with(|| usage_listed(head, self.usage))",
-                "usage: &[u8],",
+                "usage: Option<&[u8]>,",
                 "usage_listed(cert, usage)",
-                "fn usage_listed(cert: &Cert<'_>, usage: &[u8]) -> core::result::Result<(), PathError> {",
+                "fn usage_listed(cert: &Cert<'_>, usage: Option<&[u8]>) -> core::result::Result<(), PathError> {",
+                "let Some(usage) = usage else {",
                 "|value| check_usage(value, usage),",
                 "usage: &[u8],",
                 "if purpose == usage {",
@@ -3843,4 +3846,87 @@ fn an_algorithm_identifier_without_a_well_formed_oid_names_none() {
         crate::oid::dotted_oid(&[0x2a, 0x86]).as_deref(),
         Some("1.2")
     );
+}
+
+/// A CRL signer's path (CRL-007, `search_crl_signer`) is searched for as any
+/// other but for what only a file's signer must be, and webpki, which has no
+/// such search, does not run beside it: each check is pinned here. The signer
+/// is a CA of the leaf's issuer's name below an intermediate of its own.
+#[test]
+fn a_crl_signers_search_makes_every_check_but_those_of_a_files_signer() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let ca = Forged::ca("upper", 2, "root", 1);
+    let signer = Forged::ca("issuer", 3, "upper", 2);
+    let search = |signer: &Forged, ca: &Forged, verdict: Result<(), PathRejection>| {
+        let roots = [CertificateDer::from(root.der())];
+        let anchors = Rssig::anchors(&roots).unwrap();
+        let candidates = [CertificateDer::from(ca.der())];
+        let der = CertificateDer::from(signer.der());
+        let request = CrlSignerRequest {
+            candidates: &candidates,
+            time: NOW,
+            budget: &Budget::default(),
+            algorithms: crate::crypto::ALGORITHMS,
+        };
+        let signer = Rssig::signer(&der).unwrap();
+        search_crl_signer(&signer, &anchors, &request, &|path| {
+            assert_eq!(path.intermediates.len(), 1);
+            verdict.clone()
+        })
+        .map(|path| path.intermediates.len())
+        .map_err(|failure| failure.report.message)
+    };
+    let of = |signer: &Forged, ca: &Forged| search(signer, ca, Ok(()));
+    let constrained = |cert: &Forged, permits: &str| {
+        let permitted = [forge::dns(permits)];
+        cert.clone()
+            .with(forge::name_constraints(Some(&permitted), None))
+    };
+    let server = forge::eku(&[forge::SERVER_AUTH]);
+    let without = |cert: &Forged, at: usize| {
+        let mut cert = cert.clone();
+        cert.extensions.as_mut().unwrap().remove(at);
+        cert
+    };
+    // What a file's signer may not be, or must list.
+    for (signer, ca) in [
+        (signer.clone(), ca.clone()),
+        (without(&signer, 0), ca.clone()),
+        (constrained(&signer, "a"), ca.clone()),
+        (signer.clone().with(server.clone()), ca.clone()),
+        (signer.clone(), ca.clone().with(server)),
+    ] {
+        assert_eq!(of(&signer, &ca), Ok(1));
+    }
+    let expired = |cert: &Forged| Forged {
+        validity: forge::validity(NOW - 1000, NOW - 10),
+        ..cert.clone()
+    };
+    let forged = |cert: &Forged| Forged {
+        signed_by: 9,
+        ..cert.clone()
+    };
+    let named_host = signer.clone().with(forge::san(&[forge::dns("b")]));
+    assert_eq!(of(&named_host, &constrained(&ca, "b")), Ok(1));
+    let path_len = {
+        let mut ca = ca.clone();
+        ca.extensions.as_mut().unwrap()[0] = forge::basic_constraints(true, Some(0));
+        ca
+    };
+    // The signer issues nothing on its path, so a pathLenConstraint of 0
+    // above it is met.
+    assert_eq!(of(&signer, &path_len), Ok(1));
+    for (what, signer, ca) in [
+        ("an expired signer", expired(&signer), ca.clone()),
+        ("a forged signer", forged(&signer), ca.clone()),
+        ("a signer naming no key", without(&signer, 2), ca.clone()),
+        ("an expired issuer", signer.clone(), expired(&ca)),
+        ("a forged issuer", signer.clone(), forged(&ca)),
+        ("an issuer that is no CA", signer.clone(), without(&ca, 0)),
+        ("an issuer without a key", signer.clone(), without(&ca, 1)),
+        ("a name outside", named_host, constrained(&ca, "a")),
+    ] {
+        assert!(of(&signer, &ca).is_err(), "{what}");
+    }
+    assert!(search(&signer, &ca, Err(PathRejection::Revoked)).is_err());
 }

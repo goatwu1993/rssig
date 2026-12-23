@@ -35,7 +35,7 @@
 //! It never changes a result: the unbudgeted algorithms are used so budgets
 //! are not charged, and nothing is logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
-use super::issuer_key::IssuerKey;
+use super::issuer_key::{IssuerKey, Spki};
 use super::loaded_crl::{LoadedCrl, PointName, listed_after_signing, lists_releasing};
 use super::loading::RefusedCrls;
 use super::path::AcceptedPath;
@@ -107,6 +107,13 @@ pub(super) enum PredictedDifference {
     /// such URIs. Predicted: handed that CRL alone, webpki finds no
     /// authoritative CRL, `UnknownRevocationStatus`.
     ScopeName,
+    /// CRL-007: the chosen CRL is signed by another certified key of the
+    /// certificate's issuer than the path's. webpki verifies a CRL under the
+    /// key of the certificate above alone. That the CRL is signed by the key
+    /// rssig recorded, and not by the path's issuer, is proved here.
+    /// Predicted: handed that CRL alone, webpki returns
+    /// `InvalidCrlSignatureForPublicKey`.
+    AnotherKey,
     /// TIME-015: the chosen CRL lists the timestamped signer (or the TSA,
     /// TIME-017) only with entries dated after its signing time (a TSA's
     /// token's time), for a reason that states no compromise (for the TSA,
@@ -125,6 +132,7 @@ impl PredictedDifference {
     fn of(
         at: &PathCertificate<'_>,
         crl: &LoadedCrl,
+        by_another_key: bool,
         parsed: Option<&webpki::OwnedCertRevocationList>,
         signed_at: Option<SignedAt>,
     ) -> Option<Self> {
@@ -151,6 +159,10 @@ impl PredictedDifference {
         if !webpki_authoritative(&crl.tbs, &at.certificate) {
             return scope_name_holds(&crl.tbs, &at.certificate).then_some(Self::ScopeName);
         }
+        // webpki verifies the signature before it looks for the serial.
+        if by_another_key {
+            return Some(Self::AnotherKey);
+        }
         if signed_at.is_some_and(|time| listed_after_signing(crl, &at.serial, time).is_some()) {
             return Some(Self::RevokedAfterSigning);
         }
@@ -164,6 +176,7 @@ impl PredictedDifference {
                 unreachable!("webpki is handed no CRL for it")
             }
             Self::IssuerEncoding | Self::ScopeName => webpki::Error::UnknownRevocationStatus,
+            Self::AnotherKey => webpki::Error::InvalidCrlSignatureForPublicKey,
             Self::RemoveFromCrl | Self::RevokedAfterSigning => webpki::Error::CertRevoked,
             Self::IssuerNameSpelling => webpki::Error::UnknownIssuer,
         }
@@ -630,6 +643,7 @@ pub(super) fn confirm(
             let of = PredictedDifference::of(
                 at,
                 &crls[choice.index],
+                signed_by_another(choice).is_some(),
                 parsed.as_ref(),
                 signed_at(position),
             );
@@ -646,8 +660,23 @@ pub(super) fn confirm(
             }
         })
         .collect();
+    // Whatever webpki says of a CRL another key signed, the key that did is
+    // the one rssig recorded, and not the path issuer's (CRL-007).
+    for (position, choice) in chosen.iter().enumerate() {
+        if let Some(key) = signed_by_another(choice) {
+            let crl = &crls[choice.index];
+            assert!(
+                crl.algorithm_accepted
+                    && crl.signed_under(key) == Some(true)
+                    && crl.signed_under(&choice.issuer_spki) != Some(true),
+                "{DISAGREES}: rssig judges certificate {position} with a CRL that the other key \
+                 it recorded did not sign, or that its issuer's own key did",
+            );
+        }
+    }
     // webpki says nothing of the status of a certificate whose CRL it is not
-    // handed (no nextUpdate, a relative point) or cannot match (the issuer's encoding), so the
+    // handed (no nextUpdate, a relative point), cannot match (the issuer's
+    // encoding) or cannot authenticate (another key), so the
     // listing is read from the CRL itself: rssig clears the certificate, so
     // the CRL must not list it unless a removeFromCRL listing releases it
     // (CRL-016) or every listing is dated after the signing time (TIME-015).
@@ -665,6 +694,7 @@ pub(super) fn confirm(
                     | PredictedDifference::IssuerEncoding
                     | PredictedDifference::IssuerNameSpelling
                     | PredictedDifference::ScopeName
+                    | PredictedDifference::AnotherKey
             )
         ) {
             let crl = &crls[choice.index];
@@ -835,10 +865,17 @@ pub(super) fn confirm(
                 .collect(),
         };
         let signer = &certificates[0];
-        let chosen = &crls[chosen[0].index];
-        confirm_discount(signer, &issuers, chosen, crls, refused, signed_at, now);
+        confirm_discount(signer, &issuers, &chosen[0], crls, refused, signed_at, now);
     }
     add(tally);
+}
+
+/// The key that signed the chosen CRL, when it is another than the path
+/// issuer's (CRL-007).
+fn signed_by_another(choice: &ChosenCrl) -> Option<&Spki> {
+    let signed = |(index, _): &&(usize, Spki)| *index == choice.index;
+    let (_, key) = choice.by_another_key.iter().find(signed)?;
+    Some(key)
 }
 
 /// Whether `crl` holds an entry for `serial`, read entry by entry, apart from
@@ -856,9 +893,10 @@ fn has_entry(crl: &LoadedCrl, serial: &[u8]) -> bool {
 /// one of `crls` lists it (TIME-015, TIME-017). `issuers` is the certificate
 /// above it, or every configured root the path's anchor stands for.
 ///
-/// A listing counts in a CRL that is authenticated under the issuer's key,
-/// current at `now`, covers the certificate and is at least as new as
-/// `chosen` (CRL-016). With none there is nothing to discount, nor with none
+/// A listing counts in a CRL that is authenticated, under the issuer's key or
+/// another certified one that rssig recorded (CRL-007), current at `now`,
+/// covers the certificate and is at least as new as `chosen` (CRL-016), or of
+/// any age under the issuer's own key when another signed `chosen`. With none there is nothing to discount, nor with none
 /// but that of `chosen`, or of a copy, when it releases the certificate; that
 /// no other CRL is usable beside a release is CRL-T144. Otherwise rssig
 /// discounted the listing, which it may do only when, whatever the age of
@@ -877,12 +915,13 @@ fn has_entry(crl: &LoadedCrl, serial: &[u8]) -> bool {
 fn confirm_discount(
     signer: &PathCertificate<'_>,
     issuers: &[&CertificateDer<'_>],
-    chosen: &LoadedCrl,
+    choice: &ChosenCrl,
     crls: &[LoadedCrl],
     refused: RefusedCrls<'_>,
     signed_at: SignedAt,
     now: u64,
 ) {
+    let chosen = &crls[choice.index];
     let serial = signer.serial.as_slice();
     let issuer_name = CanonicalName::new(signer.issuer_name.clone());
     let listing: Vec<&LoadedCrl> = crls
@@ -902,9 +941,14 @@ fn confirm_discount(
         .iter()
         .map(|der| IssuerKey::of(&decoded(der), true).expect("an issuer's key and name"))
         .collect();
-    let authenticated = |crl: &LoadedCrl| {
-        crl.algorithm_accepted && crl.signed_under(&issuers[0].spki) == Some(true)
+    let own = |crl: &LoadedCrl| crl.signed_under(&issuers[0].spki) == Some(true);
+    let another = |crl: &LoadedCrl| {
+        let signed = |(index, key): &(usize, Spki)| {
+            core::ptr::eq(&crls[*index], crl) && crl.signed_under(key) == Some(true)
+        };
+        choice.by_another_key.iter().any(signed)
     };
+    let authenticated = |crl: &LoadedCrl| crl.algorithm_accepted && (own(crl) || another(crl));
     let issued = |crl: &LoadedCrl| crl.tbs.this_update.to_unix_duration().as_secs();
     let current = |crl: &LoadedCrl| {
         let next_update = crl.tbs.next_update;
@@ -916,7 +960,7 @@ fn confirm_discount(
         authenticated(crl)
             && current(crl)
             && coverage(crl).covers
-            && issued(crl) >= issued(chosen)
+            && (issued(crl) >= issued(chosen) || own(crl) && !own(chosen))
             && !(released && crl.same_bytes(chosen))
     });
     if !discounted {
@@ -1181,6 +1225,11 @@ impl Context<'_> {
             ) if crl_signature_failed => {
                 Outcome::Failed(webpki::Error::InvalidCrlSignatureForPublicKey)
             }
+            // A CRL's algorithm the key is not one for: the key did not sign
+            // it.
+            Err(webpki::Error::UnsupportedCrlSignatureAlgorithmForPublicKeyContext(_)) => {
+                Outcome::Failed(webpki::Error::InvalidCrlSignatureForPublicKey)
+            }
             Err(webpki::Error::InvalidSignatureForPublicKey)
                 if watch.stopped.load(Ordering::Relaxed) =>
             {
@@ -1284,7 +1333,7 @@ pub(crate) fn thread_counts() -> Counts {
 }
 
 impl Counts {
-    const FIELDS: usize = 11;
+    const FIELDS: usize = 12;
     #[cfg(feature = "std")]
     const ZERO: Self = Self::from_array([0; Self::FIELDS]);
 
@@ -1298,6 +1347,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             scope_name,
+            another_key,
             revoked_after_signing,
             unreadable_paths,
             unconfirmed_rejections,
@@ -1312,6 +1362,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             scope_name,
+            another_key,
             revoked_after_signing,
             unreadable_paths,
             unconfirmed_rejections,
@@ -1328,6 +1379,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             scope_name,
+            another_key,
             revoked_after_signing,
             unreadable_paths,
             unconfirmed_rejections,
@@ -1341,6 +1393,7 @@ impl Counts {
             remove_from_crl,
             issuer_name_spelling,
             scope_name,
+            another_key,
             revoked_after_signing,
             unreadable_paths,
             unconfirmed_rejections,
@@ -1357,6 +1410,7 @@ impl Counts {
             Some(PredictedDifference::RemoveFromCrl) => &mut self.remove_from_crl,
             Some(PredictedDifference::IssuerNameSpelling) => &mut self.issuer_name_spelling,
             Some(PredictedDifference::ScopeName) => &mut self.scope_name,
+            Some(PredictedDifference::AnotherKey) => &mut self.another_key,
             Some(PredictedDifference::RevokedAfterSigning) => &mut self.revoked_after_signing,
         }
     }

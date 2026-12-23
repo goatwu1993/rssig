@@ -26,11 +26,40 @@ impl CertificateName {
     }
 }
 
+/// A certificate's subjectPublicKeyInfo as it is written, one copy for all that
+/// keeps it while its certificate is held, with its SHA-256: all that is kept
+/// with a CRL's signature checked under it. A CRL may name an embedded
+/// certificate as its signer whose key is as long as the file, and outlives
+/// the certificate where a CRL source is asked (LIMIT-011).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Spki {
+    der: Rc<[u8]>,
+    pub(super) sha256: [u8; 32],
+}
+
+impl From<Vec<u8>> for Spki {
+    fn from(der: Vec<u8>) -> Self {
+        use sha2::Digest;
+        Self {
+            sha256: sha2::Sha256::digest(&der).into(),
+            der: der.into(),
+        }
+    }
+}
+
+impl core::ops::Deref for Spki {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.der
+    }
+}
+
 /// The key, identifier and CRL-signing permission of a certificate's issuer
 /// on one path.
 #[derive(Clone)]
 pub(super) struct IssuerKey {
-    pub(super) spki: Vec<u8>,
+    pub(super) spki: Spki,
     pub(super) key_id: Option<Vec<u8>>,
     /// The issuer's certificate, and any configured root that is this same
     /// anchor: the certificates an authorityKeyIdentifier may name by issuer
@@ -91,7 +120,51 @@ fn permits_crl_sign(cert: &Certificate) -> Result<bool> {
         .is_none_or(|(_, ku)| ku.crl_sign()))
 }
 
+/// The public key `spki` holds, alike however it is written: an elliptic curve
+/// point by its x coordinate, compressed or not, and any other key by its bits
+/// alone, not its AlgorithmIdentifier. Two keys it takes for one that are not
+/// (a point and its negative, whose private keys are each other's) are one
+/// holder's. An `spki` that does not decode, under which no signature verifies,
+/// is itself.
+pub(super) fn key_value(spki: &[u8]) -> &[u8] {
+    const EC_PUBLIC_KEY: ::der::asn1::ObjectIdentifier =
+        ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.2.1");
+    let Ok((algorithm, bits)) = algorithm_and_key(spki) else {
+        return spki;
+    };
+    if algorithm != EC_PUBLIC_KEY {
+        return bits;
+    }
+    // SEC 1 section 2.3.3: 4, x and y, or 2 or 3 (by y) and x.
+    match bits.split_first() {
+        Some((4, point)) => &point[..point.len() / 2],
+        Some((_, x)) => x,
+        None => &[],
+    }
+}
+
+/// The algorithm of `spki` and its subjectPublicKey's octets:
+/// SEQUENCE { SEQUENCE { algorithm, parameters }, subjectPublicKey }. The
+/// parameters are not read.
+fn algorithm_and_key(spki: &[u8]) -> ::der::Result<(::der::asn1::ObjectIdentifier, &[u8])> {
+    use ::der::{Header, Reader, SliceReader, asn1::BitStringRef};
+    let mut reader = SliceReader::new(spki)?;
+    Header::decode(&mut reader)?;
+    let identifier = Header::decode(&mut reader)?;
+    let end = (reader.position() + identifier.length)?;
+    let algorithm = ::der::asn1::ObjectIdentifier::decode(&mut reader)?;
+    let parameters = (end - reader.position())?;
+    reader.read_slice(parameters)?;
+    let key = BitStringRef::decode(&mut reader)?;
+    Ok((algorithm, key.raw_bytes()))
+}
+
 impl IssuerKey {
+    /// Its public key as [`key_value`] gives it.
+    pub(super) fn value(&self) -> &[u8] {
+        key_value(&self.spki)
+    }
+
     pub(super) fn of(cert: &DecodedCertificate, anchor: bool) -> Result<Self> {
         let identity = cert.scope().identity(cert)?.clone();
         let mut key = Self {
@@ -150,7 +223,7 @@ impl IssuerKey {
 #[derive(Clone)]
 pub(super) struct IssuerIdentity {
     pub(super) key_id: Option<Vec<u8>>,
-    pub(super) spki: Vec<u8>,
+    pub(super) spki: Spki,
 }
 
 /// The subject key identifier bytes when present, and the SPKI DER.
@@ -167,6 +240,7 @@ pub(super) fn issuer_identity(cert: &Certificate) -> Result<IssuerIdentity> {
         .tbs_certificate
         .subject_public_key_info
         .to_der()
-        .map_err(crate::compat_error)?;
+        .map_err(crate::compat_error)?
+        .into();
     Ok(IssuerIdentity { key_id, spki })
 }

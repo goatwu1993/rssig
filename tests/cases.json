@@ -69191,6 +69191,606 @@
       }
     },
     {
+      "id": "crl-007-good-separate-crl-signer",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-separate.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-good-separate-crl-signer-named-by-issuer-and-serial",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-separate-by-serial.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-good-crl-of-the-other-key-higher-on-the-path",
+      "input": "good-path-self-issued-rollover.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root-akid.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-listed-by-a-separate-crl-signer",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-separate-lists-signer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-listed-by-a-newer-crl-of-another-key",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-issuer-older.crl",
+        "--crl",
+        "fixtures/crl-signer-separate-lists-signer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-own-listing-beside-a-newer-crl-of-another-key",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-issuer-older-lists-signer.crl",
+        "--crl",
+        "fixtures/crl-signer-separate.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-own-listing-in-an-unusable-crl-beside-a-newer-crl-of-another-key",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-issuer-older-unusable-lists-signer.crl",
+        "--crl",
+        "fixtures/crl-signer-separate.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-crl-signer-under-another-root",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--roots",
+        "fixtures/crl-signer-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-other-root.crl",
+        "--crl",
+        "fixtures/crl-signer-under-another-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-crl-signer-without-crl-sign",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-without-crl-sign.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-crl-signer-expired",
+      "input": "bad-crl-signer-expired.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-expired.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-crl-signer-without-a-status",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-without-a-status.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-crl-signer-whose-status-needs-another-signer",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-nested.crl",
+        "--crl",
+        "fixtures/crl-signer-nested-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-crl-signer-with-a-critical-extension",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-with-a-critical-extension.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-crl-signed-by-the-certificates-own-key",
+      "input": "bad-crl-signer-own-key.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-own-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-own-root-partition.crl",
+        "--crl",
+        "fixtures/crl-signer-own-key.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "details": {
+                  "reason": "distribution_point_scope"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-crl-signer-certified-by-the-certificates-own-key",
+      "input": "bad-crl-signer-own-key.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-own-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-own-root-partition.crl",
+        "--crl",
+        "fixtures/crl-signer-own-key.crl",
+        "--crl",
+        "fixtures/crl-signer-below-own-key.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "details": {
+                  "reason": "distribution_point_scope"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-separate-crl-signer-not-named",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-007",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-separate-not-named.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl_signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key",
+      "decision": "CRL-007",
+      "input": "good-crl-signers.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "75cd9e505720564ab18456831c94ada90fb945d680dd14826513cf929e1dfeac": "crl-signer-issuer-older-lists-signer.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-separate.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked"
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key",
+      "decision": "CRL-007",
+      "input": "good-crl-signers.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "75cd9e505720564ab18456831c94ada90fb945d680dd14826513cf929e1dfeac": "crl-signer-issuer-older.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-separate.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
       "id": "crl-034-fetch-by-certificate-answer-requests-no-listed-point",
       "input": "crl-leaf-crl-dp.exe",
       "decision": "CRL-034",
@@ -75360,6 +75960,39 @@
               "error": {
                 "code": "certificate_revoked",
                 "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-016-bad-released-beside-a-crl-of-another-key",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-016",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-issuer-older-releases-signer.crl",
+        "--crl",
+        "fixtures/crl-signer-separate.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked"
               }
             }
           ]
@@ -83133,6 +83766,40 @@
       }
     },
     {
+      "id": "crl-068-bad-crl-signer-revoked",
+      "input": "good-crl-signers.exe",
+      "decision": "CRL-068",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "details": {
+                  "reason": "crl_signer_revoked"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "alg-001-sha1-timestamp-imprint",
       "input": "alg-sha1-timestamp-imprint.exe",
       "decision": "ALG-001",
@@ -83429,6 +84096,75 @@
                   }
                 }
               ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-011-eight-crl-signers",
+      "input": "limit-crl-signers-8.exe",
+      "decision": "LIMIT-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-ninth.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-011-nine-crl-signers",
+      "input": "limit-crl-signers-9.exe",
+      "decision": "LIMIT-011",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-signer-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-signer-root.crl",
+        "--crl",
+        "fixtures/crl-signer-ninth.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "resource_limit_exceeded",
+                "details": {
+                  "resource": "crl_signers",
+                  "limit": 8
+                }
+              }
             }
           ]
         }
