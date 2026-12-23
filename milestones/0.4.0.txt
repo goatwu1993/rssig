@@ -184,6 +184,8 @@ required WSH-T001
 if-ready BUILD-T034
 if-ready BUILD-T035
 if-ready BUILD-T038
+if-ready DOC-T036
+if-ready DOC-T037
 if-ready CRL-T104
 if-ready CRL-T105
 if-ready CRL-T106

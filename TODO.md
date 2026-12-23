@@ -92,7 +92,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T055` | TEST-T054 test: Check the form of an entry in TODO.md, and mark the entries that ask first without saying so |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
-| `DOC` | `DOC-T036` | DOC-T035 docs: Say how a pull request stacked on another lands, and who notices one that conflicts with main |
+| `DOC` | `DOC-T038` | DOC-T037 docs: Close the gaps a session taking a task met in the cold-start audit of PR #349 |
 | `BUILD` | `BUILD-T039` | BUILD-T038 build: List in `make status` the open pull requests that name no task |
 
 ## P0 — Verification correctness and bounded work
@@ -1087,13 +1087,6 @@ that.
   guards the startup probe's link section in debug builds only; a release-only loss
   of the entry would bring back the silent exit 0 or 1 for a closed stdout. From the
   CLI-T019 review (PR #287).
-- [ ] **BUILD-T033** build: Add `make pr-check`, the checks of a PR's commit and description to run before each push.
-  A review round reads what a script can check: by keyword, a verdict report of
-  an earlier head or base in 16 of 75 PRs, the title's form in 15. The checks, and the
-  record-header check a first push cannot pass, are in
-  [build-t033.md](docs/tasks/build-t033.md). Also the limits of the fixed form (the pr-maintenance
-  skill, "Title and description"): five lines a field, a figure only beside its command. Naming the
-  check in that skill changes a skill, which its session asks first.
 - [ ] **BUILD-T034** build: Merge the changelog's unreleased lines by union, and rename a task whose number main took with a script.
   Rebases conflict in CHANGELOG.md's "Unreleased" and in a task number main took first
   ([DOC-T026](docs/tasks/doc-t026.md)). Give `CHANGELOG.md` `merge=union` in `.gitattributes` (BUILD-T006 adds
@@ -1503,7 +1496,8 @@ that.
   The pr-maintenance skill's "Branch" has every rebase run the checks again
   without saying whether `make verdict-report` is one when the patch ID is
   unchanged, and no rule says how a session learns the other checks are green
-  while the fuzz job runs. It changes a skill. From PR #334's session
+  while the fuzz job runs. `make pr-check` fails a report whose inputs a rebase
+  moved (BUILD-T033). It changes a skill. From PR #334's session
   ([doc-t026.md](docs/tasks/doc-t026.md)); BUILD-T022 and DOC-T021 are near it.
 - [ ] **DOC-T030** docs: Name a change under `.github/workflows/` in AGENTS.md's ask-first list (owner decision).
   The owner reserved CI changes on 2026-12-01; the ruling is in docs/release.md "Proposed CI jobs" and in the
@@ -1522,6 +1516,12 @@ that.
   each section moves and the order of work are in [doc-t034.md](docs/tasks/doc-t034.md).
 - [ ] **DOC-T035** docs: Say how a pull request stacked on another lands, and who notices one that conflicts with main (owner decision: it changes a skill).
   The cold-start audit of DOC-T027 found neither stated.
+- [ ] **DOC-T036** docs: Close the coordinator's gaps that the cold-start audit of PR #349 found (owner decision: it changes a skill).
+  In-flight and stopped sessions, the release gate, merge reports and what may run together; the list is in
+  [doc-t036.md](docs/tasks/doc-t036.md).
+- [ ] **DOC-T037** docs: Close the gaps a session taking a task met in the cold-start audit of PR #349 (owner decision: it changes a skill).
+  Commands a skill needs and lacks, the review's level, and what BUILD-T008 and BUILD-T034 leave unsaid; the list is in
+  [doc-t037.md](docs/tasks/doc-t037.md).
 
 ### BUILD
 
