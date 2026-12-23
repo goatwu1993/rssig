@@ -119,7 +119,7 @@ webpki accepts every case rssig accepts.
 | --- | --- | --- |
 | `crl::crlnumber-critical` | 1 | Fixed as CRL-052 (CRL-T063): such a CRL is unusable (`invalid_crl`). |
 | `crl::issuer-missing-crlsign` | 1 | Fixed since: an issuer whose KeyUsage lacks cRLSign signs no usable CRL (CRL-015), now `invalid_key_usage`. |
-| `rfc5280::aki::critical-aki` | 2 | PATH-011: a configured root is a key; its extensions are no path rule. The critical AKI is the root's. |
+| `rfc5280::aki::critical-aki` | 2 | PATH-011: a configured root is a key; what its extensions say is no path rule, only whether they decode (PATH-013). The critical AKI is the root's. |
 | `rfc5280::aki::cross-signed-root-missing-aki` | 2 | PATH-011: the root missing its AKI is the configured anchor. |
 | `rfc5280::nc::permitted-dns-match-noncritical` | 2 | PATH-011: a root's name constraints are applied (PATH-005), not its criticality; the leaf is inside them. |
 | `rfc5280::ski::critical-ski` | 2 | PATH-011: the critical SKI is the root's. |

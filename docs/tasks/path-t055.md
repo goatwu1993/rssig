@@ -183,8 +183,8 @@ Nothing was built or run.
       keyCertSign (`check_ca`, `v3_purp.c:928-932`).
 
   So rssig accepts paths to an expired root, a cA=FALSE root, or a root whose keyUsage lacks
-  keyCertSign. OpenSSL rejects them. PATH-013's Note mentions "OpenSSL also judges a root it
-  finds in its store", but PATH-011, the entry that owns the rule, does not.
+  keyCertSign. OpenSSL rejects them. PATH-013's sources say OpenSSL marks a root like any
+  certificate, but PATH-011, the entry that owns the rule, does not.
 - **Fix:** Add both references and record that rssig follows Bouncy Castle and RFC 5280
   section 6.1.1 (d) against OpenSSL. Recording is decide-and-tell. Rejecting such roots
   changes PATH-011's rule, a Decided entry that pins acceptance, so it is ask-first.

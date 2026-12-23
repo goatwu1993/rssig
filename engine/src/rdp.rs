@@ -1351,6 +1351,43 @@ mod tests {
             }
         }
     }
+    /// PATH-013: a configured root that does not decode fails one usage's
+    /// search, and the next usage is still tried where a certificate could
+    /// steer it: here a copy of the root that carries an extKeyUsage.
+    #[test]
+    fn a_root_that_does_not_decode_leaves_the_next_usage_to_be_tried() {
+        use x509_cert::ext::pkix::ExtendedKeyUsage;
+        let mut certificates = signers_certificates("good-rdp-multiple-ekus.rdp");
+        let leaf = certificates[0].clone();
+        let mut store = crate::TrustStore::default();
+        store
+            .add_roots(&fixture("crl-root-malformed-ski.der"))
+            .unwrap();
+        let options = disabled_revocation(&store);
+        let mut steering: x509_cert::Certificate =
+            ::der::Decode::from_der(&fixture("root.der")).unwrap();
+        let usages = USAGES[..2]
+            .iter()
+            .map(|eku| ::der::asn1::ObjectIdentifier::from_bytes(eku).unwrap());
+        let usages = ExtendedKeyUsage(usages.collect()).to_der().unwrap();
+        let extensions = steering.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.push(x509_cert::ext::Extension {
+            extn_id: <ExtendedKeyUsage as ::der::oid::AssociatedOid>::OID,
+            critical: false,
+            extn_value: ::der::asn1::OctetString::new(usages).unwrap(),
+        });
+        let steering = DecodedCertificate::from_certificate(steering);
+        for searches in [1, 2] {
+            let budget = Budget::default();
+            let error = verify_trust(&store, &leaf, &certificates, None, &options, &budget);
+            let error = json(error.unwrap_err());
+            assert_eq!(error["details"]["reason"], "malformed_extension");
+            assert_eq!(error["details"]["required_eku"], "1.3.6.1.5.5.7.3.3");
+            assert_eq!(budget.path_searches.used(), searches);
+            certificates.push(steering.clone());
+        }
+    }
+
     /// PATH-037: the builder finds an issuer as OpenSSL compares names, so a
     /// CA whose subject is the signer's issuer spelled otherwise (here in
     /// another case) can be on the path and steers it; one of another name

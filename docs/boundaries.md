@@ -262,7 +262,10 @@ repeats its subjectAltName, on no path or on a path to a root that is not
 configured, turns what would be `untrusted_root` into the builder's reading
 error (`ExtensionValueInvalid` for that repeat, PATH-025); how it ranks against rssig's
 other failures is open (PATH-T019, PATH-T011).
-A configured root's extensions are not judged as path rules (PATH-011); its
+What a configured root's extensions say is not judged as a path rule
+(PATH-011), but a path that ends at a root fails when that root, or another
+configured root of its name and key, has one of the eight extensions above
+and it does not decode, even beside a clean copy ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)); its
 KeyUsage, when present, must include cRLSign for the CRLs it signs to be
 usable, as an intermediate's must (CRL-015); among configured roots with
 the same key and name (compared as a CRL's issuer is, whatever their name

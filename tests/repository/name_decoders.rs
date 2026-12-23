@@ -96,7 +96,7 @@ const LISTED: [(&str, &str); 9] = [
     // `GENERIC`.
     ("report::decoded", "<T as Decode<'_>>::from_der"),
     (
-        "trust::extensions::malformed_extension::defect::as_type",
+        "trust::extensions::certificate_extension_defect::as_type",
         "<T as Decode<'_>>::from_der",
     ),
     // A manifest Publisher: a set of one attribute, which has one order

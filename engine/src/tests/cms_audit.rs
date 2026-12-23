@@ -1504,15 +1504,19 @@ fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
 /// A PE whose primary carries a legacy countersignature with the signingTime
 /// value `time`, or none, and a valid nested signature.
 fn countersigned_primary_beside_a_nested_signature(time: Option<Vec<u8>>) -> Vec<u8> {
+    countersigned_by_beside_a_nested_signature(&tsa_identity(), time)
+}
+
+/// The same, countersigned by `tsa`.
+fn countersigned_by_beside_a_nested_signature(tsa: &Identity, time: Option<Vec<u8>>) -> Vec<u8> {
     let id = identity();
-    let tsa = tsa_identity();
     let base = base_pe(true);
     let content = image_content(&base, true, None);
     let body = der::one(&content, 0x30).unwrap().body;
     let plain = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
     let parent = der::one(&plain, 0x30).unwrap().children().unwrap()[5].body;
     let time = time.map(|time| attr(SIGNING_TIME, time));
-    let counter = signer_info(&tsa, parent, None, time.into_iter().collect(), vec![]);
+    let counter = signer_info(tsa, parent, None, time.into_iter().collect(), vec![]);
     let mut unsigned = vec![
         attr(cms::COUNTERSIGN, counter),
         attr(
@@ -1589,6 +1593,92 @@ fn a_forbidden_signing_time_sets_a_signature_aside_before_its_paths() {
         &options,
     )
     .unwrap();
+    assert!(
+        both.signature_outcomes
+            .iter()
+            .all(|outcome| outcome.verified)
+    );
+}
+
+#[test]
+fn a_damaged_tsa_root_sets_a_signature_aside_before_its_path() {
+    // PATH-013: under `any` a signature whose timestamp's path ends at a root
+    // with an extension that does not decode, or with such a copy beside it,
+    // is set aside before its own certificate path, as any signature that
+    // fails on its own is, so a budget only that path would have exhausted
+    // does not fail the file. Under the clean root alone it does.
+    use crate::domain::{ErrorCode, Stage, VerificationError};
+    use crate::verify::budget::{Budget, Counter};
+    // A TSA under a root of its own, so the signer's root stays clean.
+    let root_key = SigningKey::from_bytes((&[21u8; 32]).into()).unwrap();
+    let mut clean = identity().root.clone();
+    clean.tbs_certificate.subject = Name::from_str("CN=root of the tsa alone").unwrap();
+    clean.tbs_certificate.issuer = clean.tbs_certificate.subject.clone();
+    clean.tbs_certificate.subject_public_key_info =
+        SubjectPublicKeyInfoOwned::from_key(*root_key.verifying_key()).unwrap();
+    let mut tsa = tsa_identity();
+    tsa.cert.tbs_certificate.issuer = clean.tbs_certificate.subject.clone();
+    let signature: p256::ecdsa::Signature =
+        root_key.sign(&tsa.cert.tbs_certificate.to_der().unwrap());
+    tsa.cert.signature = ::der::asn1::BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    // A subjectKeyIdentifier that is a SEQUENCE.
+    let mut damaged = clean.clone();
+    damaged
+        .tbs_certificate
+        .extensions
+        .as_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|extension| extension.extn_id.to_string() == "2.5.29.14")
+        .unwrap()
+        .extn_value = ::der::asn1::OctetString::new(&[0x30, 2, 5, 0][..]).unwrap();
+    let file = countersigned_by_beside_a_nested_signature(&tsa, Some(utc_time(NOW)));
+    let run = |tsa_roots: &[&Certificate], signatures, budget: &Budget| {
+        let mut store = TrustStore::default();
+        for root in [&identity().root].iter().chain(tsa_roots) {
+            store.add_roots(&root.to_der().unwrap()).unwrap();
+        }
+        let options = VerifyOptions {
+            signatures,
+            ..VerifyOptions::trusted_with_revocation(
+                &store,
+                NOW,
+                crate::verify::RevocationPolicy::Disabled,
+            )
+        };
+        crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, budget)
+            .map_err(|error| {
+                VerificationError::from_internal(
+                    error,
+                    ErrorCode::InvalidCertificate,
+                    Stage::Certificate,
+                )
+            })
+    };
+    use crate::verify::SignaturePolicy::{All, Any};
+    let crypto = |limit| Budget {
+        crypto: Counter::new("crypto_operations", limit),
+        ..Budget::default()
+    };
+    for roots in [&[&damaged][..], &[&clean, &damaged]] {
+        let limit = (1..=32)
+            .find(|limit| run(roots, Any, &crypto(*limit)).is_ok())
+            .expect("the nested signature verifies within some crypto budget");
+        let outcomes = run(roots, Any, &crypto(limit)).unwrap().signature_outcomes;
+        assert_eq!(outcomes.len(), 2);
+        let error = outcomes[0].error.as_ref().unwrap();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
+        assert_eq!(error.details["reason"], "malformed_extension");
+        assert!(outcomes[1].verified);
+        let error = run(&[&clean], Any, &crypto(limit)).unwrap_err();
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+        // The other signature serves under `any` alone.
+        let error = run(roots, All, &Budget::default()).unwrap_err();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
+    }
+    // Within the default budget both signatures verify under the clean root.
+    let both = run(&[&clean], Any, &Budget::default()).unwrap();
+    assert_eq!(both.signature_outcomes.len(), 2);
     assert!(
         both.signature_outcomes
             .iter()

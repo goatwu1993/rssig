@@ -1116,6 +1116,37 @@ TSA-T012). So `TimestampReport.fractional_seconds` is `None` for every
 `TimestampKind::Pkcs9Countersignature`. An RFC 3161 token's time, and what
 `parse` and `ParsedTime` read, do not change.
 
+#### A configured root whose extension does not decode fails the path
+
+A path that ends at a configured root fails when that root, or another root of
+the store with its subject and key, carries a basicConstraints, keyUsage,
+extKeyUsage, subjectAltName, nameConstraints, cRLDistributionPoints,
+subjectKeyIdentifier or authorityKeyIdentifier that does not decode, even when
+the store holds a clean copy of the root too
+([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path);
+PATH-T016). Before, only the first three failed, and only in the first copy
+loaded (a keyUsage in any copy when revocation is checked), and a
+nameConstraints only when the path builder could not read it and no other root
+served. The failure is `ErrorCode::CertificateChainInvalid` at
+`Stage::CertificateChain`, its `details` `reason` `malformed_extension`,
+`extension` the OID, `certificate_sha256` the root, `certificate` the signer
+and `required_eku`, with `lifetime_signing` and `signing_time` for a lifetime
+signer. A path that fails for another reason first keeps that error, without
+that `reason`, such as these: a nameConstraints the path builder cannot read is
+the builder's `details` `failure`, such as `bad_der`, when no other root serves;
+an extKeyUsage that does not decode, for a signer without an extKeyUsage, is
+`ErrorCode::InvalidEku` with `reason` `chain_carries_eku` (PATH-007); and, with
+revocation checked, a CRL from a root whose keyUsage does not decode is
+`ErrorCode::InvalidKeyUsage` at `Stage::Revocation` (CRL-053). For the first
+three the failure had no details, and on a timestamp's chain it
+was `ErrorCode::InvalidTimestamp` at `Stage::Timestamp`. Under
+`SignaturePolicy::Any` a signature whose timestamp's path passed before and now
+fails is set aside before its own path work, so a file that only that work took past the
+verification budget (`ErrorCode::ResourceLimitExceeded`) can now verify by
+another signature. Remove the damaged
+root from the store, or replace it with one that decodes. Which roots load
+does not change, nor does integrity-only verification.
+
 #### A certificate extension with a field repeated or out of order fails the path
 
 A signer, timestamp signer, RDP signer or intermediate whose
@@ -1165,8 +1196,8 @@ cRLDistributionPoints that does not decode (PATH-038, PATH-T060); RFC 5280
 section 4.2.1.13 forbids such a point, and OpenSSL marks the certificate
 invalid. The message says `certificate extension 2.5.29.31 has a distribution
 point with neither a distributionPoint nor a cRLIssuer name`; match the code
-and `details.reason`, never the message. The configured root is a key and is
-not judged (PATH-011), though OpenSSL rejects such a root too, and
+and `details.reason`, never the message. A configured root is not judged by
+this rule (PATH-011), though OpenSSL rejects such a root too, and
 integrity-only verification builds no path, so neither changes. A certificate with such a point that also fails for another
 reason now reports this where PATH-013's order puts it first: a signer before
 its usage and key usage, a timestamp signer's EKU, its lifetime, an unknown
@@ -1203,8 +1234,8 @@ and OpenSSL rejects it under its policy check. The message says `certificate
 extension 2.5.29.32 names a policy twice`, and an empty policyConstraints,
 which already failed, now says `certificate extension 2.5.29.36 is an empty
 SEQUENCE` where it said `... does not decode`. Match the code and
-`details.reason`, never the message. The configured root is a key and is not
-judged (PATH-011). A certificate that names a policy twice and also fails for
+`details.reason`, never the message. A configured root is not judged by this
+rule (PATH-011). A certificate that names a policy twice and also fails for
 another reason now reports this where PATH-013's order puts it first. A signer
 is judged before its usage and key usage, a timestamp signer's EKU, its
 lifetime, an unknown critical extension (PATH-006) and any path (so before

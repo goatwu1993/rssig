@@ -520,9 +520,9 @@ fn ranked(rejection: &PathRejection) -> webpki::Error {
     let at = |seconds: u64| UnixTime::since_unix_epoch(Duration::from_secs(seconds));
     match rejection {
         PathRejection::Unreadable => webpki::Error::BadDer,
-        PathRejection::AnchorWithoutRoot | PathRejection::LacksCertSign => {
-            webpki::Error::UnknownIssuer
-        }
+        PathRejection::AnchorWithoutRoot
+        | PathRejection::LacksCertSign
+        | PathRejection::UndecodableRoot => webpki::Error::UnknownIssuer,
         PathRejection::ExtensionDefect(..) => MALFORMED_INTERMEDIATE,
         // Ranked like webpki's own validity errors.
         PathRejection::IssuedAfterSigning {
@@ -730,6 +730,7 @@ mod tests {
             ),
             (PathRejection::LacksCertSign, Decisive::UnknownIssuer),
             (PathRejection::AnchorWithoutRoot, Decisive::UnknownIssuer),
+            (PathRejection::UndecodableRoot, Decisive::UnknownIssuer),
         ] {
             let failure = search(&|_| Err(rejection.clone())).err().unwrap();
             // Every candidate is rejected alike; the first decides.

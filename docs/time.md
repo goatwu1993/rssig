@@ -601,8 +601,9 @@ error a failed path search reports but the signing-time and fractional-expiry
 ones does, and for a lifetime signer it adds the same
 `lifetime_signing` and `signing_time`. A failure of the signer alone judged
 before any path is built carries neither, its extension failure (PATH-013),
-say, except the signing-time one (TIME-009); nor does the untyped rejection of
-a configured root whose report cannot be built (PATH-T016). The
+say, except the signing-time one (TIME-009). The rejection of an accepted path
+for a configured root's extension that does not decode (PATH-013) carries what
+the `ambiguous_issuer_keys` one does. The
 fractional-expiry error never concerns a lifetime signer: TIME-004 rejects a
 fraction in the validation time's second, so a certificate expired at the
 fraction is expired at the validation time, which the builder rejects first.
@@ -621,7 +622,7 @@ signer's own path carries both (TIME-010).
   signing-time details, the builder's errors and the TSA's CRL errors
   stated in TIME-T008, PR #267; the CRL-008 rejection's lifetime details,
   decided without asking (AGENTS.md "Pre-1.0 flow" item 2) in TIME-T014,
-  PR #337; the fractional-expiry error's lack of `required_eku`, decided
+  PR #337, and the configured root's likewise in PATH-T016; the fractional-expiry error's lack of `required_eku`, decided
   without asking (AGENTS.md "Pre-1.0 flow" item 2) in PATH-T053, PR #353
 - **Pins:** diagnostics
 - **Sources:**

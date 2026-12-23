@@ -82615,6 +82615,1739 @@
           "/results/0/signatures"
         ]
       }
+    },
+    {
+      "id": "path-013-bad-root-malformed-bc",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-bc.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.19",
+                  "certificate_sha256": "6492e89ed4ed4b3be6ff69d8813de44243ad7586757df78900625ac8ae5351dc"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-bc-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-bc.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.19",
+                  "certificate_sha256": "6492e89ed4ed4b3be6ff69d8813de44243ad7586757df78900625ac8ae5351dc"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-bc-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-bc.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.19",
+                  "certificate_sha256": "6492e89ed4ed4b3be6ff69d8813de44243ad7586757df78900625ac8ae5351dc"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-ku",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-ku.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.15",
+                  "certificate_sha256": "28b7185bafbf0da1939258566046857619391ef39f1cbb52a84c94b3703aff51"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-ku-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-ku.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.15",
+                  "certificate_sha256": "28b7185bafbf0da1939258566046857619391ef39f1cbb52a84c94b3703aff51"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-ku-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-ku.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.15",
+                  "certificate_sha256": "28b7185bafbf0da1939258566046857619391ef39f1cbb52a84c94b3703aff51"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-eku",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-eku.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.37",
+                  "certificate_sha256": "f448c2a9d0be99df03821da2959fd7868b6444cf0ca2200e15c7fab309903f5a"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-eku-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-eku.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.37",
+                  "certificate_sha256": "f448c2a9d0be99df03821da2959fd7868b6444cf0ca2200e15c7fab309903f5a"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-eku-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-eku.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.37",
+                  "certificate_sha256": "f448c2a9d0be99df03821da2959fd7868b6444cf0ca2200e15c7fab309903f5a"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-san",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-san.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.17",
+                  "certificate_sha256": "02124416f3da0d12029433f4a7ba50072a4ff69b5e2483f9f773209ab1ad654e"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-san-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-san.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.17",
+                  "certificate_sha256": "02124416f3da0d12029433f4a7ba50072a4ff69b5e2483f9f773209ab1ad654e"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-san-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-san.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.17",
+                  "certificate_sha256": "02124416f3da0d12029433f4a7ba50072a4ff69b5e2483f9f773209ab1ad654e"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-nc",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-nc.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "bad_der"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-nc-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-nc.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.30",
+                  "certificate_sha256": "034241583ed0802057213797e86c19b6ed2a5f1fe381b051ca011473e8b8283d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-nc-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-nc.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.30",
+                  "certificate_sha256": "034241583ed0802057213797e86c19b6ed2a5f1fe381b051ca011473e8b8283d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-crldp",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-crldp.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31",
+                  "certificate_sha256": "11e8f81cabbc933e6a45895f38d499db6c4a311edd9e30e1aeda1dc531906fe0"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-crldp-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-crldp.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31",
+                  "certificate_sha256": "11e8f81cabbc933e6a45895f38d499db6c4a311edd9e30e1aeda1dc531906fe0"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-crldp-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-crldp.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31",
+                  "certificate_sha256": "11e8f81cabbc933e6a45895f38d499db6c4a311edd9e30e1aeda1dc531906fe0"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-ski",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-ski.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "9e85b1837af1d1cb51556a533f05070a93996fa822fd70c3bd610bd07923970d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-ski-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-ski.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "9e85b1837af1d1cb51556a533f05070a93996fa822fd70c3bd610bd07923970d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-ski-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-ski.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "9e85b1837af1d1cb51556a533f05070a93996fa822fd70c3bd610bd07923970d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-aki",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-aki.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.35",
+                  "certificate_sha256": "6081d8e9566689acdab72fb31a3171b980e89163cacd16c033c5d0d4dc216992"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-aki-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-aki.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.35",
+                  "certificate_sha256": "6081d8e9566689acdab72fb31a3171b980e89163cacd16c033c5d0d4dc216992"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-aki-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-aki.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.35",
+                  "certificate_sha256": "6081d8e9566689acdab72fb31a3171b980e89163cacd16c033c5d0d4dc216992"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-nc-other-name",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-nc-other-name.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.30",
+                  "certificate_sha256": "c9c3e40f1fa8cc9102d962d7002938c59c7e99c6f3a5e63552e0ea60b5f0604d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-nc-other-name-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-nc-other-name.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.30",
+                  "certificate_sha256": "c9c3e40f1fa8cc9102d962d7002938c59c7e99c6f3a5e63552e0ea60b5f0604d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-nc-other-name-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-nc-other-name.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.30",
+                  "certificate_sha256": "c9c3e40f1fa8cc9102d962d7002938c59c7e99c6f3a5e63552e0ea60b5f0604d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-eku-padded-purpose",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-eku-padded-purpose.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.37",
+                  "certificate_sha256": "ef714cda551fd207c89238eeed92fecbf3dc49081143dc73b86e9846b633110a"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-eku-padded-purpose-beside-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-eku-padded-purpose.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.37",
+                  "certificate_sha256": "ef714cda551fd207c89238eeed92fecbf3dc49081143dc73b86e9846b633110a"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-eku-padded-purpose-before-a-clean-copy",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-eku-padded-purpose.der",
+        "--roots",
+        "fixtures/path-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.37",
+                  "certificate_sha256": "ef714cda551fd207c89238eeed92fecbf3dc49081143dc73b86e9846b633110a"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-aki-with-revocation",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-aki.der",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.35",
+                  "certificate_sha256": "6081d8e9566689acdab72fb31a3171b980e89163cacd16c033c5d0d4dc216992"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-undecodable-aki.der",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.35",
+                  "certificate_sha256": "6081d8e9566689acdab72fb31a3171b980e89163cacd16c033c5d0d4dc216992"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-aki-for-a-signer-without-an-eku",
+      "decision": "PATH-013",
+      "input": "good-path-leaf-no-eku.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-aki.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.35",
+                  "certificate_sha256": "6081d8e9566689acdab72fb31a3171b980e89163cacd16c033c5d0d4dc216992"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-bc-with-a-path-to-another-root",
+      "decision": "PATH-013",
+      "input": "good-path-cross-last.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-bc.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.19",
+                  "certificate_sha256": "6492e89ed4ed4b3be6ff69d8813de44243ad7586757df78900625ac8ae5351dc"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-ski-with-a-path-to-another-root",
+      "decision": "PATH-013",
+      "input": "good-path-cross-last.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-ski.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "9e85b1837af1d1cb51556a533f05070a93996fa822fd70c3bd610bd07923970d"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys",
+      "decision": "PATH-013",
+      "input": "good-path-self-issued-rollover.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-aki.der",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-rollover.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "ambiguous_issuer_keys"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-tsa-root-malformed-ski",
+      "decision": "PATH-013",
+      "input": "good-rfc3161.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/crl-root-malformed-ski.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "408ec7d3ab7c388b648c9b963373f4ff51144a0c923907dc0981d456b8c5c87d",
+                  "required_eku": "1.3.6.1.5.5.7.3.8"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-good-damaged-root-of-another-key",
+      "decision": "PATH-013",
+      "input": "good-path-basic.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/crl-root-malformed-ski.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
+      "decision": "PATH-013",
+      "input": "good-path-cross-first.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea": "path-root.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root-undecodable-ski.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-path-other-root-revoked-cross.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "artifacts": [
+                  {
+                    "certificate_sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
+      "decision": "PATH-013",
+      "input": "good-path-cross-first.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea": "path-root.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--roots",
+        "fixtures/path-other-root-undecodable-bc.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-path-other-root-revoked-cross.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "artifacts": [
+                  {
+                    "certificate_sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-013-bad-fetch-keeps-the-revocation-of-a-path-to-a-damaged-root",
+      "decision": "PATH-013",
+      "input": "good-path-cross-first.exe",
+      "crl_responses": {},
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root-undecodable-ski.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-path-other-root-revoked-cross.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation",
+                "details": {
+                  "certificates_without_crl": [
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
+      "decision": "PATH-013",
+      "input": "good-path-cross-first.exe",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "a0df40ee3256c4834a426f5583bf8e8895eaa38a513006c030f03ec64cdd68c1": "path-other-root.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root-undecodable-ski.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "7124ab6b03b8b953ce39780748f42c7ccc432fcb9deaf50bd5b40409834b93a2"
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-013-bad-fetch-reports-a-ca-without-key-cert-sign-under-a-damaged-root",
+      "decision": "PATH-013",
+      "input": "bad-path-ca-ku.exe",
+      "crl_responses": {},
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-ski.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_key_usage",
+                "stage": "certificate_chain",
+                "details": {}
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-013-bad-fetch-names-the-damaged-root-of-the-first-of-two-paths",
+      "decision": "PATH-013",
+      "input": "good-path-cross-first.exe",
+      "crl_responses": {},
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-aki.der",
+        "--roots",
+        "fixtures/path-other-root-undecodable-ski.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "7124ab6b03b8b953ce39780748f42c7ccc432fcb9deaf50bd5b40409834b93a2"
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-013-bad-fetch-reports-the-damaged-root-beside-a-path-the-builder-refuses",
+      "decision": "PATH-013",
+      "input": "good-path-cross-first.exe",
+      "crl_responses": {},
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-nc.der",
+        "--roots",
+        "fixtures/path-other-root-undecodable-ski.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "7124ab6b03b8b953ce39780748f42c7ccc432fcb9deaf50bd5b40409834b93a2"
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root",
+      "decision": "PATH-013",
+      "input": "crl-chain-crl-dp.exe",
+      "crl_responses": {
+        "http://crl.invalid/sec10-a.crl": "crl-issuer-idp-match.crl",
+        "http://crl.invalid/sec10-issuer.crl": "path-root.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-undecodable-ski.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.14",
+                  "certificate_sha256": "9e85b1837af1d1cb51556a533f05070a93996fa822fd70c3bd610bd07923970d"
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
+    },
+    {
+      "id": "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc",
+      "decision": "PATH-013",
+      "input": "good-path-cross-first.exe",
+      "crl_responses": {},
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root-undecodable-bc.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-path-other-root-revoked-cross.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.19",
+                  "certificate_sha256": "0d42da6bc097890c3bf959325af925dd0e03e1a03586f2000a7378c5bf6ad68a"
+                }
+              }
+            }
+          ]
+        },
+        "crl_requests": []
+      }
     }
   ]
 }

@@ -79,6 +79,22 @@ pub(super) fn sct_list() -> Vec<u8> {
 }
 /// SEQUENCE { NULL }: none of the extensions above decodes from it.
 const MALFORMED_VALUE: [u8; 4] = [0x30, 0x02, 0x05, 0x00];
+/// PATH-T016: a nameConstraints that excludes one otherName, whose value holds
+/// a NULL where its type-id belongs.
+fn undecodable_other_name() -> Vec<u8> {
+    seq(&[tlv(0xa1, &seq(&[tlv(0xa0, &[5, 0])]))])
+}
+/// PATH-T016: an extKeyUsage of codeSigning and `2b 06 01 05 05 07 03 80 08`,
+/// timeStamping with a padded arc, which is no DER OID (PATH-033).
+fn padded_purpose() -> Vec<u8> {
+    seq(&[
+        tlv(
+            6,
+            ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3").as_bytes(),
+        ),
+        tlv(6, &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x80, 0x08]),
+    ])
+}
 const PARTITIONS: [(&str, &str, bool); 5] = [
     ("match", LISTED_POINT, false),
     ("match-revoked", LISTED_POINT, true),
@@ -1036,30 +1052,10 @@ fn generate(out: &mut Files) {
     // const-oid reads as 1.3.6.1.5.5.7.3.8. The path is the one of
     // good-path-basic (the purposes are read by their octets, PATH-T044); the
     // report must not name the second purpose as another OID.
-    let mut padded_purpose = ca.clone();
-    extension(
-        &mut padded_purpose,
-        "2.5.29.37",
-        false,
-        Some(tlv(
-            0x30,
-            &[
-                tlv(
-                    6,
-                    ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.3").as_bytes(),
-                ),
-                tlv(6, &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x80, 0x08]),
-            ]
-            .concat(),
-        )),
-    );
-    sign(&mut padded_purpose, &root_key);
-    write_pe(
-        out,
-        "good-path-ca-eku-padded-purpose",
-        &leaf,
-        &[padded_purpose],
-    );
+    let mut padded_ca = ca.clone();
+    extension(&mut padded_ca, "2.5.29.37", false, Some(padded_purpose()));
+    sign(&mut padded_ca, &root_key);
+    write_pe(out, "good-path-ca-eku-padded-purpose", &leaf, &[padded_ca]);
     for (label, id) in [
         ("padded", &[0x55, 0x1d, 0x80, 0x0f][..]),
         ("wide-arc", &[0x55, 0x1d, 0x90, 0x80, 0x80, 0x80, 0x0e][..]),
@@ -2192,6 +2188,30 @@ fn generate(out: &mut Files) {
     );
     sign(&mut root_empty_point, &root_key);
     write_cert(out, "root-crldp-empty-point", &root_empty_point);
+    // PATH-013 with PATH-011 (PATH-T016): the root with one extension that does
+    // not decode, for each of the eight, one whose nameConstraints holds an
+    // otherName that does not decode, which the path builder does not read,
+    // and one whose extKeyUsage holds a purpose that is no DER OID.
+    for (label, oid, value) in MALFORMED_EXTENSIONS
+        .map(|(label, oid)| (label, oid, MALFORMED_VALUE.to_vec()))
+        .into_iter()
+        .chain([
+            ("nc-other-name", "2.5.29.30", undecodable_other_name()),
+            ("eku-padded-purpose", "2.5.29.37", padded_purpose()),
+        ])
+    {
+        let mut damaged = root.clone();
+        extension(&mut damaged, oid, false, Some(value));
+        sign(&mut damaged, &root_key);
+        write_cert(out, &format!("root-undecodable-{label}"), &damaged);
+    }
+    // The other root, for a file with a path to each (PATH-013 with CRL-011).
+    for (label, oid) in [("ski", "2.5.29.14"), ("bc", "2.5.29.19")] {
+        let mut damaged = other.clone();
+        extension(&mut damaged, oid, false, Some(MALFORMED_VALUE.to_vec()));
+        sign(&mut damaged, &other_key);
+        write_cert(out, &format!("other-root-undecodable-{label}"), &damaged);
+    }
     for (label, cert, issuer, issuer_key) in [
         ("leaf", &leaf, "issuer", &ca_key),
         ("ca", &ca, "root", &root_key),
@@ -4295,39 +4315,59 @@ fn crl_distribution_point_forms_decode_as_intended() {
     );
 }
 
-/// PATH-T016: the rejection PATH-T010 kept. When the owner decides, this test
-/// and the check in `TrustStore::chain_report` change together.
+/// PATH-013, PATH-011: a path ends at a configured root, and fails when that
+/// root, or another configured root of its subject and key, has one of the
+/// eight extensions and it does not decode. The error names the first such
+/// root in configuration order.
 #[test]
-fn a_path_to_a_root_whose_reported_extension_does_not_decode_still_fails() {
-    let bytes = committed("good-path-basic.exe");
+fn a_path_to_a_root_with_an_extension_that_does_not_decode_fails() {
     let root_key = key(40);
-    let verify_with = |root: &Certificate| {
-        let mut store = crate::TrustStore::default();
-        store.add_roots(&root.to_der().unwrap()).unwrap();
-        let options = verify::VerifyOptions::trusted_with_revocation(
-            &store,
-            NOW,
-            verify::RevocationPolicy::Disabled,
-        );
-        verify::verify_pe(&bytes, &options)
-    };
     let root = certificate("root", 100, &root_key, "root", &root_key, true);
-    verify_with(&root).unwrap();
-    for oid in ["2.5.29.19", "2.5.29.15", "2.5.29.37"] {
-        let mut changed = root.clone();
-        extension(&mut changed, oid, false, Some(MALFORMED_VALUE.to_vec()));
-        sign(&mut changed, &root_key);
-        let error = verify_with(&changed).unwrap_err();
-        assert_eq!(
-            error.code,
-            crate::domain::ErrorCode::CertificateChainInvalid,
-            "{oid}"
-        );
-        assert!(error.message.contains(oid), "{oid}: {}", error.message);
-        assert!(error.details.is_empty(), "{oid}");
+    basic_verified_under(&[&root]).unwrap();
+    for (_, oid) in MALFORMED_EXTENSIONS {
+        for critical in [false, true] {
+            let damaged = with_root_extension(&root, oid, critical, &MALFORMED_VALUE);
+            for roots in [vec![&root, &damaged], vec![&damaged, &root], vec![&damaged]] {
+                let error = basic_verified_under(&roots).unwrap_err();
+                assert_eq!(
+                    error.code,
+                    crate::domain::ErrorCode::CertificateChainInvalid
+                );
+                assert_eq!(error.stage, crate::domain::Stage::CertificateChain);
+                // The builder reads a root's name constraints, and finds no
+                // path when no other root serves (PATH-005).
+                if oid == "2.5.29.30" && roots.len() == 1 {
+                    assert_eq!(error.details["failure"], "bad_der");
+                    continue;
+                }
+                assert_eq!(
+                    error.message,
+                    format!("configured root extension {oid} does not decode")
+                );
+                assert_eq!(error.details["reason"], "malformed_extension", "{oid}");
+                assert_eq!(error.details["extension"], oid);
+                assert_eq!(
+                    error.details["certificate_sha256"],
+                    certificate_hash(&damaged)
+                );
+                assert_eq!(error.details["required_eku"], "1.3.6.1.5.5.7.3.3");
+                assert_ne!(
+                    error.details["certificate"]["sha256"],
+                    certificate_hash(&damaged)
+                );
+                assert!(!error.details.contains_key("lifetime_signing"));
+            }
+        }
     }
-    // A root that repeats one of the three never gets that far: webpki
-    // refuses it as an anchor when the roots are loaded.
+    // Of two damaged copies, the first configured is named.
+    let first = with_root_extension(&root, "2.5.29.14", false, &MALFORMED_VALUE);
+    let second = with_root_extension(&root, "2.5.29.35", false, &MALFORMED_VALUE);
+    for (a, b) in [(&first, &second), (&second, &first)] {
+        let error = basic_verified_under(&[&root, a, b]).unwrap_err();
+        assert_eq!(error.details["certificate_sha256"], certificate_hash(a));
+    }
+    // A root that repeats one of the three a report decodes never gets that
+    // far: the path builder refuses it as an anchor when the roots are loaded.
     for oid in ["2.5.29.19", "2.5.29.15", "2.5.29.37"] {
         let mut changed = root.clone();
         repeat_extension(&mut changed, oid);
@@ -4338,22 +4378,429 @@ fn a_path_to_a_root_whose_reported_extension_does_not_decode_still_fails() {
             "{oid}"
         );
     }
-    // A root is otherwise not judged: a malformed subjectKeyIdentifier passes.
-    let mut changed = root.clone();
-    extension(
-        &mut changed,
-        "2.5.29.14",
-        false,
-        Some(MALFORMED_VALUE.to_vec()),
+}
+
+/// PATH-013, PATH-011: the copies of a root are the configured roots of its
+/// subject, compared as CRL-053 compares it, and key, whatever their name
+/// constraints; a root of another key or another subject is none, one of an
+/// intermediate's key included, where PATH-007 counts it.
+#[test]
+fn a_damaged_root_counts_for_the_paths_of_its_subject_and_key_only() {
+    let root_key = key(40);
+    let root = certificate("root", 100, &root_key, "root", &root_key, true);
+    let damage = |cert: &Certificate| with_root_extension(cert, "2.5.29.14", false, &[5, 0]);
+    let mut spelled = root.clone();
+    spelled.tbs_certificate.subject = printable_name(&root.tbs_certificate.subject);
+    assert_ne!(
+        spelled.tbs_certificate.subject.to_der().unwrap(),
+        root.tbs_certificate.subject.to_der().unwrap()
     );
-    sign(&mut changed, &root_key);
-    verify_with(&changed).unwrap();
+    // excludedSubtrees: the dNSName "unrelated.invalid".
+    let subtree = seq(&[tlv(0x82, b"unrelated.invalid")]);
+    let constrained = with_root_extension(&root, "2.5.29.30", true, &seq(&[tlv(0xa1, &subtree)]));
+    let issued_by_another = certificate("root", 101, &root_key, "another", &key(43), true);
+    let other_key = certificate("root", 102, &key(43), "root", &key(43), true);
+    let other_subject = certificate("another", 103, &root_key, "another", &root_key, true);
+    // The key of the path's intermediate, which the path does not end at.
+    let intermediates_key = certificate("another", 104, &key(41), "another", &key(41), true);
+    for (label, copy, counts) in [
+        ("spelled otherwise", &spelled, true),
+        ("other name constraints", &constrained, true),
+        ("another issuer", &issued_by_another, true),
+        ("another key", &other_key, false),
+        ("another subject", &other_subject, false),
+        ("an intermediate's key", &intermediates_key, false),
+    ] {
+        basic_verified_under(&[&root, copy]).unwrap();
+        let damaged = damage(copy);
+        for roots in [[&root, &damaged], [&damaged, &root]] {
+            let result = basic_verified_under(&roots);
+            assert_eq!(result.is_err(), counts, "{label}");
+            if let Err(error) = result {
+                assert_eq!(
+                    error.details["certificate_sha256"],
+                    certificate_hash(&damaged)
+                );
+            }
+        }
+    }
+}
+
+/// PATH-013, TIME-013: the failure carries what a failed path search's does,
+/// for a lifetime signer with the time a timestamp gave it and without one.
+#[test]
+fn a_root_that_does_not_decode_is_reported_with_the_lifetime_details() {
+    let signed = committed("time-lifetime-untimestamped.exe");
+    let pe = pe::Pe::parse(&signed).unwrap();
+    let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
+    let root = committed("crl-root-malformed-ski.der");
+    let mut store = crate::TrustStore::default();
+    store.add_roots(&root).unwrap();
+    let root = <Certificate as ::der::Decode>::from_der(&root).unwrap();
+    for signed_at in [None, Some(NOW - 1)] {
+        let error = store
+            .verify(
+                crate::trust::ChainRequest {
+                    leaf: &sd.certs[0],
+                    certificates: &sd.certs,
+                    eku: crate::trust::CODE_SIGNING,
+                    signing_time: signed_at.map(|seconds| crate::trust::SigningTime {
+                        seconds,
+                        fraction: None,
+                    }),
+                    now: NOW,
+                    revocation: false,
+                    critical_tsa_eku: false,
+                    absent_eku: crate::trust::AbsentEku::EkuFreeChain,
+                },
+                &crate::verify::budget::Budget::default(),
+            )
+            .unwrap_err();
+        let error = error
+            .downcast_ref::<crate::domain::VerificationError>()
+            .unwrap();
+        assert_eq!(error.details["reason"], "malformed_extension");
+        assert_eq!(error.details["extension"], "2.5.29.14");
+        assert_eq!(error.details["certificate_sha256"], certificate_hash(&root));
+        assert_eq!(error.details["required_eku"], "1.3.6.1.5.5.7.3.3");
+        assert_eq!(
+            error.details["certificate"]["sha256"],
+            certificate_hash(&sd.certs[0])
+        );
+        assert_eq!(error.details["lifetime_signing"], true);
+        assert_eq!(
+            error.details.get("signing_time"),
+            signed_at.map(serde_json::Value::from).as_ref()
+        );
+    }
+}
+
+/// PATH-013, CRL-011: before the first request the search goes on past every
+/// path that ends at a damaged root once it has passed one over, but stops at
+/// the first path when that root's own report has an extension that does not
+/// decode, as before PATH-T016 (PATH-T076). The file has three paths: two to
+/// roots of one key, which are two anchors by their name constraints, both
+/// revoked, and one a source's CRL completes.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_source_is_asked_past_every_damaged_root_unless_the_first_was_judged_before() {
+    use crate::retrieval::{
+        CrlRequest, CrlResponse, CrlSource, CrlSourceError, SourcedCrl, verify_with_crl_source,
+    };
+    /// Answers each request with these CRLs, and counts the requests.
+    struct Answers(&'static [&'static str], usize);
+    impl CrlSource for Answers {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.1 += 1;
+            Ok(self.0.iter().fold(CrlResponse::new(), |answer, crl| {
+                answer.with_crl(SourcedCrl::new(committed(crl)))
+            }))
+        }
+    }
+    let verify = |roots: &[&[u8]], crls: &[&str], mut source: Answers| {
+        let mut store = crate::TrustStore::default();
+        for root in roots {
+            store.add_roots(root).unwrap();
+        }
+        for crl in crls {
+            store.add_crl(&committed(crl)).unwrap();
+        }
+        let result = verify_with_crl_source(
+            &committed("good-path-cross-first.exe"),
+            None,
+            &verify::VerifyOptions::trusted(&store, NOW),
+            &mut source,
+        );
+        (result.map(|_| ()), source.1)
+    };
+    let root = committed("path-root.der");
+    let ski = committed("path-other-root-undecodable-ski.der");
+    let mut constrained =
+        <Certificate as ::der::Decode>::from_der(&committed("path-other-root-undecodable-bc.der"))
+            .unwrap();
+    let subtree = seq(&[tlv(0x82, b"unrelated.invalid")]);
+    extension(
+        &mut constrained,
+        "2.5.29.30",
+        true,
+        Some(seq(&[tlv(0xa1, &subtree)])),
+    );
+    sign(&mut constrained, &key(44));
+    let constrained = constrained.to_der().unwrap();
+    for (first, second, verifies) in [(&ski, &constrained, true), (&constrained, &ski, false)] {
+        let (result, asked) = verify(
+            &[first, second, &root],
+            &["path-issuer.crl", "crl-path-other-root-revoked-cross.crl"],
+            Answers(&["path-root.crl"], 0),
+        );
+        assert_eq!(asked, usize::from(verifies));
+        match result {
+            Ok(()) => assert!(verifies),
+            Err(error) => {
+                assert!(!verifies, "{error:?}");
+                assert_eq!(error.details["reason"], "malformed_extension");
+            }
+        }
+    }
+    // Only that first verification goes on: one answer completes both paths,
+    // and the first, which ends at the damaged root, still fails the file.
+    let both = Answers(&["path-other-root.crl", "path-root.crl"], 0);
+    let (result, asked) = verify(&[&ski, &root], &["path-issuer.crl"], both);
+    assert_eq!(asked, 1);
+    assert_eq!(result.unwrap_err().details["reason"], "malformed_extension");
+}
+
+/// PATH-013, CRL-011: a timestamp signer's search before the first request
+/// goes on past a damaged root too, and only that one does.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_timestamp_signers_search_before_the_requests_goes_on_past_a_damaged_root() {
+    let signed = committed("good-path-cross-first.exe");
+    let pe = pe::Pe::parse(&signed).unwrap();
+    let mut certificates = cms::SignedData::parse(pe.certificate().unwrap())
+        .unwrap()
+        .certs;
+    let mut tsa = certificate("tsa", 121, &key(42), "issuer", &key(41), false);
+    let usage = ExtendedKeyUsage(vec![ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.8")]);
+    extension(&mut tsa, "2.5.29.37", true, Some(usage.to_der().unwrap()));
+    sign(&mut tsa, &key(41));
+    let tsa = crate::report::DecodedCertificate::decode(&tsa.to_der().unwrap()).unwrap();
+    certificates[0] = tsa.clone();
+    let mut store = crate::TrustStore::default();
+    for root in ["path-other-root-undecodable-ski.der", "path-root.der"] {
+        store.add_roots(&committed(root)).unwrap();
+    }
+    let budget = crate::verify::budget::Budget::default();
+    let verify = || {
+        store.verify(
+            crate::trust::ChainRequest {
+                leaf: &tsa,
+                certificates: &certificates,
+                eku: crate::trust::TIME_STAMPING,
+                signing_time: None,
+                now: NOW,
+                revocation: false,
+                critical_tsa_eku: true,
+                absent_eku: crate::trust::AbsentEku::Rejected,
+            },
+            &budget,
+        )
+    };
+    budget.trust.before_requests(verify).unwrap();
+    let error = verify().unwrap_err();
+    let error = error
+        .downcast_ref::<crate::domain::VerificationError>()
+        .unwrap();
+    assert_eq!(error.details["reason"], "malformed_extension");
+}
+
+/// PATH-025, PATH-013: before the first request the failure of a path passed
+/// over for its root is reported whatever the search kept, a path too deep
+/// included, in either order.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_root_passed_over_is_reported_over_a_search_limit() {
+    let decode = |cert: &Certificate| {
+        crate::report::DecodedCertificate::decode(&cert.to_der().unwrap()).unwrap()
+    };
+    let (ca_key, upper) = (key(41), key(43));
+    let leaf = decode(&certificate(
+        "publisher",
+        120,
+        &key(42),
+        "issuer",
+        &ca_key,
+        false,
+    ));
+    let under_the_root = decode(&certificate("issuer", 1, &ca_key, "root", &key(40), true));
+    // Another issuer of the signer, under a line of CAs that is too long.
+    let mut deep = vec![decode(&certificate(
+        "issuer", 2, &ca_key, "ca 0", &upper, true,
+    ))];
+    for at in 0..8 {
+        let (subject, issuer) = (format!("ca {at}"), format!("ca {}", at + 1));
+        deep.push(decode(&certificate(
+            &subject,
+            10 + at,
+            &upper,
+            &issuer,
+            &upper,
+            true,
+        )));
+    }
+    let mut store = crate::TrustStore::default();
+    store
+        .add_roots(&committed("path-root-undecodable-ski.der"))
+        .unwrap();
+    let details = |issuers: &[&[crate::report::DecodedCertificate]]| {
+        let certificates = [&[core::slice::from_ref(&leaf)], issuers].concat().concat();
+        let budget = crate::verify::budget::Budget::default();
+        let error = budget
+            .trust
+            .before_requests(|| {
+                store.verify(
+                    crate::trust::ChainRequest {
+                        leaf: &leaf,
+                        certificates: &certificates,
+                        eku: crate::trust::CODE_SIGNING,
+                        signing_time: None,
+                        now: NOW,
+                        revocation: false,
+                        critical_tsa_eku: false,
+                        absent_eku: crate::trust::AbsentEku::Rejected,
+                    },
+                    &budget,
+                )
+            })
+            .unwrap_err();
+        error
+            .downcast_ref::<crate::domain::VerificationError>()
+            .unwrap()
+            .details
+            .clone()
+    };
+    let root = core::slice::from_ref(&under_the_root);
+    assert_eq!(details(&[&deep])["failure"], "path_depth_limit");
+    for issuers in [[&deep[..], root], [root, &deep[..]]] {
+        assert_eq!(details(&issuers)["reason"], "malformed_extension");
+    }
+}
+
+/// PATH-013, LIMIT-001: a unit of work refused before the first request ends
+/// the verification as that, though the search had passed over a path to a
+/// damaged root by then.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_refused_unit_of_work_is_reported_before_a_root_passed_over() {
+    use crate::domain::ErrorCode;
+    use crate::verify::budget::{Budget, Counter};
+    let mut store = crate::TrustStore::default();
+    for root in [
+        "path-other-root-undecodable-ski.der",
+        "path-root-undecodable-aki.der",
+    ] {
+        store.add_roots(&committed(root)).unwrap();
+    }
+    let options = verify::VerifyOptions::trusted_with_revocation(
+        &store,
+        NOW,
+        verify::RevocationPolicy::Disabled,
+    );
+    let file = committed("good-path-cross-first.exe");
+    let code = |budget: &Budget| {
+        let error = budget
+            .trust
+            .before_requests(|| {
+                verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, budget)
+            })
+            .unwrap_err();
+        crate::domain::VerificationError::typed_layer(&error)
+            .unwrap()
+            .code
+    };
+    let whole = Budget::default();
+    assert_eq!(code(&whole), ErrorCode::CertificateChainInvalid);
+    let tried = whole.path_work.used();
+    assert!(tried > 1, "the search tries an issuer after the first path");
+    for limit in 0..tried {
+        let short = Budget {
+            path_work: Counter::new("path_work", limit),
+            ..Budget::default()
+        };
+        assert_eq!(code(&short), ErrorCode::ResourceLimitExceeded, "{limit}");
+    }
+    // Refused while the paths are judged, which rejects the last one.
+    let short = Budget {
+        decoded_bytes: Counter::new("decoded_bytes", whole.decoded_bytes.used() - 1),
+        ..Budget::default()
+    };
+    assert_eq!(code(&short), ErrorCode::ResourceLimitExceeded);
+}
+
+/// PATH-013: every format reports the root the same way, a timestamp's chain
+/// and an RDP signer of several usages included, and `any` sets the failure
+/// aside as the signature's own (POLICY-001): the nested signature is tried.
+#[test]
+fn a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any() {
+    let mut store = crate::TrustStore::default();
+    store
+        .add_roots(&committed("crl-root-malformed-ski.der"))
+        .unwrap();
+    let mut options = verify::VerifyOptions::trusted_with_revocation(
+        &store,
+        NOW,
+        verify::RevocationPolicy::Disabled,
+    );
+    for (name, usage) in [
+        ("good-rfc3161.exe", "1.3.6.1.5.5.7.3.8"),
+        ("good-countersignature.exe", "1.3.6.1.5.5.7.3.8"),
+        ("good-rdp-multiple-ekus.rdp", "1.3.6.1.5.5.7.3.3"),
+    ] {
+        let bytes = committed(name);
+        let error = if name.ends_with(".rdp") {
+            verify::verify_rdp(&bytes, &options).unwrap_err()
+        } else {
+            verify::verify_pe(&bytes, &options).unwrap_err()
+        };
+        assert_eq!(
+            error.code,
+            crate::domain::ErrorCode::CertificateChainInvalid,
+            "{name}"
+        );
+        assert_eq!(
+            error.stage,
+            crate::domain::Stage::CertificateChain,
+            "{name}"
+        );
+        assert_eq!(error.details["reason"], "malformed_extension", "{name}");
+        assert_eq!(error.details["required_eku"], usage, "{name}");
+    }
+    options.signatures = crate::SignaturePolicy::Any;
+    let error = verify::verify_pe(&committed("bad-nested-signature.exe"), &options).unwrap_err();
+    assert_eq!(error.details["reason"], "malformed_extension");
+    let outcomes = error.signature_outcomes.unwrap();
+    assert_eq!(outcomes.len(), 2);
+    // Both signatures are valid but for the root, which each path ends at.
+    let error = verify::verify_pe(&committed("good-nested.exe"), &options).unwrap_err();
+    let outcomes = error.signature_outcomes.unwrap();
+    assert_eq!(outcomes.len(), 2);
+    for outcome in outcomes {
+        let error = outcome.error.unwrap();
+        assert_eq!(error.details["reason"], "malformed_extension");
+    }
+}
+
+/// `good-path-basic.exe` verified under `roots`, without revocation.
+fn basic_verified_under(roots: &[&Certificate]) -> Result<(), crate::domain::VerificationError> {
+    let mut store = crate::TrustStore::default();
+    for root in roots {
+        store.add_roots(&root.to_der().unwrap()).unwrap();
+    }
+    let options = verify::VerifyOptions::trusted_with_revocation(
+        &store,
+        NOW,
+        verify::RevocationPolicy::Disabled,
+    );
+    verify::verify_pe(&committed("good-path-basic.exe"), &options).map(|_| ())
+}
+
+/// `root` with `value` as its extension `oid`. Its signature is not renewed:
+/// nothing checks a configured root's (PATH-011).
+fn with_root_extension(root: &Certificate, oid: &str, critical: bool, value: &[u8]) -> Certificate {
+    let mut changed = root.clone();
+    extension(&mut changed, oid, critical, Some(value.to_vec()));
+    changed
+}
+
+fn certificate_hash(cert: &Certificate) -> serde_json::Value {
+    serde_json::Value::from(crate::domain::hex(
+        &crate::crypto::Hash::Sha256.digest(&cert.to_der().unwrap()),
+    ))
 }
 
 /// CRL-053, CRL-054: a configured root whose KeyUsage does not decode cannot show
 /// cRLSign, so with revocation its CRLs are not usable (`invalid_key_usage` at
-/// `revocation`), before PATH-T016's kept rejection is reached. When the owner
-/// decides PATH-T016, this test is read with it.
+/// `revocation`), before the path fails for the root (PATH-013).
 #[test]
 fn a_root_whose_key_usage_does_not_decode_issues_no_usable_crl() {
     let bytes = committed("good-path-basic.exe");
@@ -4514,8 +4961,6 @@ fn undecoded_extensions_are_listed_basic_constraints_first() {
     assert!(report.basic_constraints.is_none() && report.extended_key_usage.is_none());
     assert!(report.key_usage.is_some());
     // Only the three extensions the report decodes are ever listed (PATH-015).
-    // `TrustStore::chain_report` rests on it: a root with any other malformed
-    // extension must stay unjudged (PATH-011, PATH-T016).
     let mut cert = committed_certificate("path-issuer.der");
     for (_, oid) in MALFORMED_EXTENSIONS {
         extension(&mut cert, oid, false, Some(MALFORMED_VALUE.to_vec()));

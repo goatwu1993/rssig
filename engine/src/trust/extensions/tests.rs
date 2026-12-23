@@ -534,3 +534,117 @@ fn a_repeat_of_any_extension_is_found_and_reported_first() {
         Some(Repeated(oid("1.2.3.4.5")))
     );
 }
+
+/// PATH-013 for a configured root (PATH-011): the eight extensions count when
+/// they do not decode, whichever instance it is, and nothing else does: a
+/// repeat, a point that names no CRL (PATH-038), a policy extension
+/// (PATH-028) or an unknown critical one (PATH-006).
+#[test]
+fn only_the_eight_extensions_that_do_not_decode_count_for_a_root() {
+    let root = include_bytes!("../../../../tests/fixtures/path-root.der");
+    let root = Certificate::from_der(root).unwrap();
+    assert_eq!(undecodable_extension(&root), None);
+    let with = |oid: &str, critical: bool, values: &[&[u8]]| {
+        let mut cert = root.clone();
+        let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.retain(|e| e.extn_id.to_string() != oid);
+        extensions.extend(values.iter().map(|value| x509_cert::ext::Extension {
+            extn_id: oid.parse().unwrap(),
+            critical,
+            extn_value: ::der::asn1::OctetString::new(*value).unwrap(),
+        }));
+        undecodable_extension(&cert).map(|oid| oid.to_string())
+    };
+    let malformed: &[u8] = &[0x30, 0x02, 0x05, 0x00];
+    let key_identifier: &[u8] = &[0x04, 0x01, 0x07];
+    for critical in [false, true] {
+        for oid in [
+            "2.5.29.19",
+            "2.5.29.15",
+            "2.5.29.37",
+            "2.5.29.17",
+            "2.5.29.30",
+            "2.5.29.31",
+            "2.5.29.14",
+            "2.5.29.35",
+        ] {
+            assert_eq!(with(oid, critical, &[malformed]).as_deref(), Some(oid));
+        }
+        for oid in [
+            "2.5.29.32",
+            "2.5.29.33",
+            "2.5.29.36",
+            "2.5.29.54",
+            "1.2.3.4.5",
+        ] {
+            assert_eq!(with(oid, critical, &[malformed]), None, "{oid}");
+        }
+        assert_eq!(
+            with("2.5.29.31", critical, &[&[0x30, 0x02, 0x30, 0x00]]),
+            None
+        );
+        let ski = "2.5.29.14";
+        assert_eq!(with(ski, critical, &[key_identifier, key_identifier]), None);
+        assert_eq!(
+            with(ski, critical, &[key_identifier, malformed]).as_deref(),
+            Some(ski)
+        );
+    }
+    // A purpose that is no DER OID, first or last, and one that is.
+    let code_signing: &[u8] = &[6, 8, 0x2b, 6, 1, 5, 5, 7, 3, 3];
+    let padded: &[u8] = &[6, 9, 0x2b, 6, 1, 5, 5, 7, 3, 0x80, 8];
+    let purposes = |purposes: &[&[u8]]| {
+        let mut value = purposes.concat();
+        value.splice(0..0, [0x30, u8::try_from(value.len()).unwrap()]);
+        with("2.5.29.37", false, &[&value])
+    };
+    assert_eq!(purposes(&[code_signing]), None);
+    for eku in [[code_signing, padded], [padded, code_signing]] {
+        assert_eq!(purposes(&eku).as_deref(), Some("2.5.29.37"));
+    }
+    // The same value in an extension that is none of the eight.
+    let list = [&[0x30, 0x0b][..], padded].concat();
+    assert_eq!(with("1.2.3.4.5", false, &[&list]), None);
+    // Of several, the first in the root is named.
+    let (eku, aki) = ("2.5.29.37", "2.5.29.35");
+    for order in [
+        [(eku, &list[..]), (aki, malformed)],
+        [(aki, malformed), (eku, &list)],
+    ] {
+        let mut cert = root.clone();
+        let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.retain(|e| ![eku, aki].contains(&&*e.extn_id.to_string()));
+        for (oid, value) in order {
+            extensions.push(x509_cert::ext::Extension {
+                extn_id: oid.parse().unwrap(),
+                critical: false,
+                extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+            });
+        }
+        let named = undecodable_extension(&cert).unwrap().to_string();
+        assert_eq!(named, order[0].0);
+    }
+    // A nameConstraints is read whole, where the path builder reads the
+    // values of dNSName and iPAddress only: an otherName, an ediPartyName and
+    // a registeredID that do not decode, an x400Address (PATH-T012), and a
+    // byte above 0x7F in a dNSName, an rfc822Name and a URI.
+    let excluded = |name: &[u8]| {
+        let mut value = name.to_vec();
+        for tag in [0x30, 0xa1, 0x30] {
+            value.splice(0..0, [tag, u8::try_from(value.len()).unwrap()]);
+        }
+        with("2.5.29.30", false, &[&value])
+    };
+    for name in [
+        &[0xa0, 0x02, 0x05, 0x00][..],
+        &[0xa5, 0x02, 0x05, 0x00],
+        &[0x88, 0x00],
+        &[0xa3, 0x02, 0x30, 0x00],
+        &[0x82, 0x01, 0xe9],
+        &[0x81, 0x01, 0xe9],
+        &[0x86, 0x01, 0xe9],
+    ] {
+        assert_eq!(excluded(name).as_deref(), Some("2.5.29.30"), "{name:02x?}");
+    }
+    assert_eq!(excluded(&[0x82, 0x01, b'a']), None);
+}

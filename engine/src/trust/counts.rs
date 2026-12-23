@@ -15,6 +15,9 @@ std::thread_local! {
     /// Readings of all the decoded roots together: their cRLSign
     /// permissions, the roots of an extKeyUsage's key, their subjects.
     pub(super) static ROOT_READINGS: Cell<usize> = const { Cell::new(0) };
+    /// Configured roots of the key a path ends at, read to judge their
+    /// extensions (PATH-013).
+    pub(super) static ROOT_COPIES_READ: Cell<usize> = const { Cell::new(0) };
     /// CRL signatures checked under an issuer key (LIMIT-T038).
     pub(super) static CRL_CHECKS: Cell<usize> = const { Cell::new(0) };
     /// CRL tbsCertLists digested for a signature check (LIMIT-T038).
@@ -80,6 +83,11 @@ pub(super) struct Work {
 /// resets.
 pub(super) fn root_readings() -> usize {
     ROOT_READINGS.with(Cell::take)
+}
+/// The configured roots read to judge the extensions of the root a path
+/// ends at since the last call, which it resets (PATH-013).
+pub(super) fn root_copies_read() -> usize {
+    ROOT_COPIES_READ.with(Cell::take)
 }
 /// The CRL signature checks and CRL digests since the last call, which
 /// it resets (LIMIT-T038).

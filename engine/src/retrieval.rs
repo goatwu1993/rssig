@@ -1865,9 +1865,12 @@ fn authenticate(
         check_revocation: false,
         ..*options
     };
-    let verification = verify_inner_budget(bytes, &options, format, budget).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })?;
+    let verification = budget
+        .trust
+        .before_requests(|| verify_inner_budget(bytes, &options, format, budget))
+        .map_err(|e| {
+            VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
+        })?;
     match first_set_aside(&verification) {
         Some(error) => Err(error),
         None => Ok(()),

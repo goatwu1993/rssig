@@ -3626,3 +3626,55 @@ fn parse_refuses_a_certificate_over_a_limit() {
         assert_eq!(error.stage == Stage::Cms, limit, "{octets}");
     }
 }
+
+/// PATH-013, PATH-011 (PATH-T016): a path that ends at a configured root with
+/// an extension that does not decode fails, alone and beside a clean copy of
+/// the root in either order, and names that root. A nameConstraints the path
+/// builder reads and cannot fails the search itself when no copy serves.
+#[test]
+fn bad_path_configured_root_whose_extension_does_not_decode() {
+    for (label, extension) in [
+        ("bc", "2.5.29.19"),
+        ("ku", "2.5.29.15"),
+        ("eku", "2.5.29.37"),
+        ("eku-padded-purpose", "2.5.29.37"),
+        ("san", "2.5.29.17"),
+        ("nc", "2.5.29.30"),
+        ("nc-other-name", "2.5.29.30"),
+        ("crldp", "2.5.29.31"),
+        ("ski", "2.5.29.14"),
+        ("aki", "2.5.29.35"),
+    ] {
+        let (clean, damaged) = (
+            "fixtures/path-root.der",
+            format!("fixtures/path-root-undecodable-{label}.der"),
+        );
+        for roots in [
+            vec![&*damaged],
+            vec![clean, &damaged],
+            vec![&damaged, clean],
+        ] {
+            let mut args = vec!["verify", "--no-system-roots", "--no-revocation"];
+            for root in &roots {
+                args.extend(["--roots", root]);
+            }
+            args.extend(["--time", "1800000000"]);
+            let output = run_fixture("good-path-basic.exe", &args);
+            let error = output.failure();
+            assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{roots:?}");
+            assert_eq!(error.stage, Stage::CertificateChain, "{roots:?}");
+            if label == "nc" && roots.len() == 1 {
+                assert_eq!(error.details["failure"], "bad_der");
+                continue;
+            }
+            assert_eq!(error.details["reason"], "malformed_extension", "{roots:?}");
+            assert_eq!(error.details["extension"], extension, "{roots:?}");
+            assert_eq!(
+                error.message,
+                format!("configured root extension {extension} does not decode")
+            );
+            assert_eq!(error.details["required_eku"], "1.3.6.1.5.5.7.3.3");
+            assert!(error.details["certificate"].is_object(), "{roots:?}");
+        }
+    }
+}

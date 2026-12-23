@@ -1301,7 +1301,9 @@ fn ranked(rejection: &PathRejection) -> PathError {
     let at = |seconds: u64| UnixTime::since_unix_epoch(Duration::from_secs(seconds));
     match rejection {
         PathRejection::Unreadable => PathError::BadDer,
-        PathRejection::AnchorWithoutRoot | PathRejection::LacksCertSign => PathError::UnknownIssuer,
+        PathRejection::AnchorWithoutRoot
+        | PathRejection::LacksCertSign
+        | PathRejection::UndecodableRoot => PathError::UnknownIssuer,
         PathRejection::ExtensionDefect(..) => PathError::IntermediateExtensions,
         PathRejection::IssuedAfterSigning {
             certificate,
