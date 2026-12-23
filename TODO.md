@@ -76,7 +76,7 @@ that.
 | `TIME` | `TIME-T019` | TIME-T018 test: Pin that a countersignature's fraction in the validation second is in the future |
 | `PATH` | `PATH-T071` | PATH-T070 docs: Reindex the PATH index so Decided PATH-033, PATH-034, PATH-037 and PATH-040 come before Observed entries of their tiers |
 | `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
-| `CMS` | `CMS-T015` | CMS-T014 test: Pin what a nested-signature or timestamp attribute among the signed attributes does |
+| `CMS` | `CMS-T016` | CMS-T015 fix: Find a signer certificate whose issuer writes a SET OF out of DER order |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
 | `LIMIT` | `LIMIT-T052` | LIMIT-T051 fix: Decode a SET OF without time quadratic in its members |
@@ -847,6 +847,10 @@ that.
   a written argument (found in PR #302, CMS-T011, review round 5). Asked
   first if its rule accepts more (honouring such an attribute) or changes
   CMS-011's rule (Decided, pins acceptance); otherwise the agent's call.
+- [ ] **CMS-T015** fix: Find a signer certificate whose issuer writes a SET OF out of DER order (owner decision).
+  `verify_signer_inner` (`engine/src/cms.rs`) compares a certificate's issuer re-encoded, its SET OF sorted (CMS-003),
+  with the SignerInfo's as written, so one copying an out-of-order issuer is `invalid_signature`. Accepting it is
+  ask-first; compare OpenSSL and Bouncy Castle first (found in CRL-T129).
 
 ### APPX
 
@@ -1106,10 +1110,6 @@ that.
 
 ### CRL
 
-- [ ] **CRL-T129** test: Pair a CRL-008 rejection's CRLs by raw issuer bytes in the revocation cross-check.
-  The test-only cross-check compares a CRL-008 pair's re-encoded issuer names
-  where webpki pairs raw bytes; a false alarm only, never a verdict. Detail in
-  [crl-t129.md](docs/tasks/crl-t129.md).
 - [ ] **CRL-T025** test: Consolidate CRL fixture builders and CRL-T001 fixture provenance. Recorded from PR #44 to #53 reviews; none affects verifier behavior. Detail in [crl-t025.md](docs/tasks/crl-t025.md).
 - [ ] **CRL-T027** refactor: Attach the claimed `CRL-` cases. Name existing
   entries for the cases claimed under `attach` (remaining CRL-T001 audit

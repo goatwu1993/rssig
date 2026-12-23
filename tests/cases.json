@@ -64692,6 +64692,40 @@
       }
     },
     {
+      "id": "crl-008-self-issued-rollover-whose-issuers-differ-in-set-order-is-rejected",
+      "input": "good-issuer-name-set-order-rollover.exe",
+      "decision": "CRL-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/issuer-name-set-order-rollover-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/crl-issuer-name-set-order-rollover-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-name-set-order-rollover.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "details": {
+                  "reason": "ambiguous_issuer_keys"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-007-self-issued-rollover-with-key-identified-crls-verifies",
       "input": "good-path-self-issued-rollover.exe",
       "decision": "CRL-007",

@@ -1560,8 +1560,9 @@ CRLs do not name (`ambiguous_issuer_keys`) is read from the chosen CRLs and
 must equal rssig's verdict, and where it does webpki, given every chosen CRL,
 must fail on the whole path with `InvalidCrlSignatureForPublicKey`, where it can
 pair the CRLs: not on a path with a predicted difference or a CRL with an
-issuingDistributionPoint, which is counted as an unconfirmed rejection and not
-compared further. A certificate whose CRL matches
+issuingDistributionPoint, or with no two such issuers written in the same bytes
+(as a SET OF in two orders is not), which is counted as an unconfirmed rejection
+and not compared further. A certificate whose CRL matches
 its issuer only by CRL-041's comparison, not in bytes, must not be listed there, unless a
 removeFromCRL listing releases it or, for the timestamped signer or the
 TSA, its listing is discounted (TIME-015, TIME-017). webpki reads no anchor's keyUsage, so the
