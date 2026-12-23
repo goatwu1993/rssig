@@ -47,6 +47,7 @@ use alloc::{
 use anyhow::Result;
 pub(crate) use cert::{Anchor, AnchorFields};
 use cert::{Cert, Reading, Remembered};
+use core::cell::RefCell;
 use core::time::Duration;
 pub(crate) use error::PathError;
 use error::{RequiredEkuNotFoundContext, Structure};
@@ -298,15 +299,12 @@ pub(crate) fn spells_a_name_otherwise(
             names.insert(anchor.subject);
         }
     }
-    // Distinct bytes, each prepared once.
-    let names: Vec<CanonicalName> = names
-        .into_iter()
-        .map(|name| CanonicalName::new(name_der(name)))
-        .collect();
-    names
+    // Distinct bytes, each prepared once: fewer keys are names that match.
+    let keys: BTreeSet<NameKey> = names
         .iter()
-        .enumerate()
-        .any(|(at, name)| names[at + 1..].iter().any(|other| name.matches(other)))
+        .map(|name| CanonicalName::new(name_der(name)).key())
+        .collect();
+    keys.len() < names.len()
 }
 
 #[cfg(all(test, feature = "std"))]
@@ -351,6 +349,11 @@ fn search(
         .iter()
         .map(|a| a as &dyn SignatureVerificationAlgorithm)
         .collect();
+    #[cfg(any(
+        feature = "path-differential",
+        all(feature = "revocation-crosscheck", debug_assertions)
+    ))]
+    let own = RefCell::default();
     let mut search = Search {
         reading,
         anchors,
@@ -362,7 +365,14 @@ fn search(
         rejections: Vec::new(),
         limits: Limits::new(request.budget),
         groups: BTreeMap::new(),
-        names: Names::default(),
+        names: match reading {
+            Reading::Rssig => request.budget.trust.names(),
+            #[cfg(any(
+                feature = "path-differential",
+                all(feature = "revocation-crosscheck", debug_assertions)
+            ))]
+            Reading::Webpki => &own,
+        },
         keys: BTreeMap::new(),
         rooted: None,
         issuers: None,
@@ -527,7 +537,7 @@ struct Search<'s, 'p> {
     /// (`names.rs`, PATH-023, PATH-036; `path_key_identifiers`, PATH-039).
     reading: Reading,
     anchors: &'s [Anchor<'p>],
-    candidates: &'p [CertificateDer<'static>],
+    candidates: &'p [CertificateDer<'p>],
     time: u64,
     usage: &'static [u8],
     algorithms: &'s [&'s dyn SignatureVerificationAlgorithm],
@@ -539,7 +549,7 @@ struct Search<'s, 'p> {
     groups: BTreeMap<usize, Vec<usize>>,
     /// Every name the search compares, each given its class once
     /// (`a_search_prepares_each_distinct_name_once`).
-    names: Names<'p>,
+    names: &'s RefCell<Names>,
     /// The anchors by the class of their subject, in configuration order:
     /// worked out at the search's first path-build call.
     rooted: Option<Rc<BTreeMap<usize, Vec<usize>>>>,
@@ -562,24 +572,48 @@ struct Search<'s, 'p> {
     usages: BTreeMap<usize, core::result::Result<(), PathError>>,
 }
 
-/// The names of one search by class: two names are of one class exactly when
-/// the builder takes them as the same name. Read as rssig reads names
-/// (`Reading::Rssig`) that is as OpenSSL compares names (PATH-037), so a name
-/// is prepared (decoded) when it is first given a class, once per search
-/// however many path-build calls compare it; read as webpki 0.103.16 reads
-/// names (`Reading::Webpki`) it is by their bytes, and nothing is prepared.
+/// Names by class: two names are of one class exactly when the builder takes
+/// them as the same name. Read as rssig reads names (`Reading::Rssig`) that is
+/// as OpenSSL compares names (PATH-037), so a name is prepared (decoded) when
+/// it is first given a class: once for a verification, whose searches share
+/// these (`TrustCache`, LIMIT-T048), however many path-build calls compare it.
+/// Read as webpki 0.103.16 reads names (`Reading::Webpki`) it is by their
+/// bytes, nothing is prepared, and each search has its own. A class is only
+/// ever asked whether it is another, so which number it is decides nothing.
 #[derive(Default)]
-struct Names<'p> {
+pub(super) struct Names {
     /// The class of each name seen, by its bytes (content octets).
-    classes: BTreeMap<&'p [u8], usize>,
+    classes: BTreeMap<Box<[u8]>, usize>,
     /// The class of each prepared name (`CanonicalName::key`).
     keys: BTreeMap<NameKey, usize>,
     /// The classes given so far: the next class.
     count: usize,
 }
 
-impl<'p> Names<'p> {
-    fn class(&mut self, name: &'p [u8], reading: Reading) -> usize {
+impl Names {
+    /// The octets it holds for the names of the certificate `der` alone; none
+    /// for one the builder does not read.
+    #[cfg(test)]
+    pub(super) fn kept_for(der: &[u8]) -> usize {
+        let mut names = Self::default();
+        if let Ok(cert) = Cert::read(der) {
+            names.class(cert.subject, Reading::Rssig);
+            names.class(cert.issuer, Reading::Rssig);
+        }
+        names.kept().0
+    }
+
+    /// The octets it holds, and those of the names it holds something of.
+    #[cfg(test)]
+    pub(super) fn kept(&self) -> (usize, usize) {
+        let octets = self.classes.keys().map(|name| name.len()).sum::<usize>();
+        (
+            octets + self.keys.keys().map(NameKey::kept).sum::<usize>(),
+            octets,
+        )
+    }
+
+    fn class(&mut self, name: &[u8], reading: Reading) -> usize {
         if let Some(class) = self.classes.get(name) {
             return *class;
         }
@@ -594,7 +628,7 @@ impl<'p> Names<'p> {
         if class == self.count {
             self.count += 1;
         }
-        self.classes.insert(name, class);
+        self.classes.insert(name.into(), class);
         class
     }
 }
@@ -728,9 +762,10 @@ impl<'p> Search<'_, 'p> {
     /// `cert` as the search numbers it (`Mark`).
     fn mark(&mut self, cert: &Cert<'p>, at: Option<usize>) -> Mark {
         let next = self.keys.len();
+        let mut names = self.names.borrow_mut();
         Mark {
-            subject: self.names.class(cert.subject, self.reading),
-            issuer: self.names.class(cert.issuer, self.reading),
+            subject: names.class(cert.subject, self.reading),
+            issuer: names.class(cert.issuer, self.reading),
             key: *self.keys.entry(cert.spki).or_insert(next),
             at,
         }
@@ -768,7 +803,7 @@ impl<'p> Search<'_, 'p> {
         for (index, anchor) in self.anchors.iter().enumerate() {
             #[cfg(all(test, feature = "std"))]
             count(&ROOTS_NAMED);
-            let class = self.names.class(anchor.subject, self.reading);
+            let class = self.names.borrow_mut().class(anchor.subject, self.reading);
             rooted.entry(class).or_default().push(index);
         }
         self.rooted.insert(Rc::new(rooted)).clone()
@@ -920,8 +955,10 @@ impl<'p> Search<'_, 'p> {
     /// that is only the same bytes: the path differential's predicted
     /// difference (`PredictedDifference::IssuerNameSpelling`).
     fn same_name(&mut self, first: &'p [u8], second: &'p [u8]) -> bool {
-        first == second
-            || self.names.class(first, self.reading) == self.names.class(second, self.reading)
+        first == second || {
+            let mut names = self.names.borrow_mut();
+            names.class(first, self.reading) == names.class(second, self.reading)
+        }
     }
 
     /// The configured roots the anchor at `index` stands for: every one with

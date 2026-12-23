@@ -4276,6 +4276,56 @@ fn a_root_whose_key_usage_does_not_decode_issues_no_usable_crl() {
     }
 }
 
+/// CRL-053: the configured roots that restrict an anchor's cRLSign are those
+/// of its key whose subject is the anchor's, whoever issued either: a root
+/// need not be self-issued. In each pair the path ends at the first root and
+/// the second, of the same key, omits cRLSign.
+#[test]
+fn a_root_restricts_crl_sign_by_its_subject_not_its_issuer() {
+    let bytes = committed("good-path-basic.exe");
+    let root_key = key(40);
+    let root = |subject: &str, issuer: &str, omits: bool| {
+        let mut root = certificate(subject, 100, &root_key, issuer, &root_key, true);
+        if omits {
+            extension(&mut root, "2.5.29.15", true, Some(vec![3, 2, 2, 0x04]));
+            sign(&mut root, &root_key);
+        }
+        root.to_der().unwrap()
+    };
+    for (anchor_issuer, subject, issuer, restricts) in [
+        ("root", "root", "root", true),
+        ("root", "root", "another", true),
+        ("root", "another", "root", false),
+        ("another", "root", "root", true),
+        ("another", "root", "another", true),
+        ("another", "another", "root", false),
+        ("another", "another", "another", false),
+    ] {
+        let roots = [
+            root("root", anchor_issuer, false),
+            root(subject, issuer, true),
+        ];
+        for order in [[0, 1], [1, 0]] {
+            let mut store = crate::TrustStore::default();
+            for at in order {
+                store.add_roots(&roots[at]).unwrap();
+            }
+            for crl in ["path-root.crl", "path-issuer.crl"] {
+                store.add_crl(&committed(crl)).unwrap();
+            }
+            let options = verify::VerifyOptions::trusted(&store, NOW);
+            let code = verify::verify_pe(&bytes, &options)
+                .err()
+                .map(|error| error.code);
+            let expected = restricts.then_some(crate::domain::ErrorCode::InvalidKeyUsage);
+            assert_eq!(
+                code, expected,
+                "root by {anchor_issuer}, {subject} by {issuer}, {order:?}"
+            );
+        }
+    }
+}
+
 /// A certificate with two defects lists them in the report's own order.
 #[test]
 fn undecoded_extensions_are_listed_basic_constraints_first() {

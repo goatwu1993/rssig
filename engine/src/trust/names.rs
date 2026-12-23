@@ -62,7 +62,7 @@ impl CanonicalName {
     fn prepared(&self) -> Option<&Prepared> {
         self.prepared
             .get_or_init(|| {
-                #[cfg(all(test, feature = "std"))]
+                #[cfg(test)]
                 PREPARED.with(|count| count.set(count.get() + 1));
                 let name = crate::universal_string::name_from_der(&self.der).ok()?;
                 Prepared::of(&name.0)
@@ -110,6 +110,11 @@ impl CanonicalName {
         }
     }
 
+    /// The SHA-256 of [`Self::octets`], which two names that match share.
+    pub(super) fn digest(&self) -> NameDigest {
+        NameDigest(crate::crypto::Hash::Sha256.digest(&self.octets()))
+    }
+
     /// The octets it holds, for a test that bounds them.
     #[cfg(test)]
     pub(super) fn kept(&self) -> usize {
@@ -122,6 +127,12 @@ impl CanonicalName {
         self.prepared().map(|prepared| &*prepared.0)
     }
 }
+
+/// A name's digest ([`CanonicalName::digest`]): equal for two names that
+/// match, so that a name is looked up among many without comparing names as
+/// long as a certificate (LIMIT-T048).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct NameDigest(Vec<u8>);
 
 /// Octet strings to look others up in, sorted, in one run: one CRL or one
 /// certificate can have as many names as it is long, and a box for each would
@@ -255,7 +266,18 @@ pub(crate) enum NameKey {
     Bytes(Vec<u8>),
 }
 
-#[cfg(all(test, feature = "std"))]
+#[cfg(test)]
+impl NameKey {
+    /// The octets it holds, for a test that bounds them.
+    pub(super) fn kept(&self) -> usize {
+        match self {
+            Self::Prepared(prepared) => prepared.0.len(),
+            Self::Bytes(der) => der.len(),
+        }
+    }
+}
+
+#[cfg(test)]
 std::thread_local! {
     /// Names prepared (decoded) on this thread: what a test bounds a
     /// search's name work by (`a_search_prepares_each_distinct_name_once`).
@@ -783,6 +805,7 @@ mod tests {
         for (a, x) in names.iter().zip(&prepared) {
             for (b, y) in names.iter().zip(&prepared) {
                 assert_eq!(x.key() == y.key(), x.matches(y), "{a:02x?} {b:02x?}");
+                assert_eq!(x.digest() == y.digest(), x.matches(y), "{a:02x?} {b:02x?}");
                 for z in &prepared {
                     if x.matches(y) && y.matches(z) {
                         assert!(x.matches(z), "{a:02x?} {b:02x?} {:02x?}", z.der());
@@ -843,6 +866,7 @@ mod tests {
         for (i, x) in split.iter().enumerate() {
             for (j, y) in split.iter().enumerate() {
                 assert_eq!(x.matches(y), i == j, "{x:02x?} {y:02x?}");
+                assert_eq!(x.digest() == y.digest(), i == j, "{x:02x?} {y:02x?}");
             }
         }
         let all: Vec<_> = prepared.iter().chain(&split).collect();

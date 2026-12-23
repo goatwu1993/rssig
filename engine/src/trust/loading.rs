@@ -2,8 +2,11 @@
 //!
 //! A root is accepted when rssig's path builder reads it as an anchor
 //! (`rssig_path::read_anchor`, PATH-011); this module names no webpki item.
-use super::{TrustLoadError, TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind, TrustStore};
-use alloc::{format, sync::Arc, vec, vec::Vec};
+use super::{
+    CanonicalName, TrustLoadError, TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind,
+    TrustStore,
+};
+use alloc::{collections::BTreeMap, format, rc::Rc, sync::Arc, vec, vec::Vec};
 use anyhow::ensure;
 use rustls_pki_types::CertificateDer;
 
@@ -171,6 +174,39 @@ impl RefusedCrl {
     pub(crate) fn could_count(&self, decided: u64, now: u64) -> bool {
         self.this_update.is_none_or(|t| t <= now && t >= decided)
             && self.next_update.is_none_or(|n| n > now)
+    }
+}
+
+/// The issuer names refused bodies claim, each prepared once for a
+/// verification however many paths ask (`TrustCache`, LIMIT-T048). A store
+/// keeps the names as octets, as threads share it.
+pub(super) type ClaimedNames = core::cell::RefCell<BTreeMap<Vec<u8>, Rc<CanonicalName>>>;
+
+/// The bodies a store refused, as one verification reads them.
+#[derive(Clone, Copy)]
+pub(super) struct RefusedCrls<'a> {
+    pub(super) bodies: &'a [RefusedCrl],
+    pub(super) names: &'a ClaimedNames,
+}
+
+impl RefusedCrls<'_> {
+    /// Whether a listing in a body that claims `issuer`, as CRL-041 compares
+    /// names, could count beside a deciding CRL of `decided`
+    /// ([`RefusedCrl::could_count`]).
+    pub(super) fn could_count(&self, issuer: &CanonicalName, decided: u64, now: u64) -> bool {
+        self.bodies.iter().any(|body| {
+            body.could_count(decided, now)
+                && (body.issuer == issuer.der() || self.name(&body.issuer).matches(issuer))
+        })
+    }
+
+    fn name(&self, der: &[u8]) -> Rc<CanonicalName> {
+        if let Some(name) = self.names.borrow().get(der) {
+            return Rc::clone(name);
+        }
+        let name = Rc::new(CanonicalName::new(der.to_vec()));
+        self.names.borrow_mut().insert(der.to_vec(), name.clone());
+        name
     }
 }
 

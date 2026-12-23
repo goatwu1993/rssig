@@ -1,5 +1,5 @@
-//! What the trust checks read of a certificate's extensions, kept with the
-//! certificate (LIMIT-T018).
+//! What the trust checks read of a certificate, kept with the certificate
+//! (LIMIT-T018, LIMIT-T048).
 //!
 //! Every CRL of a certificate's issuer is judged for it on every path a
 //! search offers, and again in every search, and asks which of the
@@ -9,8 +9,21 @@
 //! likewise decodes the points once and keeps them with the certificate
 //! (`crypto/x509/v3_purp.c:380-393`, `setup_crldp`, called at `:817`).
 //!
+//! So is what each offered path asks of a certificate on it: its names,
+//! whether it is self-issued (OpenSSL's `EXFLAG_SI`, `:781`), its digest, and
+//! its key as the issuer of the one below. The path builder keeps what it
+//! reads of a candidate for one search only (`rssig_path::Issuers`,
+//! LIMIT-T036), as it borrows the octets it is handed; these are asked by
+//! rssig's own check of a path, of the decoded certificate, in every search.
+//!
 //! That the points or the issuerAltName cannot be read is a reading like any
 //! other: it is kept, and each judgement finds the same.
+//!
+//! A name that does not encode is kept as one of no bytes, which every caller
+//! of `issuer` and `subject` fails closed on
+//! (`a_name_that_does_not_encode_fails_every_caller_closed`), and makes its
+//! certificate not self-issued. A failure of `subject_digest`, `identity` or
+//! `reencoded` is not kept: it is met again, and fails alike.
 //!
 //! What is kept is no longer than a few times the certificate
 //! (`no_certificate_keeps_more_than_eight_times_its_octets`): each name is
@@ -20,17 +33,23 @@
 //! frees them after each check of a certificate (`crypto/x509/x509_vfy.c`,
 //! `:1407-1441` and `:1534`).
 use super::{
-    CanonicalName, CrlContent, CrlScope, DecodedCertificate, ExtensionDefect, IssuingNames,
-    IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable, extension_defect, has_extension,
-    names::Sorted, read_name, rssig_path::name_header,
+    CanonicalName, CrlContent, CrlScope, DecodedCertificate, ExtensionDefect, IssuerIdentity,
+    IssuingNames, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable, extension_defect,
+    has_extension, issuer_identity,
+    names::{NameDigest, Sorted},
+    read_name,
+    rssig_path::name_header,
+    same_name, subject_name,
 };
 use alloc::{
     boxed::Box,
     collections::BTreeMap,
     rc::{Rc, Weak},
+    string::String,
     vec,
     vec::Vec,
 };
+use anyhow::Result;
 use core::cell::{OnceCell, RefCell};
 
 /// The most issuer-relative points a certificate may list for a CRL's
@@ -42,10 +61,22 @@ pub(super) const MAX_RELATIVE_POINTS: usize = 16;
 /// A CRL, and what it says of a certificate.
 type MetCrl = (Weak<CrlContent>, Coverage);
 
-/// What one certificate's extensions have been read as.
+/// What one certificate has been read as.
 #[derive(Default)]
 pub(crate) struct CertificateScope {
-    issuer: OnceCell<CanonicalName>,
+    issuer: OnceCell<Rc<CanonicalName>>,
+    subject: OnceCell<CanonicalName>,
+    /// The subject's digest, for one of the many candidates whose name no
+    /// path asks for.
+    subject_digest: OnceCell<NameDigest>,
+    self_issued: OnceCell<bool>,
+    sha256: OnceCell<String>,
+    identity: OnceCell<IssuerIdentity>,
+    /// The SHA-256 of its encoding.
+    reencoded: OnceCell<Vec<u8>>,
+    /// Whether each CRL it was judged by is its issuer's, by the address of
+    /// the CRL's content, as `coverage`.
+    issuers: RefCell<BTreeMap<usize, (Weak<CrlContent>, IssuerNames)>>,
     lists_points: OnceCell<bool>,
     points: OnceCell<ListedPoints>,
     /// The issuerAltName's names, none for a certificate without one; `None`
@@ -216,12 +247,114 @@ pub(super) struct Coverage {
     pub(super) too_many: bool,
 }
 
+/// How a CRL's issuer compares with a certificate's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct IssuerNames {
+    /// The two are one name as CRL-041 compares them.
+    pub(super) same: bool,
+    /// They are the same octets.
+    pub(super) alike: bool,
+}
+
 impl CertificateScope {
     /// The certificate's issuer as CRL-041 compares it ([`read_name`]); no
     /// bytes for one that does not encode.
-    pub(super) fn issuer<'c>(&'c self, cert: &DecodedCertificate) -> &'c CanonicalName {
-        self.issuer
-            .get_or_init(|| read_name(&cert.tbs_certificate.issuer))
+    pub(crate) fn issuer<'c>(&'c self, cert: &DecodedCertificate) -> &'c Rc<CanonicalName> {
+        self.issuer.get_or_init(|| {
+            #[cfg(test)]
+            super::counts::add(&super::counts::CERT_NAMES_ENCODED, 1);
+            Rc::new(read_name(&cert.tbs_certificate.issuer))
+        })
+    }
+
+    /// The certificate's subject, likewise. No certificate that decodes has
+    /// one that does not encode, as every encoding is no longer than what was
+    /// read (`what_is_kept_of_a_path_certificate_is_what_a_fresh_reading_gives`
+    /// encodes those of every committed file); a caller fails closed on it.
+    pub(crate) fn subject<'c>(&'c self, cert: &DecodedCertificate) -> &'c CanonicalName {
+        self.subject.get_or_init(|| {
+            #[cfg(test)]
+            super::counts::add(&super::counts::CERT_NAMES_ENCODED, 1);
+            read_name(&cert.tbs_certificate.subject)
+        })
+    }
+
+    /// The digest of the certificate's subject, which fails for one that does
+    /// not encode. The name is not kept for it.
+    pub(super) fn subject_digest(&self, cert: &DecodedCertificate) -> Result<&NameDigest> {
+        if let Some(digest) = self.subject_digest.get() {
+            return Ok(digest);
+        }
+        #[cfg(test)]
+        super::counts::add(&super::counts::CERT_NAMES_ENCODED, 1);
+        let digest = subject_name(cert)?.digest();
+        Ok(self.subject_digest.get_or_init(|| digest))
+    }
+
+    /// Whether the certificate's subject and issuer are one name
+    /// ([`same_name`]). The two are prepared for this alone and not kept: a
+    /// prepared name is as long as the name again.
+    pub(super) fn self_issued(&self, cert: &DecodedCertificate) -> bool {
+        *self.self_issued.get_or_init(|| {
+            #[cfg(test)]
+            super::counts::add(&super::counts::CERT_NAMES_ENCODED, 2);
+            same_name(
+                crate::universal_string::name_der(&cert.tbs_certificate.subject),
+                crate::universal_string::name_der(&cert.tbs_certificate.issuer),
+            )
+        })
+    }
+
+    /// The SHA-256, in hex, of the bytes the certificate was decoded from.
+    pub(super) fn sha256(&self, cert: &DecodedCertificate) -> &str {
+        self.sha256.get_or_init(|| {
+            #[cfg(test)]
+            super::counts::add(&super::counts::CERT_HASHES, 1);
+            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(cert.der()))
+        })
+    }
+
+    /// [`issuer_identity`] of the certificate.
+    pub(super) fn identity(&self, cert: &DecodedCertificate) -> Result<&IssuerIdentity> {
+        if let Some(identity) = self.identity.get() {
+            return Ok(identity);
+        }
+        #[cfg(test)]
+        super::counts::add(&super::counts::CERT_KEYS, 1);
+        let identity = issuer_identity(cert)?;
+        Ok(self.identity.get_or_init(|| identity))
+    }
+
+    /// The SHA-256 of the certificate encoded again, which is what tells two
+    /// copies of one apart (`builder_candidates`).
+    pub(super) fn reencoded(&self, cert: &DecodedCertificate) -> Result<&[u8]> {
+        if let Some(digest) = self.reencoded.get() {
+            return Ok(digest);
+        }
+        #[cfg(test)]
+        super::counts::add(&super::counts::CERT_ENCODINGS, 1);
+        let der = crate::universal_string::certificate_der(cert).map_err(crate::compat_error)?;
+        let digest = crate::crypto::Hash::Sha256.digest(&der);
+        Ok(self.reencoded.get_or_init(|| digest))
+    }
+
+    /// How the issuer of `crl` compares with the certificate's: compared once
+    /// for a verification.
+    pub(super) fn issuer_names(&self, cert: &DecodedCertificate, crl: &LoadedCrl) -> IssuerNames {
+        let key = Rc::as_ptr(&crl.0) as usize;
+        if let Some((_, names)) = self.issuers.borrow().get(&key) {
+            return *names;
+        }
+        #[cfg(test)]
+        super::counts::add(&super::counts::CRL_ISSUERS_COMPARED, 1);
+        let issuer = self.issuer(cert);
+        let names = IssuerNames {
+            same: crl.issuer.matches(issuer),
+            alike: crl.issuer.der() == issuer.der(),
+        };
+        let met = (Rc::downgrade(&crl.0), names);
+        self.issuers.borrow_mut().insert(key, met);
+        names
     }
 
     /// Whether the certificate has a cRLDistributionPoints, readable or not.
@@ -615,6 +748,20 @@ fn authority_for(
 
 #[cfg(test)]
 impl CertificateScope {
+    /// Keep both names as ones that did not encode, which no certificate that
+    /// decodes has.
+    pub(crate) fn without_names(&self) {
+        self.without_subject();
+        let none = Rc::new(CanonicalName::new(Vec::new()));
+        assert!(self.issuer.set(none).is_ok());
+    }
+
+    /// [`Self::without_names`] of the subject alone.
+    pub(super) fn without_subject(&self) {
+        let none = CanonicalName::new(Vec::new());
+        assert!(self.subject.set(none).is_ok());
+    }
+
     /// The octets it holds, but for what it holds of each CRL, and the CRLs it
     /// holds something of, for a test that bounds both.
     pub(super) fn kept(&self) -> (usize, usize) {
@@ -641,10 +788,26 @@ impl CertificateScope {
         let alternatives = alternatives.map_or(0, |names| {
             names.directories.sorted().kept() + names.others.kept()
         });
-        let kept = size_of::<Self>() + self.issuer.get().map_or(0, name) + points + alternatives;
-        (kept, self.coverage.borrow().len())
+        let identity = self.identity.get().map_or(0, |identity| {
+            identity.spki.capacity() + identity.key_id.as_ref().map_or(0, Vec::capacity)
+        });
+        let digests = [
+            self.subject_digest.get().map(|_| 32),
+            self.reencoded.get().map(Vec::capacity),
+        ];
+        let kept = size_of::<Self>()
+            + self.issuer.get().map_or(0, |issuer| name(issuer))
+            + self.subject.get().map_or(0, name)
+            + self.sha256.get().map_or(0, String::capacity)
+            + identity
+            + digests.iter().flatten().sum::<usize>()
+            + points
+            + alternatives;
+        let met = self.coverage.borrow().len();
+        (kept, met.max(self.issuers.borrow().len()))
     }
 
     /// The octets of what it holds of one CRL.
-    pub(super) const PER_CRL: usize = size_of::<((usize, bool), MetCrl)>();
+    pub(super) const PER_CRL: usize = size_of::<((usize, bool), MetCrl)>()
+        + size_of::<(usize, (Weak<CrlContent>, IssuerNames))>();
 }

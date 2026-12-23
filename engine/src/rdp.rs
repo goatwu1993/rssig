@@ -399,32 +399,33 @@ fn usage_steers_the_path(
     use x509_cert::ext::pkix::ExtendedKeyUsage;
     // Names are compared re-encoded, as the builder compares them (see
     // above), by their keys (`CanonicalName::key`). Each certificate is
-    // encoded, prepared and looked up once, so the work is linear in the
-    // certificates, and the encoded names are charged as decoded bytes. A
-    // name that does not re-encode counts as steering.
-    let key = |der: Vec<u8>| crate::trust::CanonicalName::new(der).key();
-    let mut by_subject: BTreeMap<crate::trust::NameKey, Vec<&x509_cert::Certificate>> =
-        BTreeMap::new();
+    // looked up once, so the work is linear in the certificates, and its
+    // names are encoded and prepared once for the file, whose signers share
+    // the certificates (`CertificateScope`, LIMIT-T048). The encoded names are
+    // charged as decoded bytes for each signer. A name that does not
+    // re-encode, which is kept without bytes, counts as steering.
+    let mut by_subject: BTreeMap<crate::trust::NameKey, Vec<&DecodedCertificate>> = BTreeMap::new();
     for certificate in certificates
         .iter()
         .filter(|certificate| *certificate != leaf)
     {
-        let Ok(subject) = crate::universal_string::name_der(&certificate.tbs_certificate.subject)
-        else {
+        let subject = certificate.scope().subject(certificate);
+        if subject.der().is_empty() {
             return Ok(true);
-        };
-        budget.decoded_bytes.charge(subject.len())?;
+        }
+        budget.decoded_bytes.charge(subject.der().len())?;
         by_subject
-            .entry(key(subject))
+            .entry(subject.key())
             .or_default()
             .push(certificate);
     }
-    let Ok(issuer) = crate::universal_string::name_der(&leaf.tbs_certificate.issuer) else {
+    let issuer = leaf.scope().issuer(leaf);
+    if issuer.der().is_empty() {
         return Ok(true);
-    };
-    budget.decoded_bytes.charge(issuer.len())?;
+    }
+    budget.decoded_bytes.charge(issuer.der().len())?;
     let mut seen = BTreeSet::new();
-    let mut pending = vec![key(issuer)];
+    let mut pending = vec![issuer.key()];
     while let Some(name) = pending.pop() {
         if !seen.insert(name.clone()) {
             continue;
@@ -439,12 +440,12 @@ fn usage_steers_the_path(
             {
                 return Ok(true);
             }
-            let Ok(issuer) = crate::universal_string::name_der(&certificate.tbs_certificate.issuer)
-            else {
+            let issuer = certificate.scope().issuer(certificate);
+            if issuer.der().is_empty() {
                 return Ok(true);
-            };
-            budget.decoded_bytes.charge(issuer.len())?;
-            pending.push(key(issuer));
+            }
+            budget.decoded_bytes.charge(issuer.der().len())?;
+            pending.push(issuer.key());
         }
     }
     Ok(false)
@@ -1054,6 +1055,48 @@ mod tests {
         let rdp = Rdp::parse(&fixture(name)).unwrap();
         DetachedData::parse(&rdp.signature).unwrap().certs
     }
+    /// The signers of a file share its certificates, whose names are prepared
+    /// for the first signer alone (LIMIT-T048); each is charged alike: the
+    /// others' subjects, its issuer, and the issuer of each on its chain.
+    #[test]
+    fn the_names_that_may_steer_a_path_are_prepared_once_for_every_signer() {
+        use crate::trust::path_forge::{self as forge, Cert};
+        let mut signer = Cert::leaf("signer", 1, "issuer", 2);
+        signer.extensions = None;
+        let chain = [
+            signer,
+            Cert::ca("issuer", 2, "a longer name", 3),
+            Cert::ca("A longer  name", 3, "the root", 4),
+            Cert::ca("of no path", 5, "another root of none", 6),
+        ];
+        let certificates: Vec<_> = chain
+            .iter()
+            .map(|cert| DecodedCertificate::decode(&cert.der()).unwrap())
+            .collect();
+        let of = |name: &str| forge::name(name).len();
+        let subjects = of("issuer") + of("A longer  name") + of("of no path");
+        let issuers = of("issuer") + of("a longer name") + of("the root");
+        let prepared = crate::trust::names_prepared;
+        prepared();
+        for signer in 0..3 {
+            let budget = Budget::default();
+            assert!(!usage_steers_the_path(&certificates[0], &certificates, &budget).unwrap());
+            assert_eq!(prepared() > 0, signer == 0, "{signer}");
+            assert_eq!(budget.decoded_bytes.used(), subjects + issuers);
+        }
+        // One whose names do not encode, the signer or another, counts as
+        // steering.
+        for nameless in [0, 1] {
+            let certificates: Vec<_> = chain
+                .iter()
+                .map(|cert| DecodedCertificate::decode(&cert.der()).unwrap())
+                .collect();
+            certificates[nameless].scope().without_names();
+            let steers = usage_steers_the_path(&certificates[0], &certificates, &Budget::default());
+            assert!(steers.unwrap(), "{nameless}");
+        }
+    }
+
     /// LIMIT-T007: in `good-rdp-multiple-ekus.rdp` only the signer carries an
     /// extKeyUsage, so codeSigning and serverAuth build the same paths and
     /// the first usage's failure is final: one search is made, not one
