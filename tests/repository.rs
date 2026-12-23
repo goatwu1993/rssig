@@ -25,6 +25,8 @@ mod fuzz_seed_exclude;
 mod harness;
 #[path = "repository/links.rs"]
 mod links;
+#[path = "repository/lint_doc.rs"]
+mod lint_doc;
 #[path = "repository/milestones.rs"]
 mod milestones;
 #[path = "repository/names.rs"]

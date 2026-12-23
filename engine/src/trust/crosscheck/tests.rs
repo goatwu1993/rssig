@@ -883,7 +883,7 @@ fn a_partition_for_another_point_is_no_predicted_difference() {
     assert!(!message.contains("ScopeName"), "{message}");
 }
 
-/// The signer's one point names http://crl.invalid/x.crl under a cRLIssuer
+/// The signer's one point names `http://crl.invalid/x.crl` under a cRLIssuer
 /// of `crl_issuer`; the partition names that URI and the CA's own name.
 fn issuer_named_beside_point(crl_issuer: &str, with_name: bool) -> Case {
     let uri = tlv(0x86, b"http://crl.invalid/x.crl");

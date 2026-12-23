@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
 | `LIB` | `LIB-T037` | LIB-T036 refactor: Split `engine/src/trust.rs` into modules, each with its tests |
 | `DOC` | `DOC-T042` | DOC-T041 docs: Say what jsign commit cf5d2ce is, where documents call it 7.6 |
-| `BUILD` | `BUILD-T041` | BUILD-T040 build: Give every main commit its macOS run, or stop saying it has one |
+| `BUILD` | `BUILD-T043` | BUILD-T042 test: Pass the lint-doc Makefile test with a space in the target directory |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1092,8 +1092,6 @@ that.
   Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: a command that picks the pre-push checks from the changed files, `BLOCKED:` lines, AGENTS.md naming the commands (asked first), a parallel runner and the speedups, and the edges of the private `CARGO_HOME`. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
 - [ ] **BUILD-T024** build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy (owner decision: it changes AGENTS.md).
   CI's `library-features` job tests `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), its three `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` runs (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and its lint job's Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
-- [ ] **BUILD-T028** build: Check the documentation of `cfg(test)` modules with `-D warnings`.
-  `make lint-doc` (BUILD-T023) never compiles `#[cfg(test)]` items (`engine/src/tests*`, `*/tests.rs`, test modules), so a broken link in their docs passes it. Find a way to run rustdoc over them (`cargo rustdoc` with `--cfg test`, or `cargo doc` on nightly), fix what it reports and add it to `lint-doc` (found in the review of BUILD-T023, PR #266; belongs in 0.4.0 if cheap).
 - [ ] **BUILD-T029** build: Run the `rssig` binary's unit tests under the release profile in CI (owner decision: CI change).
   No CI job builds or tests the release profile (`lto = true`, `strip = true`), so
   `the_constructor_ran_before_main_and_recorded_stdout` (`src/startup.rs`, CLI-T019)
@@ -1125,6 +1123,15 @@ that.
 - [ ] **BUILD-T040** build: Give every main commit its macOS run, or stop saying it has one (owner decision: CI change).
   The comment over `concurrency` in `.github/workflows/ci.yml` says so (BUILD-T017), but GitHub cancels
   `Verify (macos-latest)` when no macOS runner takes the job, and nothing runs it again for that commit.
+- [ ] **BUILD-T041** build: Check the test docs the copy's rewrite misses.
+  `scripts/lint-doc-tests.sh` rewrites `#[test]` only where it is first on its line, in a file that is no
+  symlink, so the docs stay unread behind a `cfg_attr`, in a macro body rustfmt leaves as written, or in
+  a linked source; nor does it set `cfg(doctest)`, so the headers of the two `doc_examples` modules stay
+  unread too. No link is in any doc unread for these reasons today (BUILD-T028 review).
+- [ ] **BUILD-T042** test: Pass the lint-doc Makefile test with a space in the target directory.
+  `lint_checks_the_documentation_without_warnings` hands `make` its stand-in Cargo as `CARGO=`, a path under
+  the target directory, which the Makefile expands unquoted, so a space there fails the test (on main at
+  `c191409` too; found in the BUILD-T028 review). `scripts/lint-doc-tests.sh` splits `CARGO` into words too.
 
 ### CRL
 

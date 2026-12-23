@@ -354,6 +354,8 @@ fn lint_checks_the_documentation_without_warnings() {
             .env_remove("GNUMAKEFLAGS")
             .env_remove("MAKEFILES")
             .env_remove("LINT_SET_FILE")
+            // Where the test-docs script copies the tree (BUILD-T028).
+            .env("CARGO_TARGET_DIR", dir.join("target"))
             .env("STUB_FAIL", fail)
             // The caller's own flags, which must not replace `-D warnings`.
             .env("RUSTDOCFLAGS", "--cfg=caller")
@@ -370,7 +372,9 @@ fn lint_checks_the_documentation_without_warnings() {
     };
     let (ok, calls) = run("");
     assert!(ok);
-    // Every call denies warnings, whatever the caller's flags.
+    let (checks, calls): (Vec<String>, Vec<String>) =
+        calls.into_iter().partition(|call| call.contains("|check "));
+    // Every documentation call denies warnings, whatever the caller's flags.
     assert!(
         calls
             .iter()
@@ -404,6 +408,29 @@ fn lint_checks_the_documentation_without_warnings() {
         ));
     }
     assert_eq!(calls[2..], expected[..], "the reduced sets documented");
+    // Then the test code (BUILD-T028): every target of the workspace with
+    // every feature, and of each package under the same reduced sets.
+    let mut expected = vec!["--workspace --all-features".to_owned()];
+    expected.extend(engine_sets.iter().map(|set| {
+        let features = if set == "-" {
+            String::new()
+        } else {
+            format!(" --features {set}")
+        };
+        format!("-p rssig-engine --no-default-features{features}")
+    }));
+    for set in ["crl-fetch", "system-roots", "cli"] {
+        expected.push(format!("-p rssig --no-default-features --features {set}"));
+    }
+    let checked: Vec<&str> = checks
+        .iter()
+        .map(|call| {
+            call.split_once("|check --locked --all-targets --keep-going ")
+                .unwrap_or_else(|| panic!("{call}"))
+                .1
+        })
+        .collect();
+    assert_eq!(checked, expected, "the test code checked");
     // It fails, running nothing, when it reads no host set.
     let output = Command::new("make")
         .args([
@@ -428,6 +455,12 @@ fn lint_checks_the_documentation_without_warnings() {
     for (failing, last) in [
         ("--features msi,appx", "--features msi,appx"),
         ("--features system-roots", "--features system-roots"),
+        // ... and in the test code's runs.
+        ("--keep-going --workspace", "--workspace --all-features"),
+        (
+            "--keep-going -p rssig --no-default-features --features system-roots",
+            "--features system-roots",
+        ),
     ] {
         let (ok, calls) = run(failing);
         assert!(!ok, "{failing} did not fail lint-doc");

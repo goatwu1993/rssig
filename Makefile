@@ -79,9 +79,12 @@ lint: fuzz-lint limbo-lint pkits-lint ## Formatting, Clippy (release profile, fe
 # `quick`: it documents the workspace, which takes longer than a check after
 # each edit (tests/repository/cycle.rs,
 # `lint_checks_the_documentation_without_warnings`).
+# BUILD-T028: `cargo doc` reads no test code, so the script runs rustdoc on
+# every test target, under every feature and each of the same reduced sets
+# (tests/repository/lint_doc.rs).
 unexport CARGO_ENCODED_RUSTDOCFLAGS
 .PHONY: lint-doc
-lint-doc: ## `cargo doc` with `-D warnings`, public and private items, every feature set (part of lint)
+lint-doc: ## Rustdoc with `-D warnings`: public and private items and test code, every feature set (part of lint)
 	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --no-deps --locked --workspace --all-features
 	RUSTDOCFLAGS="-D warnings" $(CARGO) doc --no-deps --locked --workspace --all-features --document-private-items
 	@if [ -z "$(LINT_HOST_SETS)" ]; then \
@@ -96,6 +99,7 @@ lint-doc: ## `cargo doc` with `-D warnings`, public and private items, every fea
 		echo "lint-doc: rssig --no-default-features --features $$set"; \
 		RUSTDOCFLAGS="-D warnings" $(CARGO) doc --no-deps --locked -p rssig --document-private-items --no-default-features --features $$set; \
 	done
+	CARGO="$(CARGO)" scripts/lint-doc-tests.sh "$(LINT_ENGINE_SETS)" "$(LINT_APP_SETS)"
 
 # BUILD-T016: Clippy on every target, tests included, of each package alone
 # under the reduced feature sets CI's `library-features` job tests, so code

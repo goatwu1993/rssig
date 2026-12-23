@@ -448,8 +448,8 @@ pub(super) fn idp_named_point(uri: &str) -> Vec<u8> {
     seq(&[single_uri_point(uri)])
 }
 
-/// AuthorityKeyIdentifier [1] authorityCertIssuer (directoryName) and
-/// [2] authorityCertSerialNumber, without [0] keyIdentifier.
+/// AuthorityKeyIdentifier `[1]` authorityCertIssuer (directoryName) and
+/// `[2]` authorityCertSerialNumber, without `[0]` keyIdentifier.
 fn aki_issuer_serial() -> Vec<u8> {
     aki_issuer_serial_for("CN=rssig test root", 1)
 }
