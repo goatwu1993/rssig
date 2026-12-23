@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
-| `BUILD` | `BUILD-T045` | BUILD-T044 build: Check that the first daily run on main tests on macOS and a push's run does not |
+| `BUILD` | `BUILD-T048` | BUILD-T047 build: Save what the other fuzz targets found when one fails |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1061,9 +1061,6 @@ that.
   BUILD-T035's cargo-mutants mutates Rust only. Before round 1 of a change to that script, break each documented
   rule in turn, run `tests/repository/pr_check.rs` and list the rules no test fails without; document the run in
   docs/testing.md.
-- [ ] **BUILD-T043** build: Fuzz main once a night instead of on every push.
-  Owner decision (PR #375): "One nightly run" (2026-12-23), not the recommended option: a crash on main shows a day or more late.
-  Detail in [build-t043.md](docs/tasks/build-t043.md).
 - [ ] **BUILD-T044** build: Check that the first daily run on main tests on macOS and a push's run does not.
   GitHub runs a schedule only from main, so no pull request can show it. The first scheduled run of
   `.github/workflows/ci.yml` after BUILD-T040 merges has a `Verify (macos-latest)` job, and a push's run none.
@@ -1077,6 +1074,16 @@ that.
   `lint_checks_the_documentation_without_warnings` hands `make` its stand-in Cargo as `CARGO=`, a path under
   the target directory, which the Makefile expands unquoted, so a space there fails the test (on main at
   `c191409` too; found in the BUILD-T028 review). `scripts/lint-doc-tests.sh` splits `CARGO` into words too.
+- [ ] **BUILD-T045** build: Show how the scheduled fuzz runs ended where a session looks, and check the first ones.
+  GitHub notifies only the user who last changed a `cron` line, and nothing in the repository reports a run.
+  Detail in [build-t045.md](docs/tasks/build-t045.md).
+- [ ] **BUILD-T046** test: Confirm that RDP-T007 cured the RDP input `verify_trusted` timed out on in CI's fuzz runs.
+  The last artifacts that hold the input expire from 2027-01-04 on.
+  Detail in [build-t046.md](docs/tasks/build-t046.md).
+- [ ] **BUILD-T047** build: Save what the other fuzz targets found when one fails (owner decision: CI change).
+  A target that fails ends `make fuzz` with an error, so `fuzz.yml` skips "Minimize the corpus" and "Save the
+  corpus": in every run until the finding is fixed, what every other target found is lost. The input that failed
+  must not enter the saved corpus, or stop `make fuzz-cmin`.
 
 ### CRL
 

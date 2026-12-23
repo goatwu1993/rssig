@@ -1,11 +1,19 @@
 name: Fuzz
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  # Main is fuzzed every six hours, not on each push (owner, 2026-12-23,
+  # BUILD-T043): a newer push cancelled the run before it, which then saved
+  # none of the inputs it had found. So far GitHub has started every scheduled run
+  # of this workflow hours late, and it may drop one.
+  # tests/repository/fuzz_workflow.rs pins the times.
   schedule:
-    # Weekly longer run, Mondays 03:17 UTC.
+    # Every six hours. The run due at 02:13 takes about an hour, so it is
+    # about over when the weekly one is due at 03:17, and the next is due five
+    # hours after that, about as long as the weekly one takes. As GitHub starts
+    # them late, the runs can still overlap.
+    - cron: "13 2,8,14,20 * * *"
+    # Weekly longer run, Mondays 03:17 UTC. FUZZ_SECONDS below names it.
     - cron: "17 3 * * 1"
   workflow_dispatch:
     inputs:
@@ -16,9 +24,15 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. Any other run saves the
+# corpus only at its end, so none is cancelled while it runs: a newer one of the
+# same `cron` line, or a newer manual one of the same branch, waits. GitHub keeps
+# one waiting run a group, and a newer one replaces it.
+# `github.event.schedule` is the cron line that started the run, and empty for
+# the other events, so a six-hourly run never replaces a waiting weekly one.
 concurrency:
-  group: fuzz-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: fuzz-${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fuzz:
@@ -30,8 +44,9 @@ jobs:
     timeout-minutes: 345
     env:
       CARGO_TERM_COLOR: always
-      # 60 seconds per target on pushes and pull requests, 900 weekly.
-      FUZZ_SECONDS: ${{ inputs.seconds || (github.event_name == 'schedule' && '900') || '60' }}
+      # 60 seconds per target on pull requests and every six hours; weekly 900, or
+      # 16,200 divided by the number of targets if less (the check below).
+      FUZZ_SECONDS: ${{ inputs.seconds || (github.event.schedule == '17 3 * * 1' && '900') || '60' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Check the requested duration
@@ -55,8 +70,8 @@ jobs:
             echo "$targets targets cannot share 270 minutes"; exit 1
           fi
           if [ "$FUZZ_SECONDS" -gt "$max" ]; then
-            # A requested duration is refused; the fixed push, pull-request
-            # and weekly durations shrink to fit as targets are added.
+            # A requested duration is refused; the fixed pull-request,
+            # six-hourly and weekly durations shrink to fit as targets are added.
             if [ "${{ github.event_name }}" = workflow_dispatch ]; then
               echo "seconds must be at most $max: $targets targets share 270 minutes of the job timeout"; exit 1
             fi
@@ -71,7 +86,7 @@ jobs:
         with:
           tool: cargo-fuzz@0.13.2
       # Reuse inputs discovered by earlier runs on main. Pull requests read
-      # this cache but never write it.
+      # this cache but never write it; the scheduled and manual runs do.
       - name: Restore the accumulated corpus
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -80,6 +95,18 @@ jobs:
           restore-keys: fuzz-corpus-
       - name: Fuzz every target in fuzz/targets.txt
         run: make fuzz
+      # On main another run may have saved a corpus while this one fuzzed, and a
+      # later run restores the newest save alone. Its files, named by hash, are
+      # added to this run's, so this run's save holds both. One saved while this
+      # run minimizes is missed, and this run's later save then hides it. On
+      # another branch, GitHub finds the branch's own newest save before main's.
+      - name: Add a corpus saved meanwhile
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
       - name: Minimize the corpus
         if: github.event_name != 'pull_request'
         run: make fuzz-cmin

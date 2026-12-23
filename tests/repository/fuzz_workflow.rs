@@ -1,0 +1,510 @@
+//! `.github/workflows/fuzz.yml` fuzzes pull requests, and main every six
+//! hours and longer once a week, never on a push (BUILD-T043). No schedule starts
+//! before the file is on main, and a mistake in these facts is silent there: a
+//! weekly run whose `cron` line `FUZZ_SECONDS` no longer names is as short as a
+//! six-hourly one, and a run that a newer one cancels saves nothing.
+
+use std::path::Path;
+use yaml_rust2::{Yaml, YamlLoader};
+
+/// The concurrency group: the branch, or the pull request, and the schedule.
+const GROUP: &str = "fuzz-${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}";
+
+/// The job's name, which `wait_for_ci` in
+/// `.claude/skills/pr-maintenance/commands.md` leaves out by this text.
+const JOB: &str = "Fuzz all targets";
+
+/// The step whose script is not compared.
+const DURATION_CHECK: &str = "Check the requested duration";
+
+/// Every step of the job as the file has it, but for the commit each action is
+/// pinned to and the script of [`DURATION_CHECK`]. Only `actions/cache/save`
+/// writes a cache; `actions/cache` also saves, when the job ends.
+const STEPS: &str = r"
+- uses: actions/checkout
+- name: Check the requested duration
+  run: not compared
+- name: Install nightly Rust
+  uses: dtolnay/rust-toolchain
+  with:
+    toolchain: nightly
+- name: Install cargo-fuzz
+  uses: taiki-e/install-action
+  with:
+    tool: cargo-fuzz@0.13.2
+- name: Restore the accumulated corpus
+  uses: actions/cache/restore
+  with:
+    path: fuzz/corpus
+    key: fuzz-corpus-${{ github.run_id }}
+    restore-keys: fuzz-corpus-
+- name: Fuzz every target in fuzz/targets.txt
+  run: make fuzz
+- name: Add a corpus saved meanwhile
+  if: github.event_name != 'pull_request'
+  uses: actions/cache/restore
+  with:
+    path: fuzz/corpus
+    key: fuzz-corpus-${{ github.run_id }}
+    restore-keys: fuzz-corpus-
+- name: Minimize the corpus
+  if: github.event_name != 'pull_request'
+  run: make fuzz-cmin
+- name: Save the corpus
+  if: github.event_name != 'pull_request'
+  uses: actions/cache/save
+  with:
+    path: fuzz/corpus
+    key: fuzz-corpus-${{ github.run_id }}
+- name: Upload crashing inputs
+  if: failure()
+  uses: actions/upload-artifact
+  with:
+    name: fuzz-artifacts
+    path: fuzz/artifacts/
+    if-no-files-found: ignore
+    retention-days: 14
+";
+
+/// The keys of a mapping, sorted; none for anything else.
+fn keys(yaml: &Yaml) -> Vec<String> {
+    let mut keys: Vec<String> = yaml
+        .as_hash()
+        .into_iter()
+        .flat_map(|mapping| mapping.keys())
+        .map(|key| key.as_str().map_or(format!("{key:?}"), str::to_owned))
+        .collect();
+    keys.sort_unstable();
+    keys
+}
+
+/// Whether `text` holds `phrase` as whole words: "345-minute job" does not
+/// hold "45-minute job".
+fn states(text: &str, phrase: &str) -> bool {
+    text.match_indices(phrase).any(|(start, _)| {
+        let (before, after) = (&text[..start], &text[start + phrase.len()..]);
+        !before.ends_with(char::is_alphanumeric) && !after.starts_with(char::is_alphanumeric)
+    })
+}
+
+/// A field of a `cron` line, or a part of one, that is a number below
+/// `limit`: digits only, as `parse` alone takes a sign too.
+fn number(field: &str, limit: u8) -> Option<u8> {
+    let digits = field.bytes().all(|byte| byte.is_ascii_digit());
+    let number = field.parse().ok().filter(|number| *number < limit);
+    number.filter(|_| digits)
+}
+
+/// The minute and the hours of a `cron` line that lists its hours, and the
+/// rest of it: the days.
+fn minute_hours_and_days(cron: &str) -> Option<(u8, Vec<u8>, String)> {
+    let fields: Vec<&str> = cron.split(' ').collect();
+    let [minute, hours, days @ ..] = fields.as_slice() else {
+        return None;
+    };
+    let hours: Option<Vec<u8>> = hours.split(',').map(|hour| number(hour, 24)).collect();
+    Some((number(minute, 60)?, hours?, days.join(" ")))
+}
+
+/// The problems of the fuzz workflow, given with the document that states its
+/// times.
+fn problems(workflow: &str, document: &str) -> Vec<String> {
+    let parsed = match YamlLoader::load_from_str(workflow) {
+        Ok(documents) if documents.len() == 1 => documents.into_iter().next().unwrap(),
+        Ok(documents) => return vec![format!("{} YAML documents, not one", documents.len())],
+        Err(error) => return vec![format!("not YAML: {error}")],
+    };
+    let mut found = Vec::new();
+
+    // Every mapping read below is held to its keys, so that GitHub's other keys
+    // (a job's own `concurrency`, a schedule's `timezone`) cannot change what
+    // the keys that are read say.
+    let mut hold = |what: &str, yaml: &Yaml, expected: &[&str]| {
+        let keys = keys(yaml);
+        if keys != expected {
+            found.push(format!("the keys of {what} are {keys:?}, not {expected:?}"));
+        }
+    };
+    let (on, job) = (&parsed["on"], &parsed["jobs"]["fuzz"]);
+    hold(
+        "the workflow",
+        &parsed,
+        &["concurrency", "jobs", "name", "on", "permissions"],
+    );
+    hold(
+        "`on`",
+        on,
+        &["pull_request", "schedule", "workflow_dispatch"],
+    );
+    let manual = &on["workflow_dispatch"];
+    hold("`workflow_dispatch`", manual, &["inputs"]);
+    hold("the manual run's inputs", &manual["inputs"], &["seconds"]);
+    for entry in on["schedule"].as_vec().into_iter().flatten() {
+        hold("a schedule entry", entry, &["cron"]);
+    }
+    hold(
+        "the input `seconds`",
+        &manual["inputs"]["seconds"],
+        &["default", "description"],
+    );
+    hold(
+        "`concurrency`",
+        &parsed["concurrency"],
+        &["cancel-in-progress", "group"],
+    );
+    hold("`jobs`", &parsed["jobs"], &["fuzz"]);
+    hold(
+        "the job",
+        job,
+        &["env", "name", "runs-on", "steps", "timeout-minutes"],
+    );
+    hold(
+        "the job's `env`",
+        &job["env"],
+        &["CARGO_TERM_COLOR", "FUZZ_SECONDS"],
+    );
+    if parsed["name"].as_str() != Some("Fuzz") {
+        found.push("the workflow is not named \"Fuzz\"".to_owned());
+    }
+    if !on["pull_request"].is_null() {
+        found.push("not every pull request is fuzzed".to_owned());
+    }
+
+    let crons: Vec<&str> = on["schedule"]
+        .as_vec()
+        .map(|entries| entries.iter().filter_map(|e| e["cron"].as_str()).collect())
+        .unwrap_or_default();
+    let (mut six_hourly, mut weekly) = (Vec::new(), Vec::new());
+    let mut times = Vec::new();
+    for cron in &crons {
+        let Some((minute, hours, days)) = minute_hours_and_days(cron) else {
+            found.push(format!("`{cron}` does not list its times of day"));
+            continue;
+        };
+        // GitHub: "High load times include the start of every hour".
+        if minute == 0 {
+            found.push(format!("`{cron}` is on the hour"));
+        }
+        let due: Vec<String> = hours
+            .iter()
+            .map(|hour| format!("{hour:02}:{minute:02}"))
+            .collect();
+        for time in &due {
+            if times.contains(time) {
+                found.push(format!("two runs are due at {time}"));
+            }
+            times.push(time.clone());
+        }
+        let six_apart = hours.windows(2).all(|pair| pair[0] + 6 == pair[1]);
+        let phrase = match (days.as_str(), due.as_slice()) {
+            ("* * *", [first, second, third, last]) if six_apart => {
+                six_hourly.push(*cron);
+                format!("every six hours, at {first}, {second}, {third} and {last} UTC")
+            }
+            ("* * 1", [time]) => {
+                weekly.push(*cron);
+                format!("Mondays {time} UTC")
+            }
+            _ => {
+                found.push(format!(
+                    "`{cron}` is neither every six hours nor once on Mondays"
+                ));
+                continue;
+            }
+        };
+        if !states(document, &phrase) {
+            found.push(format!("the document does not give \"{phrase}\""));
+        }
+    }
+    if (six_hourly.len(), weekly.len()) != (1, 1) {
+        found.push(format!(
+            "not one six-hourly and one weekly `cron` line: {crons:?}"
+        ));
+    }
+
+    let seconds = job["env"]["FUZZ_SECONDS"].as_str().unwrap_or_default();
+    let expected = format!(
+        "${{{{ inputs.seconds || (github.event.schedule == '{}' && '900') || '60' }}}}",
+        weekly.first().unwrap_or(&"")
+    );
+    if seconds != expected {
+        found.push(format!("FUZZ_SECONDS is `{seconds}`, not `{expected}`"));
+    }
+    let group = parsed["concurrency"]["group"].as_str().unwrap_or_default();
+    if group != GROUP {
+        found.push(format!("the concurrency group is `{group}`"));
+    }
+    let cancel = &parsed["concurrency"]["cancel-in-progress"];
+    if cancel.as_str() != Some("${{ github.event_name == 'pull_request' }}") {
+        found.push(format!("a newer run cancels an older one: {cancel:?}"));
+    }
+
+    let permissions = &parsed["permissions"];
+    if keys(permissions) != ["contents"] || permissions["contents"].as_str() != Some("read") {
+        found.push("the permissions are not `contents: read` alone".to_owned());
+    }
+    if job["name"].as_str() != Some(JOB) {
+        found.push(format!("the job is not named {JOB:?}"));
+    }
+    let minutes = job["timeout-minutes"].as_i64().unwrap_or_default();
+    if !states(document, &format!("{minutes}-minute job")) {
+        found.push(format!("the document does not give a {minutes}-minute job"));
+    }
+
+    let mut steps = job["steps"].as_vec().cloned().unwrap_or_default();
+    for step in &mut steps {
+        let Yaml::Hash(step) = step else { continue };
+        let is_check = step.get(&Yaml::String("name".to_owned()))
+            == Some(&Yaml::String(DURATION_CHECK.to_owned()));
+        if let Some(Yaml::String(action)) = step.get_mut(&Yaml::String("uses".to_owned())) {
+            let (name, commit) = action.split_once('@').unwrap_or((action, ""));
+            if commit.len() != 40 || !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                found.push(format!("`{action}` is not pinned to a commit"));
+            }
+            *action = name.to_owned();
+        }
+        if let Some(Yaml::String(script)) = step.get_mut(&Yaml::String("run".to_owned()))
+            && is_check
+        {
+            *script = "not compared".to_owned();
+        }
+    }
+    let expected = YamlLoader::load_from_str(STEPS).expect("the expected steps are YAML");
+    if Some(&steps) != expected[0].as_vec() {
+        found.push(format!("the steps are {steps:?}"));
+    }
+    found
+}
+
+/// The committed workflow and the document that states its times.
+fn committed() -> (String, String) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let read = |path: &str| {
+        std::fs::read_to_string(root.join(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
+    };
+    (read(".github/workflows/fuzz.yml"), read("docs/fuzzing.md"))
+}
+
+#[test]
+fn main_is_fuzzed_every_six_hours_and_weekly_and_not_on_a_push() {
+    let (workflow, document) = committed();
+    assert_eq!(problems(&workflow, &document), Vec::<String>::new());
+}
+
+#[test]
+fn a_broken_fuzz_workflow_is_reported() {
+    let (workflow, document) = committed();
+    for (from, to, problem) in [
+        (
+            "  pull_request:\n",
+            "  push:\n    branches: [main]\n  pull_request:\n",
+            "the keys of `on`",
+        ),
+        ("  pull_request:\n", "", "the keys of `on`"),
+        ("name: Fuzz\n", "name: [Fuzz\n", "not YAML"),
+        (
+            "name: Fuzz\n",
+            "name: Other\n---\nname: Fuzz\n",
+            "2 YAML documents",
+        ),
+        (
+            "name: Fuzz\n",
+            "name: Fuzzing\n",
+            "the workflow is not named",
+        ),
+        (
+            "\"13 2,8,14,20 * * *\"",
+            "\"0 2,8,14,20 * * *\"",
+            "is on the hour",
+        ),
+        (
+            "\"13 2,8,14,20 * * *\"",
+            "\"14 2,8,14,20 * * *\"",
+            "does not give \"every six hours, at 02:14",
+        ),
+        (
+            "\"13 2,8,14,20 * * *\"",
+            "\"13 */6 * * *\"",
+            "does not list its times",
+        ),
+        (
+            "\"13 2,8,14,20 * * *\"",
+            "\"13 2 * * *\"",
+            "neither every six hours",
+        ),
+        (
+            "\"13 2,8,14,20 * * *\"",
+            "\"13 2,8,14,21 * * *\"",
+            "neither every six hours",
+        ),
+        (
+            "\"13 2,8,14,20 * * *\"",
+            "\"17 3,9,15,21 * * *\"",
+            "two runs are due at 03:17",
+        ),
+        (
+            "    - cron: \"13 2,8,14,20 * * *\"\n",
+            "",
+            "not one six-hourly and one weekly",
+        ),
+        // The weekly time moved and `FUZZ_SECONDS` left behind.
+        ("\"17 3 * * 1\"", "\"13 5 * * 1\"", "FUZZ_SECONDS is"),
+        ("-${{ github.event.schedule }}", "", "concurrency group is"),
+        (
+            "      - name: Minimize the corpus\n        if: github.event_name != 'pull_request'\n",
+            "      - name: Minimize the corpus\n",
+            "the steps are",
+        ),
+        ("-${{ github.ref }}", "", "concurrency group is"),
+        (
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            "cancel-in-progress: true",
+            "cancels an older one",
+        ),
+        (
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            "cancel-in-progress: ${{ github.event_name != 'schedule' }}",
+            "cancels an older one",
+        ),
+        ("  contents: read\n", "  contents: write\n", "permissions"),
+        (
+            "  contents: read\n",
+            "  contents: read\n  issues: write\n",
+            "permissions",
+        ),
+        (
+            "    name: Fuzz all targets\n",
+            "    name: Fuzz all targets\n    permissions: write-all\n",
+            "the keys of the job are",
+        ),
+        (
+            "    name: Fuzz all targets\n",
+            "    name: Fuzz\n",
+            "not named",
+        ),
+        (
+            "jobs:\n",
+            "jobs:\n  other:\n    runs-on: ubuntu-latest\n",
+            "the keys of `jobs`",
+        ),
+        // `actions/cache` also saves, on a pull request too.
+        (
+            "corpus\n        uses: actions/cache/restore@",
+            "corpus\n        uses: actions/cache@",
+            "the steps are",
+        ),
+        (
+            "      - name: Fuzz every target in fuzz/targets.txt\n",
+            "      - name: Save early\n        uses: actions/cache/save@v4\n      - name: Fuzz every target in fuzz/targets.txt\n",
+            "the steps are",
+        ),
+        (
+            "name: Fuzz\n",
+            "name: Fuzz\nenv:\n  FUZZ_TARGETS: parse_pe\n",
+            "the keys of the workflow",
+        ),
+        (
+            "  pull_request:\n",
+            "  pull_request:\n    paths: [fuzz/**]\n",
+            "not every pull request",
+        ),
+        (
+            "  workflow_dispatch:\n",
+            "  workflow_dispatch:\n    other: 1\n",
+            "the keys of `workflow_dispatch`",
+        ),
+        (
+            "      seconds:\n",
+            "      duration:\n",
+            "the keys of the manual run's inputs",
+        ),
+        // The stated times are UTC.
+        (
+            "    - cron: \"17 3 * * 1\"\n",
+            "    - cron: \"17 3 * * 1\"\n      timezone: Asia/Tokyo\n",
+            "the keys of a schedule entry",
+        ),
+        // More than one run of a group would wait.
+        (
+            "concurrency:\n",
+            "concurrency:\n  queue: max\n",
+            "the keys of `concurrency`",
+        ),
+        // No two runs would share a group.
+        (
+            "-${{ github.event.schedule }}",
+            "-${{ github.event.schedule }}-${{ github.sha }}",
+            "concurrency group is",
+        ),
+        // The job's own would cancel a run on main.
+        (
+            "    name: Fuzz all targets\n",
+            "    name: Fuzz all targets\n    concurrency:\n      group: fuzz\n      cancel-in-progress: true\n",
+            "the keys of the job are",
+        ),
+        (
+            "    name: Fuzz all targets\n",
+            "    name: Fuzz all targets\n    if: github.event_name == 'pull_request'\n",
+            "the keys of the job are",
+        ),
+        (
+            "      CARGO_TERM_COLOR: always\n",
+            "      CARGO_TERM_COLOR: always\n      FUZZ_TARGETS: parse_pe\n",
+            "the keys of the job's `env`",
+        ),
+        // "345-minute job" ends in "45-minute job".
+        (
+            "timeout-minutes: 345",
+            "timeout-minutes: 45",
+            "does not give a 45-minute job",
+        ),
+        // The duration check would refuse a boolean.
+        (
+            "      seconds:\n",
+            "      seconds:\n        type: boolean\n",
+            "the keys of the input `seconds`",
+        ),
+        (
+            "\"13 2,8,14,20 * * *\"",
+            "\"+13 2,8,14,20 * * *\"",
+            "does not list its times",
+        ),
+        (
+            "\"13 2,8,14,20 * * *\"",
+            "\"13 +2,8,14,20 * * *\"",
+            "does not list its times",
+        ),
+        (
+            "\"13 2,8,14,20 * * *\"",
+            "\"13 8,14,20,26 * * *\"",
+            "does not list its times",
+        ),
+        (
+            "\"17 3 * * 1\"",
+            "\"17 4 * * 1\"",
+            "does not give \"Mondays 04:17 UTC\"",
+        ),
+        (
+            "timeout-minutes: 345",
+            "timeout-minutes: 400",
+            "does not give a 400-minute job",
+        ),
+        (
+            "        run: make fuzz\n",
+            "        run: make fuzz\n        continue-on-error: true\n",
+            "the steps are",
+        ),
+        (
+            "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
+            "actions/checkout@v4",
+            "not pinned to a commit",
+        ),
+    ] {
+        assert_eq!(workflow.matches(from).count(), 1, "{from:?}");
+        let found = problems(&workflow.replace(from, to), &document);
+        assert!(
+            found.iter().any(|text| text.contains(problem)),
+            "{from:?} -> {to:?}: {found:?}"
+        );
+    }
+}
