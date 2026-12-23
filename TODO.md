@@ -75,7 +75,7 @@ that.
 | `CRL` | `CRL-T144` | CRL-T143 fix: Reject a CRL whose issuingDistributionPoint has a field out of order or repeated |
 | `TIME` | `TIME-T020` | TIME-T019 docs: Take the counts out of docs/validation-time.md |
 | `PATH` | `PATH-T073` | PATH-T072 docs: Record that a certificate or CRL whose RDN repeats an attribute is refused |
-| `TSA` | `TSA-T014` | TSA-T013 fix: Keep a timestamp valid when its TSA certificate is revoked after genTime for a reason that states no compromise |
+| `TSA` | `TSA-T015` | TSA-T014 fix: Reject an RFC 3161 token that has no signed signingCertificate or signingCertificateV2 attribute |
 | `CMS` | `CMS-T017` | CMS-T016 fix: Give the right octet in the message for a certificate that does not decode |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
@@ -94,7 +94,7 @@ that.
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T058` | TEST-T057 test: Find every spelling that decodes a name outside `set_order` and `universal_string` |
-| `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
+| `LIB` | `LIB-T037` | LIB-T036 refactor: Split `engine/src/trust.rs` into modules, each with its tests |
 | `DOC` | `DOC-T040` | DOC-T039 docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills |
 | `BUILD` | `BUILD-T041` | BUILD-T040 build: Give every main commit its macOS run, or stop saying it has one |
 
@@ -442,6 +442,10 @@ that.
   seconds; OpenSSL and Bouncy Castle accept both. Rejecting them changes
   TSA-005's rule, so it is ask-first. Found by the decision audit; detail in
   [time-t013.md](docs/tasks/time-t013.md), F5.
+- [ ] **TSA-T014** fix: Reject an RFC 3161 token that has no signed signingCertificate or signingCertificateV2 attribute (owner decision: it changes CMS-011).
+  rssig accepts such a token; RFC 3161 section 2.4.2 says the attribute
+  "MUST be included", and OpenSSL and Bouncy Castle refuse the token.
+  Detail in [tsa-t014.md](docs/tasks/tsa-t014.md).
 
 ### CRL
 
@@ -1555,12 +1559,17 @@ that.
 ### LIB
 
 - [ ] **LIB-T033** refactor: Decide what to narrow in the path builder's and CRL reader's dependencies on the rest of the engine.
-  After LIB-T032: for each of a budget interface, the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after` and the other names `UNITS` lists as taken from `trust` by `super::`, splitting `trust.rs` (7,554 lines at `main` f2cab79, about 1,200 more with LIB-T032's guard), the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
+  After LIB-T032: for each of a budget interface, the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after` and the other names `UNITS` lists as taken from `trust` by `super::`, the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Splitting `trust.rs` is LIB-T036. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
+  Waits for LIB-T036.
 - [ ] **LIB-T034** refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision).
   After LIB-T032 and LIB-T033 show the cost; it changes AGENTS.md's two-package architecture. Detail in [lib-t034.md](docs/tasks/lib-t034.md).
   Waits for LIB-T033.
 - [ ] **LIB-T035** test: Show the spec runner's log-record checks failing where they should.
   `execute` in `tests/spec.rs` compares a case's logged run with its pinned run six ways (exit code, stdout, stderr, CRL requests, certificates asked about, source problems), and no test fails if one comparison is broken; and `single_quoted_words_emptied` sets aside a Debug name in single quotes (`'InvalidSignature'`), a shape no record writes today. Found in PR #289's round 11 (LIB-T026).
+- [ ] **LIB-T036** refactor: Split `engine/src/trust.rs` into modules, each with its tests.
+  Many pull requests that change the engine meet in this one file and
+  conflict on rebase. No verdict, result JSON or public name changes, and no
+  test is weakened. Detail in [lib-t036.md](docs/tasks/lib-t036.md).
 
 ### INSPECT
 

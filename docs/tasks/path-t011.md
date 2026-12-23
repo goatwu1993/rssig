@@ -3,6 +3,17 @@
 Task detail for **PATH-T011** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox.
 
+**Read before taking (noted 2026-12-23, by the cold-start audit of PR #367).**
+What follows was written before PATH-T029: webpki is now compiled only for
+tests (`engine/src/trust/webpki_path.rs`, its header), rssig's own builder is
+what a user sees, and [PATH-025](../path.md#path-025-a-search-reports-its-most-specific-failure)
+is the entry on which failure a search reports.
+[docs/boundaries.md](../boundaries.md) and
+[docs/problems.md](../problems.md) still call open how the builder's error
+for an embedded certificate it cannot read ranks, and name PATH-T019 and
+this task for it. The session that takes the task says in its scope which
+builder each test pins, and corrects those sentences for its part.
+
 rssig's check rejects a path through an intermediate whose extension does
 not decode, and the webpki builder ranks that rejection as
 `TrailingData(RevokedCertEntry)` (`MALFORMED_INTERMEDIATE` in
