@@ -29,6 +29,54 @@ git fetch origin main && git merge-base --is-ancestor origin/main HEAD
 # without a rebase on `true`.
 gh api "repos/$slug/pulls/<n>" --jq '.mergeable'
 
+# The number of a branch's open pull request, and its description as it is
+# now, to edit or to check.
+gh api "repos/$slug/pulls?state=open&head=${slug%%/*}:<branch>" --jq '.[0].number'
+gh api "repos/$slug/pulls/<n>" --jq '.body' > "$work/description.md"
+
+# A low-risk pull request's rebase for a conflict, from the head last pushed,
+# with nothing uncommitted. The first two lines after the fetch keep a
+# round's fixes that were amended here and not pushed, and their message.
+git fetch origin <branch> && old="$(git rev-parse FETCH_HEAD)"
+git diff --binary "$old" HEAD > "$work/fixes.patch"
+git log -1 --format=%B > "$work/message"
+git reset --hard "$old"
+git fetch origin main && git rebase origin/main
+
+# Before the push of that rebase: the check for a reason that it needs a
+# review round. With none it prints what was put together by hand in the
+# lists, from git's own merge with its conflict marks to the head: read it.
+# PR_CHECK_RENUMBERED holds the new tasks renumbered, old=new, a blank
+# between two; with none, leave it out. Of two new tasks where main took the
+# first one's number, the first takes the number after the second, which
+# keeps its own. The description is the one about to be sent, with no old
+# number left in it.
+PR_CHECK_REBASED_FROM="$old" PR_CHECK_RENUMBERED="CRL-T012=CRL-T013" \
+  PR_CHECK_DESCRIPTION="$work/description.md" make pr-check
+
+# After that push, the fixes kept above, when there were any (`git apply`
+# fails on an empty patch), for a push of their own. The first line is for a
+# renumbered task alone: what was kept still has its old number, which
+# main's task now has. When `git apply` fails or reports a conflict, nothing
+# is committed: put the fixes in by hand from "$work/fixes.patch", leave no
+# conflict mark, and `git add` each file the fixes add or move, which
+# `commit -a` leaves out (`git apply --summary "$work/fixes.patch"` lists it
+# as "create" or "rename"). Then run the last line's commit, and see
+# `git status --short` print nothing.
+sed -i 's/CRL-T012/CRL-T013/g; s/crl-t012/crl-t013/g' "$work/fixes.patch" "$work/message"
+git apply --3way "$work/fixes.patch" &&
+  git commit --amend -a -F "$work/message"
+
+# To check a pushed rebase again, from the two heads in the ledger, by their
+# full IDs, which a fetch needs: the later one on a branch, since the check
+# of a head on none is not whole. It holds only while main still merges with
+# that head.
+old="$(gh api "repos/$slug/commits/<old-head>" --jq .sha)"
+later="$(gh api "repos/$slug/commits/<later-head>" --jq .sha)"
+git fetch origin "$old" "$later" && git checkout -B recheck "$later"
+PR_CHECK_REBASED_FROM="$old" PR_CHECK_RENUMBERED="CRL-T012=CRL-T013" \
+  PR_CHECK_DESCRIPTION="$work/description.md" make pr-check
+
 # Push a new branch, then every later push of the one amended commit.
 git push -u origin <branch>
 git push --force-with-lease origin <branch>

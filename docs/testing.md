@@ -185,6 +185,62 @@ that is `origin/main`, or that the head has only gone past, is not asked for.
 before it is sent. With no pull request yet, the title is not checked. The script exits 1 when a check fails and 3 when none does but one could not
 run, which it names; `make` reports either as an error.
 
+### The check of a list-only rebase
+
+Whether a low-risk pull request's rebase for a conflict is list-only
+([glossary](glossary.md)) is the session's judgement. With
+`PR_CHECK_REBASED_FROM=<head before the rebase>` the script looks for reasons
+against it (DOC-T042): it can add a review round and free none.
+`PR_CHECK_RENUMBERED="CRL-T012=CRL-T013"` holds the new tasks renumbered in the
+rebase. git, 2.40 or later, merges the old commit, with those tasks renumbered,
+with the new main once more, in a temporary repository that no setting,
+attribute or variable of the caller's reaches. These are reasons, each with
+its test in `tests/repository/pr_check.rs`:
+
+| Reason | Test |
+|---|---|
+| the old head was not one commit on main, or the head stands on no later main | `a_rebase_the_check_is_not_for_gives_no_verdict` |
+| the commit is high risk, or the old one was | `a_commit_that_is_or_was_high_risk_gives_a_reason` |
+| the message is not the old one with the tasks renumbered | `a_changelog_conflict_alone_gives_no_reason`, `a_renumbered_task_gives_no_reason` |
+| a file the commit changes, moves or removes holds a NUL byte, as any image does | `a_file_with_a_nul_byte_gives_a_reason` |
+| a file, the lists aside, was in conflict or is not as git merges it, a list's mode included | `a_conflict_outside_a_list_gives_a_reason`, `a_change_to_a_list_that_shows_no_line_gives_a_reason`, `an_entry_under_a_release_gives_a_reason`, `the_callers_git_does_not_decide_the_merge` |
+| the commit does not add and remove the items of a list that the old one did: whole entries under "Unreleased", rows of the number table, lines of a milestone and, for the scope of a renumbered task, the task entries in `TODO.md` from its old number on | `an_entry_of_the_changelog_is_compared_whole`, `the_number_table_and_the_milestone_are_lists`, `a_renumbered_task_gives_no_reason` |
+| a renumbered task's new number is below main's next one | `a_wrong_pair_gives_a_reason` |
+| the description holds the old ID of a renumbered task, the pair `CRL-T012=CRL-T013` aside | `the_description_of_a_renumbered_task_is_read` |
+| any other check of the script failed or could not run | `a_rebase_beside_a_failure_gives_a_reason` |
+| git or a tool gave no answer, as for a changed milestone file that one of the commits does not have, or the temporary directory takes no file | `a_tool_that_fails_gives_a_reason`, `a_change_to_a_list_that_shows_no_line_gives_a_reason` |
+
+It prints `rebase: a review round is due` with each reason, or `rebase: this
+check found no reason for a round` with both commits, the files that were in
+conflict and the tasks renumbered, and below it, for the session to read, the
+diff of the three lists from git's own merge, conflict marks included, to the
+head (`what_was_put_together_by_hand_is_printed`). A pair that is wrong or
+missing has no other rule than main's next number: the merge then differs
+from the head where the ID stands (`a_wrong_pair_gives_a_reason`,
+`the_first_of_two_new_tasks_goes_past_the_second`). When git reports no
+conflict, it compares nothing further, says so, and says that this rule does
+not apply, unless the first or the last two rows gave a reason. A reason is
+itself no failure and changes no exit code. The check writes nothing to the
+repository (`the_repository_gets_no_object`).
+
+It does not see:
+
+- the caller's environment past git's settings (which `git` and which tools
+  `PATH` gives), or an old head that was never pushed;
+- where in a list an item stands: a changelog entry, a table row, a
+  milestone line or, in a renumbering, a task entry of that scope that moved
+  gives no reason;
+- blank lines added between two entries under "Unreleased", or a list's
+  file without its last newline;
+- the number table's row of a renumbered task's scope;
+- the number of a renumbered task in another form than the whole ID (`T012`,
+  `CRL-T011/012`), or one that the commit writes, without a task of that
+  number, and main has taken since.
+
+The session's reading stands behind those, and so do the repository tests CI
+runs: `tests/repository/tasks.rs` for the form of the number table and the
+task IDs, `tests/repository/milestones.rs` for the task lists (DOC-T049).
+
 ## Measured figures
 
 A change that removes or loosens a bound on the time, memory or work a file
@@ -1213,7 +1269,7 @@ with a pattern.
 | Names documents give | `tests/repository/names.rs` reads every Markdown file that says how things are now: not a finished task's record, CHANGELOG.md or `docs/rfc/`. A code span, in the text or in the YAML block of a task scope under `docs/tasks/`, shaped as a Rust name (`snake_case`, `SCREAMING_CASE`, a `CamelCase` of two words or more, alone or as parts of an `a::b` path) is a word of the tree's code (every file but Markdown and the fixtures in the code directories, `Makefile` and `Cargo.toml`, though of `names.rs` only what follows `fn` or `mod`; and file names), is marked "(new)" right after, or is in `tests/repository/foreign-names.txt`, which holds no line that no document gives and no `*` line that takes a name rssig defines. A name of one word or in another language's casing is not read, and, as in the security review, a word in a comment or string counts. No line of rssig's own Rust source is cited (`path.rs:N`, `#LN`, `~N`, "line N", with a comma or "at" between, or a parenthesis, save before `~N`, the number also at the start of the next line; a path that does not start `engine/` is another project's when a name in `names.rs`'s list of references, such as webpki, stands before it on the line with no "rssig" after it; a project the documents come to cite is added to that list). An entry's test field is labelled "Unit tests:", each `snake_case` span outside parentheses in it is a `fn` or `mod` of a `.rs` file the field names, and a field that names a file names such a test or takes them all as "those of" the file. Each variant of a `PredictedDifference` enum under `engine/src/` is named in the glossary and in this document. |
 | Reads of `details` | `product_code_reads_nothing_out_of_details` in `engine/src/trust/tests/boundary_tests.rs` (LIMIT-T055): the engine reads no value back out of an error's `details`, which are for a caller; what it needs of an error the error carries as typed values. The scan counts, in each source file, each form in which product code uses the word (`.details.insert(`, `.details,`), wherever a line breaks, and fails on a form or a count that is not listed there with its reason, and when one of the three names of `Gap::key` stands anywhere else. `every_use_of_details_is_found_in_its_form` holds a sample of each spelling. What it cannot find is in its comment. |
 | Forms of decisions and the manifest | `tests/spec.rs`: an entry's "Decided by" has a form the [entry format](decisions.md#entry-format) lists, and each owner's answer in it its PR. `tests/manifest.rs` (`the_manifest_is_in_its_canonical_print`): `tests/fixtures/manifest.json` is written two spaces a level with every character outside printable ASCII escaped, so a tool that rewrites its escapes fails. |
-| Checks before a push | `tests/repository/pr_check.rs` (BUILD-T033; see [Checks before a push](#checks-before-a-push)). Runs `scripts/pr-check.sh` on repositories of its own, with a stand-in for `gh`: each check passes a good branch and fails one broken in that way; `the_verdict_report_names_its_head_and_inputs` reads `scripts/verdict-report.sh` for the line the check reads, and `the_workflow_makes_the_report_the_command_reads` the workflow and the pr-maintenance skill's commands for the report CI makes (DOC-T040). |
+| Checks before a push | `tests/repository/pr_check.rs` (BUILD-T033; see [Checks before a push](#checks-before-a-push)). Runs `scripts/pr-check.sh` on repositories of its own, with a stand-in for `gh`: each check passes a good branch and fails one broken in that way; `the_verdict_report_names_its_head_and_inputs` reads `scripts/verdict-report.sh` for the line the check reads, and `the_workflow_makes_the_report_the_command_reads` the workflow and the pr-maintenance skill's commands for the report CI makes (DOC-T040). A rebase for a conflict is made on such a repository for each reason the check gives for a round (DOC-T042). |
 | Library jobs | `tests/repository/ci.rs` (`the_library_jobs_run_every_command_once_between_them`, BUILD-T051) reads the jobs `library-features` and `verification-features` of `.github/workflows/ci.yml` and requires both to exist, their `run` lines together to be the commands the check lists, each once and nothing beside them, and no key on either job or its steps that could skip a command or hide its failure. A feature set the jobs gain or lose is changed in that list too. |
 | Optimised test dependencies | `tests/repository/ci.rs` (`only_cargo_test_compiles_the_dependencies_optimised`, BUILD-T051) requires the workspace `Cargo.toml` to hold `[profile.test.package."*"]` with `opt-level = 2` and nothing else, and no other profile but `[profile.release]`, whose settings it does not read: on `dev` the table slows `make lint` and `make package-check`, and a `[profile.test]` could optimise the two packages' own code. That `make lint-decoders` takes the setting back is checked in `tests/repository/cycle.rs`. |
 | macOS runs | `tests/repository/ci.rs` (`macos_is_tested_daily_and_by_hand_and_on_no_push`, BUILD-T040) reads `.github/workflows/ci.yml` and requires a run on every push to main, on every pull request, on one daily schedule off the hour and when started by hand, and on nothing else, no job with an `if`, a `needs`, a `continue-on-error`, a `concurrency` or `permissions` of its own, a `verify` job that runs on its matrix, whose only key `os` has `macos-latest` for those two events alone, `ubuntu-latest` for every other job, the concurrency group and the condition under which a newer run cancels an older, each whole, and read permission alone. The expressions are compared as text, not evaluated; steps and timeouts are not read. |

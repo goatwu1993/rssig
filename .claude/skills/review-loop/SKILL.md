@@ -124,8 +124,9 @@ revoked-to-good path) were all in PRs of the first kind.
    the head it reviewed have finished, the fuzz job aside, and, where the PR carries a verdict
    report, CI's is pasted and `make pr-check` fails nothing about it
    (pr-maintenance, "Title and description"). That main has moved holds
-   up no judging: the next push rebases, and a high-risk PR still merges
-   only from the latest main.
+   up no judging: a high-risk PR rebases before its next push and merges
+   only from the latest main, and a low-risk one rebases only for a
+   conflict (pr-maintenance, "Branch").
 3. Valid and belongs in this PR: fix it at its cause. Where the reviewer
    offers a structural fix and a narrower patch, take the structural one or
    say in the ledger why not. Every fix comes with a test that fails without
@@ -180,11 +181,32 @@ finding closed by a task the push adds to `TODO.md` is fixed for this
 (AGENTS.md, "Review findings"). Anything else in that push makes it
 another change. Any
 other change to the commit gets a round, a rebase for a conflict with main
-included, and that round's fixes are pushed in the same way. The fix
+included unless it is a list-only rebase (next paragraph), and that
+round's fixes are pushed in the same way. The fix
 of a red check the round did not report, one that went red after the fix
 push included, is such a change and gets a round. Any change, a fix included, or a finding that makes
 the PR high risk moves it to the rules below, the
-rounds it has had counted, and it stays there. Up to "However the loop
+rounds it has had counted, and it stays there.
+
+A low-risk PR's rebase for a conflict is list-only (docs/glossary.md;
+owner, 2026-12-23), and its push gets no round, when all three hold:
+
+- the session finds that, once a renumbered new task has its new number,
+  nothing but the three lists and that task's own entry beside main's was
+  in conflict;
+- `make pr-check`, given the head before the rebase (pr-maintenance,
+  "Branch"), gives no reason for a round;
+- the session has read what the check printed below its line, the lists
+  from git's own merge to the head, and the ledger line says what it put
+  together by hand.
+
+The check is a veto and no verdict. A line `rebase: a review round is due`
+about the head that is pushed always means a round. The line `rebase: this
+check found no reason for a round` is never enough by itself: what the
+check does not see is in docs/testing.md, "The check of a list-only
+rebase".
+
+Up to "However the loop
 stops", the rest of this section is for a high-risk PR; the reports after
 it are for every PR.
 

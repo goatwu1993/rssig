@@ -180,7 +180,7 @@ mod on_a_branch {
             branch.git(&["remote", "add", "origin", "../an-owner/a-name.git"]);
             branch.file(
                 "scopes.yml",
-                "# a comment\nscopes:\n  crl:\n    kind: decision\n  p7s:\n    kind: format\n",
+                "# a comment\nscopes:\n  crl:\n    kind: decision\n  tsa:\n    kind: decision\n  p7s:\n    kind: format\n",
             );
             branch.file("engine/src/lib.rs", "fn a_test_in_the_tree() {}\n");
             branch.file("notes.md", "`a_name_only_documents_write`\n");
@@ -217,8 +217,19 @@ mod on_a_branch {
 
         /// Main moves past the branch by a commit that writes this file.
         fn main_moves(&self, path: &str, text: &str) {
+            self.main_moves_in(&[(path, text)]);
+        }
+
+        /// The same for several files; one with no text is removed.
+        fn main_moves_in(&self, files: &[(&str, &str)]) {
             self.git(&["checkout", "-q", "main"]);
-            self.file(path, text);
+            for (path, text) in files {
+                if text.is_empty() {
+                    std::fs::remove_file(self.work.join(path)).unwrap();
+                } else {
+                    self.file(path, text);
+                }
+            }
             self.git(&["add", "-A"]);
             self.git(&["commit", "-q", "-m", "moved"]);
             self.git(&["push", "-q", "origin", "main"]);
@@ -266,8 +277,11 @@ mod on_a_branch {
 
         /// The script, with `gh` standing in as the shell text given.
         fn check_with(&self, gh: &str, variables: &[(&str, &Path)]) -> (Option<i32>, String) {
+            // Not written again while another run may start it.
             let path = self.top.join("gh");
-            write(&path, gh);
+            if std::fs::read(&path).ok().as_deref() != Some(gh.as_bytes()) {
+                write(&path, gh);
+            }
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
             let mut command = Command::new("bash");
             command
@@ -275,6 +289,8 @@ mod on_a_branch {
                 .env("PR_CHECK_ROOT", &self.work)
                 .env("PR_CHECK_GH", &path)
                 .env_remove("PR_CHECK_DESCRIPTION")
+                .env_remove("PR_CHECK_REBASED_FROM")
+                .env_remove("PR_CHECK_RENUMBERED")
                 .envs(variables.iter().copied());
             let Output {
                 status,
@@ -1248,6 +1264,1011 @@ mod on_a_branch {
                 &[("PR_CHECK_DESCRIPTION", missing.as_path())],
             ),
             "no description file",
+        );
+    }
+
+    /// The changelog, with these entries unreleased and one released.
+    fn changelog(unreleased: &str) -> String {
+        format!("# Changelog\n\n## Unreleased\n\n{unreleased}\n## 0.1.0\n\n- Old.\n")
+    }
+
+    /// The task list, with these rows of the number table and these entries,
+    /// and a table that is not the numbers'.
+    fn todo(rows: &str, entries: &str) -> String {
+        format!(
+            "# Tasks\n\n### Next task numbers\n\nThe next number.\n\n\
+             | Scope | Next ID | Last taken |\n|---|---|---|\n{rows}\n\
+             ## P0\n\n| A | B |\n|---|---|\n| `one` | two |\n\n\
+             - [ ] **CRL-T004** fix: An old task.\n\
+             - [ ] **TSA-T001** fix: Another scope's.\n{entries}{LATER}"
+        )
+    }
+
+    /// A NUL byte further from what comes after it than git shows lines
+    /// around a change.
+    const PICTURE: &str = "  A picture\0 is\n  more\n  than\n  three\n  lines\n  long.\n";
+    const LATER: &str = "\n## P1\n\n- Later.\n";
+    const TSA_ROW: &str = "| `TSA` | `TSA-T002` | TSA-T001 fix: An old task |\n";
+    const CRL_ROW: &str = "| `CRL` | `CRL-T005` | CRL-T004 fix: An old task |\n";
+    const LOW: Option<&str> = Some("low: a note");
+
+    /// A low-risk branch that writes each list, and the head it had before
+    /// main moved.
+    struct Rebase {
+        branch: Branch,
+        old: String,
+    }
+
+    impl Rebase {
+        /// The commit adds a changelog entry of two lines, takes this
+        /// number for a new task with a document, and lists it in the
+        /// milestone. Main then writes these files.
+        fn new(name: &str, main: &[(&str, &str)]) -> Self {
+            let branch = Branch::based(name);
+            branch.git(&["checkout", "-q", "main"]);
+            branch.file(".gitattributes", "milestones/*.txt merge=union\n");
+            branch.file("CHANGELOG.md", &changelog("- First, in\n  two lines.\n"));
+            branch.file(
+                "TODO.md",
+                &todo(&format!("{CRL_ROW}{TSA_ROW}"), "- One.\n- Two.\n- Three.\n"),
+            );
+            branch.file("milestones/0.1.0.txt", "required CRL-T002\n");
+            branch.file("docs/picture", &format!("{PICTURE}  Its end.\n"));
+            branch.file("milestones/0.2.0.txt", "required CRL-T001\n");
+            branch.git(&["add", "-A"]);
+            branch.git(&["commit", "-q", "-m", "lists"]);
+            branch.git(&["push", "-q", "origin", "main"]);
+            branch.git(&["checkout", "-q", "-B", "a-task", "main"]);
+            let branch = Branch::of_documents_on(branch, LOW);
+            let old = Rebase::write(
+                &branch,
+                "CRL-T005",
+                "- First, in\n  two lines.\n- Ours, which\n  goes on.\n",
+            );
+            branch.main_moves_in(main);
+            branch.git(&["fetch", "-q", "origin", "main"]);
+            Rebase { branch, old }
+        }
+
+        /// The branch's commit, amended to hold its lines of each list with
+        /// the new task under this ID, on what main holds in the table.
+        fn write(branch: &Branch, id: &str, unreleased: &str) -> String {
+            let next = format!("CRL-T{:03}", id[5..].parse::<u32>().unwrap() + 1);
+            let row = format!("| `CRL` | `{next}` | {id} fix: Ours |\n");
+            let lower = id.to_lowercase();
+            branch.file("CHANGELOG.md", &changelog(unreleased));
+            branch.file(
+                "TODO.md",
+                &todo(
+                    &format!("{row}{TSA_ROW}"),
+                    &format!("- One.\n- Two.\n- Three.\n- [ ] **{id}** fix: Ours, in docs/tasks/{lower}.md,\n  which goes on.\n"),
+                ),
+            );
+            branch.file(&format!("docs/tasks/{lower}.md"), &format!("# {id} Ours\n"));
+            branch.file(
+                "milestones/0.2.0.txt",
+                &format!("required CRL-T001\nif-ready {id}\n"),
+            );
+            branch.file(
+                &format!("docs/{lower}-notes.md"),
+                "Named for the task alone.\n",
+            );
+            branch.file("docs/links.md", &format!("[Ours](tasks/{lower}.md)\n"));
+            branch.git(&["add", "-A"]);
+            branch.commit_message(&Rebase::message(id));
+            branch.git(&["rev-parse", "HEAD"])
+        }
+
+        fn message(id: &str) -> String {
+            format!("{SUBJECT}\n\nOne read, not two.\n\nFollow-ups: {id}\n")
+        }
+
+        /// Rebases on main and resolves what is in conflict, or changes what
+        /// is not, by writing these files.
+        fn resolve(&self, files: &[(&str, &str)]) {
+            let branch = &self.branch;
+            branch.git(&["checkout", "-q", "-B", "a-task", &self.old]);
+            let done = isolate(
+                Command::new("git")
+                    .args(["rebase", "-q", "origin/main"])
+                    .current_dir(&branch.work),
+            )
+            .output()
+            .expect("git runs");
+            for (path, text) in files {
+                branch.file(path, text);
+            }
+            branch.git(&["add", "-A"]);
+            if done.status.success() {
+                branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+            } else {
+                branch.git(&["-c", "core.editor=true", "rebase", "--continue"]);
+            }
+        }
+
+        /// Main took the new task's number and wrote an entry where the
+        /// commit writes its own; and the commit's note says this.
+        fn taken(name: &str, note: &str) -> Self {
+            let row = "| `CRL` | `CRL-T006` | CRL-T005 fix: Main's |\n";
+            let entries = format!("- One.\n- Two.\n- Three.\n{MAINS_TASK}");
+            Rebase::taken_by(name, note, &todo(&format!("{row}{TSA_ROW}"), &entries))
+        }
+
+        fn taken_by(name: &str, note: &str, list: &str) -> Self {
+            let mut rebase = Rebase::new(
+                name,
+                &[
+                    ("TODO.md", list),
+                    ("docs/tasks/crl-t005.md", "# CRL-T005 Main's\n"),
+                    ("CHANGELOG.md", &changelog(&format!("{FIRST}{MAINS}"))),
+                ],
+            );
+            rebase.amend_old("notes.md", note);
+            rebase
+        }
+
+        /// The commit before the rebase, amended to hold this file.
+        fn amend_old(&mut self, path: &str, text: &str) {
+            let branch = &self.branch;
+            branch.git(&["checkout", "-q", "-B", "a-task", &self.old]);
+            branch.amend_with(path, text);
+            self.old = branch.git(&["rev-parse", "HEAD"]);
+        }
+
+        /// The commit on the new main, its new task under the next number,
+        /// and then this edit.
+        fn renumber(&self, edit: &dyn Fn()) {
+            let branch = &self.branch;
+            branch.git(&["checkout", "-q", "-B", "a-task", "origin/main"]);
+            let kept = ["notes.md", "docs/tasks/crl-t001.md"];
+            branch.git(&["checkout", "-q", &self.old, "--", kept[0], kept[1]]);
+            Rebase::write(branch, "CRL-T006", &format!("{FIRST}{MAINS}{OURS}"));
+            self.entries(&format!(
+                "{MAINS_TASK}- [ ] **CRL-T006** fix: Ours, in docs/tasks/crl-t006.md,\n  \
+                 which goes on.\n"
+            ));
+            edit();
+            branch.git(&["add", "-A"]);
+            branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        }
+
+        /// Writes these entries after the others of the task list.
+        fn entries(&self, entries: &str) {
+            let todo = std::fs::read_to_string(self.branch.work.join("TODO.md")).unwrap();
+            let others = todo.split_inclusive("- Three.\n").next().unwrap();
+            self.branch
+                .file("TODO.md", &format!("{others}{entries}{LATER}"));
+        }
+
+        /// The script on the rebase with these variables beside, `gh`
+        /// finding no pull request.
+        fn run(&self, variables: &[(&str, &str)]) -> (Option<i32>, String) {
+            let mut all = vec![("PR_CHECK_REBASED_FROM", Path::new(&self.old))];
+            all.extend(
+                variables
+                    .iter()
+                    .map(|(name, value)| (*name, Path::new(*value))),
+            );
+            self.branch.check_with("#!/bin/sh\nexit 0\n", &all)
+        }
+
+        /// What the script says of the rebase, the description being this.
+        fn says(&self, renumbered: &str, description: &str) -> String {
+            let file = self.branch.top.join("description.md");
+            std::fs::write(&file, description).unwrap();
+            let (code, printed) = self.branch.check_with(
+                "#!/bin/sh\nexit 0\n",
+                &[
+                    ("PR_CHECK_REBASED_FROM", Path::new(&self.old)),
+                    ("PR_CHECK_RENUMBERED", Path::new(renumbered)),
+                    ("PR_CHECK_DESCRIPTION", &file),
+                ],
+            );
+            // Which it is fails nothing.
+            passes((code, printed.clone()));
+            printed
+        }
+
+        #[track_caller]
+        fn needs_a_round(&self, renumbered: &str, because: &str) {
+            let printed = self.says(renumbered, "## Outcome\nOne read.\n");
+            assert!(!printed.contains("found no reason"), "{printed}");
+            assert!(
+                printed.lines().any(|line| line
+                    .strip_prefix("rebase: a review round is due: ")
+                    .is_some_and(|reason| reason.contains(because))),
+                "{because}: {printed}"
+            );
+        }
+
+        #[track_caller]
+        fn gives_no_reason(&self, conflict: &str) {
+            let printed = self.says("", "## Outcome\nOne read.\n");
+            assert!(
+                printed.contains(&format!("{FOUND_NONE}{} onto ", self.old))
+                    && printed.contains(&format!("; in conflict: {conflict}; renumbered: nothing")),
+                "{printed}"
+            );
+            assert!(!printed.contains("round is due"), "{printed}");
+            // What the session has to read, and only the lists of it.
+            for path in conflict.split(' ') {
+                let shown = format!("diff --git a/{path} b/{path}\n");
+                assert!(printed.contains(&shown), "{path}: {printed}");
+            }
+            assert!(!printed.contains("diff --git a/docs"), "{printed}");
+        }
+    }
+
+    const MAINS_TASK: &str = "- [ ] **CRL-T005** fix: Main's,\n  which goes on too.\n";
+    const FIRST: &str = "- First, in\n  two lines.\n";
+    const OURS: &str = "- Ours, which\n  goes on.\n";
+    const MAINS: &str = "- Main's, which\n  goes on too.\n";
+    const MILESTONE: &str = "required CRL-T001\nrequired TSA-T002\n";
+    const PAIR: &str = "CRL-T005=CRL-T006";
+    const FOUND_NONE: &str = "rebase: this check found no reason for a round: from ";
+
+    /// DOC-T042: while each side keeps its changelog entries the check has no
+    /// reason for a round, and it has one for a commit changed anywhere else.
+    #[test]
+    fn a_changelog_conflict_alone_gives_no_reason() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let rebase = Rebase::new("list-changelog", &[("CHANGELOG.md", &main)]);
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        rebase.resolve(&[("CHANGELOG.md", &good)]);
+        rebase.gives_no_reason("CHANGELOG.md");
+        rebase.resolve(&[("CHANGELOG.md", &good), ("notes.md", "Another.\n")]);
+        rebase.needs_a_round("", "notes.md was in conflict or is not as git merges it");
+        rebase.resolve(&[("CHANGELOG.md", &good), ("docs/new.md", "")]);
+        rebase.needs_a_round("", "docs/new.md was in conflict or is not as git merges it");
+        rebase.resolve(&[("CHANGELOG.md", &good)]);
+        let message = Rebase::message("CRL-T005").replace("not two", "not 2");
+        rebase.branch.commit_message(&message);
+        rebase.needs_a_round("", "the message changed");
+    }
+
+    /// An entry is compared whole: one lost, edited, split, extended or put
+    /// together from two is a reason, and the order is none.
+    #[test]
+    fn an_entry_of_the_changelog_is_compared_whole() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let mut rebase = Rebase::new(
+            "list-entries",
+            &[("CHANGELOG.md", &main), ("milestones/0.2.0.txt", MILESTONE)],
+        );
+        rebase.resolve(&[("CHANGELOG.md", &changelog(&format!("{FIRST}{OURS}{MAINS}")))]);
+        rebase.gives_no_reason("CHANGELOG.md milestones/0.2.0.txt");
+        let reason = "does not change the items of CHANGELOG.md it changed before";
+        for lines in [
+            format!("{FIRST}{MAINS}"),
+            format!("{FIRST}{OURS}"),
+            format!("{FIRST}{MAINS}- Ours, which\n"),
+            format!("{FIRST}{MAINS}- Ours, which\n  went on.\n"),
+            format!("{FIRST}{MAINS}- Ours, which  goes on.\n"),
+            format!("{FIRST}{MAINS}{OURS}{OURS}"),
+            format!("{FIRST}- Ours, which\n{MAINS}  goes on.\n"),
+            format!("{FIRST}- Main's, which\n{OURS}  goes on too.\n"),
+            format!("- First, in\n{OURS}  two lines.\n{MAINS}"),
+            format!("{FIRST}{MAINS}\n  goes on.\n- Ours, which\n"),
+        ] {
+            rebase.resolve(&[("CHANGELOG.md", &changelog(&lines))]);
+            rebase.needs_a_round("", reason);
+        }
+        // A heading that ours adds is an item, and no part of main's entry.
+        let plain = rebase.old.clone();
+        let fixed = |entries: &str| changelog(&format!("{entries}\n### Fixed\n\n{OURS}"));
+        rebase.amend_old("CHANGELOG.md", &fixed(FIRST));
+        rebase.resolve(&[("CHANGELOG.md", &fixed(&format!("{FIRST}{MAINS}")))]);
+        rebase.gives_no_reason("milestones/0.2.0.txt");
+        rebase.old = plain;
+        // An entry with a blank line in it, ours and then main's.
+        let more = format!("{FIRST}\n  A further paragraph.\n");
+        rebase.amend_old("CHANGELOG.md", &changelog(&format!("{more}{OURS}")));
+        rebase.resolve(&[("CHANGELOG.md", &changelog(&format!("{more}{MAINS}{OURS}")))]);
+        rebase.gives_no_reason("milestones/0.2.0.txt");
+        for lines in [
+            format!("{FIRST}{MAINS}\n  A further paragraph.\n{OURS}"),
+            format!("{FIRST}  A further paragraph.\n{MAINS}{OURS}"),
+        ] {
+            rebase.resolve(&[("CHANGELOG.md", &changelog(&lines))]);
+            rebase.needs_a_round("", reason);
+        }
+    }
+
+    /// Main released what was unreleased: its first entry since and ours
+    /// stand under "Unreleased", and one under the release is a reason.
+    #[test]
+    fn an_entry_under_a_release_gives_a_reason() {
+        let released = |entries: &str, under: &str| {
+            format!(
+                "# Changelog\n\n## Unreleased\n\n{entries}## 0.2.0\n\n{FIRST}{under}\n## 0.1.0\n\n- Old.\n"
+            )
+        };
+        let main = released(&format!("{MAINS}\n"), "");
+        let rebase = Rebase::new(
+            "list-released",
+            &[("CHANGELOG.md", &main), ("milestones/0.2.0.txt", MILESTONE)],
+        );
+        rebase.resolve(&[("CHANGELOG.md", &released(&format!("{MAINS}{OURS}\n"), ""))]);
+        rebase.gives_no_reason("milestones/0.2.0.txt");
+        rebase.resolve(&[("CHANGELOG.md", &released(&format!("{MAINS}\n"), OURS))]);
+        rebase.needs_a_round(
+            "",
+            "CHANGELOG.md was in conflict or is not as git merges it",
+        );
+    }
+
+    /// A conflict in any other text, beside a list's or alone, is no list's.
+    #[test]
+    fn a_conflict_outside_a_list_gives_a_reason() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let rebase = Rebase::new(
+            "list-and-note",
+            &[("CHANGELOG.md", &main), ("notes.md", "Main's note.\n")],
+        );
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        rebase.resolve(&[("CHANGELOG.md", &good), ("notes.md", "A note.\n")]);
+        rebase.needs_a_round("", "notes.md was in conflict or is not as git merges it");
+        // The task list's entries are no such list, with no task renumbered:
+        // its number table is, and no other table.
+        let entries = "- One.\n- Two.\n- Three.\n- Main's.\n";
+        let list = todo(&format!("{CRL_ROW}{TSA_ROW}"), entries);
+        let rebase = Rebase::new("list-tasks", &[("TODO.md", &list)]);
+        let ours = std::fs::read_to_string(rebase.branch.work.join("TODO.md")).unwrap();
+        let both = ours.replace("- Three.\n", "- Three.\n- Main's.\n");
+        rebase.resolve(&[("TODO.md", &both)]);
+        rebase.needs_a_round("", "TODO.md was in conflict or is not as git merges it");
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let rebase = Rebase::new("list-other-table", &[("CHANGELOG.md", &main)]);
+        rebase.resolve(&[
+            ("CHANGELOG.md", &good),
+            ("TODO.md", &ours.replace("| two |", "| 2 |")),
+        ]);
+        rebase.needs_a_round("", "TODO.md was in conflict or is not as git merges it");
+        // A file beside the milestones that is none.
+        let rebase = Rebase::new(
+            "list-beside",
+            &[
+                ("CHANGELOG.md", &main),
+                ("milestones/notes.md", "Main's.\n"),
+            ],
+        );
+        rebase.resolve(&[
+            ("CHANGELOG.md", &good),
+            ("milestones/notes.md", "Another.\n"),
+        ]);
+        rebase.needs_a_round("", "milestones/notes.md was in conflict or is not");
+        // A file main removed and the commit changed: git leaves it as the
+        // commit has it, and says it is in conflict.
+        let rebase = Rebase::new("list-gone", &[("notes.md", "")]);
+        rebase.resolve(&[("notes.md", "A note.\n")]);
+        rebase.needs_a_round("", "notes.md was in conflict or is not as git merges it");
+    }
+
+    /// A row of another scope beside ours is in conflict too, with no task
+    /// renumbered; and a milestone's lines are its items.
+    #[test]
+    fn the_number_table_and_the_milestone_are_lists() {
+        let tsa = "| `TSA` | `TSA-T003` | TSA-T002 fix: Main's |\n";
+        let list = todo(&format!("{CRL_ROW}{tsa}"), "- One.\n- Two.\n- Three.\n");
+        let rebase = Rebase::new(
+            "list-table",
+            &[("TODO.md", &list), ("milestones/0.2.0.txt", MILESTONE)],
+        );
+        let ours = std::fs::read_to_string(rebase.branch.work.join("TODO.md")).unwrap();
+        let good = ours.replace(TSA_ROW, tsa);
+        rebase.resolve(&[("TODO.md", &good)]);
+        rebase.gives_no_reason("TODO.md milestones/0.2.0.txt");
+        for bad in [ours, good.replace(tsa, ""), good.replace("T006", "T007")] {
+            rebase.resolve(&[("TODO.md", &bad)]);
+            rebase.needs_a_round("", "does not change the items of TODO.md");
+        }
+        // A list the commit did not change before.
+        let more = "required CRL-T002\nrequired CRL-T003\n";
+        rebase.resolve(&[("TODO.md", &good), ("milestones/0.1.0.txt", more)]);
+        rebase.needs_a_round("", "does not change the items of milestones/0.1.0.txt");
+        for lost in ["if-ready CRL-T005\n", "required TSA-T002\n"] {
+            let kept = "required CRL-T001\nif-ready CRL-T005\nrequired TSA-T002\n";
+            rebase.resolve(&[
+                ("TODO.md", &good),
+                ("milestones/0.2.0.txt", &kept.replace(lost, "")),
+            ]);
+            rebase.needs_a_round("", "does not change the items of milestones/0.2.0.txt");
+        }
+    }
+
+    /// With no reason, what was put together by hand in the three lists is
+    /// printed for the session to read: both sides as git left them, and what
+    /// the head has. With a reason nothing is.
+    #[test]
+    fn what_was_put_together_by_hand_is_printed() {
+        let tsa = "| `TSA` | `TSA-T003` | TSA-T002 fix: Main's |\n";
+        let list = todo(&format!("{CRL_ROW}{tsa}"), "- One.\n- Two.\n- Three.\n");
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let rebase = Rebase::new(
+            "list-printed",
+            &[
+                ("CHANGELOG.md", &main),
+                ("TODO.md", &list),
+                ("milestones/0.2.0.txt", MILESTONE),
+            ],
+        );
+        let ours = std::fs::read_to_string(rebase.branch.work.join("TODO.md")).unwrap();
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        rebase.resolve(&[
+            ("CHANGELOG.md", &good),
+            ("TODO.md", &ours.replace(TSA_ROW, tsa)),
+        ]);
+        rebase.gives_no_reason("CHANGELOG.md TODO.md milestones/0.2.0.txt");
+        let printed = rebase.says("", "");
+        assert!(printed.contains(&format!("\n-{TSA_ROW}")), "{printed}");
+        assert!(printed.contains(&format!("\n+{tsa}")), "{printed}");
+        rebase.resolve(&[("CHANGELOG.md", &good), ("TODO.md", &ours)]);
+        let printed = rebase.says("", "");
+        assert!(!printed.contains("diff --git"), "{printed}");
+    }
+
+    /// What no line shows: a list's mode, and a list with no line.
+    #[test]
+    fn a_change_to_a_list_that_shows_no_line_gives_a_reason() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let rebase = Rebase::new("list-modes", &[("CHANGELOG.md", &main)]);
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        let branch = &rebase.branch;
+        for path in ["CHANGELOG.md", "TODO.md", "milestones/0.2.0.txt"] {
+            rebase.resolve(&[("CHANGELOG.md", &good)]);
+            let file = branch.work.join(path);
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            branch.git(&["commit", "-qa", "--amend", "--no-edit"]);
+            rebase.needs_a_round("", &format!("{path} was in conflict or is not"));
+        }
+        rebase.resolve(&[("CHANGELOG.md", &good), ("milestones/9.9.9.txt", "")]);
+        let (_, printed) = rebase.run(&[]);
+        let because = "round is due: milestones/9.9.9.txt was in conflict or is not";
+        assert!(printed.contains(because), "{printed}");
+        // The base has no such file to compare its lines with.
+        gives_no_answer(&printed);
+    }
+
+    /// Main took the new task's number, and its entry stands where ours does:
+    /// there is no reason when nothing but the number changed, and one for an
+    /// old number left or an entry that is not whole.
+    #[test]
+    fn a_renumbered_task_gives_no_reason() {
+        let rebase = Rebase::taken("list-renumbered", "A note.\n");
+        let branch = &rebase.branch;
+        rebase.renumber(&|| {});
+        let printed = rebase.says(PAIR, "## Follow-ups\n- CRL-T006, not CRL-T0051\n");
+        assert!(
+            printed.contains("; in conflict: CHANGELOG.md TODO.md; renumbered: CRL-T005=CRL-T006"),
+            "{printed}"
+        );
+        // Not said to be renumbered, it is another change.
+        rebase.needs_a_round("", "docs/tasks/crl-t006.md was in conflict or is not");
+        // The old name left in each place that held it, a file's name too.
+        let other = |path: &str| format!("{path} was in conflict or is not as git merges it");
+        rebase.renumber(&|| branch.file("docs/tasks/crl-t006.md", "# CRL-T005 Ours\n"));
+        rebase.needs_a_round(PAIR, &other("docs/tasks/crl-t006.md"));
+        rebase.renumber(&|| branch.file("docs/links.md", "[Ours](tasks/crl-t005.md)\n"));
+        rebase.needs_a_round(PAIR, &other("docs/links.md"));
+        rebase.renumber(&|| {
+            branch.git(&["mv", "docs/crl-t006-notes.md", "docs/crl-t005-notes.md"]);
+        });
+        rebase.needs_a_round(PAIR, &other("docs/crl-t005-notes.md"));
+        let milestone = "required CRL-T001\nif-ready CRL-T005\n";
+        rebase.renumber(&|| branch.file("milestones/0.2.0.txt", milestone));
+        rebase.needs_a_round(PAIR, "does not change the items of milestones/0.2.0.txt");
+        rebase.renumber(&|| {});
+        branch.commit_message(&Rebase::message("CRL-T005"));
+        rebase.needs_a_round(PAIR, "the message changed");
+        // Another line of the task list: an old task's of the scope, another
+        // scope's or one after the new ones.
+        for (from, to) in [
+            ("An old task.", "An older task."),
+            ("Another scope's.", "Some scope's."),
+            ("- Later.", "- Late."),
+        ] {
+            rebase.renumber(&|| {
+                let todo = std::fs::read_to_string(branch.work.join("TODO.md")).unwrap();
+                branch.file("TODO.md", &todo.replace(from, to));
+            });
+            rebase.needs_a_round(PAIR, &other("TODO.md"));
+        }
+        // The two entries: ours lost, cut, or inside main's, and main's cut.
+        let ours = "- [ ] **CRL-T006** fix: Ours, in docs/tasks/crl-t006.md,\n  which goes on.\n";
+        let (start, rest) = MAINS_TASK.split_at(MAINS_TASK.find("\n").unwrap() + 1);
+        for entries in [
+            MAINS_TASK.to_owned(),
+            format!("{MAINS_TASK}{}", ours.replace("  which goes on.\n", "")),
+            format!("{start}{ours}{rest}"),
+            format!("{start}{ours}"),
+        ] {
+            rebase.renumber(&|| rebase.entries(&entries));
+            rebase.needs_a_round(PAIR, "does not change the items of TODO.md");
+        }
+        rebase.renumber(&|| rebase.entries(&format!("{ours}{MAINS_TASK}")));
+        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
+        assert!(printed.contains(FOUND_NONE), "{printed}");
+    }
+
+    /// A commit that removes a file, which has nothing to be renumbered in.
+    #[test]
+    fn a_file_the_commit_removes_gives_no_reason() {
+        let mut rebase = Rebase::taken("list-removed", "A note.\n");
+        let branch = &rebase.branch;
+        branch.git(&["rm", "-q", "docs/crl.md"]);
+        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        rebase.old = branch.git(&["rev-parse", "HEAD"]);
+        rebase.renumber(&|| {
+            rebase.branch.git(&["rm", "-q", "docs/crl.md"]);
+        });
+        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
+        assert!(printed.contains(FOUND_NONE), "{printed}");
+    }
+
+    /// The description is read for the old ID, and a pair, of this
+    /// renumbering or an earlier one, is none.
+    #[test]
+    fn the_description_of_a_renumbered_task_is_read() {
+        let rebase = Rebase::taken("list-description", "A note.\n");
+        rebase.renumber(&|| {});
+        for (text, free) in [
+            ("CRL-T006, once CRL-T005=CRL-T006", true),
+            ("renumbered: CRL-T004=CRL-T005", true),
+            ("CRL-T005", false),
+            ("docs/tasks/crl-t005.md", false),
+            ("CRL-T0051", true),
+        ] {
+            let printed = rebase.says(PAIR, &format!("## Follow-ups\n- {text}\n"));
+            let holds = "the description holds the number of a renumbered task";
+            assert_eq!(printed.contains(FOUND_NONE), free, "{text}: {printed}");
+            assert_eq!(printed.contains(holds), !free, "{text}: {printed}");
+        }
+    }
+
+    /// A pair that is not what the head did, and one whose new number main
+    /// took too, whose entry may already have left the task list.
+    #[test]
+    fn a_wrong_pair_gives_a_reason() {
+        let rebase = Rebase::taken("list-pairs", "A note.\n");
+        rebase.renumber(&|| {});
+        for pairs in [
+            "CRL-T004=CRL-T006",
+            "CRL-T050=CRL-T051",
+            "CRL-T005=CRL-T007",
+            "TSA-T001=TSA-T002",
+        ] {
+            rebase.needs_a_round(pairs, "docs/tasks/crl-t006.md was in conflict or is not");
+        }
+        let row = "| `CRL` | `CRL-T007` | CRL-T006 fix: Main's too |\n";
+        let list = todo(&format!("{row}{TSA_ROW}"), "- One.\n- Two.\n- Three.\n");
+        let rebase = Rebase::taken_by("list-taken-too", "A note.\n", &list);
+        rebase.renumber(&|| {});
+        rebase.needs_a_round(PAIR, "CRL-T005=CRL-T006 takes a number that main has");
+    }
+
+    /// Two new tasks of which main took the first number: that one takes the
+    /// number after the second. One not said to be renumbered is a reason.
+    #[test]
+    fn the_first_of_two_new_tasks_goes_past_the_second() {
+        let rebase = Rebase::taken("list-two", "A note.\n");
+        let branch = &rebase.branch;
+        let commit = |ids: [&str; 2], next: &str, last: &str, mains: &str| {
+            let row = format!("| `CRL` | `{next}` | {last} fix: Ours |\n");
+            let tasks = ids.map(|id| format!("- [ ] **{id}** fix: Ours,\n  for {id}.\n"));
+            let entries = format!("- One.\n- Two.\n- Three.\n{mains}{}", tasks.concat());
+            branch.file("docs/tasks/crl-t001.md", &scope_document(LOW));
+            branch.file("TODO.md", &todo(&format!("{row}{TSA_ROW}"), &entries));
+            for id in ids {
+                let path = format!("docs/tasks/{}.md", id.to_lowercase());
+                branch.file(&path, &format!("{id} ours\n"));
+            }
+            branch.git(&["add", "-A"]);
+            branch.commit_message(&format!("{SUBJECT}\n\nFollow-ups: {}\n", ids.join(", ")));
+            branch.git(&["rev-parse", "HEAD"])
+        };
+        branch.git(&["checkout", "-q", "-B", "a-task", "origin/main~1"]);
+        let old = commit(["CRL-T005", "CRL-T006"], "CRL-T007", "CRL-T006", "");
+        let both = |ids, next, last| {
+            branch.git(&["checkout", "-q", "-B", "a-task", "origin/main"]);
+            commit(ids, next, last, MAINS_TASK);
+        };
+        let run = |pairs: &str| {
+            let old = Path::new(&old);
+            let file = branch.top.join("description.md");
+            write(&file, "## Outcome\nOne read.\n");
+            let variables = [
+                ("PR_CHECK_REBASED_FROM", old),
+                ("PR_CHECK_RENUMBERED", Path::new(pairs)),
+                ("PR_CHECK_DESCRIPTION", &file),
+            ];
+            branch.check_with("#!/bin/sh\nexit 0\n", &variables).1
+        };
+        both(["CRL-T007", "CRL-T006"], "CRL-T008", "CRL-T007");
+        let printed = run("CRL-T005=CRL-T007");
+        assert!(printed.contains(FOUND_NONE), "{printed}");
+        both(["CRL-T007", "CRL-T008"], "CRL-T009", "CRL-T008");
+        let printed = run("CRL-T006=CRL-T008 CRL-T005=CRL-T007");
+        assert!(printed.contains(FOUND_NONE), "{printed}");
+        let printed = run("CRL-T005=CRL-T007");
+        assert!(
+            printed.contains("round is due: docs/tasks/crl-t008.md was in conflict"),
+            "{printed}"
+        );
+    }
+
+    /// The number is renamed where the ID stands whole, in capitals or in
+    /// lower case; a longer number and another scope's task are other things.
+    #[test]
+    fn only_a_whole_id_is_renumbered() {
+        let note = "CRL-T005,CRL-T005 (crl-t005), CRL-T0051, crl-t0051, TSA-T005.\n";
+        let rebase = Rebase::taken("list-whole", note);
+        let renamed = note.replace(
+            "CRL-T005,CRL-T005 (crl-t005)",
+            "CRL-T006,CRL-T006 (crl-t006)",
+        );
+        rebase.renumber(&|| rebase.branch.file("notes.md", &renamed));
+        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
+        assert!(printed.contains(FOUND_NONE), "{printed}");
+        for (from, to) in [("CRL-T0051", "CRL-T0061"), ("crl-t0051", "crl-t0061")] {
+            let other = renamed.replace(from, to);
+            rebase.renumber(&|| rebase.branch.file("notes.md", &other));
+            rebase.needs_a_round(PAIR, "notes.md was in conflict or is not");
+        }
+    }
+
+    /// A NUL byte ends what some tools read, and a shell drops it.
+    #[test]
+    fn a_file_with_a_nul_byte_gives_a_reason() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let mut rebase = Rebase::new("list-nul", &[("CHANGELOG.md", &main)]);
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        let because = "a file the commit changes holds a NUL byte";
+        rebase.resolve(&[("CHANGELOG.md", &good.replace("goes on.", "goes\0 on."))]);
+        rebase.needs_a_round("", because);
+        // In a line far from what the commit changes, and in a file it only
+        // moves.
+        let picture = format!("{PICTURE}  Our end.\n");
+        let mut other = Rebase::new("list-picture", &[("CHANGELOG.md", &main)]);
+        let plain = other.old.clone();
+        other.amend_old("docs/picture", &picture);
+        other.resolve(&[("CHANGELOG.md", &good)]);
+        other.needs_a_round("", because);
+        other
+            .branch
+            .git(&["checkout", "-q", "-B", "a-task", &plain]);
+        other.branch.git(&["mv", "docs/picture", "docs/moved"]);
+        other.branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        other.old = other.branch.git(&["rev-parse", "HEAD"]);
+        other.resolve(&[("CHANGELOG.md", &good)]);
+        other.needs_a_round("", because);
+        // In the old commit alone.
+        let old = changelog(&format!("{FIRST}{OURS}"));
+        rebase.amend_old("CHANGELOG.md", &old.replace("goes on.", "goes\0 on."));
+        rebase.resolve(&[("CHANGELOG.md", &good)]);
+        rebase.needs_a_round("", because);
+        // Far from the change, in the old commit's file alone, as main took
+        // the byte out, and in the head's alone, as main put it in.
+        let plain = |text: &str| text.replace('\0', "");
+        let mains = plain(&format!("{PICTURE}  Its end.\n"));
+        let files = [("CHANGELOG.md", main.as_str()), ("docs/picture", &mains)];
+        let mut gone = Rebase::new("list-nul-gone", &files);
+        gone.amend_old("docs/picture", &picture);
+        gone.resolve(&[("CHANGELOG.md", &good), ("docs/picture", &plain(&picture))]);
+        gone.needs_a_round("", because);
+        let first = "- First\0, in\n  two lines.\n";
+        let long = "- Main's,\n  which\n  goes\n  on\n  too.\n";
+        let main = changelog(&format!("{first}{long}"));
+        let come = Rebase::new("list-nul-come", &[("CHANGELOG.md", &main)]);
+        let good = changelog(&format!("{first}{long}{OURS}"));
+        come.resolve(&[("CHANGELOG.md", &good)]);
+        come.needs_a_round("", because);
+    }
+
+    /// A pull request that is high risk, or was when main had not yet taken
+    /// what made it so, by a path or by its scope.
+    #[test]
+    fn a_commit_that_is_or_was_high_risk_gives_a_reason() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        let mains = [("CHANGELOG.md", main.as_str()), ("scripts/a.sh", "true\n")];
+        let mut rebase = Rebase::new("list-high", &mains);
+        let high = scope_document(None);
+        rebase.resolve(&[("CHANGELOG.md", &good), ("docs/tasks/crl-t001.md", &high)]);
+        rebase.needs_a_round("", "the commit is high risk");
+        let plain = rebase.old.clone();
+        rebase.amend_old("docs/tasks/crl-t001.md", &high);
+        let low = scope_document(LOW);
+        rebase.resolve(&[("CHANGELOG.md", &good), ("docs/tasks/crl-t001.md", &low)]);
+        rebase.needs_a_round("", &format!("{} was high risk", rebase.old));
+        rebase.old = plain;
+        rebase.amend_old("scripts/a.sh", "true\n");
+        rebase.resolve(&[("CHANGELOG.md", &good)]);
+        rebase.needs_a_round("", &format!("{} was high risk", rebase.old));
+    }
+
+    /// No setting, attribute or variable of the caller's has git merge a text
+    /// that the rebase stopped at, nor an attribute the commit adds.
+    #[test]
+    fn the_callers_git_does_not_decide_the_merge() {
+        let mut rebase = Rebase::new("list-caller", &[("notes.md", "Main's note.\n")]);
+        let union = "notes.md merge=union\n";
+        let merged = ("notes.md", "Main's note.\nA note.\n");
+        let because = "notes.md was in conflict or is not as git merges it";
+        rebase.resolve(&[merged]);
+        rebase.needs_a_round("", because);
+        let own = rebase.branch.top.join("attributes");
+        write(&own, union);
+        for (name, value) in [
+            ("merge.default", "union"),
+            ("core.attributesFile", own.to_str().unwrap()),
+        ] {
+            rebase.branch.git(&["config", name, value]);
+            rebase.needs_a_round("", because);
+            rebase.branch.git(&["config", "--unset", name]);
+        }
+        for variables in [
+            &[
+                ("GIT_CONFIG_COUNT", "1"),
+                ("GIT_CONFIG_KEY_0", "merge.default"),
+                ("GIT_CONFIG_VALUE_0", "union"),
+            ][..],
+            &[("GIT_LITERAL_PATHSPECS", "1")],
+        ] {
+            let (_, printed) = rebase.run(variables);
+            assert!(printed.contains(because), "{printed}");
+        }
+        for path in [".git/info/attributes", ".gitattributes"] {
+            let file = rebase.branch.work.join(path);
+            let kept = std::fs::read(&file).ok();
+            write(&file, union);
+            rebase.needs_a_round("", because);
+            match kept {
+                Some(text) => std::fs::write(&file, text).unwrap(),
+                None => std::fs::remove_file(&file).unwrap(),
+            }
+        }
+        rebase.amend_old(".gitattributes", union);
+        rebase.resolve(&[merged]);
+        rebase.needs_a_round("", because);
+    }
+
+    /// What git makes for the check stays outside the repository.
+    #[test]
+    fn the_repository_gets_no_object() {
+        let rebase = Rebase::taken("list-objects", "A note.\n");
+        rebase.renumber(&|| {});
+        let state = || {
+            let git = |arguments: &[&str]| rebase.branch.git(arguments);
+            [
+                git(&["count-objects", "-v"]),
+                git(&["for-each-ref"]),
+                git(&["status", "--porcelain"]),
+            ]
+        };
+        let before = state();
+        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
+        assert!(printed.contains(FOUND_NONE), "{printed}");
+        assert_eq!(state(), before);
+    }
+
+    /// Where git or a tool gives no answer to any question of the check, or
+    /// its directory takes no file, that is a reason and no pass.
+    #[test]
+    fn a_tool_that_fails_gives_a_reason() {
+        let rebase = Rebase::taken("list-tools", "A note.\n");
+        rebase.renumber(&|| {});
+        let branch = &rebase.branch;
+        let file = branch.top.join("description.md");
+        std::fs::write(&file, "## Outcome\nOne read.\n").unwrap();
+        let description = file.to_str().unwrap();
+        // Puts a tool that is this script before the others.
+        let stand_in = |tool: &str, name: &str, script: &str| {
+            let bin = branch.top.join(name);
+            write(&bin.join(tool), script);
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(bin.join(tool), mode).unwrap();
+            format!("{}:{}", bin.display(), std::env::var("PATH").unwrap())
+        };
+        let run = |path: &str| {
+            rebase.run(&[
+                ("PR_CHECK_RENUMBERED", PAIR),
+                ("PR_CHECK_DESCRIPTION", description),
+                ("PATH", path),
+            ])
+        };
+        // Each call, by what stands in its arguments, gives no answer. The
+        // first stops none, and shows that each has the system's settings and
+        // attributes off.
+        let cases = [
+            ("git", "no-such-command"),
+            ("git", "*'init '*"),
+            ("git", "*'merge-tree '*"),
+            ("git", "*pr-check*'diff --name-only '*"),
+            ("git", "*pr-check*'diff --text '*-U99*"),
+            ("git", "*pr-check*'--no-renames '[0-9a-f]*"),
+            ("git", "*pr-check*'ls-tree --name-only'*"),
+            ("git", "*pr-check*'ls-tree '*literal*"),
+            ("git", "*'cat-file '*"),
+            ("git", "*pr-check*'log '*"),
+            ("git", "*'read-tree '*"),
+            ("git", "*'update-index '*"),
+            ("git", "*'hash-object '*"),
+            ("git", "*'write-tree'*"),
+            ("git", "*'commit-tree '*"),
+            ("awk", "*want=items*"),
+            ("awk", "*want=rest*"),
+            ("comm", "*"),
+            ("sort", "*"),
+            ("sed", "*CRL-T005*"),
+            ("sed", "1d"),
+            ("sed", "'-nE '*"),
+            ("sed", "*'{3}//g'"),
+            ("grep", "*CHANGELOG*"),
+            ("grep", "'-oiE '*"),
+        ];
+        let mut paths = Vec::new();
+        for (at, (tool, pattern)) in cases.into_iter().enumerate() {
+            let script = format!(
+                "#!/bin/sh\ncase \"$*\" in {pattern}) exit 129 ;; esac\n\
+                 [ -z \"$GIT_DIR\" ] || [ \"$GIT_CONFIG_NOSYSTEM$GIT_ATTR_NOSYSTEM\" = 11 ] || exit 129\n\
+                 PATH=\"${{PATH#*:}}\" exec {tool} \"$@\"\n"
+            );
+            paths.push(stand_in(tool, &format!("bin-{at}"), &script));
+        }
+        // A clone with no tree of the old commit, which git's merge takes for
+        // an empty one and calls no conflict.
+        let bare = branch.top.join("an-owner/a-name.git");
+        branch.git_in(&bare, &["config", "uploadpack.allowFilter", "true"]);
+        branch.git(&["push", "-q", "origin", "a-task"]);
+        branch.git(&[
+            "push",
+            "-q",
+            "origin",
+            &format!("{}:refs/heads/old", rebase.old),
+        ]);
+        let from = format!("file://{}", bare.display());
+        let clone = [
+            "clone",
+            "-q",
+            "--filter=tree:0",
+            "-b",
+            "a-task",
+            &from,
+            "partial",
+        ];
+        branch.git_in(&branch.top, &clone);
+        let partial = Rebase {
+            branch: Branch {
+                top: branch.top.clone(),
+                work: branch.top.join("partial"),
+            },
+            old: rebase.old.clone(),
+        };
+        let given = [
+            ("PR_CHECK_RENUMBERED", ""),
+            ("PR_CHECK_DESCRIPTION", description),
+        ];
+        gives_no_answer(&partial.run(&given).1);
+        // The directory that no file can be written in.
+        let none = stand_in("mktemp", "no-directory", "#!/bin/sh\necho /dev/null/none\n");
+        gives_no_answer(&run(&none).1);
+        std::thread::scope(|scope| {
+            for ((tool, pattern), path) in cases.into_iter().zip(&paths) {
+                let run = &run;
+                scope.spawn(move || {
+                    let (code, printed) = run(path);
+                    if pattern == "no-such-command" {
+                        assert!(printed.contains(FOUND_NONE), "{printed}");
+                        passes((code, printed));
+                    } else {
+                        assert_eq!(code, Some(3), "{tool} {pattern}: {printed}");
+                        gives_no_answer(&printed);
+                    }
+                });
+            }
+        });
+    }
+
+    #[track_caller]
+    fn gives_no_answer(printed: &str) {
+        assert!(
+            printed.contains("NOT CHECKED: the rebase from")
+                && printed.contains("round is due: a check above failed or could not run")
+                && !printed.contains("found no reason"),
+            "{printed}"
+        );
+    }
+
+    /// A failure of any other check, or one that could not run, is a reason.
+    #[test]
+    fn a_rebase_beside_a_failure_gives_a_reason() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let rebase = Rebase::new("list-failure", &[("CHANGELOG.md", &main)]);
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        rebase.resolve(&[("CHANGELOG.md", &good)]);
+        // Not asked, nothing is said of a rebase.
+        let (code, printed) = rebase.branch.check();
+        assert!(!printed.contains("rebase:"), "{printed}");
+        passes((code, printed));
+        // The pull request that gh cannot read.
+        let from = [("PR_CHECK_REBASED_FROM", Path::new(&rebase.old))];
+        let (code, printed) = rebase.branch.check_with("#!/bin/sh\nexit 1\n", &from);
+        assert_eq!(code, Some(3), "{printed}");
+        let because = "round is due: a check above failed or could not run";
+        assert!(printed.contains(because), "{printed}");
+        rebase
+            .branch
+            .git(&["commit", "-q", "--allow-empty", "-m", SUBJECT]);
+        let (code, printed) = rebase.run(&[]);
+        assert!(printed.contains(because), "{printed}");
+        fails((code, printed), "2 commits");
+    }
+
+    /// The head named must be here and one commit on an older main, a pair
+    /// must be one, and a description not read is no pass. A rebase with no
+    /// conflict is not what the check is for, and it says so.
+    #[test]
+    fn a_rebase_the_check_is_not_for_gives_no_verdict() {
+        let rebase = Rebase::new("list-unread", &[("moved.md", "moved\n")]);
+        let branch = &rebase.branch;
+        rebase.needs_a_round("", "it is no rebase onto a later main");
+        rebase.resolve(&[]);
+        let printed = rebase.says("", "");
+        assert!(
+            printed.contains("rebase: git reports no conflict between ")
+                && !printed.contains("found no reason")
+                && !printed.contains("round is due"),
+            "{printed}"
+        );
+        // Nor does it look at what else changed then.
+        rebase.resolve(&[("notes.md", "Another.\n")]);
+        let printed = rebase.says("", "");
+        assert!(printed.contains("reports no conflict"), "{printed}");
+        assert!(!printed.contains("round is due"), "{printed}");
+        rebase.resolve(&[]);
+        // Put back on the older main.
+        let rebased = branch.git(&["rev-parse", "HEAD"]);
+        branch.git(&["checkout", "-q", "-B", "a-task", &rebase.old]);
+        let from = [("PR_CHECK_REBASED_FROM", Path::new(&rebased))];
+        let (_, back) = branch.check_with("#!/bin/sh\nexit 0\n", &from);
+        assert!(back.contains("it is no rebase onto a later"), "{back}");
+        rebase.resolve(&[]);
+        let unknown = "0123456789012345678901234567890123456789";
+        let from = [("PR_CHECK_REBASED_FROM", Path::new(unknown))];
+        fails(
+            branch.check_with("#!/bin/sh\nexit 0\n", &from),
+            "PR_CHECK_REBASED_FROM names no commit here",
+        );
+        for pair in [
+            "CRL-T005",
+            "CRL-T005=TSA-T006",
+            "crl-t005=crl-t006",
+            "CRL-T005=CRL-T006,",
+            "CRL-T005=CRL-T006 CRL-T004=CRL-T006",
+            "CRL-T005=CRL-T006 CRL-T005=CRL-T007",
+            ".CRL-T005=CRL-T006",
+        ] {
+            let (code, printed) = rebase.run(&[("PR_CHECK_RENUMBERED", pair)]);
+            assert!(printed.contains("round is due"), "{printed}");
+            fails((code, printed), "PR_CHECK_RENUMBERED holds");
+        }
+        // Two commits before the rebase.
+        branch.git(&["checkout", "-q", "--detach", &rebase.old]);
+        branch.git(&["commit", "-q", "--allow-empty", "-m", "a second"]);
+        let two = branch.git(&["rev-parse", "HEAD"]);
+        branch.git(&["checkout", "-q", "a-task"]);
+        let from = [("PR_CHECK_REBASED_FROM", Path::new(&two))];
+        let (code, printed) = branch.check_with("#!/bin/sh\nexit 0\n", &from);
+        assert!(printed.contains("was not one commit on main"), "{printed}");
+        passes((code, printed));
+        // No description, with a renumbering.
+        let rebase = Rebase::taken("list-undescribed", "A note.\n");
+        rebase.renumber(&|| {});
+        let (code, printed) = rebase.run(&[("PR_CHECK_RENUMBERED", PAIR)]);
+        assert_eq!(code, Some(3), "{printed}");
+        assert!(
+            printed.contains("NOT CHECKED: the description") && printed.contains("round is due"),
+            "{printed}"
         );
     }
 
