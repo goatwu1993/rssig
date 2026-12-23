@@ -4,13 +4,15 @@
 //! `compatibility`), the Markdown links (`links`), the release claims Cargo can check (`release`: the
 //! MSRV and the packaged files), the task-tracking files (`tasks`) and the
 //! development commands (`cycle`: `make help`, `make quick`, bare `make`;
-//! `pr_check`: `make pr-check`). See `docs/testing.md`, "Repository checks".
+//! `pr_check`: `make pr-check`) and when CI tests macOS (`ci`). See `docs/testing.md`, "Repository checks".
 //!
 //! YAML is parsed with `yaml-rust2`, a real YAML 1.2 parser, never matched
 //! with a pattern: a file that a pattern accepts can still be invalid YAML.
 
 #[path = "common/by_product.rs"]
 mod by_product;
+#[path = "repository/ci.rs"]
+mod ci;
 #[path = "repository/compatibility.rs"]
 mod compatibility;
 #[path = "common/crosscheck.rs"]
