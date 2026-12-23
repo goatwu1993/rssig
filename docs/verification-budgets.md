@@ -35,7 +35,7 @@ opaque certificate metadata copies are charged separately. Candidate CA decoding
 in rssig's path check also consumes the shared byte allowance before parsing. Container integrity
 passes reserve four times stored input length, plus four times expanded ZIP entry
 lengths. The reservation is made for each signature, though a container is digested once
-for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028), whose reports also hold one list of its certificates (LIMIT-T037) and one report of each certificate of the SignedData that they, their timestamps and their paths name (LIMIT-T039) between them, though each is charged for its own. CMS content and SignerInfo bytes are additionally charged for each signer;
+for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028), whose reports also hold one list of its certificates (LIMIT-T037) and one report of each certificate of the SignedData that they, their timestamps and their paths name (LIMIT-T039), the one that list holds (LIMIT-T049), between them, though each is charged for its own. CMS content and SignerInfo bytes are additionally charged for each signer;
 The path builder's algorithm adapter charges actual signed message bytes before each primitive.
 Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
 Every path search makes that reservation for the loaded roots and CRLs, though a verification's searches
@@ -64,6 +64,11 @@ What a path's check asks of a certificate is read once with it too: its names en
 its hash, its key as an issuer's, and whether a CRL's issuer is its own. The names the path searches compare are each prepared
 once for them all, and so is the issuer each body that did not load claims. Whether a CRL may apply to a search is looked up
 by a digest of its issuer's name among those of the search's certificates and roots, each made once (LIMIT-T048).
+What is decoded and reported is kept in lists with the room they need, and the certificates of a signature that verifies are dropped
+decoded once its reports are made, where a failed one keeps them while its nested signatures are read (LIMIT-T053): a file of 1 MB or more takes at most 40 times the octets of itself, its store's CRLs and
+its roots, and the CRLs 45 times theirs (LIMIT-T049, [the figures](tasks/limit-t049.md#the-bound)), but for a failure set aside
+(LIMIT-T053) and a CRL whose issuingDistributionPoint lists so many names that they fill it (LIMIT-T054); an MSIX/AppX signature counts as it
+expands, not as the file holds it (LIMIT-T050).
 A result lists the store's CRLs once, by digest and header (CRL-065); decoding for
 that one listing each that no search judged is within the reservation every path search of the verification made for the loaded CRLs,
 so it is charged nothing more.

@@ -788,16 +788,19 @@ asked about such a certificate. No API changes.
 
 #### A signature's certificate reports are shared
 
-`SignatureReport.embedded_certificates` is an `Arc<[CertificateReport]>`,
-where it was a `Vec<CertificateReport>`, and
+`SignatureReport.embedded_certificates` is an
+`Arc<[Arc<CertificateReport>]>`, where it was a `Vec<CertificateReport>`, and
 `SignatureReport.unverified_certificate_choices` an
 `Arc<[UnverifiedCertificateChoice]>`, where it was a
-`Vec<UnverifiedCertificateChoice>` (LIMIT-T037). The signers of an RDP
+`Vec<UnverifiedCertificateChoice>` (LIMIT-T037, LIMIT-T049). The signers of an RDP
 signature share one certificate set, so every signer's report holds the same
-list, where each held a copy. Reading is unchanged (`len`, `iter`, indexing);
+list, where each held a copy. Reading is unchanged (`len`, `iter`, indexing),
+each report behind an `Arc` that dereferences to it;
 `for certificate in &report.embedded_certificates` becomes
 `for certificate in report.embedded_certificates.iter()`, and code that took
-the `Vec` calls `to_vec()`. A list cannot be changed in place (`push`,
+the `Vec` calls `to_vec()`, or
+`iter().map(|report| (**report).clone()).collect()` for a
+`Vec<CertificateReport>`. A list cannot be changed in place (`push`,
 `retain`, `sort`, `iter_mut`): change a `to_vec()` copy and assign it back
 with `.into()`. The JSON result is the same, each signer listing
 every certificate, and reads back as before, though the lists of a
@@ -812,17 +815,22 @@ Reports of single certificates are shared too (LIMIT-T039):
 `Vec<CertificateReport>`; and `SignatureReport.subject` is an `Arc<str>`,
 where it was a `String`. The signers of an RDP signature that name one
 certificate of its SignedData, and the timestamps and paths that do, hold one
-report of it. An RFC 3161 token that carries its own copy of a certificate has
-its own report of it, and `embedded_certificates` holds separate ones.
+report of it, and for a signature of any format it is the one
+`embedded_certificates` lists (LIMIT-T049). The last report of a `trust.chain`,
+the configured root's, is the trust store's and not the list's, even when the
+SignedData carries that root: the two are equal, not one `Arc`. An RFC 3161 token that carries its
+own copy of a certificate has its own report of it.
 Reading fields is unchanged (`report.certificate.sha256`,
 `trust.chain[0].der_hex`); code that took a report by value clones it
 (`(*report.certificate).clone()`), code that took the subject calls
 `to_string()`, and one compared with a `&str` is dereferenced
 (`&*report.subject == "CN=…"`). To change a report in place, use
 `Arc::make_mut`, which copies one that is shared; `Arc::get_mut` and
-`Arc::try_unwrap` fail on one, and a trusted result of any format shares
-some: `certificate` is also `trust.chain[0]`, for a signature and for a
-timestamp, and paths that end at one root share its report.
+`Arc::try_unwrap` fail on one, and a result of any format shares some. A
+signature's `certificate` is also in its `embedded_certificates`, in an
+integrity-only result too, where it was not shared before LIMIT-T049; in a
+trusted one it is also `trust.chain[0]`, as a timestamp's is, and paths that end
+at one root share its report.
 
 The JSON result repeats what the signers share: each of 64 signers lists
 its certificates in full, so it can be hundreds of times the size of the

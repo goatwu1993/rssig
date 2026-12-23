@@ -126,21 +126,16 @@ pub(crate) fn verify_budget(
         ErrorCode::MalformedCms,
         Stage::Cms,
     )?;
-    let sd = at(
+    let mut sd = at(
         DetachedData::parse(&rdp.signature),
         ErrorCode::MalformedCms,
         Stage::Cms,
     )?;
-    let mut signatures = Vec::new();
+    let mut signatures: Vec<SignatureReport> = Vec::new();
     let mut outcomes = Vec::new();
     // Every signer signs the same settings: digested once for each
     // algorithm the signers name (LIMIT-T028).
     let content = cms::Content::new(&rdp.canonical);
-    // The signers share one certificate set, so its reports are built once,
-    // by the first signer that gets that far, after its charges; each later
-    // signer is charged for them as before (RDP-T007), and every signer's
-    // report holds the one list (LIMIT-T037).
-    let embedded_certificates = core::cell::OnceCell::<Arc<[CertificateReport]>>::new();
     for si in &sd.signers {
         // Every signer is a primary with no nested signatures, so it must
         // verify on its own under either policy (POLICY-002).
@@ -204,10 +199,8 @@ pub(crate) fn verify_budget(
                 revocation_checked: options.trust.is_some() && options.check_revocation,
                 nested_depth: 0,
                 certificate,
-                embedded_certificates: Arc::clone(
-                    embedded_certificates
-                        .get_or_init(|| sd.certs.iter().map(CertificateReport::parse).collect()),
-                ),
+                // Listed below, once nothing reads them decoded.
+                embedded_certificates: [].into(),
                 image_digest: None,
                 package_digest: None,
                 script_digest: None,
@@ -237,6 +230,17 @@ pub(crate) fn verify_budget(
         }
     }
     budget.hash_bytes.charge(bytes.len())?;
+    // The signers share one certificate set, for which each was charged
+    // (RDP-T007), so every signer's report holds the one list (LIMIT-T037),
+    // of the reports the signers and their paths hold, each certificate
+    // dropped decoded as it is listed (LIMIT-T049).
+    let listed: Arc<[_]> = core::mem::take(&mut sd.certs)
+        .into_iter()
+        .map(|certificate| certificate.report())
+        .collect();
+    for signature in &mut signatures {
+        signature.embedded_certificates = Arc::clone(&listed);
+    }
     Ok(VerificationBundle {
         crl_retrieval: None,
         format: VerifiedFormat::RdpSignedSettings,

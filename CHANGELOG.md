@@ -14,6 +14,16 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- In the library, `SignatureReport.embedded_certificates` is an
+  `Arc<[Arc<CertificateReport>]>`, where it was an `Arc<[CertificateReport]>`:
+  the list holds the reports that `certificate` and `trust.chain` hold, where
+  it held second ones; the last of `trust.chain`, the configured root's, stays
+  a report of its own even when the file carries that root. So `certificate`
+  is shared in an integrity-only result too, and `Arc::get_mut` and
+  `Arc::try_unwrap` on it now fail there: use `Arc::make_mut`. A verification
+  also keeps what it decodes in fewer octets. The JSON result is unchanged
+  ([migration note](docs/library.md#a-signatures-certificate-reports-are-shared);
+  LIMIT-T049).
 - A certificate that lists more than 16 distribution points named relative to
   the CRL issuer (nameRelativeToCRLIssuer) now fails its revocation check when
   a CRL of its issuer with an issuingDistributionPoint is to be matched with

@@ -372,7 +372,7 @@ fn verify_signature(
     if let Err(error) = budget.depth(depth) {
         return walk.failed(depth, parent, error, true);
     }
-    let sd = match (|| {
+    let mut sd = match (|| {
         tagged(budget.cms(bytes), ErrorCode::MalformedCms, Stage::Cms)?;
         // An Authenticode SignedData has version 1 (CMS-010), an envelope
         // defect like any other, found before CMS-017's signer count.
@@ -460,7 +460,7 @@ fn verify_signature(
             ),
         );
     }
-    for si in &sd.signers {
+    for si in core::mem::take(&mut sd.signers) {
         // The one SignerInfo (CMS-017) of a primary envelope is a primary,
         // which must verify through itself or its nested signatures.
         if depth == 0 {
@@ -472,7 +472,7 @@ fn verify_signature(
                 let absent_eku = absent_eku(container);
                 match verify_signer(
                     &sd,
-                    *si,
+                    si,
                     integrity,
                     appx.as_deref(),
                     absent_eku,
@@ -480,14 +480,22 @@ fn verify_signature(
                     depth,
                     budget,
                 ) {
-                    Ok((report, nested)) => {
+                    Ok((mut report, nested)) => {
+                        // The report its signer and path hold of each
+                        // certificate, each dropped decoded as it is listed:
+                        // the signatures nested in this one are read next
+                        // (LIMIT-T049).
+                        report.embedded_certificates = core::mem::take(&mut sd.certs)
+                            .into_iter()
+                            .map(|certificate| certificate.report())
+                            .collect();
                         walk.verified(depth, parent, report, appx.clone());
                         nested
                     }
                     Err(error) => {
                         walk.failed(depth, parent, error, false)?;
                         set_aside(budget, walk, depth);
-                        unread_nested(budget, *si, depth)
+                        unread_nested(budget, si, depth)
                     }
                 }
             }
@@ -503,7 +511,7 @@ fn verify_signature(
                 }
                 walk.record(depth, parent, error.clone(), !typed)?;
                 set_aside(budget, walk, depth);
-                unread_nested(budget, *si, depth)
+                unread_nested(budget, si, depth)
             }
         };
         for value in nested {
@@ -671,7 +679,8 @@ fn verify_signer<'a>(
         revocation_checked: options.trust.is_some() && options.check_revocation,
         nested_depth: depth,
         certificate,
-        embedded_certificates: sd.certs.iter().map(CertificateReport::parse).collect(),
+        // Listed by `verify_signature`, once nothing reads them decoded.
+        embedded_certificates: [].into(),
         image_digest: integrity.image_digest.clone(),
         package_digest: integrity.package_digest.clone(),
         script_digest: integrity.script_digest.clone(),

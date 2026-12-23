@@ -578,8 +578,10 @@ pub(super) fn rust_sources() -> Vec<(String, String)> {
 /// In the engine package, only `write_files`, which only `write_generated`
 /// and `write_generated_one` call, writes fixtures, so every file a
 /// maintenance run writes has passed `generate_each`'s checks. The engine's
-/// one other file write puts the temporary signing key and certificate
-/// `msi_fixtures` gives an external signer in the system temporary directory.
+/// other file writes put in the system temporary directory the temporary
+/// signing key and certificate `msi_fixtures` gives an external signer, and
+/// the inputs `held_memory` measures in another process, which also resets
+/// that process's peak memory in `/proc`.
 /// It searches this package's sources for the standard library's and `cfb`'s
 /// ways to create, write, copy or rename a file, imported grouped, aliased or
 /// not; a call split across lines escapes it, and the root package is not
@@ -616,6 +618,7 @@ fn only_write_files_writes_fixtures() {
         found,
         [
             ("src/tests/generated_fixtures.rs".to_owned(), 1),
+            ("src/tests/held_memory.rs".to_owned(), 4),
             ("src/tests/msi_fixtures.rs".to_owned(), 2),
         ]
     );

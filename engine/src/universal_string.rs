@@ -261,18 +261,49 @@ fn restored(mut der: Vec<u8>, kind: Kind) -> Vec<u8> {
     der
 }
 
+/// Gives back the room the lists of `name` do not use, which changes nothing
+/// it holds. `x509-cert` grows a list as it reads it, from room for four, and
+/// most RDNs hold one attribute: without this a name of many takes three times
+/// the memory (LIMIT-T049). A clone has the room it needs, and one RDN is
+/// copied at a time, as [`::der::asn1::SetOfVec`] gives no other way.
+fn trim_name(name: &mut x509_cert::name::Name) {
+    name.0.shrink_to_fit();
+    for rdn in &mut name.0 {
+        *rdn = rdn.clone();
+    }
+}
+
 /// A certificate decoded as `x509-cert` decodes it, but for the
-/// UniversalString names described in the module documentation.
+/// UniversalString names described in the module documentation, its lists
+/// with the room they need.
 pub(crate) fn decode_certificate(der: &[u8]) -> Result<Certificate, Error> {
     use ::der::Decode;
-    Certificate::from_der(&readable(der, Kind::Certificate)?)
+    let mut certificate = Certificate::from_der(&readable(der, Kind::Certificate)?)?;
+    let tbs = &mut certificate.tbs_certificate;
+    trim_name(&mut tbs.issuer);
+    trim_name(&mut tbs.subject);
+    tbs.extensions.iter_mut().for_each(Vec::shrink_to_fit);
+    Ok(certificate)
 }
 
 /// A CRL decoded as [`decode_certificate`] decodes a certificate.
 #[cfg(feature = "verify-core")]
 pub(crate) fn decode_crl(der: &[u8]) -> Result<CertificateList, Error> {
     use ::der::Decode;
-    CertificateList::from_der(&readable(der, Kind::Crl)?)
+    let mut crl = CertificateList::from_der(&readable(der, Kind::Crl)?)?;
+    let tbs = &mut crl.tbs_cert_list;
+    trim_name(&mut tbs.issuer);
+    tbs.crl_extensions.iter_mut().for_each(Vec::shrink_to_fit);
+    if let Some(entries) = &mut tbs.revoked_certificates {
+        entries.shrink_to_fit();
+        for entry in entries {
+            entry
+                .crl_entry_extensions
+                .iter_mut()
+                .for_each(Vec::shrink_to_fit);
+        }
+    }
+    Ok(crl)
 }
 
 /// A GeneralName decoded as [`decode_certificate`] decodes a certificate: a

@@ -11,6 +11,7 @@ mod digest_algorithms;
 mod failure_certificates;
 mod fixture_faults;
 mod generated_fixtures;
+mod held_memory;
 mod issuer_names;
 mod msi_fixtures;
 mod msp_fixtures;
