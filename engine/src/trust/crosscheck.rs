@@ -31,7 +31,7 @@
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::path::AcceptedPath;
 use super::{
-    CanonicalName, ChosenCrl, LoadedCrl, SignedAt, listed_after_signing, lists_releasing,
+    CanonicalName, ChosenCrl, LoadedCrl, NameKey, SignedAt, listed_after_signing, lists_releasing,
     webpki_crl,
 };
 use crate::RevocationCrosscheckCounts as Counts;
@@ -214,8 +214,9 @@ fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Cer
 
 /// Whether `tbs`'s issuingDistributionPoint names `cert`'s scope by a name
 /// webpki does not compare (`ScopeName`), proved here apart from rssig's
-/// matcher by exact DER encodings, taking each point as RFC 5280 section
-/// 6.3.3 and rssig's `scope_matches` take it:
+/// matcher (`ListedPoints`), a directoryName compared as CRL-041 compares
+/// names (`CanonicalName`) and any other GeneralName by its DER encoding,
+/// taking each point as RFC 5280 section 6.3.3 and that matcher take it:
 /// - a partition whose onlyContainsUserCerts or onlyContainsCACerts leaves
 ///   the certificate out (by its basicConstraints cA) covers it by no name;
 /// - a point with a cRLIssuer is this CRL's only when a directoryName in it
@@ -229,10 +230,7 @@ fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Cer
 ///
 /// The certificate's and the CRL's issuer are compared with their
 /// UniversalString values restored (PATH-034), as rssig's `read_name`
-/// compares them; names from extensions as written. A name equal only under
-/// CRL-041's comparison is not proved here, so such a partition fails the
-/// run, or a point naming the CRL's issuer that way is taken as another
-/// issuer's (CRL-T134).
+/// compares them; names from extensions as written.
 fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certificate) -> bool {
     use ::der::{Decode, Encode};
     use x509_cert::ext::pkix::{
@@ -271,25 +269,26 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
     if only_contains_ca_certs && !ca || only_contains_user_certs && ca {
         return false;
     }
-    let scope: Vec<Vec<u8>> = scope.iter().filter_map(|name| name.to_der().ok()).collect();
+    /// A GeneralName as this proof compares it.
+    #[derive(PartialEq)]
+    enum Compared {
+        Directory(NameKey),
+        Other(Vec<u8>),
+    }
+    // A directoryName holding the Name `name` (DER).
+    let directory = |name: Vec<u8>| Compared::Directory(CanonicalName::new(name).key());
+    let compared = |name: &GeneralName| match name {
+        GeneralName::DirectoryName(name) => name.to_der().ok().map(directory),
+        other => other.to_der().ok().map(Compared::Other),
+    };
+    let scope: Vec<Compared> = scope.iter().filter_map(compared).collect();
     let (Ok(issuer), Ok(crl_issuer)) = (
         crate::universal_string::name_der(&cert.tbs_certificate.issuer),
         crate::universal_string::name_der(&tbs.issuer),
     ) else {
         return false;
     };
-    // A directoryName GeneralName holding the Name `name` (DER).
-    let directory = |name: &[u8]| {
-        ::der::asn1::AnyRef::new(
-            ::der::Tag::ContextSpecific {
-                constructed: true,
-                number: ::der::TagNumber::N4,
-            },
-            name,
-        )
-        .and_then(|any| any.to_der())
-        .ok()
-    };
+    let of_crl_issuer = directory(crl_issuer);
     // `base` (a Name, DER) with `rdn` appended, as a directoryName.
     let expanded = |base: &[u8], rdn: &x509_cert::name::RelativeDistinguishedName| {
         let body = [crate::der::one(base, 0x30).ok()?.body, &rdn.to_der().ok()?].concat();
@@ -297,13 +296,11 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
             .ok()?
             .to_der()
             .ok()?;
-        directory(&name)
+        Some(directory(name))
     };
-    let names = |point: &DistributionPointName, base: &[u8]| -> Vec<Vec<u8>> {
+    let names = |point: &DistributionPointName, base: &[u8]| -> Vec<Compared> {
         match point {
-            DistributionPointName::FullName(names) => {
-                names.iter().filter_map(|name| name.to_der().ok()).collect()
-            }
+            DistributionPointName::FullName(names) => names.iter().filter_map(compared).collect(),
             DistributionPointName::NameRelativeToCRLIssuer(rdn) => {
                 expanded(base, rdn).into_iter().collect()
             }
@@ -324,7 +321,10 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
                         _ => None,
                     })
                     .collect();
-                if !directories.contains(&crl_issuer) {
+                if !directories
+                    .iter()
+                    .any(|name| directory(name.clone()) == of_crl_issuer)
+                {
                     return false;
                 }
                 directories[0].clone()
@@ -349,20 +349,14 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
     if points.iter().any(named) {
         return false;
     }
-    let alternatives: Vec<Vec<u8>> = cert
+    let alternatives: Vec<Compared> = cert
         .tbs_certificate
         .get::<IssuerAltName>()
         .ok()
         .flatten()
-        .map(|(_, names)| {
-            names
-                .0
-                .iter()
-                .filter_map(|name| name.to_der().ok())
-                .collect()
-        })
+        .map(|(_, names)| names.0.iter().filter_map(compared).collect())
         .unwrap_or_default();
-    directory(&issuer)
+    [directory(issuer)]
         .into_iter()
         .chain(alternatives)
         .any(|name| scope.contains(&name))

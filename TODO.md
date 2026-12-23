@@ -724,14 +724,6 @@ that.
   certificates. Not asking may accept more where the source would have
   answered a second certificate with a newer CRL: settled before any code
   (the take-task skill, section 3). Found in the CRL-T126 review.
-- [ ] **CRL-T134** test: Prove a partition matched only by CRL-041's comparison in the revocation cross-check.
-  `scope_name_holds` (`engine/src/trust/crosscheck.rs`) proves `ScopeName` by
-  exact encodings, so a partition CRL-010 lets decide on a directoryName that
-  differs only in case panics the cross-check, and a point whose cRLIssuer
-  names the CRL's issuer only under CRL-041 is taken as another issuer's, so
-  the issuer-name fallback is predicted where rssig must not decide (a
-  regression there goes uncaught). Compare such names as CRL-041 does there,
-  with a test for each direction. Found in the CRL-T126 review.
 - [ ] **CRL-T135** test: Prove a scoped CRL's scope in the cross-check's `IssuerNameSpelling` prediction.
   It is chosen before the scope proof (`confirm`), and webpki, which stops
   building the chain (`UnknownIssuer`), never judges the CRL, so a scope
@@ -955,7 +947,8 @@ that.
   CRL-041's comparison, not in bytes, is checked only for the CRL's listing and issuer name: webpki is not handed (or cannot match) the CRL, so its
   signature under the issuer's key, its expiry and its scope go unchecked. And `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
   predicted with rssig's own helpers (`lists_releasing`, `CanonicalName::matches`, `names_issuer`), so a regression in
-  one of those rules hides itself. Verify the signature with the adapter's algorithms, check expiry, and derive each
+  one of those rules hides itself. `ScopeName` compares names with `CanonicalName` too, and does not apply CRL-010's cap of 16
+  relative points. Verify the signature with the adapter's algorithms, check expiry, and derive each
   prediction from webpki's parse (`find_serial`, the entry's reason code) and the CRL's authorityKeyIdentifier. Also
   check the scope (issuingDistributionPoint) of such a CRL, and that a run's `Accepted` or `Stopped` proves webpki
   verified every certificate of the run (record the signature checks in `Watch`), not only the one it stops at.

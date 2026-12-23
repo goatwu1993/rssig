@@ -1535,8 +1535,9 @@ exactly and a panic on any other (there is no allowlist):
   that matches the certificate by a name webpki 0.103.16 does not compare
   (anything but a URI of a point without reasons or cRLIssuer, or the
   issuer's name or an issuerAltName entry for a certificate with points),
-  proved from the CRL and the certificate by exact encodings apart from
-  rssig's matcher, its role flags included (`scope_name_holds`). Handed that
+  proved from the CRL and the certificate apart from rssig's matcher, a
+  directoryName compared as CRL-041 compares names and any other name by its
+  encoding, its role flags included (`scope_name_holds`). Handed that
   CRL alone, webpki must return `UnknownRevocationStatus`; rssig clears the
   certificate, so the CRL must not list it. For a certificate that lists no
   points, webpki finds any partition authoritative and confirms what rssig

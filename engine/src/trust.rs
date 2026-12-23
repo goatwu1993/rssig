@@ -7031,17 +7031,6 @@ mod crl_scopes_read_once {
         for points_listed in [vec![], vec![extension("2.5.29.31", &listed)]] {
             let (root, leaf, issuers) = chain(&points_listed);
             for value in points() {
-                // The test-only cross-check does not prove a point named after
-                // the issuer in another spelling (CRL-T134);
-                // `what_is_kept_of_a_crls_scope_answers_every_rule_as_a_fresh_reading_does`
-                // reads those.
-                let spelled = |name: &str| {
-                    let name = directory(name);
-                    value.windows(name.len()).any(|octets| octets == name)
-                };
-                if spelled("x") || spelled("  X ") {
-                    continue;
-                }
                 let scoped = crl("X", 2, vec![point(&value)], |_| {});
                 let store = store(&root, &[&scoped, &crl("R", 3, vec![], |_| {})]);
                 let json = |budget: &Budget| {
@@ -7069,7 +7058,7 @@ mod crl_scopes_read_once {
         assert_eq!(
             reasons,
             [
-                ("good", 6),
+                ("good", 10),
                 ("invalid_crl distribution_point_scope -", 22),
                 ("invalid_crl indirect_crl -", 1),
                 ("invalid_crl issuing_distribution_point -", 11),
