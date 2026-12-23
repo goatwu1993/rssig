@@ -76,8 +76,11 @@ longer exists, and another fails when a Markdown link or heading anchor of
 the repository reaches nothing ([Markdown links](testing.md#repository-checks)).
 
 1. **Certificate path building.**
-   `engine/src/trust.rs` (rssig's path check, `PathEvaluator`, and
-   `path_error`, which ranks the results), the path-building seam
+   `engine/src/trust.rs` (the search, `TrustStore`),
+   `engine/src/trust/path_check.rs` (rssig's path check, `PathEvaluator`, and
+   `path_error`, which ranks the results), `engine/src/trust/signer.rs` (the
+   signer's usage), `engine/src/trust/extensions.rs` (extension defects), the
+   path-building seam
    `engine/src/trust/path.rs` (PATH-T027) and the builder production uses
    since PATH-T029, rssig's own `engine/src/trust/rssig_path/` (PATH-T028:
    its reader, certificate and anchor reading, name constraints, distrusted
@@ -113,8 +116,11 @@ the repository reaches nothing ([Markdown links](testing.md#repository-checks)).
    [cms-security.md](cms-security.md) and the format indexes in
    [decisions.md](decisions.md#format-indexes).
 3. **CRL usability and retrieval.** CRL selection and revocation in the path
-   callback (`engine/src/trust.rs`, `evaluate_crls` and its callers), CRL
-   loading (`engine/src/trust/loading.rs`) and retrieval
+   callback (`engine/src/trust/revocation.rs`, `evaluate_crls`, called in
+   `engine/src/trust/path_check.rs`), a CRL's scope and entries
+   (`engine/src/trust/loaded_crl.rs`), the points a certificate lists
+   (`engine/src/trust/listed_points.rs`), the issuer's key
+   (`engine/src/trust/issuer_key.rs`), CRL loading (`engine/src/trust/loading.rs`) and retrieval
    (`engine/src/retrieval.rs`), and rssig's CRL reader
    (`engine/src/trust/rssig_crl.rs`, CRL-T093, with the shared DER reader in
    `engine/src/trust/rssig_path/reader.rs`), which decides which CRLs are

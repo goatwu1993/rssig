@@ -65,7 +65,7 @@ webpki's data, copied (NOTICE).
    the distrusted list, the path's signatures are checked top down, then its
    name constraints, then its key identifiers (PATH-039), and the path is
    offered to rssig's
-   check (`PathEvaluator::check` in `trust.rs`), which decides revocation and
+   check (`PathEvaluator::check` in `trust/path_check.rs`), which decides revocation and
    rssig's other rules. The first path the check passes is accepted.
 4. Every failure is ranked; the search keeps the first failure of the
    highest rank (PATH-025), and reports it as webpki reported the error it

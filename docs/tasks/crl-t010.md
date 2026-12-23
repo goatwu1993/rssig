@@ -21,7 +21,7 @@ while decoding, as it does for a CRL's issuer), pinned by
 `the_issuer_a_source_is_asked_about_is_the_decoded_name_encoded`.
 Also open: the three gap keys (`certificates_without_crl`,
 `certificates_with_expired_crl`, `certificates_with_replaceable_crl`) are
-partly string literals in `engine/src/trust.rs`, `engine/src/retrieval.rs` and
+partly string literals in `engine/src/trust.rs` and its modules, `engine/src/retrieval.rs` and
 `engine/src/rdp.rs`, and `choose_usage_failure` sizes its merge from the RDP-only
 `KEYS`. Define them once with a shared list as part of the typed channel,
 so that a fourth key cannot be missed in one place.

@@ -19,12 +19,10 @@ stays. A candidate with neither is unfinished.
   a package would make the trait public, and AGENTS.md keeps `anyhow` out of a
   public API.
 - `not_before` and `not_after` moved out of `trust.rs` next to the certificate
-  reading that needs them, judged where LIB-T036 leaves them.
+  reading that needs them; LIB-T036 left them in `trust.rs`, which its modules share.
 - Every other name the units take from `trust` by `super::` (`trust_names` of
   `UNITS` in `boundary_tests`, LIB-T032): `ExtensionDefect` and `policy` in
   `path.rs`, `crl_reading` and `rssig_path` in the reader, `path` in the builder.
-- The path callback and revocation moved out of `trust.rs` into modules of
-  their own: LIB-T036 does this, so this task does not judge it.
 - The differentials' reach into the builder reduced to one test-only module.
 - One DER reader for the engine (`der.rs` and `rssig_path/reader.rs`), or a
   recorded reason for two.

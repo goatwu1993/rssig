@@ -1,5 +1,5 @@
 //! RustCrypto implementations used by CMS, rssig's path builder and rssig's
-//! CRL signature checks (`signed_by` in `trust.rs`).
+//! CRL signature checks (`signed_by` in `trust/loaded_crl.rs`).
 use crate::domain::{ErrorCode, Stage, VerificationError, hex};
 use crate::verify::budget::{Budget, Counter};
 use alloc::{boxed::Box, vec::Vec};

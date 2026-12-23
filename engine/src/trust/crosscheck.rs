@@ -33,11 +33,10 @@
 //! It never changes a result: the unbudgeted algorithms are used so budgets
 //! are not charged, and nothing is logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
+use super::loaded_crl::{LoadedCrl, listed_after_signing, lists_releasing};
 use super::path::AcceptedPath;
-use super::{
-    CanonicalName, ChosenCrl, LoadedCrl, NameKey, SignedAt, listed_after_signing, lists_releasing,
-    webpki_crl,
-};
+use super::revocation::{ChosenCrl, SignedAt};
+use super::{CanonicalName, NameKey, webpki_crl};
 use crate::RevocationCrosscheckCounts as Counts;
 use crate::crypto::ALGORITHMS;
 use crate::set_order::{extension, extension_value};
@@ -684,7 +683,7 @@ pub(super) fn confirm(
     // has no failure to show
     // (`crl-008-self-issued-rollover-whose-issuers-differ-in-case-with-crls-spelled-as-their-issuers-is-rejected`).
     let pairs = || {
-        super::same_name_different_keys(chosen)
+        super::revocation::same_name_different_keys(chosen)
             .filter(|(first, second)| !(first.names_issuer && second.names_issuer))
     };
     let ambiguous = pairs().next().is_some();

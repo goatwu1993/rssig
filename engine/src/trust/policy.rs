@@ -2,7 +2,7 @@
 //! valid_policy_tree, explicit_policy, policy_mapping and inhibit_anyPolicy,
 //! as a pure function of a path and the four policy inputs.
 //!
-//! rssig's check (`PathEvaluator::check` in `trust.rs`) runs it on every
+//! rssig's check (`PathEvaluator::check` in `path_check.rs`) runs it on every
 //! candidate path, with [`PolicyInputs::RSSIG`]: anyPolicy as the
 //! user-initial-policy-set and no explicit policy, policy-mapping inhibition
 //! or anyPolicy inhibition required (PATH-027). Nothing public takes other

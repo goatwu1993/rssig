@@ -1,0 +1,141 @@
+//! How often this thread did each piece of work that depends on the trust
+//! store alone and is kept for a verification (LIMIT-T029), for
+//! the tests of `cache.rs`, `listed_points.rs` and `loaded_crl.rs`.
+use core::cell::Cell;
+use std::thread::LocalKey;
+std::thread_local! {
+    /// Configured roots read as anchors.
+    pub(super) static ANCHORS: Cell<usize> = const { Cell::new(0) };
+    /// Configured roots decoded for revocation and PATH-007.
+    pub(super) static DECODES: Cell<usize> = const { Cell::new(0) };
+    /// CRLs loaded in full.
+    pub(super) static LOADS: Cell<usize> = const { Cell::new(0) };
+    /// CRLs whose issuer the prefilter read.
+    pub(super) static ISSUERS: Cell<usize> = const { Cell::new(0) };
+    /// Readings of all the decoded roots together: their cRLSign
+    /// permissions, the roots of an extKeyUsage's key, their subjects.
+    pub(super) static ROOT_READINGS: Cell<usize> = const { Cell::new(0) };
+    /// CRL signatures checked under an issuer key (LIMIT-T038).
+    pub(super) static CRL_CHECKS: Cell<usize> = const { Cell::new(0) };
+    /// CRL tbsCertLists digested for a signature check (LIMIT-T038).
+    pub(super) static CRL_DIGESTS: Cell<usize> = const { Cell::new(0) };
+    /// CRL entries read to index a CRL by serial (LIMIT-T041).
+    pub(super) static CRL_ENTRIES_INDEXED: Cell<usize> = const { Cell::new(0) };
+    /// CRL entries whose serial a lookup read (LIMIT-T041).
+    pub(super) static CRL_ENTRIES_READ: Cell<usize> = const { Cell::new(0) };
+    /// CRLs hashed whole for the SHA-256 a result names (LIMIT-T044).
+    pub(super) static CRL_HASHES: Cell<usize> = const { Cell::new(0) };
+    /// Reports of a CRL made for a failure (LIMIT-T045).
+    pub(super) static CRL_FAILURE_REPORTS: Cell<usize> = const { Cell::new(0) };
+    /// CRLs compared by their bytes, to tell a copy (LIMIT-T044) or to
+    /// order two (LIMIT-T046).
+    pub(super) static CRL_COMPARISONS: Cell<usize> = const { Cell::new(0) };
+    /// CRL extensions read to find those the rules judge a CRL's scope
+    /// and cRLNumber by (LIMIT-T046).
+    pub(super) static CRL_EXTENSIONS_READ: Cell<usize> = const { Cell::new(0) };
+    /// CRL issuingDistributionPoints decoded for the rules (LIMIT-T046).
+    pub(super) static CRL_POINTS_READ: Cell<usize> = const { Cell::new(0) };
+    /// Names of those points made ready to be compared (LIMIT-T046).
+    pub(super) static CRL_NAMES_READ: Cell<usize> = const { Cell::new(0) };
+    /// Names of a CRL, of its point or its authorityKeyIdentifier, that a
+    /// certificate's name was compared with (LIMIT-T046).
+    pub(super) static CRL_NAMES_COMPARED: Cell<usize> = const { Cell::new(0) };
+    /// Names of certificates encoded again for rssig's check of a path or
+    /// a CRL's issuer (LIMIT-T048).
+    pub(super) static CERT_NAMES_ENCODED: Cell<usize> = const { Cell::new(0) };
+    /// Certificates hashed to name them in what a path established
+    /// (LIMIT-T048).
+    pub(super) static CERT_HASHES: Cell<usize> = const { Cell::new(0) };
+    /// Certificates encoded again to tell copies apart (LIMIT-T048).
+    pub(super) static CERT_ENCODINGS: Cell<usize> = const { Cell::new(0) };
+    /// Times a CRL's issuer was looked up to tell whether the CRL may
+    /// apply to a search (LIMIT-T048).
+    pub(super) static CRLS_LOOKED_UP: Cell<usize> = const { Cell::new(0) };
+    /// Certificates compared whole with one on a path (LIMIT-T048).
+    pub(super) static CERTIFICATES_COMPARED: Cell<usize> = const { Cell::new(0) };
+    /// Certificates whose key was read as an issuer's (LIMIT-T048).
+    pub(super) static CERT_KEYS: Cell<usize> = const { Cell::new(0) };
+    /// CRL issuers compared with a certificate's (LIMIT-T048).
+    pub(super) static CRL_ISSUERS_COMPARED: Cell<usize> = const { Cell::new(0) };
+    /// Certificates' cRLDistributionPoints decoded, to judge the path's
+    /// extensions or a CRL's scope (LIMIT-T018).
+    pub(super) static CERT_POINTS_READ: Cell<usize> = const { Cell::new(0) };
+    /// Names of certificates' points and issuerAltNames made ready to be
+    /// compared (LIMIT-T018).
+    pub(super) static CERT_NAMES_READ: Cell<usize> = const { Cell::new(0) };
+}
+/// Count `more` pieces of one kind of work.
+pub(super) fn add(count: &'static LocalKey<Cell<usize>>, more: usize) {
+    count.with(|count| count.set(count.get() + more));
+}
+/// The counts since the last call, which it resets.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Work {
+    pub(super) anchors: usize,
+    pub(super) decodes: usize,
+    pub(super) loads: usize,
+    pub(super) issuers: usize,
+}
+/// The readings of all the decoded roots since the last call, which it
+/// resets.
+pub(super) fn root_readings() -> usize {
+    ROOT_READINGS.with(Cell::take)
+}
+/// The CRL signature checks and CRL digests since the last call, which
+/// it resets (LIMIT-T038).
+pub(super) fn crl_signature_work() -> (usize, usize) {
+    (CRL_CHECKS.with(Cell::take), CRL_DIGESTS.with(Cell::take))
+}
+/// The CRL entries indexed and the entries lookups read since the last
+/// call, which it resets (LIMIT-T041).
+pub(super) fn crl_entry_work() -> (usize, usize) {
+    (
+        CRL_ENTRIES_INDEXED.with(Cell::take),
+        CRL_ENTRIES_READ.with(Cell::take),
+    )
+}
+/// Since the last call, which resets them (LIMIT-T044): the CRLs hashed
+/// whole for a result, a report made from a CRL's DER included, and the
+/// CRLs such a report decoded.
+pub(super) fn whole_crl_work() -> (usize, usize) {
+    let decoded = crate::report::CRLS_DECODED.with(Cell::take);
+    (CRL_HASHES.with(Cell::take) + decoded, decoded)
+}
+/// The CRL extensions, issuingDistributionPoints and names of those
+/// points read since the last call, which it resets (LIMIT-T046).
+pub(super) fn crl_scope_work() -> (usize, usize, usize) {
+    (
+        CRL_EXTENSIONS_READ.with(Cell::take),
+        CRL_POINTS_READ.with(Cell::take),
+        CRL_NAMES_READ.with(Cell::take),
+    )
+}
+/// The names of certificates encoded again, the certificates hashed,
+/// encoded again and read as an issuer, and the CRL issuers compared with one's, since the last
+/// call, which it resets (LIMIT-T048).
+pub(super) fn certificate_work() -> [usize; 5] {
+    [
+        CERT_NAMES_ENCODED.with(Cell::take),
+        CERT_HASHES.with(Cell::take),
+        CERT_ENCODINGS.with(Cell::take),
+        CERT_KEYS.with(Cell::take),
+        CRL_ISSUERS_COMPARED.with(Cell::take),
+    ]
+}
+/// The cRLDistributionPoints of certificates decoded, and the names of
+/// certificates made ready, since the last call, which it resets
+/// (LIMIT-T018).
+pub(super) fn certificate_scope_work() -> (usize, usize) {
+    (
+        CERT_POINTS_READ.with(Cell::take),
+        CERT_NAMES_READ.with(Cell::take),
+    )
+}
+pub(super) fn take() -> Work {
+    Work {
+        anchors: ANCHORS.with(Cell::take),
+        decodes: DECODES.with(Cell::take),
+        loads: LOADS.with(Cell::take),
+        issuers: ISSUERS.with(Cell::take),
+    }
+}

@@ -8,7 +8,8 @@
 //! rssig's check runs as webpki's path callback. Each typed rejection it
 //! returns is handed to webpki as the error it has always been ranked as
 //! (`ranked`), and webpki's final error is read back as the seam's
-//! [`Decisive`]: which rejection webpki kept, or which failure of its own.
+//! [`Decisive`](crate::trust::path::Decisive): which rejection webpki kept, or
+//! which failure of its own.
 //! No rule of rssig's is applied here.
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,

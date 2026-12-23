@@ -151,7 +151,7 @@ the fraction; an embedded certificate used as an intermediate is.
     (`RFC3280CertPathUtilities.java:1292`) compares a `Date`, which carries
     milliseconds. Read at the pinned commits; neither library was run.
 - **Unit tests:** `fractional_expiry::the_signer_and_every_intermediate_are_compared_with_the_fraction`
-  (`engine/src/trust.rs`); a case whose root expires within the timestamp's
+  (`engine/src/trust/path_check/tests/fractional_expiry.rs`); a case whose root expires within the timestamp's
   second, and which verifies, pins that the path's anchor is left out.
 - **Note:** before PR #109 the comparison ran after path selection, so a
   file whose first embedded issuer expired within the timestamp's second was
@@ -300,7 +300,7 @@ unspecified read by date too
     or none, revokes whatever the date.
 - **Unit tests:** `listed_after_signing_reads_every_reason_and_both_dates`
   and `a_listing_after_the_signing_time_clears_and_is_named`
-  (`engine/src/trust.rs`); `revoked_after_signing_crls_are_dated_against_their_files`
+  (`engine/src/trust/revocation/tests.rs`); `revoked_after_signing_crls_are_dated_against_their_files`
   (`engine/src/tests/validation_time.rs`), which checks every entry of each
   CRL, those that list the certificate twice included;
   `time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice`
@@ -417,10 +417,11 @@ TSA, is TIME-T016 (owner decision).
     differ; the owner chose RFC 3161 section 4's four reasons, three of which
     Bouncy Castle also reads by date.
 - **Unit tests:** `listed_after_signing_reads_every_reason_and_both_dates`
-  (`engine/src/trust.rs`) reads unspecified by date for a TSA only;
-  `a_listing_after_the_signing_time_clears_and_is_named` (`engine/src/trust.rs`)
-  runs `evaluate_crls` with a TSA's time, where an unspecified listing clears
-  and is named, and a signer's, where it revokes;
+  (`engine/src/trust/revocation/tests.rs`) reads unspecified by date for a TSA only;
+  `a_listing_after_the_signing_time_clears_and_is_named` (`engine/src/trust/revocation/tests.rs`)
+  runs `evaluate_crls` (`engine/src/trust/revocation.rs`) with a TSA's time,
+  where an unspecified listing clears and is named, and a signer's, where it
+  revokes;
   `revoked_after_signing_crls_are_dated_against_their_files`
   (`engine/src/tests/validation_time.rs`) checks each TIME-017 CRL's entries,
   reasons and dates against the file it is paired with;
@@ -429,7 +430,7 @@ TSA, is TIME-T016 (owner decision).
   is discounted only when both entries qualify, and one entry dated before
   genTime revokes in either order.
 - **Note:** the code is TIME-015's: the TSA's chain is verified with its
-  token's time as the signing time (`SignedAt` in `engine/src/trust.rs`,
+  token's time as the signing time (`SignedAt` in `engine/src/trust/revocation.rs`,
   with `tsa` set for a timeStamping leaf, which alone admits unspecified,
   `DatedRevocationReason::discounted`), so the webpki revocation
   cross-check's predicted difference `RevokedAfterSigning` covers it too.
@@ -605,7 +606,7 @@ signer's own path carries both (TIME-010).
   - Written argument: a change in the path builder's search order must not
     name the wrong certificate.
   - AGENTS.md, "Release status": no compatibility shims for earlier shapes.
-  - The builder's errors: `path_error` (`engine/src/trust.rs`) adds the
+  - The builder's errors: `path_error` (`engine/src/trust/path_check.rs`) adds the
     signer's report to every error but the two it returns early (the
     signing-time and fractional-expiry errors), and an issuer's
     validity is reported by its dates, as webpki's `CertNotValidYet` and

@@ -65,7 +65,7 @@ citation appears in CRL-001 to CRL-031 (check 3: clean).
   claimed basis ("references agree", and the owner's PR #143 handing the call to
   the references where they agree) does not cover it.
 - **What is wrong.** The rule says "an issuer-relative or non-URI name is no
-  match". The code (`engine/src/trust.rs` `listing_in_scope` and `authority_for`)
+  match". The code (`engine/src/trust/listed_points.rs` `listing_in_scope` and `authority_for`)
   also drops every certificate distribution point that carries `reasons` or
   `cRLIssuer` (`.filter(|p| p.reasons.is_none() && p.crl_issuer.is_none())`).
   RFC 5280 and both references match all of these:
@@ -83,7 +83,7 @@ citation appears in CRL-001 to CRL-031 (check 3: clean).
   certificate and is newer than a full CRL F that does not.
   - OpenSSL: P and F score the same (both get CRL_SCORE_SCOPE). `get_crl_sk` keeps the newer one (:1611-1626), so `cert_crl` reads P and the certificate is revoked (:2344-2348).
   - Bouncy Castle: the result depends on iteration order (checkCRL :1619).
-  - rssig: P does not "cover", so its listing never counts (`evaluate_crls` in `trust.rs`). F is usable and decides (CRL-012), so the file verifies.
+  - rssig: P does not "cover", so its listing never counts (`evaluate_crls` in `trust/revocation.rs`). F is usable and decides (CRL-012), so the file verifies.
   - The entry's own record (`docs/tasks/crl-t001.md`:817) shows the rule came from webpki's URI-only model, not from either reference.
 - **Minor drift.** "x509_vfy.c:2073-2079" should be :2068-2075. "Measured with OpenSSL 3.0.13" is not the pinned commit.
 - **Suggested fix.** Either:
@@ -138,7 +138,7 @@ citation appears in CRL-001 to CRL-031 (check 3: clean).
 
 - **Status:** Decided. **Pins:** acceptance. **Checks:** 1, 4, 5.
 - **Severity: medium.** Status mismatch. It fails closed: rssig rejects more.
-- **What is wrong.** For a certificate with no cRLDistributionPoints, rssig makes every CRL whose IDP has a distributionPoint `invalid_crl` (`distribution_point_scope`). `CrlScope::of` (`trust.rs`) records in `names_point` only that the IDP has a [0] field, whatever name it holds. RFC 5280 6.3.3, final paragraph, assumes "a distribution point name of the certificate issuer ... generated from the certificate issuer field as well as the certificate issuerAltName extension". Both references follow it:
+- **What is wrong.** For a certificate with no cRLDistributionPoints, rssig makes every CRL whose IDP has a distributionPoint `invalid_crl` (`distribution_point_scope`). `CrlScope::of` (`trust/loaded_crl.rs`) records in `names_point` only that the IDP has a [0] field, whatever name it holds. RFC 5280 6.3.3, final paragraph, assumes "a distribution point name of the certificate issuer ... generated from the certificate issuer field as well as the certificate issuerAltName extension". Both references follow it:
   - OpenSSL 3a3f1356 `crl_crldp_check` :2190-2199 with `idp_check_issuer` :2107-2143: an IDP naming the issuer's DN or an issuerAltName entry is in scope.
   - Bouncy Castle: the fallback DP is directoryName(issuer) (prov :1855-1856; pkix X509RevocationChecker :831-832), so such an IDP passes `checkDistributionPointName`.
 

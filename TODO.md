@@ -139,7 +139,7 @@ that.
   timestamps a charge would newly refuse, since a countersignature takes a report and no CMS object. Found in LIMIT-T050.
 - [ ] **LIMIT-T053** fix: Keep what a set-aside failure holds of its certificates in fewer octets.
   Under `SignaturePolicy::Any` each failed signature keeps its `VerificationError.details`, a map of JSON values with its certificates' reports
-  whole (`without_crl` and `reports` in `engine/src/trust.rs`). A PE of 7,130 KB with 16 nested signatures that fail for want of a CRL verifies
+  whole (`without_crl` and `reports` in `engine/src/trust/revocation.rs`). A PE of 7,130 KB with 16 nested signatures that fail for want of a CRL verifies
   under today's counters and holds 729 MB, about 105 times the file (row (e) of `held_memory_figures`, 2026-12-23). LIMIT-T049 bounds the
   reports of signatures that verify, not these, and LIMIT-T027 removes the counters that hold the number and size of such signatures down.
   A failed signature's decoded certificates may be dropped before its nested ones are read (`verify_signature`). Found by the scope check of
@@ -147,7 +147,7 @@ that.
   9,879 three-octet purposes in each CA's) holds 2,410 MB under today's counters, about 600 times its octets, with LIMIT-T049 in: the file's
   error, the outcome and its copy each hold the reports (`bundle_report_figures`, `Chains(Purposes)`; independent judge of PR #355).
 - [ ] **LIMIT-T054** fix: Read a CRL's issuingDistributionPoint without holding every name decoded.
-  `IssuingPoint::of` (`engine/src/trust.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
+  `IssuingPoint::of` (`engine/src/trust/loaded_crl.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
   803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
   8 MB of empty URIs takes 44.5 times, just under LIMIT-T049's 45, and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
@@ -1135,7 +1135,7 @@ that.
   Waits for APPX-T001.
 - [ ] **CRL-T028** test: Commit fixtures for CRLs without nextUpdate. When such a
   CRL revokes, clears an older listing or is set aside is pinned by unit
-  tests on `evaluate_crls` (`engine/src/trust.rs`); the cRLSign, delta,
+  tests on `evaluate_crls` (`engine/src/trust/revocation.rs`); the cRLSign, delta,
   removeFromCRL, not-yet-valid, malformed-AKI and unreadable-point variants
   have no fixture or spec case.
 - [ ] **CRL-T099** refactor: Merge CRL-004 and CRL-028 into the entries that now decide them.
@@ -1559,17 +1559,12 @@ that.
 ### LIB
 
 - [ ] **LIB-T033** refactor: Decide what to narrow in the path builder's and CRL reader's dependencies on the rest of the engine.
-  After LIB-T032: for each of a budget interface, the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after` and the other names `UNITS` lists as taken from `trust` by `super::`, the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Splitting `trust.rs` is LIB-T036. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
-  Waits for LIB-T036.
+  After LIB-T032: for each of a budget interface, the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after` and the other names `UNITS` lists as taken from `trust` by `super::`, the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
 - [ ] **LIB-T034** refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision).
   After LIB-T032 and LIB-T033 show the cost; it changes AGENTS.md's two-package architecture. Detail in [lib-t034.md](docs/tasks/lib-t034.md).
   Waits for LIB-T033.
 - [ ] **LIB-T035** test: Show the spec runner's log-record checks failing where they should.
   `execute` in `tests/spec.rs` compares a case's logged run with its pinned run six ways (exit code, stdout, stderr, CRL requests, certificates asked about, source problems), and no test fails if one comparison is broken; and `single_quoted_words_emptied` sets aside a Debug name in single quotes (`'InvalidSignature'`), a shape no record writes today. Found in PR #289's round 11 (LIB-T026).
-- [ ] **LIB-T036** refactor: Split `engine/src/trust.rs` into modules, each with its tests.
-  Many pull requests that change the engine meet in this one file and
-  conflict on rebase. No verdict, result JSON or public name changes, and no
-  test is weakened. Detail in [lib-t036.md](docs/tasks/lib-t036.md).
 
 ### INSPECT
 
@@ -1592,7 +1587,7 @@ that.
   because its `ObjectIdentifier` holds at most 39 octets. Reading them needs a
   decoder that holds an OID as its octets in place of x509-cert's (an own
   certificate and CRL model, or one of x509-cert's types with a wider OID; the
-  engine reads x509-cert's types in `trust.rs`, `report.rs` and the CRL code), and the
+  engine reads x509-cert's types in `trust.rs` and its modules and in `report.rs`), and the
   `oid::certificate_from_der` and `oid::crl_from_der` boundary is where it goes.
   The fixtures `bad-cert-oid-{short,long,root-2,six-octet-arc}.exe` and their
   `path-033-name-oid-*-const-oid-refuses` cases pin today's refusal only: their certificates are rewritten and

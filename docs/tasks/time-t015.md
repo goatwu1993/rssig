@@ -13,7 +13,7 @@ name that cannot be authenticated under the path's key (another of its keys
 included) lists it, and no current refused body (CRL-061)
 claims the issuer. A regression in any of those conditions still agrees with
 webpki on the chosen CRL, so the cross-check passes; only the unit tests in
-`engine/src/trust.rs` (`a_listing_after_the_signing_time_clears_and_is_named`)
+`engine/src/trust/revocation/tests.rs` (`a_listing_after_the_signing_time_clears_and_is_named`)
 and the spec cases catch it.
 
 Assert those conditions in `crosscheck::confirm` from the CRL data, as the

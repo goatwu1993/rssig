@@ -384,6 +384,7 @@ fn a_certificate_or_crl_is_decoded_only_through_the_oid_check() {
         let test_file = path.starts_with("tests/")
             || path.starts_with("src/tests")
             || path.ends_with("/tests.rs")
+            || path.contains("/tests/")
             || path == "src/oid.rs"
             // The boundary that reads a UniversalString name, which x509-cert
             // cannot, and then decodes (PATH-034); `oid` reads through it.
@@ -442,7 +443,7 @@ fn a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary() {
         let test_file = path.starts_with("tests/")
             || path.starts_with("src/tests")
             || path.ends_with("/tests.rs")
-            || path.ends_with("/tests/mod.rs")
+            || path.contains("/tests/")
             || path == "src/universal_string.rs";
         if test_file {
             continue;
@@ -497,6 +498,7 @@ fn a_name_or_its_extension_is_decoded_only_in_order() {
         if path.starts_with("tests/")
             || path.starts_with("src/tests")
             || path.ends_with("/tests.rs")
+            || path.contains("/tests/")
             || path == "src/set_order.rs"
             || path == "src/universal_string.rs"
         {

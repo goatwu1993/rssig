@@ -1,0 +1,3320 @@
+//! Which CRL decides a certificate's status, and what a failure reports.
+use crate::trust::crl_reading::{CrlReading, Unjudged};
+use crate::trust::issuer_key::{CertificateName, RootCrlSign};
+use crate::trust::loaded_crl::{
+    CrlScope, PointName, ScopeNames, comparable, crl_issuer, read_name, signed_by,
+};
+use crate::trust::path::{Decisive, PathRejection, SearchFailure};
+use crate::trust::path_check::PathState;
+use crate::trust::revocation::*;
+use crate::trust::*;
+use ::der::{Decode, Encode};
+use x509_cert::crl::CertificateList;
+
+/// A timestamped signer's signing time `at` (TIME-015).
+fn signer_at(at: u64) -> SignedAt {
+    SignedAt { at, tsa: false }
+}
+
+fn evidence(sha: &str, outcome: Outcome) -> CertificateEvidence {
+    on_path(0, sha, outcome)
+}
+pub(in crate::trust) fn on_path(path: usize, sha: &str, outcome: Outcome) -> CertificateEvidence {
+    let der = include_bytes!("../../../../tests/fixtures/path-issuer.der");
+    let certificate = DecodedCertificate::decode(der).unwrap();
+    CertificateEvidence {
+        path,
+        path_viable: true,
+        ignored_listings: 0,
+        released: false,
+        revoked_after_signing: None,
+        other_discounted: 0,
+        sha256: sha.into(),
+        certificate,
+        outcome,
+    }
+}
+fn failed(rank: u8, code: ErrorCode) -> Outcome {
+    Outcome::Missing(Some((rank, revocation_error("x", code, "test"))))
+}
+
+/// A search the builder stopped at one of its limits is reported as that
+/// limit, even beside a path a CRL could complete: the search did not
+/// finish, so no other path's status is final. The same evidence with
+/// the builder's own failure reports the completable path.
+#[test]
+fn a_search_limit_is_never_replaced_by_a_completable_path() {
+    let state = PathState {
+        outcomes: vec![evidence("a", Outcome::Missing(None))],
+        ..PathState::default()
+    };
+    let requirements = SignerRequirements {
+        eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
+        lifetime_signing: false,
+        eku_free: false,
+        validation_time: 1_800_000_000,
+        lifetime_signed_at: None,
+        now: 1_800_000_000,
+    };
+    let leaf =
+        DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
+            .unwrap();
+    let leaf_report = CertificateReport::parse(&leaf);
+    let reported = |decisive| {
+        let failure = SearchFailure {
+            rejections: Vec::new(),
+            decisive,
+            report: VerificationError::new(
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                "the builder's report",
+            ),
+        };
+        path_error(&failure, &state, &[], &requirements, None, &leaf_report)
+    };
+    let limit = reported(Decisive::SearchLimit);
+    assert_eq!(limit.code, ErrorCode::CertificateChainInvalid);
+    assert_eq!(limit.message, "the builder's report");
+    let finished = reported(Decisive::Builder);
+    assert_eq!(finished.code, ErrorCode::RevocationUnknown);
+}
+
+/// PATH-035: a search left with an unknown issuer is reported as the
+/// missing keyCertSign when any path rssig's check rejected lacked it,
+/// wherever that rejection stands among the others, naming only the
+/// signer. Without such a rejection, when the search kept another
+/// failure, or when a search limit decided, the builder's report stands.
+#[test]
+fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
+    use PathRejection::{AnchorWithoutRoot, LacksCertSign};
+    let requirements = SignerRequirements {
+        eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
+        lifetime_signing: false,
+        eku_free: false,
+        validation_time: 1_800_000_000,
+        lifetime_signed_at: None,
+        now: 1_800_000_000,
+    };
+    let leaf =
+        DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
+            .unwrap();
+    let leaf_report = CertificateReport::parse(&leaf);
+    let reported = |rejections: &[PathRejection], decisive| {
+        let failure = SearchFailure {
+            rejections: rejections.to_vec(),
+            decisive,
+            report: VerificationError::new(
+                ErrorCode::UntrustedRoot,
+                Stage::CertificateChain,
+                "the builder's report",
+            ),
+        };
+        path_error(
+            &failure,
+            &PathState::default(),
+            &[],
+            &requirements,
+            None,
+            &leaf_report,
+        )
+    };
+    for rejections in [
+        &[LacksCertSign][..],
+        &[AnchorWithoutRoot, LacksCertSign],
+        &[LacksCertSign, AnchorWithoutRoot],
+    ] {
+        let error = reported(rejections, Decisive::UnknownIssuer);
+        assert_eq!(error.code, ErrorCode::InvalidKeyUsage, "{rejections:?}");
+        assert_eq!(error.stage, Stage::CertificateChain);
+        assert_eq!(
+            error.message,
+            "intermediate certificate KeyUsage lacks keyCertSign"
+        );
+        let details = serde_json::to_value(&error.details).unwrap();
+        assert_eq!(details["certificate"]["sha256"], leaf_report.sha256);
+        for key in ["failure", "reason", "certificate_sha256"] {
+            assert!(details.get(key).is_none(), "{key}: {details}");
+        }
+    }
+    for (rejections, decisive) in [
+        (&[][..], Decisive::UnknownIssuer),
+        (&[AnchorWithoutRoot], Decisive::UnknownIssuer),
+        (&[LacksCertSign], Decisive::Builder),
+        (&[LacksCertSign], Decisive::SearchLimit),
+    ] {
+        let error = reported(rejections, decisive);
+        assert_eq!(error.code, ErrorCode::UntrustedRoot, "{rejections:?}");
+        assert_eq!(error.message, "the builder's report");
+    }
+}
+
+/// A revocation's entries are those of the CRL the error names, read at
+/// their place in that CRL (LIMIT-T044): a rejected path keeps the place
+/// alone, and here another CRL, as new and smaller so tried first, lists
+/// the certificate at another place.
+#[test]
+fn a_revocations_entries_are_read_from_the_crl_it_names() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let serial = cert.tbs_certificate.serial_number.clone();
+    const REMOVED: &[u8] =
+        include_bytes!("../../../../tests/fixtures/crl-root-remove-from-crl.crl");
+    let revoking = edited(REMOVED, |crl| {
+        let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+        entries[0].crl_entry_extensions = Some(vec![reason(1)]);
+        let mut other = entries[0].clone();
+        other.serial_number = x509_cert::serial_number::SerialNumber::from(0u32);
+        entries.insert(0, other);
+    });
+    let crls = [LoadedCrl::load(REMOVED).unwrap(), revoking];
+    assert!(crls[0].bytes < crls[1].bytes);
+    assert_ne!(
+        crls[0].place_of(serial.as_bytes()),
+        crls[1].place_of(serial.as_bytes())
+    );
+    let Outcome::Revoked(mut error) = evaluated(&cert, true, &crls) else {
+        panic!("not revoked");
+    };
+    assert_eq!(error.details[CRL_INDEX].as_u64(), Some(1));
+    report_crls(&mut error, &crls);
+    let entries = error.details[CRL_ENTRIES].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(
+        entries[0]["serial_number"],
+        crate::domain::hex(serial.as_bytes())
+    );
+}
+
+/// CRL-016 (CRL-T078): a usable CRL whose entries for the certificate are
+/// all removeFromCRL releases it when no other CRL is usable and no other
+/// listing counts, whatever the order of the CRLs; any revoking entry for
+/// the serial, another usable CRL, or a counting listing elsewhere keeps
+/// it revoked (CRL-T022).
+#[test]
+fn a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    const REMOVED: &[u8] =
+        include_bytes!("../../../../tests/fixtures/crl-root-remove-from-crl.crl");
+    let removed = || LoadedCrl::load(REMOVED).unwrap();
+    let good = |crls: &[LoadedCrl]| matches!(evaluated(&cert, true, crls), Outcome::Good(0));
+    let revoked = |crls: &[LoadedCrl]| matches!(evaluated(&cert, true, crls), Outcome::Revoked(_));
+    // The fixtures' ages, which the cases below rest on.
+    let this_update = |crl: &LoadedCrl| crl.tbs.this_update.to_unix_duration();
+    let listing = LoadedCrl::load(REVOKING).unwrap();
+    assert_eq!(this_update(&removed()), this_update(&listing));
+    assert!(listing.tbs.next_update.is_none());
+    assert!(good(&[removed()]));
+    // The same CRL loaded twice is not another CRL.
+    assert!(good(&[removed(), removed()]));
+    // A reason other than removeFromCRL revokes.
+    let held = edited(REMOVED, |crl| {
+        crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+            Some(vec![crl_extension("2.5.29.21", false, &[0x0a, 1, 6])]);
+    });
+    assert!(revoked(&[held]));
+    // A critical extension on the entry, the reasonCode itself or
+    // another, keeps it revoking: OpenSSL fails such a CRL.
+    let critical = edited(REMOVED, |crl| {
+        crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+            Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 8])]);
+    });
+    assert!(revoked(&[critical]));
+    let invalidity = edited(REMOVED, |crl| {
+        crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0]
+            .crl_entry_extensions
+            .as_mut()
+            .unwrap()
+            .push(crl_extension(
+                "2.5.29.24",
+                true,
+                &[
+                    0x18, 15, b'2', b'0', b'2', b'7', b'0', b'1', b'0', b'1', b'0', b'0', b'0',
+                    b'0', b'0', b'0', b'Z',
+                ],
+            ));
+    });
+    assert!(revoked(&[invalidity]));
+    // Any critical entry extension blocks a release, certificateIssuer
+    // included: rssig matches entries by serial alone (CRL-T076).
+    let issuer_entry = edited(REMOVED, |crl| {
+        let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+        let mut other = entries[0].clone();
+        other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+        other.crl_entry_extensions = Some(vec![crl_extension("2.5.29.29", true, &[0x30, 0])]);
+        entries.insert(0, other);
+    });
+    let serial = cert.tbs_certificate.serial_number.as_bytes();
+    assert!(lists_releasing(&removed(), serial));
+    assert!(!lists_releasing(&issuer_entry, serial));
+    assert!(lists_revoking(&issuer_entry, serial));
+    // So does a critical extension on another serial's entry: OpenSSL
+    // fails the whole CRL.
+    let beside_critical = edited(REMOVED, |crl| {
+        let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+        let mut other = entries[0].clone();
+        other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+        other.crl_entry_extensions = Some(vec![crl_extension(
+            "2.5.29.24",
+            true,
+            &[
+                0x18, 15, b'2', b'0', b'2', b'7', b'0', b'1', b'0', b'1', b'0', b'0', b'0', b'0',
+                b'0', b'0', b'Z',
+            ],
+        )]);
+        entries.push(other);
+    });
+    assert!(revoked(&[beside_critical]));
+    // A second entry for the serial that revokes counts.
+    let twice = edited(REMOVED, |crl| {
+        let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+        let mut plain = entries[0].clone();
+        plain.crl_entry_extensions = None;
+        entries.push(plain);
+    });
+    assert!(revoked(&[twice]));
+    // A listing as new in a CRL without nextUpdate counts beside it
+    // (CRL-004), in either order.
+    assert!(revoked(&[removed(), LoadedCrl::load(REVOKING).unwrap()]));
+    assert!(revoked(&[LoadedCrl::load(REVOKING).unwrap(), removed()]));
+    // An older one is superseded (CRL-016), but it is usable (CRL-002):
+    // beside another usable CRL the removeFromCRL listing counts and
+    // revokes, as beside `revoked.crl` below (CRL-T022).
+    let older = || edited(REVOKING, |crl| crl.tbs_cert_list.this_update = at(AT - 80));
+    assert!(revoked(&[removed(), older()]));
+    assert!(revoked(&[older(), removed()]));
+    // Another usable CRL, listing the certificate or not, keeps the
+    // listing counting (CRL-T022).
+    for beside in [
+        include_bytes!("../../../../tests/fixtures/good.crl").as_slice(),
+        include_bytes!("../../../../tests/fixtures/revoked.crl").as_slice(),
+    ] {
+        assert!(revoked(&[removed(), LoadedCrl::load(beside).unwrap()]));
+        assert!(revoked(&[LoadedCrl::load(beside).unwrap(), removed()]));
+    }
+    // The error names the newest counting listing, preferring one that
+    // revokes to a removeFromCRL one as new, in either order.
+    let named = |crls: &[LoadedCrl]| match evaluated(&cert, true, crls) {
+        Outcome::Revoked(error) => error.details[CRL_INDEX].as_u64(),
+        _ => None,
+    };
+    let as_new = || LoadedCrl::load(REVOKING).unwrap();
+    assert_eq!(named(&[removed(), as_new()]), Some(1));
+    assert_eq!(named(&[as_new(), removed()]), Some(0));
+    // A critical removeFromCRL listing as new revokes, so it is named.
+    let critical_as_new = || {
+        edited(REVOKING, |crl| {
+            crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+                Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 8])]);
+        })
+    };
+    assert_eq!(named(&[removed(), critical_as_new()]), Some(1));
+    assert_eq!(named(&[critical_as_new(), removed()]), Some(0));
+    // An older usable CRL's listing is superseded (CRL-016), so the
+    // removeFromCRL listing, counting beside it, is the cause.
+    let older =
+        || LoadedCrl::load(include_bytes!("../../../../tests/fixtures/revoked.crl")).unwrap();
+    assert_eq!(named(&[removed(), older()]), Some(0));
+    assert_eq!(named(&[older(), removed()]), Some(1));
+    // A newer usable CRL decides on its own (CRL-016): good when it
+    // leaves the certificate out, revoked when it lists it.
+    let newer = |base: &[u8]| edited(base, |crl| crl.tbs_cert_list.this_update = at(AT - 10));
+    assert!(matches!(
+        evaluated(
+            &cert,
+            true,
+            &[
+                removed(),
+                newer(include_bytes!("../../../../tests/fixtures/good.crl"))
+            ]
+        ),
+        Outcome::Good(1)
+    ));
+    assert!(revoked(&[
+        removed(),
+        newer(include_bytes!("../../../../tests/fixtures/revoked.crl"))
+    ]));
+    // An unusable CRL beside it is not used (CRL-012).
+    let expired =
+        LoadedCrl::load(include_bytes!("../../../../tests/fixtures/expired.crl")).unwrap();
+    assert!(good(&[removed(), expired]));
+}
+
+/// A CRL without nextUpdate revokes alone under webpki's other rules and
+/// CRL-052: not when it is a delta, indirect or reason-partitioned CRL,
+/// carries another critical extension or a critical cRLNumber, or its
+/// entry is critical or removeFromCRL (which releases, CRL-016).
+#[test]
+fn a_crl_without_next_update_revokes_only_when_usable() {
+    use ::der::Decode;
+    let crl = x509_cert::crl::CertificateList::from_der(include_bytes!(
+        "../../../../tests/fixtures/crl-root-no-next-update-revoked.crl"
+    ))
+    .unwrap();
+    let outer = crl.clone();
+    let base = crl.tbs_cert_list;
+    // Whether the test signer, listed by the CRL, is revoked by it alone:
+    // `evaluate_crls` decides, with every condition it applies.
+    let signer_cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let load = |tbs: &x509_cert::crl::TbsCertList| {
+        let mut list = outer.clone();
+        list.tbs_cert_list = tbs.clone();
+        LoadedCrl::load(&list.to_der().unwrap()).unwrap()
+    };
+    let revokes_without_next_update = |tbs: &x509_cert::crl::TbsCertList| {
+        matches!(
+            evaluated(&signer_cert, true, &[load(tbs)]),
+            Outcome::Revoked(_)
+        )
+    };
+    // Whether the CRL is usable apart from the missing nextUpdate
+    // (webpki's rules and CRL-052). A scoped CRL is judged this way: the signer lists no
+    // point, so it would be a scope miss before it could revoke.
+    let admitted = |tbs: &x509_cert::crl::TbsCertList| load(tbs).admits();
+    assert!(revokes_without_next_update(&base));
+    let extension = |oid: &str, critical: bool, value: &[u8]| x509_cert::ext::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+        critical,
+        extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+    };
+    let with_crl_extension = |e: x509_cert::ext::Extension| {
+        let mut tbs = base.clone();
+        tbs.crl_extensions.get_or_insert_with(Vec::new).push(e);
+        tbs
+    };
+    // Delta, indirect, reasons partition, another critical extension.
+    for (oid, critical, value) in [
+        ("2.5.29.27", true, &[2u8, 1, 1][..]),
+        ("2.5.29.28", true, &[0x30, 3, 0x84, 1, 0xff][..]),
+        ("2.5.29.28", true, &[0x30, 4, 0x83, 2, 0x07, 0x80][..]),
+        ("1.2.3.4", true, &[5, 0][..]),
+    ] {
+        let tbs = with_crl_extension(extension(oid, critical, value));
+        assert!(!revokes_without_next_update(&tbs), "{oid} {value:?}");
+    }
+    // webpki rejects a v1 CRL.
+    let mut v1 = base.clone();
+    v1.version = x509_cert::Version::V1;
+    assert!(!revokes_without_next_update(&v1));
+    // Each issuingDistributionPoint condition on its own, with a fullName
+    // point: plain is accepted; indirect, reasons, attribute-only are not.
+    let point = [
+        0xa0, 0x0c, 0xa0, 0x0a, 0x86, 0x08, b'h', b't', b't', b'p', b':', b'/', b'/', b'a',
+    ];
+    let idp = |extra: &[u8]| {
+        let mut body = point.to_vec();
+        body.extend_from_slice(extra);
+        let mut der = vec![0x30, body.len() as u8];
+        der.extend(body);
+        der
+    };
+    let plain = with_crl_extension(extension("2.5.29.28", true, &idp(&[])));
+    assert!(admitted(&plain));
+    for extra in [
+        &[0x84u8, 1, 0xff][..],
+        &[0x83, 2, 0x07, 0x80][..],
+        &[0x85, 1, 0xff][..],
+    ] {
+        let tbs = with_crl_extension(extension("2.5.29.28", true, &idp(extra)));
+        assert!(!admitted(&tbs), "{extra:?}");
+    }
+    // A malformed cRLNumber.
+    let mut number = base.clone();
+    for e in number.crl_extensions.iter_mut().flatten() {
+        if e.extn_id.to_string() == "2.5.29.20" {
+            e.extn_value = ::der::asn1::OctetString::new([0x02, 1, 0xff]).unwrap();
+        }
+    }
+    assert!(!revokes_without_next_update(&number));
+    // A well-formed cRLNumber marked critical, which webpki accepts
+    // (CRL-052).
+    let mut critical_number = base.clone();
+    mark_crl_number_critical(&mut critical_number);
+    assert!(!revokes_without_next_update(&critical_number));
+    // Another entry webpki rejects makes the whole CRL unusable.
+    let mut other = base.clone();
+    let mut indirect_entry = other.revoked_certificates.as_ref().unwrap()[0].clone();
+    indirect_entry.serial_number = x509_cert::serial_number::SerialNumber::from(4242u32);
+    indirect_entry.crl_entry_extensions = Some(vec![extension("2.5.29.29", false, &[0x30, 0])]);
+    other
+        .revoked_certificates
+        .as_mut()
+        .unwrap()
+        .push(indirect_entry);
+    assert!(!revokes_without_next_update(&other));
+    // No crlExtensions at all, which webpki requires.
+    let mut bare = base.clone();
+    bare.crl_extensions = None;
+    assert!(!revokes_without_next_update(&bare));
+    // A tbsCertList signature algorithm that differs from the outer one.
+    let mut mismatched = base.clone();
+    mismatched.signature.oid = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+    assert!(!revokes_without_next_update(&mismatched));
+    // A duplicate issuingDistributionPoint.
+    let mut twice = with_crl_extension(extension("2.5.29.28", true, &idp(&[])));
+    twice
+        .crl_extensions
+        .as_mut()
+        .unwrap()
+        .push(extension("2.5.29.28", true, &idp(&[])));
+    assert!(!revokes_without_next_update(&twice));
+    // A role-only issuingDistributionPoint, which webpki 0.103 rejects.
+    let role_only = with_crl_extension(extension("2.5.29.28", true, &[0x30, 3, 0x81, 1, 0xff]));
+    assert!(!admitted(&role_only));
+    // A non-critical unknown extension is ignorable.
+    let tbs = with_crl_extension(extension("1.2.3.4", false, &[5, 0]));
+    assert!(revokes_without_next_update(&tbs));
+    let with_entry_extension = |e: x509_cert::ext::Extension| {
+        let mut tbs = base.clone();
+        tbs.revoked_certificates.as_mut().unwrap()[0]
+            .crl_entry_extensions
+            .get_or_insert_with(Vec::new)
+            .push(e);
+        tbs
+    };
+    let removed = with_entry_extension(extension("2.5.29.21", false, &[0x0a, 1, 8]));
+    assert!(!revokes_without_next_update(&removed));
+    let held = with_entry_extension(extension("2.5.29.21", false, &[0x0a, 1, 6]));
+    assert!(revokes_without_next_update(&held));
+    let critical = with_entry_extension(extension("1.2.3.4", true, &[5, 0]));
+    assert!(!revokes_without_next_update(&critical));
+    // webpki understands a critical reasonCode and invalidityDate.
+    let compromised = with_entry_extension(extension("2.5.29.21", true, &[0x0a, 1, 1]));
+    assert!(revokes_without_next_update(&compromised));
+    let invalidity = with_entry_extension(extension(
+        "2.5.29.24",
+        true,
+        &[
+            0x18, 15, b'2', b'0', b'2', b'7', b'0', b'1', b'0', b'1', b'0', b'0', b'0', b'0', b'0',
+            b'0', b'Z',
+        ],
+    ));
+    assert!(revokes_without_next_update(&invalidity));
+    // An undefined reason, and a certificateIssuer (indirect), do not.
+    let unused = with_entry_extension(extension("2.5.29.21", false, &[0x0a, 1, 7]));
+    assert!(!revokes_without_next_update(&unused));
+    let indirect = with_entry_extension(extension("2.5.29.29", false, &[0x30, 0]));
+    assert!(!revokes_without_next_update(&indirect));
+}
+
+/// A revocation beside a path with a replaceable CRL names that path's
+/// certificate, and not one beside a path whose CRL cannot be replaced.
+#[test]
+fn a_revocation_names_a_path_with_a_replaceable_crl() {
+    let revoked = || {
+        Outcome::Revoked(revocation_error(
+            "r",
+            ErrorCode::CertificateRevoked,
+            "revoked",
+        ))
+    };
+    let error = revocation_failure(&[
+        on_path(0, "r", revoked()),
+        on_path(1, "u", failed(NOT_YET_VALID, ErrorCode::CrlNotYetValid)),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CertificateRevoked);
+    assert!(error.details.contains_key(WITH_REPLACEABLE_CRL));
+    let error = revocation_failure(&[
+        on_path(0, "r", revoked()),
+        on_path(1, "f", failed(FORGED, ErrorCode::InvalidCrlSignature)),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CertificateRevoked);
+    assert!(!error.details.contains_key(WITH_REPLACEABLE_CRL));
+}
+
+#[test]
+fn only_a_replaceable_crl_failure_names_its_certificate() {
+    for (rank, code) in [
+        (NOT_YET_VALID, ErrorCode::CrlNotYetValid),
+        (REPLACEABLE, ErrorCode::InvalidCrl),
+    ] {
+        let error = revocation_failure(&[evidence("a", failed(rank, code))]).unwrap();
+        assert_eq!(error.code, code);
+        assert!(error.details.contains_key(WITH_REPLACEABLE_CRL));
+        assert!(!error.details.contains_key("certificates_with_expired_crl"));
+        assert!(completable_path(&[evidence("a", failed(rank, code))]).is_some());
+    }
+    for (rank, code) in [
+        (UNUSABLE, ErrorCode::InvalidCrl),
+        (NO_CRL_SIGN, ErrorCode::InvalidCrl),
+        (FORGED, ErrorCode::InvalidCrlSignature),
+    ] {
+        let error = revocation_failure(&[evidence("a", failed(rank, code))]).unwrap();
+        assert_eq!(error.code, code);
+        assert!(!error.details.contains_key(WITH_REPLACEABLE_CRL));
+        assert!(completable_path(&[evidence("a", failed(rank, code))]).is_none());
+    }
+    // A certificate without a CRL beside one with a replaceable CRL:
+    // unknown status naming both.
+    let error = revocation_failure(&[
+        evidence("a", Outcome::Missing(None)),
+        evidence("b", failed(REPLACEABLE, ErrorCode::InvalidCrl)),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::RevocationUnknown);
+    assert!(error.details.contains_key("certificates_without_crl"));
+    assert!(error.details.contains_key(WITH_REPLACEABLE_CRL));
+}
+
+#[test]
+fn a_path_a_source_could_complete_is_reported_over_a_stuck_paths_failure() {
+    let expired = || failed(EXPIRED, ErrorCode::CrlExpired);
+    let forged = || failed(FORGED, ErrorCode::InvalidCrlSignature);
+    // Path 0's CRL is forged (no refresh fixes it); path 1 only has an
+    // expired CRL: path 1 is reported, so a source can refresh it.
+    let outcomes = [on_path(0, "f", forged()), on_path(1, "e", expired())];
+    let error = revocation_failure(&outcomes).unwrap();
+    assert_eq!(error.code, ErrorCode::CrlExpired);
+    assert!(error.details.contains_key("certificates_with_expired_crl"));
+    let error = completable_path(&outcomes).unwrap();
+    assert_eq!(error.code, ErrorCode::CrlExpired);
+    // A stuck path's certificate without a CRL is not named.
+    let outcomes = [
+        on_path(0, "f", forged()),
+        on_path(0, "m", Outcome::Missing(None)),
+        on_path(1, "e", expired()),
+    ];
+    let error = revocation_failure(&outcomes).unwrap();
+    assert_eq!(error.code, ErrorCode::CrlExpired);
+    // Every path stuck: the most specific failure decides, as before.
+    let error = revocation_failure(&[on_path(0, "f", forged())]).unwrap();
+    assert_eq!(error.code, ErrorCode::InvalidCrlSignature);
+    assert!(completable_path(&[on_path(0, "f", forged())]).is_none());
+}
+
+#[test]
+fn a_revocation_names_only_paths_a_source_could_complete() {
+    let revoked = || Outcome::Revoked(revocation_error("r", ErrorCode::CertificateRevoked, "x"));
+    let expired = || failed(EXPIRED, ErrorCode::CrlExpired);
+    // Path 1 only lacks or has expired CRLs: both named.
+    let error = revocation_failure(&[
+        on_path(0, "r", revoked()),
+        on_path(1, "m", Outcome::Missing(None)),
+        on_path(1, "e", expired()),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CertificateRevoked);
+    assert!(error.details.contains_key("certificates_without_crl"));
+    assert!(error.details.contains_key("certificates_with_expired_crl"));
+    // Path 1 also has a forged CRL that no refresh fixes: nothing on it
+    // is named, so no source is asked.
+    let error = revocation_failure(&[
+        on_path(0, "r", revoked()),
+        on_path(1, "m", Outcome::Missing(None)),
+        on_path(1, "e", expired()),
+        on_path(1, "f", failed(FORGED, ErrorCode::InvalidCrlSignature)),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CertificateRevoked);
+    assert!(!error.details.contains_key("certificates_without_crl"));
+    assert!(!error.details.contains_key("certificates_with_expired_crl"));
+}
+
+#[test]
+fn a_revocation_then_a_missing_crl_then_the_most_specific_failure_decides() {
+    // A certificate without any CRL outranks one whose CRL is unusable, so
+    // that it can still be retrieved.
+    let error = revocation_failure(&[
+        evidence("a", failed(FORGED, ErrorCode::InvalidCrlSignature)),
+        evidence("b", Outcome::Missing(None)),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::RevocationUnknown);
+    assert_eq!(
+        error.details["certificates_without_crl"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    // The unusable CRL is not hidden: it is reported beside the gap.
+    assert_eq!(
+        error.details["unusable_crl"]["code"],
+        "invalid_crl_signature"
+    );
+    // Without one, the highest-ranked failure decides.
+    let error = revocation_failure(&[
+        evidence("a", failed(EXPIRED, ErrorCode::CrlExpired)),
+        evidence("b", failed(UNUSABLE, ErrorCode::InvalidCrl)),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::InvalidCrl);
+    // A revocation outranks everything.
+    let revoked = reported_revocation_error("c", RevocationFailure::Revoked);
+    let error = revocation_failure(&[
+        evidence("a", Outcome::Missing(None)),
+        evidence("c", Outcome::Revoked(revoked)),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CertificateRevoked);
+    assert_eq!(error.details["affected_certificate"], "c");
+}
+
+#[test]
+fn a_revocation_decides_and_names_what_another_path_still_lacks() {
+    let revoked = || Outcome::Revoked(reported_revocation_error("r", RevocationFailure::Revoked));
+    let without = |error: &VerificationError| {
+        error
+            .details
+            .get("certificates_without_crl")
+            .map(|v| v.as_array().unwrap().len())
+    };
+    // One path revoked, another only lacking a CRL: the revocation
+    // decides, and the other path's gap is named for a CRL source.
+    let error = revocation_failure(&[
+        on_path(0, "leaf", Outcome::Good(0)),
+        on_path(0, "r", revoked()),
+        on_path(1, "leaf", Outcome::Good(0)),
+        on_path(1, "m", Outcome::Missing(None)),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CertificateRevoked);
+    assert_eq!(without(&error), Some(1));
+    // Every path revoked: nothing is named.
+    let error = revocation_failure(&[
+        on_path(0, "r", revoked()),
+        on_path(1, "m", Outcome::Missing(None)),
+        on_path(1, "r", revoked()),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CertificateRevoked);
+    assert_eq!(without(&error), None);
+    // A path that only lacks a CRL but fails other path checks (here,
+    // keyCertSign) could not be completed: nothing is named.
+    let mut blocked = on_path(1, "m", Outcome::Missing(None));
+    blocked.path_viable = false;
+    let error = revocation_failure(&[on_path(0, "r", revoked()), blocked]).unwrap();
+    assert_eq!(error.code, ErrorCode::CertificateRevoked);
+    assert_eq!(without(&error), None);
+    // A path with no revocation problem (rejected for another reason)
+    // names nothing either.
+    let error = revocation_failure(&[
+        on_path(0, "r", revoked()),
+        on_path(1, "leaf", Outcome::Good(0)),
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CertificateRevoked);
+    assert_eq!(without(&error), None);
+}
+
+#[test]
+fn only_paths_that_pass_other_checks_decide_an_unknown_status() {
+    let revoked = || Outcome::Revoked(reported_revocation_error("r", RevocationFailure::Revoked));
+    // Path 0 could verify but its CRL is unusable; path 1 fails other
+    // path checks and lacks a CRL. The usable path's failure decides,
+    // and path 1's certificate is not offered for retrieval.
+    let mut blocked = on_path(1, "m", Outcome::Missing(None));
+    blocked.path_viable = false;
+    let error = revocation_failure(&[
+        on_path(0, "a", failed(EXPIRED, ErrorCode::CrlExpired)),
+        blocked,
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CrlExpired);
+    // When no path passes other checks, every tried path decides.
+    let mut first = on_path(0, "a", failed(EXPIRED, ErrorCode::CrlExpired));
+    first.path_viable = false;
+    let mut second = on_path(1, "m", Outcome::Missing(None));
+    second.path_viable = false;
+    let error = revocation_failure(&[first, second]).unwrap();
+    assert_eq!(error.code, ErrorCode::RevocationUnknown);
+    // ... but names nothing for retrieval: no CRL could make it verify.
+    assert_eq!(
+        error.details["certificates_without_crl"],
+        serde_json::json!([])
+    );
+    // A specific CRL failure on such paths carries no such list.
+    let mut first = on_path(0, "a", failed(EXPIRED, ErrorCode::CrlExpired));
+    first.path_viable = false;
+    let error = revocation_failure(&[first]).unwrap();
+    assert_eq!(error.code, ErrorCode::CrlExpired);
+    assert!(!error.details.contains_key("certificates_without_crl"));
+    // A revocation on a path failing other checks does not hide the
+    // usable path's own failure.
+    let mut blocked = on_path(1, "r", revoked());
+    blocked.path_viable = false;
+    let error = revocation_failure(&[
+        on_path(0, "a", failed(EXPIRED, ErrorCode::CrlExpired)),
+        blocked,
+    ])
+    .unwrap();
+    assert_eq!(error.code, ErrorCode::CrlExpired);
+}
+
+#[test]
+fn a_crl_issuer_written_out_of_der_order_still_matches_the_chain() {
+    fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag, body.len() as u8];
+        out.extend_from_slice(body);
+        out
+    }
+    let atv = |oid_last: u8, value: &[u8]| {
+        tlv(
+            0x30,
+            &[tlv(0x06, &[0x55, 0x04, oid_last]), tlv(0x0c, value)].concat(),
+        )
+    };
+    // One RDN with O before CN: valid BER, not DER order.
+    let (cn, o) = (atv(0x03, b"b"), atv(0x0a, b"a"));
+    let raw = tlv(0x30, &tlv(0x31, &[o.clone(), cn.clone()].concat()));
+    let sorted = tlv(0x30, &tlv(0x31, &[cn, o].concat()));
+    // tbsCertList: version, signature algorithm, issuer.
+    let algorithm = tlv(
+        0x30,
+        &tlv(0x06, &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02]),
+    );
+    let tbs = tlv(0x30, &[tlv(0x02, &[1]), algorithm, raw.clone()].concat());
+    let crl = tlv(0x30, &tbs);
+    // The chain's names are re-encoded, so sorted.
+    let reencoded = x509_cert::name::Name::from_der(&raw)
+        .unwrap()
+        .to_der()
+        .unwrap();
+    assert_eq!(reencoded, sorted);
+    let issuer = crl_issuer(&crl);
+    assert!(issuer.is_some());
+    let issuer = issuer.map(|issuer| issuer.digest());
+    for (name, applies) in [(sorted, true), (b"other".to_vec(), false)] {
+        let name = CanonicalName::new(name).digest();
+        assert_eq!(
+            crl_may_apply(issuer.as_ref(), &BTreeSet::from([&name])),
+            applies
+        );
+    }
+    assert!(crl_may_apply(None, &BTreeSet::new()));
+}
+
+/// The signer of a committed PE fixture.
+pub(in crate::trust) fn signer(pe: &[u8]) -> Certificate {
+    let pe = crate::parse::Pe::parse(pe).unwrap();
+    let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
+    sd.certificate_choices()[0].x509().unwrap().clone()
+}
+/// [`Coverage::of`] a certificate by a CRL's fields.
+fn coverage(tbs: &x509_cert::crl::TbsCertList, cert: &Certificate, end_entity: bool) -> Coverage {
+    let issuer = read_name(&tbs.issuer);
+    let cert = DecodedCertificate::from_certificate(cert.clone());
+    let coverage = Coverage::of(&CrlScope::of(tbs, &issuer), &issuer, &cert, end_entity);
+    assert!(!coverage.too_many);
+    coverage
+}
+/// Whether a listing in a CRL of these fields counts.
+fn listing_in_scope(
+    tbs: &x509_cert::crl::TbsCertList,
+    cert: &Certificate,
+    end_entity: bool,
+) -> bool {
+    coverage(tbs, cert, end_entity).covers
+}
+/// Whether a CRL of these fields decides alone.
+fn authority_for(
+    tbs: &x509_cert::crl::TbsCertList,
+    cert: &Certificate,
+    end_entity: bool,
+) -> Option<bool> {
+    coverage(tbs, cert, end_entity).authority
+}
+fn tbs(crl: &[u8]) -> x509_cert::crl::TbsCertList {
+    CertificateList::from_der(crl).unwrap().tbs_cert_list
+}
+
+/// The validation time of the direct `evaluate_crls` tests below.
+const AT: u64 = 1_800_000_000;
+pub(in crate::trust) const REVOKING: &[u8] =
+    include_bytes!("../../../../tests/fixtures/crl-root-no-next-update-revoked.crl");
+
+pub(in crate::trust) fn at(seconds: u64) -> x509_cert::time::Time {
+    x509_cert::time::Time::UtcTime(
+        ::der::asn1::UtcTime::from_unix_duration(core::time::Duration::from_secs(seconds)).unwrap(),
+    )
+}
+fn crl_extension(oid: &str, critical: bool, value: &[u8]) -> x509_cert::ext::Extension {
+    x509_cert::ext::Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap(oid),
+        critical,
+        extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+    }
+}
+/// A committed CRL after `edit`, loaded as production loads it. Its
+/// signature no longer verifies; these tests stand in for that check.
+pub(in crate::trust) fn edited(base: &[u8], edit: impl FnOnce(&mut CertificateList)) -> LoadedCrl {
+    let mut crl = CertificateList::from_der(base).unwrap();
+    edit(&mut crl);
+    LoadedCrl::load(&crl.to_der().unwrap()).unwrap()
+}
+/// The outcome for `cert` as an end entity, every CRL counting as
+/// authenticated under its issuer's key.
+fn evaluated(cert: &Certificate, crl_sign: bool, crls: &[LoadedCrl]) -> Outcome {
+    evaluated_with(cert, crl_sign, crls, &[])
+}
+/// [`evaluated`] with the bodies a source returned that did not load.
+fn evaluated_with(
+    cert: &Certificate,
+    crl_sign: bool,
+    crls: &[LoadedCrl],
+    refused: &[RefusedCrl],
+) -> Outcome {
+    evidence_signed_at(cert, crl_sign, crls, refused, None).outcome
+}
+/// The evidence for `cert` as an end entity, timestamped at `signed_at`
+/// if given (TIME-015).
+pub(in crate::trust) fn evidence_signed_at(
+    cert: &Certificate,
+    crl_sign: bool,
+    crls: &[LoadedCrl],
+    refused: &[RefusedCrl],
+    signed_at: Option<u64>,
+) -> CertificateEvidence {
+    evidence_verified(
+        cert,
+        crl_sign,
+        crls,
+        refused,
+        signed_at.map(signer_at),
+        &mut |_, _| Ok(Some(true)),
+    )
+}
+/// [`evidence_signed_at`] with each CRL's signature check given.
+fn evidence_verified(
+    cert: &Certificate,
+    crl_sign: bool,
+    crls: &[LoadedCrl],
+    refused: &[RefusedCrl],
+    signed_at: Option<SignedAt>,
+    verify: &mut dyn FnMut(usize, &LoadedCrl) -> SignatureCheck,
+) -> CertificateEvidence {
+    let issuer = IssuerKey {
+        spki: Vec::new(),
+        key_id: None,
+        certificates: Vec::new(),
+        other_key_ids: Vec::new(),
+        undisprovable: false,
+        crl_sign,
+        key_usage_malformed: None,
+        key_usage_omits: false,
+    };
+    let cert = DecodedCertificate::from_certificate(cert.clone());
+    evaluate_crls(
+        &cert,
+        Position::Signer { signed_at },
+        &issuer,
+        crls,
+        loading::RefusedCrls {
+            bodies: refused,
+            names: &Default::default(),
+        },
+        AT,
+        verify,
+    )
+    .unwrap()
+}
+
+/// A REVOKING CRL issued at `this_update` whose one entry, for the
+/// signer, is dated `revoked_at` with these entry extensions.
+fn listing(
+    this_update: u64,
+    revoked_at: u64,
+    extensions: Vec<x509_cert::ext::Extension>,
+) -> LoadedCrl {
+    edited(REVOKING, |crl| {
+        crl.tbs_cert_list.this_update = at(this_update);
+        let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+        entry.revocation_date = at(revoked_at);
+        entry.crl_entry_extensions = (!extensions.is_empty()).then_some(extensions);
+    })
+}
+pub(in crate::trust) fn reason(code: u8) -> x509_cert::ext::Extension {
+    crl_extension("2.5.29.21", false, &[0x0a, 1, code])
+}
+fn invalid_at(seconds: u64) -> x509_cert::ext::Extension {
+    let time =
+        ::der::asn1::GeneralizedTime::from_unix_duration(core::time::Duration::from_secs(seconds))
+            .unwrap();
+    crl_extension("2.5.29.24", false, &time.to_der().unwrap())
+}
+
+/// TIME-015: only affiliationChanged, superseded and cessationOfOperation
+/// dated after the signing time set a listing aside; the revocationDate
+/// and an invalidityDate must both be later; every entry for the serial
+/// must qualify; a reasonCode of another shape revokes.
+#[test]
+fn listed_after_signing_reads_every_reason_and_both_dates() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let serial = cert.tbs_certificate.serial_number.as_bytes().to_vec();
+    let read = |crl: &LoadedCrl, signed: u64| listed_after_signing(crl, &serial, signer_at(signed));
+    for code in [0u8, 1, 2, 3, 4, 5, 6, 8, 9, 10] {
+        let crl = listing(AT - 50, AT - 60, vec![reason(code)]);
+        let expected = [3, 4, 5].contains(&code).then_some(DiscountedEntry {
+            revoked_at: AT - 60,
+            reason: code,
+            invalid_at: None,
+        });
+        assert_eq!(read(&crl, AT - 61), expected, "reasonCode {code}");
+        // A TSA's own certificate at its token's time reads unspecified
+        // by date too (TIME-017), and every other reason alike.
+        let tsa = SignedAt {
+            at: AT - 61,
+            tsa: true,
+        };
+        let tsa_expected = [0, 3, 4, 5].contains(&code).then_some(DiscountedEntry {
+            revoked_at: AT - 60,
+            reason: code,
+            invalid_at: None,
+        });
+        assert_eq!(
+            listed_after_signing(&crl, &serial, tsa),
+            tsa_expected,
+            "TSA reasonCode {code}"
+        );
+        assert_eq!(
+            listed_after_signing(&crl, &serial, SignedAt { at: AT - 60, ..tsa }),
+            None,
+            "TSA reasonCode {code}"
+        );
+        // At the signing time, and before it, every reason revokes.
+        assert_eq!(read(&crl, AT - 60), None, "reasonCode {code}");
+        assert_eq!(read(&crl, AT - 59), None, "reasonCode {code}");
+    }
+    // No reasonCode revokes whatever the date.
+    assert_eq!(read(&listing(AT - 50, AT - 60, vec![]), AT - 61), None);
+    // An invalidityDate at or before the signing time revokes; a later
+    // one does not.
+    for (invalid, expected) in [
+        (AT - 62, None),
+        (AT - 61, None),
+        (
+            AT - 60,
+            Some(DiscountedEntry {
+                revoked_at: AT - 60,
+                reason: 4,
+                invalid_at: Some(AT - 60),
+            }),
+        ),
+    ] {
+        let crl = listing(AT - 50, AT - 60, vec![reason(4), invalid_at(invalid)]);
+        assert_eq!(read(&crl, AT - 61), expected, "invalidityDate {invalid}");
+    }
+    // A reasonCode of another shape is not read as superseded.
+    let long = crl_extension("2.5.29.21", false, &[0x0a, 2, 0, 4]);
+    let crl = edited(REVOKING, |crl| {
+        let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+        entry.revocation_date = at(AT - 60);
+        entry.crl_entry_extensions = Some(vec![long]);
+    });
+    assert_eq!(
+        listed_after_signing(&crl, &serial, signer_at(AT - 61)),
+        None
+    );
+    // Two entries for the serial: both must qualify.
+    let twice = |second: u8| {
+        edited(REVOKING, |crl| {
+            let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+            entries[0].revocation_date = at(AT - 60);
+            entries[0].crl_entry_extensions = Some(vec![reason(4)]);
+            let mut other = entries[0].clone();
+            other.crl_entry_extensions = Some(vec![reason(second)]);
+            entries.push(other);
+        })
+    };
+    assert_eq!(
+        listed_after_signing(&twice(5), &serial, signer_at(AT - 61)).map(|e| e.reason),
+        Some(4)
+    );
+    assert_eq!(
+        listed_after_signing(&twice(1), &serial, signer_at(AT - 61)),
+        None
+    );
+    // Another serial's entry is not read.
+    assert_eq!(
+        listed_after_signing(&twice(5), &[0x7f], signer_at(AT - 61)),
+        None
+    );
+    // An entry is read only as the rule reads it, or it revokes: a
+    // repeated reasonCode (keyCompromise, then superseded), a repeated
+    // invalidityDate, a critical reasonCode, and another critical entry
+    // extension each revoke, though the reader admits the critical
+    // reasonCode (CRL-T067).
+    let read_with = |extensions: Vec<x509_cert::ext::Extension>| {
+        read(&listing(AT - 50, AT - 60, extensions), AT - 61)
+    };
+    assert_eq!(read_with(vec![reason(1), reason(4)]), None);
+    assert_eq!(read_with(vec![reason(4), reason(4)]), None);
+    assert_eq!(
+        read_with(vec![reason(4), invalid_at(AT - 62), invalid_at(AT - 60)]),
+        None
+    );
+    assert_eq!(
+        read_with(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 4])]),
+        None
+    );
+    assert_eq!(
+        read_with(vec![reason(4), crl_extension("1.2.3.4", true, &[5, 0])]),
+        None
+    );
+    // An entry dated after its own CRL's thisUpdate revokes, by its
+    // revocationDate or its invalidityDate; one at thisUpdate does not.
+    assert_eq!(
+        read(&listing(AT - 60, AT - 59, vec![reason(4)]), AT - 61),
+        None
+    );
+    assert!(read(&listing(AT - 60, AT - 60, vec![reason(4)]), AT - 61).is_some());
+    assert_eq!(
+        read(
+            &listing(AT - 60, AT - 60, vec![reason(4), invalid_at(AT - 59)]),
+            AT - 61
+        ),
+        None
+    );
+    // A critical extension on another serial's entry: nothing in that
+    // CRL is discounted, as CRL-016 releases nothing from it.
+    let beside_critical = edited(REVOKING, |crl| {
+        let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+        entries[0].revocation_date = at(AT - 60);
+        entries[0].crl_entry_extensions = Some(vec![reason(4)]);
+        let mut other = entries[0].clone();
+        other.serial_number = x509_cert::serial_number::SerialNumber::from(0x7f_u8);
+        other.crl_entry_extensions = Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 1])]);
+        entries.push(other);
+    });
+    assert_eq!(read(&beside_critical, AT - 61), None);
+    // A non-critical extension the rule does not read is left alone.
+    assert!(read_with(vec![reason(4), crl_extension("1.2.3.4", false, &[5, 0])]).is_some());
+}
+
+/// TIME-015 and TIME-016: a CRL whose listing is discounted decides the
+/// status as one that does not list the certificate, and is named. Any
+/// other listing that counts keeps every listing counting: a newer or an
+/// older keyCompromise one, and one in a CRL that is not usable (a
+/// repeated reasonCode, which the reader rejects, or another entry's
+/// critical extension). Without a signing time the listing revokes.
+#[test]
+fn a_listing_after_the_signing_time_clears_and_is_named() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let signed = Some(AT - 61);
+    let after = || listing(AT - 50, AT - 60, vec![reason(4)]);
+    let evidence = evidence_signed_at(&cert, true, &[after()], &[], signed);
+    assert!(matches!(evidence.outcome, Outcome::Good(0)));
+    let discounted = evidence.revoked_after_signing.expect("named");
+    assert_eq!(
+        (
+            discounted.crl,
+            discounted.entry.revoked_at,
+            discounted.entry.reason
+        ),
+        (0, AT - 60, 4)
+    );
+    // Untimestamped: the same listing revokes.
+    let evidence = evidence_signed_at(&cert, true, &[after()], &[], None);
+    assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+    assert!(evidence.revoked_after_signing.is_none());
+    // TIME-017: an unspecified listing after the time clears a TSA, at
+    // its token's time, and is named; it revokes a timestamped signer.
+    let unspecified = || listing(AT - 50, AT - 60, vec![reason(0)]);
+    let tsa = Some(SignedAt {
+        at: AT - 61,
+        tsa: true,
+    });
+    let evidence = evidence_verified(&cert, true, &[unspecified()], &[], tsa, &mut |_, _| {
+        Ok(Some(true))
+    });
+    assert!(matches!(evidence.outcome, Outcome::Good(0)));
+    assert_eq!(
+        evidence
+            .revoked_after_signing
+            .map(|named| named.entry.reason),
+        Some(0)
+    );
+    let evidence = evidence_signed_at(&cert, true, &[unspecified()], &[], signed);
+    assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+    assert!(evidence.revoked_after_signing.is_none());
+    // A newer CRL listing it for keyCompromise revokes, in either order.
+    let compromised = || listing(AT - 40, AT - 60, vec![reason(1)]);
+    for crls in [[after(), compromised()], [compromised(), after()]] {
+        let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+        assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+        assert!(evidence.revoked_after_signing.is_none());
+    }
+    // An older keyCompromise listing keeps the newer CRL's listing
+    // counting, so it revokes, in either order, though CRL-004 would
+    // not count the older listing beside a newer CRL that left the
+    // certificate out.
+    let older = || listing(AT - 70, AT - 80, vec![reason(1)]);
+    for crls in [[after(), older()], [older(), after()]] {
+        let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+        assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+        assert!(evidence.revoked_after_signing.is_none());
+    }
+    // A CRL the reader rejects for a repeated reasonCode (keyCompromise,
+    // then superseded) beside a usable CRL that leaves the certificate
+    // out still revokes, as before TIME-015 (CRL-T022), in either order.
+    let clear_at = |this_update: u64| {
+        edited(REVOKING, move |crl| {
+            crl.tbs_cert_list.this_update = at(this_update);
+            crl.tbs_cert_list.revoked_certificates = None;
+        })
+    };
+    let repeated = || listing(AT - 50, AT - 60, vec![reason(1), reason(4)]);
+    assert!(repeated().rejection().is_some());
+    for crls in [
+        [clear_at(AT - 50), repeated()],
+        [repeated(), clear_at(AT - 50)],
+    ] {
+        let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+        assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+    }
+    // A CRL whose own listing qualifies but that is not usable, for a
+    // critical cRLNumber (CRL-052), keeps it counting too.
+    let unusable = || {
+        edited(REVOKING, |crl| {
+            crl.tbs_cert_list.this_update = at(AT - 50);
+            let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+            entry.revocation_date = at(AT - 60);
+            entry.crl_entry_extensions = Some(vec![reason(4)]);
+            // A critical cRLNumber, which CRL-052 makes unusable.
+            let extensions = crl
+                .tbs_cert_list
+                .crl_extensions
+                .get_or_insert_with(Vec::new);
+            extensions.retain(|e| crate::oid::dotted(&e.extn_id) != "2.5.29.20");
+            extensions.push(crl_extension("2.5.29.20", true, &[0x02, 0x01, 0x05]));
+        })
+    };
+    assert!(unusable().rejection().is_some());
+    assert!(
+        listed_after_signing(
+            &unusable(),
+            cert.tbs_certificate.serial_number.as_bytes(),
+            signer_at(AT - 61)
+        )
+        .is_some()
+    );
+    for crls in [
+        [clear_at(AT - 50), unusable()],
+        [unusable(), clear_at(AT - 50)],
+    ] {
+        let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+        assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+    }
+    // Beside an equally new aACompromise listing, the revocation names
+    // that CRL, not the one TIME-015 would have discounted, in either
+    // order, though the discounted one is the smaller encoding (CRL-059).
+    let compromised_alike = || listing(AT - 50, AT - 60, vec![reason(10)]);
+    assert!(after().bytes < compromised_alike().bytes);
+    for (crls, cause) in [
+        ([after(), compromised_alike()], 1),
+        ([compromised_alike(), after()], 0),
+    ] {
+        let Outcome::Revoked(error) = evidence_signed_at(&cert, true, &crls, &[], signed).outcome
+        else {
+            panic!("revoked");
+        };
+        assert_eq!(error.details[CRL_INDEX].as_u64(), Some(cause));
+    }
+    // An authenticated, current keyCompromise listing in a CRL whose
+    // issuingDistributionPoint does not decode, so that its scope cannot
+    // be read and the listing does not count, still keeps the other
+    // listing counting, in either order.
+    let unscoped = || {
+        edited(REVOKING, |crl| {
+            crl.tbs_cert_list.this_update = at(AT - 70);
+            let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+            entry.revocation_date = at(AT - 80);
+            entry.crl_entry_extensions = Some(vec![reason(1)]);
+            crl.tbs_cert_list
+                .crl_extensions
+                .get_or_insert_with(Vec::new)
+                .push(crl_extension("2.5.29.28", true, &[0x30, 0x02, 0xff, 0x00]));
+        })
+    };
+    for crls in [[after(), unscoped()], [unscoped(), after()]] {
+        let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+        assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+    }
+    // A CRL of the issuer's name that another of its keys signed (its
+    // authorityKeyIdentifier names that key, so CRL-018 leaves it to that
+    // key's path) and that lists the signer for keyCompromise keeps the
+    // listing counting on this path, in either order.
+    let other_key = || {
+        edited(REVOKING, |crl| {
+            crl.tbs_cert_list.this_update = at(AT - 70);
+            let entry = &mut crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0];
+            entry.revocation_date = at(AT - 80);
+            entry.crl_entry_extensions = Some(vec![reason(1)]);
+            crl.tbs_cert_list
+                .crl_extensions
+                .get_or_insert_with(Vec::new)
+                .push(crl_extension(
+                    "2.5.29.35",
+                    false,
+                    &[0x30, 0x03, 0x80, 0x01, 0x02],
+                ));
+        })
+    };
+    let issuer = IssuerKey {
+        spki: Vec::new(),
+        key_id: Some(vec![1]),
+        certificates: Vec::new(),
+        other_key_ids: Vec::new(),
+        undisprovable: false,
+        crl_sign: true,
+        key_usage_malformed: None,
+        key_usage_omits: false,
+    };
+    let decoded = DecodedCertificate::from_certificate(cert.clone());
+    let judged = |crls: &[LoadedCrl], other: usize| {
+        evaluate_crls(
+            &decoded,
+            Position::Signer {
+                signed_at: signed.map(signer_at),
+            },
+            &issuer,
+            crls,
+            loading::RefusedCrls {
+                bodies: &[],
+                names: &Default::default(),
+            },
+            AT,
+            &mut |j, _| Ok(Some(j != other)),
+        )
+        .unwrap()
+        .outcome
+    };
+    for (crls, other) in [([after(), other_key()], 1), ([other_key(), after()], 0)] {
+        assert!(matches!(judged(&crls, other), Outcome::Revoked(_)));
+    }
+    // Without its listing, the other key's CRL leaves the discount alone.
+    let other_clear = || {
+        edited(REVOKING, |crl| {
+            crl.tbs_cert_list.this_update = at(AT - 70);
+            crl.tbs_cert_list.revoked_certificates = None;
+            crl.tbs_cert_list
+                .crl_extensions
+                .get_or_insert_with(Vec::new)
+                .push(crl_extension(
+                    "2.5.29.35",
+                    false,
+                    &[0x30, 0x03, 0x80, 0x01, 0x02],
+                ));
+        })
+    };
+    assert!(matches!(
+        judged(&[after(), other_clear()], 1),
+        Outcome::Good(0)
+    ));
+    // Nothing is discounted beside a listing rssig cannot read: an older
+    // CRL of the issuer that lists it and cannot be authenticated (an
+    // algorithm the engine cannot verify, or forged), or an older,
+    // current body a source returned that did not load and claims the
+    // issuer; the discounted listing then revokes, in either order.
+    for check in [None, Some(false)] {
+        for (crls, unread) in [([after(), older()], 1), ([older(), after()], 0)] {
+            let evidence = evidence_verified(
+                &cert,
+                true,
+                &crls,
+                &[],
+                signed.map(signer_at),
+                &mut |j, _| Ok(if j == unread { check } else { Some(true) }),
+            );
+            assert!(matches!(evidence.outcome, Outcome::Revoked(_)), "{check:?}");
+        }
+    }
+    let issuer = after().tbs.issuer.to_der().unwrap();
+    let body = |this_update: u64, next_update: u64| RefusedCrl {
+        issuer: issuer.clone(),
+        this_update: Some(this_update),
+        next_update: Some(next_update),
+        blocks: None,
+    };
+    let evidence = evidence_signed_at(&cert, true, &[after()], &[body(AT - 70, AT + 1000)], signed);
+    assert!(matches!(evidence.outcome, Outcome::Revoked(_)));
+    // An expired body says nothing current, as CRL-061 reads it.
+    let evidence = evidence_signed_at(&cert, true, &[after()], &[body(AT - 70, AT - 1)], signed);
+    assert!(matches!(evidence.outcome, Outcome::Good(0)));
+    // An older CRL of the issuer that cannot be authenticated and does
+    // not list the certificate leaves the discounted listing alone.
+    let evidence = evidence_verified(
+        &cert,
+        true,
+        &[after(), clear_at(AT - 70)],
+        &[],
+        signed.map(signer_at),
+        &mut |j, _| Ok(if j == 1 { None } else { Some(true) }),
+    );
+    assert!(matches!(evidence.outcome, Outcome::Good(0)));
+    // A newer CRL that does not list it decides; the older discounted
+    // listing is not named.
+    let evidence = evidence_signed_at(&cert, true, &[after(), clear_at(AT - 40)], &[], signed);
+    assert!(matches!(evidence.outcome, Outcome::Good(1)));
+    assert!(evidence.revoked_after_signing.is_none());
+    // ... and is logged as a listing that did not decide; the named one
+    // is not.
+    assert_eq!(
+        (evidence.ignored_listings, evidence.other_discounted),
+        (1, 0)
+    );
+    let evidence = evidence_signed_at(&cert, true, &[after()], &[], signed);
+    assert_eq!(
+        (evidence.ignored_listings, evidence.other_discounted),
+        (0, 0)
+    );
+    // Two equally new CRLs whose listings are both discounted: the
+    // smaller encoding is named, the other is logged as discounted too,
+    // not as one that did not decide, in either order.
+    let cessation = || listing(AT - 50, AT - 60, vec![reason(5)]);
+    let smaller = if after().bytes < cessation().bytes {
+        4
+    } else {
+        5
+    };
+    for crls in [[after(), cessation()], [cessation(), after()]] {
+        let evidence = evidence_signed_at(&cert, true, &crls, &[], signed);
+        assert!(matches!(evidence.outcome, Outcome::Good(_)));
+        let named = evidence.revoked_after_signing.expect("named");
+        assert_eq!(named.entry.reason, smaller);
+        assert_eq!(
+            (evidence.ignored_listings, evidence.other_discounted),
+            (0, 1)
+        );
+    }
+}
+/// CRL-061: a body that did not load but claims the certificate's issuer
+/// leaves a status that a usable CRL decided unknown, unless the deciding
+/// CRL is newer than it; with no usable CRL, or a revocation, nothing
+/// changes.
+#[test]
+fn a_refused_crl_makes_a_good_status_unknown_unless_a_newer_crl_decides() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let good = || LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap();
+    let decided = good().tbs.this_update.to_unix_duration().as_secs();
+    let issuer = good().tbs.issuer.to_der().unwrap();
+    let body = |this_update: Option<u64>| RefusedCrl {
+        issuer: issuer.clone(),
+        this_update,
+        next_update: Some(AT + 1000),
+        blocks: None,
+    };
+    let outcome = |refused: &[RefusedCrl]| evaluated_with(&cert, true, &[good()], refused);
+    assert!(matches!(outcome(&[]), Outcome::Good(0)));
+    // No newer than the deciding CRL: unknown, as with no CRL at all.
+    for this_update in [Some(decided), Some(decided + 1), Some(AT), None] {
+        assert!(
+            matches!(outcome(&[body(this_update)]), Outcome::Missing(None)),
+            "{this_update:?}"
+        );
+    }
+    // Older: the deciding CRL is newer and decides.
+    assert!(matches!(
+        outcome(&[body(Some(decided - 1))]),
+        Outcome::Good(0)
+    ));
+    // Any one body that counts is enough, in any order.
+    let older = body(Some(decided - 1));
+    assert!(matches!(
+        outcome(&[older.clone(), body(Some(decided))]),
+        Outcome::Missing(None)
+    ));
+    assert!(matches!(
+        outcome(&[body(Some(decided)), older]),
+        Outcome::Missing(None)
+    ));
+    // No usable CRL: the status was unknown already, and keeps its reason.
+    assert!(matches!(
+        evaluated_with(&cert, true, &[], &[body(Some(decided))]),
+        Outcome::Missing(None)
+    ));
+}
+
+/// CRL-061: a body counts only while a loaded CRL's listing would (current
+/// at the validation time) and only for the issuer it claims.
+#[test]
+fn a_refused_crl_counts_only_while_it_is_current_and_for_its_issuer() {
+    use core::str::FromStr;
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let good = || LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap();
+    let decided = good().tbs.this_update.to_unix_duration().as_secs();
+    let issuer = good().tbs.issuer.to_der().unwrap();
+    let refused = |issuer: &[u8], this_update, next_update| RefusedCrl {
+        issuer: issuer.to_vec(),
+        this_update,
+        next_update,
+        blocks: None,
+    };
+    let outcome = |body: RefusedCrl| evaluated_with(&cert, true, &[good()], &[body]);
+    // Expired, or not yet current: no listing of it would count.
+    assert!(matches!(
+        outcome(refused(&issuer, Some(decided), Some(AT))),
+        Outcome::Good(0)
+    ));
+    assert!(matches!(
+        outcome(refused(&issuer, Some(AT + 1), Some(AT + 1000))),
+        Outcome::Good(0)
+    ));
+    // One that never expires, or whose nextUpdate does not read, counts.
+    assert!(matches!(
+        outcome(refused(&issuer, Some(decided), None)),
+        Outcome::Missing(None)
+    ));
+    // Another issuer's name: not this certificate's issuer's.
+    let other = x509_cert::name::Name::from_str("CN=another issuer").unwrap();
+    assert!(matches!(
+        outcome(refused(&other.to_der().unwrap(), Some(decided), None)),
+        Outcome::Good(0)
+    ));
+    // The issuer's name written another way, as CRL-041 compares names.
+    let upper = x509_cert::name::Name::from_str("CN=RSSIG TEST ROOT").unwrap();
+    assert!(matches!(
+        outcome(refused(&upper.to_der().unwrap(), Some(decided), None)),
+        Outcome::Missing(None)
+    ));
+}
+
+/// The name a refused body claims is prepared once for a verification,
+/// however many certificates it is compared with (LIMIT-T048).
+#[test]
+fn the_issuer_a_refused_body_claims_is_prepared_once() {
+    let name = |text: &str| CanonicalName::new(crate::trust::rssig_path::tests::forge::name(text));
+    let body = |claimed: &str| RefusedCrl {
+        issuer: name(claimed).der().to_vec(),
+        this_update: None,
+        next_update: None,
+        blocks: None,
+    };
+    let refused = loading::RefusedCrls {
+        bodies: &[body("CN=A"), body("CN= a"), body("CN=B")],
+        names: &Default::default(),
+    };
+    // Two of the bodies' and one of the certificate's; then the last's.
+    for (issuer, counts, prepared) in [
+        ("CN=a", true, 2),
+        ("CN=C", false, 3),
+        ("CN=b", true, 1),
+        ("CN=C", false, 1),
+    ] {
+        let issuer = name(issuer);
+        names_prepared();
+        assert_eq!(refused.could_count(&issuer, 0, AT), counts);
+        assert_eq!(names_prepared(), prepared);
+    }
+}
+
+/// A name that does not encode is kept as one of no bytes: no certificate
+/// that decodes has one, and each caller that meets one fails, where two of
+/// them, or none, would match.
+#[test]
+fn a_name_that_does_not_encode_fails_every_caller_closed() {
+    let nameless = || {
+        let der = include_bytes!("../../../../tests/fixtures/root.der");
+        let cert = DecodedCertificate::decode(der).unwrap();
+        cert.scope().without_names();
+        cert
+    };
+    let cert = nameless();
+    // The CRLs of its issuer, and what names an issuer's certificate.
+    let issuer = IssuerKey::of(&DecodedCertificate::decode(cert.der()).unwrap(), true).unwrap();
+    let good = LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap();
+    let bodies = [RefusedCrl {
+        issuer: Vec::new(),
+        this_update: None,
+        next_update: None,
+        blocks: None,
+    }];
+    let refused = loading::RefusedCrls {
+        bodies: &bodies,
+        names: &Default::default(),
+    };
+    let evidence = evaluate_crls(
+        &cert,
+        Position::Ca,
+        &issuer,
+        &[good],
+        refused,
+        AT,
+        &mut |_, _| Ok(Some(true)),
+    );
+    assert!(evidence.is_none());
+    assert!(CertificateName::of(&cert).is_err());
+    assert!(IssuerKey::of(&cert, false).is_err());
+    // The anchor's roots: as the one the path ends at, and beside it.
+    let whole = DecodedCertificate::decode(cert.der()).unwrap();
+    let without_subject = DecodedCertificate::decode(cert.der()).unwrap();
+    without_subject.scope().without_subject();
+    for (roots, reads) in [
+        ([nameless(), whole.clone()], false),
+        ([without_subject, whole.clone()], false),
+        ([whole, nameless()], true),
+    ] {
+        let budget = Budget::default();
+        let evaluator = PathEvaluator {
+            signer: &cert,
+            embedded: &[],
+            eku_free: false,
+            roots_with_eku: &[],
+            anchor_certificates: &roots,
+            anchor_crl_sign: &[RootCrlSign::of(&roots[0]), RootCrlSign::of(&roots[1])],
+            crls: &[],
+            refused,
+            now: AT,
+            revocation: true,
+            lifetime_signed_at: None,
+            signer_signed_at: None,
+            fractional_at: None,
+            policy_inputs: &PolicyInputs::RSSIG,
+            policy_steps: Default::default(),
+            budget: &budget,
+            state: Default::default(),
+        };
+        assert_eq!(evaluator.anchor_key(&[0]).is_ok(), reads);
+    }
+}
+
+/// CRL-061: a body that did not load never turns a revocation into
+/// unknown, nor a revoked certificate good.
+#[test]
+fn a_refused_crl_never_overrides_a_revocation() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let listing = LoadedCrl::load(REVOKING).unwrap();
+    let issuer = listing.tbs.issuer.to_der().unwrap();
+    let body = RefusedCrl {
+        issuer,
+        this_update: None,
+        next_update: None,
+        blocks: None,
+    };
+    assert!(matches!(
+        evaluated_with(&cert, true, &[listing], &[body]),
+        Outcome::Revoked(_)
+    ));
+}
+
+/// CRL-061: the bodies kept for one issuer are bounded; past the bound they
+/// become one that always counts, so the status stays unknown.
+#[cfg(feature = "retrieval")]
+#[test]
+fn refused_bodies_are_bounded_per_issuer_and_then_always_count() {
+    let mut store = TrustStore::default();
+    let body = |issuer: &[u8], this_update| RefusedCrl {
+        issuer: issuer.to_vec(),
+        this_update: Some(this_update),
+        next_update: Some(AT + 1000),
+        blocks: None,
+    };
+    for t in 0..MAX_REFUSED_PER_ISSUER as u64 {
+        store.note_refused(body(b"a", t));
+        store.note_refused(body(b"a", t));
+    }
+    store.note_refused(body(b"b", 1));
+    assert_eq!(store.refused().len(), MAX_REFUSED_PER_ISSUER + 1);
+    store.note_refused(body(b"a", 1_000));
+    let always =
+        |refused: &RefusedCrl| refused.this_update.is_none() && refused.next_update.is_none();
+    assert_eq!(
+        store.refused().iter().filter(|r| r.issuer == b"a").count(),
+        1
+    );
+    assert!(
+        store
+            .refused()
+            .iter()
+            .filter(|r| r.issuer == b"a")
+            .all(always)
+    );
+    // Another issuer keeps its own; later ones add nothing to the one
+    // that always counts.
+    assert_eq!(
+        store.refused().iter().filter(|r| r.issuer == b"b").count(),
+        1
+    );
+    store.note_refused(body(b"a", 2_000));
+    assert_eq!(store.refused().len(), 2);
+    // CRL-062: noting says whether more of that issuer's bodies can still
+    // change anything, which the reader of a body it did not load stops on.
+    let mut markers = Vec::new();
+    for t in 0..MAX_REFUSED_PER_ISSUER as u64 {
+        assert!(note_refused_in(&mut markers, body(b"a", t)), "{t}");
+    }
+    assert!(!note_refused_in(&mut markers, body(b"a", 1_000)));
+    assert!(!note_refused_in(&mut markers, body(b"a", 2_000)));
+    assert!(note_refused_in(&mut markers, body(b"b", 1)));
+    // It counts against any deciding CRL while it is current.
+    let counts = store.refused().iter().find(|r| r.issuer == b"a").unwrap();
+    assert!(counts.could_count(u64::MAX - 1, 5));
+}
+
+/// CRL-061: one marker stands for each block that shares its times; it goes
+/// when every one of those has loaded, and never when it stands for more
+/// than `MAX_BLOCKS_PER_MARKER`.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_marker_stands_for_each_of_its_blocks_until_all_have_loaded() {
+    let digest = |der: &[u8]| crate::crypto::Hash::Sha256.digest(der);
+    let (a, b) = (b"first".to_vec(), b"second".to_vec());
+    let body = |der: &[u8]| RefusedCrl {
+        issuer: b"i".to_vec(),
+        this_update: Some(7),
+        next_update: None,
+        blocks: Some(vec![digest(der)]),
+    };
+    let mut store = TrustStore::default();
+    store.note_refused(body(&a));
+    store.note_refused(body(&b));
+    store.note_refused(body(&b));
+    assert_eq!(store.refused().len(), 1);
+    assert_eq!(store.refused()[0].blocks.as_ref().unwrap().len(), 2);
+    // One of them loads: the marker still stands for the other.
+    store.crls.push(a.clone().into());
+    store.forget_loaded(0);
+    assert_eq!(store.refused().len(), 1);
+    // The other loads: nothing is left to guess at.
+    store.crls.push(b.clone().into());
+    store.forget_loaded(1);
+    assert!(store.refused().is_empty());
+    // Past the bound a marker is never cleared by a load.
+    for i in 0..=MAX_BLOCKS_PER_MARKER {
+        store.note_refused(body(format!("block {i}").as_bytes()));
+    }
+    assert_eq!(store.refused().len(), 1);
+    assert_eq!(store.refused()[0].blocks, None);
+    for i in 0..=MAX_BLOCKS_PER_MARKER {
+        store.crls.push(format!("block {i}").into_bytes().into());
+    }
+    store.forget_loaded(2);
+    assert_eq!(store.refused().len(), 1);
+}
+
+/// The rank and `details.reason` (or the code) of an unusable-CRL outcome.
+fn unusable(outcome: &Outcome) -> (u8, String) {
+    match outcome {
+        Outcome::Missing(Some((rank, error))) => (
+            *rank,
+            error
+                .details
+                .get("reason")
+                .and_then(|r| r.as_str())
+                .map_or_else(
+                    || String::from(serde_json::to_value(error.code).unwrap().as_str().unwrap()),
+                    String::from,
+                ),
+        ),
+        Outcome::Missing(None) => panic!("no CRL failure was recorded"),
+        Outcome::Good(_) => panic!("good"),
+        Outcome::Revoked(_) => panic!("revoked"),
+    }
+}
+/// An issuingDistributionPoint whose fullName is one URI.
+fn named_point(uri: &str) -> Vec<u8> {
+    let der = |tag: u8, body: &[u8]| {
+        let mut out = vec![tag, body.len() as u8];
+        out.extend_from_slice(body);
+        out
+    };
+    der(0x30, &der(0xa0, &der(0xa0, &der(0x86, uri.as_bytes()))))
+}
+
+/// A CRL whose issuer equals the certificate's only under CRL-041 and
+/// whose signature algorithm cannot be verified is set aside, not this
+/// issuer's unsupported CRL; an exactly named one is reported unusable.
+#[test]
+fn a_loosely_named_crl_that_cannot_be_verified_is_set_aside() {
+    let cert = DecodedCertificate::from_certificate(signer(include_bytes!(
+        "../../../../tests/fixtures/good-pe64.exe"
+    )));
+    let issuer = IssuerKey {
+        spki: Vec::new(),
+        key_id: None,
+        certificates: Vec::new(),
+        other_key_ids: Vec::new(),
+        undisprovable: false,
+        crl_sign: true,
+        key_usage_malformed: None,
+        key_usage_omits: false,
+    };
+    let outcome = |bytes: &[u8]| {
+        let crls = [LoadedCrl::load(bytes).unwrap()];
+        evaluate_crls(
+            &cert,
+            Position::Signer { signed_at: None },
+            &issuer,
+            &crls,
+            loading::RefusedCrls {
+                bodies: &[],
+                names: &Default::default(),
+            },
+            AT,
+            &mut |_, _| Ok(None),
+        )
+        .unwrap()
+        .outcome
+    };
+    let loose = outcome(include_bytes!(
+        "../../../../tests/fixtures/crl-root-issuer-case-space.crl"
+    ));
+    assert!(matches!(loose, Outcome::Missing(None)));
+    let exact = outcome(include_bytes!("../../../../tests/fixtures/good.crl"));
+    assert_eq!(unusable(&exact).0, UNUSABLE);
+}
+
+/// A CRL without nextUpdate is judged as one with nextUpdate still to
+/// come (CRL-002): one that lists the certificate revokes alone only when
+/// every condition holds; with another defect, that defect is reported
+/// as it would be with nextUpdate present, and is replaceable.
+#[test]
+fn a_crl_without_next_update_is_judged_by_its_other_defects() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let alone = |edit: &dyn Fn(&mut CertificateList)| {
+        evaluated(&cert, true, &[edited(REVOKING, |crl| edit(crl))])
+    };
+    assert!(matches!(alone(&|_| {}), Outcome::Revoked(_)));
+    // From an issuer without cRLSign nothing revokes.
+    let unsigned = evaluated(&cert, false, &[edited(REVOKING, |_| {})]);
+    assert_eq!(unusable(&unsigned).0, NO_CRL_SIGN);
+    // A delta CRL: webpki would reject it with nextUpdate too.
+    let delta = alone(&|crl| {
+        let extensions = crl
+            .tbs_cert_list
+            .crl_extensions
+            .get_or_insert_with(Vec::new);
+        extensions.push(crl_extension("2.5.29.27", true, &[2, 1, 1]));
+    });
+    assert_eq!(unusable(&delta), (REPLACEABLE, "delta_crl".into()));
+    // The entry is removeFromCRL: no other defect, so the CRL is usable
+    // (CRL-002) and alone it releases the certificate (CRL-016).
+    let released = alone(&|crl| {
+        crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+            Some(vec![crl_extension("2.5.29.21", false, &[0x0a, 1, 8])]);
+    });
+    assert!(matches!(released, Outcome::Good(0)));
+    // A critical removeFromCRL, or a critical extension on another
+    // entry, does not release (CRL-016): the listing revokes.
+    let critical = alone(&|crl| {
+        crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+            Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 8])]);
+    });
+    assert!(matches!(critical, Outcome::Revoked(_)));
+    let beside_critical = alone(&|crl| {
+        let entries = crl.tbs_cert_list.revoked_certificates.as_mut().unwrap();
+        entries[0].crl_entry_extensions =
+            Some(vec![crl_extension("2.5.29.21", false, &[0x0a, 1, 8])]);
+        let mut other = entries[0].clone();
+        other.serial_number = x509_cert::serial_number::SerialNumber::from(3u32);
+        other.crl_entry_extensions = Some(vec![crl_extension("2.5.29.21", true, &[0x0a, 1, 1])]);
+        entries.push(other);
+    });
+    assert!(matches!(beside_critical, Outcome::Revoked(_)));
+    // Beside another CRL without nextUpdate, as new and revoking,
+    // the released listing does not stop the revocation, in either order.
+    let releasing = || {
+        edited(REVOKING, |crl| {
+            crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].crl_entry_extensions =
+                Some(vec![crl_extension("2.5.29.21", false, &[0x0a, 1, 8])]);
+        })
+    };
+    let revoking = || LoadedCrl::load(REVOKING).unwrap();
+    for crls in [[releasing(), revoking()], [revoking(), releasing()]] {
+        assert!(matches!(evaluated(&cert, true, &crls), Outcome::Revoked(_)));
+    }
+    // Not yet valid.
+    let early = alone(&|crl| crl.tbs_cert_list.this_update = at(AT + 100));
+    assert_eq!(
+        unusable(&early),
+        (NOT_YET_VALID, "crl_not_yet_valid".into())
+    );
+    // Scoped to a point, for a certificate that lists none.
+    let scoped = alone(&|crl| {
+        let extensions = crl
+            .tbs_cert_list
+            .crl_extensions
+            .get_or_insert_with(Vec::new);
+        extensions.push(crl_extension(
+            "2.5.29.28",
+            true,
+            &named_point("http://crl.invalid/root.crl"),
+        ));
+    });
+    assert_eq!(
+        unusable(&scoped),
+        (REPLACEABLE, "distribution_point_scope".into())
+    );
+    // A malformed authorityKeyIdentifier is another defect: reported and
+    // replaceable, as for the same CRL with nextUpdate, which alone does
+    // not revoke either.
+    let malformed = |crl: &mut CertificateList| {
+        let extensions = crl
+            .tbs_cert_list
+            .crl_extensions
+            .get_or_insert_with(Vec::new);
+        extensions.push(crl_extension("2.5.29.35", false, &[0x04, 0x00]));
+    };
+    assert_eq!(
+        unusable(&alone(&malformed)),
+        (REPLACEABLE, "malformed_authority_key_identifier".into())
+    );
+    let with_next_update = alone(&|crl| {
+        crl.tbs_cert_list.next_update = Some(at(AT + 1000));
+        malformed(crl);
+    });
+    assert_eq!(
+        unusable(&with_next_update),
+        (REPLACEABLE, "malformed_authority_key_identifier".into())
+    );
+}
+
+/// CRL-002 (CRL-T098): `decided_without_next_update` names each
+/// certificate of the accepted path whose deciding CRL lacks nextUpdate,
+/// in path order, signer first, and nothing from another path or from a
+/// CRL with nextUpdate.
+#[test]
+fn the_report_names_each_certificate_a_crl_without_next_update_decided() {
+    let without = || LoadedCrl::load(REVOKING).unwrap();
+    let dated = || LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap();
+    let crls = [without(), dated()];
+    let crl_sha = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&crls[0].bytes));
+    let state = PathState {
+        outcomes: vec![
+            crate::trust::revocation::tests::on_path(0, "other", Outcome::Good(0)),
+            crate::trust::revocation::tests::on_path(1, "leaf", Outcome::Good(0)),
+            crate::trust::revocation::tests::on_path(1, "middle", Outcome::Good(1)),
+            crate::trust::revocation::tests::on_path(1, "issuer", Outcome::Good(0)),
+        ],
+        accepted_path: Some(1),
+        ..PathState::default()
+    };
+    let named: Vec<(String, String)> = state
+        .decided_without_next_update(&crls)
+        .into_iter()
+        .map(|d| (d.certificate_sha256, d.crl_sha256))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            (String::from("leaf"), crl_sha.clone()),
+            (String::from("issuer"), crl_sha)
+        ]
+    );
+}
+
+/// CRL-059 (CRL-T101): among usable CRLs with one thisUpdate that agree on
+/// naming the issuer's key, the one without nextUpdate and then the
+/// smallest DER decides, and the CRL a revocation names is the smallest
+/// of the equally new listings that revoke, in every order.
+#[test]
+fn equally_new_crls_are_chosen_by_content_not_by_order() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let tied = |crl: &mut CertificateList, next_update: Option<u64>, other_serial: u32| {
+        crl.tbs_cert_list.this_update = at(AT - 50);
+        crl.tbs_cert_list.next_update = next_update.map(at);
+        crl.tbs_cert_list.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+            serial_number: x509_cert::serial_number::SerialNumber::from(other_serial),
+            revocation_date: at(AT - 60),
+            crl_entry_extensions: None,
+        }]);
+    };
+    // Four CRLs of one instant that list another certificate, so each
+    // is a distinct usable CRL that does not revoke the signer.
+    let make = || {
+        [
+            edited(REVOKING, |crl| tied(crl, Some(AT + 1000), 9)),
+            edited(REVOKING, |crl| tied(crl, None, 10)),
+            edited(REVOKING, |crl| tied(crl, None, 11)),
+            edited(REVOKING, |crl| tied(crl, Some(AT + 2000), 12)),
+        ]
+    };
+    let expected = {
+        let crls = make();
+        // Without nextUpdate first, then the smaller bytes.
+        let mut without: Vec<&Vec<u8>> = crls[1..3].iter().map(|c| &c.bytes).collect();
+        without.sort();
+        without[0].clone()
+    };
+    for order in orders(4) {
+        let crls: Vec<LoadedCrl> = {
+            let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
+            order.iter().map(|&i| made[i].take().unwrap()).collect()
+        };
+        match evaluated(&cert, true, &crls) {
+            Outcome::Good(index) => assert_eq!(crls[index].bytes, expected, "{order:?}"),
+            _ => panic!("the signer is not listed: {order:?}"),
+        }
+    }
+    // Equally new listings that revoke: the error names the smallest.
+    let revoking = || {
+        [
+            edited(REVOKING, |crl| {
+                crl.tbs_cert_list.this_update = at(AT - 50);
+                crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].revocation_date =
+                    at(AT - 61);
+            }),
+            edited(REVOKING, |crl| {
+                crl.tbs_cert_list.this_update = at(AT - 50);
+                crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].revocation_date =
+                    at(AT - 62);
+            }),
+        ]
+    };
+    let smallest = revoking().iter().map(|c| c.bytes.clone()).min().unwrap();
+    for order in orders(2) {
+        let mut made: Vec<Option<LoadedCrl>> = revoking().into_iter().map(Some).collect();
+        let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
+        let Outcome::Revoked(error) = evaluated(&cert, true, &crls) else {
+            panic!("a listing that revokes must revoke: {order:?}");
+        };
+        let named = error.details[CRL_INDEX].as_u64().unwrap() as usize;
+        assert_eq!(crls[named].bytes, smallest, "{order:?}");
+    }
+}
+
+/// A CRL of the `REVOKING` issuer from one instant, listing only other
+/// certificates (`serials`), so it is usable and does not revoke the
+/// signer. It names `key` in an authorityKeyIdentifier when given.
+fn tied_crl(next_update: Option<u64>, serials: &[u32], key: Option<&[u8]>) -> LoadedCrl {
+    edited(REVOKING, |crl| {
+        crl.tbs_cert_list.this_update = at(AT - 50);
+        crl.tbs_cert_list.next_update = next_update.map(at);
+        crl.tbs_cert_list.revoked_certificates = Some(
+            serials
+                .iter()
+                .map(|&serial| x509_cert::crl::RevokedCert {
+                    serial_number: x509_cert::serial_number::SerialNumber::from(serial),
+                    revocation_date: at(AT - 60),
+                    crl_entry_extensions: None,
+                })
+                .collect(),
+        );
+        if let Some(key) = key {
+            let mut value = vec![0x30, key.len() as u8 + 2, 0x80, key.len() as u8];
+            value.extend_from_slice(key);
+            crl.tbs_cert_list
+                .crl_extensions
+                .get_or_insert_with(Vec::new)
+                .push(crl_extension("2.5.29.35", false, &value));
+        }
+    })
+}
+
+/// Every order of `0..n`.
+fn orders(n: usize) -> Vec<Vec<usize>> {
+    fn go(rest: &mut Vec<usize>, built: &mut Vec<usize>, all: &mut Vec<Vec<usize>>) {
+        if rest.is_empty() {
+            all.push(built.clone());
+        }
+        for i in 0..rest.len() {
+            let next = rest.remove(i);
+            built.push(next);
+            go(rest, built, all);
+            built.pop();
+            rest.insert(i, next);
+        }
+    }
+    let mut all = Vec::new();
+    go(&mut (0..n).collect(), &mut Vec::new(), &mut all);
+    all
+}
+
+/// CRL-058 and CRL-059 (CRL-T101): the CRL that names no key, and then the
+/// one without nextUpdate, decide whatever their encodings' order, so the
+/// preferred CRL is the larger one here: an order by bytes alone, or one
+/// that drops either preference, picks the other.
+#[test]
+fn the_tie_prefers_no_key_then_no_next_update_before_the_smaller_bytes() {
+    let cert = DecodedCertificate::from_certificate(signer(include_bytes!(
+        "../../../../tests/fixtures/good-pe64.exe"
+    )));
+    const KEY: &[u8] = &[1, 2, 3, 4];
+    let issuer = IssuerKey {
+        spki: Vec::new(),
+        key_id: Some(KEY.to_vec()),
+        certificates: Vec::new(),
+        other_key_ids: Vec::new(),
+        undisprovable: false,
+        crl_sign: true,
+        key_usage_malformed: None,
+        key_usage_omits: false,
+    };
+    let decided = |make: &dyn Fn() -> [LoadedCrl; 2], preferred: usize| {
+        let [first, second] = make();
+        let expected = [&first, &second][preferred].bytes.clone();
+        let other = [&first, &second][1 - preferred].bytes.clone();
+        // The preferred CRL is the larger one, so bytes alone would not
+        // choose it.
+        assert!(expected > other);
+        for order in orders(2) {
+            let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
+            let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
+            let outcome = evaluate_crls(
+                &cert,
+                Position::Signer { signed_at: None },
+                &issuer,
+                &crls,
+                loading::RefusedCrls {
+                    bodies: &[],
+                    names: &Default::default(),
+                },
+                AT,
+                &mut |_, _| Ok(Some(true)),
+            )
+            .unwrap()
+            .outcome;
+            match outcome {
+                Outcome::Good(index) => assert_eq!(crls[index].bytes, expected, "{order:?}"),
+                _ => panic!("the signer is not listed: {order:?}"),
+            }
+        }
+    };
+    // One names the issuer's key, one names none: the one that names none
+    // decides, though it is larger.
+    decided(
+        &|| {
+            [
+                tied_crl(None, &[9, 10, 11, 12, 13], None),
+                tied_crl(None, &[9], Some(KEY)),
+            ]
+        },
+        0,
+    );
+    let [naming, silent] = [tied_crl(None, &[9], Some(KEY)), tied_crl(None, &[9], None)];
+    assert!(names_issuer_key(&naming, &issuer) && !names_issuer_key(&silent, &issuer));
+    // Alike on the key, one with nextUpdate and one without: the one
+    // without decides, though it is larger.
+    decided(
+        &|| {
+            [
+                tied_crl(None, &[9, 10, 11, 12, 13], None),
+                tied_crl(Some(AT + 1000), &[9], None),
+            ]
+        },
+        0,
+    );
+}
+
+/// CRL-059 (CRL-T101): equally new listings that all release the signer
+/// by removeFromCRL, beside each other, revoke (CRL-016) and the error
+/// names the smallest encoding, in either order.
+#[test]
+fn equally_new_remove_from_crl_listings_name_the_smallest() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    const REMOVED: &[u8] =
+        include_bytes!("../../../../tests/fixtures/crl-root-remove-from-crl.crl");
+    let make = || {
+        [
+            edited(REMOVED, |crl| {
+                crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].revocation_date =
+                    at(AT - 61);
+            }),
+            edited(REMOVED, |crl| {
+                crl.tbs_cert_list.revoked_certificates.as_mut().unwrap()[0].revocation_date =
+                    at(AT - 62);
+            }),
+        ]
+    };
+    let [first, second] = make();
+    assert_ne!(first.bytes, second.bytes);
+    assert_eq!(first.tbs.this_update, second.tbs.this_update);
+    let smallest = first.bytes.clone().min(second.bytes.clone());
+    for order in orders(2) {
+        let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
+        let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
+        let Outcome::Revoked(error) = evaluated(&cert, true, &crls) else {
+            panic!("two usable CRLs beside each other do not release: {order:?}");
+        };
+        let named = error.details[CRL_INDEX].as_u64().unwrap() as usize;
+        assert_eq!(crls[named].bytes, smallest, "{order:?}");
+    }
+}
+
+/// CRL-059 (CRL-T102): with no usable CRL, the error names the equally
+/// ranked CRL with the smallest encoding in every order. (That a higher
+/// ranked failure still wins over a smaller CRL is guarded by the spec
+/// cases that pair CRLs of different ranks.)
+#[test]
+fn the_error_of_a_certificate_with_no_usable_crl_names_the_smallest() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let expired = |lag: u64| {
+        edited(REVOKING, move |crl| {
+            crl.tbs_cert_list.next_update = Some(at(AT - lag));
+            crl.tbs_cert_list.revoked_certificates = None;
+        })
+    };
+    let make = || [expired(10), expired(11)];
+    let [first, second] = make();
+    assert_ne!(first.bytes, second.bytes);
+    let smallest = first.bytes.clone().min(second.bytes.clone());
+    for order in orders(2) {
+        let mut made: Vec<Option<LoadedCrl>> = make().into_iter().map(Some).collect();
+        let crls: Vec<LoadedCrl> = order.iter().map(|&i| made[i].take().unwrap()).collect();
+        let Outcome::Missing(Some((rank, error))) = evaluated(&cert, true, &crls) else {
+            panic!("expired CRLs leave the certificate without one: {order:?}");
+        };
+        assert_eq!(rank, EXPIRED, "{order:?}");
+        assert_eq!(error.code, ErrorCode::CrlExpired, "{order:?}");
+        let named = error.details[CRL_INDEX].as_u64().unwrap() as usize;
+        assert_eq!(crls[named].bytes, smallest, "{order:?}");
+    }
+}
+
+/// CRL-059 names, of equally ranked unusable CRLs, the one with the smallest
+/// encoding, and the test above shows it for one rank. This one makes every
+/// rank have a spec case with a `-reversed` twin (CRL-T107): a rank constant
+/// added to the list above `FORGED` without an entry here fails, naming the
+/// constant, so that the new rank is not left to share the code path unpinned.
+#[test]
+fn every_failure_rank_has_a_case_naming_the_smallest_crl_in_both_orders() {
+    // The rank constants as the source declares them.
+    let source = include_str!("../revocation.rs");
+    let block = source
+        .split("// The ranks of unusable-CRL failures")
+        .nth(1)
+        .and_then(|rest| rest.split("const _: () = assert!(").next())
+        .expect("the rank block");
+    let declared: Vec<&str> = block
+        .lines()
+        .filter_map(|line| line.strip_prefix("const "))
+        .filter_map(|rest| rest.split_once(": u8 = ").map(|(name, _)| name))
+        .collect();
+    // Rank, the error code and `details.reason` its failure reports (the
+    // reason where two ranks share a code), and its case.
+    let pinned = [
+        (
+            "EXPIRED",
+            EXPIRED,
+            "crl_expired",
+            None,
+            "crl-059-expired-crls-name-the-smallest",
+        ),
+        (
+            "NOT_YET_VALID",
+            NOT_YET_VALID,
+            "crl_not_yet_valid",
+            None,
+            "crl-059-not-yet-valid-crls-name-the-smallest",
+        ),
+        (
+            "REPLACEABLE",
+            REPLACEABLE,
+            "invalid_crl",
+            Some("malformed_authority_key_identifier"),
+            "crl-059-unusable-crls-of-one-rank-name-the-smallest-with-its-reason",
+        ),
+        (
+            "UNUSABLE",
+            UNUSABLE,
+            "invalid_crl",
+            Some("unsupported_signature_algorithm"),
+            "crl-059-unsupported-signature-crls-name-the-smallest",
+        ),
+        (
+            "NO_CRL_SIGN",
+            NO_CRL_SIGN,
+            "invalid_key_usage",
+            None,
+            "crl-059-crls-of-an-issuer-without-crl-sign-name-the-smallest",
+        ),
+        (
+            "FORGED",
+            FORGED,
+            "invalid_crl_signature",
+            None,
+            "crl-059-forged-crls-name-the-smallest",
+        ),
+    ];
+    assert_eq!(
+        declared,
+        pinned.map(|(name, ..)| name),
+        "a rank was added, removed or moved: pin it with a case and its -reversed twin"
+    );
+    // Whatever form a declaration takes, a rank a failure is recorded
+    // with is one of them.
+    let call = concat!("fail(", "index, ");
+    for used in source.split(call).skip(1) {
+        let rank = used.split(',').next().unwrap().trim();
+        assert!(
+            declared.contains(&rank),
+            "a failure is recorded with `{rank}`, which is no pinned rank constant"
+        );
+    }
+    assert!(pinned.windows(2).all(|pair| pair[0].1 < pair[1].1));
+    let cases: serde_json::Value =
+        serde_json::from_slice(include_bytes!("../../../../tests/cases.json")).unwrap();
+    let find = |id: &str| {
+        cases["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["id"] == id)
+            .unwrap_or_else(|| panic!("no case {id}"))
+    };
+    let crls = |case: &serde_json::Value| -> Vec<String> {
+        let command = case["command"].as_array().unwrap();
+        command
+            .windows(2)
+            .filter(|pair| pair[0] == "--crl")
+            .map(|pair| pair[1].as_str().unwrap().to_string())
+            .collect()
+    };
+    for (name, _, code, reason, id) in pinned {
+        let (first, second) = (find(id), find(&format!("{id}-reversed")));
+        for case in [first, second] {
+            assert_eq!(case["decision"], "CRL-059", "{id}");
+            let error = &case["expect"]["json"]["results"][0]["error"];
+            assert_eq!(error["code"], code, "{name}: {id}");
+            if let Some(reason) = reason {
+                assert_eq!(error["details"]["reason"], reason, "{name}: {id}");
+            }
+            assert!(error["details"]["crl"]["sha256"].is_string(), "{id}");
+        }
+        // The twin is the case with the two tied CRLs swapped and nothing
+        // else moved: exactly two positions differ, each holding the
+        // other's CRL, so each order shows the verifier the tie both ways.
+        let (straight, swapped) = (crls(first), crls(second));
+        assert_eq!(straight.len(), swapped.len(), "{id}");
+        let moved: Vec<usize> = (0..straight.len())
+            .filter(|&i| straight[i] != swapped[i])
+            .collect();
+        assert_eq!(moved.len(), 2, "{id}: the twin swaps the two tied CRLs");
+        let (x, y) = (moved[0], moved[1]);
+        assert!(
+            straight[x] == swapped[y] && straight[y] == swapped[x],
+            "{id}"
+        );
+        // The same CRL is named in both orders.
+        assert_eq!(
+            first["expect"]["json"]["results"][0]["error"]["details"],
+            second["expect"]["json"]["results"][0]["error"]["details"],
+            "{id}: the same CRL named in both orders"
+        );
+    }
+}
+
+/// A newer CRL clears an older listing in a CRL without nextUpdate only
+/// if it is current, covers the certificate, and is otherwise usable.
+#[test]
+fn only_a_usable_covering_crl_clears_a_listing_without_next_update() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let beside = |edit: &dyn Fn(&mut CertificateList)| {
+        let newer = edited(REVOKING, |crl| {
+            crl.tbs_cert_list.revoked_certificates = None;
+            crl.tbs_cert_list.this_update = at(AT - 10);
+            edit(crl);
+        });
+        evaluated(&cert, true, &[edited(REVOKING, |_| {}), newer])
+    };
+    // A newer CRL without nextUpdate is usable (CRL-002): it decides.
+    let cleared = beside(&|_| {});
+    assert!(matches!(cleared, Outcome::Good(1)));
+    // Not current.
+    let early = beside(&|crl| crl.tbs_cert_list.this_update = at(AT + 100));
+    assert!(matches!(early, Outcome::Revoked(_)));
+    // One webpki would reject apart from nextUpdate.
+    let delta = beside(&|crl| {
+        let extensions = crl
+            .tbs_cert_list
+            .crl_extensions
+            .get_or_insert_with(Vec::new);
+        extensions.push(crl_extension("2.5.29.27", true, &[2, 1, 1]));
+    });
+    assert!(matches!(delta, Outcome::Revoked(_)));
+    // A malformed authorityKeyIdentifier.
+    let malformed = beside(&|crl| {
+        let extensions = crl
+            .tbs_cert_list
+            .crl_extensions
+            .get_or_insert_with(Vec::new);
+        extensions.push(crl_extension("2.5.29.35", false, &[0x04, 0x00]));
+    });
+    assert!(matches!(malformed, Outcome::Revoked(_)));
+    // A partition for a point, when the certificate lists none.
+    let scoped = beside(&|crl| {
+        let extensions = crl
+            .tbs_cert_list
+            .crl_extensions
+            .get_or_insert_with(Vec::new);
+        extensions.push(crl_extension(
+            "2.5.29.28",
+            true,
+            &named_point("http://crl.invalid/root.crl"),
+        ));
+    });
+    assert!(matches!(scoped, Outcome::Revoked(_)));
+
+    // A partition whose match cannot be read (the certificate's own
+    // points do not decode) cannot clear a listing in a full CRL.
+    let mut leaf = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp.exe"
+    ));
+    let serial = leaf.tbs_certificate.serial_number.clone();
+    let listing = |crl: &mut CertificateList| {
+        crl.tbs_cert_list.next_update = None;
+        crl.tbs_cert_list.this_update = at(AT - 50);
+        crl.tbs_cert_list.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+            serial_number: serial.clone(),
+            revocation_date: at(AT - 60),
+            crl_entry_extensions: None,
+        }]);
+    };
+    let full = include_bytes!("../../../../tests/fixtures/path-issuer.crl");
+    let partition = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-other.crl");
+    let newer_partition = |crl: &mut CertificateList| {
+        crl.tbs_cert_list.next_update = None;
+        crl.tbs_cert_list.this_update = at(AT - 10);
+    };
+    // Readable points: the partition is for another point and is set
+    // aside, so the listing revokes.
+    let readable = evaluated(
+        &leaf,
+        true,
+        &[edited(full, listing), edited(partition, newer_partition)],
+    );
+    assert!(matches!(readable, Outcome::Revoked(_)));
+    leaf.tbs_certificate
+        .extensions
+        .as_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e.extn_id.to_string() == "2.5.29.31")
+        .unwrap()
+        .extn_value = ::der::asn1::OctetString::new(vec![0x04, 0x00]).unwrap();
+    let unreadable = evaluated(
+        &leaf,
+        true,
+        &[edited(full, listing), edited(partition, newer_partition)],
+    );
+    assert!(matches!(unreadable, Outcome::Revoked(_)));
+}
+
+/// A CRL without nextUpdate known to cover another point is set aside
+/// like one with nextUpdate, but only if webpki would otherwise admit it.
+#[test]
+fn a_crl_without_next_update_for_another_point_is_set_aside_if_admitted() {
+    let leaf = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp.exe"
+    ));
+    let partition = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-other.crl");
+    let set_aside = evaluated(
+        &leaf,
+        true,
+        &[edited(partition, |crl| {
+            crl.tbs_cert_list.next_update = None
+        })],
+    );
+    assert!(matches!(set_aside, Outcome::Missing(None)));
+    let delta = evaluated(
+        &leaf,
+        true,
+        &[edited(partition, |crl| {
+            crl.tbs_cert_list.next_update = None;
+            let extensions = crl
+                .tbs_cert_list
+                .crl_extensions
+                .get_or_insert_with(Vec::new);
+            extensions.push(crl_extension("2.5.29.27", true, &[2, 1, 1]));
+        })],
+    );
+    assert_eq!(unusable(&delta), (REPLACEABLE, "delta_crl".into()));
+}
+
+/// CRL-052: a CRL that marks its cRLNumber critical is unusable, though
+/// webpki accepts it: alone it is replaceable `unknown_critical_extension`
+/// whatever its nextUpdate, its listing does not revoke alone, it does
+/// not clear an older listing as a newer usable CRL would, and a
+/// partition for another point is still set aside.
+#[test]
+fn a_crl_marking_its_crl_number_critical_is_unusable() {
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let critical_number =
+        |crl: &mut CertificateList| mark_crl_number_critical(&mut crl.tbs_cert_list);
+    let current = |crl: &mut CertificateList| {
+        crl.tbs_cert_list.next_update = Some(at(AT + 1000));
+    };
+    // webpki accepts both forms, with or without nextUpdate: the
+    // rejection is rssig's own.
+    let listing = edited(REVOKING, |crl| {
+        current(crl);
+        critical_number(crl);
+    });
+    assert_eq!(listing.reading, CrlReading::Admitted);
+    assert!(!listing.admits());
+    let without_next_update = edited(REVOKING, critical_number);
+    assert_eq!(without_next_update.reading, CrlReading::Admitted);
+    assert!(!without_next_update.admits());
+    let reason = (REPLACEABLE, String::from("unknown_critical_extension"));
+    assert_eq!(unusable(&evaluated(&cert, true, &[listing])), reason);
+    assert_eq!(
+        unusable(&evaluated(&cert, true, &[without_next_update])),
+        reason
+    );
+    // A newer CRL that does not list the certificate clears an older
+    // listing only when it is usable.
+    let older = || edited(REVOKING, current);
+    let newer = |critical: bool| {
+        edited(REVOKING, |crl| {
+            current(crl);
+            crl.tbs_cert_list.this_update = at(AT - 10);
+            crl.tbs_cert_list.revoked_certificates = None;
+            if critical {
+                critical_number(crl);
+            }
+        })
+    };
+    assert!(matches!(
+        evaluated(&cert, true, &[older(), newer(false)]),
+        Outcome::Good(_)
+    ));
+    assert!(matches!(
+        evaluated(&cert, true, &[older(), newer(true)]),
+        Outcome::Revoked(_)
+    ));
+    // The same for an older listing without nextUpdate (CRL-028).
+    let older_without_next_update = || edited(REVOKING, |_| {});
+    assert!(matches!(
+        evaluated(&cert, true, &[older_without_next_update(), newer(false)]),
+        Outcome::Good(_)
+    ));
+    assert!(matches!(
+        evaluated(&cert, true, &[older_without_next_update(), newer(true)]),
+        Outcome::Revoked(_)
+    ));
+    // A partition for another point is set aside, as a usable one is: a
+    // critical cRLNumber does not make its scope untrusted. One with an
+    // unknown critical extension, which webpki rejects, is reported.
+    let leaf = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp.exe"
+    ));
+    let partition = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-other.crl");
+    let other_point = |edit: &dyn Fn(&mut CertificateList)| {
+        evaluated(&leaf, true, &[edited(partition, |crl| edit(crl))])
+    };
+    assert!(matches!(other_point(&|_| {}), Outcome::Missing(None)));
+    assert!(matches!(
+        other_point(&critical_number),
+        Outcome::Missing(None)
+    ));
+    let unknown = other_point(&|crl| {
+        let extensions = crl.tbs_cert_list.crl_extensions.as_mut().unwrap();
+        extensions.push(crl_extension("1.2.3.4", true, &[5, 0]));
+    });
+    assert_eq!(unusable(&unknown), reason);
+}
+
+/// CRL-T094: a CRL without nextUpdate whose stand-in copy does not
+/// encode is not judged, and is reported as what it is, not as a CRL that
+/// does not re-encode. The verdict is the same: malformed, replaceable.
+/// No verification reaches it (`stand_in_overflow_is_out_of_reach`), so
+/// the reading is set here; `a_crl_too_large_for_its_stand_in_is_not_judged_for_that`
+/// (`rssig_crl/tests.rs`) reaches it from a real CRL.
+#[test]
+fn a_crl_whose_stand_in_does_not_encode_is_reported_as_such() {
+    let mut crl = LoadedCrl::load(REVOKING).unwrap();
+    assert_eq!(crl.reading, CrlReading::Admitted);
+    crl.reading = CrlReading::NotJudged(Unjudged::StandInDoesNotEncode);
+    assert!(!crl.admits());
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let outcome = evaluated(&cert, true, &[crl]);
+    assert_eq!(
+        unusable(&outcome),
+        (REPLACEABLE, "unsupported_or_malformed".into())
+    );
+    let Outcome::Missing(Some((_, error))) = &outcome else {
+        unreachable!()
+    };
+    assert_eq!(error.code, ErrorCode::InvalidCrl);
+    assert_eq!(
+        error.message,
+        "CRL without nextUpdate cannot be judged: its copy with a stand-in nextUpdate \
+         does not encode as DER, which the verification's size limits should prevent"
+    );
+}
+
+/// CRL-T094: no verification hands the CRL reader a CRL whose stand-in
+/// copy does not encode. The smallest such CRL has `DER_MAX - 16`
+/// octets (a GeneralizedTime thisUpdate, 17 octets, makes the copy one
+/// octet too long). A loaded CRL that large spends the verification
+/// budget (`charge_loaded`, eight times its length) before any CRL is
+/// read, and a retrieved one is over `MAX_CRL_BYTES`. This test fails
+/// when either stops being true, and the branch becomes reachable.
+#[test]
+fn stand_in_overflow_is_out_of_reach() {
+    let smallest = rssig_crl::DER_MAX - 16;
+    let mut trust = TrustStore::default();
+    trust
+        .add_roots(include_bytes!("../../../../tests/fixtures/root.der"))
+        .unwrap();
+    // Zeros: only the length is charged, and a CRL read before the charge
+    // would fail to decode instead.
+    trust.crls.push(vec![0; smallest].into());
+    let error = crate::verify(
+        include_bytes!("../../../../tests/fixtures/good-pe64.exe"),
+        &crate::VerifyOptions::trusted(&trust, AT),
+    )
+    .unwrap_err();
+    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{error:?}");
+    assert_eq!(error.details["resource"], "decoded_bytes", "{error:?}");
+    #[cfg(feature = "retrieval")]
+    const _: () = assert!(crate::retrieval::MAX_CRL_BYTES < rssig_crl::DER_MAX - 16);
+}
+
+/// webpki judges a CRL without nextUpdate on a re-encoded copy, so one
+/// that does not re-encode to its own bytes is not judged: here a
+/// cRLNumber extension with an explicitly encoded `critical FALSE`,
+/// which x509-cert accepts and drops when encoding.
+#[test]
+fn a_crl_that_does_not_reencode_to_its_bytes_is_not_judged() {
+    fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag];
+        match body.len() {
+            n if n < 0x80 => out.push(n as u8),
+            n if n < 0x100 => out.extend([0x81, n as u8]),
+            n => out.extend([0x82, (n >> 8) as u8, n as u8]),
+        }
+        out.extend_from_slice(body);
+        out
+    }
+    let outer = crate::der::one(REVOKING, 0x30).unwrap().children().unwrap();
+    let fields = crate::der::one(outer[0].full, 0x30)
+        .unwrap()
+        .children()
+        .unwrap();
+    let (wrapper, before) = fields.split_last().unwrap();
+    assert_eq!(wrapper.tag, 0xa0);
+    let extensions = crate::der::one(wrapper.body, 0x30)
+        .unwrap()
+        .children()
+        .unwrap();
+    let mut rebuilt = Vec::new();
+    for extension in &extensions {
+        let parts = extension.children().unwrap();
+        // extnID, then an explicit BOOLEAN FALSE, then extnValue.
+        let mut body = parts[0].full.to_vec();
+        body.extend([0x01, 0x01, 0x00]);
+        body.extend(parts[1..].iter().flat_map(|p| p.full.to_vec()));
+        rebuilt.extend(tlv(0x30, &body));
+    }
+    let mut tbs: Vec<u8> = before.iter().flat_map(|f| f.full.to_vec()).collect();
+    tbs.extend(tlv(0xa0, &tlv(0x30, &rebuilt)));
+    let mut whole = tlv(0x30, &tbs);
+    whole.extend(outer[1..].iter().flat_map(|p| p.full.to_vec()));
+    let bytes = tlv(0x30, &whole);
+    assert_ne!(bytes, REVOKING);
+
+    let crl = LoadedCrl::load(&bytes).unwrap();
+    assert_eq!(crl.reading, CrlReading::NotJudged(Unjudged::NotCanonical));
+    assert!(!crl.admits());
+    // Its report is still that of its own bytes (LIMIT-T044).
+    assert_eq!(
+        serde_json::to_value(crl.report()).unwrap(),
+        serde_json::to_value(CrlReport::parse(&bytes).unwrap()).unwrap()
+    );
+    // The canonical CRL is judged and revokes; this one does neither, and
+    // is reported as malformed (replaceable), as it would be with
+    // nextUpdate.
+    assert_eq!(
+        LoadedCrl::load(REVOKING).unwrap().reading,
+        CrlReading::Admitted
+    );
+    let cert = signer(include_bytes!("../../../../tests/fixtures/good-pe64.exe"));
+    let outcome = evaluated(&cert, true, &[crl]);
+    assert_eq!(
+        unusable(&outcome),
+        (REPLACEABLE, "unsupported_or_malformed".into())
+    );
+    let Outcome::Missing(Some((_, error))) = &outcome else {
+        unreachable!()
+    };
+    assert_eq!(
+        error.message,
+        "CRL without nextUpdate does not re-encode to its own bytes, so it cannot be judged"
+    );
+}
+
+#[test]
+fn a_listing_counts_only_on_a_positive_scope_match() {
+    // The signer lists http://crl.invalid/sec10-a.crl.
+    let listed = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp.exe"
+    ));
+    let plain = signer(include_bytes!(
+        "../../../../tests/fixtures/good-path-basic.exe"
+    ));
+    let matching = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-match-revoked.crl"
+    ));
+    let other = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-other-revoked.crl"
+    ));
+    let relative = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-relative.crl"
+    ));
+    let role_only = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-root-idp-user-certs-revoked.crl"
+    ));
+    let full = tbs(include_bytes!("../../../../tests/fixtures/path-issuer.crl"));
+    assert!(listing_in_scope(&full, &listed, true));
+    assert!(listing_in_scope(&matching, &listed, true));
+    assert!(!listing_in_scope(&other, &listed, true));
+    // An issuer-relative name expanded is CN=SEC-06 issuer, CN=sec10,
+    // which no name of the signer's point is.
+    assert!(!listing_in_scope(&relative, &listed, true));
+    // A certificate that lists no point is in a partition named after
+    // its issuer only (`a_listing_counts_on_every_name_rfc_5280_matches`).
+    assert!(!listing_in_scope(&matching, &plain, true));
+    // A role-only partition admits its role and nothing else.
+    assert!(listing_in_scope(&role_only, &plain, true));
+    assert!(!listing_in_scope(&role_only, &plain, false));
+}
+
+#[test]
+fn a_listing_counts_on_every_name_rfc_5280_matches() {
+    // CRL-010: the forms the spec cases run, and the ones they cannot.
+    let crl = |bytes: &[u8]| tbs(bytes);
+    let relative = crl(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-relative-revoked.crl"
+    ));
+    let expanded = crl(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-relative-expanded-revoked.crl"
+    ));
+    let issuer_named = crl(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-issuer-name-revoked.crl"
+    ));
+    let matching = crl(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-match-revoked-forms.crl"
+    ));
+    let dirname = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp-dirname.exe"
+    ));
+    let relative_point = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp-relative.exe"
+    ));
+    let plain = signer(include_bytes!(
+        "../../../../tests/fixtures/good-path-basic.exe"
+    ));
+    for (partition, cert) in [
+        (&relative, &dirname),
+        (&relative, &relative_point),
+        (&expanded, &dirname),
+        (&expanded, &relative_point),
+        (&issuer_named, &plain),
+        // A certificate that lists points is in a partition named after
+        // its issuer too (OpenSSL `idp_check_issuer`).
+        (&issuer_named, &dirname),
+    ] {
+        assert!(listing_in_scope(partition, cert, true));
+    }
+    // The role flags still decide first.
+    let mut ca_only = issuer_named.clone();
+    let idp = ca_only
+        .crl_extensions
+        .as_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e.extn_id.to_string() == "2.5.29.28")
+        .unwrap();
+    let mut value = idp.extn_value.as_bytes().to_vec();
+    value.extend([0x82, 0x01, 0xff]);
+    value[1] += 3;
+    idp.extn_value = ::der::asn1::OctetString::new(value).unwrap();
+    assert!(!listing_in_scope(&ca_only, &plain, true));
+    assert!(listing_in_scope(&ca_only, &plain, false));
+    // A point's cRLIssuer: a directoryName naming the CRL's issuer
+    // matches, as does a point with only such a cRLIssuer and no name;
+    // one naming another issuer, or holding no directoryName, does not.
+    let with_points = |points: Vec<u8>| {
+        let mut cert = plain.clone();
+        cert.tbs_certificate
+            .extensions
+            .as_mut()
+            .unwrap()
+            .push(x509_cert::ext::Extension {
+                extn_id: "2.5.29.31".parse().unwrap(),
+                critical: false,
+                extn_value: ::der::asn1::OctetString::new(points).unwrap(),
+            });
+        // Read, so that no match below rests on unreadable points
+        // failing closed.
+        assert!(matches!(
+            cert.tbs_certificate
+                .get::<x509_cert::ext::pkix::CrlDistributionPoints>(),
+            Ok(Some(_))
+        ));
+        cert
+    };
+    let seq = |body: &[u8]| [&[0x30, u8::try_from(body.len()).unwrap()][..], body].concat();
+    let ctx = |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
+    let issuer = plain.tbs_certificate.issuer.to_der().unwrap();
+    let other = <x509_cert::name::Name as core::str::FromStr>::from_str("CN=SEC-06 upper")
+        .unwrap()
+        .to_der()
+        .unwrap();
+    let uri = ctx(0x86, b"http://crl.invalid/sec10-a.crl");
+    let named_point = |crl_issuer: Vec<u8>| {
+        seq(&seq(
+            &[ctx(0xa0, &ctx(0xa0, &uri)), ctx(0xa2, &crl_issuer)].concat()
+        ))
+    };
+    assert!(listing_in_scope(
+        &matching,
+        &with_points(named_point(ctx(0xa4, &issuer))),
+        true
+    ));
+    // Another issuer first, then this one: any of its directoryNames.
+    assert!(listing_in_scope(
+        &matching,
+        &with_points(named_point(
+            [ctx(0xa4, &other), ctx(0xa4, &issuer)].concat()
+        )),
+        true
+    ));
+    assert!(!listing_in_scope(
+        &matching,
+        &with_points(named_point(ctx(0xa4, &other))),
+        true
+    ));
+    assert!(!listing_in_scope(
+        &matching,
+        &with_points(named_point(ctx(0x86, b"http://crl.invalid/sec10-a.crl"))),
+        true
+    ));
+    assert!(listing_in_scope(
+        &matching,
+        &with_points(seq(&seq(&ctx(0xa2, &ctx(0xa4, &issuer))))),
+        true
+    ));
+    // An issuer-relative point under a cRLIssuer expands under it: CN=sec10
+    // under the issuer is the expanded partition's name, under another
+    // issuer it is not (that point is not this CRL's in any case).
+    let rdn = [0x31, 0x0e, 0x30, 0x0c, 6, 3, 0x55, 4, 3, 0x0c, 5]
+        .iter()
+        .copied()
+        .chain(*b"sec10")
+        .collect::<Vec<u8>>();
+    let relative_under = |crl_issuer: &[u8]| {
+        with_points(seq(&seq(&[
+            ctx(0xa0, &ctx(0xa1, &rdn[2..])),
+            ctx(0xa2, &ctx(0xa4, crl_issuer)),
+        ]
+        .concat())))
+    };
+    assert!(listing_in_scope(&expanded, &relative_under(&issuer), true));
+    assert!(!listing_in_scope(&expanded, &relative_under(&other), true));
+    // An issuerAltName that does not decode here fails closed: the
+    // issuer's own name still matches, and any other named partition's
+    // listing counts, as a match with an entry cannot be ruled out; it
+    // never decides on it.
+    let mut broken_alt = plain.clone();
+    broken_alt
+        .tbs_certificate
+        .extensions
+        .as_mut()
+        .unwrap()
+        .push(x509_cert::ext::Extension {
+            extn_id: "2.5.29.18".parse().unwrap(),
+            critical: false,
+            extn_value: ::der::asn1::OctetString::new(vec![0x04, 0x00]).unwrap(),
+        });
+    assert!(listing_in_scope(&issuer_named, &broken_alt, true));
+    assert!(listing_in_scope(&matching, &broken_alt, true));
+    assert_eq!(authority_for(&issuer_named, &broken_alt, true), Some(true));
+    assert_eq!(authority_for(&matching, &broken_alt, true), Some(false));
+}
+
+#[test]
+fn a_partition_decides_on_a_plain_point_or_the_issuer_name() {
+    // CRL-010 and CRL-009 (owner, CRL-T126).
+    let fixture = |name: &str| {
+        std::fs::read(alloc::format!(
+            "{}/../tests/fixtures/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    };
+    let crl = |name: &str| tbs(&fixture(name));
+    let cert = |name: &str| signer(&fixture(name));
+    let decides =
+        |partition: &str, signer: &str| authority_for(&crl(partition), &cert(signer), true);
+    for (partition, signer) in [
+        ("crl-issuer-idp-dns.crl", "crl-leaf-crl-dp-dns.exe"),
+        (
+            "crl-issuer-idp-relative-expanded.crl",
+            "crl-leaf-crl-dp-dirname.exe",
+        ),
+        (
+            "crl-issuer-idp-relative-expanded.crl",
+            "crl-leaf-crl-dp-relative.exe",
+        ),
+        ("crl-issuer-idp-issuer-name.crl", "good-path-basic.exe"),
+        ("crl-issuer-idp-issuer-name.crl", "crl-leaf-crl-dp.exe"),
+        ("crl-issuer-idp-issuer-alt.crl", "crl-leaf-issuer-alt.exe"),
+    ] {
+        assert_eq!(
+            decides(partition, signer),
+            Some(true),
+            "{partition} {signer}"
+        );
+    }
+    // A point with reasons or a cRLIssuer, even one naming this CRL's
+    // issuer, never makes its partition decide; nor does another point,
+    // nor an issuerAltName partition for a certificate without one.
+    for (partition, signer) in [
+        ("crl-issuer-idp-match.crl", "crl-leaf-crl-dp-reasons.exe"),
+        ("crl-issuer-idp-match.crl", "crl-leaf-crl-dp-crl-issuer.exe"),
+        (
+            "crl-issuer-idp-match.crl",
+            "crl-leaf-crl-dp-crl-issuer-self.exe",
+        ),
+        ("crl-issuer-idp-other.crl", "crl-leaf-crl-dp.exe"),
+        ("crl-issuer-idp-issuer-alt.crl", "good-path-basic.exe"),
+    ] {
+        assert_eq!(
+            decides(partition, signer),
+            Some(false),
+            "{partition} {signer}"
+        );
+    }
+    // An issuer-relative partition the reader rejects has no scope here.
+    assert_eq!(
+        decides(
+            "crl-issuer-idp-relative.crl",
+            "crl-leaf-crl-dp-relative.exe"
+        ),
+        None
+    );
+    assert_eq!(
+        decides("crl-issuer-idp-relative.crl", "good-path-basic.exe"),
+        None
+    );
+}
+
+#[test]
+fn a_matched_point_keeps_the_issuer_name_from_deciding() {
+    // CRL-010, CRL-009 (CRL-T126 review): a point that matches the
+    // partition with reasons limits what it covers, so the issuer or
+    // issuerAltName point RFC 5280 6.3.3 assumes, which is only for a
+    // CRL no point names, does not make it decide (OpenSSL reaches
+    // `idp_check_issuer` only when no point matched). Its listing counts.
+    let issuer_named = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-issuer-name.crl"
+    ));
+    let reasons_point = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp-issuer-name-reasons.exe"
+    ));
+    assert_eq!(
+        authority_for(&issuer_named, &reasons_point, true),
+        Some(false)
+    );
+    assert!(listing_in_scope(&issuer_named, &reasons_point, true));
+    // The issuerAltName signer with a point naming its issuerAltName URI
+    // with reasons.
+    let alt_named = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-issuer-alt.crl"
+    ));
+    let alt = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-issuer-alt.exe"
+    ));
+    assert_eq!(authority_for(&alt_named, &alt, true), Some(true));
+    let seq = |body: &[u8]| [&[0x30, u8::try_from(body.len()).unwrap()][..], body].concat();
+    let ctx = |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
+    let uri = ctx(0x86, b"http://crl.invalid/sec10-issuer-alt.crl");
+    let points = seq(&seq(&[
+        ctx(0xa0, &ctx(0xa0, &uri)),
+        alloc::vec![0x81, 2, 6, 0x40],
+    ]
+    .concat()));
+    let mut with_reasons = alt.clone();
+    with_reasons
+        .tbs_certificate
+        .extensions
+        .as_mut()
+        .unwrap()
+        .push(x509_cert::ext::Extension {
+            extn_id: "2.5.29.31".parse().unwrap(),
+            critical: false,
+            extn_value: ::der::asn1::OctetString::new(points).unwrap(),
+        });
+    assert!(matches!(
+        with_reasons
+            .tbs_certificate
+            .get::<x509_cert::ext::pkix::CrlDistributionPoints>(),
+        Ok(Some(_))
+    ));
+    assert_eq!(authority_for(&alt_named, &with_reasons, true), Some(false));
+    assert!(listing_in_scope(&alt_named, &with_reasons, true));
+}
+
+#[test]
+fn an_issuer_alt_name_x509_cert_cannot_read_fails_closed() {
+    // CRL-T126 review, round 2: an issuerAltName holding an x400Address,
+    // which x509-cert does not read and OpenSSL does, beside the URI the
+    // issuerAltName partition names. The signer lists another point.
+    let alt_named = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-issuer-alt-revoked.crl"
+    ));
+    let mut cert = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-issuer-alt.exe"
+    ));
+    let ctx = |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
+    let uri = ctx(0x86, b"http://crl.invalid/sec10-issuer-alt.crl");
+    let alternatives = ctx(0x30, &[ctx(0xa3, &ctx(0x30, &[])), uri].concat());
+    let other = ctx(0x86, b"http://crl.invalid/sec10-b.crl");
+    let points = ctx(0x30, &ctx(0x30, &ctx(0xa0, &ctx(0xa0, &other))));
+    let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+    extensions
+        .iter_mut()
+        .find(|e| e.extn_id.to_string() == "2.5.29.18")
+        .unwrap()
+        .extn_value = ::der::asn1::OctetString::new(alternatives).unwrap();
+    extensions.push(x509_cert::ext::Extension {
+        extn_id: "2.5.29.31".parse().unwrap(),
+        critical: false,
+        extn_value: ::der::asn1::OctetString::new(points).unwrap(),
+    });
+    assert!(
+        cert.tbs_certificate
+            .get::<x509_cert::ext::pkix::IssuerAltName>()
+            .is_err()
+    );
+    assert!(matches!(
+        cert.tbs_certificate
+            .get::<x509_cert::ext::pkix::CrlDistributionPoints>(),
+        Ok(Some(_))
+    ));
+    assert!(listing_in_scope(&alt_named, &cert, true));
+    assert_eq!(authority_for(&alt_named, &cert, true), Some(false));
+}
+
+#[test]
+fn a_partition_naming_the_issuer_in_a_private_tag_does_not_cover() {
+    // CRL-T126 review, round 2: the issuer's commonName as UCS-4 bytes
+    // under the tag that stands for a UniversalString once a name is read
+    // (0xdc), in the partition's own name: not the issuer's.
+    let partition = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-issuer-name-private.crl"
+    ));
+    let plain = signer(include_bytes!(
+        "../../../../tests/fixtures/good-path-basic.exe"
+    ));
+    assert!(!listing_in_scope(&partition, &plain, true));
+    assert_eq!(authority_for(&partition, &plain, true), Some(false));
+}
+
+#[test]
+fn a_name_that_could_not_be_encoded_matches_nothing() {
+    // CRL-T126 review, round 5: names that failed to encode are held as
+    // no bytes; two of them must not match each other.
+    let failed = || PointName::Directory(CanonicalName::new(Vec::new()));
+    assert!(!failed().matches(&failed()));
+    let kept = || ScopeNames::from_iter([failed()]);
+    assert!(!kept().meets(&kept()) && !kept().names(&CanonicalName::new(Vec::new())));
+    let issuer = signer(include_bytes!(
+        "../../../../tests/fixtures/good-path-basic.exe"
+    ))
+    .tbs_certificate
+    .issuer;
+    assert!(!failed().matches(&PointName::Directory(read_name(&issuer))));
+    assert!(
+        PointName::Directory(read_name(&issuer)).matches(&PointName::Directory(read_name(&issuer)))
+    );
+}
+
+#[test]
+fn a_universal_string_issuer_matches_its_scope_names() {
+    // CRL-T126 review: the signer's issuer holds a UniversalString, kept
+    // as a placeholder once decoded (PATH-034); the CRL's issuer spells
+    // the same name in UTF8String. They match as `evaluate_crls` matches
+    // a CRL to the certificate, and so as a scope name.
+    let crl = tbs(include_bytes!(
+        "../../../../tests/fixtures/good-intermediate.crl"
+    ));
+    let universal = DecodedCertificate::from_certificate(signer(include_bytes!(
+        "../../../../tests/fixtures/good-universal-names.exe"
+    )));
+    assert!(
+        CanonicalName::new(crate::universal_string::name_der(&crl.issuer).unwrap()).matches(
+            &CanonicalName::new(
+                crate::universal_string::name_der(&universal.tbs_certificate.issuer).unwrap()
+            )
+        )
+    );
+    assert_ne!(
+        crl.issuer.to_der().unwrap(),
+        universal.tbs_certificate.issuer.to_der().unwrap()
+    );
+    let scope = ScopeNames::from_iter([PointName::Directory(read_name(&crl.issuer))]);
+    assert_eq!(listed_points::names_issuer(&scope, &universal), Some(true));
+    assert!(read_name(&crl.issuer).matches(&read_name(&universal.tbs_certificate.issuer)));
+    // The same name in an extension, its value tagged as the placeholder
+    // (0xdc, PRIVATE 28), was never read as a UniversalString: it is not
+    // the issuer's name (round 2 of the CRL-T126 review).
+    let mut placeholder = universal.tbs_certificate.issuer.to_der().unwrap();
+    assert!(placeholder.contains(&0xdc));
+    let restored = crate::universal_string::name_der(&universal.tbs_certificate.issuer).unwrap();
+    assert_ne!(placeholder, restored);
+    let as_extension_name =
+        <x509_cert::name::Name as ::der::Decode>::from_der(&placeholder).unwrap();
+    let scope = ScopeNames::from_iter([PointName::Directory(comparable(&as_extension_name))]);
+    assert_eq!(listed_points::names_issuer(&scope, &universal), Some(false));
+    placeholder.clear();
+}
+
+#[test]
+fn unreadable_certificate_points_never_discard_a_partition() {
+    // One name x509-cert cannot decode fails the whole extension: the
+    // match is unknown, so the partition is neither set aside as out of
+    // scope nor are its listings dropped.
+    let mut cert = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp.exe"
+    ));
+    cert.tbs_certificate
+        .extensions
+        .as_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|e| e.extn_id.to_string() == "2.5.29.31")
+        .unwrap()
+        .extn_value = ::der::asn1::OctetString::new(vec![0x04, 0x00]).unwrap();
+    let matching = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-match-revoked.crl"
+    ));
+    assert_eq!(authority_for(&matching, &cert, true), None);
+    assert!(listing_in_scope(&matching, &cert, true));
+}
+
+#[test]
+fn a_crl_algorithm_identifier_the_adapter_rejects_is_unsupported() {
+    let good = include_bytes!("../../../../tests/fixtures/good.crl");
+    assert!(LoadedCrl::load(good).unwrap().algorithm_accepted);
+    // The same ECDSA OID with NULL parameters, inner and outer: webpki's
+    // adapter matches the whole identifier and rejects it, so it must
+    // not be ranked as a verifiable CRL.
+    let mut crl = CertificateList::from_der(good).unwrap();
+    let null = ::der::Any::from_der(&[0x05, 0x00]).unwrap();
+    crl.signature_algorithm.parameters = Some(null.clone());
+    crl.tbs_cert_list.signature.parameters = Some(null);
+    let loaded = LoadedCrl::load(&crl.to_der().unwrap()).unwrap();
+    assert!(!loaded.algorithm_accepted);
+}
+
+#[test]
+fn a_crl_signature_that_is_not_whole_octets_is_invalid_not_unsupported() {
+    let crl = LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap();
+    let spki = Certificate::from_der(include_bytes!("../../../../tests/fixtures/root.der"))
+        .unwrap()
+        .tbs_certificate
+        .subject_public_key_info
+        .to_der()
+        .unwrap();
+    let digest = &mut |hash: crate::crypto::Hash| hash.digest(&crl.signed);
+    assert_eq!(
+        signed_by(&spki, &crl.algorithm, &crl.signature, digest),
+        Some(true)
+    );
+    let bits = ::der::asn1::BitString::new(3, crl.signature.raw_bytes()).unwrap();
+    assert_eq!(signed_by(&spki, &crl.algorithm, &bits, digest), Some(false));
+}
+
+#[test]
+fn crl_indices_become_reports_only_in_the_returned_error() {
+    let crls = [LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap()];
+    let inner = revocation_error("a", ErrorCode::CrlExpired, "x").detail(CRL_INDEX, 0);
+    let mut error = revocation_error("a", ErrorCode::RevocationUnknown, "y")
+        .detail(CRL_INDEX, 0)
+        .detail("unusable_crl", inner);
+    report_crls(&mut error, &crls);
+    assert!(!error.details.contains_key(CRL_INDEX));
+    assert!(error.details["crl"]["sha256"].is_string());
+    let nested = &error.details["unusable_crl"]["details"];
+    assert!(nested.get(CRL_INDEX).is_none());
+    assert!(nested["crl"]["sha256"].is_string());
+}
+
+#[test]
+fn a_crl_report_that_does_not_serialize_is_recorded_as_a_marker() {
+    // LIB-T025: a report whose serialization fails is no absent report:
+    // `crl` holds the `serialization_error` marker, here and in the
+    // unusable CRL's details, never nothing and never `null`.
+    struct Fails;
+    impl serde::Serialize for Fails {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            Err(serde::ser::Error::custom("refused"))
+        }
+    }
+    let crls = [LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap()];
+    let inner = revocation_error("a", ErrorCode::CrlExpired, "x").detail(CRL_INDEX, 0);
+    let mut error = revocation_error("a", ErrorCode::RevocationUnknown, "y")
+        .detail(CRL_INDEX, 0)
+        .detail("unusable_crl", inner);
+    report_crls_with(&mut error, &crls, |_| Fails);
+    let marker = serde_json::json!({"serialization_error": "refused"});
+    assert!(!error.details.contains_key(CRL_INDEX));
+    assert_eq!(error.details.get("crl"), Some(&marker));
+    let nested = &error.details["unusable_crl"]["details"];
+    assert!(nested.get(CRL_INDEX).is_none(), "{nested}");
+    assert_eq!(nested.get("crl"), Some(&marker));
+}
+
+#[test]
+fn a_crl_index_with_no_report_leaves_crl_out() {
+    // LIB-T012: an index no loaded CRL answers writes no `crl: null`.
+    let crls = [LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap()];
+    let inner = revocation_error("a", ErrorCode::CrlExpired, "x").detail(CRL_INDEX, 7);
+    let mut error = revocation_error("a", ErrorCode::RevocationUnknown, "y")
+        .detail(CRL_INDEX, 7)
+        .detail("unusable_crl", inner);
+    report_crls(&mut error, &crls);
+    assert!(!error.details.contains_key(CRL_INDEX));
+    assert!(!error.details.contains_key("crl"), "{:?}", error.details);
+    let nested = &error.details["unusable_crl"]["details"];
+    assert!(nested.get(CRL_INDEX).is_none());
+    assert!(nested.get("crl").is_none(), "{nested}");
+    // An index that is no number. (A loaded CRL always reports: its
+    // report is made from its loaded form and cannot fail.)
+    for (crls, index) in [
+        (
+            vec![LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap()],
+            serde_json::json!("0"),
+        ),
+        // Past the end, and on a 32-bit target past `usize`: it must not
+        // wrap round to the first CRL.
+        (
+            vec![LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap()],
+            serde_json::json!(1u64 << 32),
+        ),
+    ] {
+        let inner =
+            revocation_error("a", ErrorCode::CrlExpired, "x").detail(CRL_INDEX, index.clone());
+        let mut error = revocation_error("a", ErrorCode::RevocationUnknown, "y")
+            .detail(CRL_INDEX, index)
+            .detail("unusable_crl", inner);
+        report_crls(&mut error, &crls);
+        assert!(!error.details.contains_key(CRL_INDEX));
+        assert!(!error.details.contains_key("crl"), "{:?}", error.details);
+        let nested = &error.details["unusable_crl"]["details"];
+        assert!(nested.get(CRL_INDEX).is_none(), "{nested}");
+        assert!(nested.get("crl").is_none(), "{nested}");
+    }
+}
+
+#[test]
+fn a_path_needing_only_a_fresh_crl_is_completable() {
+    // An expired CRL on the path that otherwise verifies: retrieval can
+    // refresh it, so it is reported ahead of another path's error.
+    let error =
+        completable_path(&[on_path(0, "a", failed(EXPIRED, ErrorCode::CrlExpired))]).unwrap();
+    assert_eq!(error.code, ErrorCode::CrlExpired);
+    assert!(error.details.contains_key("certificates_with_expired_crl"));
+    // A CRL that cannot be replaced is not something a source fixes.
+    assert!(
+        completable_path(&[on_path(0, "a", failed(UNUSABLE, ErrorCode::InvalidCrl))]).is_none()
+    );
+    // Nor is a path that fails other path checks.
+    let mut blocked = on_path(0, "a", failed(EXPIRED, ErrorCode::CrlExpired));
+    blocked.path_viable = false;
+    assert!(completable_path(&[blocked]).is_none());
+}
+
+#[test]
+fn only_a_differing_key_identifier_sets_a_failed_crl_aside() {
+    let named = vec![1u8, 2];
+    let issuer = |key_id: Option<Vec<u8>>, others: Vec<Vec<u8>>| IssuerKey {
+        spki: Vec::new(),
+        key_id,
+        certificates: Vec::new(),
+        other_key_ids: others,
+        undisprovable: false,
+        crl_sign: true,
+        key_usage_malformed: None,
+        key_usage_omits: false,
+    };
+    assert!(names_another_key(
+        Some(&named),
+        &issuer(Some(vec![3]), vec![])
+    ));
+    assert!(!names_another_key(
+        Some(&named),
+        &issuer(Some(vec![1, 2]), vec![])
+    ));
+    // An issuer without a subjectKeyIdentifier cannot disprove the match.
+    assert!(!names_another_key(Some(&named), &issuer(None, vec![])));
+    assert!(!names_another_key(None, &issuer(Some(vec![3]), vec![])));
+    assert!(!names_another_key(None, &issuer(None, vec![])));
+    // Another configured root with the same key may carry the identifier
+    // the CRL names.
+    let same_key = issuer(Some(vec![3]), vec![vec![1, 2]]);
+    assert!(!names_another_key(Some(&named), &same_key));
+    assert!(same_key.names(&[3]) && same_key.names(&[1, 2]) && !same_key.names(&[9]));
+    // One same-key root with no identifier: a different one cannot be
+    // disproved, but the identifiers that are known still match.
+    let mut partial = issuer(Some(vec![3]), vec![vec![1, 2]]);
+    partial.undisprovable = true;
+    assert!(!names_another_key(Some(&vec![9]), &partial));
+    assert!(partial.names(&[1, 2]));
+    // The first root has no identifier but a later one does.
+    let mut first_bare = issuer(None, vec![vec![1, 2]]);
+    first_bare.undisprovable = true;
+    assert!(first_bare.names(&[1, 2]));
+    // Either order of a bare root and one with an identifier gives the
+    // same answer: a CRL naming a different key is not disproved.
+    assert!(!names_another_key(Some(&vec![9]), &first_bare));
+    let mut bare_later = issuer(Some(vec![1, 2]), vec![]);
+    bare_later.undisprovable = true;
+    assert!(!names_another_key(Some(&vec![9]), &bare_later));
+    assert!(bare_later.names(&[1, 2]));
+}
+
+#[test]
+fn a_failed_crl_naming_another_certificate_by_issuer_and_serial_is_set_aside() {
+    use core::str::FromStr;
+    use x509_cert::name::Name;
+    let name = |text: &str| CanonicalName::new(Name::from_str(text).unwrap().to_der().unwrap());
+    let issuer = IssuerKey {
+        spki: Vec::new(),
+        key_id: Some(vec![1]),
+        certificates: vec![CertificateName {
+            issuer: name("CN=Root").into(),
+            serial: vec![1],
+        }],
+        other_key_ids: Vec::new(),
+        undisprovable: false,
+        crl_sign: true,
+        key_usage_malformed: None,
+        key_usage_omits: false,
+    };
+    let names = |issuer: Option<CanonicalName>, serial: Option<Vec<u8>>| AuthorityCert {
+        issuers: issuer.into_iter().collect(),
+        serial,
+    };
+    let another = |named: &AuthorityCert, key: Option<&Vec<u8>>| {
+        names_another_certificate(key, Some(named), &issuer)
+    };
+    // The certificate itself, the name compared as in CRL-041: not another's.
+    assert!(!another(&names(Some(name("CN=Root")), Some(vec![1])), None));
+    assert!(!another(&names(Some(name("CN=root")), Some(vec![1])), None));
+    // Another serial or another issuer name is.
+    assert!(another(&names(Some(name("CN=Root")), Some(vec![2])), None));
+    assert!(another(&names(Some(name("CN=Other")), Some(vec![1])), None));
+    // With several issuer names, any one may be the issuer's.
+    let several = AuthorityCert {
+        issuers: [name("CN=Other"), name("CN=Root")].into_iter().collect(),
+        serial: Some(vec![1]),
+    };
+    assert!(!another(&several, None));
+    // Only one of the two fields, which RFC 5280 forbids, names nothing.
+    assert!(!another(&names(None, Some(vec![2])), None));
+    assert!(!another(&names(Some(name("CN=Other")), None), None));
+    // Nothing named, or a key identifier named, is judged elsewhere.
+    assert!(!another(&names(None, None), None));
+    assert!(!another(&names(None, Some(vec![2])), Some(&vec![9])));
+    assert!(!names_another_certificate(None, None, &issuer));
+    // A configured root that is the same anchor may be the one named.
+    let mut same_anchor = issuer.clone();
+    same_anchor.certificates.push(CertificateName {
+        issuer: name("CN=Root").into(),
+        serial: vec![2],
+    });
+    assert!(!names_another_certificate(
+        None,
+        Some(&names(Some(name("CN=Root")), Some(vec![2]))),
+        &same_anchor
+    ));
+    assert!(names_another_certificate(
+        None,
+        Some(&names(Some(name("CN=Root")), Some(vec![3]))),
+        &same_anchor
+    ));
+}

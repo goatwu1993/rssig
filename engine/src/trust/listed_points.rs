@@ -35,13 +35,16 @@
 use crate::set_order::extension;
 
 use super::{
-    CanonicalName, CrlContent, CrlScope, DecodedCertificate, ExtensionDefect, IssuerIdentity,
-    IssuingNames, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable, extension_defect,
-    has_extension, issuer_identity,
+    CanonicalName, DecodedCertificate,
+    extensions::{ExtensionDefect, extension_defect, has_extension},
+    issuer_key::{IssuerIdentity, issuer_identity},
+    loaded_crl::{
+        CrlContent, CrlScope, IssuingNames, IssuingPoint, LoadedCrl, PointName, ScopeNames,
+        comparable, read_name, subject_name,
+    },
     names::{NameDigest, Sorted},
-    read_name,
+    path_check::same_name,
     rssig_path::name_header,
-    same_name, subject_name,
 };
 use alloc::{
     boxed::Box,
@@ -813,3 +816,6 @@ impl CertificateScope {
     pub(super) const PER_CRL: usize = size_of::<((usize, bool), MetCrl)>()
         + size_of::<(usize, (Weak<CrlContent>, IssuerNames))>();
 }
+
+#[cfg(test)]
+pub(super) mod tests;

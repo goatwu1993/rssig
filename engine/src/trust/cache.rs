@@ -15,10 +15,12 @@
 //! never meets what was read of another content; the entry of a CRL it drops
 //! is never asked for again.
 use super::{
-    Builder, DecodedCertificate, LoadedCrl, PathBuilder, RootCrlSign, crl_issuer,
+    Builder, DecodedCertificate, PathBuilder,
+    extensions::roots_with_eku,
+    issuer_key::RootCrlSign,
+    loaded_crl::{LoadedCrl, crl_issuer, subject_name},
     loading::ClaimedNames,
     names::NameDigest,
-    roots_with_eku,
     rssig_path::{Anchor, AnchorFields, Names, anchor_fields, anchors_from},
 };
 use crate::domain::CertificateReport;
@@ -223,7 +225,7 @@ impl ReadRoots {
         let subjects = kept(&self.subjects, || {
             #[cfg(test)]
             super::counts::add(&super::counts::ROOT_READINGS, 1);
-            let subject = |root| Ok(super::subject_name(root)?.digest());
+            let subject = |root| Ok(subject_name(root)?.digest());
             self.decoded()?.iter().map(subject).collect()
         })?;
         Ok(subjects)
@@ -246,3 +248,6 @@ impl ReadRoots {
         Ok(Some(report))
     }
 }
+
+#[cfg(test)]
+mod tests;

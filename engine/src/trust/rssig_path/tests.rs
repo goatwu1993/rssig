@@ -3512,7 +3512,7 @@ pub(crate) fn usage_is_read_once() {
 fn usage_lines(source: &str) -> Vec<String> {
     source
         .lines()
-        .map(|line| crate::trust::boundary_tests::code_of(line).trim())
+        .map(|line| crate::trust::tests::boundary_tests::code_of(line).trim())
         .filter(|code| {
             code.split(|c: char| !(c.is_alphanumeric() || c == '_'))
                 .any(|word| word == "usage")

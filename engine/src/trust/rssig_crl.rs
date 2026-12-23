@@ -1,6 +1,8 @@
 //! rssig's own CRL reader (CRL-T093), the one production uses: whether a CRL
 //! is usable apart from rssig's own rules (its signature, issuer, scope,
-//! time and entries, judged in `trust.rs`), returned as [`CrlReading`].
+//! time and entries, judged in `loaded_crl.rs`, `listed_points.rs` and
+//! `revocation.rs`), returned as
+//! [`CrlReading`](crate::trust::crl_reading::CrlReading).
 //!
 //! It admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
@@ -539,7 +541,7 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
                 match tag {
                     0xa0 => once(&mut point, || Ok(value))?,
                     // onlyContainsUserCerts and onlyContainsCACerts, which
-                    // scope the CRL (`trust.rs`).
+                    // scope the CRL (`loaded_crl.rs`).
                     0x81 | 0x82 => {
                         boolean(value)?;
                     }
@@ -571,7 +573,7 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
     }?;
     // The fields of a SEQUENCE stand once each, in the order of their tags.
     // x509-cert, which reads the fields a certificate is matched with
-    // (`trust.rs`), discards one that follows a higher tag, so a CRL read
+    // (`loaded_crl.rs`), discards one that follows a higher tag, so a CRL read
     // past it would be matched short (CRL-067). After webpki's own rules, so
     // that a CRL one of them rejects keeps its reason.
     if disordered && rules.rejects_disorder() {

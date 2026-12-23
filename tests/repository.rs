@@ -1457,13 +1457,13 @@ fn the_security_review_cites_paths_and_names_that_exist() {
     let text = std::fs::read_to_string(root.join("docs/security-review.md")).unwrap();
     assert_eq!(security_review_problems(root, &text), Vec::<String>::new());
     // A scan that checked nothing would pass above.
-    assert!(text.contains("`engine/src/trust.rs`") && text.contains("`evaluate_crls`"));
+    assert!(text.contains("`engine/src/trust/revocation.rs`") && text.contains("`evaluate_crls`"));
 }
 
 #[test]
 fn a_moved_file_or_renamed_name_in_the_security_review_is_reported() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let text = "`engine/src/trust.rs` (`evaluate_crls`), `src/crl.rs` \
+    let text = "`engine/src/trust/revocation.rs` (`evaluate_crls`), `src/crl.rs` \
                 (`HttpCrlSource`), `engine/src/trust/`, `pkits/src/main.rs`, \
                 `limbo/src/main.rs`, `fuzz/targets.txt` and `cargo test --locked`.";
     assert_eq!(security_review_problems(root, text), Vec::<String>::new());

@@ -3,7 +3,7 @@
 //! A path builder finds candidate paths from the signer through untrusted
 //! certificates to a configured root, applies its own checks to each, and
 //! hands every candidate that passes them to rssig's check
-//! (`PathEvaluator::check` in `trust.rs`). rssig's rules (PATH-003 to
+//! (`PathEvaluator::check` in `path_check.rs`). rssig's rules (PATH-003 to
 //! PATH-014 where rssig judges them, CRL-015, CRL-053, revocation, lifetime
 //! signing and the fractional signing time) live in that check and in
 //! `path_error`, which ranks the typed results this seam returns. Nothing

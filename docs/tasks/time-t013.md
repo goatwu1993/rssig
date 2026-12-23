@@ -180,7 +180,7 @@ extracts:
 - **Checks:** 2 (inaccurate source claim), 4, 5.
 - **What is wrong:** The rule says "a present KeyUsage must include digitalSignature" and cites
   only RFC 5280 4.2.1.3. The code does exactly that: `lacks_digital_signature` and
-  `check_digital_signature` in `engine/src/trust.rs` reject only when digitalSignature is
+  `check_digital_signature` in `engine/src/trust/signer.rs` reject only when digitalSignature is
   missing. OpenSSL's TSA purpose check
   (`crypto/x509/v3_purp.c:1139-1147`, in `check_purpose_timestamp_sign`, the same function the
   entry cites at `:1149-1157`) requires a present KeyUsage to hold only digitalSignature and/or

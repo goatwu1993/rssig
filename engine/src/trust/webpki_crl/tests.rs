@@ -4,8 +4,8 @@ use ::der::{Decode, Encode};
 use alloc::format;
 use x509_cert::crl::CertificateList;
 
-/// A CRL without nextUpdate that lists the test signer, as in `trust.rs`'s
-/// tests.
+/// A CRL without nextUpdate that lists the test signer, as in
+/// `revocation/tests.rs`.
 const BASE: &[u8] =
     include_bytes!("../../../../tests/fixtures/crl-root-no-next-update-revoked.crl");
 
