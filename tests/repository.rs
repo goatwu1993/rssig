@@ -23,6 +23,8 @@ mod cycle;
 mod doc_examples;
 #[path = "repository/fuzz_seed_exclude.rs"]
 mod fuzz_seed_exclude;
+#[path = "repository/fuzz_workflow.rs"]
+mod fuzz_workflow;
 #[path = "repository/harness.rs"]
 mod harness;
 #[path = "repository/links.rs"]

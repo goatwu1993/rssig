@@ -155,20 +155,58 @@ one build:
 | Trigger | Per target | Corpus cache |
 | --- | --- | --- |
 | Pull request | 60 seconds | Restored, never saved |
-| Push to `main` | 60 seconds | Restored, minimized, saved |
-| Weekly schedule | 900 seconds | Restored, minimized, saved |
-| Manual dispatch | `seconds` input, at most 16,200 divided by the number of targets (1,080 for 15): 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, cache and minimization | Restored, minimized, saved |
+| Schedule on `main` every six hours, at 02:13, 08:13, 14:13 and 20:13 UTC | 60 seconds | Restored, minimized, saved |
+| Weekly schedule on `main`, Mondays 03:17 UTC | 900 seconds, or 16,200 divided by the number of targets if less | Restored, minimized, saved |
+| Manual dispatch | `seconds` input, at most 16,200 divided by the number of targets: 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, cache and minimization | Restored, minimized, saved |
 
-The scheduled and push durations shrink to 16,200 seconds divided by the
+The pull-request, six-hourly and weekly durations shrink to 16,200 seconds divided by the
 number of targets when they would exceed it, so adding targets never fails
 those runs; a larger manual `seconds` input is refused.
 
+A push to `main` starts no fuzz run (owner, 2026-12-23, BUILD-T043). So a crash
+that a merge brings to `main` and its pull request's run did not find shows
+hours late, or a day: a run is due every six hours, GitHub has started every
+scheduled run of this workflow so far hours late
+([the runs](tasks/build-t043.md#when-github-started-the-weekly-run)), and it may
+drop one. The run that shows the crash covers every merge since the last.
+
+A newer push to a pull request cancels its older run. No other run is cancelled
+while it runs, as it saves the corpus only at its end: a newer one of the same
+schedule, or a newer manual one of the same branch, waits. GitHub lets
+[one run wait](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency)
+in such a group, and a newer one replaces it. So a six-hourly run is lost when
+two more arrive while one still runs: when one lasts about two periods, which the
+job's timeout of under six hours rules out, or when GitHub starts late ones close
+together. The run that replaced it fuzzes the same `main` or a newer one. The two
+schedules wait apart, so a six-hourly run never replaces a waiting weekly one.
+
 The cached corpus accumulates inputs across runs, so each run starts from what
-earlier runs discovered instead of from the fixtures alone. Crashing inputs are
-uploaded as a workflow artifact. Pull-request runs are a regression smoke
+earlier runs discovered instead of from the fixtures alone. A run that saves the
+corpus first adds to its own the newest corpus another run of its branch saved
+while it fuzzed, since the next run restores only the newest save; one saved
+while it minimizes is missed. GitHub
+[searches a branch's own saves first](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)
+and those of `main` only when it finds none, so a manual run on another branch
+restores the corpus of `main` until that branch has a save of its own, and then
+that one alone; `main` never reads it. Crashing inputs are
+uploaded as a workflow artifact, `fuzz-artifacts`, kept 14 days. Pull-request runs are a regression smoke
 test; the weekly run is the one expected to find new behavior. The nightly
 toolchain is not pinned, so a toolchain regression can fail this workflow
 independently of a change.
+
+**A failed scheduled run** blocks nothing and shows on no pull request.
+GitHub notifies one user, the last to change a `cron` line of the workflow, and
+nothing in the repository reports it yet (BUILD-T045). Look at the "Fuzz"
+workflow under the repository's Actions tab, filtered by the event `schedule`,
+or list the newest runs:
+
+```sh
+gh api "repos/<owner>/<name>/actions/workflows/fuzz.yml/runs?event=schedule&per_page=10" \
+  --jq '.workflow_runs[] | "\(.created_at) \(.conclusion // .status) \(.html_url)"'
+```
+
+The step "Fuzz every target in fuzz/targets.txt" ends with the names of the
+targets that failed; then follow [Handling a finding](#handling-a-finding).
 
 `make lint` (and therefore the stable Lint job) runs `make fuzz-lint`:
 `fuzz/check.sh`, then rustfmt and Clippy on the fuzz crate. Clippy compiles the

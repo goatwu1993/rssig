@@ -211,6 +211,9 @@ if-ready BUILD-T041
 if-ready BUILD-T042
 if-ready BUILD-T043
 if-ready BUILD-T044
+if-ready BUILD-T045
+if-ready BUILD-T046
+if-ready BUILD-T047
 if-ready DOC-T036
 if-ready DOC-T037
 if-ready CRL-T104
