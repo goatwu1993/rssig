@@ -177,7 +177,7 @@ not on work, stays PATH-029's.
   `the_meter_is_charged_only_for_steps_the_cap_admits`
   (`engine/src/trust/policy/tests.rs`),
   `policy_steps_are_charged_to_the_budget` and
-  `the_allowances_are_the_searches_worth_of_each_own_limit` (`engine/src/trust.rs`),
+  `the_allowances_are_the_searches_worth_of_each_own_limit` (`engine/src/trust/path_check/tests/path_policies.rs`),
   `path_work_refusal_keeps_typed_error`, `path_searches_are_shared`
   (`engine/src/verify/budget.rs`),
   `rdp_stops_after_a_path_failure_no_other_eku_can_change`,

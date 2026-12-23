@@ -153,7 +153,7 @@ read the option.
   `msi-independent-signtool.msi` ([msi.md](msi.md)), signed with a 1024-bit
   RSA key. The same minimum applies to a certificate's signature, which
   `RustCryptoAlgorithm::verify_signature` fails as an invalid signature, and to
-  a CRL's, which `verify_spki` fails through `signed_by` (`engine/src/trust.rs`),
+  a CRL's, which `verify_spki` fails through `signed_by` (`engine/src/trust/loaded_crl.rs`),
   so the CRL's signature does not verify, and
   the limbo triage ([limbo.md](limbo.md#fail-open)) rests on the case above for
   `webpki::forbidden-weak-rsa-in-leaf`; no ALG case pins the certificate and CRL
@@ -298,7 +298,7 @@ An RSA key whose modulus has a bit length that is not a multiple of 8 is
 used as one whose length is: 2052 bits verifies as 2048 or 2056 bits would.
 It holds for every use of the key: a signer's key over its SignerInfo and a
 root's or intermediate's key over a CRL (`verify_spki`, for a CRL through
-`signed_by` in `engine/src/trust.rs`), and a root's or intermediate's key over
+`signed_by` in `engine/src/trust/loaded_crl.rs`), and a root's or intermediate's key over
 a certificate (`RustCryptoAlgorithm::verify_signature`, in the path
 builder). The entry decides only the multiple of 8: the sizes rssig reads
 at all are ALG-002's minimum of 2048 bits and the `rsa` crate's maximum of

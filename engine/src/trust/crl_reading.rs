@@ -21,7 +21,8 @@
 //! one whose DER does not re-encode to its own bytes, or whose stand-in copy
 //! does not encode, is [`CrlReading::NotJudged`] with its [`Unjudged`] cause
 //! (`a_crl_that_does_not_reencode_to_its_bytes_is_not_judged` and
-//! `a_crl_whose_stand_in_does_not_encode_is_reported_as_such` in `trust.rs`):
+//! `a_crl_whose_stand_in_does_not_encode_is_reported_as_such` in
+//! `revocation/tests.rs`):
 //! admitting one changes what rssig accepts, and rejecting it otherwise
 //! changes its diagnostics.
 use alloc::{format, string::String, vec, vec::Vec};
@@ -53,7 +54,7 @@ pub(super) enum Unjudged {
     /// (within 14 octets for a UTCTime, 16 for a GeneralizedTime). No verification
     /// reaches it: the verification budget and the retrieval cap refuse such
     /// a CRL before it is read (`stand_in_overflow_is_out_of_reach` in
-    /// `trust.rs`). It fails closed all the same, with the verdict of a CRL
+    /// `revocation/tests.rs`). It fails closed all the same, with the verdict of a CRL
     /// that does not re-encode.
     StandInDoesNotEncode,
 }

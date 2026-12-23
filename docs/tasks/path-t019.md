@@ -20,7 +20,7 @@ So an embedded certificate on no path that repeats an extension webpki keeps
 - **A CA lacking keyCertSign (PATH-008).** rssig's check rejects it with
   `PathRejection::LacksCertSign`, which the webpki builder ranks as
   `UnknownIssuer` (`engine/src/trust/webpki_path.rs`, since PATH-T027).
-  `path_error` (`engine/src/trust.rs`) reports `invalid_key_usage` only while
+  `path_error` (`engine/src/trust/path_check.rs`) reports `invalid_key_usage` only while
   the search's `Decisive` is `UnknownIssuer`, webpki's default, so
   such an off-path certificate hides the key-usage diagnosis too. No case
   pins this yet; add one (a PE embedding the issuer without keyCertSign and

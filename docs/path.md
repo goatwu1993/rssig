@@ -182,7 +182,7 @@ sections 4.2.1.1 and 4.2.1.2 require them noncritical); and the signedCertificat
 checks no SCT.
 
 rssig enforces the rule itself, where PATH-013 and PATH-014 are judged
-(`extension_defect` in `engine/src/trust.rs`), so a path builder that comes
+(`extension_defect` in `engine/src/trust/extensions.rs`), so a path builder that comes
 to keep another extension does not loosen it:
 
 - The signer is on every path, so it fails before any path is built (after the
@@ -287,7 +287,7 @@ to keep another extension does not loosen it:
     the SCT list, which rssig does not process, and accepts it critical: the
     reason rssig no longer leaves this rule to webpki.
 - **Unit tests:** `only_the_extensions_rssig_or_webpki_process_may_be_critical`
-  (`engine/src/trust.rs`) pins the processed set, and that each member but
+  (`engine/src/trust/extensions/tests.rs`) pins the processed set, and that each member but
   the four policy extensions is one the resolved webpki accepts critical, so
   rssig accepts no critical extension webpki rejects but those it processes
   in a policy tree. `an_intermediate_with_an_unknown_critical_extension_is_named`
@@ -825,7 +825,7 @@ failed (`openssl verify` accepts it).
     predicted difference.
 - **Unit tests:** `the_re_encoding_of_an_embedded_certificate_is_not_the_one_the_builder_read`,
   `of_copies_that_re_encode_alike_only_the_first_is_a_candidate`
-  (`engine/src/trust.rs`),
+  (`engine/src/trust/path_check/tests/reported_from_input_bytes.rs`),
   `a_certificate_signature_is_verified_over_the_bytes_the_file_holds` and
   `an_intermediate_held_twice_is_one_candidate_the_first_copy` and
   `a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first` and
@@ -1344,7 +1344,7 @@ signer before any path is built, an intermediate in rssig's check, with
   (`engine/src/trust/policy/tests.rs`, the message's words included),
   `a_malformed_policy_extension_is_rejected_as_its_certificates_defect` and
   `a_malformed_policy_failure_is_worded_by_the_extension_it_names`
-  (`engine/src/trust.rs`: the tree's failure always names its certificate,
+  (`engine/src/trust/path_check/tests/path_policies.rs`: the tree's failure always names its certificate,
   and its message names the rule of the extension it names), and
   `a_certificate_policies_that_names_a_policy_twice_fails_the_path`,
   `a_policy_extension_that_does_not_decode_names_its_certificate` (the
@@ -1409,7 +1409,7 @@ the shared count bounds the policy work they cost together.
 - **Unit tests:** `the_tree_is_bounded` and
   `the_trees_of_one_search_share_the_step_cap`
   (`engine/src/trust/policy/tests.rs`),
-  `the_paths_of_one_search_share_the_policy_step_cap` (`engine/src/trust.rs`).
+  `the_paths_of_one_search_share_the_policy_step_cap` (`engine/src/trust/path_check/tests/path_policies.rs`).
 
 ### PATH-036: A signer that carries name constraints fails the path
 
@@ -1545,7 +1545,7 @@ a signer and in an intermediate (a case of each).
     PATH-013 fails an extension that does not decode.
 - **Unit tests:** `only_the_extensions_rssig_or_webpki_decode_are_judged`
   and `a_repeat_of_any_extension_is_found_and_reported_first` (the order) in
-  `engine/src/trust.rs`; `bad_path_distribution_point_without_a_name`
+  `engine/src/trust/extensions/tests.rs`; `bad_path_distribution_point_without_a_name`
   in `tests/cli/certificate_paths.rs`.
 - **Note:** before PATH-T060 the certificate verified, and CRL-010 counted
   every named partition's listing for it (a point without a name matched)
@@ -2070,7 +2070,7 @@ entry lists them only.
 - **Unit tests:** `a_candidate_that_does_not_read_ranks_above_an_unknown_issuer`,
   `each_failure_is_reported_as_webpki_reports_its_error` (the ranks, value
   for value); `a_search_limit_is_never_replaced_by_a_completable_path` in
-  `engine/src/trust.rs`; `equally_ranked_expired_issuers_report_the_first` in
+  `engine/src/trust/revocation/tests.rs`; `equally_ranked_expired_issuers_report_the_first` in
   `tests/cli/certificate_paths.rs` (the first of equal rank, in both
   embedded orders: fixtures `bad-path-ca-expired-earlier-first.exe` and
   `bad-path-ca-expired-later-first.exe`);
@@ -2271,9 +2271,9 @@ every certificate that round-trips:
   (`engine/src/tests/noncanonical_certificates.rs`) and
   `of_copies_that_re_encode_alike_only_the_first_is_a_candidate` and
   `an_intermediate_is_found_by_the_bytes_the_builder_read_and_reported_from_them`
-  (`engine/src/trust.rs`); for revocation results (CRL-T109)
+  (`engine/src/trust/path_check/tests/reported_from_input_bytes.rs`); for revocation results (CRL-T109)
   `revocation_evidence_holds_the_bytes_the_certificate_was_decoded_from`
-  (`engine/src/trust.rs`) and
+  (`engine/src/trust/path_check/tests/reported_from_input_bytes.rs`) and
   `crl_fetch_names_and_asks_about_a_certificate_by_the_bytes_it_was_given_in`
   (`tests/cli/crl_fetch.rs`), and `the_issuer_a_source_is_asked_about_is_the_decoded_name_encoded`
   (`engine/src/retrieval.rs`: the issuer name a source is asked about stays the
@@ -2546,7 +2546,7 @@ outcomes reject; that a CA without keyCertSign rejects the path is PATH-008.
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - rssig's `path_error` (`engine/src/trust.rs`, `lacks_cert_sign`), which
+  - rssig's `path_error` (`engine/src/trust/path_check.rs`, `lacks_cert_sign`), which
     reads `SearchFailure::rejections` (every path rssig's check rejected, in
     the order tried) and `Decisive::UnknownIssuer`
     (`engine/src/trust/path.rs`); the missing keyCertSign ranks as an
@@ -2562,7 +2562,7 @@ outcomes reject; that a CA without keyCertSign rejects the path is PATH-008.
     defect the search found on a path that reached a configured root, which
     says more than an unknown issuer on a path that reached none.
 - **Unit tests:** `a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer`
-  in `engine/src/trust.rs` (`path_error`: the rejection before or after
+  in `engine/src/trust/revocation/tests.rs` (`path_error`: the rejection before or after
   another, the report's details, and the builder's report when no rejection
   lacked keyCertSign, the search kept another failure or a search limit
   decided);
@@ -2704,7 +2704,7 @@ UTF8String) are now accepted, as PKITS expects
 - **Unit tests:** `names_that_do_not_encode_are_not_the_same`,
   `a_certificate_whose_names_differ_only_in_ascii_case_is_self_issued` and
   `crl_008_compares_issuer_names_as_crl_041_matches_them`
-  (`engine/src/trust.rs`),
+  (`engine/src/trust/path_check/tests/path_policies.rs`),
   `a_loop_is_the_same_key_and_the_same_name_as_names_are_compared` and
   `a_search_prepares_each_distinct_name_once`
   (`engine/src/trust/rssig_path/tests.rs`),

@@ -552,7 +552,7 @@ fn the_source_walk_skips_dot_names() {
 /// `engine/src/domain.rs`, whose `OidName` is the name that report writes
 /// (with `engine/src/tests/vocabularies.rs`, which lists its variants); the
 /// constant that holds the OID is read only in the harness and by the one
-/// check in `engine/src/trust.rs`. A format that came to ask for the usage
+/// check in `engine/src/trust/signer.rs`. A format that came to ask for the usage
 /// would have its signer's EKU go unchecked in test builds; this fails
 /// first.
 #[test]
@@ -606,5 +606,8 @@ fn no_format_asks_for_the_usage_that_lifts_the_signer_requirement() {
             "engine/src/tests/vocabularies.rs"
         ]
     );
-    assert_eq!(constant, ["engine/src/harness.rs", "engine/src/trust.rs"]);
+    assert_eq!(
+        constant,
+        ["engine/src/harness.rs", "engine/src/trust/signer.rs"]
+    );
 }

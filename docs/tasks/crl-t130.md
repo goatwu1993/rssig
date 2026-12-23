@@ -23,7 +23,7 @@ Nor does such a partition ask a certificate of more than 16 issuer-relative
 points for a name (CRL-010, LIMIT-T018), as OpenSSL's does: beside a full CRL
 the certificate verifies here and OpenSSL refuses it.
 `a_partition_whose_point_is_not_read_asks_for_no_name`
-(`engine/src/trust.rs`) pins that, and reading the names changes it.
+(`engine/src/trust/listed_points/tests.rs`) pins that, and reading the names changes it.
 
 Either fix changes Decided entries that pin acceptance, so the task is asked
 first (AGENTS.md "Pre-1.0 flow" item 1). Today a listing in a CRL whose

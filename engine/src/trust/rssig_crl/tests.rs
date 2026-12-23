@@ -5,8 +5,8 @@ use alloc::{vec, vec::Vec};
 use x509_cert::crl::TbsCertList;
 use x509_cert::ext::Extension;
 
-/// A CRL without nextUpdate that lists the test signer, as in `trust.rs`'s
-/// tests.
+/// A CRL without nextUpdate that lists the test signer, as in
+/// `revocation/tests.rs`.
 const BASE: &[u8] =
     include_bytes!("../../../../tests/fixtures/crl-root-no-next-update-revoked.crl");
 
@@ -226,7 +226,7 @@ fn a_stand_in_that_does_not_encode_is_not_judged() {
 
 /// CRL-T094: a real CRL reaches the stand-in that does not encode, though
 /// no verification can hand `read` one (`stand_in_overflow_is_out_of_reach`
-/// in `trust.rs`). The helper's CRL is its own encoding, so it is not
+/// in `revocation/tests.rs`). The helper's CRL is its own encoding, so it is not
 /// `NotCanonical`, and its stand-in copy is 17 octets longer (the
 /// fixture's thisUpdate is a GeneralizedTime): it overflows der's length
 /// limit when the CRL is within 16 octets of it, the smallest CRL that can,

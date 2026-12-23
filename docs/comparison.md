@@ -301,7 +301,8 @@ PE implementations (authenticode-rs, cross-authenticode, rsigncode, and pe-sign)
 CMS checks, configured trust anchors, signer/TSA EKUs, timestamp
 binding, chain revocation, and explicit reporting when trust or revocation is
 disabled. Its shared engine applies those checks across Windows formats.
-`engine/src/crypto.rs`, `engine/src/trust.rs`, and `engine/src/verify/` are the
+`engine/src/crypto.rs`, `engine/src/trust.rs`, `engine/src/trust/` and
+`engine/src/verify/` are the
 implementation references; `engine/src/domain.rs` defines the consumer contract.
 
 The product's dependency graph uses RustCrypto; webpki, which only test

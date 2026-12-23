@@ -1,0 +1,1043 @@
+//! rssig's check of each candidate path the builder offers, the path callback:
+//! its extensions, key usage, certificate policies, times and revocation, and
+//! the error a failed search reports.
+#[cfg(test)]
+use super::counts;
+use super::extensions::{
+    ExtensionDefect, carries_eku, charge_extensions, extension_defect_error, with_extension_defect,
+};
+use super::issuer_key::{CertificateName, IssuerKey, RootCrlSign};
+use super::loaded_crl::LoadedCrl;
+use super::names::CanonicalName;
+use super::path::{CandidatePath, Decisive, PathRejection, SearchFailure};
+use super::policy::{PolicyCert, PolicyFailure, PolicyInputs};
+use super::revocation::{
+    CertificateEvidence, ChosenCrl, Outcome, Position, SignatureCheck, SignedAt, completable_path,
+    evaluate_crls, names_issuer_key, report_crls, revocation_failure,
+};
+use super::signer::{SignerRequirements, SigningTime};
+use super::{issued_after, loading, not_after, not_before, policy};
+use crate::domain::{
+    CertificateReport, DecidedWithoutNextUpdate, ErrorCode, RevokedAfterSigning, Stage,
+    VerificationError,
+};
+use crate::report::DecodedCertificate;
+use crate::verify::budget::Budget;
+use alloc::{
+    boxed::Box,
+    format,
+    string::{String, ToString},
+    vec,
+    vec::Vec,
+};
+use anyhow::Result;
+use rustls_pki_types::CertificateDer;
+
+/// What rssig's check recorded across every candidate path the builder
+/// offered it. Why each candidate was rejected is the builder's to return
+/// (`SearchFailure::rejections`).
+#[derive(Default)]
+pub(super) struct PathState {
+    /// CRL signature results by (CRL, issuer key), shared by every candidate
+    /// path and charged to the work budget once each.
+    pub(super) signatures: SignatureCache,
+    /// Per candidate path: the revocation outcomes it produced.
+    pub(super) outcomes: Vec<CertificateEvidence>,
+    /// The CRLs chosen for the last path whose revocation passed.
+    pub(super) chosen: Vec<ChosenCrl>,
+    pub(super) paths_evaluated: usize,
+    /// The last path whose revocation passed: the accepted one on success.
+    pub(super) accepted_path: Option<usize>,
+}
+
+impl PathState {
+    /// Each certificate on the accepted path whose status a CRL without
+    /// nextUpdate decided, in path order, with that CRL (CRL-002, CRL-T098):
+    /// such a CRL is current however old it is, so the report says where the
+    /// result relied on one.
+    pub(super) fn decided_without_next_update(
+        &self,
+        crls: &[LoadedCrl],
+    ) -> Vec<DecidedWithoutNextUpdate> {
+        self.outcomes
+            .iter()
+            .filter(|o| Some(o.path) == self.accepted_path)
+            .filter_map(|o| match o.outcome {
+                Outcome::Good(index) if crls[index].tbs.next_update.is_none() => {
+                    Some(DecidedWithoutNextUpdate {
+                        certificate_sha256: o.sha256.clone(),
+                        crl_sha256: crls[index].sha256().into(),
+                    })
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Each certificate on the accepted path, the timestamped signer or the
+    /// TSA only, whose listing TIME-015 (TIME-017) discounted, with that CRL
+    /// (TIME-016).
+    pub(super) fn revoked_after_signing(&self, crls: &[LoadedCrl]) -> Vec<RevokedAfterSigning> {
+        self.outcomes
+            .iter()
+            .filter(|o| Some(o.path) == self.accepted_path)
+            .filter_map(|o| {
+                let discounted = o.revoked_after_signing?;
+                Some(RevokedAfterSigning {
+                    certificate_sha256: o.sha256.clone(),
+                    crl_sha256: crls[discounted.crl].sha256().into(),
+                    revocation_time: discounted.entry.revoked_at,
+                    invalidity_time: discounted.entry.invalid_at,
+                    reason: crate::domain::DatedRevocationReason::of(discounted.entry.reason)?,
+                })
+            })
+            .collect()
+    }
+
+    /// Once, for the accepted path only: a listing that did not count, or
+    /// that removeFromCRL released, is never dropped silently. `tsa` says
+    /// whether the path is a TSA's, whose time is its token's (TIME-017).
+    pub(super) fn warn_ignored_listings(&self, budget: &Budget, tsa: bool) {
+        let (time, reason, rule) = if tsa {
+            (
+                "after its token's time; a TSA revoked later",
+                "a reason RFC 3161 section 4 keeps earlier tokens valid for",
+                "TIME-015, TIME-017",
+            )
+        } else {
+            (
+                "after the signing time; a timestamped signer revoked later",
+                "a reason that states no compromise",
+                "TIME-015",
+            )
+        };
+        for evidence in self
+            .outcomes
+            .iter()
+            .filter(|o| Some(o.path) == self.accepted_path)
+        {
+            if evidence.released {
+                budget.log.warn(
+                    Stage::Revocation,
+                    format_args!(
+                        "certificate {} is listed only with reasonCode removeFromCRL by the \
+                         only usable CRL (byte-identical copies count as one), which \
+                         releases it; not revoked",
+                        evidence.sha256
+                    ),
+                );
+            }
+            if let Some(discounted) = evidence.revoked_after_signing {
+                budget.log.warn(
+                    Stage::Revocation,
+                    format_args!(
+                        "certificate {} is listed with reasonCode {} and revocationDate {}, \
+                         {time} for {reason} is not revoked ({rule})",
+                        evidence.sha256,
+                        crate::domain::DatedRevocationReason::of(discounted.entry.reason)
+                            .map_or("?", crate::domain::DatedRevocationReason::as_str),
+                        discounted.entry.revoked_at
+                    ),
+                );
+            }
+            if evidence.other_discounted > 0 {
+                budget.log.warn(
+                    Stage::Revocation,
+                    format_args!(
+                        "certificate {} is also listed after {}, for {reason}, by {} other \
+                         CRL(s) as new as the deciding one; discounted alike ({rule})",
+                        evidence.sha256,
+                        if tsa {
+                            "its token's time"
+                        } else {
+                            "the signing time"
+                        },
+                        evidence.other_discounted
+                    ),
+                );
+            }
+            if evidence.ignored_listings > 0 {
+                budget.log.warn(
+                    Stage::Revocation,
+                    format_args!(
+                        "certificate {} is listed by {} authenticated CRL(s) that do not \
+                         decide (not current, superseded or out of scope); not counted",
+                        evidence.sha256, evidence.ignored_listings
+                    ),
+                );
+            }
+        }
+    }
+}
+
+/// The embedded certificates the builder is given as path candidates, each as
+/// the file holds it (PATH-032), in file order. Of embedded certificates that
+/// re-encode alike (the same certificate held twice, with the same signature,
+/// and written two ways), only the first is a candidate: as OpenSSL takes the
+/// first issuer it finds and does not try another copy of it, a copy whose
+/// issuer's signature covers only the later one's bytes is not tried. A copy
+/// with another signature is another certificate and is a candidate of its
+/// own (PATH-009). They are told apart by the digest of their encoding, kept
+/// with each, and handed over without a copy (LIMIT-T048).
+pub(super) fn builder_candidates(
+    certificates: &[DecodedCertificate],
+) -> Result<Vec<CertificateDer<'_>>> {
+    let mut seen = alloc::collections::BTreeSet::new();
+    let mut candidates = Vec::with_capacity(certificates.len());
+    for certificate in certificates {
+        if seen.insert(certificate.scope().reencoded(certificate)?) {
+            candidates.push(CertificateDer::from(certificate.der()));
+        }
+    }
+    Ok(candidates)
+}
+
+/// The embedded certificate the builder was given as `held`: the builder
+/// reads each embedded certificate as the file holds it (PATH-032), so it is
+/// the one whose bytes those are. Copies that re-encode alike are not both
+/// candidates (`builder_candidates`), so the copy a path went through is the
+/// first of them (PATH-031); byte-identical copies are one certificate, so the
+/// first is as good as any. The builder reads the bytes in place, so those of a
+/// path it offers are found by where they are and not compared with each
+/// certificate's; those of the accepted path, which it copies, are compared.
+pub(super) fn embedded_certificate<'e>(
+    embedded: &'e [DecodedCertificate],
+    held: &[u8],
+) -> Option<&'e DecodedCertificate> {
+    embedded
+        .iter()
+        .find(|certificate| core::ptr::eq(certificate.der(), held))
+        .or_else(|| {
+            embedded.iter().find(|certificate| {
+                #[cfg(test)]
+                counts::add(&counts::CERTIFICATES_COMPARED, 1);
+                certificate.der() == held
+            })
+        })
+}
+
+/// rssig's checks of each candidate path the builder offers (`path.rs`).
+///
+/// Rejecting a candidate path is non-fatal: the builder tries other issuers,
+/// and keeps one failure across every candidate by its own ranking. What
+/// each path established is kept in `state` for the final report or error.
+pub(super) struct PathEvaluator<'a, 'b> {
+    pub(super) signer: &'a DecodedCertificate,
+    /// The embedded certificates, which the builder reads as the file holds
+    /// them (PATH-032): a path's intermediates are found among them by
+    /// those bytes, to be reported from them (PATH-031).
+    pub(super) embedded: &'a [DecodedCertificate],
+    /// Whether the signer carries no extKeyUsage under PATH-007's
+    /// Authenticode rule, so a path is accepted only when no other
+    /// certificate on it, the configured root included, carries one. Set
+    /// only for an Authenticode signer (`AbsentEku`), which reads no usage:
+    /// RDP's signers are always `false`.
+    pub(super) eku_free: bool,
+    /// For each configured root, by index in configuration order, a root of
+    /// its key that carries an extKeyUsage
+    /// (`roots_with_eku`); empty unless `eku_free`.
+    pub(super) roots_with_eku: &'a [Option<DecodedCertificate>],
+    /// Every configured root, decoded, by index in configuration order;
+    /// empty without revocation.
+    pub(super) anchor_certificates: &'a [DecodedCertificate],
+    /// Whether each configured root permits cRLSign, read once per
+    /// verification; empty without revocation (CRL-015, CRL-053).
+    pub(super) anchor_crl_sign: &'a [RootCrlSign],
+    pub(super) crls: &'a [LoadedCrl],
+    /// Bodies a source returned that did not load (CRL-061).
+    pub(super) refused: loading::RefusedCrls<'a>,
+    pub(super) now: u64,
+    pub(super) revocation: bool,
+    pub(super) lifetime_signed_at: Option<u64>,
+    /// The signing time of a timestamped signer, or a TSA's token's time:
+    /// its own certificate's listings dated after it may not revoke
+    /// (TIME-015, TIME-017).
+    pub(super) signer_signed_at: Option<SignedAt>,
+    /// The whole second of a fractional signing time.
+    pub(super) fractional_at: Option<u64>,
+    /// The policy inputs (PATH-027).
+    pub(super) policy_inputs: &'a PolicyInputs<'a>,
+    /// The policy steps this search's candidate paths have taken: once it
+    /// reaches `policy::MAX_POLICY_VISITS` (a tree that ran out overshoots
+    /// it), every later path whose policy processing takes a step fails
+    /// (PATH-029).
+    pub(super) policy_steps: core::cell::Cell<usize>,
+    pub(super) budget: &'a Budget<'b>,
+    pub(super) state: core::cell::RefCell<PathState>,
+}
+
+/// RDP's usage search (LIMIT-T007) rests on the path checks never reading the
+/// usage: this stops compiling if `PathEvaluator` or the `CandidatePath` the
+/// builder hands it gains a field, so whoever adds one decides whether it is
+/// the usage. It covers the path checks only; `path_error` and
+/// `SignerRequirements` hold the usage to name it in `required_eku`, and
+/// RDP's `without_a_steering_certificate_every_usage_has_the_same_result`
+/// fails if any other result comes to depend on it.
+#[cfg(test)]
+pub(crate) fn path_checks_hold_no_usage() {
+    #[allow(dead_code)]
+    fn fields(evaluator: PathEvaluator<'_, '_>) {
+        let PathEvaluator {
+            signer: _,
+            embedded: _,
+            eku_free: _,
+            roots_with_eku: _,
+            anchor_certificates: _,
+            anchor_crl_sign: _,
+            crls: _,
+            refused: _,
+            now: _,
+            revocation: _,
+            lifetime_signed_at: _,
+            signer_signed_at: _,
+            fractional_at: _,
+            policy_inputs: _,
+            policy_steps: _,
+            budget: _,
+            state: _,
+        } = evaluator;
+    }
+    #[allow(dead_code)]
+    fn candidate(path: CandidatePath<'_>) {
+        let CandidatePath {
+            intermediates: _,
+            anchor_roots: _,
+        } = path;
+    }
+}
+
+impl PathEvaluator<'_, '_> {
+    pub(super) fn check(
+        &self,
+        path: &CandidatePath<'_>,
+    ) -> core::result::Result<(), PathRejection> {
+        let path_certificates = self.path_certificates(path)?;
+        // PATH-013, PATH-014 and PATH-006: the builder has linked this path
+        // to a configured root, so an intermediate that repeats an extension,
+        // whose extension does not decode, or that has a critical extension
+        // rssig does not process, is what rejects it. The signer was judged
+        // before any path was built.
+        for cert in &path_certificates[1..] {
+            charge_extensions(cert, self.budget).map_err(|_| PathRejection::Unreadable)?;
+        }
+        if let Some((cert, defect)) = path_certificates[1..]
+            .iter()
+            .find_map(|cert| Some((cert, cert.scope().defect(cert)?)))
+        {
+            self.budget.log.debug(
+                Stage::CertificateChain,
+                format_args!(
+                    "candidate path rejected: intermediate {:?} {}",
+                    crate::report::name_display(&cert.tbs_certificate.subject),
+                    match defect {
+                        ExtensionDefect::Repeated(oid) =>
+                            format!("repeats extension {}", crate::oid::dotted(&oid)),
+                        ExtensionDefect::Malformed(oid, words) =>
+                            format!("has extension {} that {words}", crate::oid::dotted(&oid)),
+                        ExtensionDefect::UnknownCritical(oid) => format!(
+                            "has critical extension {} that rssig does not process",
+                            crate::oid::dotted(&oid)
+                        ),
+                    }
+                ),
+            );
+            return Err(PathRejection::ExtensionDefect(
+                Box::new(cert.clone()),
+                defect,
+            ));
+        }
+        // PATH-007's rule for a signer without an extKeyUsage is judged
+        // before revocation, as the builder's own EKU check of an
+        // intermediate is: a path it rejects reports no revocation
+        // (`chain_carrying_an_eku_is_reported_before_a_revoked_issuer`).
+        if self.eku_free {
+            self.check_eku_free(path, &path_certificates)?;
+        }
+        // The other path checks are judged first but applied after
+        // revocation, as webpki checked revocation while verifying the
+        // path's signatures: only a path that would pass it can still be
+        // completed by a fetched CRL.
+        let other_failure = path_check_failure(
+            &path_certificates,
+            self.lifetime_signed_at,
+            self.fractional_at,
+            self.policy_inputs,
+            &self.policy_steps,
+            self.budget,
+        )?;
+        if self.revocation {
+            self.check_revocation(path, &path_certificates, other_failure.is_none())?;
+        }
+        match other_failure {
+            None => Ok(()),
+            Some(PathCheckFailure::IssuedAfterSigning(cert, at)) => {
+                Err(PathRejection::IssuedAfterSigning {
+                    certificate: Box::new(cert.clone()),
+                    at,
+                })
+            }
+            Some(PathCheckFailure::ExpiredAtFraction(cert, at)) => {
+                self.budget.log.debug(
+                    Stage::CertificateChain,
+                    format_args!(
+                        "candidate path rejected: {:?} expires at {}, within the second \
+                         of the fractional signing time",
+                        crate::report::name_display(&cert.tbs_certificate.subject),
+                        not_after(cert).as_secs()
+                    ),
+                );
+                // TIME-005: the builder accepted this path at the whole
+                // second. Rejecting it here lets the builder try another
+                // issuer of the same name and key.
+                Err(PathRejection::ExpiredAtFraction {
+                    certificate: Box::new(cert.clone()),
+                    at,
+                })
+            }
+            Some(PathCheckFailure::LacksCertSign) => Err(PathRejection::LacksCertSign),
+            Some(PathCheckFailure::Policy(failure, at)) => {
+                let rejection = policy_rejection(&path_certificates, failure, at);
+                self.budget.log.debug(
+                    Stage::CertificateChain,
+                    format_args!(
+                        "candidate path rejected: certificate policies: {}",
+                        PolicyRejected(failure, at.map(|at| &path_certificates[at]))
+                    ),
+                );
+                Err(rejection)
+            }
+        }
+    }
+
+    /// PATH-007 for a signer without an extKeyUsage: Microsoft's
+    /// Authenticode rule accepts it only when "the entire certificate chain
+    /// must contain no EKUs", which rssig reads as every intermediate and
+    /// the configured root (owner, PR #290), and the root as every configured
+    /// root of the anchor's key, whatever its name and name constraints
+    /// (`roots_with_eku`); a root's extKeyUsage restricts its key, so a
+    /// certificate on the path whose key is such a root's, a cross-certificate
+    /// of it, carries one too (owner, PR #290).
+    fn check_eku_free(
+        &self,
+        path: &CandidatePath<'_>,
+        path_certificates: &[DecodedCertificate],
+    ) -> core::result::Result<(), PathRejection> {
+        // An anchor always stands for a root; one that stood for none
+        // would read no root here, so it fails as `anchor_key` fails it.
+        if path.anchor_roots.is_empty() {
+            return Err(PathRejection::AnchorWithoutRoot);
+        }
+        // An intermediate that carries one, or whose key is a configured
+        // root's that carries one (a cross-certificate of that root's key).
+        let intermediate = path_certificates[1..].iter().find_map(|cert| {
+            if carries_eku(cert) {
+                return Some(cert);
+            }
+            self.roots_with_eku.iter().flatten().find(|root| {
+                root.tbs_certificate.subject_public_key_info
+                    == cert.tbs_certificate.subject_public_key_info
+            })
+        });
+        let carrier = match intermediate {
+            Some(cert) => Some(cert),
+            None => {
+                let mut roots = Vec::new();
+                for index in &path.anchor_roots {
+                    roots.push(
+                        self.roots_with_eku
+                            .get(*index)
+                            .ok_or(PathRejection::AnchorWithoutRoot)?,
+                    );
+                }
+                roots.into_iter().find_map(Option::as_ref)
+            }
+        };
+        let Some(carrier) = carrier else {
+            return Ok(());
+        };
+        self.budget.log.debug(
+            Stage::CertificateChain,
+            format_args!(
+                "candidate path rejected: the signer has no extKeyUsage and {:?} carries one",
+                crate::report::name_display(&carrier.tbs_certificate.subject)
+            ),
+        );
+        Err(PathRejection::ChainCarriesEku(Box::new(carrier.clone())))
+    }
+
+    /// The signer and the path's intermediates, decoded under the budget:
+    /// each intermediate is the embedded certificate the builder read it
+    /// from, with the bytes it was decoded from (PATH-031).
+    fn path_certificates(
+        &self,
+        path: &CandidatePath<'_>,
+    ) -> core::result::Result<Vec<DecodedCertificate>, PathRejection> {
+        let mut path_certificates = vec![self.signer.clone()];
+        for intermediate in &path.intermediates {
+            for _ in 0..8 {
+                self.budget
+                    .decoded_bytes
+                    .charge(intermediate.as_ref().len())
+                    .map_err(|_| PathRejection::Unreadable)?;
+            }
+            path_certificates.push(
+                embedded_certificate(self.embedded, intermediate.as_ref())
+                    .ok_or(PathRejection::Unreadable)?
+                    .clone(),
+            );
+        }
+        Ok(path_certificates)
+    }
+
+    /// The anchor's key. Configured roots that are this anchor to the
+    /// builder (one key, name and constraints: `anchor_roots`) may carry
+    /// different key identifiers: a CRL naming any of them is this anchor's.
+    /// They may also carry different KeyUsage: the key may sign CRLs only if
+    /// all of them permit it.
+    pub(super) fn anchor_key(
+        &self,
+        anchor_roots: &[usize],
+    ) -> core::result::Result<IssuerKey, PathRejection> {
+        let mut anchors = anchor_roots
+            .iter()
+            .filter_map(|index| self.anchor_certificates.get(*index));
+        let first = anchors.next().ok_or(PathRejection::AnchorWithoutRoot)?;
+        let mut anchor_key = IssuerKey::of(first, true).map_err(|_| PathRejection::Unreadable)?;
+        for same_key in anchors {
+            let identity = same_key
+                .scope()
+                .identity(same_key)
+                .map_err(|_| PathRejection::Unreadable)?;
+            anchor_key
+                .certificates
+                .push(CertificateName::of(same_key).map_err(|_| PathRejection::Unreadable)?);
+            match identity.key_id.clone() {
+                Some(id) => anchor_key.other_key_ids.push(id),
+                // One that names no key cannot disprove a match.
+                None => anchor_key.undisprovable = true,
+            }
+        }
+        // Every configured root with this name and key must permit cRLSign
+        // for the key to sign CRLs (a key is its SubjectPublicKeyInfo as
+        // encoded; one key encoded two ways is PATH-T065), whatever its name
+        // constraints: those make another anchor to the builder, not another
+        // key (CRL-053). Names
+        // compare as a CRL's issuer does (CRL-041), so a root that spells
+        // the name in another string type, ASCII case or ASCII spacing is the
+        // same issuer of the same CRLs, and one that differs beyond ASCII is
+        // another (CRL-T127).
+        let name = first.scope().subject(first);
+        if name.der().is_empty() {
+            return Err(PathRejection::Unreadable);
+        }
+        for (index, root) in self.anchor_certificates.iter().enumerate() {
+            if root.tbs_certificate.subject_public_key_info
+                != first.tbs_certificate.subject_public_key_info
+            {
+                continue;
+            }
+            // One that does not encode has no bytes and matches none.
+            let same_name = name.matches(root.scope().subject(root));
+            if let (true, Some(permission)) = (same_name, self.anchor_crl_sign.get(index)) {
+                anchor_key.restrict_crl_sign_by(*permission, root);
+            }
+        }
+        Ok(anchor_key)
+    }
+
+    /// Check every certificate on the path against its issuer's CRLs, so
+    /// that an unknown status names every certificate without a usable CRL
+    /// at once.
+    fn check_revocation(
+        &self,
+        path: &CandidatePath<'_>,
+        path_certificates: &[DecodedCertificate],
+        path_viable: bool,
+    ) -> core::result::Result<(), PathRejection> {
+        // Each certificate's issuer on this path: the next certificate, or
+        // the configured root behind the anchor.
+        let anchor_key = self.anchor_key(&path.anchor_roots)?;
+        let path_index = {
+            let mut state = self.state.borrow_mut();
+            state.paths_evaluated += 1;
+            state.paths_evaluated - 1
+        };
+        let mut path_chosen = Vec::new();
+        let mut rejected = None;
+        for (depth, cert) in path_certificates.iter().enumerate() {
+            let issuer = match path_certificates.get(depth + 1) {
+                Some(next) => IssuerKey::of(next, false).map_err(|_| PathRejection::Unreadable)?,
+                None => anchor_key.clone(),
+            };
+            let position = if depth == 0 {
+                Position::Signer {
+                    signed_at: self.signer_signed_at,
+                }
+            } else {
+                Position::Ca
+            };
+            let mut evidence = evaluate_crls(
+                cert,
+                position,
+                &issuer,
+                self.crls,
+                self.refused,
+                self.now,
+                &mut |index, crl: &LoadedCrl| self.crl_signature(index, crl, &issuer),
+            )
+            .ok_or(PathRejection::Unreadable)?;
+            evidence.path = path_index;
+            evidence.path_viable = path_viable;
+            match &evidence.outcome {
+                Outcome::Good(index) => {
+                    let names_issuer = names_issuer_key(&self.crls[*index], &issuer);
+                    path_chosen.push(ChosenCrl {
+                        index: *index,
+                        names_issuer,
+                        issuer_spki: issuer.spki.clone(),
+                        // Not empty: `evaluate_crls` judged by it.
+                        issuer_name: (**cert.scope().issuer(cert)).clone(),
+                    });
+                }
+                Outcome::Revoked(_) => rejected = Some(PathRejection::Revoked),
+                Outcome::Missing(_) => {
+                    rejected.get_or_insert(PathRejection::RevocationUnknown);
+                }
+            }
+            self.state.borrow_mut().outcomes.push(evidence);
+        }
+        if let Some(error) = rejected {
+            return Err(error);
+        }
+        let mut state = self.state.borrow_mut();
+        state.chosen = path_chosen;
+        state.accepted_path = Some(path_index);
+        Ok(())
+    }
+
+    /// Whether `crl` is signed by `issuer`, cached by (CRL, issuer key) for
+    /// the search, which charges `crypto_operations` once for each pair it
+    /// asks about, and answered by the verification's own result for the
+    /// pair once one search has checked it (`CrlContent::signed_under`,
+    /// LIMIT-T038). A charge the budget refuses is kept for this search
+    /// alone and never reaches the verification's results.
+    fn crl_signature(&self, index: usize, crl: &LoadedCrl, issuer: &IssuerKey) -> SignatureCheck {
+        let mut state = self.state.borrow_mut();
+        let checks = state.signatures.entry(index).or_default();
+        if let Some(check) = checks.get(issuer.spki.as_slice()) {
+            return *check;
+        }
+        let check = (|| {
+            // Over budget: no verification, and the exhausted counter ends
+            // the run after path building.
+            self.budget.crypto.charge(1).map_err(|_| ())?;
+            // An identifier the path builder's algorithm adapter
+            // (`crypto::ALGORITHMS`) rejects is unsupported, whatever its OID.
+            if !crl.algorithm_accepted {
+                return Ok(None);
+            }
+            Ok(crl.signed_under(&issuer.spki))
+        })();
+        checks.insert(issuer.spki.clone(), check);
+        check
+    }
+}
+
+/// Rank a search's failure, with what rssig's check recorded, into the
+/// reported verification error. The builder's ranking chose
+/// `failure.decisive`; rssig's rules below may replace it.
+pub(super) fn path_error(
+    failure: &SearchFailure,
+    state: &PathState,
+    crls: &[LoadedCrl],
+    requirements: &SignerRequirements,
+    signing_time: Option<SigningTime<'_>>,
+    leaf_report: &CertificateReport,
+) -> VerificationError {
+    let decisive = failure.decisive_rejection();
+    // The builder ranks another path's validity error above unknown
+    // revocation status, but a path that passes every path check and only
+    // lacks CRLs is the one a CRL could complete: it outranks every other
+    // path's error, including a CA issued after the lifetime signing time. A
+    // definite revocation does not: a higher-ranked error on another path
+    // still decides, as pinned by `time-011-lifetime-rollover-revoked-issuer`
+    // (TIME-011).
+    let revocation_rejected = matches!(
+        decisive,
+        Some(PathRejection::Revoked | PathRejection::RevocationUnknown)
+    );
+    // The builder's own search limits are never replaced: the search did
+    // not finish, so no other path's status is final.
+    let search_limit = failure.decisive == Decisive::SearchLimit;
+    let viable = if revocation_rejected || search_limit {
+        None
+    } else {
+        completable_path(&state.outcomes)
+    };
+    // Only rssig's check rejects a CA issued after the lifetime signing
+    // time; the builder's own checks use the (later) validation time. The
+    // first such CA is reported, and only when its rejection is the one kept.
+    // The decisive rejection is read back by value (`Decisive::Rejection`), so
+    // it may be a later one equal to the builder's own error: the comparisons
+    // below keep that case reported as before PATH-T027.
+    let issued_after_signing = failure.rejections.iter().find_map(|r| match r {
+        PathRejection::IssuedAfterSigning { certificate, .. } => Some(certificate),
+        _ => None,
+    });
+    if let (
+        Some(PathRejection::IssuedAfterSigning {
+            certificate: rejected,
+            at: time,
+        }),
+        Some(at),
+        Some(cert),
+    ) = (
+        decisive,
+        requirements.lifetime_signed_at,
+        issued_after_signing,
+    ) && viable.is_none()
+        && *time == at
+        && not_before(rejected).as_secs() == not_before(cert).as_secs()
+    {
+        // Every candidate path failed; report the issuer that postdates signing.
+        return requirements.not_valid_at_signing(cert, at);
+    }
+    // TIME-014: a path that failed only the fractional comparison passed the
+    // builder's checks, every other path check and revocation. Its expiry is
+    // reported whatever validity error of another candidate the builder kept
+    // (an issuer expired at the whole second ranks equally and may come
+    // first), unless the search did not finish or CRL-027 decides: a
+    // revocation on another path, or a path a CRL could still complete.
+    let fraction_expiry = failure
+        .rejections
+        .iter()
+        .find_map(|r| match r {
+            PathRejection::ExpiredAtFraction { certificate, .. } => Some(certificate),
+            _ => None,
+        })
+        .filter(|_| viable.is_none() && !search_limit);
+    let revoked_elsewhere = fraction_expiry.is_some()
+        && state
+            .outcomes
+            .iter()
+            .any(|o| matches!(o.outcome, Outcome::Revoked(_)));
+    if let (
+        Some(SigningTime {
+            seconds,
+            fraction: Some(fraction),
+        }),
+        Some(cert),
+        false,
+    ) = (signing_time, fraction_expiry, revoked_elsewhere)
+    {
+        return VerificationError::new(
+            ErrorCode::CertificateExpired,
+            Stage::CertificateChain,
+            "fractional timestamp exceeds certificate validity",
+        )
+        .detail("certificate", CertificateReport::parse(cert))
+        .detail("validation_time", seconds)
+        .detail("fractional_seconds", fraction);
+    }
+    let revocation_error = if revocation_rejected || revoked_elsewhere {
+        revocation_failure(&state.outcomes)
+    } else {
+        viable
+    };
+    let lacks_cert_sign = failure
+        .rejections
+        .iter()
+        .any(|r| matches!(r, PathRejection::LacksCertSign));
+    let mut error = if let Some(mut error) = revocation_error {
+        report_crls(&mut error, crls);
+        error
+    } else if lacks_cert_sign && failure.decisive == Decisive::UnknownIssuer {
+        // PATH-035: some path was rejected for a CA without keyCertSign,
+        // and no candidate failed for a reason the builder ranks. Asked of
+        // every rejected path, not per path (PATH-T007).
+        VerificationError::new(
+            ErrorCode::InvalidKeyUsage,
+            Stage::CertificateChain,
+            "intermediate certificate KeyUsage lacks keyCertSign",
+        )
+    } else if let Some(PathRejection::ChainCarriesEku(cert)) = decisive {
+        // PATH-007: the signer has no extKeyUsage, and a certificate on
+        // every path the builder ranked highest carries one.
+        VerificationError::new(
+            ErrorCode::InvalidEku,
+            Stage::Certificate,
+            "signer certificate lacks required EKU, and a certificate in its chain, or a \
+             configured root of its anchor's key, carries one",
+        )
+        .detail("reason", "chain_carries_eku")
+        .detail(
+            "certificate_sha256",
+            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(cert.der())),
+        )
+    } else if let Some(PathRejection::Policy(failure, cert)) = decisive {
+        // PATH-027 to PATH-029: the path's certificate policies.
+        policy_error(*failure, cert.as_deref())
+    } else if let Some(PathRejection::ExtensionDefect(cert, defect)) = decisive {
+        // rssig's check rejected a path through an intermediate that repeats
+        // an extension (PATH-014), whose extension does not decode
+        // (PATH-013) or that has a critical extension rssig does not process
+        // (PATH-006).
+        extension_defect_error(cert, *defect)
+    } else {
+        failure.report.clone()
+    };
+    error = error
+        .detail("certificate", leaf_report)
+        .detail("required_eku", requirements.eku_oid.to_string());
+    requirements.lifetime_details(error)
+}
+
+/// Keyed by CRL index, then issuer SPKI, so a hit borrows the SPKI and copies
+/// nothing.
+type SignatureCache =
+    alloc::collections::BTreeMap<usize, alloc::collections::BTreeMap<Vec<u8>, SignatureCheck>>;
+
+/// A path-check failure other than revocation, judged without side effects.
+enum PathCheckFailure<'c> {
+    /// A CA certificate issued after the lifetime signing time.
+    IssuedAfterSigning(&'c DecodedCertificate, u64),
+    /// A signer or CA certificate whose notAfter is at or before the whole
+    /// second of a fractional signing time.
+    ExpiredAtFraction(&'c DecodedCertificate, u64),
+    /// A CA certificate whose KeyUsage lacks keyCertSign.
+    LacksCertSign,
+    /// PATH-027 to PATH-029: the path's certificate policies, and the index
+    /// in `path_certificates` of the certificate the failure names.
+    Policy(PolicyFailure, Option<usize>),
+}
+
+/// The first path-check failure on a path, in the order it is reported:
+/// without a lifetime signing time a missing keyCertSign is reported where it
+/// is found; with one, every signing-time check comes first, so it outranks a
+/// missing keyCertSign wherever each defect sits in the path. Last, as when
+/// it ran after path selection (TIME-014), the signer or a CA that expires
+/// within the second of a fractional signing time (`fractional_at`,
+/// TIME-005). The path's anchor is not among `path_certificates`, so it is
+/// never compared; an embedded certificate that the builder uses as an
+/// intermediate is, whatever it shares with a configured root. Before that
+/// last one, after the others, the path's certificate policies (PATH-027),
+/// as OpenSSL's `verify_chain` runs `check_policy` after its other checks
+/// (`x509_vfy.c`).
+fn path_check_failure<'c>(
+    path_certificates: &'c [DecodedCertificate],
+    lifetime_signed_at: Option<u64>,
+    fractional_at: Option<u64>,
+    policy_inputs: &PolicyInputs<'_>,
+    policy_steps: &core::cell::Cell<usize>,
+    budget: &Budget,
+) -> core::result::Result<Option<PathCheckFailure<'c>>, PathRejection> {
+    let mut lacks_cert_sign = false;
+    for cert in &path_certificates[1..] {
+        if let Some(at) = issued_after(cert, lifetime_signed_at) {
+            return Ok(Some(PathCheckFailure::IssuedAfterSigning(cert, at)));
+        }
+        if let Some((_, ku)) = cert
+            .tbs_certificate
+            .get::<x509_cert::ext::pkix::KeyUsage>()
+            .map_err(|_| PathRejection::Unreadable)?
+            && !ku.key_cert_sign()
+        {
+            if lifetime_signed_at.is_none() {
+                return Ok(Some(PathCheckFailure::LacksCertSign));
+            }
+            lacks_cert_sign = true;
+        }
+    }
+    if lacks_cert_sign {
+        return Ok(Some(PathCheckFailure::LacksCertSign));
+    }
+    // The path's policies before the fractional expiry, so that a path
+    // rejected for that expiry passed every other path check, as TIME-014
+    // reports it.
+    if let Some((failure, at)) =
+        path_policy_failure(path_certificates, policy_inputs, policy_steps, budget)
+    {
+        return Ok(Some(PathCheckFailure::Policy(failure, at)));
+    }
+    Ok(fractional_at.and_then(|at| {
+        path_certificates
+            .iter()
+            .find(|cert| not_after(cert).as_secs() <= at)
+            .map(|cert| PathCheckFailure::ExpiredAtFraction(cert, at))
+    }))
+}
+
+/// PATH-027: the policies of the path whose certificates are
+/// `path_certificates`, the signer first, with `inputs`, its steps added to
+/// the search's `steps` (PATH-029); on failure, the index in
+/// `path_certificates` of the certificate it names, if any.
+fn path_policy_failure(
+    path_certificates: &[DecodedCertificate],
+    inputs: &PolicyInputs<'_>,
+    steps: &core::cell::Cell<usize>,
+    budget: &Budget,
+) -> Option<(PolicyFailure, Option<usize>)> {
+    // Top down: the certificate the anchor issued first.
+    let top_down: Vec<_> = path_certificates
+        .iter()
+        .rev()
+        .map(|cert| policy_cert(cert))
+        .collect();
+    let mut spent = steps.get();
+    // Each batch of steps is charged to the verification's budget before it
+    // is taken (LIMIT-T015).
+    let result = policy::process_within(&top_down, inputs, &mut spent, &|steps| {
+        budget.policy_steps.charge(steps).is_ok()
+    });
+    steps.set(spent);
+    let failure = result.err()?;
+    let named = match failure {
+        PolicyFailure::Malformed { index, .. } | PolicyFailure::AnyPolicyMapped { index } => {
+            Some(path_certificates.len() - 1 - index)
+        }
+        PolicyFailure::NoValidPolicy | PolicyFailure::TreeTooLarge => None,
+    };
+    Some((failure, named))
+}
+
+/// `cert` as policy processing reads it: whether it is self-issued (its
+/// subject and issuer the same name as the path builder compares names, as
+/// OpenSSL's `X509_NAME_cmp` does: PATH-037, as OpenSSL sets `EXFLAG_SI`,
+/// `crypto/x509/v3_purp.c:780`; compared re-encoded, which gives the
+/// builder's verdict since every name of a decoded certificate compares by
+/// its prepared form, never by its whole bytes, PATH-040:
+/// `every_certificate_name_compares_alike_as_written_and_re_encoded`), and
+/// its policy extensions' values.
+/// The first of each is taken; a repeat fails the path before this is asked
+/// (PATH-014).
+fn policy_cert(cert: &DecodedCertificate) -> PolicyCert<'_> {
+    let value = |oid: &[u8]| {
+        cert.tbs_certificate
+            .extensions
+            .iter()
+            .flatten()
+            .find(|e| e.extn_id.as_bytes() == oid)
+            .map(|e| e.extn_value.as_bytes())
+    };
+    PolicyCert {
+        self_issued: cert.scope().self_issued(cert),
+        policies: value(policy::CERTIFICATE_POLICIES),
+        mappings: value(policy::POLICY_MAPPINGS),
+        constraints: value(policy::POLICY_CONSTRAINTS),
+        inhibit_any_policy: value(policy::INHIBIT_ANY_POLICY),
+    }
+}
+
+/// Whether two names are the same as OpenSSL compares them (PATH-037):
+/// never when either does not encode, so a certificate whose names cannot be
+/// compared is not taken as self-issued, which would spare it a count (RFC
+/// 5280 section 6.1.4 (h)).
+pub(super) fn same_name<E>(
+    subject: core::result::Result<Vec<u8>, E>,
+    issuer: core::result::Result<Vec<u8>, E>,
+) -> bool {
+    match (subject, issuer) {
+        (Ok(subject), Ok(issuer)) => {
+            CanonicalName::new(subject).matches(&CanonicalName::new(issuer))
+        }
+        _ => false,
+    }
+}
+
+/// A path's policy failure in a log record (LIB-T026): its reason and the
+/// extension the error names, then the certificate it names, by subject,
+/// as the other `candidate path rejected` records name a certificate:
+/// `malformed_extension: extension 2.5.29.32 in "CN=Signer"`.
+struct PolicyRejected<'a>(PolicyFailure, Option<&'a DecodedCertificate>);
+
+impl core::fmt::Display for PolicyRejected<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{}", self.0)?;
+        match self.1 {
+            Some(cert) => write!(
+                f,
+                " in {:?}",
+                crate::report::name_display(&cert.tbs_certificate.subject)
+            ),
+            None => Ok(()),
+        }
+    }
+}
+
+/// The rejection of a path whose policies fail with `failure`, naming the
+/// certificate at `at` in `path_certificates`. A policy extension that does
+/// not decode is PATH-013's rejection, as rssig's check judges it before
+/// policies are processed (PATH-028).
+fn policy_rejection(
+    path_certificates: &[DecodedCertificate],
+    failure: PolicyFailure,
+    at: Option<usize>,
+) -> PathRejection {
+    let certificate = at.map(|at| Box::new(path_certificates[at].clone()));
+    match (failure, certificate) {
+        (PolicyFailure::Malformed { extension, .. }, Some(certificate)) => {
+            // The words of the extension the tree names, read as PATH-013
+            // reads it (PATH-028). rssig's check judges PATH-013 first, so no
+            // path of a search reaches here today.
+            let oid = ::der::asn1::ObjectIdentifier::new_unwrap(extension.oid());
+            let words = certificate
+                .tbs_certificate
+                .extensions
+                .iter()
+                .flatten()
+                .find(|e| e.extn_id == oid)
+                .and_then(|e| policy::defect(oid.as_bytes(), e.extn_value.as_bytes()).flatten())
+                .unwrap_or(policy::DOES_NOT_DECODE);
+            PathRejection::ExtensionDefect(certificate, ExtensionDefect::Malformed(oid, words))
+        }
+        (failure, certificate) => PathRejection::Policy(failure, certificate),
+    }
+}
+
+/// The failure of a path rejected for its certificate policies (PATH-030):
+/// `certificate_chain_invalid` at `certificate_chain`, with `details.reason`
+/// naming the rule, and for an anyPolicy mapping the extension and the
+/// certificate that carries it.
+fn policy_error(
+    failure: PolicyFailure,
+    certificate: Option<&DecodedCertificate>,
+) -> VerificationError {
+    let reason = failure.reason();
+    let message = match failure {
+        PolicyFailure::NoValidPolicy => String::from(
+            "certificate policies: the path's policy constraints leave no valid policy \
+             where one is required",
+        ),
+        PolicyFailure::AnyPolicyMapped { .. } => {
+            String::from("certificate policies: a policyMappings maps anyPolicy")
+        }
+        PolicyFailure::TreeTooLarge => format!(
+            "certificate policies: the policy tree exceeds {} nodes or its search's {} steps",
+            policy::MAX_POLICY_NODES,
+            policy::MAX_POLICY_VISITS
+        ),
+        PolicyFailure::Malformed { extension, .. } => {
+            format!("certificate extension {} does not decode", extension.oid())
+        }
+    };
+    let error = VerificationError::new(
+        ErrorCode::CertificateChainInvalid,
+        Stage::CertificateChain,
+        message,
+    );
+    match (failure, certificate) {
+        (PolicyFailure::AnyPolicyMapped { .. }, Some(cert)) => with_extension_defect(
+            error,
+            cert,
+            reason,
+            policy::PolicyExtension::PolicyMappings.oid(),
+        ),
+        (PolicyFailure::Malformed { extension, .. }, Some(cert)) => {
+            with_extension_defect(error, cert, reason, extension.oid())
+        }
+        _ => error.detail("reason", reason),
+    }
+}
+
+#[cfg(test)]
+mod tests;
