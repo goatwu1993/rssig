@@ -24,6 +24,7 @@ mod powershell_fixtures;
 mod psxml_fixtures;
 mod rdp_fixtures;
 mod rsa_key_sizes;
+mod set_order;
 mod signature_policy;
 mod signed_data_version;
 mod signer_selection;

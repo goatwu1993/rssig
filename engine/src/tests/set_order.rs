@@ -1,0 +1,900 @@
+//! LIMIT-T051: what a SET OF whose members are not in DER order costs to
+//! decode, for every place rssig decodes one: a name's RDNs, as `der` reads
+//! them (`SetOfVec`), in certificates, CRLs, extensions and timestamps.
+//!
+//! The certificates and CRLs are built from DER bytes, as x509-cert writes a
+//! SET OF sorted.
+use super::*;
+use crate::set_order::{HoldsNames, Shape, extension_value};
+use crate::universal_string::{Kind, readable};
+use x509_cert::ext::pkix;
+
+/// The order a SET OF's members are written in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Order {
+    Der,
+    /// The worst for a sort by insertion.
+    Reversed,
+    /// Neither, as a sort may find a reversed run at once.
+    Shuffled,
+}
+
+/// `count` attributes in one RDN, none alike, of 9 octets each: the fewest that
+/// decode, a type of three octets and an empty value.
+fn wide_rdn(count: usize, order: Order) -> Vec<u8> {
+    let attribute = |n: usize| {
+        let n = match order {
+            Order::Der => n,
+            Order::Reversed => count - 1 - n,
+            // A prime over every count, so each member comes once.
+            Order::Shuffled => n * 7_368_787 % count,
+        };
+        // Each octet of the type is an arc or two of its own, so that these
+        // are in DER order as `n` is.
+        let kind = [
+            0x2a + (n >> 16) as u8,
+            (n >> 9) as u8 & 0x7f,
+            (n >> 2) as u8 & 0x7f,
+        ];
+        assert!(kind[0] < 120, "{count} attributes");
+        seq(&[oid(&kind), tlv([4, 0x0c, 0x13, 0x16][n % 4], &[])])
+    };
+    tlv(0x31, &(0..count).flat_map(attribute).collect::<Vec<_>>())
+}
+
+/// An RDN of `count` attributes of 9 to 69 octets, none alike, whose order by
+/// length, which DER's is, is another than their contents' order.
+fn mixed_rdn(count: usize, order: Order) -> Vec<u8> {
+    let attribute = |n: usize| {
+        let kind = [
+            0x2a + (n >> 14) as u8,
+            (n >> 7) as u8 & 0x7f,
+            n as u8 & 0x7f,
+        ];
+        assert!(kind[0] < 120, "{count} attributes");
+        seq(&[oid(&kind), tlv(4, &vec![0; n * 37 % 61])])
+    };
+    let mut attributes: Vec<_> = (0..count).map(attribute).collect();
+    attributes.sort();
+    match order {
+        Order::Der => {}
+        Order::Reversed => attributes.reverse(),
+        Order::Shuffled => {
+            attributes = (0..count)
+                .map(|n| attributes[n * 7_368_787 % count].clone())
+                .collect();
+        }
+    }
+    tlv(0x31, &attributes.concat())
+}
+
+/// A Name of [`wide_rdn`] alone.
+fn wide_name(count: usize, order: Order) -> Vec<u8> {
+    seq(&[wide_rdn(count, order)])
+}
+
+/// A directoryName GeneralName of [`wide_name`].
+fn wide_directory(count: usize, order: Order) -> Vec<u8> {
+    tlv(0xa4, &wide_name(count, order))
+}
+
+/// The certificate or CRL `der` with the fields of what it signs changed, each
+/// as it is written, and signed again by `key`.
+fn rewritten(der: &[u8], key: &SigningKey, change: impl FnOnce(&mut Vec<Vec<u8>>)) -> Vec<u8> {
+    let outer = rdp_fixtures::fields(der);
+    let mut tbs = rdp_fixtures::fields(&outer[0]);
+    change(&mut tbs);
+    let tbs = seq(&tbs);
+    let signature: Signature = key.sign(&tbs);
+    let bits = [&[0], signature.to_der().as_bytes()].concat();
+    seq(&[tbs, outer[1].clone(), tlv(3, &bits)])
+}
+
+/// Give a tbsCertificate or tbsCertList, whose last field is its extensions,
+/// the extension `id` of `value`, in place of the one it has.
+fn extend(tbs: &mut [Vec<u8>], id: [u8; 3], value: &[u8]) {
+    let last = tbs.last_mut().unwrap();
+    let tag = last[0];
+    let list = der::one(last, tag).unwrap().body;
+    let mut extensions = rdp_fixtures::fields(list);
+    extensions.retain(|extension| rdp_fixtures::fields(extension)[0] != oid(&id));
+    extensions.push(seq(&[oid(&id), tlv(4, value)]));
+    *last = tlv(tag, &seq(&extensions));
+}
+
+/// A good PE signature by the test publisher, whose SignedData holds
+/// `certificates` in place of the publisher's and the root's.
+fn pe_holding(certificates: &[Vec<u8>], unsigned: Vec<Vec<u8>>) -> Vec<u8> {
+    pe_signed(identity(), certificates, unsigned)
+}
+
+/// The same by `id`.
+fn pe_signed(id: &Identity, certificates: &[Vec<u8>], unsigned: Vec<Vec<u8>>) -> Vec<u8> {
+    let content = signature_policy::pe_content(crypto::Hash::Sha256);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let signer = signer_info(id, body, Some(cms::INDIRECT), vec![], unsigned);
+    let content = seq(&[oid(cms::INDIRECT), tlv(0xa0, &content)]);
+    let signed = signed_data_parts(&[sha256_alg()], content, certificates.concat(), signer);
+    attach(base_pe(true), &signed, true)
+}
+
+/// An extension of shape `SHAPE` that keeps the octets the decoder is given.
+struct Given<const SHAPE: u8>(Vec<u8>);
+
+impl<'a, const SHAPE: u8> ::der::Decode<'a> for Given<SHAPE> {
+    fn decode<R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<Self> {
+        let left = reader.remaining_len();
+        reader.read_vec(left).map(Self)
+    }
+}
+
+impl<const SHAPE: u8> ::der::oid::AssociatedOid for Given<SHAPE> {
+    const OID: ::der::asn1::ObjectIdentifier = ::der::asn1::ObjectIdentifier::new_unwrap("1.2.3.4");
+}
+
+impl<const SHAPE: u8> HoldsNames for Given<SHAPE> {
+    const SHAPE: Shape = match SHAPE {
+        0 => <pkix::SubjectAltName as HoldsNames>::SHAPE,
+        1 => <pkix::IssuerAltName as HoldsNames>::SHAPE,
+        2 => <pkix::NameConstraints as HoldsNames>::SHAPE,
+        3 => <pkix::CrlDistributionPoints as HoldsNames>::SHAPE,
+        4 => <pkix::crl::dp::IssuingDistributionPoint as HoldsNames>::SHAPE,
+        _ => <pkix::AuthorityKeyIdentifier as HoldsNames>::SHAPE,
+    };
+}
+
+/// What x509-cert is given of an extension's value.
+fn of_extension<const SHAPE: u8>(value: &[u8]) -> Vec<u8> {
+    extension_value::<Given<SHAPE>>(value).unwrap().0
+}
+
+/// What x509-cert is given of an encoding of `kind`.
+fn of(kind: Kind) -> impl Fn(&[u8]) -> Vec<u8> {
+    move |der| readable(der, kind).unwrap().into_owned()
+}
+
+/// A place an RDN is decoded: what x509-cert is given there, and the encoding
+/// that holds an RDN of these contents.
+type Place = (
+    &'static str,
+    Box<dyn Fn(&[u8]) -> Vec<u8>>,
+    Box<dyn Fn(&[u8]) -> Vec<u8>>,
+);
+
+fn place(
+    what: &'static str,
+    given: impl Fn(&[u8]) -> Vec<u8> + 'static,
+    holding: impl Fn(&[u8]) -> Vec<u8> + 'static,
+) -> Place {
+    (what, Box::new(given), Box::new(holding))
+}
+
+fn name_of(rdn: &[u8]) -> Vec<u8> {
+    seq(&[tlv(0x31, rdn)])
+}
+
+fn directory_of(rdn: &[u8]) -> Vec<u8> {
+    tlv(0xa4, &name_of(rdn))
+}
+
+/// The certificate or CRL with `change` made to the fields of what it signs,
+/// and its signature as it was: nothing here checks it.
+fn with_fields(der: Vec<u8>, change: impl FnOnce(&mut Vec<Vec<u8>>)) -> Vec<u8> {
+    let mut outer = rdp_fixtures::fields(&der);
+    let mut tbs = rdp_fixtures::fields(&outer[0]);
+    change(&mut tbs);
+    outer[0] = seq(&tbs);
+    seq(&outer)
+}
+
+fn publisher() -> Vec<u8> {
+    identity().cert.to_der().unwrap()
+}
+
+/// Every place an RDN is decoded, in the encoding as it is commonly written.
+fn places() -> Vec<Place> {
+    vec![
+        place("a certificate", of(Kind::Certificate), |rdn| {
+            with_fields(publisher(), |tbs| {
+                (tbs[3], tbs[5]) = (name_of(rdn), name_of(rdn));
+            })
+        }),
+        place("a CRL", of(Kind::Crl), |rdn| {
+            with_fields(crl(true, false), |tbs| tbs[2] = name_of(rdn))
+        }),
+        // The second RDN of three.
+        place("a Name", of(Kind::Name), |rdn| {
+            let other = tlv(0x31, &seq(&[oid(&[0x55, 4, 3]), tlv(0x0c, b"x")]));
+            seq(&[other.clone(), tlv(0x31, rdn), other])
+        }),
+        place("a GeneralName", of(Kind::GeneralName), directory_of),
+        place("subjectAltName", of_extension::<0>, |rdn| {
+            seq(&[uri_general_name("http://a/"), directory_of(rdn)])
+        }),
+        place("issuerAltName", of_extension::<1>, |rdn| {
+            seq(&[directory_of(rdn)])
+        }),
+        place("nameConstraints", of_extension::<2>, |rdn| {
+            let subtree = seq(&[directory_of(rdn)]);
+            seq(&[tlv(0xa0, &subtree), tlv(0xa1, &subtree)])
+        }),
+        place("cRLDistributionPoints", of_extension::<3>, |rdn| {
+            let mut relative = tlv(0x31, rdn);
+            relative[0] = 0xa1;
+            let of_issuer = tlv(0xa2, &directory_of(rdn));
+            seq(&[
+                seq(&[dp_full_name(&[directory_of(rdn)])]),
+                seq(&[tlv(0xa0, &relative), of_issuer]),
+            ])
+        }),
+        place("issuingDistributionPoint", of_extension::<4>, |rdn| {
+            seq(&[dp_full_name(&[directory_of(rdn)]), vec![0x81, 1, 0xff]])
+        }),
+        place("one named relative", of_extension::<4>, |rdn| {
+            seq(&[tlv(0xa0, &tlv(0xa1, rdn))])
+        }),
+        place("authorityKeyIdentifier", of_extension::<5>, |rdn| {
+            seq(&[
+                vec![0x80, 1, 7],
+                tlv(0xa1, &directory_of(rdn)),
+                vec![0x82, 1, 1],
+            ])
+        }),
+    ]
+}
+
+/// What each of `places` gives x509-cert of an RDN of `count` attributes out
+/// of order is what it gives of one in order, of one length and of many.
+fn assert_given_in_order(places: &[Place], count: usize) {
+    for rdn in [wide_rdn, mixed_rdn] {
+        let contents = |order| der::one(&rdn(count, order), 0x31).unwrap().body.to_vec();
+        let sorted = contents(Order::Der);
+        for (what, given, holding) in places {
+            let expected = holding(&sorted);
+            assert!(given(&expected) == expected, "{what}, in order");
+            for order in [Order::Reversed, Order::Shuffled] {
+                let written = holding(&contents(order));
+                assert!(written != expected, "{what}, {order:?}");
+                assert!(given(&written) == expected, "{what}, {order:?}");
+            }
+        }
+    }
+}
+
+/// LIMIT-T051: `der` sorts by insertion what it is given out of order, so it
+/// is given each RDN in order, however wide: here past the 16,384 elements
+/// `Node::children` reads. The time it saves is `set_order_figures`'s.
+#[test]
+fn x509_cert_is_handed_every_rdn_in_order() {
+    assert_given_in_order(&places(), 16_500);
+}
+
+/// `der` sorts an RDN before it reads what comes next, so what follows, whole
+/// or not, changes nothing; nor does a field where none is expected, which
+/// `der` may pass over (`ContextSpecific::decode_with`).
+#[test]
+fn an_rdn_is_put_in_order_whatever_follows_it() {
+    let broken = || vec![0x30, 0x7f, 0];
+    let then = move |mut der: Vec<u8>| {
+        der.extend(broken());
+        der
+    };
+    let general_names = |rdn: &[u8], after: Vec<u8>| {
+        let many = [0x82, 1, b'a'].repeat(16_400);
+        seq(&[many, directory_of(rdn), after])
+    };
+    let places = [
+        place("no validity", of(Kind::Certificate), move |rdn| {
+            with_fields(publisher(), |tbs| {
+                tbs[3] = name_of(rdn);
+                tbs[4] = broken();
+            })
+        }),
+        place("many fields after it", of(Kind::Certificate), |rdn| {
+            with_fields(publisher(), |tbs| {
+                tbs[3] = name_of(rdn);
+                tbs.extend(vec![vec![5, 0]; 16_400]);
+            })
+        }),
+        place("a version 1 certificate", of(Kind::Certificate), |rdn| {
+            with_fields(publisher(), |tbs| {
+                tbs.remove(0);
+                (tbs[2], tbs[4]) = (name_of(rdn), name_of(rdn));
+            })
+        }),
+        place("octets after it", of(Kind::Certificate), move |rdn| {
+            then(with_fields(publisher(), |tbs| tbs[5] = name_of(rdn)))
+        }),
+        place("no thisUpdate", of(Kind::Crl), move |rdn| {
+            with_fields(crl(true, false), |tbs| {
+                tbs[2] = name_of(rdn);
+                tbs[3] = broken();
+            })
+        }),
+        place("no RDN after it", of(Kind::Name), move |rdn| {
+            seq(&[tlv(0x31, rdn), broken()])
+        }),
+        place("octets after a Name", of(Kind::Name), move |rdn| {
+            then(name_of(rdn))
+        }),
+        place("many names", of_extension::<0>, move |rdn| {
+            then(general_names(rdn, broken()))
+        }),
+        // `[0]` twice before the `[1]` it wants.
+        place("fields passed over", of_extension::<5>, |rdn| {
+            let key = vec![0x80, 1, 7];
+            seq(&[key.clone(), key, tlv(0xa1, &directory_of(rdn))])
+        }),
+        place("subtrees passed over", of_extension::<2>, |rdn| {
+            let empty = tlv(0xa0, &[]);
+            let subtree = seq(&[directory_of(rdn)]);
+            seq(&[empty.clone(), empty, tlv(0xa1, &subtree), vec![0x9f]])
+        }),
+        place("reasons passed over", of_extension::<3>, |rdn| {
+            let reasons = vec![0x81, 2, 6, 0x40];
+            let issuer = tlv(0xa2, &directory_of(rdn));
+            seq(&[seq(&[reasons.clone(), reasons, issuer])])
+        }),
+        // Refused, but once it is read.
+        place("a field not marked constructed", of_extension::<5>, |rdn| {
+            seq(&[tlv(0x81, &directory_of(rdn))])
+        }),
+        place("a point and more", of_extension::<4>, move |rdn| {
+            then(seq(&[tlv(0xa0, &then(tlv(0xa1, rdn)))]))
+        }),
+    ];
+    assert_given_in_order(&places, 20);
+}
+
+/// Every order of `items`.
+fn orders(items: &[Vec<u8>]) -> Vec<Vec<Vec<u8>>> {
+    if items.is_empty() {
+        return vec![vec![]];
+    }
+    (0..items.len())
+        .flat_map(|first| {
+            let mut others = items.to_vec();
+            let first = others.remove(first);
+            orders(&others).into_iter().map(move |mut order| {
+                order.insert(0, first.clone());
+                order
+            })
+        })
+        .collect()
+}
+
+/// LIMIT-T051: x509-cert reads what is put in order as it reads what was
+/// written: the same value or the same error at the same octet, of attributes
+/// that differ in their type, their value's type, its length and its octets,
+/// of a repeated one, of one that does not decode, and of a value that holds a
+/// SET of its own.
+#[test]
+fn what_is_put_in_order_decodes_as_what_was_written() {
+    let attribute = |kind: &[u8], tag: u8, value: &[u8]| seq(&[oid(kind), tlv(tag, value)]);
+    let (cn, org) = (&[0x55, 4, 3][..], &[0x55, 4, 10][..]);
+    let set = tlv(0x31, &[tlv(4, b"b"), tlv(4, b"a")].concat());
+    let inputs = [
+        // By length before type; past 127 octets; by the value's type before
+        // its octets; a SET left as it is.
+        vec![
+            attribute(org, 0x0c, b"a"),
+            attribute(cn, 0x0c, &[b'a'; 130]),
+            attribute(cn, 0x13, b"a"),
+            attribute(cn, 0x0c, b"b"),
+        ],
+        vec![
+            attribute(cn, 0x30, &set),
+            attribute(cn, 0x0c, b"zzzzzzz"),
+            attribute(org, 0x0c, b"aaaaaaa"),
+        ],
+        // The longer first by its contents, so that an order by contents
+        // before length is another.
+        vec![
+            attribute(cn, 0x0c, b"aaaa"),
+            attribute(org, 0x0c, b"a"),
+            attribute(org, 0x0c, b"aaa"),
+            attribute(cn, 0x0c, b"zz"),
+        ],
+        // A repeat.
+        vec![
+            attribute(cn, 0x0c, b"a"),
+            attribute(org, 0x0c, b"a"),
+            attribute(cn, 0x0c, b"a"),
+        ],
+        // One of a type `der` does not read, one that has no value and one
+        // that has more than it.
+        vec![
+            attribute(cn, 0x1c, &[0, 0, 0, b'a']),
+            attribute(cn, 0x0c, b"b"),
+            attribute(cn, 0x0c, b"a"),
+        ],
+        vec![
+            seq(&[oid(cn)]),
+            attribute(cn, 0x0c, b"b"),
+            attribute(cn, 0x0c, b"a"),
+        ],
+        vec![
+            seq(&[oid(cn), tlv(0x0c, b"a"), tlv(5, &[])]),
+            attribute(org, 0x0c, b"b"),
+            attribute(cn, 0x0c, b"a"),
+        ],
+    ];
+    let (mut read, mut unlike) = (0, 0);
+    for (_, _, holding) in places() {
+        for rdn in inputs.iter().flat_map(|attributes| orders(attributes)) {
+            let der = holding(&rdn.concat());
+            crate::set_order::check(&der).unwrap();
+            read += 1;
+            unlike += usize::from(!rdn.is_sorted());
+        }
+    }
+    assert!(read > 500 && unlike > 400, "{read} {unlike}");
+    // Every committed certificate and CRL, and those of the signatures whose
+    // names differ in the order of a SET alone.
+    let mut committed = 0;
+    for entry in std::fs::read_dir(generated_fixtures::fixtures_dir()).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        let bytes = || std::fs::read(&path).unwrap();
+        if name.ends_with(".der") || name.ends_with(".crl") {
+            committed += usize::from(crate::set_order::check(&bytes()).is_some());
+        } else if name.contains("set-order") && name.ends_with(".exe") {
+            let pe = bytes();
+            let parsed = pe::Pe::parse(&pe).unwrap();
+            let signed = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
+            for certificate in &signed.certs {
+                crate::set_order::check(certificate.der()).unwrap();
+                committed += 1;
+            }
+        }
+    }
+    assert!(committed > 100, "{committed}");
+    // A repeat is refused in a certificate and in a CRL, in order or not.
+    for attributes in orders(&inputs[3]) {
+        let rdn = attributes.concat();
+        let holding = |at: usize| places()[at].2(&rdn);
+        let repeated = Some(::der::ErrorKind::SetDuplicate);
+        let certificate = crate::oid::certificate_from_der(&holding(0));
+        assert_eq!(certificate.err().map(|error| error.kind()), repeated);
+        let crl = crate::oid::crl_from_der(&holding(1));
+        assert_eq!(crl.err().map(|error| error.kind()), repeated);
+    }
+    // Beside a UniversalString, which is re-tagged in the same copy: the name
+    // is read, and written again as it was but for its order.
+    let universal = tlv(0x31, &attribute(cn, 0x1c, &[0, 0, 0, b'a']));
+    let (a, b) = (attribute(cn, 0x0c, b"a"), attribute(cn, 0x0c, b"b"));
+    let sorted = tlv(0x31, &[a.clone(), b.clone()].concat());
+    let unsorted = tlv(0x31, &[b.clone(), a.clone()].concat());
+    for [written, expected] in [
+        [
+            seq(&[universal.clone(), unsorted.clone()]),
+            seq(&[universal.clone(), sorted.clone()]),
+        ],
+        [
+            seq(&[unsorted.clone(), universal.clone()]),
+            seq(&[sorted, universal]),
+        ],
+    ] {
+        let name = crate::universal_string::name_from_der(&written).unwrap();
+        assert_eq!(crate::universal_string::name_der(&name).unwrap(), expected);
+    }
+    // A value refused is the first the file holds, not the first in order
+    // (PATH-040): the BMPString of one octet, at octet 11, not the UTF8String.
+    let refused = [attribute(cn, 0x1e, &[1]), attribute(cn, 0x0c, &[0xff])].concat();
+    let error = crate::universal_string::name_from_der(&name_of(&refused)).unwrap_err();
+    let tag = ::der::Tag::BmpString;
+    assert_eq!(error.kind(), ::der::ErrorKind::Value { tag });
+    assert_eq!(error.position(), Some(::der::Length::new(11)));
+}
+
+/// A name in order, as nearly every one is, is read where it is.
+#[test]
+fn a_name_in_order_is_not_copied() {
+    let name = wide_name(100, Order::Der);
+    let given = readable(&name, Kind::Name).unwrap();
+    assert!(matches!(given, std::borrow::Cow::Borrowed(_)));
+    let certificate = publisher();
+    let given = readable(&certificate, Kind::Certificate).unwrap();
+    assert!(matches!(given, std::borrow::Cow::Borrowed(_)));
+}
+
+/// A place a SET OF is decoded: the count of its members, and what a member
+/// order costs there, as the octets read and what the reading said.
+type Row<'a> = (&'a str, usize, &'a dyn Fn(usize, Order) -> (usize, String));
+
+fn said<T, E: std::fmt::Display>(result: Result<T, E>) -> String {
+    result.map_or_else(|error| error.to_string(), |_| "good".into())
+}
+
+/// How long this thread has been on a processor, which other jobs on the
+/// machine change less than the time that passes. The reading of a file is one
+/// thread's.
+fn on_processor() -> Duration {
+    let schedule = std::fs::read_to_string("/proc/thread-self/schedstat");
+    let schedule = schedule.expect("Linux says what a thread has run");
+    let run = schedule.split_whitespace().next().unwrap();
+    Duration::from_nanos(run.parse().unwrap())
+}
+
+/// The figures of `docs/tasks/limit-t051.md`: for each place, the same input
+/// with the members of its one large SET OF in DER order, in reverse and in
+/// neither.
+///
+/// `cargo test --release --locked -p rssig-engine --lib set_order_figures -- --ignored --nocapture`
+#[test]
+#[ignore = "measures; run by hand in a release build"]
+fn set_order_figures() {
+    use ::der::Decode;
+    use x509_cert::attr::AttributeTypeAndValue;
+    /// Members that fit in the 65,535 octets the path builder reads of a
+    /// certificate.
+    const CERTIFICATE: usize = 7_200;
+    let id = identity();
+    let (publisher, root) = (id.cert.to_der().unwrap(), id.root.to_der().unwrap());
+    let authority = id.cert.tbs_certificate.extensions.iter().flatten();
+    let authority = authority
+        .filter(|extension| extension.extn_id.as_bytes() == [0x55, 0x1d, 0x23])
+        .map(|extension| extension.extn_value.as_bytes().to_vec())
+        .next()
+        .unwrap();
+    // The issuer of a certificate no path uses.
+    let spare = |count, order| {
+        rewritten(&publisher, &id.root_key, |tbs| {
+            tbs[3] = wide_name(count, order);
+        })
+    };
+    let spare_twice = |count, order| {
+        rewritten(&publisher, &id.root_key, |tbs| {
+            tbs[3] = wide_name(count, order);
+            tbs[5] = wide_name(count, order);
+        })
+    };
+    let rdp = |spare: Vec<u8>| {
+        let signer = rdp_fixtures::ec_signer(&id.cert, true);
+        let hash = crypto::Hash::Sha256;
+        rdp_fixtures::frame(&rdp_fixtures::envelope(&id.cert, hash, &signer, &[spare])).into_bytes()
+    };
+    let of_pe = |file: &[u8], store: Option<&TrustStore>, revocation| {
+        let start = on_processor();
+        let said = said(verify_pe(file, &opts(store, revocation)));
+        (
+            file.len(),
+            format!("{:.2?}, {said}", on_processor() - start),
+        )
+    };
+    // The publisher's certificate with an extension of a wide name, with a
+    // CRL of its issuer.
+    let extension = |id_of: [u8; 3], value: Vec<u8>| {
+        let signer = rewritten(&publisher, &id.root_key, |tbs| extend(tbs, id_of, &value));
+        let mut store = trust();
+        store.add_crl(&crl(false, false)).unwrap();
+        // One with an issuing point, for which a certificate's points and
+        // its issuer's other names are read.
+        let partition = rewritten(&crl(false, false), &id.root_key, |tbs| {
+            extend(
+                tbs,
+                [0x55, 0x1d, 0x1c],
+                &seq(&[single_uri_point("http://a/")]),
+            );
+        });
+        store.add_crl(&partition).unwrap();
+        let file = pe_holding(&[signer, root.clone()], vec![]);
+        of_pe(&file, Some(&store), true)
+    };
+    let beside_crl = |change: &dyn Fn(&mut Vec<Vec<u8>>)| {
+        let wide = rewritten(&crl(false, false), &id.root_key, change);
+        let file = make_pe(true, false, false);
+        let mut store = trust();
+        let start = on_processor();
+        let loaded = said(store.add_crl(&wide));
+        let loading = on_processor() - start;
+        let (_, verified) = of_pe(&file, Some(&store), true);
+        let what = format!("loaded in {loading:.2?}, {loaded}; verified in {verified}");
+        (wide.len(), what)
+    };
+    let timed = |octets: usize, read: &dyn Fn() -> String| {
+        let start = on_processor();
+        let said = read();
+        (octets, format!("{:.2?}, {said}", on_processor() - start))
+    };
+    let stamped = |count, order, integrity_only: bool| {
+        let name = wide_directory(count, order);
+        let tsa = tsa_identity();
+        let content = signature_policy::pe_content(crypto::Hash::Sha256);
+        let body = der::one(&content, 0x30).unwrap().body;
+        let signer = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+        let value = &rdp_fixtures::fields(&signer)[5];
+        let value = der::one(value, 4).unwrap().body;
+        let info = seq(&[
+            vec![2, 1, 1],
+            oid(&[42, 3, 4]),
+            seq(&[sha256_alg(), tlv(4, &crypto::Hash::Sha256.digest(value))]),
+            vec![2, 1, 1],
+            tm(NOW - 100).to_der().unwrap(),
+            tlv(0xa0, &name),
+        ]);
+        let token = signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], vec![]);
+        let der = tsa.cert.to_der().unwrap();
+        let der = rewritten(&der, &tsa.root_key, |tbs| {
+            extend(tbs, [0x55, 0x1d, 0x11], &tlv(0x30, &name));
+        });
+        let token = signed_data_parts(
+            &[sha256_alg()],
+            seq(&[oid(cms::TST_INFO), tlv(0xa0, &tlv(4, &info))]),
+            [der, root.clone()].concat(),
+            token,
+        );
+        let held = [publisher.clone(), root.clone()];
+        let file = pe_holding(&held, vec![attr(cms::RFC3161, token)]);
+        let store = trust();
+        of_pe(&file, (!integrity_only).then_some(&store), false)
+    };
+    let of_name = |id_of: u8, wrap: &'static dyn Fn(Vec<u8>) -> Vec<u8>| {
+        move |count, order| extension([0x55, 0x1d, id_of], wrap(wide_directory(count, order)))
+    };
+    let rows: &[Row<'_>] = &[
+        ("a Name alone", 48_000, &|count, order| {
+            let name = wide_name(count, order);
+            timed(name.len(), &|| {
+                said(crate::universal_string::name_from_der(&name))
+            })
+        }),
+        ("its members as a SEQUENCE OF", 48_000, &|count, order| {
+            let mut name = wide_rdn(count, order);
+            name[0] = 0x30;
+            timed(name.len(), &|| {
+                said(Vec::<AttributeTypeAndValue>::from_der(&name))
+            })
+        }),
+        ("those, `SetOfVec::try_from`", 48_000, &|count, order| {
+            let mut name = wide_rdn(count, order);
+            name[0] = 0x30;
+            let members = Vec::<AttributeTypeAndValue>::from_der(&name).unwrap();
+            timed(name.len(), &|| {
+                said(::der::asn1::SetOfVec::try_from(members.clone()))
+            })
+        }),
+        ("a Name of OpenSSL's 1 MiB", 116_400, &|count, order| {
+            let name = wide_name(count, order);
+            timed(name.len(), &|| {
+                said(crate::universal_string::name_from_der(&name))
+            })
+        }),
+        (
+            "RDP, a spare certificate's issuer",
+            24_000,
+            &|count, order| {
+                let file = rdp(spare(count, order));
+                timed(file.len(), &|| {
+                    said(verify_rdp(&file, &opts(Some(&trust()), false)))
+                })
+            },
+        ),
+        ("the same, twice as wide", 48_000, &|count, order| {
+            let file = rdp(spare(count, order));
+            timed(file.len(), &|| {
+                said(verify_rdp(&file, &opts(Some(&trust()), false)))
+            })
+        }),
+        (
+            "PE, a spare certificate's issuer",
+            24_000,
+            &|count, order| {
+                let held = [publisher.clone(), root.clone(), spare(count, order)];
+                of_pe(&pe_holding(&held, vec![]), Some(&trust()), false)
+            },
+        ),
+        ("the same, no validity after it", 24_000, &|count, order| {
+            let broken = rewritten(&publisher, &id.root_key, |tbs| {
+                tbs[3] = wide_name(count, order);
+                tbs[4] = vec![5, 1];
+            });
+            let held = [publisher.clone(), root.clone(), broken];
+            of_pe(&pe_holding(&held, vec![]), Some(&trust()), false)
+        }),
+        ("PE, its issuer and subject", 24_000, &|count, order| {
+            let held = [publisher.clone(), root.clone(), spare_twice(count, order)];
+            of_pe(&pe_holding(&held, vec![]), Some(&trust()), false)
+        }),
+        ("the same, integrity only", 24_000, &|count, order| {
+            let held = [publisher.clone(), root.clone(), spare_twice(count, order)];
+            of_pe(&pe_holding(&held, vec![]), None, false)
+        }),
+        ("PE, a spare issuer, `parse`", 21_000, &|count, order| {
+            let held = [publisher.clone(), root.clone(), spare(count, order)];
+            let file = pe_holding(&held, vec![]);
+            timed(file.len(), &|| said(crate::inspect::pe(&file)))
+        }),
+        (
+            "PE, the issuer its path goes through",
+            CERTIFICATE,
+            &|count, order| {
+                let ca = rewritten(&root, &id.root_key, |tbs| {
+                    tbs[1] = vec![2, 1, 9];
+                    extend(tbs, [0x55, 0x1d, 0x23], &authority);
+                    tbs[5] = wide_name(count, order);
+                });
+                let signer = rewritten(&publisher, &id.root_key, |tbs| {
+                    tbs[3] = wide_name(count, order);
+                });
+                let mut named = Identity {
+                    key: id.key.clone(),
+                    cert: id.cert.clone(),
+                    root_key: id.root_key.clone(),
+                    root: id.root.clone(),
+                };
+                // rssig looks a signer up by its issuer as it re-encodes it.
+                named.cert.tbs_certificate.issuer =
+                    x509_cert::name::Name::from_der(&wide_name(count, Order::Der)).unwrap();
+                of_pe(
+                    &pe_signed(&named, &[signer, ca], vec![]),
+                    Some(&trust()),
+                    false,
+                )
+            },
+        ),
+        (
+            "PE, a spare issuer, mixed lengths",
+            16_000,
+            &|count, order| {
+                let spare = rewritten(&publisher, &id.root_key, |tbs| {
+                    tbs[3] = seq(&[mixed_rdn(count, order)]);
+                });
+                let held = [publisher.clone(), root.clone(), spare];
+                of_pe(&pe_holding(&held, vec![]), Some(&trust()), false)
+            },
+        ),
+        ("a configured root's subject", 24_000, &|count, order| {
+            let wide = rewritten(&root, &id.root_key, |tbs| {
+                tbs[5] = wide_name(count, order);
+            });
+            timed(wide.len(), &|| said(TrustStore::default().add_roots(&wide)))
+        }),
+        ("a CRL's issuer", 24_000, &|count, order| {
+            beside_crl(&|tbs| tbs[2] = wide_name(count, order))
+        }),
+        ("a CRL's issuing point", 24_000, &|count, order| {
+            beside_crl(&|tbs| {
+                let point = seq(&[dp_full_name(&[wide_directory(count, order)])]);
+                extend(tbs, [0x55, 0x1d, 0x1c], &point);
+            })
+        }),
+        (
+            "a CRL's issuing point, relative",
+            24_000,
+            &|count, order| {
+                beside_crl(&|tbs| {
+                    let mut rdn = wide_rdn(count, order);
+                    rdn[0] = 0xa1;
+                    extend(tbs, [0x55, 0x1d, 0x1c], &seq(&[tlv(0xa0, &rdn)]));
+                })
+            },
+        ),
+        ("a CRL's authority key's issuer", 24_000, &|count, order| {
+            beside_crl(&|tbs| {
+                let issuer = tlv(0xa1, &wide_directory(count, order));
+                extend(tbs, [0x55, 0x1d, 0x23], &seq(&[issuer, vec![0x82, 1, 1]]));
+            })
+        }),
+        (
+            "a signer's subjectAltName",
+            CERTIFICATE,
+            &of_name(0x11, &|name| seq(&[name])),
+        ),
+        (
+            "a signer's issuerAltName",
+            CERTIFICATE,
+            &of_name(0x12, &|name| seq(&[name])),
+        ),
+        (
+            "a signer's nameConstraints",
+            CERTIFICATE,
+            &of_name(0x1e, &|name| seq(&[tlv(0xa1, &seq(&[name]))])),
+        ),
+        (
+            "a signer's distribution point",
+            CERTIFICATE,
+            &of_name(0x1f, &|name| seq(&[seq(&[dp_full_name(&[name])])])),
+        ),
+        (
+            "the same, its cRLIssuer",
+            CERTIFICATE,
+            &of_name(0x1f, &|name| {
+                seq(&[seq(&[single_uri_point("http://a/"), tlv(0xa2, &name)])])
+            }),
+        ),
+        ("the same, relative", CERTIFICATE, &|count, order| {
+            let mut rdn = wide_rdn(count, order);
+            rdn[0] = 0xa1;
+            extension([0x55, 0x1d, 0x1f], seq(&[seq(&[tlv(0xa0, &rdn)])]))
+        }),
+        (
+            "a signer's authority key's issuer",
+            CERTIFICATE,
+            &of_name(0x23, &|name| seq(&[tlv(0xa1, &name), vec![0x82, 1, 1]])),
+        ),
+        (
+            "a token's tsa, in its signer's names",
+            CERTIFICATE,
+            &|count, order| stamped(count, order, false),
+        ),
+        ("the same, integrity only", 24_000, &|count, order| {
+            stamped(count, order, true)
+        }),
+        (
+            "MSIX, a spare certificate's issuer",
+            24_000,
+            &|count, order| {
+                let held = [publisher.clone(), root.clone(), spare(count, order)];
+                let (file, _) = failure_certificates::compressed_msix(id, &held);
+                timed(file.len(), &|| {
+                    said(verify_appx(&file, &opts(Some(&trust()), false)))
+                })
+            },
+        ),
+        (
+            "RDP, the widest spare issuer",
+            1_386_000,
+            &|count, order| {
+                let file = rdp(spare(count, order));
+                timed(file.len(), &|| {
+                    said(verify_rdp(&file, &opts(Some(&trust()), false)))
+                })
+            },
+        ),
+        ("PE, the widest spare issuer", 2_800_000, &|count, order| {
+            let held = [publisher.clone(), root.clone(), spare(count, order)];
+            of_pe(&pe_holding(&held, vec![]), Some(&trust()), false)
+        }),
+        ("the widest, integrity only", 4_530_000, &|count, order| {
+            let held = [publisher.clone(), root.clone(), spare(count, order)];
+            of_pe(&pe_holding(&held, vec![]), None, false)
+        }),
+        ("a CRL's widest issuer", 930_000, &|count, order| {
+            beside_crl(&|tbs| tbs[2] = wide_name(count, order))
+        }),
+        ("a CRL's widest issuing point", 930_000, &|count, order| {
+            beside_crl(&|tbs| {
+                let point = seq(&[dp_full_name(&[wide_directory(count, order)])]);
+                extend(tbs, [0x55, 0x1d, 0x1c], &point);
+            })
+        }),
+        ("MSIX, the widest spare issuer", 465_000, &|count, order| {
+            let held = [publisher.clone(), root.clone(), spare(count, order)];
+            let (file, _) = failure_certificates::compressed_msix(id, &held);
+            timed(file.len(), &|| {
+                said(verify_appx(&file, &opts(Some(&trust()), false)))
+            })
+        }),
+    ];
+    // Each in a process of its own, for its peak memory.
+    const ORDERS: [Order; 3] = [Order::Der, Order::Reversed, Order::Shuffled];
+    const ROW: &str = "RSSIG_FIGURE_ROW";
+    if let Ok(row) = std::env::var(ROW) {
+        let row: usize = row.parse().unwrap();
+        let (what, count, read) = rows[row / ORDERS.len()];
+        let order = ORDERS[row % ORDERS.len()];
+        let (octets, took) = read(count, order);
+        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
+        let peak = peak.unwrap_or("unknown").trim();
+        std::println!("FIGURE {what}, {count} {order:?}, {octets} octets: {took}; peak {peak}");
+        return;
+    }
+    for row in 0..rows.len() * ORDERS.len() {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--nocapture", "--exact"])
+            .arg("tests::set_order::set_order_figures")
+            .env(ROW, row.to_string())
+            .output()
+            .unwrap();
+        let printed = String::from_utf8_lossy(&run.stdout);
+        assert!(run.status.success(), "{printed}");
+        for line in printed
+            .lines()
+            .filter_map(|line| line.split_once("FIGURE "))
+        {
+            std::println!("{}", line.1);
+        }
+    }
+}

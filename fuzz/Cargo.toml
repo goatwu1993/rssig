@@ -177,3 +177,10 @@ path = "fuzz_targets/match_tsa_name.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "order_names"
+path = "fuzz_targets/order_names.rs"
+test = false
+doc = false
+bench = false

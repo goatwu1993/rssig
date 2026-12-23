@@ -67,6 +67,7 @@ use crate::domain::{
     VerificationError,
 };
 use crate::report::DecodedCertificate;
+use crate::set_order::extension_value;
 use crate::verify::budget::Budget;
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
@@ -2109,7 +2110,7 @@ impl IssuingPoint {
         };
         #[cfg(test)]
         counts::add(&counts::CRL_POINTS_READ, 1);
-        let Ok(point) = IssuingDistributionPoint::from_der(value) else {
+        let Ok(point) = extension_value::<IssuingDistributionPoint>(value) else {
             return Self::Unreadable;
         };
         let named = point.distribution_point.map(|name| IssuingNames {
@@ -2389,7 +2390,7 @@ impl LoadedCrl {
             .iter()
             .flatten()
             .find(|e| e.extn_id == AuthorityKeyIdentifier::OID)
-            .map(|e| AuthorityKeyIdentifier::from_der(e.extn_value.as_bytes()));
+            .map(|e| extension_value::<AuthorityKeyIdentifier>(e.extn_value.as_bytes()));
         let authority_key = match &aki {
             None => Ok(None),
             Some(Ok(aki)) => Ok(aki.key_identifier.as_ref().map(|k| k.as_bytes().to_vec())),
@@ -2748,11 +2749,14 @@ fn malformed_extension(
             SubjectAltName::OID => {
                 Some((!subject_alt_name_decodes(value)).then_some(policy::DOES_NOT_DECODE))
             }
-            NameConstraints::OID => as_type::<NameConstraints>(value),
+            NameConstraints::OID => {
+                let decoded = extension_value::<NameConstraints>(value);
+                Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
+            }
             CrlDistributionPoints::OID => {
                 #[cfg(test)]
                 counts::add(&counts::CERT_POINTS_READ, 1);
-                Some(match CrlDistributionPoints::from_der(value) {
+                Some(match extension_value::<CrlDistributionPoints>(value) {
                     Err(_) => Some(policy::DOES_NOT_DECODE),
                     Ok(points) => points
                         .0
@@ -2762,7 +2766,10 @@ fn malformed_extension(
                 })
             }
             SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
-            AuthorityKeyIdentifier::OID => as_type::<AuthorityKeyIdentifier>(value),
+            AuthorityKeyIdentifier::OID => {
+                let decoded = extension_value::<AuthorityKeyIdentifier>(value);
+                Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
+            }
             // PATH-028: the policy extensions, as policy processing reads them.
             _ => policy::defect(oid.as_bytes(), value),
         }
@@ -2796,8 +2803,7 @@ fn names_no_crl(point: &x509_cert::ext::pkix::crl::dp::DistributionPoint) -> boo
 /// decoder PATH-013 applies to a path certificate's subjectAltName and
 /// TSA-006 to the TSA certificate's when it matches a timestamp's `tsa` name.
 pub(crate) fn subject_alt_name_decodes(value: &[u8]) -> bool {
-    use ::der::Decode;
-    x509_cert::ext::pkix::SubjectAltName::from_der(value).is_ok()
+    extension_value::<x509_cert::ext::pkix::SubjectAltName>(value).is_ok()
 }
 
 /// Charge the decode of `cert`'s extension values to the decode budget.

@@ -6,14 +6,17 @@
 //! RFC 5280 section 7.1 makes support for it optional; OpenSSL reads it as
 //! UCS-4 text, and the owner decided rssig does too (PATH-034).
 //!
-//! The decode here changes only the identifier octet. Before `x509-cert`
-//! reads a certificate or CRL, [`readable`] re-tags each UniversalString
+//! The decode here reads a copy that differs from the file in two ways alone:
+//! this identifier octet, and the order of the attributes of an RDN that are
+//! not in DER order (`crate::set_order`, LIMIT-T051), which `der` would put in
+//! order itself. Neither changes a length, so no offset after them moves. Before
+//! `x509-cert` reads a certificate or CRL, [`readable`] re-tags each UniversalString
 //! attribute value of its issuer and subject as a primitive PRIVATE tag
 //! number 28 (0xDC), which `der` holds as any other value: the length and
 //! contents do not move, so no offset does. Whatever re-encodes a decoded
 //! name or certificate for its bytes calls `name_der`, `certificate_der`
-//! or `crl_der`, which put the original tag back, so the bytes rssig
-//! compares, hashes and reports are the bytes that came in. The one route out
+//! or `crl_der`, which put the original tag back but not an order that is not
+//! DER's, as `der` never kept one. The one route out
 //! that is not restored is the library's `parse::CertificateChoice::x509()`,
 //! which hands out the decoded certificate itself, with the placeholder tag
 //! in it (documented in `docs/library.md`); the choice's bytes are `as_der()`. A name value that already carries
@@ -55,6 +58,7 @@ use x509_cert::Certificate;
 use x509_cert::{crl::CertificateList, name::Name};
 
 use crate::der::{Node, one, take};
+use crate::set_order::Shape;
 
 /// The identifier octet of a UniversalString.
 pub(crate) const UNIVERSAL_STRING: u8 = 0x1c;
@@ -86,7 +90,7 @@ pub(crate) fn text(content: &[u8]) -> Option<String> {
 
 /// Where the names are in the DER being read.
 #[derive(Clone, Copy)]
-enum Kind {
+pub(crate) enum Kind {
     Certificate,
     #[cfg(feature = "verify-core")]
     Crl,
@@ -202,13 +206,14 @@ fn offset(whole: &[u8], part: &[u8]) -> usize {
     part.as_ptr() as usize - whole.as_ptr() as usize
 }
 
-/// `der` with each UniversalString name value re-tagged for `x509-cert`.
+/// `der` with each UniversalString name value re-tagged for `x509-cert`, and
+/// the attributes of each RDN in DER order (`crate::set_order`).
 ///
 /// A UniversalString in an RDN of several attributes is left as it is: `der`
 /// sorts the attributes of an RDN as it decodes them, by type and then by tag,
 /// so the placeholder (a larger tag) could move it past another attribute of
 /// its type and write the RDN back in another order than the file's.
-fn readable(der: &[u8], kind: Kind) -> Result<Cow<'_, [u8]>, Error> {
+pub(crate) fn readable(der: &[u8], kind: Kind) -> Result<Cow<'_, [u8]>, Error> {
     let mut changed: Vec<usize> = Vec::new();
     let mut refused = None;
     #[cfg(feature = "verify-core")]
@@ -235,14 +240,25 @@ fn readable(der: &[u8], kind: Kind) -> Result<Cow<'_, [u8]>, Error> {
     if let Some(error) = refused {
         return Err(error);
     }
-    if walked.is_none() || changed.is_empty() {
-        return Ok(Cow::Borrowed(der));
+    let mut readable = None;
+    if walked.is_some() {
+        for at in changed {
+            readable.get_or_insert_with(|| der.to_vec())[at] = PLACEHOLDER;
+        }
     }
-    let mut readable = der.to_vec();
-    for at in changed {
-        readable[at] = PLACEHOLDER;
-    }
-    Ok(Cow::Owned(readable))
+    // After the walk, so that a refusal is of the first value the file holds,
+    // and in the same copy: a re-tagged value is alone in its RDN.
+    let shape = match kind {
+        Kind::Certificate => Shape::Certificate,
+        #[cfg(feature = "verify-core")]
+        Kind::Crl => Shape::Crl,
+        #[cfg(feature = "verify-core")]
+        Kind::Name => Shape::Name,
+        #[cfg(feature = "verify-core")]
+        Kind::GeneralName => Shape::GeneralName,
+    };
+    crate::set_order::put_in_order(der, shape, &mut readable);
+    Ok(readable.map_or(Cow::Borrowed(der), Cow::Owned))
 }
 
 /// `der`, the encoding of a certificate, a CRL or a Name that `x509-cert`

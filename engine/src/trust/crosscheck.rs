@@ -38,6 +38,7 @@ use super::{
 };
 use crate::RevocationCrosscheckCounts as Counts;
 use crate::crypto::ALGORITHMS;
+use crate::set_order::{extension, extension_value};
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use core::time::Duration;
@@ -179,7 +180,6 @@ fn spelled_from(certificates: &[PathCertificate<'_>], top: &[u8]) -> Option<usiz
 /// fullName URI of a point without reasons or cRLIssuer
 /// (`IssuingDistributionPoint::authoritative_for`, src/crl/types.rs:590-648).
 fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certificate) -> bool {
-    use ::der::Decode;
     use x509_cert::ext::pkix::{
         CrlDistributionPoints,
         crl::dp::IssuingDistributionPoint,
@@ -193,7 +193,7 @@ fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Cer
     else {
         return true;
     };
-    let Ok(Some((_, points))) = cert.tbs_certificate.get::<CrlDistributionPoints>() else {
+    let Ok(Some((_, points))) = extension::<CrlDistributionPoints>(&cert.tbs_certificate) else {
         return true;
     };
     let uris = |name: &Option<DistributionPointName>| -> Vec<Vec<u8>> {
@@ -208,7 +208,7 @@ fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Cer
             _ => Vec::new(),
         }
     };
-    let scope = IssuingDistributionPoint::from_der(idp.extn_value.as_bytes())
+    let scope = extension_value::<IssuingDistributionPoint>(idp.extn_value.as_bytes())
         .map(|idp| uris(&idp.distribution_point))
         .unwrap_or_default();
     points
@@ -232,7 +232,6 @@ fn webpki_scope_holds(
     cert: &x509_cert::Certificate,
     end_entity: bool,
 ) -> bool {
-    use ::der::Decode;
     use x509_cert::ext::pkix::{CrlDistributionPoints, crl::dp::IssuingDistributionPoint};
     let Some(idp) = tbs
         .crl_extensions
@@ -242,7 +241,7 @@ fn webpki_scope_holds(
     else {
         return true;
     };
-    let Ok(idp) = IssuingDistributionPoint::from_der(idp.extn_value.as_bytes()) else {
+    let Ok(idp) = extension_value::<IssuingDistributionPoint>(idp.extn_value.as_bytes()) else {
         return false;
     };
     let left_out = if end_entity {
@@ -251,7 +250,7 @@ fn webpki_scope_holds(
         idp.only_contains_user_certs
     };
     !left_out
-        && cert.tbs_certificate.get::<CrlDistributionPoints>().is_ok()
+        && extension::<CrlDistributionPoints>(&cert.tbs_certificate).is_ok()
         && webpki_authoritative(tbs, cert)
 }
 
@@ -275,7 +274,7 @@ fn webpki_scope_holds(
 /// UniversalString values restored (PATH-034), as rssig's `read_name`
 /// compares them; names from extensions as written.
 fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certificate) -> bool {
-    use ::der::{Decode, Encode};
+    use ::der::Encode;
     use x509_cert::ext::pkix::{
         CrlDistributionPoints, IssuerAltName,
         crl::dp::IssuingDistributionPoint,
@@ -294,7 +293,7 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
         only_contains_user_certs,
         only_contains_ca_certs,
         ..
-    }) = IssuingDistributionPoint::from_der(idp.extn_value.as_bytes())
+    }) = extension_value::<IssuingDistributionPoint>(idp.extn_value.as_bytes())
     else {
         return false;
     };
@@ -351,7 +350,7 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
     };
     // Points that do not decode are not "no points": rssig never lets a
     // partition decide for such a certificate, by any name.
-    let points = match cert.tbs_certificate.get::<CrlDistributionPoints>() {
+    let points = match extension::<CrlDistributionPoints>(&cert.tbs_certificate) {
         Ok(Some((_, points))) => points.0,
         Ok(None) => Vec::new(),
         Err(_) => return false,
@@ -395,9 +394,7 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
     if points.iter().any(named) {
         return false;
     }
-    let alternatives: Vec<Compared> = cert
-        .tbs_certificate
-        .get::<IssuerAltName>()
+    let alternatives: Vec<Compared> = extension::<IssuerAltName>(&cert.tbs_certificate)
         .ok()
         .flatten()
         .map(|(_, names)| names.0.iter().filter_map(compared).collect())

@@ -1174,7 +1174,7 @@ fn an_rdp_file_has_one_failure_whatever_its_signers_share() {
 /// `good.msix` signed by `id`, whose certificate names the package's
 /// publisher, with a SignedData that holds `held` and is stored compressed;
 /// and that SignedData.
-fn compressed_msix(id: &Identity, held: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
+pub(super) fn compressed_msix(id: &Identity, held: &[Vec<u8>]) -> (Vec<u8>, Vec<u8>) {
     use std::io::Write;
     let good = std::fs::read(generated_fixtures::fixtures_dir().join("good.msix")).unwrap();
     let name = b"AppxSignature.p7x";
