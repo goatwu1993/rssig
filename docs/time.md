@@ -111,7 +111,10 @@ check as for a lifetime signer (TIME-002).
 ### TIME-004: A timestamp after the validation time is rejected
 
 A `signing_time` equal to the validation time is accepted; any nonzero
-fraction in that second, or a later second, is `timestamp_in_future`.
+fraction in that second, or a later second, is `timestamp_in_future`. Only an
+RFC 3161 token's genTime can have a fraction: a countersignature whose
+signingTime has one is `invalid_timestamp`
+([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)).
 
 - **Status:** Decided
 - **Decided by:** written argument

@@ -201,12 +201,12 @@ fn time_lifetime_signing_without_timestamp_is_reported() {
     assert_eq!(signature["trust"]["lifetime_signing"], true);
 }
 
-/// TIME-004 on a PKCS#9 countersignature: its signingTime is half a second
-/// after T - 5000, so it is future at T - 5000 and past at T - 4999.
+/// TIME-004 on a PKCS#9 countersignature: its signingTime is T - 5000, so it
+/// is future one second earlier.
 #[test]
-fn time_countersignature_fraction_in_the_validation_second_is_future() {
-    let file = "counter-timestamp-fraction.exe";
-    let output = run_file_at(file, T - 5000, &[]);
+fn time_countersignature_after_the_validation_time_is_future() {
+    let file = "counter-expired-timestamped.exe";
+    let output = run_file_at(file, T - 5001, &[]);
     expect_failure(
         &output,
         1,
@@ -217,14 +217,33 @@ fn time_countersignature_fraction_in_the_validation_second_is_future() {
     );
     let details = details(&output);
     assert_eq!(details["signing_time"], T - 5000);
-    assert_eq!(details["fractional_seconds"], "5");
-    assert_eq!(details["validation_time"], T - 5000);
+    assert_eq!(details["validation_time"], T - 5001);
+    assert!(details.get("fractional_seconds").is_none());
 
-    let output = run_file_at(file, T - 4999, &[]);
+    let output = run_file_at(file, T - 5000, &[]);
     let timestamp = &signature(&output)["timestamp_verification"];
     assert_eq!(timestamp["kind"], "pkcs9_countersignature");
     assert_eq!(timestamp["signing_time"], T - 5000);
-    assert_eq!(timestamp["fractional_seconds"], "5");
+}
+
+/// TSA-005: a PKCS#9 signingTime has no fraction (RFC 5652 section 11.3), so
+/// one half a second after T - 5000 is no timestamp: not in the second before,
+/// where a time in an allowed form is future (TIME-004), as the form is judged
+/// first, nor in its own second, where a token's genTime is future, nor in the
+/// next.
+#[test]
+fn time_countersignature_with_a_fraction_is_invalid() {
+    for now in [T - 5001, T - 5000, T - 4999] {
+        let output = run_file_at("counter-timestamp-fraction.exe", now, &[]);
+        expect_failure(
+            &output,
+            1,
+            "invalid_timestamp",
+            "Invalid timestamp",
+            Some("timestamp"),
+            None,
+        );
+    }
 }
 
 #[test]

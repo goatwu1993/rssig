@@ -110,10 +110,7 @@ fn holding(content: &[u8], place: Place, certificate: &[u8], nested: Vec<u8>) ->
         }
         Place::Countersigned => {
             set.extend([tsa_der, certificate.to_vec()]);
-            let time = attr(
-                &[42, 134, 72, 134, 247, 13, 1, 9, 5],
-                tm(NOW).to_der().unwrap(),
-            );
+            let time = attr(&[42, 134, 72, 134, 247, 13, 1, 9, 5], utc_time(NOW));
             let info = signer_info(&tsa, signed, None, vec![time], vec![]);
             unsigned.push(attr(cms::COUNTERSIGN, info));
         }

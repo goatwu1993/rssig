@@ -1,9 +1,84 @@
 # TSA-T012 fix: Reject a PKCS#9 signingTime with a four-digit year before 2050 or with a fraction
 
-Task detail for **TSA-T012** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Found by the decision audit
+Record of **TSA-T012**, finished in PR #393. Found by the decision audit
 ([time-t013.md](time-t013.md), F5). The [test on real files](#the-test-on-real-files)
 below is also the evidence of TSA-T014, CMS-T017 and CMS-T013.
+
+## Task scope
+
+```yaml
+outcome: >-
+  A PKCS#9 countersignature whose signingTime is a GeneralizedTime of a time
+  before 2050, or has a fraction, is `invalid_timestamp` at `timestamp`,
+  whatever the validation time. Before, the form was not judged: the file could
+  verify, be `timestamp_in_future`, or fail a later check with that check's
+  code. The signature is set aside before its certificate-path work, so under
+  `--signatures any` a budget only that work would exhaust no longer fails a
+  file another signature passes.
+changelog: >-
+  A PKCS#9 countersignature (the legacy timestamp) whose signingTime writes a
+  time before 2050 with a four-digit year, or writes a fraction, is now
+  `invalid_timestamp` at `timestamp`, as RFC 5652 forbids both; and under
+  `--signatures any` a budget only its certificate-path work would exhaust no
+  longer fails a file another signature passes.
+changes:
+  - "`engine/src/verify/timestamp.rs`: the countersignature branch of `verify_timestamp` reads its time with a new function that applies RFC 5652 section 11.3 after `ParsedTime` and before the comparison with the validation time; the error has a message and no new `details` member; the report has no fraction; `parse_time` and its unit test give way to a test of the boundary, and the genTime encodings that test held move to `engine/tests/parse_nested.rs`"
+  - "`docs/tsa.md`: TSA-005 states the rule, the owner's answers, the sources and what is left unread or inspectable, under its present title, which many links name; TSA-010 says the value's form is TSA-005's"
+  - "`docs/time.md`: TIME-004 says a fraction is a token's alone"
+  - "`docs/timestamp-profile.md`: both sentences on PKCS#9 signingTime"
+  - "`docs/boundaries.md`: the rule beside CMS-019's; `docs/policy.md`, POLICY-009: TSA-005 beside TSA-010 for a signingTime"
+  - "`docs/library.md`: `Fractional timestamps`, the inspection paragraph on `ParsedTime`, and a migration note"
+  - "`docs/validation-time.md`: the row `Timestamp itself`"
+  - "`docs/tasks/time-t013.md`, F5: marked finished"
+  - "`engine/src/tests.rs`: a helper that writes a time as UTCTime, used by every builder that wrote a valid signingTime as a GeneralizedTime (but for a fraction in `engine/src/tests/validation_time.rs`) there and in `engine/src/tests/cms_audit.rs`, `engine/src/tests/validation_time.rs`, `engine/src/tests/timestamp_structure.rs`, `engine/src/tests/rdp_fixtures.rs`, `engine/src/tests/sha1_digests.rs`, `engine/src/tests/held_memory.rs`, `engine/src/tests/certificate_limits.rs` and `engine/src/tests/failure_certificates.rs`"
+  - "`tests/fixtures/manifest.json` and the fixtures that hold a signingTime made by those builders: regenerated; the time's encoding changes, the lengths, sizes and digests that follow from it, and the signatures over those; the manifest also gains the new fixtures' rows, the new and renamed case IDs and the new result of `time-counter-timestamp-fraction.exe`"
+  - "`tests/cases.json`: what `cases` lists"
+  - "`engine/src/tests/cms_audit.rs`: the new fixtures `cases` needs, and a test of the work a rejected signature is spared under `--signatures any`"
+  - "`tests/cli/cms_audit.rs` and `tests/cli/validation_time.rs`: the named tests; `tests/coverage-inventory.json`: the cases that represent the rule"
+  - "`CHANGELOG.md`: the line above; `TODO.md`: this entry leaves, and CMS-T020 comes with its next number; `milestones/0.4.0.txt`: CMS-T020's line"
+  - "`docs/tasks/tsa-t012.md`: becomes the record, with the owner's second answer"
+already_done:
+  - "a time before 1970, in either form, is not read and is `invalid_timestamp`; reading one is outside this task"
+  - "a signingTime that is no Time, is repeated, has two values or is missing fails (TSA-005, CMS-009, TSA-010)"
+must_not_change:
+  - "an RFC 3161 token's genTime: a GeneralizedTime with or without a fraction, in any year, is read as before (TSA-005, TIME-004, TIME-005)"
+  - "a countersignature that writes its time as UTCTime, or a time from 2050 on as a GeneralizedTime without a fraction: still accepted"
+  - "the signingTime of any other signer (a publisher's, a nested signature's, an RFC 3161 token's): its value is not read, and its form changes no verdict"
+  - "what `parse` and `ParsedTime` read and report: inspection still shows a countersignature's time in either form"
+  - "under `--signatures any`, that a verification budget exhausted by work done before the time is read, or by another signature's, fails the file"
+  - "the verdict of any existing case but the two of TIME-004 the owner named, once the fixtures are regenerated"
+entries_read: [TSA-004, TSA-010, TIME-004, TIME-005, CMS-009, CMS-011, CMS-019, POLICY-001, POLICY-002, LIMIT-003]
+entries_changed: [TSA-005, TSA-010, TIME-004, POLICY-009]
+cases:
+  - "renamed, now `invalid_timestamp`, and both kept: one in the second where a token's fraction is future, one in the next: `time-004-countersignature-fraction-in-the-validation-second-is-future` to `tsa-005-bad-countersignature-fraction-in-the-validation-second`, `time-004-countersignature-fraction-in-a-past-second-is-accepted` to `tsa-005-bad-countersignature-fraction-in-a-past-second`"
+  - "added, rejected: `tsa-005-bad-countersignature-signing-time-generalizedtime` (trusted), `tsa-005-bad-countersignature-signing-time-2049-generalizedtime`, `tsa-005-bad-countersignature-signing-time-2050-fraction` (integrity-only)"
+  - "added, rejected, as the form is judged before the time is compared with the validation time: `tsa-005-bad-countersignature-fraction-after-the-validation-time`"
+  - "added, accepted: `tsa-005-good-countersignature-signing-time-2049-utctime`, `tsa-005-good-countersignature-signing-time-2050-generalizedtime` (integrity-only), `tsa-005-good-publisher-signing-time-generalizedtime-fraction`, `tsa-005-good-token-signer-signing-time-generalizedtime-fraction`"
+  - "added, what `parse` reads: `tsa-005-parse-countersignature-signing-time-generalizedtime`, `tsa-005-parse-countersignature-signing-time-2050-fraction`"
+  - "added, as no other case has a countersignature after the validation time: `time-004-countersignature-one-second-after-the-validation-time-is-future`"
+  - "fixtures added: `bad-countersignature-signing-time-generalizedtime.exe`, `bad-countersignature-signing-time-2049-generalizedtime.exe`, `bad-countersignature-signing-time-2050-fraction.exe`, `good-countersignature-signing-time-2049-utctime.exe`, `good-countersignature-signing-time-2050-generalizedtime.exe`, `good-cms-signing-time-generalizedtime-fraction.exe`, `good-rfc3161-token-signing-time-generalizedtime-fraction.exe`"
+done_when:
+  - "each rejected case above failed on main's product code (the two at a validation time in the fraction's second or before it as `timestamp_in_future`, the others by verifying) and is `invalid_timestamp` with the change"
+  - "`a_forbidden_signing_time_sets_a_signature_aside_before_its_paths` pins what the second answer allows: under `any` a budget only the paths would exhaust does not fail the file, and it fails when the form is judged after the TSA's path"
+  - "removing either half of the new check (the year or the fraction) fails a case, and so does removing the future check of the countersignature branch or making it before the form's"
+  - "no committed fixture but the three `bad-` ones `cases` adds and `time-counter-timestamp-fraction.exe` holds a countersignature with a GeneralizedTime before 2050 or a fraction"
+  - "the verdict report's moves are the cases above and no REJECT-TO-ACCEPT line"
+  - "the tests of what changed pass, and CI's checks of the head are green"
+ask_first: >-
+  answered 2026-12-24: whether, under `--signatures any`, a signature this
+  rule rejects may be set aside before its certificate-path work, so that a
+  budget only that work would exhaust no longer fails a file another signature
+  passes; "Allow it for this rule (Recommended)". The rule itself was answered
+  2026-12-23, "Enforce the RFC (Recommended)" (PR #375). Both are quoted below
+# tasks that must merge first: one line, with nothing after the list
+depends_on: []
+touches: [TSA-T014, TSA-T003, TSA-T010, TSA-T016, CMS-T017, TIME-T013, TIME-T019, LIMIT-T027, POLICY-T014]
+review: "opus: product code, cases, fixtures and Decided acceptance entries change"
+risk: "high: product code, cases, fixtures and acceptance entries change"
+milestone: "0.4.0"
+checked_against: f33acaf 2026-12-24
+open_points: []
+```
 
 ## Owner decision
 
@@ -18,8 +93,17 @@ It approves changing TSA-005 (Decided, acceptance) and the two cases of
 TIME-004 (Decided) whose countersignature has a fraction:
 `time-004-countersignature-fraction-in-the-validation-second-is-future` and
 `time-004-countersignature-fraction-in-a-past-second-is-accepted`, with the
-tests that assert them in `tests/cli/validation_time.rs`
-(`time_countersignature_fraction_in_the_validation_second_is_future` is one).
+test that asserts them in `tests/cli/validation_time.rs`
+(`time_countersignature_with_a_fraction_is_invalid` since).
+
+2026-12-24, in the Claude conversation, on the one thing the rule accepts that
+main refused: under `--signatures any`, a signature it rejects is set aside
+before its TSA's and its own certificate-path work, so another signature can
+pass a file whose work budget that work would have exhausted. "Allow it for
+this rule (Recommended)", over allowing it for every rule that only rejects
+more, and over judging the form after the paths. It is the effect allowed for
+CMS-019 (PR #302), and it ends for these paths when LIMIT-T027 removes the work
+counters.
 
 ## What the sources say
 
@@ -34,14 +118,15 @@ tests that assert them in `tests/cli/validation_time.rs`
 - OpenSSL never decodes the value and Bouncy Castle accepts both forms (F5),
   so rssig becomes stricter than both.
 
-## The work
+## What the work had to settle
 
 - The rule is for a PKCS#9 signingTime, a legacy countersignature's time
   (`engine/src/verify/timestamp.rs`). An RFC 3161 token's genTime keeps its
   own profile, where a fraction is allowed.
 - Decide what the signingTime attribute of any other signer does: TSA-005
   speaks of the timestamp only.
-- Dates before 1950 or from 2050 on stay GeneralizedTime, without a fraction.
+- Dates from 2050 on stay GeneralizedTime, without a fraction. rssig reads no
+  time before 1970, in either form.
 - Two texts outside the entries state today's rule and change with it: "PKCS#9
   signingTime also permits canonical UTCTime" in
   [timestamp-profile.md](../timestamp-profile.md), and "Fractional

@@ -701,7 +701,16 @@ fn timestamp(spec: &Spec, parent: &[u8]) -> Vec<Vec<u8>> {
                 &tsa,
                 parent,
                 None,
-                vec![attr(SIGNING_TIME, generalized_time(offset, fraction))],
+                // A UTCTime, as RFC 5652 section 11.3 asks of a time before
+                // 2050; one has no fraction, so a fraction takes the
+                // GeneralizedTime TSA-005 rejects.
+                vec![attr(
+                    SIGNING_TIME,
+                    match fraction {
+                        None => utc_time(at(offset)),
+                        Some(_) => generalized_time(offset, fraction),
+                    },
+                )],
                 vec![],
             ),
         )],

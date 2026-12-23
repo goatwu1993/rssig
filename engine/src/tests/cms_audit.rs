@@ -152,7 +152,7 @@ pub(super) fn write_attribute_multiplicity(out: &mut Generated) {
 fn attribute_placement_fixtures() -> Vec<(&'static str, Vec<u8>)> {
     let id = identity();
     let tsa = tsa_identity();
-    let time = || attr(SIGNING_TIME, tm(NOW).to_der().unwrap());
+    let time = || attr(SIGNING_TIME, utc_time(NOW));
     let base = base_pe(true);
     let content = image_content(&base, true, None);
     let body = der::one(&content, 0x30).unwrap().body;
@@ -255,7 +255,7 @@ fn attribute_placement_fixtures_differ_only_by_the_attribute() {
         |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
     assert_eq!(signed_pe(vec![], vec![]), committed("good-pe64.exe"));
     assert_eq!(
-        countersigned_pe_attributes(vec![attr(SIGNING_TIME, tm(NOW).to_der().unwrap())], vec![]),
+        countersigned_pe_attributes(vec![attr(SIGNING_TIME, utc_time(NOW))], vec![]),
         committed("good-countersignature.exe")
     );
     assert_eq!(
@@ -365,7 +365,7 @@ fn signed_set_fixtures() -> Vec<(&'static str, Vec<u8>)> {
         )
     };
     let mut countersigned = every_unsigned_only_attribute(&values);
-    countersigned.push(attr(SIGNING_TIME, tm(NOW).to_der().unwrap()));
+    countersigned.push(attr(SIGNING_TIME, utc_time(NOW)));
     vec![
         ("good-cms-signed-nested.exe", signed_nested(vec![])),
         (
@@ -467,7 +467,7 @@ fn signed_set_fixtures_differ_only_by_the_signed_attributes() {
         committed("good-rfc3161.exe")
     );
     assert_eq!(
-        countersigned_pe_signed(vec![attr(SIGNING_TIME, tm(NOW).to_der().unwrap())]),
+        countersigned_pe_signed(vec![attr(SIGNING_TIME, utc_time(NOW))]),
         committed("good-countersignature.exe")
     );
     assert_eq!(
@@ -494,7 +494,7 @@ fn regenerate_signed_set_fixtures() {
 /// and the countersignature is correctly signed over them.
 fn countersigned_pe(extra: Vec<Vec<u8>>) -> Vec<u8> {
     let mut signed = extra;
-    signed.push(attr(SIGNING_TIME, tm(NOW).to_der().unwrap()));
+    signed.push(attr(SIGNING_TIME, utc_time(NOW)));
     countersigned_pe_signed(signed)
 }
 
@@ -644,7 +644,7 @@ fn rdp_countersigned(extra: Vec<Vec<u8>>) -> Vec<u8> {
     let mut parts = fields(&si);
     let signature = der::one(parts.last().unwrap(), 4).unwrap().body;
     let mut signed = extra;
-    signed.push(attr(SIGNING_TIME, tm(NOW).to_der().unwrap()));
+    signed.push(attr(SIGNING_TIME, utc_time(NOW)));
     let counter = attr(
         cms::COUNTERSIGN,
         signer_info(&tsa, signature, None, signed, vec![]),
@@ -714,12 +714,18 @@ pub(super) fn write_countersignature_content_type(out: &mut Generated) {
 
 /// TSA-010, TSA-005 and CMS-009 for a legacy countersignature's signingTime:
 /// the countersignature must carry one signingTime (TSA-010) that is a Time
-/// (TSA-005), once with one value (CMS-009). Each
-/// fixture is `good-countersignature.exe` but for its signed attributes, and
+/// in the form RFC 5652 section 11.3 gives its year (TSA-005), once with one
+/// value (CMS-009). Each fixture is `good-countersignature.exe` but for its
+/// signed attributes, and
 /// its countersignature is correctly signed over them, so the signature,
 /// messageDigest and TSA certificate all verify and only signingTime differs.
+/// The last two are `good-pe64.exe` and `good-rfc3161.exe` but for a
+/// signingTime of the publisher and of the token's signer.
 fn countersignature_signing_time_fixtures() -> Vec<(&'static str, Vec<u8>)> {
-    let good = || tm(NOW).to_der().unwrap();
+    let good = || utc_time(NOW);
+    let unread = || attr(SIGNING_TIME, tlv(0x18, b"20270115080000.5Z"));
+    let written =
+        |tag: u8, text: &[u8]| countersigned_pe_signed(vec![attr(SIGNING_TIME, tlv(tag, text))]);
     vec![
         (
             "bad-countersignature-signing-time-missing.exe",
@@ -736,7 +742,7 @@ fn countersignature_signing_time_fixtures() -> Vec<(&'static str, Vec<u8>)> {
         ("bad-countersignature-signing-time-two-values.exe", {
             // A SET OF in DER order, so only the count is wrong (CMS-008
             // would reject the order first).
-            let mut values = [good(), tm(NOW - 1).to_der().unwrap()];
+            let mut values = [good(), utc_time(NOW - 1)];
             values.sort();
             countersigned_pe_signed(vec![attr(SIGNING_TIME, values.concat())])
         }),
@@ -744,8 +750,42 @@ fn countersignature_signing_time_fixtures() -> Vec<(&'static str, Vec<u8>)> {
             "bad-countersignature-signing-time-repeated.exe",
             countersigned_pe_signed(vec![
                 attr(SIGNING_TIME, good()),
-                attr(SIGNING_TIME, tm(NOW - 1).to_der().unwrap()),
+                attr(SIGNING_TIME, utc_time(NOW - 1)),
             ]),
+        ),
+        // The time of `good-countersignature.exe`, with a four-digit year.
+        (
+            "bad-countersignature-signing-time-generalizedtime.exe",
+            written(0x18, b"20270115080000Z"),
+        ),
+        // The last second a UTCTime writes and the first it does not. The TSA
+        // certificate is not valid then, so only integrity-only verification
+        // reaches a verdict on the encoding alone.
+        (
+            "good-countersignature-signing-time-2049-utctime.exe",
+            written(0x17, b"491231235959Z"),
+        ),
+        (
+            "bad-countersignature-signing-time-2049-generalizedtime.exe",
+            written(0x18, b"20491231235959Z"),
+        ),
+        (
+            "good-countersignature-signing-time-2050-generalizedtime.exe",
+            written(0x18, b"20500101000000Z"),
+        ),
+        (
+            "bad-countersignature-signing-time-2050-fraction.exe",
+            written(0x18, b"20500101000000.5Z"),
+        ),
+        // The same encodings in the signingTime of another signer, which
+        // rssig does not read.
+        (
+            "good-cms-signing-time-generalizedtime-fraction.exe",
+            signed_pe(vec![unread()], vec![]),
+        ),
+        (
+            "good-rfc3161-token-signing-time-generalizedtime-fraction.exe",
+            rfc3161_pe_signed(cms::TST_INFO, vec![unread()]),
         ),
     ]
 }
@@ -791,7 +831,7 @@ fn countersignature_signing_time_fixtures_differ_only_by_the_attribute() {
     // by that attribute and fails for it alone.
     let committed =
         |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
-    let time = || attr(SIGNING_TIME, tm(NOW).to_der().unwrap());
+    let time = || attr(SIGNING_TIME, utc_time(NOW));
     assert_eq!(
         countersigned_pe_signed(vec![time()]),
         committed("good-countersignature.exe")
@@ -800,6 +840,8 @@ fn countersignature_signing_time_fixtures_differ_only_by_the_attribute() {
         countersigned_pe_signed(vec![attr(CONTENT_TYPE, oid(cms::DATA)), time()]),
         committed("good-countersignature-content-type-data.exe")
     );
+    assert_eq!(signed_pe(vec![], vec![]), committed("good-pe64.exe"));
+    assert_eq!(rfc3161_pe(cms::TST_INFO), committed("good-rfc3161.exe"));
     for (name, bytes) in countersignature_signing_time_fixtures() {
         assert!(
             bytes == committed(name),
@@ -1001,7 +1043,7 @@ fn token_order(change: Change) -> Vec<u8> {
 }
 fn countersigner_order(change: Change) -> Vec<u8> {
     countersigned_pe_signer(|tsa, parent| {
-        let time = attr(SIGNING_TIME, tm(NOW).to_der().unwrap());
+        let time = attr(SIGNING_TIME, utc_time(NOW));
         change(
             &signer_info(tsa, parent, None, vec![time], vec![]),
             &tsa.key,
@@ -1348,7 +1390,7 @@ fn timestamped_primary_beside_a_nested_signature(misplaced: Misplaced) -> Vec<u8
         tm(NOW).to_der().unwrap(),
     ]);
     let token_unsigned = if misplaced == Misplaced::TokenSigner {
-        vec![attr(SIGNING_TIME, tm(NOW).to_der().unwrap())]
+        vec![attr(SIGNING_TIME, utc_time(NOW))]
     } else {
         vec![]
     };
@@ -1456,5 +1498,100 @@ fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
         run(Misplaced::TokenSigner, &trusted, &crypto(limit)),
         ErrorCode::InvalidTimestamp,
         "signingTime must be a signed attribute",
+    );
+}
+
+/// A PE whose primary carries a legacy countersignature with the signingTime
+/// value `time`, or none, and a valid nested signature.
+fn countersigned_primary_beside_a_nested_signature(time: Option<Vec<u8>>) -> Vec<u8> {
+    let id = identity();
+    let tsa = tsa_identity();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let plain = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let parent = der::one(&plain, 0x30).unwrap().children().unwrap()[5].body;
+    let time = time.map(|time| attr(SIGNING_TIME, time));
+    let counter = signer_info(&tsa, parent, None, time.into_iter().collect(), vec![]);
+    let mut unsigned = vec![
+        attr(cms::COUNTERSIGN, counter),
+        attr(
+            cms::NESTED,
+            signed_data(id, content.clone(), cms::INDIRECT, plain.clone()),
+        ),
+    ];
+    unsigned.sort();
+    let si = signer_info(id, body, Some(cms::INDIRECT), vec![], unsigned);
+    attach(
+        base,
+        &signed_data_extra(
+            id,
+            content,
+            cms::INDIRECT,
+            si,
+            vec![tsa.cert.to_der().unwrap()],
+        ),
+        true,
+    )
+}
+
+#[test]
+fn a_forbidden_signing_time_sets_a_signature_aside_before_its_paths() {
+    // TSA-005: under `any` a signature whose countersignature writes its time
+    // in a form RFC 5652 forbids is set aside before the TSA's and its own
+    // certificate paths, as any signature that fails on its own is, so a
+    // budget only those paths would have exhausted does not fail the file.
+    // The same time written as a UTCTime exhausts that budget. A
+    // countersignature with no time to build a path at costs the same, so
+    // neither path is paid for.
+    use crate::domain::{ErrorCode, Stage, VerificationError};
+    use crate::verify::budget::{Budget, Counter};
+    let mut store = TrustStore::default();
+    store.add_roots(&identity().root.to_der().unwrap()).unwrap();
+    let options = VerifyOptions {
+        signatures: crate::verify::SignaturePolicy::Any,
+        ..VerifyOptions::trusted_with_revocation(
+            &store,
+            NOW,
+            crate::verify::RevocationPolicy::Disabled,
+        )
+    };
+    let run = |time: Option<Vec<u8>>, limit| {
+        let file = countersigned_primary_beside_a_nested_signature(time);
+        let budget = Budget {
+            crypto: Counter::new("crypto_operations", limit),
+            ..Budget::default()
+        };
+        crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, &budget)
+    };
+    let forbidden = || Some(tm(NOW).to_der().unwrap());
+    let smallest = |time: Option<Vec<u8>>| {
+        (1..=32)
+            .find(|limit| run(time.clone(), *limit).is_ok())
+            .expect("the nested signature verifies within some crypto budget")
+    };
+    let limit = smallest(forbidden());
+    assert_eq!(limit, smallest(None));
+    let error = VerificationError::from_internal(
+        run(Some(utc_time(NOW)), limit).unwrap_err(),
+        ErrorCode::InvalidCertificate,
+        Stage::Certificate,
+    );
+    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+    let outcomes = run(forbidden(), limit).unwrap().signature_outcomes;
+    assert_eq!(outcomes.len(), 2);
+    let error = outcomes[0].error.as_ref().unwrap();
+    assert_eq!(error.code, ErrorCode::InvalidTimestamp);
+    assert!(outcomes[1].verified);
+    // Within the default budget both signatures verify.
+    let both = crate::verify::verify(
+        &countersigned_primary_beside_a_nested_signature(Some(utc_time(NOW))),
+        &options,
+    )
+    .unwrap();
+    assert!(
+        both.signature_outcomes
+            .iter()
+            .all(|outcome| outcome.verified)
     );
 }

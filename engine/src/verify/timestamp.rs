@@ -8,7 +8,7 @@ use crate::{
     trust,
 };
 #[cfg(test)]
-use alloc::{format, vec};
+use alloc::vec;
 use alloc::{string::String, vec::Vec};
 use anyhow::{Context, Result, ensure};
 
@@ -176,11 +176,9 @@ pub(crate) fn verify_timestamp(
             )?;
             let time = cms::attribute(&tsa.signed, &[42, 134, 72, 134, 247, 13, 1, 9, 5])?
                 .context("countersignature lacks signingTime")?;
-            let (at, fractional_seconds) = parse_time(time)?;
-            if at > options.now || (at == options.now && fractional_seconds.is_some()) {
-                return Err(
-                    timestamp_in_future(at, fractional_seconds.as_deref(), options.now).into(),
-                );
+            let at = countersignature_time(time)?;
+            if at > options.now {
+                return Err(timestamp_in_future(at, None, options.now).into());
             }
             let trust_report = if let Some(trust) = options.trust {
                 Some(trust.verify(
@@ -190,7 +188,7 @@ pub(crate) fn verify_timestamp(
                         eku: trust::TIME_STAMPING,
                         signing_time: Some(trust::SigningTime {
                             seconds: at,
-                            fraction: fractional_seconds.as_deref(),
+                            fraction: None,
                         }),
                         now: options.now,
                         revocation: options.check_revocation,
@@ -204,7 +202,7 @@ pub(crate) fn verify_timestamp(
             };
             budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
             timestamp = Some(TimestampReport {
-                fractional_seconds,
+                fractional_seconds: None,
                 kind: TimestampKind::Pkcs9Countersignature,
                 unverified_certificate_choices: Vec::new(),
                 signing_time: at,
@@ -415,44 +413,75 @@ fn directory_name(node: Node<'_>) -> Option<&[u8]> {
     der::one(node.body, 0x30).ok().map(|name| name.full)
 }
 
-fn parse_time(node: Node<'_>) -> Result<(u64, Option<String>)> {
+/// 2050-01-01T00:00:00Z, the first second a UTCTime cannot write.
+const YEAR_2050: u64 = 2_524_608_000;
+
+/// TSA-005: the Unix seconds of a PKCS#9 countersignature's signingTime, in
+/// the form RFC 5652 section 11.3 gives its year: a UTCTime before 2050, a
+/// GeneralizedTime from 2050 on, and never a fraction. An RFC 3161 token's
+/// genTime has its own profile (`crate::parse::TstInfo`), and inspection
+/// reads a signingTime in either form (`ParsedTime`).
+fn countersignature_time(node: Node<'_>) -> Result<u64> {
     let time = crate::parse::ParsedTime::parse(node.full).map_err(|error| error.inner)?;
-    Ok((
-        time.unix_seconds(),
-        time.fractional_seconds().map(Into::into),
-    ))
+    let at = time.unix_seconds();
+    ensure!(
+        time.fractional_seconds().is_none() && (node.tag == 0x17 || at >= YEAR_2050),
+        "countersignature signingTime must be a UTCTime before 2050 and have no fraction"
+    );
+    Ok(at)
 }
 
 #[cfg(test)]
 mod time_tests {
     use super::*;
+    use alloc::string::ToString;
 
-    fn time(text: &str) -> Result<(u64, Option<String>)> {
-        let mut bytes = vec![0x18, text.len() as u8];
+    fn time(tag: u8, text: &str) -> Result<u64> {
+        let mut bytes = vec![tag, text.len() as u8];
         bytes.extend_from_slice(text.as_bytes());
-        parse_time(der::one(&bytes, 0x18)?)
+        countersignature_time(der::one(&bytes, tag)?)
     }
 
     #[test]
-    fn generalized_time_preserves_fraction_and_requires_canonical_bounded_precision() {
-        assert_eq!(time("20270115080000Z").unwrap(), (1800000000, None));
-        assert_eq!(
-            time("20270115080000.009Z").unwrap(),
-            (1800000000, Some("009".into()))
-        );
-        assert!(time(&format!("20270115080000.{}1Z", "0".repeat(63))).is_ok());
-        assert!(time(&format!("20270115080000.{}1Z", "0".repeat(64))).is_err());
-        for text in [
-            "20270115080000.Z",
-            "20270115080000.0Z",
-            "20270115080000.50Z",
-            "20270115080000,5Z",
-            "20270115080000.5+0000",
-            "20270115080000.aZ",
-            "20270230080000.5Z",
-            "20270115086000.5Z",
+    fn a_countersignature_time_has_the_form_rfc_5652_gives_its_year() {
+        for (tag, text, seconds) in [
+            (0x17, "700101000000Z", 0),
+            (0x17, "270115080000Z", 1_800_000_000),
+            (0x17, "491231235959Z", YEAR_2050 - 1),
+            (0x18, "20500101000000Z", YEAR_2050),
+            (0x18, "99991231235959Z", 253_402_300_799),
         ] {
-            assert!(time(text).is_err(), "{text}");
+            assert_eq!(time(tag, text).unwrap(), seconds, "{text}");
+        }
+        let form = |tag, text: &str| {
+            let error = time(tag, text).unwrap_err().to_string();
+            assert!(error.contains("must be a UTCTime before 2050"), "{text}");
+        };
+        // A four-digit year before 2050, and a fraction in any year.
+        for text in [
+            "19700101000000Z",
+            "20270115080000Z",
+            "20491231235959Z",
+            "20270115080000.5Z",
+            "20491231235959.999Z",
+            "20500101000000.5Z",
+        ] {
+            form(0x18, text);
+        }
+        // No Time rssig reads: noncanonical, no calendar date, or before 1970,
+        // which RFC 5652 writes as a UTCTime from 1950 and as a
+        // GeneralizedTime before it.
+        for (tag, text) in [
+            (0x17, "270230080000Z"),
+            (0x17, "2701150800Z"),
+            (0x17, "270115080000+0000"),
+            (0x17, "691231235959Z"),
+            (0x18, "19491231235959Z"),
+            (0x18, "20500101000000.50Z"),
+            (0x18, "20500101000000+0000"),
+            (0x04, "270115080000Z"),
+        ] {
+            assert!(time(tag, text).is_err(), "{text}");
         }
     }
 }

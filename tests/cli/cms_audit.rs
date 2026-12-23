@@ -379,6 +379,8 @@ fn legacy_countersignature_signing_time() {
     // id-data past CMS-006, and a SignerInfo of that shape still needs the
     // time). TSA-005: the value must be a Time. CMS-009: a second attribute
     // or a second value fails.
+    const FORM: &str =
+        "countersignature signingTime must be a UTCTime before 2050 and have no fraction";
     let args = |flag: bool| {
         let mut args = vec![
             "verify",
@@ -425,6 +427,13 @@ fn legacy_countersignature_signing_time() {
             false,
             Some("invalid timestamp time encoding"),
         ),
+        // TSA-005: a Time in a form RFC 5652 section 11.3 forbids. A trusted
+        // run, at the time the file states.
+        (
+            "bad-countersignature-signing-time-generalizedtime.exe",
+            false,
+            Some(FORM),
+        ),
         (
             "bad-countersignature-signing-time-repeated.exe",
             false,
@@ -446,6 +455,79 @@ fn legacy_countersignature_signing_time() {
         }
         // No policy reason: the failure is the signingTime's, not contentType's.
         assert!(error["details"].get("reason").is_none(), "{file} {flag}");
+    }
+
+    // The two sides of 2050, where the form changes, on the encoding alone
+    // (integrity-only): 2049-12-31T23:59:59Z and the second after it.
+    let last_utc_time = 2_524_607_999u64;
+    let year_2050 = last_utc_time + 1;
+    let now = (year_2050 + 1).to_string();
+    let args = ["verify", "--integrity-only", "--time", &now];
+    for (file, time) in [
+        (
+            "good-countersignature-signing-time-2049-utctime.exe",
+            last_utc_time,
+        ),
+        (
+            "good-countersignature-signing-time-2050-generalizedtime.exe",
+            year_2050,
+        ),
+    ] {
+        let out = run_fixture(file, &args);
+        assert_eq!(out.exit_code, 0, "{file}: {}", out.json);
+        let verification = &out.json["results"][0]["signatures"][0]["timestamp_verification"];
+        assert_eq!(verification["signing_time"], time, "{file}");
+        assert!(verification.get("fractional_seconds").is_none(), "{file}");
+    }
+    for file in [
+        "bad-countersignature-signing-time-2049-generalizedtime.exe",
+        "bad-countersignature-signing-time-2050-fraction.exe",
+    ] {
+        let out = run_fixture(file, &args);
+        assert_eq!(out.exit_code, 1, "{file}: {}", out.json);
+        let error = &out.json["results"][0]["error"];
+        assert_eq!(error["code"], "invalid_timestamp", "{file}: {error}");
+        assert_eq!(error["stage"], "timestamp", "{file}");
+        assert_eq!(error["detail"], FORM, "{file}");
+    }
+}
+
+#[test]
+fn another_signers_signing_time_is_not_read() {
+    // TSA-005 rules a countersignature's signingTime alone: a publisher's and
+    // an RFC 3161 token signer's may be a GeneralizedTime of 2027 with a
+    // fraction, and no result shows it.
+    for (file, timestamp) in [
+        ("good-cms-signing-time-generalizedtime-fraction.exe", None),
+        (
+            "good-rfc3161-token-signing-time-generalizedtime-fraction.exe",
+            Some(1_800_000_000u64),
+        ),
+    ] {
+        let out = run_fixture(
+            file,
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/root.der",
+                "--crl",
+                "fixtures/good.crl",
+                "--time",
+                "1800000000",
+            ],
+        );
+        assert_eq!(out.exit_code, 0, "{file}: {}", out.json);
+        let signature = &out.json["results"][0]["signatures"][0];
+        assert_eq!(
+            signature.get("timestamp").and_then(|time| time.as_u64()),
+            timestamp,
+            "{file}"
+        );
+        if timestamp.is_some() {
+            let verification = &signature["timestamp_verification"];
+            assert!(verification.get("fractional_seconds").is_none(), "{file}");
+        }
     }
 }
 

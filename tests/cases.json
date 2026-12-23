@@ -6709,6 +6709,305 @@
       }
     },
     {
+      "id": "tsa-005-bad-countersignature-signing-time-generalizedtime",
+      "input": "bad-countersignature-signing-time-generalizedtime.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "countersignature signingTime must be a UTCTime before 2050 and have no fraction"
+        }
+      }
+    },
+    {
+      "id": "tsa-005-good-countersignature-signing-time-2049-utctime",
+      "input": "good-countersignature-signing-time-2049-utctime.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "2524607999"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 2524607999,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 2524607999
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-bad-countersignature-signing-time-2049-generalizedtime",
+      "input": "bad-countersignature-signing-time-2049-generalizedtime.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "2524607999"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "countersignature signingTime must be a UTCTime before 2050 and have no fraction"
+        }
+      }
+    },
+    {
+      "id": "tsa-005-good-countersignature-signing-time-2050-generalizedtime",
+      "input": "good-countersignature-signing-time-2050-generalizedtime.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "2524608000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 2524608000,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 2524608000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-bad-countersignature-signing-time-2050-fraction",
+      "input": "bad-countersignature-signing-time-2050-fraction.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "2524608001"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "countersignature signingTime must be a UTCTime before 2050 and have no fraction"
+        }
+      }
+    },
+    {
+      "id": "tsa-005-good-publisher-signing-time-generalizedtime-fraction",
+      "input": "good-cms-signing-time-generalizedtime-fraction.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-good-token-signer-signing-time-generalizedtime-fraction",
+      "input": "good-rfc3161-token-signing-time-generalizedtime-fraction.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "timestamp": 1800000000,
+                  "chain_trusted": true,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-parse-countersignature-signing-time-2050-fraction",
+      "input": "bad-countersignature-signing-time-2050-fraction.exe",
+      "decision": "TSA-005",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "inspection": {
+                    "signers": [
+                      {
+                        "children": [
+                          {
+                            "kind": "pkcs9_countersignature",
+                            "parsed_time": {
+                              "unix_seconds": 2524608000,
+                              "fractional_seconds": "5"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "tsa-005-parse-countersignature-signing-time-generalizedtime",
+      "input": "bad-countersignature-signing-time-generalizedtime.exe",
+      "decision": "TSA-005",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "command": "parse",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "verification_performed": false,
+              "signatures": [
+                {
+                  "inspection": {
+                    "signers": [
+                      {
+                        "children": [
+                          {
+                            "kind": "pkcs9_countersignature",
+                            "parsed_time": {
+                              "unix_seconds": 1800000000
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cms-009-bad-countersignature-signing-time-repeated",
       "input": "bad-countersignature-signing-time-repeated.exe",
       "decision": "CMS-009",
@@ -57750,9 +58049,77 @@
       }
     },
     {
-      "id": "time-004-countersignature-fraction-in-the-validation-second-is-future",
-      "input": "time-counter-timestamp-fraction.exe",
+      "id": "time-004-countersignature-one-second-after-the-validation-time-is-future",
+      "input": "time-counter-expired-timestamped.exe",
       "decision": "TIME-004",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1799994999"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "timestamp_in_future",
+                "stage": "timestamp",
+                "details": {
+                  "signing_time": 1799995000,
+                  "validation_time": 1799994999
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/fractional_seconds"
+        ]
+      }
+    },
+    {
+      "id": "tsa-005-bad-countersignature-fraction-after-the-validation-time",
+      "input": "time-counter-timestamp-fraction.exe",
+      "decision": "TSA-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1799994999"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "countersignature signingTime must be a UTCTime before 2050 and have no fraction"
+        }
+      }
+    },
+    {
+      "id": "tsa-005-bad-countersignature-fraction-in-the-validation-second",
+      "input": "time-counter-timestamp-fraction.exe",
+      "decision": "TSA-005",
       "command": [
         "verify",
         "--no-system-roots",
@@ -57770,23 +58137,21 @@
             {
               "ok": false,
               "error": {
-                "code": "timestamp_in_future",
-                "stage": "timestamp",
-                "details": {
-                  "signing_time": 1799995000,
-                  "fractional_seconds": "5",
-                  "validation_time": 1799995000
-                }
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
               }
             }
           ]
+        },
+        "contains": {
+          "/results/0/error/detail": "countersignature signingTime must be a UTCTime before 2050 and have no fraction"
         }
       }
     },
     {
-      "id": "time-004-countersignature-fraction-in-a-past-second-is-accepted",
+      "id": "tsa-005-bad-countersignature-fraction-in-a-past-second",
       "input": "time-counter-timestamp-fraction.exe",
-      "decision": "TIME-004",
+      "decision": "TSA-005",
       "command": [
         "verify",
         "--no-system-roots",
@@ -57797,24 +58162,21 @@
         "1799995001"
       ],
       "expect": {
-        "exit_code": 0,
+        "exit_code": 1,
         "json": {
-          "ok": true,
+          "ok": false,
           "results": [
             {
-              "ok": true,
-              "signatures": [
-                {
-                  "timestamp": 1799995000,
-                  "timestamp_verification": {
-                    "kind": "pkcs9_countersignature",
-                    "signing_time": 1799995000,
-                    "fractional_seconds": "5"
-                  }
-                }
-              ]
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp"
+              }
             }
           ]
+        },
+        "contains": {
+          "/results/0/error/detail": "countersignature signingTime must be a UTCTime before 2050 and have no fraction"
         }
       }
     },

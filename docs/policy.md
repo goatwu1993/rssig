@@ -452,8 +452,8 @@ file's signed settings), the SignedData and its signature (`CMS-`), the
 algorithms (`ALG-`), an MSIX/AppX signer's Publisher, and the checks of a
 timestamp token that need no path, such as its signature and imprint, its
 TSTInfo profile, that a signer has at most one, and its `tsa` name (`TSA-`:
-TSA-001, TSA-002, TSA-004, TSA-005, TSA-006, and TSA-010 for a
-countersignature's signingTime), and that its time is not after the
+TSA-001, TSA-002, TSA-004, TSA-005 and TSA-006, and TSA-010 for a
+countersignature with no signingTime), and that its time is not after the
 validation time (TIME-004). An MSIX/AppX package's CodeIntegrity catalog is
 covered by the package's digest, but its own signature is verified in no
 mode ([verification states](compatibility.md#verification-states)). It builds no path for a signer or a TSA, so no

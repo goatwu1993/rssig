@@ -21,8 +21,10 @@ The numbered decisions behind this page, with their status and sources, are
 A PKCS#9 countersignature's signed attributes need messageDigest (of the
 countersigned signature) and a signingTime
 ([TSA-010](tsa.md#tsa-010-a-pkcs9-countersignature-needs-a-signingtime);
-a missing one fails with or without the option below) that is a Time
-([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly))
+a missing one fails with or without the option below) that is a Time in the
+form RFC 5652 section 11.3 gives its year, a UTCTime before 2050 and a
+GeneralizedTime without a fraction from 2050 on
+([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)),
 and occurs once with one value
 ([CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)),
 and must omit contentType. With the
@@ -60,7 +62,8 @@ The verifier uses the same borrowed TSTInfo structural parser as inspection:
   its digest must bind the parent's exact
   signature bytes, independently of image/CMS content hashes.
 - genTime is GeneralizedTime, with the existing strict calendar, UTC and exact
-  fractional-decimal checks. PKCS#9 signingTime also permits canonical UTCTime.
+  fractional-decimal checks. A PKCS#9 signingTime is not one: its form is
+  above.
 - Optional fields have unique tags in RFC order: accuracy, ordering, nonce,
   tsa, extensions. Unknown fields and trailing fields fail closed.
 - Accuracy seconds is a canonical nonnegative INTEGER; implicitly tagged
