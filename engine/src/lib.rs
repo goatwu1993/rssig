@@ -157,7 +157,8 @@ pub struct RevocationCrosscheckCounts {
     pub unreadable_paths: usize,
     /// Of `paths`, those rssig rejects for issuers of one name with keys their
     /// CRLs do not tell apart, where webpki cannot pair the CRLs (a predicted
-    /// difference or a scoped CRL) and so shows no failure.
+    /// difference, a scoped CRL, or no two such issuers written in the same
+    /// bytes) and so shows no failure.
     pub unconfirmed_rejections: usize,
 }
 

@@ -1,7 +1,7 @@
 # CRL-T129 test: Pair a CRL-008 rejection's CRLs by raw issuer bytes in the revocation cross-check
 
-Task detail for **CRL-T129** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Found in PR #277's review (round 3).
+Record of **CRL-T129**, finished in PR #354. Found in PR #277's review
+(round 3).
 
 ## Task scope
 
@@ -19,43 +19,49 @@ changes:
     pairs with the path's certificates by position (`confirm` asserts equal
     lengths) and `ChosenCrl.index` indexes `crls`, so each of the pair's
     certificates is found by its CRL's position in `chosen`, with no new
-    field"
-  - "`engine/src/trust/crosscheck/tests.rs`: a rollover whose two issuers
-    differ only in the order of a SET OF as written, each with a CRL spelled
-    as its certificate writes its issuer, which panics before the change"
+    field. The comment above `in_bytes` says which bytes"
+  - "`engine/src/tests/issuer_names.rs`, `write`: a self-issued rollover
+    whose two issuers, one name of one RDN of two attributes, differ only in
+    the order of that SET OF as written, with its root and a CRL of each key
+    naming no key and spelling its issuer as that key's certificates do; and
+    `the_set_order_rollover_fixture_writes_one_name_two_ways`, which pins
+    those bytes"
+  - "`tests/cases.json` and `tests/fixtures/manifest.json`: the case and the
+    fixtures it reads"
+  - "`engine/src/lib.rs`, the comment on
+    `RevocationCrosscheckCounts::unconfirmed_rejections`, and
+    `docs/testing.md`, on the ambiguous-key check: issuers written in other
+    bytes are a reason a rejection is unconfirmed"
 must_not_change:
   - "any verdict: the cross-check is compiled only with the test-only
     `revocation-crosscheck` feature"
   - "`ChosenCrl` and every other type of the product build"
+  - "a pair whose issuers are written in the same bytes is still put to
+    webpki, as `an_ambiguous_rollover_webpki_cannot_pair_is_counted_unconfirmed`
+    (its paired assertion) and
+    `the_whole_path_check_fires_when_webpki_does_not_fail` check"
   - "the cross-check's other comparisons of re-encoded names, which are not
     this finding; one that is wrong the same way is a new task"
-  - "the tallies `tests/spec.rs` asserts for the cross-check, unless the new
-    rollover is a committed case, which this task does not need"
 entries_read: [CRL-008, CRL-041, PATH-037]
 entries_changed: []
-cases: []
+cases:
+  - "crl-008-self-issued-rollover-whose-issuers-differ-in-set-order-is-rejected"
 done_when:
-  - "the new test,
-    `a_rollover_whose_issuers_differ_only_as_written_is_not_asked_of_webpki` (new)
-    in `engine/src/trust/crosscheck/tests.rs`, panics with the cross-check's
-    disagreement message without the change and passes with it. No case
-    can show it: the verdict and the result are the same with and without
-    the change, and only a build with the test-only `revocation-crosscheck`
-    feature panics"
+  - "without the change to `confirm`, `cargo test --locked --test spec` fails
+    with the new case panicking in the cross-check (webpki accepts the path
+    rssig rejects); with it, the case passes"
+  - "`the_set_order_rollover_fixture_writes_one_name_two_ways` fails if the
+    two issuers are written in the same bytes, or a CRL's issuer otherwise
+    than its certificate's"
   - "`cargo test --locked` passes"
-  - "`make verdict-report` prints no moved case: the diff is under
-    `engine/src/trust/`, so the report is run and put in the PR"
+  - "`make verdict-report` lists no REJECT-TO-ACCEPT, and no moved case but
+    the new one, whose base verdict is the cross-check's panic"
 ask_first: none
 depends_on: []
-touches: []
-review: "opus: code changes under `engine/src`"
+touches: [CRL-T135, TEST-T041, TIME-T015]
+review: "opus: code changes under `engine/src`, and a case and fixtures"
 milestone: "0.4.0"
-checked_against: 525c902 2026-12-22
-open_points:
-  - "Whether the rollover is built in memory, as `rollover` in
-    `engine/src/trust/crosscheck/tests.rs` builds its cases, or needs a
-    committed fixture; the task text says \"fixture\" and the in-memory
-    builder is the smaller reading."
+checked_against: 05a5ee0 2026-12-23
 ```
 
 The test-only cross-check (`engine/src/trust/crosscheck.rs`, `confirm`) asks webpki to show a CRL-008 rejection when an ambiguous pair's issuer names are equal in `ChosenCrl.issuer_name.der()`, the re-encoded Name, but webpki pairs a CRL with a certificate by the raw issuer bytes (`PathCertificate.issuer`). Two issuers whose names differ only in a SET OF's order as written, each with a CRL spelled as its certificate writes its issuer, would make webpki accept and the cross-check panic: a false alarm in test builds, never a verdict. It predates PR #277 (the old rule compared re-encoded bytes too). Fix: compare the pair's raw issuer fields, with a rollover fixture of out-of-order names that fails without it. Found in PR #277's review (round 3).

@@ -19649,6 +19649,50 @@
       ]
     },
     {
+      "file": "good-issuer-name-set-order-rollover.exe",
+      "sha256": "6a84ad9c37198a4885c4de4c35887f42a63aa7f99299cc584940009da32b331d",
+      "bytes": 2280,
+      "description": "CRL-008, CRL-T129 signed inert PE: good-intermediate.exe as a self-issued key rollover under the name of organizationName \"rssig\" and commonName \"rssig intermediate\" in one RDN. The rollover certificate (the intermediate's key, signed by the root key) names its issuer out of DER order, as the root does, and its own subject in DER order, as the signer's issuer does. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-008-self-issued-rollover-whose-issuers-differ-in-set-order-is-rejected"
+      ]
+    },
+    {
+      "file": "issuer-name-set-order-rollover-root.der",
+      "sha256": "da4f0cbc6edef7ad48c95ae1ebe0fd1590db5057673442e274ba6b4a171d53de",
+      "bytes": 395,
+      "description": "CRL-008, CRL-T129: root.der renamed to the self-issued name of good-issuer-name-set-order-rollover.exe's rollover, written out of DER order, and signed again by the root key. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-008-self-issued-rollover-whose-issuers-differ-in-set-order-is-rejected"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-set-order-rollover-root.crl",
+      "sha256": "0a5658498bea9d77ddea81ddc8146d225e15e1439b271cd4e22c3169abb0ddf8",
+      "bytes": 200,
+      "description": "CRL-008, CRL-T129: a CRL of the root key naming no key, its issuer written out of DER order as issuer-name-set-order-rollover-root.der names itself (signed over those bytes). Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-008-self-issued-rollover-whose-issuers-differ-in-set-order-is-rejected"
+      ]
+    },
+    {
+      "file": "crl-issuer-name-set-order-rollover.crl",
+      "sha256": "3ae67649cfc2089cca9286ba34fec00df56c2a3e022431787e2158c4dfaadbf7",
+      "bytes": 201,
+      "description": "CRL-008, CRL-T129: a CRL of the rollover key naming no key, its issuer written in DER order as the rollover certificate of good-issuer-name-set-order-rollover.exe names itself. Deterministic public test keys.",
+      "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-008-self-issued-rollover-whose-issuers-differ-in-set-order-is-rejected"
+      ]
+    },
+    {
       "file": "good-issuer-name-universal-subject.exe",
       "sha256": "7066f740dd486c8c416131806464555c1465fd4ef1dd39ea4754f10c6bd98e37",
       "bytes": 2264,

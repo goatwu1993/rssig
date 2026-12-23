@@ -616,9 +616,10 @@ pub(super) fn confirm(
     // with the other's CRL, whose signature fails under that issuer's key.
     // That needs every chosen CRL read by webpki, matched by its issuer's
     // exact bytes and unscoped (an issuingDistributionPoint can leave a
-    // certificate out of its scope), and two of those issuers whose names are
-    // the same bytes, since CRL-008 compares them as CRL-041 matches names
-    // (CRL-T035) and webpki gives issuers spelled otherwise a CRL each. A
+    // certificate out of its scope), and two of those issuers whose names the
+    // certificates write in the same bytes (CRL-T129), since CRL-008 compares
+    // them as CRL-041 matches names (CRL-T035) and webpki gives issuers
+    // spelled otherwise, a SET OF in another order included, a CRL each. A
     // path with a predicted difference, a scoped CRL or no such pair is
     // counted as unconfirmed instead: rssig rejects it by rule, and webpki
     // has no failure to show
@@ -628,8 +629,17 @@ pub(super) fn confirm(
             .filter(|(first, second)| !(first.names_issuer && second.names_issuer))
     };
     let ambiguous = pairs().next().is_some();
-    let in_bytes =
-        pairs().any(|(first, second)| first.issuer_name.der() == second.issuer_name.der());
+    // Read from the certificate, not `ChosenCrl.issuer_name`, which is
+    // re-encoded and so has its SET OFs sorted.
+    let written = |choice: &ChosenCrl| {
+        chosen
+            .iter()
+            .zip(&certificates)
+            .find(|(other, _)| core::ptr::eq(*other, choice))
+            .map(|(_, certificate)| certificate.issuer.as_slice())
+            .expect("a pair is of the chosen CRLs")
+    };
+    let in_bytes = pairs().any(|(first, second)| written(first) == written(second));
     assert!(
         ambiguous == rejects,
         "{DISAGREES}: the chosen CRLs of the path {} issuers of one name with keys they do not \

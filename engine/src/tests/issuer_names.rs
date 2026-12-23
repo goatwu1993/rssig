@@ -3,14 +3,17 @@
 //! OpenSSL's name comparison compares equal (PATH-T040) or, in the `bad-`
 //! files, apart; CRLs of an intermediate's key naming it otherwise or byte
 //! for byte, beside chains that spell its name either way (PATH-T040,
-//! CRL-T127); and a SET OF written out of DER order (PATH-T048).
+//! CRL-T127); a SET OF written out of DER order (PATH-T048); and a
+//! self-issued rollover whose two issuers differ only in that order
+//! (CRL-T129).
 //!
 //! Each is `good-intermediate.exe`'s chain (root, intermediate, signer) with
-//! one name rewritten, the certificates and the SignerInfo's
+//! one name, or for the rollover every issuer name and the intermediate's
+//! subject, rewritten, the certificates and the SignerInfo's
 //! issuerAndSerialNumber written to match, and every certificate signed again
 //! over the bytes written (`universal_names::chain`), so a verdict that moves
 //! is the spelling's.
-use super::universal_names::{chain, common_name, names_of, text_of, ucs4};
+use super::universal_names::{chain, common_name, names_of, renamed, text_of, ucs4};
 use super::*;
 
 /// The attribute type organizationName.
@@ -21,6 +24,27 @@ const COMMON_NAME: &[u8] = &[0x55, 0x04, 0x03];
 /// A Name of one RDN holding `attributes` in the order given, not sorted.
 fn one_rdn(attributes: &[Vec<u8>]) -> Vec<u8> {
     seq(&[tlv(0x31, &attributes.concat())])
+}
+
+/// `crl` with its issuer replaced, signed again by `key` over the bytes
+/// written: ECDSA P-256 with SHA-256, as `crl_full_named` signs.
+fn crl_issued_as(crl: &[u8], issuer: &[u8], key: &SigningKey) -> Vec<u8> {
+    let outer = der::one(crl, 0x30).unwrap().children().unwrap();
+    let mut tbs: Vec<Vec<u8>> = der::one(outer[0].full, 0x30)
+        .unwrap()
+        .children()
+        .unwrap()
+        .iter()
+        .map(|field| field.full.to_vec())
+        .collect();
+    // version, signature, issuer.
+    assert_eq!(tbs[0][0], 0x02, "a CRL with a version");
+    tbs[2] = issuer.to_vec();
+    let tbs = seq(&tbs);
+    let signature: Signature = p256::ecdsa::signature::Signer::sign(key, &tbs);
+    let mut bits = vec![0];
+    bits.extend_from_slice(signature.to_der().as_bytes());
+    seq(&[tbs, outer[1].full.to_vec(), tlv(0x03, &bits)])
 }
 
 /// Whether `first` comes before `second` in a DER SET OF: compared as octet
@@ -315,6 +339,49 @@ pub(super) fn write(out: &mut Generated) {
         "good-issuer-name-set-order.exe",
         chain(out, &root_subject, &unsorted, &sorted),
     );
+
+    // CRL-008 (CRL-T129): a self-issued key rollover under a name of those
+    // two attributes. The root writes it out of DER order; the rollover
+    // certificate (the intermediate's key), issued under it byte for byte,
+    // writes its own subject in order, as the signer's issuer does (a signer
+    // whose issuer is out of order is not found: CMS-T015). Each key's CRL
+    // names no key and spells its issuer as that key's certificates do.
+    out.put(
+        "issuer-name-set-order-rollover-root.der",
+        renamed(
+            &root,
+            Some(&unsorted),
+            Some(&unsorted),
+            &identity().root_key,
+        ),
+    );
+    out.put(
+        "good-issuer-name-set-order-rollover.exe",
+        chain(out, &unsorted, &sorted, &sorted),
+    );
+    let clean = |key: &SigningKey| {
+        super::crl_applicability::crl_full_named(
+            name_of(&sorted),
+            key,
+            AT - 1_000,
+            Some(AT + 10_000),
+            None,
+            vec![],
+            None,
+        )
+    };
+    out.put(
+        "crl-issuer-name-set-order-rollover-root.crl",
+        crl_issued_as(
+            &clean(&identity().root_key),
+            &unsorted,
+            &identity().root_key,
+        ),
+    );
+    out.put(
+        "crl-issuer-name-set-order-rollover.crl",
+        clean(&intermediate_key),
+    );
 }
 
 #[test]
@@ -339,6 +406,43 @@ fn the_set_order_fixture_writes_one_name_two_ways() {
     assert_ne!(signer_issuer, intermediate_subject);
     let decoded = x509_cert::name::Name::from_der(&intermediate_subject).unwrap();
     assert_eq!(decoded.to_der().unwrap(), signer_issuer);
+}
+
+/// CRL-008, CRL-T129: the rollover's two issuers are one name written two
+/// ways, the root's out of DER order and the rollover certificate's in it,
+/// and each CRL spells its issuer as its certificate does, so the revocation
+/// cross-check's webpki, which pairs them by bytes, has no failure to show.
+#[test]
+fn the_set_order_rollover_fixture_writes_one_name_two_ways() {
+    use ::der::{Decode, Encode};
+    let dir = generated_fixtures::fixtures_dir();
+    let read = |file: &str| std::fs::read(dir.join(file)).unwrap();
+    let pe = read("good-issuer-name-set-order-rollover.exe");
+    let parsed = pe::Pe::parse(&pe).unwrap();
+    let signed = cms::SignedData::parse(parsed.certificate().unwrap()).unwrap();
+    let (signer_issuer, _) = names_of(signed.certs[0].der());
+    let (rollover_issuer, rollover_subject) = names_of(signed.certs[1].der());
+    let (_, root_subject) = names_of(&read("issuer-name-set-order-rollover-root.der"));
+    assert_eq!(signer_issuer, rollover_subject);
+    assert_eq!(rollover_issuer, root_subject);
+    assert_ne!(signer_issuer, rollover_issuer);
+    let decoded = x509_cert::name::Name::from_der(&rollover_issuer).unwrap();
+    assert_eq!(decoded.to_der().unwrap(), signer_issuer);
+    // A CRL's issuer as written: the third field of its tbsCertList.
+    let crl_issuer = |file: &str| {
+        let der = read(file);
+        let outer = der::one(&der, 0x30).unwrap().children().unwrap();
+        let tbs = der::one(outer[0].full, 0x30).unwrap().children().unwrap();
+        tbs[2].full.to_vec()
+    };
+    assert_eq!(
+        crl_issuer("crl-issuer-name-set-order-rollover.crl"),
+        signer_issuer
+    );
+    assert_eq!(
+        crl_issuer("crl-issuer-name-set-order-rollover-root.crl"),
+        rollover_issuer
+    );
 }
 
 /// PATH-037, CRL-041: what each fixture's names are, so that a verdict that
