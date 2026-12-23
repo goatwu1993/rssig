@@ -1,6 +1,9 @@
 //! BUILD-T040: what starts `.github/workflows/ci.yml` and where its jobs run.
 //! No push or pull request tests on macOS, so a schedule or a start by hand
 //! that is lost would leave macOS untested with every check green.
+//! BUILD-T051: the two jobs that share the library's reduced feature sets
+//! run, between them, every command of `LIBRARY_COMMANDS` once, and
+//! `cargo test` alone compiles the dependencies optimised.
 
 use yaml_rust2::{Yaml, YamlLoader};
 
@@ -17,6 +20,38 @@ const GROUP: &str = "rust-${{ github.workflow }}-${{ github.event_name }}-${{ gi
 
 /// When a newer run cancels an older one of its group, compared as text too.
 const CANCELS: &str = "${{ github.ref != 'refs/heads/main' }}";
+
+/// The jobs that share the commands below and run side by side.
+const LIBRARY_JOBS: [&str; 2] = ["library-features", "verification-features"];
+
+/// What the two jobs run between them: no other line, and none twice. Which
+/// job runs which is free, so that the two can be balanced.
+const LIBRARY_COMMANDS: [&str; 15] = [
+    "cargo clippy --locked -p rssig-engine --lib --no-default-features --target thumbv7em-none-eabi -- -D warnings",
+    "cargo clippy --locked -p rssig-engine --lib --no-default-features --features xml --target thumbv7em-none-eabi -- -D warnings",
+    "cargo clippy --locked -p rssig-engine --lib --no-default-features --features verify-core --target thumbv7em-none-eabi -- -D warnings",
+    "cargo test --locked -p rssig-engine --no-default-features --features verify-core",
+    "cargo test --locked -p rssig-engine --no-default-features",
+    "cargo test --locked -p rssig-engine --no-default-features --features xml",
+    "cargo test --locked -p rssig-engine --no-default-features --features std",
+    "cargo test --locked -p rssig-engine --no-default-features --features msi",
+    "cargo test --locked -p rssig-engine --no-default-features --features appx",
+    "cargo clippy -p rssig-engine --all-targets --locked --no-default-features --features msi,appx -- -D warnings",
+    "cargo test --locked -p rssig-engine --no-default-features --features verify",
+    "cargo test --locked -p rssig-engine --no-default-features --features retrieval",
+    "cargo test --locked -p rssig --no-default-features --features crl-fetch",
+    "cargo test --locked -p rssig --no-default-features --features system-roots",
+    "cargo test --locked -p rssig --no-default-features --features cli",
+];
+
+/// Whether `mapping` has no key but `known`.
+fn only_keys(mapping: &Yaml, known: &[&str]) -> bool {
+    mapping.as_hash().is_some_and(|mapping| {
+        mapping
+            .keys()
+            .all(|key| key.as_str().is_some_and(|key| known.contains(&key)))
+    })
+}
 
 /// Whether `cron` names one minute of one hour of every day, the minute not 0
 /// (GitHub delays or drops scheduled runs most at the start of an hour).
@@ -257,4 +292,159 @@ fn macos_is_tested_daily_and_by_hand_and_on_no_push() {
         );
         assert_eq!(problems(&text.replacen(from, to, 1)), [problem], "{to}");
     }
+}
+
+/// What is wrong with the two library jobs of the workflow `text`.
+fn library_problems(text: &str) -> Vec<&'static str> {
+    let workflow = &YamlLoader::load_from_str(text).unwrap()[0];
+    let jobs = LIBRARY_JOBS.map(|name| &workflow["jobs"][name]);
+    // With a job gone, its commands are gone too: this says why.
+    if jobs.iter().any(|job| job.is_badvalue()) {
+        return vec!["the library's feature sets are not in their two jobs"];
+    }
+    let steps = || {
+        jobs.iter()
+            .flat_map(|job| job["steps"].as_vec().map_or(&[][..], Vec::as_slice))
+    };
+    let mut problems = Vec::new();
+    let mut commands: Vec<&str> = steps()
+        .filter_map(|step| step["run"].as_str())
+        .flat_map(str::lines)
+        .collect();
+    commands.sort_unstable();
+    let mut expected = LIBRARY_COMMANDS;
+    expected.sort_unstable();
+    if commands != expected {
+        problems.push("the library jobs do not run each command once between them");
+    }
+    // Such as `strategy`, or a step's `if`, `continue-on-error` or `shell`,
+    // under which a command would not run or could fail unseen.
+    let plain = jobs
+        .iter()
+        .all(|job| only_keys(job, &["name", "runs-on", "timeout-minutes", "steps"]))
+        && steps().all(|step| {
+            only_keys(step, &["name", "run"]) || only_keys(step, &["name", "uses", "with"])
+        });
+    if !plain {
+        problems.push("a library job or one of its steps has another key");
+    }
+    problems
+}
+
+#[test]
+fn the_library_jobs_run_every_command_once_between_them() {
+    let text = read(".github/workflows/ci.yml");
+    assert_eq!(library_problems(&text), Vec::<&str>::new());
+    // Each rule finds a copy broken in that way, and nothing else in it.
+    let gone = "the library's feature sets are not in their two jobs";
+    let command = "the library jobs do not run each command once between them";
+    let key = "a library job or one of its steps has another key";
+    let cli = "        run: cargo test --locked -p rssig --no-default-features --features cli\n";
+    let retrieval = "        run: cargo test --locked -p rssig-engine --no-default-features --features retrieval\n";
+    let forgiven = cli.replace('\n', " || true\n");
+    let twice = format!(
+        "{retrieval}      - name: Again\n{}",
+        retrieval.replace("retrieval", "verify")
+    );
+    let skipped = format!("        if: false\n{retrieval}");
+    let name = "    name: Library features and no_std\n";
+    let empty_matrix = format!("{name}    strategy: {{matrix: {{part: []}}}}\n");
+    for (from, to, problem) in [
+        ("  library-features:\n", "  library:\n", gone),
+        ("  verification-features:\n", "  verification:\n", gone),
+        (
+            "          cargo test --locked -p rssig-engine --no-default-features --features appx\n",
+            "",
+            command,
+        ),
+        (cli, forgiven.as_str(), command),
+        (retrieval, &twice, command),
+        (retrieval, &skipped, key),
+        (name, &empty_matrix, key),
+    ] {
+        assert_eq!(text.matches(from).count(), 1, "not once in ci.yml: {from}");
+        assert_eq!(
+            library_problems(&text.replacen(from, to, 1)),
+            [problem],
+            "{to}"
+        );
+    }
+}
+
+/// The table that has `cargo test` compile every package outside the workspace
+/// optimised.
+const TEST_DEPENDENCIES: &str = r#"[profile.test.package."*"]"#;
+
+/// What is wrong with the profiles of the workspace manifest `text`. A profile
+/// is found by its name in any line outside a comment, however TOML spells the
+/// key, an escape aside (`"prof\u0069le"` is not found), so the manifest writes
+/// the word `profile` in no other place.
+fn profile_problems(text: &str) -> Vec<&'static str> {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|line| line.split('#').next().unwrap_or_default().trim())
+        .filter(|line| !line.is_empty())
+        .collect();
+    let settings: Vec<&str> = lines
+        .iter()
+        .copied()
+        .skip_while(|line| *line != TEST_DEPENDENCIES)
+        .skip(1)
+        .take_while(|line| !line.starts_with('['))
+        .collect();
+    let mut problems = Vec::new();
+    if settings != ["opt-level = 2"] {
+        problems.push("`cargo test` does not compile the dependencies with `opt-level = 2` alone");
+    }
+    // On `dev` the same table slows CI's lint job and `make package-check`: in
+    // one run the packaged build of `rssig` took 122 s and not 39 s and, on a
+    // slower runner, the tests of `make lint-decoders` 191 s and not 87 s (run
+    // 51411569343, docs/tasks/build-t051.md). Clippy and `cargo doc` compile
+    // build scripts and procedural macros optimised then, and `cargo
+    // package`'s build of `rssig` and the builds of `make lint-decoders` every
+    // dependency, for no gain. A `[profile.test]` could optimise the two
+    // packages' own code, which the coverage counts read as it is written.
+    if lines.iter().any(|line| {
+        line.contains("profile") && ![TEST_DEPENDENCIES, "[profile.release]"].contains(line)
+    }) {
+        problems.push("a profile but `release` and the tests' dependencies is set");
+    }
+    problems
+}
+
+/// That `make lint-decoders` takes the setting back is
+/// `lint_checks_the_compiled_decoders_of_names` in `cycle.rs`.
+#[test]
+fn only_cargo_test_compiles_the_dependencies_optimised() {
+    let text = read("Cargo.toml");
+    assert_eq!(profile_problems(&text), Vec::<&str>::new());
+    // Each rule finds a copy broken in that way, and nothing else in it.
+    let unoptimised = "`cargo test` does not compile the dependencies with `opt-level = 2` alone";
+    let another = "a profile but `release` and the tests' dependencies is set";
+    let table = format!("{TEST_DEPENDENCIES}\nopt-level = 2\n");
+    let less = format!("{TEST_DEPENDENCIES}\nopt-level = 1\n");
+    let unchecked = format!("{table}overflow-checks = false\n");
+    let dev = format!("{table}\n[profile.dev.package.\"*\"]\nopt-level = 2\n");
+    let dotted = format!("{table}\n[profile]\ndev.package.\"*\".opt-level = 2\n");
+    let spaced = format!("{table}\n[ profile.dev ]\nopt-level = 1\n");
+    let own = format!("[profile.test]\nopt-level = 1\n\n{table}");
+    for (to, problem) in [
+        ("", unoptimised),
+        (less.as_str(), unoptimised),
+        (&unchecked, unoptimised),
+        (&dev, another),
+        (&dotted, another),
+        (&spaced, another),
+        (&own, another),
+    ] {
+        assert_eq!(text.matches(&table).count(), 1, "not once in Cargo.toml");
+        assert_eq!(
+            profile_problems(&text.replacen(&table, to, 1)),
+            [problem],
+            "{to}"
+        );
+    }
+    // A key before the first table, where TOML reads it from the root.
+    let root_key = format!("profile.dev.opt-level = 1\n{text}");
+    assert_eq!(profile_problems(&root_key), [another]);
 }

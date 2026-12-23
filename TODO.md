@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T061` | TEST-T060 test: Find, or record as accepted, what the scan of `details` cannot see |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
-| `BUILD` | `BUILD-T051` | BUILD-T050 docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target |
+| `BUILD` | `BUILD-T053` | BUILD-T052 build: Measure a build cache and a split Lint job now that dependencies are optimised |
 
 ## P0 — Verification correctness and bounded work
 
@@ -996,12 +996,13 @@ that.
   "system-roots")` in `src/cli/verify.rs`) and the `crl-fetch`,
   `system-roots`, `cli` and no-feature sets are never built from the packaged
   copy, as BUILD-T010 did for the engine.
-- [ ] **BUILD-T014** test: Read the package-check sets CI's `library-features` job builds from the workflow.
-  `REQUIRED_PACKAGE_SETS` in `tests/repository/release.rs` copies that job's
-  engine feature sets by hand, so a set the job gains is not required of
+- [ ] **BUILD-T014** test: Read the package-check sets CI's library jobs build from the workflow.
+  `REQUIRED_PACKAGE_SETS` in `tests/repository/release.rs` copies the engine
+  feature sets of `library-features` and `verification-features` by hand, so a set they gain is not required of
   `scripts/package-features.txt`. Read them from `.github/workflows/ci.yml`
-  without a fragile text scan, or drop the copy. `make lint-features`
-  (BUILD-T016) copies the job's other sets the same way: the engine's
+  without a fragile text scan, or from `LIBRARY_COMMANDS` in
+  `tests/repository/ci.rs`, which a test holds to the jobs, or drop the copy. `make lint-features`
+  (BUILD-T016) copies the jobs' other sets the same way: the engine's
   `verify` and the application's `crl-fetch`, `system-roots` and `cli`.
 - [ ] **BUILD-T015** test: Reject a package-check no_std set whose features enable std.
   `scripts/package-features.txt` may list `no_std msi` (which enables `std`)
@@ -1019,9 +1020,9 @@ that.
 - [ ] **BUILD-T021** build: Make `make lint-release` refuse to run when the environment turns debug assertions on.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
 - [ ] **BUILD-T022** build: Give every agent one development cycle (the later steps remain).
-  Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: `BLOCKED:` lines, a parallel runner and the speedups, and the edges of the private `CARGO_HOME`. DOC-T040 took the rest: AGENTS.md names the commands, and no command picks pre-push checks from the changed files, since CI runs the heavy ones. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
+  Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: `BLOCKED:` lines, a parallel runner, the verdict report's two sides run side by side, and the edges of the private `CARGO_HOME`. DOC-T040 took the rest: AGENTS.md names the commands, and no command picks pre-push checks from the changed files, since CI runs the heavy ones. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
 - [ ] **BUILD-T024** build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy (owner decision: it changes AGENTS.md).
-  CI's `library-features` job tests `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), its three `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` runs (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and its lint job's Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
+  CI's `library-features` and `verification-features` jobs test `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), the first also runs `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` three times (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and the lint job runs Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in AGENTS.md step 6. AGENTS.md's "Commands" line says `make lint` checks "the macOS target", which it does not (only CI's lint job runs that Clippy): correct it in the same change (found in BUILD-T022).
 - [ ] **BUILD-T029** build: Run the release binary with a closed stdout in CI.
   Owner decision (PR #375): "Run the real binary (Recommended)" (2026-12-23). In `verify`, on each system it runs on, build the release
   program, run `rssig --version >&-` and expect exit 2: no job builds the release `rssig` program, so losing the probe's link section
@@ -1076,6 +1077,9 @@ that.
 - [ ] **BUILD-T050** docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target.
   Owner decision (PR #388): "make sure task add fuzz target" (2026-12-23). AGENTS.md, "Fuzzing", asks for the target,
   and nothing checks it. Detail in [build-t050.md](docs/tasks/build-t050.md).
+- [ ] **BUILD-T052** build: Measure a build cache and a split Lint job now that dependencies are optimised (owner decision: CI change).
+  A build cache was estimated to save too little to be offered, before BUILD-T051 made compiling take longer; a split of the Lint
+  job, whose Clippy and documentation passes run one after another, was not offered. Neither was measured. Detail in [build-t052.md](docs/tasks/build-t052.md).
 
 ### CRL
 

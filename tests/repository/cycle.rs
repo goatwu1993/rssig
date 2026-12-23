@@ -181,7 +181,7 @@ fn dry_run(target: &str) -> Vec<String> {
 #[test]
 #[cfg(unix)]
 fn lint_checks_the_compiled_decoders_of_names() {
-    let command = "echo test --locked --test repository name_decoders:: -- --ignored";
+    let command = r#"echo test --locked --config 'profile.test.package."*".opt-level=0' --test repository name_decoders:: -- --ignored"#;
     assert_eq!(dry_run("lint-decoders"), [command]);
     assert!(
         dry_run("lint").iter().any(|line| line == command),

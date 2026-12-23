@@ -160,6 +160,17 @@ yaml-rust2 = { version = "0.13", default-features = false }
 # (no HTML renderer or CLI); a dev-dependency of this package only.
 pulldown-cmark = { version = "0.13", default-features = false }
 
+# `cargo test` compiles the dependencies, the cryptography above all, optimised
+# (BUILD-T051). `"*"` is every package but the workspace's two, whose own code
+# stays unoptimised; debug assertions and overflow checks stay on in all of
+# them, as `test` inherits them from `dev`. Not set for `dev`: Clippy and
+# `cargo doc` would compile build scripts and procedural macros optimised, and
+# `cargo package`'s build of `rssig` and the builds of `make lint-decoders`
+# every dependency, for no gain. In one CI run, on a slower runner, the tests
+# of `make lint-decoders` took 191 seconds and not 87.
+[profile.test.package."*"]
+opt-level = 2
+
 [profile.release]
 lto = true
 strip = true
