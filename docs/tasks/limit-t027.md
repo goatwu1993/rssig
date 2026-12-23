@@ -535,6 +535,7 @@ in its description.
 | 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once (done) | no |
 | 4i | LIMIT-T018: read a certificate's distribution points once per verification, and match no more than 16 issuer-relative ones (done; the owner chose OpenSSL's cap on 2026-12-22) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
 | 4j | LIMIT-T048: prepare a path certificate's names once for a verification (added on 2026-12-22, when LIMIT-T018 found it) | no |
+| 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together, or say why it is safe (added on 2026-12-23, when LIMIT-T047 found it) | not known until a bundle is measured |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
