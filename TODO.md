@@ -93,7 +93,7 @@ that.
 | `TEST` | `TEST-T055` | TEST-T054 test: Check the form of an entry in TODO.md, and mark the entries that ask first without saying so |
 | `LIB` | `LIB-T036` | LIB-T035 test: Show the spec runner's log-record checks failing where they should |
 | `DOC` | `DOC-T038` | DOC-T037 docs: Close the gaps a session taking a task met in the cold-start audit of PR #349 |
-| `BUILD` | `BUILD-T039` | BUILD-T038 build: List in `make status` the open pull requests that name no task |
+| `BUILD` | `BUILD-T040` | BUILD-T039 build: Run a break-each-rule check of `scripts/pr-check.sh` before review |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1105,6 +1105,10 @@ that.
 - [ ] **BUILD-T038** build: List in `make status` the open pull requests that name no task.
   It prints only those whose title names a task, so PR #257, open since 2026-12-12 and in conflict with main, is
   invisible to a coordinator. Print the others in a list of their own.
+- [ ] **BUILD-T039** build: Run a break-each-rule check of `scripts/pr-check.sh` before review.
+  BUILD-T035's cargo-mutants mutates Rust only. Before round 1 of a change to that script, break each documented
+  rule in turn, run `tests/repository/pr_check.rs` and list the rules no test fails without; document the run in
+  docs/testing.md.
 
 ### CRL
 
