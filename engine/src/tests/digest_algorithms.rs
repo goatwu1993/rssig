@@ -76,7 +76,7 @@ const ONE: &[crypto::Hash] = &[crypto::Hash::Sha256];
 /// A signature by the RSA test publisher over `content`, digesting with
 /// `hash`, the algorithm digestAlgorithms lists alone. The fixtures' content
 /// names SHA-256 and the signer SHA-384.
-fn rsa_signed(hash: crypto::Hash, content: &[u8]) -> Vec<u8> {
+pub(super) fn rsa_signed(hash: crypto::Hash, content: &[u8]) -> Vec<u8> {
     signed_data_parts(
         &[hash_alg(hash)],
         content_info(content),

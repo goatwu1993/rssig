@@ -840,6 +840,7 @@ digestAlgorithms to check (CMS-007).
     relation between the signer and its envelope (decided without asking: a
     diagnostics choice, AGENTS.md "Pre-1.0 flow" item 2).
 - **Unit tests:** `an_authenticode_signature_names_its_signers_digest_algorithm_alone`
+  and `a_sha1_signer_over_a_sha256_content_digest_is_not_told_to_opt_in`
   in `tests/cli/cms_audit.rs`;
   `each_cms_018_fixture_breaks_only_its_digest_algorithms` in
   `engine/src/tests/digest_algorithms.rs`.

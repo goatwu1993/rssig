@@ -722,3 +722,44 @@ fn tsa_imprint_algorithm_oid_short() {
     assert_eq!(error["code"], "unsupported_algorithm");
     assert_eq!(error["details"]["oid"], "1.2.3");
 }
+
+/// ALG-001: a timestamp's SHA-1 digest (an RFC 3161 token's messageImprint,
+/// its signer's digest, a PKCS#9 countersignature's signer's) is refused as
+/// every other SHA-1 digest the opt-in allows, `weak_algorithm`, at
+/// `timestamp`, and verifies with `--allow-sha1`.
+#[test]
+fn a_sha1_timestamp_digest_is_weak_without_the_opt_in() {
+    for (file, kind) in [
+        ("alg-sha1-timestamp-imprint.exe", "rfc3161"),
+        ("alg-sha1-timestamp-token-signer.exe", "rfc3161"),
+        (
+            "alg-sha1-countersignature-signer.exe",
+            "pkcs9_countersignature",
+        ),
+    ] {
+        let output = run_fixture(file, TRUSTED);
+        assert_eq!(output.exit_code, 1, "{file}");
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"], "weak_algorithm", "{file}: {error}");
+        assert_eq!(error["stage"], "timestamp", "{file}: {error}");
+        let output = run_fixture(file, ALLOW_SHA1_TRUSTED);
+        expect_success(&output);
+        let signature = &output.json["results"][0]["signatures"][0];
+        assert_eq!(signature["digest_algorithm"], "sha256", "{file}");
+        let timestamp = &signature["timestamp_verification"];
+        assert_eq!(timestamp["kind"], kind, "{file}");
+        assert_eq!(timestamp["signing_time"], 1800000000u64, "{file}");
+    }
+}
+
+/// ALG-001: only a digest that is used is judged. A token whose
+/// digestAlgorithms lists SHA-1 beside SHA-256, the digest of its
+/// messageImprint and of its signer, verifies without `--allow-sha1`.
+#[test]
+fn a_sha1_digest_a_timestamp_token_only_lists_needs_no_opt_in() {
+    let output = run_fixture("alg-sha1-listed-by-timestamp-token.exe", TRUSTED);
+    expect_success(&output);
+    let timestamp = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    assert_eq!(timestamp["kind"], "rfc3161");
+    assert_eq!(timestamp["signing_time"], 1800000000u64);
+}

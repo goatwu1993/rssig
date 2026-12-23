@@ -11,11 +11,9 @@ to ALG-008 state these from the code. Each needs a fixture, a case naming its
 entry and a named test:
 
 - SHA-1 page hashes without the opt-in (`weak_algorithm` at `page_hashes`).
-- A SHA-1 SignerInfo digest outside RDP, and in a timestamp token's or
-  countersignature's SignerInfo, and a SHA-1 timestamp messageImprint, without
-  the opt-in (their code is decided by ALG-T010). An Authenticode SignerInfo
-  case has a content digest that is not SHA-1 and so also breaks CMS-018
-  (PR #291); its fixture and case say so.
+- An RDP signer's timestamp with a SHA-1 messageImprint or signer digest,
+  with and without the opt-in (`weak_algorithm` at `timestamp` without): the
+  cases of ALG-T010 pin an Authenticode signer's.
 - A SHA-1 certificate or CRL signature with the opt-in, and an RSA key below
   2048 bits in a certificate or CRL.
 - SHA-224, SHA-3 and MD5 as a digest (ALG-004).

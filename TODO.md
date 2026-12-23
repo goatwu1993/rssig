@@ -75,7 +75,7 @@ that.
 | `CRL` | `CRL-T144` | CRL-T143 fix: Reject a CRL whose issuingDistributionPoint has a field out of order or repeated |
 | `TIME` | `TIME-T020` | TIME-T019 docs: Take the counts out of docs/validation-time.md |
 | `PATH` | `PATH-T075` | PATH-T074 fix: Process rfc822Name and URI name constraints |
-| `TSA` | `TSA-T016` | TSA-T015 docs: Correct the count of signed files under `tools/wv2winrt/` in docs/tsa.md |
+| `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
 | `CMS` | `CMS-T018` | CMS-T017 fix: Accept signed attributes in the order received |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
@@ -762,16 +762,6 @@ that.
   key ([limbo triage](docs/limbo.md#fail-open)). Its outcome is `unsupported_algorithm`
   for an unlisted identifier and `invalid_signature` for a listed one over a key of
   another type (ALG-005).
-- [ ] **ALG-T010** fix: Report a SHA-1 SignerInfo digest and a SHA-1 timestamp imprint without `--allow-sha1` as `weak_algorithm`.
-  [ALG-001](docs/alg.md#alg-001-a-sha-1-content-digest-is-rejected-unless---allow-sha1-is-given)
-  states that a SHA-1 content digest is `weak_algorithm` unless the opt-in is given, and
-  `docs/problems.md` tells the caller to re-sign or opt in. A SHA-1 SignerInfo digest outside
-  RDP is the generic `invalid_signature` at `cms` (`invalid_timestamp` in a token's or
-  countersignature's SignerInfo; `cms.rs`), and a SHA-1 messageImprint is `invalid_timestamp`,
-  so the code is not the one a caller of every other SHA-1 digest matches. Decide the code and stage (a
-  diagnostics change the agent makes and tells), add fixtures and cases, and record it in
-  ALG-001. Found while numbering ALG (ALG-T002). Since CMS-018 the opt-in
-  cannot help an Authenticode SignerInfo: [alg-t010.md](docs/tasks/alg-t010.md).
 
 ### CMS
 
@@ -1229,6 +1219,12 @@ that.
   the commits `docs/decisions.md` names (OpenSSL 3a3f1356, bc-java e03fee0b).
   The entry cites OpenSSL 3.3.2 and bcpkix 1.84, the releases whose sources
   were readable when it was written (found in PR #200).
+- [ ] **TSA-T016** feat: Report the digest algorithms of a timestamp.
+  `TimestampReport` names neither the messageImprint's digest nor its
+  signer's, so a result does not show that `--allow-sha1` let a SHA-1
+  timestamp through (ALG-001); a file's own digest is in `digest_algorithm`.
+  The `timestamp` object that replaces it ([limit-t043.md](docs/tasks/limit-t043.md)) names neither too.
+  Adds members and changes no verdict (found in ALG-T010). Waits for LIMIT-T043.
 
 ### TRUST
 

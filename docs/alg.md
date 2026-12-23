@@ -72,6 +72,19 @@ made with SHA-1 becomes supported (PATH-021, CRL-003), and an MSIX/AppX
 package digest and block-map hash never take SHA-1, whatever the opt-in
 (ALG-003, ALG-004).
 
+The same opt-in decides a timestamp's SHA-1 digests: an RFC 3161 token's
+messageImprint, and the SignerInfo digest of a token's or a PKCS#9
+countersignature's signer. Without it each is `weak_algorithm` at
+`timestamp`; with it the digest is allowed, and the report does not name it
+(TSA-T016). An Authenticode SignerInfo is different. Its content digest
+is judged first, so one that digests with SHA-1 is reached without the opt-in
+only over a content digest that is not SHA-1, a signature
+[CMS-018](cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers)
+rejects with the opt-in too. So without the opt-in it is `invalid_signature`
+at `cms`, not `weak_algorithm`, whose remedy is to opt in. Only a digest that is
+used is judged: SHA-1 listed in a token's digestAlgorithms beside a signer
+that digests with SHA-256 needs no opt-in.
+
 - **Status:** Observed
 - **Decided by:** —
 - **Pins:** acceptance
@@ -91,8 +104,9 @@ package digest and block-map hash never take SHA-1, whatever the opt-in
     policy, not an RFC rule.
   - rssig's code: `engine/src/verify/integrity.rs` (`verify`: the digest the
     SIP carries is read, and a SHA-1 one is refused before anything is hashed
-    when the opt-in is off), `engine/src/cms.rs` (`verify_signer_inner`:
-    RDP's `allow_bare` SignerInfo, "SHA-1 RDP CMS requires --allow-sha1"),
+    when the opt-in is off), `engine/src/cms.rs` (`sha1_signer_refused`: a
+    SignerInfo's digest, by what it signs), `engine/src/verify/timestamp.rs`
+    (`verify_timestamp`: the messageImprint),
     `src/cli/verify.rs` (the flag).
   - References: not compared (Sources above, ALG-T011).
 - **Unit tests:** `cab_sha1_denied`, `cab_sha1_allowed` (`tests/cli/cab.rs`),
@@ -105,25 +119,25 @@ package digest and block-map hash never take SHA-1, whatever the opt-in
   `tests/cli/navx.rs`, `tests/cli/powershell.rs`, `tests/cli/psxml.rs`,
   `tests/cli/rdp.rs` and `tests/cli/wsh.rs`);
   `an_authenticode_signature_names_its_signers_digest_algorithm_alone`
-  (`tests/cli/cms_audit.rs`) for the PE image digest refused before CMS-018.
-- **Note:** The same opt-in gates three more SHA-1 uses. By the code, and
-  pinned by no case (ALG-T001): PE page hashes are `weak_algorithm` at
-  `page_hashes` (PE-002's note), but a SignerInfo digest outside RDP is the
-  generic `invalid_signature` at `cms` ("SHA-1 requires --allow-sha1"; in a
-  timestamp token's or countersignature's SignerInfo, `invalid_timestamp` at
-  `timestamp`) and a timestamp's messageImprint is `invalid_timestamp` at
-  `timestamp` ("SHA-1 timestamp requires --allow-sha1"), neither of which has
-  the code `docs/problems.md` gives a SHA-1 digest (`weak_algorithm`, "allow
-  SHA-1 only through the explicit `--allow-sha1` opt-in"): ALG-T010 decides
-  their code. A PE image digest is pinned by the signature-policy cases of
+  (`tests/cli/cms_audit.rs`) for the PE image digest refused before CMS-018;
+  `a_sha1_timestamp_digest_is_weak_without_the_opt_in` and
+  `a_sha1_digest_a_timestamp_token_only_lists_needs_no_opt_in`
+  (`tests/cli/timestamp_structure.rs`),
+  `a_sha1_signer_over_a_sha256_content_digest_is_not_told_to_opt_in`
+  (`tests/cli/cms_audit.rs`) and
+  `each_sha1_digest_fixture_differs_only_by_its_sha1_digest`
+  (`engine/src/tests/sha1_digests.rs`) for the timestamp and Authenticode
+  signer digests.
+- **Note:** The same opt-in gates PE page hashes, `weak_algorithm` at
+  `page_hashes` (PE-002's note), by the code and pinned by no case
+  (ALG-T001). A timestamp's digests keep the stage of the timestamp's own
+  failures, while a timestamp signer's RSA key below 2048 bits is
+  `weak_algorithm` at `cms` (ALG-002). A PE image digest is pinned by the
+  signature-policy cases of
   POLICY-001 and by a case whose SHA-1 image digest has a SHA-256 signer
   (`cms-018-sha1-content-sha256-signer.exe`) and is `weak_algorithm` at
   `image_digest`, which shows the refusal comes before CMS-018 compares the
-  signer. With the opt-in, an Authenticode signature over a SHA-1 content
-  digest verifies only when its signer digests with SHA-1 too
-  ([CMS-018](cms.md#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers)),
-  so the SignerInfo message's advice to opt in cannot help an Authenticode
-  signer over a SHA-256, SHA-384 or SHA-512 content digest (ALG-T010).
+  signer.
 
 ### ALG-002: An RSA key below 2048 bits is `weak_algorithm`, even with `--allow-sha1`
 

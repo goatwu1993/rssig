@@ -569,6 +569,27 @@ fn an_authenticode_signature_names_its_signers_digest_algorithm_alone() {
     }
 }
 
+/// ALG-001: an Authenticode signer that digests with SHA-1 over a SHA-256
+/// content digest breaks CMS-018 whatever the opt-in, so without it the file
+/// is `invalid_signature` at `cms`, not `weak_algorithm`, and the message does
+/// not advise the opt-in. With it this fixture, whose signature verifies,
+/// fails by CMS-018, with the same code and stage.
+#[test]
+fn a_sha1_signer_over_a_sha256_content_digest_is_not_told_to_opt_in() {
+    use rssig_engine::domain::{ErrorCode, Stage};
+    for arguments in [TRUSTED, ALLOW_SHA1_TRUSTED] {
+        let output = run_fixture("alg-sha1-signer-over-sha256-content.exe", arguments);
+        assert_eq!(output.exit_code, 1, "{arguments:?}");
+        let error = output.failure();
+        assert_eq!(
+            (error.code, error.stage),
+            (ErrorCode::InvalidSignature, Stage::Cms),
+            "{arguments:?}"
+        );
+        assert!(!error.message.contains("--allow-sha1"), "{error:?}");
+    }
+}
+
 /// CMS-010 (owner, CMS-T010): an Authenticode SignedData has version 1. Each
 /// format's fixture is its good file with the SignedData version changed to
 /// 3, which RFC 5652 derives for SpcIndirectDataContent, and the PE ones

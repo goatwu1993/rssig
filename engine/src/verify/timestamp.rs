@@ -85,10 +85,14 @@ pub(crate) fn verify_timestamp(
             let info = token.content.children()?;
             let imprint = der::fields(info[2].expect(0x30)?, 2)?;
             let hash = cms::algorithm(imprint[0])?;
-            ensure!(
-                options.allow_sha1 || hash != Hash::Sha1,
-                "SHA-1 timestamp requires --allow-sha1"
-            );
+            if !options.allow_sha1 && hash == Hash::Sha1 {
+                return Err(VerificationError::new(
+                    ErrorCode::WeakAlgorithm,
+                    Stage::Timestamp,
+                    "SHA-1 timestamp imprint requires --allow-sha1",
+                )
+                .into());
+            }
             let expected = imprint[1].expect(4)?.body;
             budget.hash_bytes.charge(signer.signature.len())?;
             let computed = hash.digest(signer.signature);
