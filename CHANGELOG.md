@@ -14,6 +14,16 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- Under `--signatures any`, a nested signature that does not parse or that
+  holds several SignerInfos now counts toward the 64 signatures and timestamps
+  of a file, as every other signature does. A file that verified, with one or
+  more such signatures and a PKCS#9 countersignature, and whose signatures and
+  timestamps are more than 64 together, is now refused:
+  `resource_limit_exceeded` with `details.resource` `reports`, or its primary's
+  own failure when the primary failed and no nested signature had verified
+  before the 65th
+  ([LIMIT-003](docs/limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification);
+  LIMIT-T052).
 - An MSIX/AppX bundle whose signatures (`AppxSignature.p7x`), its own and its
   packages', expand to more than 4 MiB together is now refused: `invalid_appx`
   at `appx`, with `details.bundle_package` naming the package that passes the

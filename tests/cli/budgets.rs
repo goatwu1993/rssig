@@ -47,6 +47,29 @@ fn refused(output: &Output, details: serde_json::Value) {
     assert_eq!(error["details"], details);
 }
 
+/// LIMIT-003: under `any` a nested signature set aside whole, one that does not
+/// parse or one of several SignerInfos (CMS-017), takes one of the 64 as every
+/// signature examined does. Beside a signature with a PKCS#9 countersignature,
+/// which are two and one CMS object, 62 verify and the 63rd is refused, though
+/// `cms_objects` has room for it.
+#[test]
+fn the_65th_is_refused_when_it_is_a_signature_set_aside_whole() {
+    let any = [TRUSTED, &["--signatures", "any"]].concat();
+    for kind in ["unparsable", "two-signers"] {
+        let good = run_fixture(&format!("limit-set-aside-{kind}-62.exe"), &any);
+        expect_success(&good);
+        let result = good.success();
+        assert_eq!(result.signatures.len(), 1);
+        assert!(result.signatures[0].timestamp.is_some());
+        let failed = result.signature_outcomes.iter().filter(|o| !o.verified);
+        assert_eq!(failed.count(), 62);
+        refused(
+            &run_fixture(&format!("limit-set-aside-{kind}-63.exe"), &any),
+            json!({"resource":"reports","limit":64,"used":64,"requested":1}),
+        );
+    }
+}
+
 /// LIMIT-003's `certificates`, 256 CertificateChoices per verification, each
 /// charged as its SignedData is framed: the test publisher's certificate,
 /// the test root and 254 OtherCertificateFormat choices, carried as

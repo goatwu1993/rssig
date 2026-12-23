@@ -31004,6 +31004,158 @@
       }
     },
     {
+      "id": "limit-003-any-62-unparsable-nested-signatures-beside-a-countersigned-one-verify",
+      "decision": "LIMIT-003",
+      "input": "limit-set-aside-unparsable-62.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-003-any-63-unparsable-nested-signatures-beside-a-countersigned-one-are-refused",
+      "decision": "LIMIT-003",
+      "input": "limit-set-aside-unparsable-63.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "resource_limit_exceeded",
+                "stage": "cms",
+                "details": {
+                  "resource": "reports",
+                  "limit": 64,
+                  "used": 64,
+                  "requested": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "limit-003-any-62-two-signer-nested-signatures-beside-a-countersigned-one-verify",
+      "decision": "LIMIT-003",
+      "input": "limit-set-aside-two-signers-62.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_policy": "any",
+              "signatures": [
+                {
+                  "nested_depth": 0
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-003-any-63-two-signer-nested-signatures-beside-a-countersigned-one-are-refused",
+      "decision": "LIMIT-003",
+      "input": "limit-set-aside-two-signers-63.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "resource_limit_exceeded",
+                "stage": "cms",
+                "details": {
+                  "resource": "reports",
+                  "limit": 64,
+                  "used": 64,
+                  "requested": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
       "id": "limit-003-256-certificate-choices-verify",
       "decision": "LIMIT-003",
       "input": "limit-certificates-256.exe",

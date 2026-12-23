@@ -17,7 +17,7 @@ use crate::{
     },
 };
 
-const MIB: usize = 1024 * 1024;
+pub(super) const MIB: usize = 1024 * 1024;
 const LATER: u64 = NOW + 10000;
 /// What a package's signature part may expand to, its `PKCX` included.
 const PART: usize = 4 * MIB;
@@ -27,7 +27,7 @@ const NAME: usize = 60_000;
 
 /// What fills the certificates.
 #[derive(Clone, Copy, Debug)]
-enum Fill {
+pub(super) enum Fill {
     /// Names of one value of control characters, which take the most JSON.
     Control,
     /// Names of small attributes, one to an RDN; `Dense` takes more memory
@@ -239,7 +239,7 @@ fn many_paths(fill: Fill, octets: usize) -> (Identity, Vec<Vec<u8>>) {
 /// A signer below 14 chains of six CAs, each to the root without a CRL and of
 /// names of its own but for the signer's issuer; the 85 certificates and the
 /// signer's identifier, which repeats a name, take about `octets`.
-fn many_chains(fill: Fill, octets: usize) -> (Identity, Vec<Vec<u8>>) {
+pub(super) fn many_chains(fill: Fill, octets: usize) -> (Identity, Vec<Vec<u8>>) {
     const CHAINS: usize = 14;
     const CAS: usize = 6;
     let root = identity();
@@ -298,19 +298,24 @@ fn purposes(octets: usize) -> x509_cert::ext::Extension {
 
 /// `count` of the smallest certificates rssig decodes, whose names, key and
 /// signature are empty.
-fn minimal(count: usize) -> Vec<u8> {
+pub(super) fn minimal(count: usize) -> Vec<u8> {
+    issued_by(&[]).repeat(count)
+}
+
+/// The smallest certificate, but for an issuer's name of `rdns`.
+pub(super) fn issued_by(rdns: &[u8]) -> Vec<u8> {
     let algorithm = seq(&[oid(&[42, 3, 4])]);
     let bits = vec![3, 1, 0];
     let time = tlv(0x17, b"270101000000Z");
     let tbs = seq(&[
         vec![2, 1, 1],
         algorithm.clone(),
-        vec![0x30, 0],
+        tlv(0x30, rdns),
         seq(&[time.clone(), time]),
         vec![0x30, 0],
         seq(&[algorithm.clone(), bits.clone()]),
     ]);
-    seq(&[tbs, algorithm, bits]).repeat(count)
+    seq(&[tbs, algorithm, bits])
 }
 
 /// A signer below 33 CAs of one name, each issued by one CA that the root
@@ -570,7 +575,11 @@ fn large_signer(holds: Holds, octets: usize) -> Identity {
 
 /// `p` signed as `sign` says over its digests, the signature compressed; and
 /// the octets the signature part expands to.
-fn finish(mut p: Vec<Part>, bundle: bool, sign: &dyn Fn(Vec<u8>) -> Vec<u8>) -> (Vec<u8>, usize) {
+pub(super) fn finish(
+    mut p: Vec<Part>,
+    bundle: bool,
+    sign: &dyn Fn(Vec<u8>) -> Vec<u8>,
+) -> (Vec<u8>, usize) {
     let hash = crypto::Hash::Sha256;
     let (unsigned, directory) = zip(&p, false, false);
     let data = |name: &str| {
@@ -598,7 +607,11 @@ fn finish(mut p: Vec<Part>, bundle: bool, sign: &dyn Fn(Vec<u8>) -> Vec<u8>) -> 
 
 /// A bundle of `members` copies of `child`, signed by the certificate that
 /// signed them; and what its own signature part expands to.
-fn bundle_of(child: &[u8], members: usize, sign: &dyn Fn(Vec<u8>) -> Vec<u8>) -> (Vec<u8>, usize) {
+pub(super) fn bundle_of(
+    child: &[u8],
+    members: usize,
+    sign: &dyn Fn(Vec<u8>) -> Vec<u8>,
+) -> (Vec<u8>, usize) {
     let (mut p, mut entries, mut end) = (Vec::new(), String::new(), 0);
     for index in 0..members {
         let name = format!("p{index:02}.appx");
@@ -683,7 +696,7 @@ fn build(input: Input) -> (Vec<u8>, usize) {
 }
 
 /// Today's budget, or one with every counter but `reports` out of reach.
-fn budget(today: bool) -> Budget<'static> {
+pub(super) fn budget(today: bool) -> Budget<'static> {
     if today {
         return Budget::default();
     }
@@ -717,7 +730,7 @@ impl std::io::Write for Count {
         Ok(())
     }
 }
-fn json(value: &impl serde::Serialize) -> usize {
+pub(super) fn json(value: &impl serde::Serialize) -> usize {
     let mut count = Count::default();
     serde_json::to_writer(&mut count, value).unwrap();
     count.0
@@ -744,8 +757,21 @@ fn run(input: Input, file: &[u8], today: bool) -> Result<VerificationBundle, Ver
     })
 }
 
-/// The most memory this process has held, in KiB.
-fn peak() -> usize {
+/// Counts the peak again from here, without what building the file took. It
+/// must succeed where the peak can be read; where there is no `/proc` to read,
+/// as off Linux, it does nothing, and [`peak`] and [`processor_time`] are 0.
+/// What building the file freed and the allocator kept still counts as held,
+/// so a verification that uses it again shows less than it takes: about 10 MiB
+/// in small files, hundreds in one of 32 MiB. `set_aside_figures` builds its
+/// files in another process for that reason; this test does not.
+pub(super) fn reset_peak() {
+    if std::path::Path::new("/proc/self/status").exists() {
+        std::fs::write("/proc/self/clear_refs", "5").unwrap();
+    }
+}
+
+/// The most memory this process has held since [`reset_peak`], in KiB.
+pub(super) fn peak() -> usize {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     let line = status.lines().find(|line| line.starts_with("VmHWM"));
     line.and_then(|line| line.split_whitespace().nth(1)?.parse().ok())
@@ -755,7 +781,7 @@ fn peak() -> usize {
 /// The processor time this process has taken, in the hundredths of a second
 /// Linux counts it in: its user and system time, fields 14 and 15 of its
 /// `stat`, whose second field ends with the last parenthesis.
-fn processor_time() -> f64 {
+pub(super) fn processor_time() -> f64 {
     let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
     let fields = stat.rsplit_once(')').map_or("", |(_, rest)| rest);
     let ticks = |field: usize| fields.split_whitespace().nth(field - 3);
@@ -765,6 +791,7 @@ fn processor_time() -> f64 {
 
 fn print_row(input: Input, today: bool) {
     let (file, expanded) = build(input);
+    reset_peak();
     let (before, spent) = (peak(), processor_time());
     let start = std::time::Instant::now();
     let result = run(input, &file, today);
@@ -798,7 +825,7 @@ fn print_row(input: Input, today: bool) {
 }
 
 /// The figures of `docs/tasks/limit-t050.md`. Each line is of a process of
-/// its own; its peak is that process's, the input included. The heaviest
+/// its own; its peak is that process's while it verifies, the input included. The heaviest
 /// takes more memory than the machine may have, so run it under a limit: a
 /// process that passes it is printed as one that did not finish.
 ///

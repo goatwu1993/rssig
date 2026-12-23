@@ -108,7 +108,7 @@ fn untrusted() -> &'static Identity {
 
 /// A SignedData for `sig` over `content(hash)`, carrying `unsigned` in its
 /// SignerInfo (the nested signatures).
-fn signature(
+pub(super) fn signature(
     content: &dyn Fn(crypto::Hash) -> Vec<u8>,
     sig: Sig,
     unsigned: Vec<Vec<u8>>,
@@ -1050,50 +1050,143 @@ fn each_signer_info_of_a_two_signer_fixture_verifies_alone() {
     assert_eq!(member.bundle_packages().unwrap()[0].bytes, &msix[..]);
 }
 
-/// CMS-017: a nested SignedData that holds two SignerInfos and that `any`
-/// sets aside is charged to no report, as a nested SignedData that
-/// does not parse is not: both are bounded by `cms_objects`, charged as
-/// each envelope is framed. Two such nested envelopes beside the primary
-/// need three; room for two stops the second.
-#[test]
-fn set_aside_multi_signer_envelopes_are_bounded_by_cms_objects() {
+/// `file` under `policy` with `reports` reports and every other counter out of
+/// reach, `cms_objects` among them, which refuses first at its allowance; and
+/// the report slots of certificates it took.
+fn counted(
+    file: &[u8],
+    policy: crate::domain::SignaturePolicy,
+    reports: usize,
+) -> (
+    Result<VerificationBundle, crate::domain::VerificationError>,
+    usize,
+) {
     use crate::verify::budget::{Budget, Counter};
-    let content = pe_content(crypto::Hash::Sha256);
-    let nested: Vec<u8> = [0, 1].iter().flat_map(|_| two_signers(&content)).collect();
-    let primary = signature(&pe_content, Sig::Good, vec![attr(cms::NESTED, nested)]);
-    let file = attach(base_pe(true), &primary, true);
+    let budget = Budget {
+        reports: Counter::new("reports", reports),
+        ..bundle_report_figures::budget(false)
+    };
     let options = VerifyOptions {
-        signatures: crate::verify::SignaturePolicy::Any,
+        signatures: policy,
         ..VerifyOptions::integrity_only(NOW)
     };
-    let run = |limit| {
-        let budget = Budget {
-            cms_objects: Counter::new("cms_objects", limit),
-            ..Budget::default()
+    let format = crate::format::Format::Pe;
+    let result = crate::verify::verify_inner_budget(file, &options, format, &budget);
+    let result = result.map_err(|error| {
+        crate::domain::VerificationError::from_internal(
+            error,
+            ErrorCode::InvalidCertificate,
+            Stage::Certificate,
+        )
+    });
+    (result, budget.report_certificates.used())
+}
+
+/// LIMIT-003: a nested signature that `any` sets aside whole, one that does
+/// not parse or one of several SignerInfos (CMS-017), takes one of the
+/// `reports`, as a signature whose signer is checked does, and no slot of
+/// `report_certificates`: two of either beside the primary need three, and
+/// room for two stops the second.
+#[test]
+fn signatures_set_aside_whole_are_charged_to_the_reports_budget() {
+    use crate::domain::SignaturePolicy::Any;
+    use set_aside_figures::{Kind, carrying, failed};
+    let alone = attach(base_pe(true), &cms(&pe_content, Sig::Good, &[]), true);
+    let (_, slots) = counted(&alone, Any, 1);
+    let two_signers = two_signers(&pe_content(crypto::Hash::Sha256));
+    for nested in [Kind::Empty.der(), Kind::TwoSigners.der(), two_signers] {
+        let file = carrying(nested.repeat(2));
+        let (result, taken) = counted(&file, Any, 3);
+        let outcomes = result.unwrap().signature_outcomes;
+        assert_eq!((outcomes.len(), failed(&outcomes)), (3, 2));
+        assert_eq!(taken, slots);
+        let error = counted(&file, Any, 2).0.unwrap_err();
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+        assert_eq!(error.details["resource"], "reports");
+        assert!(error.signature_outcomes.is_none());
+    }
+}
+
+/// POLICY-004: when the refused signature set aside whole follows a failed
+/// primary and none has verified, the file's error is the primary's failure,
+/// with the refusal as the last outcome, though a later nested signature would
+/// have verified; when one has verified, the refusal is the file's error.
+#[test]
+fn a_refusal_of_a_signature_set_aside_whole_does_not_mask_a_failed_primary() {
+    use crate::domain::SignaturePolicy::Any;
+    for whole in [
+        set_aside_figures::Kind::Empty,
+        set_aside_figures::Kind::TwoSigners,
+    ] {
+        let file = |values: Vec<u8>| {
+            let nested = vec![attr(cms::NESTED, values)];
+            let primary = signature(&pe_content, Sig::BadSignature, nested);
+            attach(base_pe(true), &primary, true)
         };
-        crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, &budget)
-    };
-    let report = run(3).unwrap();
-    let outcomes: Vec<_> = report
-        .signature_outcomes
-        .iter()
-        .map(|o| (o.nested_depth, o.verified, o.error.as_ref().map(|e| e.code)))
-        .collect();
-    assert_eq!(
-        outcomes,
-        [
-            (0, true, None),
-            (1, false, Some(ErrorCode::MalformedCms)),
-            (1, false, Some(ErrorCode::MalformedCms)),
-        ]
-    );
-    let error = crate::domain::VerificationError::from_internal(
-        run(2).unwrap_err(),
-        ErrorCode::InvalidCertificate,
-        Stage::Certificate,
-    );
-    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(error.details["resource"], "cms_objects");
+        let error = counted(&file(whole.der().repeat(2)), Any, 2).0.unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidSignature);
+        let codes: Vec<_> = error.signature_outcomes.unwrap();
+        let codes: Vec<_> = codes
+            .iter()
+            .map(|outcome| outcome.error.as_ref().unwrap().code)
+            .collect();
+        assert_eq!(
+            codes,
+            [
+                ErrorCode::InvalidSignature,
+                ErrorCode::MalformedCms,
+                ErrorCode::ResourceLimitExceeded
+            ]
+        );
+        let good = signature(&pe_content, Sig::Good, vec![]);
+        let later = file([whole.der().repeat(2), good.clone()].concat());
+        assert_eq!(counted(&later, Any, 4).0.unwrap().signatures.len(), 1);
+        let error = counted(&later, Any, 2).0.unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidSignature);
+        let file = file([good, whole.der()].concat());
+        assert_eq!(counted(&file, Any, 3).0.unwrap().signatures.len(), 1);
+        let error = counted(&file, Any, 2).0.unwrap_err();
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+        assert!(error.signature_outcomes.is_none());
+    }
+}
+
+/// CMS-017 and POLICY-003: under `all` a nested signature that does not parse
+/// or holds several SignerInfos is the file's own `malformed_cms`, and takes
+/// no report: none is left for it here.
+#[test]
+fn under_all_a_nested_signature_that_fails_whole_is_charged_nothing() {
+    use crate::domain::SignaturePolicy::All;
+    for whole in [
+        set_aside_figures::Kind::Empty,
+        set_aside_figures::Kind::TwoSigners,
+    ] {
+        let file = set_aside_figures::carrying(whole.der());
+        let error = counted(&file, All, 1).0.unwrap_err();
+        assert_eq!(error.code, ErrorCode::MalformedCms);
+        assert_eq!(error.signature_outcomes.unwrap().len(), 2);
+    }
+}
+
+/// POLICY-001: a primary that does not parse or holds several SignerInfos
+/// fails the file with its own error under both policies, and takes no
+/// report: none is left for it here.
+#[test]
+fn a_primary_that_fails_whole_is_charged_nothing() {
+    use crate::domain::SignaturePolicy::{All, Any};
+    use set_aside_figures::Kind;
+    for (whole, code) in [
+        (Kind::Empty, ErrorCode::MalformedCms),
+        (Kind::Algorithm, ErrorCode::UnsupportedAlgorithm),
+        (Kind::TwoSigners, ErrorCode::MalformedCms),
+    ] {
+        let file = attach(base_pe(true), &whole.der(), true);
+        for policy in [All, Any] {
+            let error = counted(&file, policy, 0).0.unwrap_err();
+            assert_eq!(error.code, code, "{whole:?} {policy:?}");
+            assert!(error.signature_outcomes.is_none());
+        }
+    }
 }
 
 /// CMS-017: the count is found once the envelope parses, before the

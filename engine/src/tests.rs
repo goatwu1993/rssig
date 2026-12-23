@@ -24,6 +24,7 @@ mod powershell_fixtures;
 mod psxml_fixtures;
 mod rdp_fixtures;
 mod rsa_key_sizes;
+mod set_aside_figures;
 mod set_order;
 mod signature_policy;
 mod signed_data_version;
@@ -761,6 +762,11 @@ fn rfc3161_signatures(nested: usize) -> Vec<u8> {
     timestamped_signatures(nested, true)
 }
 fn timestamped_signatures(nested: usize, rfc3161: bool) -> Vec<u8> {
+    timestamped_with(nested, rfc3161, vec![])
+}
+/// `timestamped_signatures`, the primary carrying the nested signatures
+/// `more` after its `nested` ones.
+fn timestamped_with(nested: usize, rfc3161: bool, more: Vec<u8>) -> Vec<u8> {
     let id = identity();
     let tsa = tsa_identity();
     let base = base_pe(true);
@@ -825,10 +831,11 @@ fn timestamped_signatures(nested: usize, rfc3161: bool) -> Vec<u8> {
             vec![tsa.cert.to_der().unwrap()],
         )
     };
-    if nested == 0 {
+    if nested == 0 && more.is_empty() {
         return signature(vec![]);
     }
-    let values: Vec<u8> = (0..nested).flat_map(|_| signature(vec![])).collect();
+    let mut values: Vec<u8> = (0..nested).flat_map(|_| signature(vec![])).collect();
+    values.extend(more);
     signature(vec![attr(cms::NESTED, values)])
 }
 /// The `certificates` budget (LIMIT-003): the test publisher's signature
@@ -1550,6 +1557,21 @@ fn write_core_fixtures(out: &mut Generated) {
         "limit-reports-65.exe",
         &attach(base_pe(true), &countersigned_signature(32), true),
     );
+    // LIMIT-003's `reports`: a countersigned primary takes two, and each
+    // nested signature `any` sets aside whole one, so 62 verify and the 63rd
+    // is refused; those of two SignerInfos are CMS-017's.
+    for (kind, nested) in [
+        ("unparsable", set_aside_figures::Kind::Empty),
+        ("two-signers", set_aside_figures::Kind::TwoSigners),
+    ] {
+        for count in [62, 63] {
+            let signature = timestamped_with(0, false, nested.der().repeat(count));
+            write(
+                &format!("limit-set-aside-{kind}-{count}.exe"),
+                &attach(base_pe(true), &signature, true),
+            );
+        }
+    }
     // LIMIT-003's `cms_objects`: 32 signatures, each with an RFC 3161
     // token, are 64 CMS objects and verify; with 33, the 33rd signature's
     // own SignedData is the 65th.

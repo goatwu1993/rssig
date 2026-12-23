@@ -759,6 +759,19 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A nested signature that `Any` sets aside whole counts toward the 64 of a file
+
+Under `SignaturePolicy::Any` a nested signature that does not parse, or that
+holds several SignerInfos (CMS-017), takes one of the 64 `reports` of a
+verification, as every other signature and timestamp examined does (LIMIT-003,
+LIMIT-T052). A file that holds such a signature and a PKCS#9 countersignature,
+and whose signatures and timestamps are more than 64 together, no longer
+verifies where it could. It fails `ErrorCode::ResourceLimitExceeded` at
+`Stage::Cms` with `details.resource` `reports`; but when its primary failed and
+no nested signature had verified before the 65th, the error is the primary's own
+failure, as for any refusal (POLICY-004), with that one as the last of its
+`signature_outcomes`. No API changes.
+
 #### A bundle's signatures expand to at most 4 MiB together
 
 An MSIX/AppX bundle whose `AppxSignature.p7x` parts, its own and its
