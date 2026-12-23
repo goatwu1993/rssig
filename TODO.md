@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T061` | TEST-T060 test: Find, or record as accepted, what the scan of `details` cannot see |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T043` | DOC-T042 docs: Say whether a low-risk pull request's rebase for a conflict needs a review round |
-| `BUILD` | `BUILD-T048` | BUILD-T047 build: Save what the other fuzz targets found when one fails |
+| `BUILD` | `BUILD-T051` | BUILD-T050 docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1065,12 +1065,19 @@ that.
   the target directory, which the Makefile expands unquoted, so a space there fails the test (on main at
   `c191409` too; found in the BUILD-T028 review). `scripts/lint-doc-tests.sh` splits `CARGO` into words too.
 - [ ] **BUILD-T045** build: Show how the scheduled fuzz runs ended where a session looks, and check the first ones.
-  GitHub notifies only the user who last changed a `cron` line, and nothing in the repository reports a run.
+  Required for 0.4.0: no pull request is fuzzed (BUILD-T048), so only the scheduled runs start by themselves, and nothing
+  in the repository reports one that fails; GitHub notifies only the user who last changed a `cron` line.
   Detail in [build-t045.md](docs/tasks/build-t045.md).
 - [ ] **BUILD-T047** build: Save what the other fuzz targets found when one fails (owner decision: CI change).
   A target that fails ends `make fuzz` with an error, so `fuzz.yml` skips "Minimize the corpus" and "Save the
   corpus": in every run until the finding is fixed, what every other target found is lost. The input that failed
   must not enter the saved corpus, or stop `make fuzz-cmin`.
+- [ ] **BUILD-T049** build: Build the fuzz targets on a pull request that changes `fuzz/`, `engine/` or `src/` (owner decision: CI change).
+  Clippy type-checks them for every pull request; no check builds them with nightly, the sanitizer and the linker, as the
+  runs on main do. Build them, and run none. Detail in [build-t049.md](docs/tasks/build-t049.md).
+- [ ] **BUILD-T050** docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target.
+  Owner decision (PR #388): "make sure task add fuzz target" (2026-12-23). AGENTS.md, "Fuzzing", asks for the target,
+  and nothing checks it. Detail in [build-t050.md](docs/tasks/build-t050.md).
 
 ### CRL
 

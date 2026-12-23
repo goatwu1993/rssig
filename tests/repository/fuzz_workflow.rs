@@ -1,17 +1,24 @@
-//! `.github/workflows/fuzz.yml` fuzzes pull requests, and main every six
-//! hours and longer once a week, never on a push (BUILD-T043). No schedule starts
-//! before the file is on main, and a mistake in these facts is silent there: a
-//! weekly run whose `cron` line `FUZZ_SECONDS` no longer names is as short as a
-//! six-hourly one, and a run that a newer one cancels saves nothing.
+//! `.github/workflows/fuzz.yml` fuzzes main every six hours and longer once a
+//! week, never on a push (BUILD-T043) or a pull request (BUILD-T048). No schedule
+//! starts before the file is on main, and a mistake in these facts is silent
+//! there: a weekly run whose `cron` line `FUZZ_SECONDS` no longer names is as
+//! short as a six-hourly one, and a run that a newer one cancels saves nothing.
+//! The Clippy run on the fuzz crate in CI's Lint job, which a pull request
+//! still gets, is held here too, on Linux alone, where that job runs. `make`
+//! gets no variable but `PATH`.
 
 use std::path::Path;
 use yaml_rust2::{Yaml, YamlLoader};
 
-/// The concurrency group: the branch, or the pull request, and the schedule.
+/// The concurrency group: the branch and the schedule.
 const GROUP: &str = "fuzz-${{ github.workflow }}-${{ github.ref }}-${{ github.event.schedule }}";
 
 /// The job's name, which `wait_for_ci` in
-/// `.claude/skills/pr-maintenance/commands.md` leaves out by this text.
+/// `.claude/skills/pr-maintenance/commands.md` leaves out by this text until it
+/// completes. No push to a pull request starts it, but a commit can still carry
+/// the check: a head pushed before BUILD-T048, a branch the workflow was started
+/// on by hand, a commit of main a scheduled run took. A commit without it has
+/// nothing to leave out.
 const JOB: &str = "Fuzz all targets";
 
 /// The step whose script is not compared.
@@ -41,17 +48,14 @@ const STEPS: &str = r"
 - name: Fuzz every target in fuzz/targets.txt
   run: make fuzz
 - name: Add a corpus saved meanwhile
-  if: github.event_name != 'pull_request'
   uses: actions/cache/restore
   with:
     path: fuzz/corpus
     key: fuzz-corpus-${{ github.run_id }}
     restore-keys: fuzz-corpus-
 - name: Minimize the corpus
-  if: github.event_name != 'pull_request'
   run: make fuzz-cmin
 - name: Save the corpus
-  if: github.event_name != 'pull_request'
   uses: actions/cache/save
   with:
     path: fuzz/corpus
@@ -131,11 +135,7 @@ fn problems(workflow: &str, document: &str) -> Vec<String> {
         &parsed,
         &["concurrency", "jobs", "name", "on", "permissions"],
     );
-    hold(
-        "`on`",
-        on,
-        &["pull_request", "schedule", "workflow_dispatch"],
-    );
+    hold("`on`", on, &["schedule", "workflow_dispatch"]);
     let manual = &on["workflow_dispatch"];
     hold("`workflow_dispatch`", manual, &["inputs"]);
     hold("the manual run's inputs", &manual["inputs"], &["seconds"]);
@@ -165,9 +165,6 @@ fn problems(workflow: &str, document: &str) -> Vec<String> {
     );
     if parsed["name"].as_str() != Some("Fuzz") {
         found.push("the workflow is not named \"Fuzz\"".to_owned());
-    }
-    if !on["pull_request"].is_null() {
-        found.push("not every pull request is fuzzed".to_owned());
     }
 
     let crons: Vec<&str> = on["schedule"]
@@ -235,7 +232,7 @@ fn problems(workflow: &str, document: &str) -> Vec<String> {
         found.push(format!("the concurrency group is `{group}`"));
     }
     let cancel = &parsed["concurrency"]["cancel-in-progress"];
-    if cancel.as_str() != Some("${{ github.event_name == 'pull_request' }}") {
+    if cancel.as_bool() != Some(false) {
         found.push(format!("a newer run cancels an older one: {cancel:?}"));
     }
 
@@ -286,7 +283,7 @@ fn committed() -> (String, String) {
 }
 
 #[test]
-fn main_is_fuzzed_every_six_hours_and_weekly_and_not_on_a_push() {
+fn main_is_fuzzed_every_six_hours_and_weekly_and_no_push_or_pull_request_is() {
     let (workflow, document) = committed();
     assert_eq!(problems(&workflow, &document), Vec::<String>::new());
 }
@@ -296,11 +293,20 @@ fn a_broken_fuzz_workflow_is_reported() {
     let (workflow, document) = committed();
     for (from, to, problem) in [
         (
-            "  pull_request:\n",
-            "  push:\n    branches: [main]\n  pull_request:\n",
+            "  workflow_dispatch:\n",
+            "  push:\n    branches: [main]\n  workflow_dispatch:\n",
             "the keys of `on`",
         ),
-        ("  pull_request:\n", "", "the keys of `on`"),
+        (
+            "  workflow_dispatch:\n",
+            "  pull_request:\n  workflow_dispatch:\n",
+            "the keys of `on`",
+        ),
+        (
+            "  workflow_dispatch:\n",
+            "  pull_request_target:\n  workflow_dispatch:\n",
+            "the keys of `on`",
+        ),
         ("name: Fuzz\n", "name: [Fuzz\n", "not YAML"),
         (
             "name: Fuzz\n",
@@ -351,18 +357,18 @@ fn a_broken_fuzz_workflow_is_reported() {
         ("\"17 3 * * 1\"", "\"13 5 * * 1\"", "FUZZ_SECONDS is"),
         ("-${{ github.event.schedule }}", "", "concurrency group is"),
         (
-            "      - name: Minimize the corpus\n        if: github.event_name != 'pull_request'\n",
             "      - name: Minimize the corpus\n",
+            "      - name: Minimize the corpus\n        if: github.event_name == 'schedule'\n",
             "the steps are",
         ),
         ("-${{ github.ref }}", "", "concurrency group is"),
         (
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            "cancel-in-progress: false",
             "cancel-in-progress: true",
             "cancels an older one",
         ),
         (
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            "cancel-in-progress: false",
             "cancel-in-progress: ${{ github.event_name != 'schedule' }}",
             "cancels an older one",
         ),
@@ -387,7 +393,7 @@ fn a_broken_fuzz_workflow_is_reported() {
             "jobs:\n  other:\n    runs-on: ubuntu-latest\n",
             "the keys of `jobs`",
         ),
-        // `actions/cache` also saves, on a pull request too.
+        // `actions/cache` also saves, when the job ends.
         (
             "corpus\n        uses: actions/cache/restore@",
             "corpus\n        uses: actions/cache@",
@@ -402,11 +408,6 @@ fn a_broken_fuzz_workflow_is_reported() {
             "name: Fuzz\n",
             "name: Fuzz\nenv:\n  FUZZ_TARGETS: parse_pe\n",
             "the keys of the workflow",
-        ),
-        (
-            "  pull_request:\n",
-            "  pull_request:\n    paths: [fuzz/**]\n",
-            "not every pull request",
         ),
         (
             "  workflow_dispatch:\n",
@@ -444,7 +445,7 @@ fn a_broken_fuzz_workflow_is_reported() {
         ),
         (
             "    name: Fuzz all targets\n",
-            "    name: Fuzz all targets\n    if: github.event_name == 'pull_request'\n",
+            "    name: Fuzz all targets\n    if: github.event_name == 'schedule'\n",
             "the keys of the job are",
         ),
         (
@@ -506,5 +507,154 @@ fn a_broken_fuzz_workflow_is_reported() {
             found.iter().any(|text| text.contains(problem)),
             "{from:?} -> {to:?}: {found:?}"
         );
+    }
+}
+
+/// Cargo's arguments for the Clippy run that type-checks every fuzz target.
+#[cfg(target_os = "linux")]
+const FUZZ_CLIPPY: &str = "clippy --manifest-path fuzz/Cargo.toml --locked -- -D warnings";
+
+/// What `make` prints and whether it succeeds, for `makefile` run in the
+/// repository with no variable but `PATH`, whose first directory is `bin`.
+#[cfg(target_os = "linux")]
+fn make(bin: &Path, makefile: &Path, args: &[&str]) -> (bool, Vec<String>) {
+    let path = std::env::var_os("PATH").expect("PATH is set");
+    let path = std::iter::once(bin.to_owned()).chain(std::env::split_paths(&path));
+    let output = std::process::Command::new("make")
+        .args(["-s", "--no-print-directory", "-f"])
+        .arg(makefile)
+        .args(args)
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .env_clear()
+        .env("PATH", std::env::join_paths(path).unwrap())
+        .output()
+        .expect("make runs");
+    let printed = String::from_utf8(output.stdout).unwrap();
+    let lines = printed.lines().map(str::to_owned).collect();
+    (output.status.success(), lines)
+}
+
+/// The problems of the Lint job of `ci.yml`, and of what `make lint` and
+/// `make fuzz-lint` do with `makefile`. `make` is asked and no rule is read,
+/// so the spelling of a rule does not matter. `dir` holds a stand-in `cargo`
+/// that fails for [`FUZZ_CLIPPY`] alone.
+#[cfg(target_os = "linux")]
+fn lint_problems(ci: &str, makefile: &str, dir: &Path) -> Vec<&'static str> {
+    let mut found = Vec::new();
+    let ci = &YamlLoader::load_from_str(ci).expect("ci.yml is YAML")[0];
+    let job = &ci["jobs"]["lint"];
+    let steps = job["steps"].as_vec().into_iter().flatten();
+    let lint: Vec<&Yaml> = steps
+        .filter(|step| step["run"].as_str() == Some("make lint"))
+        .collect();
+    // A step's own `if` or `continue-on-error` would skip it or hide a failure.
+    if lint.len() != 1 || keys(lint[0]) != ["name", "run"] {
+        found.push("the Lint job does not run `make lint` in one plain step");
+    }
+    // The Makefile takes `CARGO` from the environment.
+    if !ci["env"].is_badvalue() || keys(&job["env"]) != ["CARGO_TERM_COLOR"] {
+        found.push("the Lint job's environment has another variable");
+    }
+
+    let path = dir.join("Makefile");
+    std::fs::write(&path, makefile).unwrap();
+    // A dry run prints a command without a `-` before it, so `fuzz-lint` is
+    // run, with the stand-in alone: `-o` leaves out `fuzz-check`, whose own
+    // failure says nothing of Clippy.
+    let (passed, printed) = make(dir, &path, &["-o", "fuzz-check", "fuzz-lint"]);
+    if passed || !printed.contains(&format!("stand-in: {FUZZ_CLIPPY}")) {
+        found.push("`make fuzz-lint` does not fail when Clippy fails on the fuzz crate");
+    }
+    // `make lint` runs far more, so it is a dry run.
+    let (_, printed) = make(dir, &path, &["-n", "lint"]);
+    if !printed.contains(&format!("cargo {FUZZ_CLIPPY}")) {
+        found.push("`make lint` does not list Clippy on the fuzz crate");
+    }
+    found
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn lint_runs_clippy_on_the_fuzz_crate() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let ci = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+    let makefile = std::fs::read_to_string(root.join("Makefile")).unwrap();
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-fuzz-lint-{}", std::process::id()));
+    let _remove = crate::Scratch::new(&dir);
+    let cargo = dir.join("cargo");
+    let script = format!("#!/bin/sh\necho \"stand-in: $*\"\n[ \"$*\" != \"{FUZZ_CLIPPY}\" ]\n");
+    std::fs::write(&cargo, script).unwrap();
+    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(lint_problems(&ci, &makefile, &dir), Vec::<&str>::new());
+
+    let step = "the Lint job does not run `make lint` in one plain step";
+    let variable = "the Lint job's environment has another variable";
+    let run = "        run: make lint\n";
+    let twice = format!("{run}      - name: Again\n{run}");
+    let color = "    name: Lint\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    env:\n";
+    let stubbed = format!("{color}      CARGO: \"true\"\n");
+    for (from, to, problem) in [
+        (run, "        run: cargo fmt --check\n", step),
+        (run, "        run: make lint || true\n", step),
+        (
+            run,
+            "        run: make lint\n        if: github.event_name == 'push'\n",
+            step,
+        ),
+        (
+            run,
+            "        run: make lint\n        continue-on-error: true\n",
+            step,
+        ),
+        (run, &twice, step),
+        (color, &stubbed, variable),
+        ("\njobs:\n", "\nenv:\n  CARGO: \"true\"\njobs:\n", variable),
+    ] {
+        assert_eq!(ci.matches(from).count(), 1, "{from:?}");
+        let found = lint_problems(&ci.replace(from, to), &makefile, &dir);
+        assert_eq!(found, [problem], "{to:?}");
+    }
+
+    // A failing `fuzz-check` is no problem of these rules.
+    let check = "\nfuzz-check:\n\t./fuzz/check.sh\n";
+    assert_eq!(makefile.matches(check).count(), 1);
+    let drifted = makefile.replace(check, "\nfuzz-check:\n\tfalse\n");
+    assert_eq!(lint_problems(&ci, &drifted, &dir), Vec::<&str>::new());
+
+    let fails = "`make fuzz-lint` does not fail when Clippy fails on the fuzz crate";
+    let lists = "`make lint` does not list Clippy on the fuzz crate";
+    let line = format!("\t$(CARGO) {FUZZ_CLIPPY}\n");
+    let ignored = line.replace("\t$", "\t-$");
+    let allowed = line.replace(" -- -D warnings", "");
+    let other = line.replace("fuzz/Cargo.toml", "limbo/Cargo.toml");
+    let forgiven = line.replace('\n', " || true\n");
+    let seed = "\n.PHONY: fuzz-seed\n";
+    let second = |rule: &str| {
+        format!(
+            "\n{rule} fuzz-check\n\t$(CARGO) fmt --check --manifest-path fuzz/Cargo.toml\n{seed}"
+        )
+    };
+    let (same, spaced) = (second("fuzz-lint:"), second("fuzz-lint :"));
+    for (from, to, problems) in [
+        ("\nlint: fuzz-lint ", "\nlint: ", &[lists][..]),
+        (&line, "", &[fails, lists]),
+        // It fails, but not because Clippy did.
+        (&line, "\tfalse\n", &[fails, lists]),
+        // The dry run cannot tell these two from the real one.
+        (&line, &ignored, &[fails]),
+        (seed, "\n.IGNORE:\n\n.PHONY: fuzz-seed\n", &[fails]),
+        (&line, &allowed, &[fails, lists]),
+        (&line, &other, &[fails, lists]),
+        (&line, &forgiven, &[fails, lists]),
+        (seed, &same, &[fails, lists]),
+        (seed, &spaced, &[fails, lists]),
+        ("CARGO ?= cargo\n", "CARGO := true\n", &[fails, lists]),
+    ] {
+        assert_eq!(makefile.matches(from).count(), 1, "{from:?}");
+        let found = lint_problems(&ci, &makefile.replace(from, to), &dir);
+        assert_eq!(found, problems, "{to:?}");
     }
 }

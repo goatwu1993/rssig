@@ -224,19 +224,28 @@ check green, every required task of its milestone but the release task done
    on a branch that points at that commit. A macOS job cancelled with no steps
    never got a runner and tested nothing: run it again. One cancelled after 20
    minutes timed out: read its log.
-5. **Tag.** Tag the release PR's squash commit with an annotated
+5. **Fuzz run.** Start the `Fuzz` workflow by hand on the same commit, as in
+   step 4 (`gh workflow run fuzz.yml --ref main -f seconds=300`), and see it
+   pass before the tag: no pull request or push is fuzzed (BUILD-T048), so the
+   last merges may have met no fuzz run. 300 seconds a target is five times a
+   six-hourly run's. A target that crashes, hangs or runs out of memory is a
+   finding, handled before the tag ([fuzzing](fuzzing.md#handling-a-finding)).
+   A target that does not build was not fuzzed, nor was any target when the job
+   fails before the step that fuzzes: read the log, fix the cause (the nightly toolchain, which is
+   not pinned, can be one) and start the run again.
+6. **Tag.** Tag the release PR's squash commit with an annotated
    tag `v<version>` whose message is the changelog section, and push the tag.
    The owner pushes the tag ("The tag is the owner's, after the merge.",
    in the squash commit of 0.3.0, f2cab79, PR #259); the session prepares
    the tag's message.
-6. **Artifacts** (only when binaries are distributed; BUILD-T009 decides). For
+7. **Artifacts** (only when binaries are distributed; BUILD-T009 decides). For
    each runtime-tested target, build reproducibly (below), archive
    `rssig-<version>-<target>.tar.gz` holding the binary, `README.md`,
    `LICENSE` and `NOTICE`, and record `sha256sum rssig-*.tar.gz > SHA256SUMS`.
    These commands assume GNU tar and coreutils; on macOS use `gtar` (Homebrew
    `gnu-tar`) and `shasum -a 256`, which writes the same format.
    Attach the archives and `SHA256SUMS` to the GitHub release.
-7. **Crates.** Only once publishing is decided (not for 0.2.0 or 0.3.0):
+8. **Crates.** Only once publishing is decided (not for 0.2.0 or 0.3.0):
    `cargo publish -p rssig-engine`, then `-p rssig`. Before the first publish, add `repository` and `documentation`
    to both manifests (`cargo package` warns that they are missing).
 

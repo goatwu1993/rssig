@@ -3,9 +3,12 @@
 Task detail for **BUILD-T045** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox.
 
-- **Why.** No push to main is fuzzed (BUILD-T043), so a crash on main shows in a
-  scheduled run alone. GitHub notifies only the user who last changed a `cron`
-  line, and the run shows on no pull request.
+- **Why.** No push to main (BUILD-T043) and no pull request (BUILD-T048) is
+  fuzzed, so the only runs that start by themselves are the scheduled ones; the
+  release checklist adds one by hand before a tag. GitHub notifies only the user
+  who last changed a `cron` line, and the run shows on no pull request. So
+  between releases a crash that a scheduled run finds can go unseen, and 0.4.0
+  requires this task.
 - **The signal.** `make status` can print how the newest scheduled runs ended,
   with the read access it has; the command is in
   [fuzzing.md](../fuzzing.md#continuous-integration). A GitHub issue would need

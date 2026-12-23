@@ -31,6 +31,9 @@ required BUILD-T032
 required BUILD-T033
 required BUILD-T036
 required BUILD-T037
+required BUILD-T045
+required BUILD-T048
+required BUILD-T050
 required CAB-T001
 required CLI-T001
 required CLI-T002
@@ -214,9 +217,9 @@ if-ready BUILD-T041
 if-ready BUILD-T042
 if-ready BUILD-T043
 if-ready BUILD-T044
-if-ready BUILD-T045
 if-ready BUILD-T046
 if-ready BUILD-T047
+if-ready BUILD-T049
 if-ready DOC-T036
 if-ready DOC-T037
 if-ready CRL-T104

@@ -2,6 +2,9 @@
 
 Record of **BUILD-T043**, finished in PR #378.
 
+2026-12-23: [BUILD-T048](build-t048.md) stopped fuzzing pull requests. What this
+record says of a pull request's run held until then; the rest stands.
+
 ## Task scope
 
 ```yaml

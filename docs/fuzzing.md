@@ -9,8 +9,9 @@ only after a token's signature verifies, and
 the application package (`rssig`)
 only for the default CRL source's URL policy (`check_url`). They need a
 nightly toolchain and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), so
-they are optional: `cargo test --locked`, `make lint`, and the stable build
-never compile or run them. `fuzz/` has its own `[workspace]` and lockfile.
+they are optional: `cargo test --locked` and the stable build never compile or
+run them, and `make lint` type-checks them on stable and runs none. `fuzz/` has
+its own `[workspace]` and lockfile.
 
 ## Property
 
@@ -155,25 +156,33 @@ one build:
 
 | Trigger | Per target | Corpus cache |
 | --- | --- | --- |
-| Pull request | 60 seconds | Restored, never saved |
 | Schedule on `main` every six hours, at 02:13, 08:13, 14:13 and 20:13 UTC | 60 seconds | Restored, minimized, saved |
 | Weekly schedule on `main`, Mondays 03:17 UTC | 900 seconds, or 16,200 divided by the number of targets if less | Restored, minimized, saved |
 | Manual dispatch | `seconds` input, at most 16,200 divided by the number of targets: 270 minutes of fuzzing, leaving 75 of the 345-minute job for the build, cache and minimization | Restored, minimized, saved |
 
-The pull-request, six-hourly and weekly durations shrink to 16,200 seconds divided by the
+The six-hourly and weekly durations shrink to 16,200 seconds divided by the
 number of targets when they would exceed it, so adding targets never fails
 those runs; a larger manual `seconds` input is refused.
 
-A push to `main` starts no fuzz run (owner, 2026-12-23, BUILD-T043). So a crash
-that a merge brings to `main` and its pull request's run did not find shows
-hours late, or a day: a run is due every six hours, GitHub has started every
+A push to `main` starts no fuzz run (owner, 2026-12-23, BUILD-T043), and neither
+does a pull request (owner, 2026-12-23, BUILD-T048). So no check of a pull
+request finds a crash that only fuzzing finds. The next run on `main` after the
+merge is the first that can: one is due every six hours, GitHub has started every
 scheduled run of this workflow so far hours late
 ([the runs](tasks/build-t043.md#when-github-started-the-weekly-run)), and it may
 drop one. The run that shows the crash covers every merge since the last.
 
-A newer push to a pull request cancels its older run. No other run is cancelled
-while it runs, as it saves the corpus only at its end: a newer one of the same
-schedule, or a newer manual one of the same branch, waits. GitHub lets
+A session starts the workflow by hand for no pull request and no push, and never
+without need (owner, 2026-12-23, BUILD-T043, for a push; "fuzz only on main, not
+on pr" and "make sure a agent do not run it unnecessary"). BUILD-T048 reads one need from that so far,
+the run the [release checklist](release.md#release-checklist) asks for; a task
+that needs another run on `main` names it in its scope. To fuzz a change before
+its merge, run the target it touches locally
+(`make fuzz FUZZ_TARGETS=<target>`, under [Running](#running)).
+
+No run is cancelled while it runs, as it saves the corpus only at its end: a
+newer one of the same schedule, or a newer manual one of the same branch, waits.
+GitHub lets
 [one run wait](https://docs.github.com/en/actions/concepts/workflows-and-actions/concurrency)
 in such a group, and a newer one replaces it. So a six-hourly run is lost when
 two more arrive while one still runs: when one lasts about two periods, which the
@@ -182,15 +191,15 @@ together. The run that replaced it fuzzes the same `main` or a newer one. The tw
 schedules wait apart, so a six-hourly run never replaces a waiting weekly one.
 
 The cached corpus accumulates inputs across runs, so each run starts from what
-earlier runs discovered instead of from the fixtures alone. A run that saves the
-corpus first adds to its own the newest corpus another run of its branch saved
+earlier runs discovered instead of from the fixtures alone. Before a run saves the
+corpus it adds to its own the newest corpus another run of its branch saved
 while it fuzzed, since the next run restores only the newest save; one saved
 while it minimizes is missed. GitHub
 [searches a branch's own saves first](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)
 and those of `main` only when it finds none, so a manual run on another branch
 restores the corpus of `main` until that branch has a save of its own, and then
 that one alone; `main` never reads it. Crashing inputs are
-uploaded as a workflow artifact, `fuzz-artifacts`, kept 14 days. Pull-request runs are a regression smoke
+uploaded as a workflow artifact, `fuzz-artifacts`, kept 14 days. The six-hourly runs are a regression smoke
 test; the weekly run is the one expected to find new behavior. The nightly
 toolchain is not pinned, so a toolchain regression can fail this workflow
 independently of a change.
@@ -210,8 +219,11 @@ The step "Fuzz every target in fuzz/targets.txt" ends with the names of the
 targets that failed; then follow [Handling a finding](#handling-a-finding).
 
 `make lint` (and therefore the stable Lint job) runs `make fuzz-lint`:
-`fuzz/check.sh`, then rustfmt and Clippy on the fuzz crate. Clippy compiles the
-targets, so an `rssig-engine` or `rssig` API change that breaks one fails Lint without nightly.
+`fuzz/check.sh`, then rustfmt and Clippy on the fuzz crate. Clippy type-checks
+every target, so an `rssig-engine` or `rssig` API change that breaks one fails a
+pull request's Lint without nightly. No check of a pull request builds the
+targets as `cargo fuzz` does, on nightly with the sanitizer and linked, so a
+break that only that build shows appears in a run on `main` (BUILD-T049).
 
 ## Maintenance
 
@@ -237,8 +249,8 @@ CA, input split and harness calls, and which `engine/tests/chain_harness.rs`
 includes too: its seed tests check through `run` that `path-leaf.der` and
 `path-chain-leaf-no-eku.der` reach accepted paths, and
 `the_verify_chain_target_runs_the_shared_file_and_nothing_else` fails if the
-target's code (comments aside) is anything but that call. `make lint` builds
-the target with Clippy, so the shared file must also build there.
+target's code (comments aside) is anything but that call. `make lint`
+type-checks the target with Clippy, so the shared file must type-check there too.
 
 The `match_tsa_name` target likewise only calls `run` in
 `engine/tests/common/tsa_name_input.rs`, which the engine's unit tests in
