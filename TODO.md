@@ -160,6 +160,7 @@ that.
   Owner decision (PR #324): Bouncy Castle's 262,144 nodes in place of the
   200,000 issuers; the 100 signature checks, the 250,000 subtrees and
   PATH-029's policy steps stay as the search's own (2026-12-16, option C).
+  Waits for LIMIT-T027.
 - [ ] **LIMIT-T031** fix: Read nested signatures on the primary signature only, as osslsigncode and jsign do.
   LIMIT-004's depth of eight is rssig's own figure; relic reads no nested
   signature. A nested signature inside a nested one would fail the file,
@@ -167,6 +168,7 @@ that.
   [limit-t027.md](docs/tasks/limit-t027.md#nested-signatures-limit-t031).
   Owner decision (PR #324): read the primary's nested signatures only; one
   inside a nested signature fails the file (2026-12-16, option B).
+  Waits for LIMIT-T027.
 - [ ] **LIMIT-T032** fix: Bound `parse` by the limits of each structure, as verification is (owner decision).
   LIMIT-008's depth of eight, 64 objects, 16 MiB, 65,536 nodes and 97 DER
   levels are rssig's own; Bouncy Castle reads 64 constructed levels and
@@ -174,6 +176,7 @@ that.
   countersigner as levels, so it reads what verification reads after
   LIMIT-T031; dropping a count accepts more, so it is asked first. Step 8 of
   [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
+  Waits for LIMIT-T027.
 - [ ] **LIMIT-T033** fix: Decide which of the command line's limits stay, as no reference has them (owner decision).
   LIMIT-005 to LIMIT-007: bytes read for a file and a command, counts of
   files, roots and CRLs, and bytes of a report. OpenSSL reads `INT_MAX`
@@ -184,6 +187,7 @@ that.
   engine's 64 as well. Step 10 of
   [limit-t027.md](docs/tasks/limit-t027.md#order-of-work); a recommendation is
   [there](docs/tasks/limit-t027.md#the-command-line-limit-t033-and-retrieval-crl-t141).
+  Waits for LIMIT-T027.
 - [ ] **LIMIT-T035** fix: Decide the figures of one structure that are no reference's (owner decision).
   The path length of six (PATH-024; OpenSSL 100, Bouncy Castle 5), 64
   SignerInfos (CMS-010), 16,384 children of a DER element, an opaque
@@ -194,6 +198,7 @@ that.
   accepts more. Step 11 of [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
   Owner decision (PR #324), for the path length: five, counted as today,
   every intermediate (2026-12-16). The other figures are still the owner's.
+  Waits for LIMIT-T027.
 - [ ] **LIMIT-T040** fix: Decide what bounds the CRL signatures of one path search (owner decision).
   A search checks each CRL of an issuer's name under each issuer key of that name on the paths it
   offers rssig's check: CRLs × keys, outside its 100 signature checks. LIMIT-T038 checks a pair once
@@ -375,8 +380,13 @@ that.
   in a directoryName of an authorityKeyIdentifier, subjectAltName, nameConstraints, cRLDistributionPoints,
   issuingDistributionPoint or a CRL entry's certificateIssuer it still decodes and compares by its bytes
   only. OpenSSL decodes extensions apart from the certificate and may mark it invalid instead of refusing it
-  (`crypto/x509/v3_purp.c`, not yet read for this); find what OpenSSL and Bouncy Castle do there. Refusing
-  rejects more: agent's call. Found in PATH-T057.
+  (`crypto/x509/v3_purp.c`, not yet read for this); find what OpenSSL and Bouncy Castle do there.
+  Refusing rejects more. A fix that changes the rule of a Decided entry that pins acceptance is asked
+  first. Among them, PATH-040 and CRL-041 compare such a name by its bytes, PATH-013 fails a certificate
+  whose extension does not decode, CRL-013 never reads a CRL whose issuingDistributionPoint does not,
+  CRL-044 uses a CRL that verifies whatever its authorityKeyIdentifier names by issuer and serial, and
+  CRL-005 counts a listing in a CRL whose authorityKeyIdentifier is malformed beside a usable CRL. A fix
+  that changes no such rule is the agent's call. Found in PATH-T057.
 - [ ] **PATH-T059** fix: Charge the path builder's name preparation to the budget.
   The search decodes each distinct name once (`Names::class`, PATH-037) and charges nothing,
   where `rdp::usage_steers_the_path` charges `decoded_bytes` for the same work. Linear, so a
@@ -449,6 +459,7 @@ that.
   `HttpCrlSource`'s limits stay and with which figures
   ([limit-t027.md](docs/tasks/limit-t027.md#crl-retrieval-limit-002-crl-039-crl-045-crl-046)).
   LIMIT-T006 and LIMIT-T008 pin today's, and LIMIT-T010 documents it.
+  Waits for LIMIT-T027.
 - [ ] **CRL-T006** fix: Decide unsupported-but-applicable CRL handling. Partly decided in PR #60: the best CRL decides, as in OpenSSL and Bouncy Castle, so a stale, delta, indirect, unsupported or out-of-scope CRL is set aside when another CRL of the issuer is usable and authoritative (full-plus-delta and old-beside-current deployments verify). Detail in [crl-t006.md](docs/tasks/crl-t006.md).
   Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-T076 and CRL-T077:
   a `removeFromCRL` entry in a delta CRL, and an indirect CRL entry whose certificateIssuer names another CA,
@@ -501,6 +512,7 @@ that.
   is reported, but it also decides that points left once accepted bodies spend
   a request's allowance are not tried, which the two
   `crl-046-a-spent-byte-allowance-` and `-a-byte-short-` cases pin. From CRL-T037.
+  Waits for CRL-T080.
 - [ ] **CRL-T056** docs: Decide whether CRL-037's refusals need an acceptance entry.
   CRL-037 pins diagnostics, but a URL it refuses can turn a verified result
   into `revocation_unknown` (its Note, split-horizon names); check the index
@@ -575,6 +587,7 @@ that.
   answered since CRL-T057, while it names CRL-026 (the outcome kinds); move
   and rename it, with its guard test, in a reindex PR (the agent's call
   before 1.0, AGENTS.md "Pre-1.0 flow"; found in PR #141 review).
+  Waits for TSA-T003.
 - [ ] **CRL-T082** fix: Decide whether a clean redirect target that respells the body's own point is a redirect.
   A body naming point P that reports `final_url` as another clean spelling of
   P (an upper-case host, an explicit default port) keeps that target as
@@ -594,8 +607,10 @@ that.
   CRL-025 (a role-only partition alone is unsupported) pins one of the
   rejections CRL-056 (a CRL is usable only if rssig's CRL reader admits it)
   states; CRL-056 leaves it to CRL-025 for now. Merge them, rename the cases,
-  in an owner-approved reindex PR (AGENTS.md, "Pinned expectations" rule 8;
-  found in PR #174 review).
+  in a reindex PR, the agent's call unless it changes the rule of a Decided
+  entry that pins acceptance (AGENTS.md "Pre-1.0 flow" items 1 and 2; found
+  in PR #174 review).
+  Waits for CMS-T007. Its PR also finishes CRL-T097.
 - [ ] **CRL-T096** docs: Compare CRL-056's reading rules with OpenSSL and Bouncy Castle.
   CRL-056 cites webpki 0.103.16, which rssig's reader matches, and RFC 5280
   only. Cite, rule by rule, what OpenSSL and Bouncy Castle do at the commits
@@ -607,8 +622,10 @@ that.
   `crl-012-root-entry-critical-extension-crl-unsupported` and the like pin
   which CRLs the reader rejects and how, but name CRL-012 (the best usable CRL
   decides). Move each to the entry that asks its question, renaming cases and
-  fixtures, in an owner-approved reindex PR (AGENTS.md, "Pinned expectations"
-  rules 7 and 8; found in PR #174 review). With CRL-T095.
+  fixtures, in a reindex PR, the agent's call unless it changes the rule of a
+  Decided entry that pins acceptance (AGENTS.md "Pre-1.0 flow" items 1 and 2;
+  found in PR #174 review).
+  Waits for CRL-T095, whose PR finishes it.
 - [ ] **CRL-T084** docs: Reword the retrieval comment that says webpki rejected a path rssig accepted.
   `Retrieval` (`engine/src/retrieval.rs`, `uncovered`) explains a result that
   names no certificate as webpki rejecting a path rssig's evaluation accepted;
@@ -738,9 +755,6 @@ that.
   CRL-T126 a partition named after the issuer or an issuerAltName entry
   decides for it, and a wrong match is caught by the spec cases only.
   Require `scope_name_holds`-style proof there. Found in the CRL-T126 review.
-
-### POLICY
-
 - [ ] **CRL-T076** fix: Let neither a delta CRL's removeFromCRL entry nor an indirect entry naming another CA revoke beside a full CRL.
   Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1511`, `:1817`, `:1821`, `x_crl.c:495-517`, `:553`
   and bc-java e03fee0b `PKIXCRLStoreSelector.java:214`, `RFC3280CertPathUtilities.java:1706-1708`,
@@ -753,6 +767,9 @@ that.
   Owner decision (PR #143, 2026-12-01, in the Claude conversation). Today a delta CRL is set aside beside a full CRL and unusable alone (CRL-T006, PR #60). Decide the
   preconditions (OpenSSL requires freshestCRL and a matching base CRL number; Bouncy Castle does not) in the entry,
   including a delta over a base without cRLNumber, which CRL-063 admits as a full CRL.
+
+### POLICY
+
 - [ ] **POLICY-T004** fix: Give an MSIX/AppX signature whose digest algorithm differs from the block map's a code `--signatures any` can set aside.
   It is `invalid_appx` today (an untyped check in `appx::block_map`), a
   container code, so under `any` it fails the file although it is that
@@ -762,7 +779,10 @@ that.
   Named POLICY-T006 in PR #146's commit, a number PR #148 had already taken.
   PR #146 made the whole entry Decided with the owner's bundle-binding point
   (PR #143); the `own_failure` placement and the untyped-error rule were never
-  decided. A reindex: needs the owner's approval (found in the review of PR #146).
+  decided. A reindex, the agent's call unless it changes the rule of a Decided
+  entry that pins acceptance (AGENTS.md "Pre-1.0 flow" items 1 and 2; found in
+  the review of PR #146).
+  Waits for POLICY-T009.
 - [ ] **POLICY-T008** fix: Report the bundle's signature policy and outcomes on a bundle-binding `appx_publisher_mismatch`.
   The error is raised after the bundle's walk ended, so it carries neither,
   and POLICY-004 does not place it; under `any` a consumer cannot see which
@@ -770,8 +790,11 @@ that.
 - [ ] **POLICY-T009** refactor: Settle the one index for the bundle binding under `all`.
   POLICY-002 states it, while `tests/decision-claims.json` gives
   `appxbundle-different-signer` to the APPX `publisher` candidate rule. Point
-  the case at POLICY-002 (renaming it) or keep the rule in `APPX-`; a reindex
-  needs the owner (found in the review of PR #146).
+  the case at POLICY-002 (renaming it) or keep the rule in `APPX-`; a reindex,
+  the agent's call unless it changes the rule of a Decided entry that pins
+  acceptance (AGENTS.md "Pre-1.0 flow" items 1 and 2; found in the review of
+  PR #146).
+  Waits for CRL-T099.
 
 ### ALG
 
@@ -821,6 +844,7 @@ that.
   limits, LIMIT-001's bounds), unrecorded departures (CMS-003, CMS-008,
   CMS-011, the SpcSpOpusInfo profile) and drifted citations. No verdict
   changes. Detail in [cms-t012.md](docs/tasks/cms-t012.md).
+  Waits for CMS-T007 and POLICY-T010.
 - [ ] **CMS-T013** fix: Decide where the ESS and cmsAlgorithmProtect attributes may sit (owner decision).
   CMS-019 places only RFC 5652's four attributes. OpenSSL
   `crypto/cms/cms_att.c:49-51` also fails signingCertificate,
@@ -839,7 +863,9 @@ that.
   one among the signed attributes is ignored (a countersignature there is
   rejected by CMS-019). No case or entry pins this; no RFC
   places the Microsoft attributes, so the reason is Microsoft's documents or
-  a written argument (found in PR #302, CMS-T011, review round 5).
+  a written argument (found in PR #302, CMS-T011, review round 5). Asked
+  first if its rule accepts more (honouring such an attribute) or changes
+  CMS-011's rule (Decided, pins acceptance); otherwise the agent's call.
 
 ### APPX
 
@@ -963,6 +989,7 @@ that.
   expectations" rule 1, docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
+  Waits for TSA-T003 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
   report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s
@@ -970,18 +997,23 @@ that.
   on a case-insensitive file system a `mod foo;` that opens `foo.RS` escapes them.
   CLI-T019 made `rust_files` and the unsafe-scope check case-insensitive; share one
   predicate. From the CLI-T019 review (PR #287).
-- [ ] **TEST-T049** test: Read doc tests as rustdoc does in the unsafe-scope check.
+- [ ] **TEST-T049** test: Make the unsafe-scope check read doc tests, comments and Cargo configs as Rust and Cargo do.
   `doc_test_findings` (`tests/repository/unsafe_scope.rs`, CLI-T019) takes an
   indented block as code only at five spaces after `///`, and ends a fenced block
   at any line that is not a doc comment; rustdoc strips the common indentation
   and joins an item's doc lines across attributes, so an `unsafe` doc test in
-  either layout passes the check. From the CLI-T019 review (PR #287).
+  either layout passes the check. The same check also reads `/***…*/`, a plain
+  comment, as a block doc comment, and its `cargo_configs` skips a `.cargo`
+  that is a symbolic link to a directory, which Cargo follows. From the
+  CLI-T019 review (PR #287, rounds 11 and 12).
 - [ ] **TEST-T051** test: Check the doc-example tag model against the running rustdoc.
   `reading` (`tests/repository/doc_examples.rs`, TEST-T050) models how rustdoc 1.97
   reads a code block's info string, pinned on strings observed by hand, but CI
   installs a floating stable toolchain: a rustdoc that reads a tag otherwise could
   skip a run example the guard counts. Run the observation table through the
   toolchain's own rustdoc (`--test -- --list`) in a test, or pin the toolchain.
+  The test is the agent's call; pinning the toolchain CI runs, in a workflow or by a
+  `rust-toolchain` file, is a CI change the owner reserved, so it is asked first.
   From the TEST-T050 review (PR #318).
 - [ ] **TEST-T052** test: Check the names that documents and tasks give against the tree, and the form of "Decided by", the manifest and the predicted differences.
   `the_security_review_cites_paths_and_names_that_exist` (tests/repository.rs)
@@ -996,7 +1028,7 @@ that.
 - [ ] **TEST-T054** test: Check the form of an entry in TODO.md, and mark the entries that ask first without saying so.
   `make status` reads an entry's owner-decision marker and its "Waits for". A repository test for one spelling of
   each and for the three lines of an entry opened from DOC-T027 on; the release plan
-  ([build-t027.md](docs/tasks/build-t027.md)) says CRL-T034 and DOC-T020 may need the owner, and both print as ready.
+  ([build-t027.md](docs/tasks/build-t027.md)) says CRL-T034 and DOC-T020 may need the owner, and neither is marked.
 
 ### BUILD
 
@@ -1105,6 +1137,7 @@ that.
 - [ ] **CRL-T027** refactor: Attach the claimed `CRL-` cases. Name existing
   entries for the cases claimed under `attach` (remaining CRL-T001 audit
   cases, every format's revocation case).
+  Waits for APPX-T001.
 - [ ] **CRL-T028** test: Commit fixtures for CRLs without nextUpdate. When such a
   CRL revokes, clears an older listing or is set aside is pinned by unit
   tests on `evaluate_crls` (`engine/src/trust.rs`); the cRLSign, delta,
@@ -1116,7 +1149,9 @@ that.
   and CRL-052's; CRL-028 and CRL-035 now pin acceptance from the diagnostics tiers, and
   CRL-002 also holds the agent's diagnostics rule for
   `decided_without_next_update`, which belongs in its own Observed entry (CRL-059, CRL-T101, now holds which CRL the member names on a tie). A
-  reindex (AGENTS.md "Pinned expectations" rule 8): owner's approval.
+  reindex, the agent's call unless it changes the rule of a Decided entry that
+  pins acceptance (AGENTS.md "Pre-1.0 flow" items 1 and 2).
+  Waits for CRL-T095.
 - [ ] **CRL-T108** docs: Say, and guard, why equally ranked `unknown_status` failures need no content order. `unknown_status` keeps the first of equally ranked failures across certificates or paths; CRL-T102 judged that order to come from the certificate and path, not from `--crl`, but named no test that fails when it does. Add one (the same failures with the `--crl` arguments reversed) or order them by content as CRL-059 does (found while doing CRL-T102, PR #214).
 - [ ] **CRL-T104** fix: Decide what the reader does with a repeated field of an issuingDistributionPoint.
   The reader admits a repeated onlyContainsUserCerts or onlyContainsCACerts
@@ -1153,12 +1188,14 @@ that.
   and drifted citations. No verdict changes. CRL-015's rejected option rested
   on a wrong reading of Bouncy Castle; the PR tells the owner. Detail in
   [crl-t128.md](docs/tasks/crl-t128.md).
+  Waits for CRL-T099.
 
 ### TIME
 
 - [ ] **TIME-T004** refactor: Attach the claimed `TIME-` cases. The cases claimed under
   `TIME` `attach` (the pre-TIME-T001 time cases and every format's
   expired-with-timestamp copy) name their TIME entries.
+  Waits for CRL-T027.
 - [ ] **TIME-T007** test: Add lifetime-signing fixtures for the formats without one.
   The `*-lifetime-*` cases cover PE (primary and nested) and RDP; MSI, MSP,
   CAB, NAVX, PowerShell, WSH and MSIX/AppX use the same trust call without one.
@@ -1174,12 +1211,14 @@ that.
   TIME-004), and "written choice" where the RFC or Microsoft states the rule.
   It also records that rssig revocation-checks the TSA chain, which
   Windows does not by default. No verdict changes. Detail in [time-t013.md](docs/tasks/time-t013.md).
+  Waits for TIME-T004 and TSA-T003.
 
 ### PATH
 
 - [ ] **PATH-T004** refactor: Attach the claimed `PATH-` cases. Name existing
   entries for the cases claimed under `attach` (every format's untrusted-root
   case), and add a PATH entry for `certificate-signature`.
+  Waits for TIME-T004.
 - [ ] **PATH-T008** test: Pin a root re-issued after a lifetime signing time.
   [PATH-011](docs/path.md#path-011-configured-anchors-are-keys) accepts such a
   path, but its cases pin anchors at the validation time only; add a paired
@@ -1197,6 +1236,7 @@ that.
   signer that lists serverAuth beside codeSigning, which OpenSSL rejects and
   Bouncy Castle accepts. No verdict changes. Detail in
   [path-t055.md](docs/tasks/path-t055.md).
+  Waits for PATH-T004.
 - [ ] **PATH-T056** test: Compare rssig's own result in a search the path differential predicts.
   Where a search has a predicted difference (PATH-027, PATH-023, PATH-036),
   `compare_predicted` compares webpki with the prediction only, so rssig's own
@@ -1229,6 +1269,7 @@ that.
 
 - [ ] **TSA-T003** refactor: Attach the claimed `TSA-` cases. Name existing
   entries for the cases claimed under `attach`.
+  Waits for PATH-T004.
 - [ ] **TSA-T006** fix: Decode the TSA subjectAltName once for the tsa name
   check. Iterate the decoded `SubjectAltName` instead of re-reading it with
   the DER reader, whose 16,384-element cap rejects a larger well-formed one,
@@ -1274,6 +1315,7 @@ that.
   on ZIP, XML, MSI, RDP and script input that OpenSSL and Bouncy Castle
   cannot have; only the AppX publisher's 8,192 characters is known to be
   Microsoft's ([limit-t027.md](docs/tasks/limit-t027.md#formats)).
+  Waits for LIMIT-T027.
 - [ ] **LIMIT-T026** test: Pin that `parse` of a PE inspects within LIMIT-008's budget.
   `inspect::pe` (`engine/src/inspect.rs`) builds its own `InspectionBudget`
   beside `inspect::cms`'s, and every LIMIT-008 case runs `parse --format cms`:
@@ -1310,42 +1352,49 @@ that.
 - [ ] **MSI-T001** refactor: Number the `MSI-` index. Fill
   [docs/msi-decisions.md](docs/msi-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
+  Waits for INSPECT-T001.
 
 ### CAB
 
 - [ ] **CAB-T001** refactor: Number the `CAB-` index. Fill
   [docs/cab-decisions.md](docs/cab-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
+  Waits for MSI-T001.
 
 ### NAVX
 
 - [ ] **NAVX-T001** refactor: Number the `NAVX-` index. Fill
   [docs/navx-decisions.md](docs/navx-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
+  Waits for CAB-T001.
 
 ### PS
 
 - [ ] **PS-T001** refactor: Number the `PS-` index. Fill
   [docs/ps-decisions.md](docs/ps-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
+  Waits for NAVX-T001.
 
 ### WSH
 
 - [ ] **WSH-T001** refactor: Number the `WSH-` index. Fill
   [docs/wsh-decisions.md](docs/wsh-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
+  Waits for PS-T001.
 
 ### RDP
 
 - [ ] **RDP-T002** refactor: Number the `RDP-` index. Fill
   [docs/rdp-decisions.md](docs/rdp-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
+  Waits for WSH-T001.
 
 ### APPX
 
 - [ ] **APPX-T001** refactor: Number the `APPX-` index. Fill
   [docs/appx-decisions.md](docs/appx-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
+  Waits for RDP-T002.
 - [ ] **APPX-T010** fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision).
   Microsoft's Identity page lists `x86a64` among the values; rssig rejects it (`invalid_appx`, "unsupported package architecture") for want of a fixture or reference showing how a bundle or signer treats it (docs/compatibility.md, `AppxArchitecture`). Reading it makes rssig accept more, so it is ask-first (found in LIB-T027, PR #216).
 - [ ] **APPX-T011** test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind (POLICY-002).
@@ -1407,6 +1456,7 @@ that.
 ### INSPECT
 
 - [ ] **INSPECT-T001** refactor: Number the `INSPECT-` index. Fill [docs/inspect.md](docs/inspect.md).
+  Waits for CLI-T001.
 
 ## P1 — CLI, reporting, and distribution
 
@@ -1461,8 +1511,10 @@ that.
   boundaries, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
+  Waits for APPX-T001.
 - [ ] **DOC-T021** docs: Make the review-loop skill defer to AGENTS.md for what to run after a fix, once BUILD-T022 names the checks there (owner decision: it changes a skill).
   `.claude/skills/review-loop/SKILL.md` step 6 names `make verdict-report` itself; keep that re-run until AGENTS.md step 6 says which checks a branch needs (BUILD-T022), then point the skill there (found in BUILD-T022).
+  Waits for BUILD-T022.
 - [ ] **DOC-T025** docs: Say whether a push that only carries an owner's answer may be made from the tenth review round on, and whether one after the twelfth merges unreviewed (owner decision).
   From the tenth round's findings on, the review-loop skill's "Stop" fixes only a real defect, and a push after the twelfth round merges with no round. A push that carries the owner's answer to an ask-first question is no defect fix: whether it may be made from round ten on, and whether one made after round twelve may merge unreviewed, is the owner's call. Until then such a push, like any that changes the commit, gets an extra round while one remains (found in PR #300's round 8).
 - [ ] **DOC-T028** docs: Say what a rebase that leaves the commit unchanged must run again, and how a merge is known not to wait for the fuzz job (owner decision).
@@ -1471,10 +1523,6 @@ that.
   unchanged, and no rule says how a session learns the other checks are green
   while the fuzz job runs. It changes a skill. From PR #334's session
   ([doc-t026.md](docs/tasks/doc-t026.md)); BUILD-T022 and DOC-T021 are near it.
-- [ ] **DOC-T029** docs: Land what PR #296 holds besides its task lists and counts, and put the plan's order into the entries.
-  `milestones/0.4.0.txt` and `make status` replace the lists and counts of [build-t027.md](docs/tasks/build-t027.md).
-  What PR #296's head still holds, the "Waits for" lines the plan's order needs and the stale lines to correct are in
-  [doc-t029.md](docs/tasks/doc-t029.md). It corrects the ready list of `make status`, so it is taken first.
 - [ ] **DOC-T030** docs: Name a change under `.github/workflows/` in AGENTS.md's ask-first list (owner decision).
   The owner reserved CI changes on 2026-12-01; the ruling is in docs/release.md "Proposed CI jobs" and in the
   markers of BUILD tasks only. It changes AGENTS.md.
@@ -1499,7 +1547,7 @@ that.
   The milestone: every case names a decision, every index is numbered, the
   limbo class-4 and PKITS fail-closed rows are decided, and the known contract
   changes are made before the 1.0 freeze. Its exit criteria, workstreams and
-  the owner's answers it needs are in [build-t027.md](docs/tasks/build-t027.md).
+  order of work are in [build-t027.md](docs/tasks/build-t027.md).
 - [ ] **BUILD-T008** build: Add an MSRV CI job (owner decision). Build and test
   both packages and the engine's no_std `verify-core` build on the declared
   MSRV (1.89.0), the only check that catches a newer language feature in our
@@ -1521,6 +1569,7 @@ that.
   After LIB-T032: for each of a budget interface, the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after` and the other names `UNITS` lists as taken from `trust` by `super::`, splitting `trust.rs` (7,554 lines at `main` f2cab79, about 1,200 more with LIB-T032's guard), the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
 - [ ] **LIB-T034** refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision).
   After LIB-T032 and LIB-T033 show the cost; it changes AGENTS.md's two-package architecture. Detail in [lib-t034.md](docs/tasks/lib-t034.md).
+  Waits for LIB-T033.
 - [ ] **LIB-T035** test: Show the spec runner's log-record checks failing where they should.
   `execute` in `tests/spec.rs` compares a case's logged run with its pinned run six ways (exit code, stdout, stderr, CRL requests, certificates asked about, source problems), and no test fails if one comparison is broken; and `single_quoted_words_emptied` sets aside a Debug name in single quotes (`'InvalidSignature'`), a shape no record writes today. Found in PR #289's round 11 (LIB-T026).
 
@@ -1579,6 +1628,7 @@ that.
   TSA-009 (diagnostics) are, so renaming a reason does not touch a Decided
   acceptance entry. Add an Observed diagnostics entry, retag those cases and
   leave POLICY-006 to report the option only (found in PR #190).
+  Waits for CRL-T053.
 
 ### PE
 
@@ -1592,7 +1642,8 @@ that.
   The index's Order puts Decided entries before Observed ones within a tier,
   but PE-008 (Decided, tier 1, PR #294) took the next free number after
   Observed PE-004 and PE-005. A reindex PR renumbers them, their cases and
-  fixtures with the owner's approval (AGENTS.md, "Pinned expectations" 8).
+  fixtures; a reindex is the agent's call, decided and reported (AGENTS.md,
+  "Pre-1.0 flow" item 2).
   Found in PR #294's review.
 
 ### MSI
