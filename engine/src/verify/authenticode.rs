@@ -386,19 +386,14 @@ fn verify_signature(
         // Nested signatures live inside the primary envelope, so a primary
         // that does not parse fails the file (POLICY-001).
         Err(error) => {
-            walk.failed(depth, parent, error, depth == 0)?;
-            set_aside(budget, walk, depth);
-            return Ok(());
+            return failed_whole(depth, parent, error, walk, budget);
         }
     };
     // An Authenticode SignedData holds one SignerInfo (CMS-017, owner, CMS-T008),
     // found before any of them is checked. Like an envelope that does not
     // parse, a primary that holds more fails the file under both policies;
     // a nested one is that nested signature's own failure, which `any` sets
-    // aside (POLICY-001). Like a nested envelope that does not parse, it is
-    // charged to no report: `cms_objects`, charged as each
-    // envelope is framed, bounds both
-    // (`set_aside_multi_signer_envelopes_are_bounded_by_cms_objects`).
+    // aside (POLICY-001).
     if sd.signers.len() > 1 {
         let error = VerificationError::new(
             ErrorCode::MalformedCms,
@@ -407,9 +402,7 @@ fn verify_signature(
         )
         .detail("signer_infos", sd.signers.len())
         .into();
-        walk.failed(depth, parent, error, depth == 0)?;
-        set_aside(budget, walk, depth);
-        return Ok(());
+        return failed_whole(depth, parent, error, walk, budget);
     }
     budget.log.debug(
         Stage::Cms,
@@ -531,6 +524,32 @@ fn verify_signature(
             return Err(walk.primary_failure());
         }
     }
+    Ok(())
+}
+
+/// Record the failure of a signature none of whose SignerInfos is checked: a
+/// SignedData that does not parse, or one of several (CMS-017). A primary's
+/// fails the file. One that `any` will set aside takes one of the `reports`,
+/// as every other signature examined does, so the count bounds them too
+/// (LIMIT-003); its outcome holds no certificate, so none is charged.
+fn failed_whole(
+    depth: usize,
+    parent: Option<usize>,
+    error: anyhow::Error,
+    walk: &mut Walk,
+    budget: &Budget,
+) -> Result<()> {
+    let (error, typed) = walk.convert(error);
+    let fatal = depth == 0 || !typed;
+    if walk.policy == SignaturePolicy::Any
+        && !fatal
+        && own_failure(error.code)
+        && let Err(limit) = budget.report(0)
+    {
+        return walk.failed(depth, parent, limit, true);
+    }
+    walk.record(depth, parent, error, fatal)?;
+    set_aside(budget, walk, depth);
     Ok(())
 }
 

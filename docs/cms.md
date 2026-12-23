@@ -729,7 +729,7 @@ CMS-010). RFC 5652 allows several signers; this is the Authenticode profile.
   in `tests/cli/budgets.rs`;
   `each_signer_info_of_a_two_signer_fixture_verifies_alone`,
   `the_signer_count_is_found_before_integrity_or_any_signer_info` and
-  `set_aside_multi_signer_envelopes_are_bounded_by_cms_objects` in
+  `signatures_set_aside_whole_are_charged_to_the_reports_budget` in
   `engine/src/tests/signature_policy.rs`.
 
 ### CMS-018: An Authenticode signature names one digest algorithm, its signer's

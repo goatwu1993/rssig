@@ -79,7 +79,7 @@ that.
 | `CMS` | `CMS-T018` | CMS-T017 fix: Accept signed attributes in the order received |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T056` | LIMIT-T055 refactor: Carry the certificates a failure asks about as typed values, not in `details` |
+| `LIMIT` | `LIMIT-T057` | LIMIT-T056 fix: Hold a certificate whose name is millions of RDNs within the bound of a file that verifies |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -110,7 +110,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T052 and LIMIT-T053.
+  counter goes. Waits for LIMIT-T053 and LIMIT-T056.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -121,14 +121,6 @@ that.
 - [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
   Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go. Waits for CLI-T021.
   Owner decision (PR #373): "Inside the JSON (Recommended)" and "In 0.4.0 (Recommended)" (2026-12-23).
-- [ ] **LIMIT-T052** fix: Charge a report for each nested signature set aside whole.
-  Under `any`, a nested signature that does not parse, or whose SignedData holds more than one SignerInfo (CMS-017), returns through
-  `walk.failed` in `verify_signature` (`engine/src/verify/authenticode.rs`) with an outcome of its own and before any `budget.report`; only
-  `cms_objects`, which LIMIT-T027 removes, bounds either kind (LIMIT-003, the `reports` row of docs/verification-budgets.md). With only
-  `reports` left, a bundle of 173 KB, 63 members of 16,383 two-octet nested signatures each, verifies with a peak of 611 MB and 340 MB of
-  JSON (`bundle_report_figures`, `Unparsable`, 2026-12-23); the kind with several SignerInfos is read in the code and not measured. Any
-  Authenticode format can hold them. Charge each to `reports`, or say why it is safe; measure both kinds, and check which files with
-  timestamps a charge would newly refuse, since a countersignature takes a report and no CMS object. Found in LIMIT-T050.
 - [ ] **LIMIT-T053** fix: Keep what a set-aside failure holds of its certificates in fewer octets.
   Under `SignaturePolicy::Any` each failed signature keeps its `VerificationError.details`, a map of JSON values with its certificates' reports
   whole (`without_crl` and `reports` in `engine/src/trust/revocation.rs`). A PE of 7,130 KB with 16 nested signatures that fail for want of a CRL verifies
@@ -149,6 +141,10 @@ that.
   A failure that names certificates to ask about (unknown status, revocation, expired or replaceable CRL) carries them as typed values. No product
   code in the engine reads a value out of `details` (copying the map whole stays), which a source scan guards; no verdict or output changes
   ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)).
+- [ ] **LIMIT-T056** fix: Hold a certificate whose name is millions of RDNs within the bound of a file that verifies.
+  Such a certificate, unused in a signature that verifies, holds more of the file's octets than LIMIT-T049's record states as the most, and
+  LIMIT-T027's removal relies on that bound. Lower what such a name holds, or restate the bound with its costliest input built by a test.
+  Detail in [limit-t056.md](docs/tasks/limit-t056.md).
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by

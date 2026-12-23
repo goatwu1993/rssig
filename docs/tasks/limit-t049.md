@@ -162,7 +162,9 @@ when the last report is made.
 With no counter but the 64 reports:
 
 - **a file of 1 MB or more, (a) to (c), whatever fills its X.509 certificates:
-  at most 40 times the octets of the file, its store's CRLs and its roots.** A
+  at most 40 times the octets of the file, its store's CRLs and its roots.**
+  (One filling found since passes it: the correction of 2026-12-23 under
+  [What a verification holds now](#what-a-verification-holds-now), LIMIT-T056.) A
   smaller one may take more, 50 times for one signature of seven long
   certificates, 21 MB: an empty run already holds 4 MB. An MSIX/AppX
   signature counts as it expands (LIMIT-T050). The floor was added after the
@@ -235,3 +237,9 @@ The costliest input found that today's counters accept is a short file beside
 three CRLs of 8 MB whose issuingDistributionPoint lists empty URIs, at 803 MB;
 the costliest file is (e), at 729 MB, and of those whose signatures all verify
 (c) of 1 MB certificates, at 618 MB.
+Corrected on 2026-12-23 (LIMIT-T052): the bound of 40 times above does not hold for every
+filling, and a costlier file that today's counters accept was found. One certificate of 32 MB
+whose issuer's name is RDNs of a CN of one letter, unused in a signature that verifies, holds
+1,358 MB, 42.4 times the file (`LongName` in a `VerifyingPe`,
+[the figures](limit-t052.md#the-figures); the judge of PR #371, who found it, counted a peak
+of 1,389 MB, 43.4 times). LIMIT-T056 tracks it.

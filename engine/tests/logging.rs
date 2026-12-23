@@ -318,25 +318,30 @@ fn the_signature_policy_any_and_each_set_aside_failure_are_logged() {
     }
 }
 
-/// A nested SignedData that does not parse is set aside under `any` with a
-/// record too, like a nested signature that fails its checks.
+/// A nested signature set aside whole under `any`, one that does not parse or
+/// one of two SignerInfos (CMS-017), has a record too, like a nested signature
+/// that fails its checks.
 #[test]
 fn a_malformed_nested_signature_set_aside_under_any_is_logged() {
-    let file = include_bytes!("../../tests/fixtures/policy-good-primary-malformed-nested.exe");
-    let options = VerifyOptions {
-        signatures: rssig_engine::verify::SignaturePolicy::Any,
-        ..VerifyOptions::integrity_only(NOW)
-    };
-    let capture = Capture::new(Level::Warn);
-    Verifier::new(&options)
-        .with_logger(&capture)
-        .verify(file)
-        .unwrap();
-    assert!(capture.has(
-        Level::Warn,
-        Stage::Cms,
-        "nested depth 1 set aside under `any` (malformed_cms)"
-    ));
+    for file in [
+        &include_bytes!("../../tests/fixtures/policy-good-primary-malformed-nested.exe")[..],
+        include_bytes!("../../tests/fixtures/cms-017-nested-two-signers.exe"),
+    ] {
+        let options = VerifyOptions {
+            signatures: rssig_engine::verify::SignaturePolicy::Any,
+            ..VerifyOptions::integrity_only(NOW)
+        };
+        let capture = Capture::new(Level::Warn);
+        Verifier::new(&options)
+            .with_logger(&capture)
+            .verify(file)
+            .unwrap();
+        assert!(capture.has(
+            Level::Warn,
+            Stage::Cms,
+            "nested depth 1 set aside under `any` (malformed_cms)"
+        ));
+    }
 }
 
 /// Under `any`, a failed signature whose unsigned attributes cannot be read

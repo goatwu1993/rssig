@@ -294,6 +294,9 @@ impl<'a> Budget<'a> {
         }
         Ok(())
     }
+    /// Count one signature or timestamp examined, whatever is kept of it, and
+    /// the `certificates` its report may list: none for a nested signature
+    /// `any` sets aside whole.
     pub(crate) fn report(&self, certificates: usize) -> Result<()> {
         self.reports.charge(1)?;
         self.report_certificates.charge(certificates)

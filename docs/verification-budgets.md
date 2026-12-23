@@ -12,7 +12,7 @@ fixed engine limits; there is no implicit bypass in integrity-only mode.
 | `cms_objects` | 64 SignedData envelopes, including RFC 3161 tokens |
 | `cms_bytes` | 64 MiB of submitted CMS DER and countersigner DER, including repeated/nested bytes |
 | `certificates` | 256 CertificateChoices decoded across envelopes, including inherited timestamp candidate copies |
-| `reports` | 64 signature and timestamp reports across the complete bundle tree; every signer checked, timestamp signers and signers `any` sets aside for their own failure included, is one, so no counter of signers is kept; a nested SignedData of several SignerInfos that `any` sets aside whole is charged no report and is bounded by `cms_objects` and the 64-SignerInfo cap (LIMIT-003) |
+| `reports` | 64 signatures and timestamps examined across the complete bundle tree; each signature is one, whether it verifies or `any` sets it aside for its own failure, a nested one that does not parse or holds several SignerInfos included, and each timestamp whose signature is checked is one, so no counter of signers is kept (LIMIT-003) |
 | `report_certificates` | 4,096 certificate metadata/candidate slots reserved across reports and chain invocations |
 | `decoded_bytes` | 512 MiB of conservatively reserved decoding/copy work |
 | `hash_bytes` | 1 GiB of conservatively reserved digest input work |
@@ -26,7 +26,8 @@ fixed engine limits; there is no implicit bypass in integrity-only mode.
 
 These are work allowances, not measured peak heap usage or promises that every
 combination below each individual limit succeeds. Reservations are deliberately
-conservative, consumed before work, and never refunded. Four times each container's
+conservative, consumed before work, and never refunded; a signature set aside before its SignerInfo is
+checked, whole or for its integrity, is counted in `reports` once it has failed, before its outcome is kept. Four times each container's
 stored bytes reserves text decoding and adapter copies. ZIP metadata is checked
 before decompression; four times every entry's expanded size is reserved before
 package parsing and again before each CMS integrity pass. Certificate metadata
@@ -68,7 +69,8 @@ once for them all, and so is the issuer each body that did not load claims. Whet
 by a digest of its issuer's name among those of the search's certificates and roots, each made once (LIMIT-T048).
 What is decoded and reported is kept in lists with the room they need, and the certificates of a signature that verifies are dropped
 decoded once its reports are made, where a failed one keeps them while its nested signatures are read (LIMIT-T053): a file of 1 MB or more takes at most 40 times the octets of itself, its store's CRLs and
-its roots, and the CRLs 45 times theirs (LIMIT-T049, [the figures](tasks/limit-t049.md#the-bound)), but for a failure set aside
+its roots, and the CRLs 45 times theirs (LIMIT-T049, [the figures](tasks/limit-t049.md#the-bound)), but for a certificate whose name is millions of
+RDNs of one letter, with which a file takes 42 to 43 times its own (LIMIT-T056), a failure set aside
 (LIMIT-T053) and a CRL whose issuingDistributionPoint lists so many names that they fill it (LIMIT-T054); an MSIX/AppX signature counts as it
 expands, not as the file holds it (LIMIT-T050).
 A result lists the store's CRLs once, by digest and header (CRL-065); decoding for
@@ -147,7 +149,10 @@ signatures, a primary and 31 nested ones, each with a PKCS#9
 countersignature, 64 reports and, trusted, 64 path searches, and verifies;
 `limit-reports-65.exe` holds 33 in its one certificate-table entry (PE-008),
 and the 33rd's own report, charged before its path search, is refused as
-`reports` (`the_65th_report_is_refused`). The parser's 64
+`reports` (`the_65th_report_is_refused`). `limit-set-aside-unparsable-62.exe` and
+`limit-set-aside-two-signers-62.exe`, a countersigned signature and 62 nested ones that `any` sets aside
+whole, are 64 and verify under it; with a 63rd each is refused as `reports`
+(`the_65th_is_refused_when_it_is_a_signature_set_aside_whole`). The parser's 64
 SignerInfos are reached through RDP, which keeps several signers:
 `limit-rdp-signers-64.rdp` verifies and `limit-rdp-signers-65.rdp` is
 `malformed_cms` (`wide_signer_sets_meet_the_one_signer_rule_first`). PE files

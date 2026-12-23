@@ -20036,6 +20036,52 @@
       ]
     },
     {
+      "file": "limit-set-aside-unparsable-62.exe",
+      "sha256": "0cdc1a6a1d328216cee41aad3a6cde75454e0417280fa88c1fd2ef0187493a46",
+      "bytes": 2976,
+      "description": "Budget fixture (`reports`, LIMIT-003): a PE whose one signature the test publisher made, with a PKCS#9 countersignature by the test TSA, carries 62 nested signatures, each an empty SEQUENCE, two octets that do not parse: under `any` each is set aside whole and takes one of the 64 `reports`, the signature and its timestamp two, so the file verifies at the allowance. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-any-62-unparsable-nested-signatures-beside-a-countersigned-one-verify"
+      ]
+    },
+    {
+      "file": "limit-set-aside-unparsable-63.exe",
+      "sha256": "91a7b5d79c2920d88326fc667dbb98a3aeb365b28ab9b5f307e95cc843393b72",
+      "bytes": 2976,
+      "description": "Budget fixture (`reports`, LIMIT-003): limit-set-aside-unparsable-62.exe with one more nested signature, each an empty SEQUENCE, two octets that do not parse: under `any` the 63rd is the 65th signature or timestamp examined, and is refused. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "paired_good": "limit-set-aside-unparsable-62.exe",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-any-63-unparsable-nested-signatures-beside-a-countersigned-one-are-refused"
+      ]
+    },
+    {
+      "file": "limit-set-aside-two-signers-62.exe",
+      "sha256": "3fc1081a655f841d4e5564a576457d2f3da93cfb145cf4c46c316f54da32b3c2",
+      "bytes": 5152,
+      "description": "Budget fixture (`reports`, LIMIT-003): a PE whose one signature the test publisher made, with a PKCS#9 countersignature by the test TSA, carries 62 nested signatures, each a SignedData of two empty SignerInfos (CMS-017), 37 octets: under `any` each is set aside whole and takes one of the 64 `reports`, the signature and its timestamp two, so the file verifies at the allowance. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-any-62-two-signer-nested-signatures-beside-a-countersigned-one-verify"
+      ]
+    },
+    {
+      "file": "limit-set-aside-two-signers-63.exe",
+      "sha256": "59a232ca1f9774ee599ba4aac081cb2fe41d2d7dcf127264a905d51790947ba6",
+      "bytes": 5184,
+      "description": "Budget fixture (`reports`, LIMIT-003): limit-set-aside-two-signers-62.exe with one more nested signature, each a SignedData of two empty SignerInfos (CMS-017), 37 octets: under `any` the 63rd is the 65th signature or timestamp examined, and is refused. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "paired_good": "limit-set-aside-two-signers-62.exe",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-003-any-63-two-signer-nested-signatures-beside-a-countersigned-one-are-refused"
+      ]
+    },
+    {
       "file": "limit-certificates-256.exe",
       "sha256": "205e4e9131735e6491fd0febb3eafc5764a31f0d8c1f002b31dfa14960ee874f",
       "bytes": 4464,

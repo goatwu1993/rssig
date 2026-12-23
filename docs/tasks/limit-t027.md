@@ -480,7 +480,9 @@ one and its timestamp another. What that leaves, on these figures:
   grows with its certificates and CRLs, decoded and reported. Since LIMIT-T049
   the process holds at most 36 times a file's octets in every file of 1 MB or
   more measured whose signatures verify (a smaller one more, 50 times for one of
-  0.4 MB), and 43 times a store's CRLs, where it held 107 and 88: 809 MB for 64
+  0.4 MB), but for one whose certificate has a name of millions of RDNs of one letter, found since:
+  42 times, 1,358 MB for 32 MB, past the 40 that LIMIT-T049's record states, so the removal
+  waits for LIMIT-T056; and 43 times a store's CRLs, where it held 107 and 88: 809 MB for 64
   signatures with six CAs each (28 MB), and 3.8 GB for 43 to 55 s for a file of
   127 MiB of 2,050 certificates no signature uses, which today `cms_bytes`,
   `certificates`, `decoded_bytes` and `hash_bytes` each refuse. With only the 64
@@ -493,6 +495,23 @@ one and its timestamp another. What that leaves, on these figures:
   error holds its certificates' reports as JSON values, 105 times the file for
   16 of them
   ([limit-t049.md](limit-t049.md#what-a-verification-holds-now)).
+- **Signatures `any` sets aside whole.** The certificates of one that holds
+  several SignerInfos are decoded, though none is reported, and with
+  `certificates` and `cms_bytes` gone only the file's size bounds them. They are
+  dropped before the next signature is read, so what a verification adds to the file
+  follows the largest single nested signature: up to about 31 times its octets, the most found in a PE,
+  1,488 MB for one of 48 MB and 992 MB for one of 32 MB, which today's budget accepts too
+  (`LongName`, [limit-t052.md](limit-t052.md#the-figures)); a package also holds its expanded
+  signature part, 35 MB in all, 32 times, for one of 1.1 MB. They take about 0.13 s for each
+  MB. The same certificate in a signature that verifies takes more of both, 1,987 MB and
+  23 s for the 48 MB (LIMIT-T056). A signature set aside so adds nothing to the question of the file of
+  127 MiB above; the same filling in a signature that verifies would, by its ratio, take more than that file
+  at that size (about 5.4 GB and 60 s, not measured), and it is measured under LIMIT-T056 before the question is put.
+- **How the peaks are counted.** `bundle_report_figures` and `set_aside_figures` count the
+  peak from the start of the verification, so they give what it adds to the file it holds;
+  the peaks recorded in [limit-t050.md](limit-t050.md#the-figures) include building the file.
+  `bundle_report_figures` still builds it in the process that verifies it, so what building
+  freed can hide some of what the verification takes; `set_aside_figures` does not.
 
 LIMIT-T030 then changes what one search may spend.
 
@@ -563,7 +582,8 @@ in its description.
 | 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together (done; added on 2026-12-23, when LIMIT-T047 found it) | rejects more: a bundle whose signature parts, its packages' included, expand to more than 4 MiB together (APPX-001) |
 | 4l | LIMIT-T049: keep what a verification decodes and reports in lists with the room they need, and one report of each certificate (done; added on 2026-12-22, when the judges of LIMIT-T018 and LIMIT-T048 found it) | no |
 | 4m | LIMIT-T053: keep what a set-aside failure holds of its certificates in fewer octets (added on 2026-12-23, when the scope check of LIMIT-T049 found it) | not known until its fix is chosen |
-| 4n | LIMIT-T052: charge a report for each nested signature set aside whole, one that does not parse or holds several SignerInfos (added on 2026-12-23, when LIMIT-T050 found it) | rejects more, if each is charged |
+| 4n | LIMIT-T052: charge a report for each nested signature set aside whole, one that does not parse or holds several SignerInfos (done; added on 2026-12-23, when LIMIT-T050 found it) | rejects more: a file with such a signature and a PKCS#9 countersignature, whose signatures and timestamps are more than 64 together |
+| 4o | LIMIT-T056: hold a certificate whose name is millions of RDNs within the bound of a file that verifies (added on 2026-12-23, when the judge of LIMIT-T052 found it) | not known until its fix is chosen |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
