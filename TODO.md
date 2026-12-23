@@ -42,9 +42,12 @@ one subject belongs to that subject. A task for a format with no scope yet
 waits for the owner to add one to `scopes.yml`. An entry starts with its type
 (`feat`, `fix`, `refactor`, `test`, `docs` or `build`) and its title; with the
 scope and ID they make the PR title, `type(scope): ID title`
-(the `pr-maintenance` skill, "Titles and merge messages"). An open task that waits on the owner's
-decision adds "(owner decision)" after the title. One that must not start
-before another task merges says "Waits for <ID>" in its entry: the IDs
+(the `pr-maintenance` skill, "Titles and merge messages"). A task adds "(owner decision)" after the
+title when it cannot be finished without the owner: its goal is a change AGENTS.md "Pre-1.0 flow"
+item 1 asks first about, or to decide whether to make one, or it needs what only the owner may do or
+has reserved (a CI change, a tag, a repository setting, the 1.0 review). A task that can be finished
+without asking, a reindex included, is not marked, though its session may still ask (owner, PR #348).
+One that must not start before another task merges says "Waits for <ID>" in its entry: the IDs
 follow those words directly, joined by commas or "and", before any other
 words, and the clause ends at a colon, a semicolon or the sentence's full stop. `make status` reads both
 markers, so a rewrite of an entry keeps them.
@@ -1001,11 +1004,6 @@ that.
   The test is the agent's call; pinning the toolchain CI runs, in a workflow or by a
   `rust-toolchain` file, is a CI change the owner reserved, so it is asked first.
   From the TEST-T050 review (PR #318).
-- [ ] **TEST-T052** test: Check the names that documents and tasks give against the tree, and the form of "Decided by", the manifest and the predicted differences.
-  `the_security_review_cites_paths_and_names_that_exist` (tests/repository.rs)
-  checks the paths and Rust names that docs/security-review.md gives. Extend
-  that resolver, rather than write a second, to the other documents and the
-  classes in [test-t052.md](docs/tasks/test-t052.md), which gives their counts.
 - [ ] **TEST-T053** test: Fail when a milestone file names an ID that no task ever had.
   A number below its scope's next one that no task took counts as done in `make status`, and no test fails. Some
   finished tasks are named nowhere else in the tree, so the check needs git history or a list of finished IDs.
@@ -1013,7 +1011,7 @@ that.
   task scope: an ID under `depends_on` or `touches`, and the commit `checked_against` names.
 - [ ] **TEST-T054** test: Check the form of an entry in TODO.md, and mark the entries that ask first without saying so.
   `make status` reads an entry's owner-decision marker and its "Waits for". A repository test for one spelling of
-  each and for the three lines of an entry opened from DOC-T027 on; the release plan
+  each and for the three lines of an entry opened from DOC-T027 on; mark or unmark by [Task IDs](#task-ids). The release plan
   ([build-t027.md](docs/tasks/build-t027.md)) says CRL-T034 and DOC-T020 may need the owner, and neither is marked.
 
 ### BUILD

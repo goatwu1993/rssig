@@ -1010,7 +1010,8 @@ root with no version field (version 1) is read for its name and key alone
 - **Unit tests:** `the_signed_data_is_three_fields`, `only_version_3_is_read`,
   `the_serial_is_any_integer`, `the_two_signature_algorithms_must_be_equal`,
   `each_tbs_field_must_be_a_sequence`,
-  `nothing_but_extensions_may_follow_the_key`.
+  `nothing_but_extensions_may_follow_the_key`
+  (`engine/src/trust/rssig_path/tests.rs`).
 
 ### PATH-018: An extension is read with an explicit FALSE as not critical
 
@@ -1035,7 +1036,8 @@ as not critical, though DER leaves a default value out; a BOOLEAN other than
   - Written argument: an explicit FALSE says what the absent flag says, so
     reading it as not critical accepts nothing an RFC-conforming reader
     would refuse to process.
-- **Unit tests:** `each_extension_is_an_oid_a_boolean_and_an_octet_string`.
+- **Unit tests:** `each_extension_is_an_oid_a_boolean_and_an_octet_string`
+  (`engine/src/trust/rssig_path/tests.rs`).
 
 ### PATH-019: A distrusted key fails the path
 
@@ -1057,7 +1059,8 @@ Mozilla distrusted in 2024, as webpki 0.103.16 ships them.
     keys is kept, so the switch to rssig's builder accepts no path webpki
     refused. Whether rssig keeps a distrusted list of its own, and how it is
     updated, is not decided here; OpenSSL and Bouncy Castle have none.
-- **Unit tests:** `a_distrusted_key_fails_wherever_it_is`.
+- **Unit tests:** `a_distrusted_key_fails_wherever_it_is`
+  (`engine/src/trust/rssig_path/tests.rs`).
 
 ### PATH-022: Only DNS and IP name constraints are processed
 
@@ -1087,7 +1090,8 @@ form fails a constraint of the same form. Each failure is
   - Departure decided later: PATH-T036 decides whether rssig processes
     directoryName and rfc822Name constraints.
 - **Unit tests:** `an_ip_address_must_be_within_the_subtree`,
-  `directory_names_uris_and_other_forms_are_not_processed`.
+  `directory_names_uris_and_other_forms_are_not_processed`
+  (`engine/src/trust/rssig_path/tests.rs`).
 
 ### PATH-023: A name constraint outside RFC 5280's syntax fails the path
 
@@ -1859,7 +1863,7 @@ any root for the same anchor (CRL-015, CRL-053).
   KeyUsage is read for one CRL rule, CRL-015 (a root whose KeyUsage lacks
   cRLSign signs no usable CRL; CRL-053 for several roots or one that does not
   decode); it is not a path rule. Since PR #290 whether a root carries an
-  extKeyUsage is read for PATH-007's rule for a signer without one (owner,
+  extKeyUsage is read for PATH-007's rule for a signer without one (owner, PR #290,
   PATH-T054); what it lists is not read (PATH-T037)
 - **Pins:** acceptance
 - **Sources:**
@@ -1895,7 +1899,7 @@ read. Any other form fails the certificate (`certificate_chain_invalid` at
   - Departure decided later: RFC 5280 has no lower bound; PATH-T041 decides
     a validity that begins before 1970 (NIST PKITS 4.2.3).
 - **Unit tests:** `times_read_as_utc_or_generalized_time`,
-  `validity_includes_both_ends`.
+  `validity_includes_both_ends` (`engine/src/trust/rssig_path/tests.rs`).
 
 ### PATH-024: A path holds at most six intermediates
 
@@ -1915,7 +1919,8 @@ and is reported only when no candidate failed for a reason ranked higher
     (`MAX_SUB_CA_COUNT`).
   - Written argument: RFC 5280 sets no depth; a bound keeps the search's
     work small, and six is the one the builder was matched against.
-- **Unit tests:** `at_most_six_issuers_stand_between_the_signer_and_the_root`.
+- **Unit tests:** `at_most_six_issuers_stand_between_the_signer_and_the_root`
+  (`engine/src/trust/rssig_path/tests.rs`).
 
 ## Tier 3: result diagnostics
 
@@ -1987,7 +1992,8 @@ algorithms are supported is ALG-'s.
     against webpki 0.103.16 `signed_data.rs` (`verify_signed_data`,
     `verify_signature`).
 - **Unit tests:** `an_algorithm_is_supported_or_not_and_for_the_key_or_not`,
-  `an_issuer_key_that_does_not_read_fails_its_signature`.
+  `an_issuer_key_that_does_not_read_fails_its_signature`
+  (`engine/src/trust/rssig_path/tests.rs`).
 
 ### PATH-025: A search reports its most specific failure
 
@@ -2337,7 +2343,7 @@ replaced: the owner has decided that they are read (ALG-T009).
 - **Status:** Decided
 - **Decided by:** references agree on the padded arc (OpenSSL and Bouncy Castle
   below); owner, 2026-12-10 (Claude conversation, relayed by the parent session,
-  ALG-T008): read any valid DER OID in a certificate or CRL exactly (any length,
+  ALG-T008, PR #238): read any valid DER OID in a certificate or CRL exactly (any length,
   arcs of 2^32 and more up to the 128-bit reader limit, a first sub-identifier of
   120 or more), as OpenSSL and Bouncy Castle do and as for the TSTInfo policy
   (TSA-005) and the CMS envelope (CMS-016); refuse only a non-minimal encoding. The
@@ -2463,7 +2469,7 @@ that check has no text for (APPX-T008 decides what that key becomes).
 - **Status:** Decided
 - **Decided by:** owner, 2026-12-10 (Claude conversation, relayed by the
   parent session, PATH-T006, "1 A": read the UniversalString name and compare
-  it as OpenSSL 3a3f1356 does); the PRIVATE 28 refusal and the multi-valued
+  it as OpenSSL 3a3f1356 does, PR #249); the PRIVATE 28 refusal and the multi-valued
   RDN limit are the agent's, told with the PR.
 - **Pins:** acceptance
 - **Sources:**

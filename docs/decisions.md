@@ -110,8 +110,11 @@ of the rule, and these fields as list items:
   for a Windows-format entry Microsoft leaves open or contradicts itself on,
   the osslsigncode, jsign and relic it names),
   `<library> followed` (one reference, the other having no equivalent),
-  `written argument` or `written choice` (no reference equivalent), or `—`
-  for an Observed entry.
+  `written argument` or `written choice` (no reference equivalent),
+  `review fix, PR #N` (a choice a review of that PR made), or `—` for an
+  Observed entry. A field starts with one of these, and each owner's answer
+  it names (`owner, …` or `owner (…`) has its `PR #N` before the next such answer
+  or the next `;` outside brackets (`tests/spec.rs`).
 - **Pins:** exactly one of `acceptance` (verifies or rejects: security) or
   `diagnostics` (which code, stage, detail or request, or which member an
   accepted result reports). A rule with both
@@ -125,7 +128,11 @@ of the rule, and these fields as list items:
   osslsigncode 2.16 (04c9aa7e), jsign 7.6 (cf5d2ce) and relic 02c54d58; where
   those disagree, it may name another implementation as a tiebreaker, with its
   commit, in its own Sources (see AGENTS.md).
-- **Unit tests** and **Note**, where an entry has them.
+- **Unit tests** and **Note**, where an entry has them. In "Unit tests", which
+  is the label however many tests it names, each `snake_case` code span outside
+  parentheses is a test: a `fn` or `mod` in one of the `.rs` files the field
+  names, and a field that names a file names one, unless it takes them all as
+  "those of" the file (`tests/repository/names.rs`).
 
 An entry does not list its cases. `no_entry_names_a_case` in `tests/spec.rs`
 fails when an entry names a case by its ID, or a family of cases by a start of

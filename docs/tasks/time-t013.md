@@ -179,8 +179,9 @@ extracts:
 - **Status / Pins:** Decided / acceptance.
 - **Checks:** 2 (inaccurate source claim), 4, 5.
 - **What is wrong:** The rule says "a present KeyUsage must include digitalSignature" and cites
-  only RFC 5280 4.2.1.3. The code does exactly that: `engine/src/trust.rs:709-716` and `:885-893`
-  reject only when digitalSignature is missing. OpenSSL's TSA purpose check
+  only RFC 5280 4.2.1.3. The code does exactly that: `lacks_digital_signature` and
+  `check_digital_signature` in `engine/src/trust.rs` reject only when digitalSignature is
+  missing. OpenSSL's TSA purpose check
   (`crypto/x509/v3_purp.c:1139-1147`, in `check_purpose_timestamp_sign`, the same function the
   entry cites at `:1149-1157`) requires a present KeyUsage to hold only digitalSignature and/or
   nonRepudiation, with at least one of them. So:
@@ -205,8 +206,9 @@ extracts:
 - **Checks:** 1, 5.
 - **What is wrong:** The entry says "GeneralizedTime with strict calendar, UTC and exact
   fractional digits (PKCS#9 signingTime also allows canonical UTCTime)". The countersignature's
-  signingTime goes through the same `ParsedTime` (`engine/src/verify/timestamp.rs:174-176` and
-  `:411-416`, `engine/src/parse/nested.rs:103-132`). A signingTime written as GeneralizedTime for
+  signingTime goes through the same `ParsedTime` (`verify_timestamp` and `parse_time` in
+  `engine/src/verify/timestamp.rs`, `ParsedTime::from_node` in
+  `engine/src/parse/nested.rs`). A signingTime written as GeneralizedTime for
   a 1950-2049 date, and one with fractional seconds, therefore verify. The fraction then feeds
   the TIME-005 comparison. No case pins either; only `tsa-005-bad-countersignature-signing-time-not-time`
   pins a non-Time value.

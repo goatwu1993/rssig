@@ -36,7 +36,7 @@ entries_changed: []
 cases: []
 done_when:
   - "the new test,
-    `a_rollover_whose_issuers_differ_only_as_written_is_not_asked_of_webpki`
+    `a_rollover_whose_issuers_differ_only_as_written_is_not_asked_of_webpki` (new)
     in `engine/src/trust/crosscheck/tests.rs`, panics with the cross-check's
     disagreement message without the change and passes with it. No case
     can show it: the verdict and the result are the same with and without

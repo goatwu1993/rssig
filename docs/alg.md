@@ -101,7 +101,9 @@ package digest and block-map hash never take SHA-1, whatever the opt-in
   `psxml_sha1_denied`, `psxml_sha1_allowed`, `rdp_sha1_denied`,
   `rdp_sha1_allowed`, `wsh_good_sha1_js`, `wsh_good_sha1_js_allowed`,
   `wsh_good_sha1_vbs`, `wsh_good_sha1_vbs_allowed`, `wsh_good_sha1_wsf` and
-  `wsh_good_sha1_wsf_allowed` (each format's CLI test);
+  `wsh_good_sha1_wsf_allowed` (each format's CLI test, the last fourteen in
+  `tests/cli/navx.rs`, `tests/cli/powershell.rs`, `tests/cli/psxml.rs`,
+  `tests/cli/rdp.rs` and `tests/cli/wsh.rs`);
   `an_authenticode_signature_names_its_signers_digest_algorithm_alone`
   (`tests/cli/cms_audit.rs`) for the PE image digest refused before CMS-018.
 - **Note:** The same opt-in gates three more SHA-1 uses. By the code, and
@@ -182,9 +184,9 @@ given: the opt-in of ALG-001 does not reach the block map.
   - rssig's code: `engine/src/appx.rs` (`block_map`), and [appx.md](appx.md):
     "SHA-1 package/block hashes remain unsupported even with `--allow-sha1`."
 - **Unit tests:** `appx_block_algorithm` (`tests/cli/appx.rs`, the run
-  without the opt-in); a case of `bad-appx-block-algorithm.msix` with
+  without the opt-in; a case of `bad-appx-block-algorithm.msix` with
   `--allow-sha1`, still `unsupported_algorithm` at `block_map`, is the only
-  pin of the run with it.
+  pin of the run with it).
 - **Note:** The fixture `bad-appx-block-algorithm.msix` is a SHA-256 package
   whose block map says `xmlenc#sha1`; the case with `--allow-sha1` changes
   nothing. A package signed with a SHA-1 package digest is

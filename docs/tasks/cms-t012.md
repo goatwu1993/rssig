@@ -76,7 +76,7 @@ rule (CMS-T008); CMS-007 against "only one digestAlgorithmIdentifier" (CMS-T009)
 - **Evidence:**
   - Microsoft, Authenticode PE v1.0, "Authenticode Profile of PKCS #7 SignedData", SignedData: "version — This field must be set to 1." (authpe.txt:117-119).
   - jsign cf5d2ce `jsign-core/src/main/java/net/jsign/asn1/authenticode/AuthenticodeSignedData.java:32-35` says Windows rejects anything else: "SignedData structure with the version set to 1 as expected by Authenticode. If the version is set to 3 as required by RFC 2630 (and later revisions) when the content type is not id-data, the signature is not recognized." Line 53 has `new ASN1Integer(1)); // version, must be 1`.
-  - rssig `engine/src/cms.rs:58-73` accepts `[1]` or the computed `cms_version` (3, 4 or 5) for every attached envelope, the Authenticode SpcIndirectDataContent ones included.
+  - rssig `SignedData::parse` (`engine/src/cms.rs`) accepts `[1]` or the computed `cms_version` (3, 4 or 5) for every attached envelope, the Authenticode SpcIndirectDataContent ones included.
   - No committed Authenticode fixture uses v3: all 778 SpcIndirectDataContent envelopes in tests/fixtures are v1. The only exception is `bad-cms-signeddata-version.exe` (v9, rejected). So no case pins the acceptance, but the code allows it.
 - **Severity:** high. It accepts what the authority says must not be.
 - **Fix:** require version 1 for SpcIndirectDataContent envelopes, in PE on
@@ -105,7 +105,7 @@ audit wrote it.
 - **Evidence:**
   - Microsoft, Authenticode PE v1.0, DigestInfo: "digestAlgorithm — This field specifies the digest algorithm that is used to hash the file. The value must match the digestAlgorithm value specified in SignerInfo and the parent PKCS #7 digestAlgorithms fields." (authpe.txt:212-213).
   - Microsoft, SignerInfo: "The digestAlgorithm value in the parent SignedData structure must match the digestAlgorithm value assigned in signerInfo." (authpe.txt:157).
-  - rssig `engine/src/cms.rs:160-164` (`indirect_digest`) returns the DigestInfo algorithm, which `engine/src/verify/integrity.rs:43-69,90-91` uses for the file digest. `engine/src/cms.rs:472,541` uses the SignerInfo algorithm for messageDigest. No comparison exists: `grep` finds none in `engine/src/verify/`. The reported `digest_algorithm` (`verify/authenticode.rs:585`) is the DigestInfo one.
+  - rssig `indirect_digest` (`engine/src/cms.rs`) returns the DigestInfo algorithm, which `verify` in `engine/src/verify/integrity.rs` uses for the file digest. `verify_signer_inner` in `engine/src/cms.rs` uses the SignerInfo algorithm for messageDigest. No comparison exists: `grep` finds none in `engine/src/verify/`. The reported `digest_algorithm` (`verify_signer` in `verify/authenticode.rs`) is the DigestInfo one.
   - osslsigncode 04c9aa7e `osslsigncode.c:3126-3170` (`verify_content_member_digest`) does not compare them either. Microsoft is the authority here, though.
 - **Severity:** high, by the brief's definition: it accepts what Microsoft says must match. The practical risk is small, since both digests must be acceptable algorithms.
 - **Fix:** a new entry, beside CMS-007 and CMS-T009, that rejects a DigestInfo
@@ -147,7 +147,7 @@ audit wrote it.
   case. So the entry is Observed.
 - **Entry:** CMS-009 (Decided, acceptance); the attribute rules have no other entry.
 - **Checks:** 1 and 5.
-- **What is wrong:** rssig checks only repeats (`engine/src/cms.rs:399-428`):
+- **What is wrong:** rssig checks only repeats (`attributes` in `engine/src/cms.rs`):
   contentType, messageDigest and signingTime in the signed set, and the nested
   signature in the unsigned set. So two cases pass the CMS layer:
   - a contentType, messageDigest or signingTime attribute among the unsigned attributes;
@@ -220,7 +220,7 @@ audit wrote it.
 - **Entry:** CMS-003 (Decided, acceptance).
 - **Checks:** 4 and 5 (a stricter departure that is not recorded).
 - **What is wrong:**
-  - rssig compares the sid issuer with each certificate's re-encoded issuer DER byte for byte (`engine/src/cms.rs:497-508`, `universal_string::name_der`).
+  - rssig compares the sid issuer with each certificate's re-encoded issuer DER byte for byte (`verify_signer_inner` in `engine/src/cms.rs`, `universal_string::name_der`).
   - OpenSSL and Bouncy Castle both match canonically: case-folded and string-type-normalized in OpenSSL, through the X500Name style in Bouncy Castle.
   - So a sid whose issuer is written differently from the certificate's (UTF8String against PrintableString, or other case) finds the signer in both references and fails in rssig.
   - The Sources' "References agree" covers only the no-match failure. The same exact comparison decides what CMS-004 counts as matching.
@@ -283,7 +283,7 @@ audit wrote it.
 - **Check:** 2.
 - **What is wrong:**
   - CMS-016 says a content type that is not SpcIndirectDataContent is `malformed_cms` ("not an Authenticode signature", CMS-006). CMS-006 has no such rule: it only compares the signed contentType attribute with eContentType.
-  - Microsoft's rule, "contentType must be set to SPC_INDIRECT_DATA_OBJID (1.3.6.1.4.1.311.2.1.4)" (authpe.txt:124), is cited by no entry. The code enforces it at `engine/src/cms.rs:133-137`.
+  - Microsoft's rule, "contentType must be set to SPC_INDIRECT_DATA_OBJID (1.3.6.1.4.1.311.2.1.4)" (authpe.txt:124), is cited by no entry. The code enforces it in `image_digest` (`engine/src/cms.rs`).
 - **Severity:** low (citation drift).
 - **Fix:** add or point to an entry that states the content-type rule with Microsoft's quote. Decide and tell.
 

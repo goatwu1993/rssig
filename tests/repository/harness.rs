@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 use yaml_rust2::{Yaml, YamlLoader};
 
 use crate::{
+    markdown_options,
     milestones::{as_task, milestone_files},
     tasks::{document_id, open_entry_heading, read, root, scopes, task_documents},
 };
@@ -1062,8 +1063,10 @@ fn flat(text: &str) -> String {
 /// The words `text` (already [`flat`]) quotes right after naming `name`:
 /// `name "words"`, `name, "words"`, `name: "words"`, `name section "words"`,
 /// `name ("words")`, `name's "words"`, the name possibly in backticks or the
-/// text of a link.
-fn quoted_after<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
+/// text of a link. With `whole`, each further quotation joined to that one by
+/// a comma, "and" or "or" is read too.
+fn quoted_after<'a>(text: &'a str, name: &str, whole: bool) -> Vec<&'a str> {
+    let quotation = |rest: &'a str| rest.strip_prefix('"').and_then(|r| r.split_once('"'));
     let mut quoted = Vec::new();
     for (at, _) in text.match_indices(name) {
         let mut rest = &text[at + name.len()..];
@@ -1077,23 +1080,141 @@ fn quoted_after<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
         for optional in ["'s", ",", ":", " section", " ", "("] {
             rest = rest.strip_prefix(optional).unwrap_or(rest);
         }
-        if let Some((words, _)) = rest.strip_prefix('"').and_then(|r| r.split_once('"')) {
+        let Some((words, mut rest)) = quotation(rest) else {
+            continue;
+        };
+        quoted.push(words);
+        if !whole {
+            continue;
+        }
+        // One that goes on "in" or "of" is taken for another document's and
+        // not read here; `quoted_before` reads it where that document is
+        // AGENTS.md or testing.md.
+        while let Some((words, after)) = [", and ", ", or ", " and ", " or ", ", "]
+            .iter()
+            .find_map(|join| rest.strip_prefix(join).and_then(quotation))
+            .filter(|(_, after)| {
+                let after = [" rule", " section", " bullet"]
+                    .iter()
+                    .find_map(|word| after.strip_prefix(word))
+                    .unwrap_or(after);
+                !after.starts_with(" in ") && !after.starts_with(" of ")
+            })
+        {
             quoted.push(words);
+            rest = after;
         }
     }
     quoted
 }
 
-/// The words `text` quotes after `name` that `source`, the document so
-/// named, does not hold in any case (a heading's words are among its
-/// words), and how many quotations were read.
-fn quotations_not_in(text: &str, name: &str, source: &str) -> (Vec<String>, usize) {
+/// The words `text` (already [`flat`]) quotes before naming `name`:
+/// `"words" in name`, `"words" of name`, `"words" section of name`, with
+/// "rule" or "bullet" for "section" and "the" before the name.
+fn quoted_before<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
+    text.match_indices(name)
+        .filter_map(|(at, _)| {
+            // The backtick, bracket and directory the name may be written
+            // with.
+            let before = text[..at].trim_end_matches(|c: char| {
+                c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '`' | '[')
+            });
+            let before = before.strip_suffix(' ')?;
+            let before = before.strip_suffix(" the").unwrap_or(before);
+            let before = before
+                .strip_suffix(" of")
+                .or_else(|| before.strip_suffix(" in"))?;
+            let before = [" rule", " section", " bullet"]
+                .iter()
+                .find_map(|word| before.strip_suffix(word))
+                .unwrap_or(before);
+            let (_, words) = before.strip_suffix('"')?.rsplit_once('"')?;
+            Some(words)
+        })
+        .collect()
+}
+
+/// `text` without its code spans that hold a quotation mark: such a span
+/// shows how a citation is written, or what a command prints, and cites
+/// nothing. A code block is kept.
+fn without_quoting_code(text: &str) -> String {
+    use pulldown_cmark::{Event, Parser};
+    let mut kept = String::new();
+    let mut from = 0;
+    for (event, range) in Parser::new_ext(text, markdown_options()).into_offset_iter() {
+        if matches!(event, Event::Code(code) if code.contains('"')) {
+            kept.push_str(&text[from..range.start]);
+            kept.push_str("``");
+            from = range.end;
+        }
+    }
+    kept.push_str(&text[from..]);
+    kept
+}
+
+/// The text each block of `source` starts with, in lower case: each heading,
+/// paragraph, list item and table cell, as a reader sees it.
+fn openings(source: &str) -> Vec<String> {
+    use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+    let mut blocks: Vec<String> = Vec::new();
+    let mut open = false;
+    for event in Parser::new_ext(source, markdown_options()) {
+        match event {
+            Event::Start(Tag::Paragraph | Tag::Heading { .. } | Tag::Item | Tag::TableCell) => {
+                blocks.push(String::new());
+                open = true;
+            }
+            Event::End(
+                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::TableCell,
+            ) => open = false,
+            Event::Text(text) | Event::Code(text) => {
+                if let Some(block) = blocks.last_mut().filter(|_| open) {
+                    block.push_str(&text);
+                }
+            }
+            Event::SoftBreak | Event::HardBreak => {
+                if let Some(block) = blocks.last_mut().filter(|_| open) {
+                    block.push(' ');
+                }
+            }
+            _ => {}
+        }
+    }
+    blocks.iter().map(|b| flat(b).to_lowercase()).collect()
+}
+
+/// The words `text` quotes from the document named `name` that `source`, that
+/// document, does not hold as quoted, and how many quotations were read.
+///
+/// Quoted words are in the document in any case (a heading's words are among
+/// its words). With `whole`, for a document that says how things are now, a
+/// quotation of one or two words also starts a heading, paragraph, item or
+/// cell, since a word or two of a section that moved are often left in the
+/// text; and the quotations [`quoted_before`] and the further ones of
+/// [`quoted_after`] are read. A finished task's record is held to the words
+/// that directly follow the name, as they were when it was written.
+fn quotations_not_in(text: &str, name: &str, source: &str, whole: bool) -> (Vec<String>, usize) {
     let body = flat(source).to_lowercase();
-    let text = flat(text);
-    let quoted = quoted_after(&text, name);
+    let starts = openings(source);
+    let text = flat(&without_quoting_code(text));
+    let mut quoted = quoted_after(&text, name, whole);
+    if whole {
+        quoted.extend(quoted_before(&text, name));
+    }
     let missing = quoted
         .iter()
-        .filter(|words| !body.contains(&words.to_lowercase()))
+        .filter(|words| {
+            let words = words.to_lowercase();
+            let short = whole && words.split(' ').count() <= 2;
+            let opens = || {
+                starts.iter().any(|block| {
+                    block
+                        .strip_prefix(&words)
+                        .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+                })
+            };
+            !body.contains(&words) || (short && !opens())
+        })
         .map(|words| (*words).to_owned())
         .collect();
     (missing, quoted.len())
@@ -1116,8 +1237,8 @@ fn markdown_under(dir: &str, found: &mut Vec<(String, String)>) {
     }
 }
 
-/// A skill or a document that names AGENTS.md or testing.md and then quotes
-/// it quotes words it holds, a heading's among them. Words that leave the
+/// A skill or a document that names AGENTS.md or testing.md and quotes it
+/// quotes words it holds, as [`quotations_not_in`] says. Words that leave the
 /// document, or a section cited before it is written, fail here and not in
 /// the session that follows the citation and finds nothing.
 #[test]
@@ -1131,12 +1252,14 @@ fn words_quoted_from_agents_md_and_testing_md_are_in_them() {
         // Quotations read in the documents, and in the skills.
         let mut checked = [0, 0];
         for (path, text) in texts.iter().filter(|(path, _)| path != document) {
-            let (missing, quoted) = quotations_not_in(text, name, &source);
+            let whole = record_pr(text).is_none();
+            let (missing, quoted) = quotations_not_in(text, name, &source, whole);
             checked[usize::from(path.starts_with(".claude/skills/"))] += quoted;
             problems.extend(missing.iter().map(|words| {
                 format!(
                     "{path} quotes {words:?} from {document}, which has no such heading and \
-                     no such words"
+                     no such words (one or two words must start a heading, paragraph, item \
+                     or cell; write a command's words in a code span)"
                 )
             }));
         }
@@ -1161,7 +1284,7 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
          ``AGENTS.md``, \"Commands\"",
     );
     assert_eq!(
-        quoted_after(&text, "AGENTS.md"),
+        quoted_after(&text, "AGENTS.md", false),
         [
             "Pre-1.0 flow",
             "Task tracking",
@@ -1177,18 +1300,21 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
         ]
     );
     assert_eq!(
-        quoted_after("docs/testing.md \"Development cycle\"", "testing.md"),
+        quoted_after("docs/testing.md \"Development cycle\"", "testing.md", true),
         ["Development cycle"]
     );
     // Quoted words are words the document holds, a heading's among them,
     // in any case and however they wrap; any others are named.
-    let source = "# Rules\n\n## Task tracking\n\nOne task, one PR,\n  one commit.\n";
+    let source = "# Rules\n\n## Task tracking\n\nOne task, one PR,\n  one commit.\n\n- Fail closed \
+                  for data.\n- **Lead in.** Then more.\n\n| Cell words | x |\n|---|---|\n\n\
+                  It was [moved away](x.md) from here.\n";
     assert_eq!(
         quotations_not_in(
             "AGENTS.md \"Task tracking\", AGENTS.md \"one task, one\n  PR\" and \
              AGENTS.md's \"Rules\"",
             "AGENTS.md",
-            source
+            source,
+            true
         ),
         (Vec::new(), 3)
     );
@@ -1197,8 +1323,73 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
             "AGENTS.md \"Task tracking\" and AGENTS.md, \"Two tasks\"; \
              AGENTS.md \"tracking tasks\"",
             "AGENTS.md",
-            source
+            source,
+            true
         ),
         (vec!["Two tasks".to_owned(), "tracking tasks".to_owned()], 3)
     );
+    // One or two words start a heading, paragraph, item or cell: words left
+    // in a section that moved are no citation of it. A record keeps the
+    // looser check.
+    for (cited, holds) in [
+        ("AGENTS.md \"Task tracking\"", true),
+        ("AGENTS.md \"Fail closed\"", true),
+        ("AGENTS.md \"Lead in\"", true),
+        ("AGENTS.md \"Cell words\"", true),
+        ("AGENTS.md \"moved away\"", false),
+        ("AGENTS.md \"one commit\"", false),
+        ("AGENTS.md \"Fail clo\"", false),
+    ] {
+        let found = quotations_not_in(cited, "AGENTS.md", source, true).0;
+        assert_eq!(found.is_empty(), holds, "{cited}: {found:?}");
+    }
+    assert_eq!(
+        quotations_not_in("AGENTS.md \"moved away\"", "AGENTS.md", source, false),
+        (Vec::new(), 1)
+    );
+    // Each further quotation and the one before the name are read.
+    for cited in [
+        "AGENTS.md \"Task tracking\" and \"No such section\"",
+        "AGENTS.md \"Task tracking\", \"Rules\" or \"No such section\"",
+        "AGENTS.md \"Task tracking\", and \"No such section\"",
+        "the \"No such section\" rule of AGENTS.md",
+        "\"No such section\" in [AGENTS.md](../AGENTS.md)",
+        "\"No such section\" section of the `AGENTS.md`",
+        "\"No such section\" bullet in docs/AGENTS.md",
+    ] {
+        assert_eq!(
+            quotations_not_in(cited, "AGENTS.md", source, true).0,
+            ["No such section"],
+            "{cited}"
+        );
+        assert_eq!(
+            quotations_not_in(cited, "AGENTS.md", source, false).0,
+            Vec::<String>::new(),
+            "{cited}"
+        );
+    }
+    // A further quotation that goes on to another document is not this one's.
+    for cited in [
+        "AGENTS.md \"Task tracking\" and \"Elsewhere\" in [x.md](x.md)",
+        "AGENTS.md \"Task tracking\" and \"Elsewhere\" section of x.md",
+    ] {
+        assert_eq!(
+            quotations_not_in(cited, "AGENTS.md", source, true),
+            (Vec::new(), 1),
+            "{cited}"
+        );
+    }
+    // A code span that holds a quotation mark cites nothing: it shows a
+    // citation, or a command's words after the document's name.
+    for shown in [
+        "`AGENTS.md \"No such section\"`",
+        "AGENTS.md `\"printed words\"`",
+        "AGENTS.md: ``it says \"no\"``, `the \"Nor this\" rule of AGENTS.md`",
+    ] {
+        assert_eq!(
+            quotations_not_in(shown, "AGENTS.md", source, true),
+            (Vec::new(), 0),
+            "{shown}"
+        );
+    }
 }
