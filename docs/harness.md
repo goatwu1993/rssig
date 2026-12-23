@@ -30,8 +30,10 @@ reads everything. So:
 - **A name is checked.** Where a document under `docs/` or a skill names
   AGENTS.md or [testing.md](testing.md) and quotes it directly after the
   name, a test finds the words there. TEST-T052 will do the same for the
-  other names documents give, and BUILD-T033 will check a
-  commit and its description before each push.
+  other names documents give.
+- **A commit is checked.** `make pr-check` reads a commit and its
+  description before each push
+  ([Checks before a push](testing.md#checks-before-a-push)).
 
 ## The task scope
 

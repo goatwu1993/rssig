@@ -98,6 +98,12 @@ skill the commit, the title and the description. What they leave open:
 - **The checks before a push.** A claim push: `make quick`. Every later
   push: `cargo test --locked`, `cargo fmt --check` and Clippy (steps 5 and
   6 of that workflow). Say which could not run.
+- **The commit and the pull request.** Before every push, after the amend,
+  `PR_CHECK_DESCRIPTION=<file> make pr-check`, the file holding the
+  description about to be sent; a changed subject goes to the pull
+  request's title first
+  ([testing.md](../../../docs/testing.md), "Checks before a push"). Fix what
+  it fails; say what it could not check.
 - A change no result or exit code can show (an order of requests, a cost)
   has a unit test that fails without it, and `done_when` names the test and
   says why no case can show it.

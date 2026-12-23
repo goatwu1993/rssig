@@ -1,0 +1,29 @@
+# DOC-T036 docs: Close the coordinator's gaps that the cold-start audit of PR #349 found (owner decision: it changes a skill)
+
+Task detail for **DOC-T036** in [TODO.md](../../TODO.md), which keeps the ID,
+title and checkbox. The coordinator's prompt of the cold-start audit
+([BUILD-T033](build-t033.md), 2026-12-23) found these in text that change did
+not make. What DOC-T029 has landed (PR #347), and what DOC-T030, TEST-T053 and
+BUILD-T037 hold, is not repeated.
+
+In the `coordinate-release` skill, unless another place is named:
+
+- **Work in flight.** Without `gh` the skill starts nothing and does not name
+  `STATUS_PULLS`; a session started and not yet showing a draft is counted
+  nowhere, so a new coordinator can start its task again.
+- **Stopped sessions.** An archived session whose draft says `not answered`
+  is never taken over, one that stopped before its draft is never noticed,
+  and "does not answer" has no time limit.
+- **Merge reports.** "From the commit the last report named" names a commit
+  no file holds, so a new coordinator may never tell the owner what was
+  decided without asking.
+- **Never together.** "The same file under `changes`", read literally, makes
+  nearly every pair of tasks wait on `TODO.md` or `tests/cases.json`.
+- **Run alone.** DOC-T034 moves the anchors of AGENTS.md, and only its
+  document says it lands best with few pull requests open.
+- **Order.** How the plan's order, priority and "waited for" rank is not said,
+  nor which model a "Decide whether" task gets before it has a scope.
+- **The release gate.** The release task is taken when the exit criteria
+  hold, and one criterion needs steps that task itself adds.
+- **Checks no test makes.** A follow-up with no milestone line passes, and
+  nothing says whether the coordinator's milestone pull requests are reviewed.

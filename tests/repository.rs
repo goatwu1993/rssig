@@ -3,7 +3,8 @@
 //! unnoticed, source conventions the compiler cannot check (`typed_text`,
 //! `compatibility`), the Markdown links (`links`), the release claims Cargo can check (`release`: the
 //! MSRV and the packaged files), the task-tracking files (`tasks`) and the
-//! development commands (`cycle`: `make help`, `make quick`, bare `make`). See `docs/testing.md`, "Repository checks".
+//! development commands (`cycle`: `make help`, `make quick`, bare `make`;
+//! `pr_check`: `make pr-check`). See `docs/testing.md`, "Repository checks".
 //!
 //! YAML is parsed with `yaml-rust2`, a real YAML 1.2 parser, never matched
 //! with a pattern: a file that a pattern accepts can still be invalid YAML.
@@ -26,6 +27,8 @@ mod harness;
 mod links;
 #[path = "repository/milestones.rs"]
 mod milestones;
+#[path = "repository/pr_check.rs"]
+mod pr_check;
 #[path = "repository/release.rs"]
 mod release;
 #[path = "repository/tasks.rs"]

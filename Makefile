@@ -207,6 +207,13 @@ VERDICT_BASE ?= origin/main
 verdict-report: ## Every case whose verdict this branch moves against origin/main (VERDICT_BASE)
 	scripts/verdict-report.sh $(VERDICT_BASE)
 
+# BUILD-T033: what a script can check of a branch's commit and pull request.
+# PR_CHECK_DESCRIPTION names a file to read as the description, before it is
+# sent. See docs/testing.md, "Checks before a push".
+.PHONY: pr-check
+pr-check: ## The checks of the branch's commit and pull request, before each push (PR_CHECK_DESCRIPTION)
+	scripts/pr-check.sh
+
 # Where a milestone stands, computed from milestones/, TODO.md and the open
 # pull requests (scripts/status.sh); MILESTONE names one, such as 0.4.0.
 .PHONY: status
