@@ -2,6 +2,11 @@
 
 The shared Authenticode/RDP verifier accepts one timestamp per signer: either
 RFC 3161 (Microsoft or CMS timestamp attribute OID) or a PKCS#9 countersignature.
+Either kind is taken only from the unsigned attributes: among the signed ones
+an RFC 3161 attribute is not read
+([CMS-020](cms.md#cms-020-a-nested-signature-or-timestamp-among-the-signed-attributes-is-not-read))
+and a countersignature is rejected
+([CMS-019](cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it)).
 Multiple attribute values, mixed types, and the two RFC 3161 aliases together
 are rejected, as are two attributes with the same timestamp OID (CMS-009
 limits repeats of its own attributes only, so the CMS layer lets repeated

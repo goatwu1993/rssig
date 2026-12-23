@@ -49,7 +49,10 @@ In every SignerInfo rssig verifies, a contentType, messageDigest or
 signingTime attribute among the unsigned attributes, or a countersignature
 among the signed ones, is rejected, as RFC 5652 section 11 requires
 ([CMS-019](cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it),
-which rejects more than OpenSSL).
+which rejects more than OpenSSL). A nested signature or an RFC 3161
+timestamp is read only among the unsigned attributes: one among the signed
+ones is neither verified nor refused
+([CMS-020](cms.md#cms-020-a-nested-signature-or-timestamp-among-the-signed-attributes-is-not-read)).
 By default every signature, primary and nested, must verify;
 `--signatures any` (`SignaturePolicy::Any`) accepts a file when one of them
 verifies completely, each primary signer (of each bundle member, of an RDP

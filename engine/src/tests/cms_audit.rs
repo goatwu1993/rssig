@@ -291,6 +291,203 @@ fn regenerate_attribute_placement_fixtures() {
     regenerate("cms_audit::write_attribute_placement");
 }
 
+/// The values CMS-020's fixtures put among signed attributes.
+struct SignedSetValues {
+    /// A nested signature that would verify.
+    nested: Vec<u8>,
+    /// A nested signature whose messageDigest is not of its content, so a
+    /// reader that took it for a nested signature would fail it.
+    failing_nested: Vec<u8>,
+    /// A token that timestamps another signature, so a reader that took it for
+    /// a timestamp would fail its imprint.
+    token: Vec<u8>,
+}
+
+fn signed_set_values() -> SignedSetValues {
+    let id = identity();
+    let content = image_content(&base_pe(true), true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let nested = |digested: &[u8]| {
+        let inner = signer_info(id, digested, Some(cms::INDIRECT), vec![], vec![]);
+        signed_data(id, content.clone(), cms::INDIRECT, inner)
+    };
+    SignedSetValues {
+        nested: nested(body),
+        failing_nested: nested(b"other"),
+        token: rfc3161_token(b"another signature", cms::TST_INFO, vec![], vec![]),
+    }
+}
+
+/// The nested-signature attribute and both RFC 3161 timestamp attributes.
+fn every_unsigned_only_attribute(values: &SignedSetValues) -> Vec<Vec<u8>> {
+    vec![
+        attr(cms::NESTED, values.failing_nested.clone()),
+        attr(cms::RFC3161, values.token.clone()),
+        attr(cms::CMS_TIMESTAMP, values.token.clone()),
+    ]
+}
+
+/// CMS-020: rssig reads a nested-signature or timestamp attribute only among
+/// the unsigned attributes. Each fixture is correctly signed, and but for the
+/// attributes among its signed ones, and the unknown unsigned attribute of the
+/// files named `-unsigned`, is `good-pe64.exe`, `good-rfc3161.exe`,
+/// `good-countersignature.exe` or `good-rdp-attributes.rdp`. The
+/// `bad-cms-signed-nested-beside-failure` files also fail on their own
+/// (messageDigest), so only a nested signature could pass them under `any`.
+fn signed_set_fixtures() -> Vec<(&'static str, Vec<u8>)> {
+    let values = signed_set_values();
+    let id = identity();
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    // An attribute rssig does not know. A reader of the unsigned attributes
+    // takes another path for a signer that has none, so the readers of a
+    // nested signature are given a signer of each shape.
+    let unknown = || vec![attr(UNKNOWN, tlv(2, &[1]))];
+    let failing = |unsigned: Vec<Vec<u8>>| {
+        let si = signer_info(
+            id,
+            b"other",
+            Some(cms::INDIRECT),
+            vec![attr(cms::NESTED, values.nested.clone())],
+            unsigned,
+        );
+        let data = signed_data(id, content.clone(), cms::INDIRECT, si);
+        attach(base.clone(), &data, true)
+    };
+    let signed_nested = |unsigned: Vec<Vec<u8>>| {
+        // Two of them: CMS-009 limits only the unsigned attribute to one.
+        signed_pe(
+            vec![
+                attr(cms::NESTED, values.failing_nested.clone()),
+                attr(cms::NESTED, values.nested.clone()),
+            ],
+            unsigned,
+        )
+    };
+    let mut countersigned = every_unsigned_only_attribute(&values);
+    countersigned.push(attr(SIGNING_TIME, tm(NOW).to_der().unwrap()));
+    vec![
+        ("good-cms-signed-nested.exe", signed_nested(vec![])),
+        (
+            "good-cms-signed-nested-beside-unsigned.exe",
+            signed_nested(unknown()),
+        ),
+        ("bad-cms-signed-nested-beside-failure.exe", failing(vec![])),
+        (
+            "bad-cms-signed-nested-beside-failure-and-unsigned.exe",
+            failing(unknown()),
+        ),
+        (
+            "good-cms-signed-timestamps.exe",
+            signed_pe(
+                vec![
+                    attr(cms::RFC3161, values.token.clone()),
+                    attr(cms::RFC3161, values.token.clone()),
+                    attr(cms::CMS_TIMESTAMP, values.token.clone()),
+                    attr(cms::CMS_TIMESTAMP, values.token.clone()),
+                ],
+                vec![],
+            ),
+        ),
+        (
+            "good-rfc3161-signed-timestamp.exe",
+            rfc3161_pe_with_parent(
+                vec![attr(cms::RFC3161, values.token.clone())],
+                cms::TST_INFO,
+                vec![],
+                vec![],
+            ),
+        ),
+        (
+            "good-countersignature-signed-attributes.exe",
+            countersigned_pe_signed(countersigned),
+        ),
+        (
+            "good-rfc3161-token-signed-attributes.exe",
+            rfc3161_pe_signed(cms::TST_INFO, every_unsigned_only_attribute(&values)),
+        ),
+        (
+            "good-rdp-attributes-signed-nested.rdp",
+            rdp_signed(
+                vec![attr(cms::NESTED, values.failing_nested.clone())],
+                vec![],
+            ),
+        ),
+        (
+            "good-rdp-attributes-signed-nested-beside-unsigned.rdp",
+            rdp_signed(
+                vec![attr(cms::NESTED, values.failing_nested.clone())],
+                unknown(),
+            ),
+        ),
+    ]
+}
+
+/// `good-rdp-attributes.rdp` whose signer also carries the given signed
+/// attributes, signed over them, and the given unsigned ones.
+fn rdp_signed(extra: Vec<Vec<u8>>, unsigned: Vec<Vec<u8>>) -> Vec<u8> {
+    use super::rdp_fixtures::{ec_signer, envelope, fields, frame};
+    let id = identity();
+    let mut parts = fields(&ec_signer(&id.cert, true));
+    let mut attrs: Vec<Vec<u8>> = der::one(&parts[3], 0xa0)
+        .unwrap()
+        .children()
+        .unwrap()
+        .iter()
+        .map(|a| a.full.to_vec())
+        .chain(extra)
+        .collect();
+    attrs.sort();
+    let attrs = attrs.concat();
+    let signature: Signature = id.key.sign(&tlv(0x31, &attrs));
+    parts[3] = tlv(0xa0, &attrs);
+    parts[5] = tlv(4, signature.to_der().as_bytes());
+    if !unsigned.is_empty() {
+        parts.push(tlv(0xa1, &unsigned.concat()));
+    }
+    frame(&envelope(&id.cert, crypto::Hash::Sha256, &seq(&parts), &[])).into_bytes()
+}
+
+pub(super) fn write_signed_set(out: &mut Generated) {
+    for (name, bytes) in signed_set_fixtures() {
+        out.put(name, bytes);
+    }
+}
+
+#[test]
+fn signed_set_fixtures_differ_only_by_the_signed_attributes() {
+    // The pairing the CMS-020 cases rest on: without the added attributes the
+    // builders make exactly the committed good fixtures, and every committed
+    // fixture of this generator is what its builder makes.
+    let committed =
+        |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    assert_eq!(signed_pe(vec![], vec![]), committed("good-pe64.exe"));
+    assert_eq!(
+        rfc3161_pe_with_parent(vec![], cms::TST_INFO, vec![], vec![]),
+        committed("good-rfc3161.exe")
+    );
+    assert_eq!(
+        countersigned_pe_signed(vec![attr(SIGNING_TIME, tm(NOW).to_der().unwrap())]),
+        committed("good-countersignature.exe")
+    );
+    assert_eq!(
+        rdp_signed(vec![], vec![]),
+        committed("good-rdp-attributes.rdp")
+    );
+    for (name, bytes) in signed_set_fixtures() {
+        assert!(
+            bytes == committed(name),
+            "{name} is not what its builder makes"
+        );
+    }
+}
+
+#[test]
+#[ignore = "explicit fixture maintenance"]
+fn regenerate_signed_set_fixtures() {
+    regenerate("cms_audit::write_signed_set");
+}
+
 /// A PE whose publisher signature carries a legacy (PKCS#9) countersignature
 /// with the given extra signed attributes beside signingTime and
 /// messageDigest. It is `good-countersignature.exe` but for those attributes,
@@ -353,26 +550,53 @@ fn rfc3161_pe_attributes(
     extra: Vec<Vec<u8>>,
     unsigned: Vec<Vec<u8>>,
 ) -> Vec<u8> {
+    rfc3161_pe_with_parent(vec![], content_type, extra, unsigned)
+}
+
+/// An RFC 3161 token that timestamps the signature `signature`, its signer
+/// naming `content_type` and carrying the given extra signed and unsigned
+/// attributes.
+fn rfc3161_token(
+    signature: &[u8],
+    content_type: &[u8],
+    extra: Vec<Vec<u8>>,
+    unsigned: Vec<Vec<u8>>,
+) -> Vec<u8> {
+    let tsa = tsa_identity();
+    let info = seq(&[
+        vec![2, 1, 1],
+        oid(&[42, 3, 4]),
+        seq(&[
+            sha256_alg(),
+            tlv(4, &crypto::Hash::Sha256.digest(signature)),
+        ]),
+        vec![2, 1, 1],
+        tm(NOW).to_der().unwrap(),
+    ]);
+    let ts = signer_info(&tsa, &info, Some(content_type), extra, unsigned);
+    signed_data(&tsa, tlv(4, &info), cms::TST_INFO, ts)
+}
+
+/// `rfc3161_pe_attributes` whose publisher signer also carries the given
+/// signed attributes; the token timestamps the signature made over them.
+fn rfc3161_pe_with_parent(
+    parent_extra: Vec<Vec<u8>>,
+    content_type: &[u8],
+    extra: Vec<Vec<u8>>,
+    unsigned: Vec<Vec<u8>>,
+) -> Vec<u8> {
     let id = identity();
     let tsa = tsa_identity();
     let base = base_pe(true);
     let content = image_content(&base, true, None);
     let body = der::one(&content, 0x30).unwrap().body;
-    let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let si = signer_info(id, body, Some(cms::INDIRECT), parent_extra.clone(), vec![]);
     let parent = der::one(&si, 0x30).unwrap().children().unwrap()[5].body;
-    let info = seq(&[
-        vec![2, 1, 1],
-        oid(&[42, 3, 4]),
-        seq(&[sha256_alg(), tlv(4, &crypto::Hash::Sha256.digest(parent))]),
-        vec![2, 1, 1],
-        tm(NOW).to_der().unwrap(),
-    ]);
-    let ts = signer_info(&tsa, &info, Some(content_type), extra, unsigned);
     let token = attr(
         cms::RFC3161,
-        signed_data(&tsa, tlv(4, &info), cms::TST_INFO, ts),
+        rfc3161_token(parent, content_type, extra, unsigned),
     );
-    let si = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![token]);
+    let si = signer_info(id, body, Some(cms::INDIRECT), parent_extra, vec![token]);
     attach(
         base,
         &signed_data_extra(

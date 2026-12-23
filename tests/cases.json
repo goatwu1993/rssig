@@ -7530,6 +7530,431 @@
       }
     },
     {
+      "id": "cms-020-signed-nested-signature",
+      "input": "good-cms-signed-nested.exe",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp",
+          "/results/0/signatures/0/timestamp_verification"
+        ]
+      }
+    },
+    {
+      "id": "cms-020-signed-nested-signature-beside-unsigned",
+      "input": "good-cms-signed-nested-beside-unsigned.exe",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp",
+          "/results/0/signatures/0/timestamp_verification"
+        ]
+      }
+    },
+    {
+      "id": "cms-020-any-does-not-read-a-signed-nested-signature",
+      "input": "bad-cms-signed-nested-beside-failure.exe",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "content_digest_mismatch",
+                "stage": "cms",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "content_digest_mismatch",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-020-any-does-not-read-a-signed-nested-signature-beside-unsigned",
+      "input": "bad-cms-signed-nested-beside-failure-and-unsigned.exe",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "content_digest_mismatch",
+                "stage": "cms",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "content_digest_mismatch",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-020-any-does-not-read-a-signed-nested-signature-integrity-only",
+      "decision": "CMS-020",
+      "input": "bad-cms-signed-nested-beside-failure.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "content_digest_mismatch",
+                "stage": "cms",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "content_digest_mismatch",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-020-signed-timestamp-attributes",
+      "input": "good-cms-signed-timestamps.exe",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp",
+          "/results/0/signatures/0/timestamp_verification"
+        ]
+      }
+    },
+    {
+      "id": "cms-020-signed-timestamp-beside-unsigned",
+      "input": "good-rfc3161-signed-timestamp.exe",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "timestamp": 1800000000,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-020-countersigner-signed-attributes",
+      "input": "good-countersignature-signed-attributes.exe",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "timestamp": 1800000000,
+                  "timestamp_verification": {
+                    "kind": "pkcs9_countersignature",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-020-token-signer-signed-attributes",
+      "input": "good-rfc3161-token-signed-attributes.exe",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "timestamp": 1800000000,
+                  "timestamp_verification": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-020-rdp-signed-nested-signature",
+      "input": "good-rdp-attributes-signed-nested.rdp",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp",
+          "/results/0/signatures/0/timestamp_verification"
+        ]
+      }
+    },
+    {
+      "id": "cms-020-rdp-signed-nested-signature-beside-unsigned",
+      "input": "good-rdp-attributes-signed-nested-beside-unsigned.rdp",
+      "decision": "CMS-020",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/timestamp",
+          "/results/0/signatures/0/timestamp_verification"
+        ]
+      }
+    },
+    {
       "id": "cms-010-msi-bad-malformed-cms",
       "input": "msi-bad-malformed-cms.msi",
       "decision": "CMS-010",

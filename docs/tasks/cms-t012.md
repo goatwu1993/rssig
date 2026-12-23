@@ -244,6 +244,7 @@ audit wrote it.
   - It says the opposite: "In Authenticode, this set contains only one Attribute object, which contains an Authenticode timestamp" (authpe.txt:173).
   - Microsoft documents nesting in SignerSignEx2 and SignerSignEx3 ("allowing multiple nested signatures", the SIG_APPEND flag: signersignex2.txt:21,62) and in SignTool `/as`.
 - **Severity:** medium (wrong source on a Decided acceptance pin).
+- **Also:** docs/limit.md says twice, in its "Sources" section and in LIMIT-004's Sources, that the repository cites the Authenticode PE format for this attribute, and the first says the format names it; correct both with the citation.
 - **Fix:** cite SignerSignEx2/3 and SignTool instead, and record in CMS-013, or in CMS-009 for unsigned attributes, that accepting a nested-signature attribute, an RFC 3161 timestamp attribute or unknown unsigned attributes departs from the 2008 "only one Attribute object" text, and why. Decide and tell.
 
 ### F10. LIMIT-001 says neither OpenSSL nor Bouncy Castle bounds such counts, but OpenSSL bounds name-constraint and policy-tree work
