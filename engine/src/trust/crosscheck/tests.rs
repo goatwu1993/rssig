@@ -1169,3 +1169,159 @@ fn a_signer_revoked_after_its_signing_time_is_a_predicted_difference() {
     let message = case.confirm(false).expect("a CA is caught");
     assert!(message.contains("CertRevoked"), "{message}");
 }
+
+/// The chain with its signer's issuer written `ca`, not the CA's `CA`:
+/// rssig's builder matches the two (PATH-037) and webpki cannot build the
+/// chain, so every certificate is judged `IssuerNameSpelling`.
+fn respelled(signer_crl: Crl, ca_crl: Crl) -> Case {
+    let mut case = chain(signer_crl, ca_crl);
+    case.signer = certificate("signer", 30, &key(3), "ca", &key(2), false);
+    case
+}
+
+/// cRLDistributionPoints of one point, named by the GeneralName `name`.
+fn point_named(name: &[u8]) -> Vec<u8> {
+    tlv(0x30, &tlv(0x30, &tlv(0xa0, &tlv(0xa0, name))))
+}
+
+/// A CRL scoped to the fullName `name`, with `flags` (further DER fields of
+/// the issuingDistributionPoint) after it.
+fn partition(name: &[u8], flags: &[u8]) -> Crl {
+    Crl {
+        scope: Some(tlv(0x30, &[&tlv(0xa0, &tlv(0xa0, name)), flags].concat())),
+        ..current()
+    }
+}
+
+/// The GeneralName of the URI `http://crl.invalid/{file}`.
+fn uri(file: &str) -> Vec<u8> {
+    tlv(0x86, alloc::format!("http://crl.invalid/{file}").as_bytes())
+}
+
+/// onlyContainsUserCerts and onlyContainsCACerts, TRUE.
+const USERS_ONLY: &[u8] = &[0x81, 1, 0xff];
+const CAS_ONLY: &[u8] = &[0x82, 1, 0xff];
+
+/// The scope prediction's panic of a case, which rssig accepts, and the
+/// position of the certificate it names.
+fn unproved_scope(case: &Case, position: usize) {
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(
+        message.contains(&alloc::format!(
+            "certificate {position} (Some(IssuerNameSpelling)) with a CRL whose scope"
+        )),
+        "{message}"
+    );
+}
+
+/// CRL-T135: webpki stops before it judges a certificate under a respelled
+/// issuer, so the scope of its CRL is proved here: a partition for another
+/// point is caught.
+#[test]
+fn a_respelled_signer_with_a_partition_for_another_point_is_caught() {
+    let mut case = respelled(partition(&uri("other.crl"), &[]), current());
+    case.signer = with_points(&case.signer, point_named(&uri("mine.crl")), &key(2));
+    unproved_scope(&case, 0);
+}
+
+/// CRL-T135: the partition's URI is the signer's, so only its
+/// onlyContainsCACerts leaves the signer out, which `webpki_authoritative`
+/// does not read.
+#[test]
+fn a_respelled_signer_with_a_partition_its_role_leaves_it_out_of_is_caught() {
+    let mut case = respelled(partition(&uri("mine.crl"), CAS_ONLY), current());
+    case.signer = with_points(&case.signer, point_named(&uri("mine.crl")), &key(2));
+    unproved_scope(&case, 0);
+}
+
+/// CRL-T135: every certificate above a respelled issuer is predicted too,
+/// so the CA's partition is proved as the signer's is.
+#[test]
+fn a_partition_for_another_point_above_a_respelled_signer_is_caught() {
+    let mut case = respelled(current(), partition(&uri("other.crl"), &[]));
+    case.intermediates[0] = with_points(
+        &case.intermediates[0],
+        point_named(&uri("mine.crl")),
+        &key(1),
+    );
+    unproved_scope(&case, 1);
+}
+
+/// CRL-T135: the mirror of the role test, on a CA: onlyContainsUserCerts
+/// leaves it out of a partition that names its point.
+#[test]
+fn a_user_only_partition_above_a_respelled_signer_is_caught() {
+    let mut case = respelled(current(), partition(&uri("mine.crl"), USERS_ONLY));
+    case.intermediates[0] = with_points(
+        &case.intermediates[0],
+        point_named(&uri("mine.crl")),
+        &key(1),
+    );
+    unproved_scope(&case, 1);
+}
+
+/// CRL-T135: `webpki_authoritative` takes points that do not decode for
+/// authoritative, which webpki's own run does not back up here.
+#[test]
+fn a_respelled_signer_whose_points_do_not_decode_is_caught_under_a_partition() {
+    let mut case = respelled(partition(&uri("mine.crl"), &[]), current());
+    // A SEQUENCE whose one member is no DistributionPoint.
+    case.signer = with_points(&case.signer, tlv(0x30, &tlv(0x04, &[])), &key(2));
+    unproved_scope(&case, 0);
+}
+
+/// CRL-T135: points that do not decode are not "no points" to
+/// `scope_name_holds` either, whose issuer-name match would else prove a
+/// partition named after the issuer (review of PR #359, round 1).
+#[test]
+fn a_respelled_signer_whose_points_do_not_decode_is_caught_under_the_issuers_name() {
+    let directory = tlv(0xa4, &name("ca").to_der().unwrap());
+    let mut case = respelled(partition(&directory, &[]), current());
+    case.signer = with_points(&case.signer, tlv(0x30, &tlv(0x04, &[])), &key(2));
+    unproved_scope(&case, 0);
+}
+
+/// CRL-T135: a partition x509-cert cannot decode (an x400Address) proves
+/// nothing, even of a signer that lists no points, which
+/// `webpki_authoritative` answers before it reads the partition.
+#[test]
+fn a_respelled_signer_with_a_partition_that_does_not_decode_is_caught() {
+    let case = respelled(partition(&tlv(0xa3, &[]), &[]), current());
+    unproved_scope(&case, 0);
+}
+
+/// CRL-T135: a respelled path whose partition does cover the certificate is
+/// predicted: by a URI webpki matches, by a directoryName only
+/// `scope_name_holds` matches, its point's or the issuer's as the CA spells
+/// it (CRL-009, CRL-041), by a full CRL, and by any partition of a signer
+/// that lists no points (CRL-T136).
+#[cfg(feature = "std")]
+#[test]
+fn a_respelled_signer_with_a_partition_of_its_scope_is_predicted() {
+    let listing = |point: &[u8], crl: Crl| {
+        let mut case = respelled(crl, current());
+        case.signer = with_points(&case.signer, point_named(point), &key(2));
+        case
+    };
+    let directory = tlv(0xa4, &name("point").to_der().unwrap());
+    let issuer = tlv(0xa4, &name("CA").to_der().unwrap());
+    let cases = [
+        listing(&uri("mine.crl"), partition(&uri("mine.crl"), &[])),
+        listing(&uri("mine.crl"), partition(&issuer, &[])),
+        listing(&uri("mine.crl"), partition(&uri("mine.crl"), USERS_ONLY)),
+        listing(&directory, partition(&directory, &[])),
+        listing(&uri("mine.crl"), current()),
+        respelled(partition(&uri("other.crl"), &[]), current()),
+    ];
+    for (at, case) in cases.iter().enumerate() {
+        assert_eq!(
+            counted(case, false),
+            crate::RevocationCrosscheckCounts {
+                paths: 1,
+                issuer_name_spelling: 2,
+                ..Default::default()
+            },
+            "case {at}"
+        );
+    }
+}
