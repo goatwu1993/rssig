@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T061` | TEST-T060 test: Find, or record as accepted, what the scan of `details` cannot see |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T051` | DOC-T050 docs: Check a change's new sentences against the code before round 1 |
-| `BUILD` | `BUILD-T055` | BUILD-T054 build: Run a break-each-condition check of a changed repository check before review |
+| `BUILD` | `BUILD-T056` | BUILD-T055 build: Upload the crashing inputs of a fuzz run that is cancelled or times out |
 
 ## P0 — Verification correctness and bounded work
 
@@ -668,14 +668,9 @@ that.
   Owner decision (PR #375): "Any certified signer" (2026-12-23), not the recommended option: it costs a second path search and
   revocation check, which the task must bound. Changes CRL-007 (Decided) and CRL-042 (Decided, diagnostics). Detail in [crl-t092.md](docs/tasks/crl-t092.md).
 
-- [ ] **CRL-T145** fix: Reject a CRL whose authorityKeyIdentifier has a field out of order or repeated (owner decision).
-  x509-cert drops such a field (PATH-T071), so a CRL whose keyIdentifier
-  stands after its authorityCertIssuer reads as naming no key and is used,
-  where one that does not decode is `malformed_authority_key_identifier`.
-  OpenSSL and Bouncy Castle refuse both. Refusing it can accept more, as
-  CRL-067 says of its rule: a source's CRL may then replace one that lists
-  the signer. CRL-067 also cites `tasn_dec.c:469-471` for a field OpenSSL
-  mostly refuses at `:440-453`, as PATH-013 says; correct it with this.
+- [ ] **CRL-T145** fix: Keep using a CRL whose authorityKeyIdentifier has a field the decoder drops, and pin it.
+  Owner decision (PR #402): "Keep using it (Recommended)" (2026-12-24). Record it in CRL-005 (Decided), pin which forms are used and
+  which are refused, and complete CRL-067's `tasn_dec.c` citation. Detail in [crl-t145.md](docs/tasks/crl-t145.md).
 - [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope.
   Owner decision (PR #375): "Read the names (Recommended)" (2026-12-23); it changes CRL-013 and CRL-010 (both Decided).
   Detail in [crl-t130.md](docs/tasks/crl-t130.md).
@@ -1075,13 +1070,10 @@ that.
   Required for 0.4.0: no pull request is fuzzed (BUILD-T048), so only the scheduled runs start by themselves, and nothing
   in the repository reports one that fails; GitHub notifies only the user who last changed a `cron` line.
   Detail in [build-t045.md](docs/tasks/build-t045.md).
-- [ ] **BUILD-T047** build: Save what the other fuzz targets found when one fails (owner decision: CI change).
-  A target that fails ends `make fuzz` with an error, so `fuzz.yml` skips "Minimize the corpus" and "Save the
-  corpus": in every run until the finding is fixed, what every other target found is lost. The input that failed
-  must not enter the saved corpus, or stop `make fuzz-cmin`.
-- [ ] **BUILD-T049** build: Build the fuzz targets on a pull request that changes `fuzz/`, `engine/` or `src/` (owner decision: CI change).
-  Clippy type-checks them for every pull request; no check builds them with nightly, the sanitizer and the linker, as the
-  runs on main do. Build them, and run none. Detail in [build-t049.md](docs/tasks/build-t049.md).
+- [ ] **BUILD-T047** build: Save what the other fuzz targets found when one fails.
+  Owner decision (PR #402): "Shrink and save (Recommended)" (2026-12-24): a failed run also shrinks the saved set as a passing run
+  does, then saves it. The input that failed must not enter the saved set, or stop `make fuzz-cmin`. Detail, with notes for its
+  builder, in [build-t047.md](docs/tasks/build-t047.md).
 - [ ] **BUILD-T050** docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target.
   Owner decision (PR #388): "make sure task add fuzz target" (2026-12-23). AGENTS.md, "Fuzzing", asks for the target,
   and nothing checks it. Detail in [build-t050.md](docs/tasks/build-t050.md).
@@ -1094,6 +1086,9 @@ that.
 - [ ] **BUILD-T054** build: Run a break-each-condition check of a changed repository check before review.
   BUILD-T035's entry leaves the repository checks' own parsers out, and BUILD-T039 is for `scripts/pr-check.sh` alone.
   Detail in [build-t054.md](docs/tasks/build-t054.md).
+- [ ] **BUILD-T055** build: Upload the crashing inputs of a fuzz run that is cancelled or times out (owner decision: CI change).
+  `fuzz.yml` uploads them only on `failure()`, so such a run uploads none. BUILD-T047's session may take this in the same change
+  if the owner agrees then. Detail in [build-t055.md](docs/tasks/build-t055.md).
 
 ### CRL
 

@@ -80,7 +80,10 @@ As the coordinating session reports it, for this task's session:
 ## What is open
 
 - how a session with no coordinating session orders its merge;
-- how long a turn may be held;
+- how long a turn may be held. One data point, reported by the session that
+  worked TEST-T057 and not verified beyond the merge time: its turn for PR #374 on
+  2026-12-23 took 24 minutes (opened 18:22, merged 18:46 UTC) for the rebase,
+  round 11 and CI;
 - whether a low-risk pull request must wait for a turn to end: the practice
   says so, and the owner's option covers high-risk ones alone, so writing that
   wait into a skill is asked first (the `owner-question` skill). The task can

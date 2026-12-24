@@ -223,7 +223,12 @@ targets that failed; then follow [Handling a finding](#handling-a-finding).
 every target, so an `rssig-engine` or `rssig` API change that breaks one fails a
 pull request's Lint without nightly. No check of a pull request builds the
 targets as `cargo fuzz` does, on nightly with the sanitizer and linked, so a
-break that only that build shows appears in a run on `main` (BUILD-T049).
+break that only that build shows appears in a run on `main`. No build-only check
+is added (owner, 2026-12-24, "No, drop it (Recommended)";
+[BUILD-T049](tasks/build-t049.md)): no such break was seen in 580 finished runs
+since 2026-12-01 (503 on pull requests, 77 on main), and the one build break at
+any date, among finished runs, is run 44273409751 of 2026-11-18; cancelled runs
+were not read.
 
 ## Maintenance
 
