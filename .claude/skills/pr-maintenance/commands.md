@@ -34,15 +34,17 @@ gh api "repos/$slug/pulls/<n>" --jq '.mergeable'
 gh api "repos/$slug/pulls?state=open&head=${slug%%/*}:<branch>" --jq '.[0].number'
 gh api "repos/$slug/pulls/<n>" --jq '.body' > "$work/description.md"
 
-# A low-risk pull request's rebase for a conflict, from the head last pushed,
-# with nothing uncommitted. The first two lines after the fetch keep a
-# round's fixes that were amended here and not pushed, and their message.
+# A rebase that may be list-only: a low-risk pull request's for a conflict, or
+# a high-risk one's with no fix to push. It starts from the head last pushed,
+# with nothing uncommitted. The first two lines after the fetch keep a low-risk
+# one's fixes of a round that were amended here and not pushed, and their
+# message.
 git fetch origin <branch> && old="$(git rev-parse FETCH_HEAD)"
 git diff --binary "$old" HEAD > "$work/fixes.patch"
 git log -1 --format=%B > "$work/message"
 git reset --hard "$old"
-# Only when main took the number of a new task of the commit, and for a
-# high-risk pull request too: before the rebase, one run for each such task,
+# Only when main took the number of a new task of the commit, whatever the
+# rebase: before it, one run for each such task,
 # the first one first (`git rebase --abort` leaves a rebase that showed it).
 # It gives the task the next free number everywhere in the commit, its
 # document and the message included, amends, and prints the pair for
@@ -61,16 +63,22 @@ git fetch origin main && git rebase origin/main
 # Before the push of that rebase: the check for a reason that it needs a
 # review round. With none it prints what was put together by hand in the
 # lists, from git's own merge with its conflict marks to the head: read it.
+# A high-risk commit that the rebase left unchanged (review-loop, "Stop")
+# needs no check.
 # PR_CHECK_RENUMBERED holds the new tasks renumbered, old=new, a blank
 # between two; with none, leave it out. Of two new tasks where main took the
 # first one's number, the first takes the number after the second, which
 # keeps its own. The description is the one about to be sent, with no old
-# number left in it.
+# number left in it, the ledger included (there the old number stands only
+# in the pair, and main's task of that number is "main's entry"), and no
+# verdict report made from other inputs (SKILL.md, "Title and description").
+# A line `rebase: a review round is due` is the answer: the check still ends
+# with `pr-check: passed`.
 PR_CHECK_REBASED_FROM="$old" PR_CHECK_RENUMBERED="CRL-T012=CRL-T013" \
   PR_CHECK_DESCRIPTION="$work/description.md" make pr-check
 
-# After that push, the fixes kept above, when there were any (`git apply`
-# fails on an empty patch), for a push of their own. The first line is for a
+# After that push, a low-risk one's fixes kept above, when there were any
+# (`git apply` fails on an empty patch), for a push of their own. The first line is for a
 # renumbered task alone: what was kept still has its old number, which
 # main's task now has. When `git apply` fails or reports a conflict, nothing
 # is committed: put the fixes in by hand from "$work/fixes.patch", leave no

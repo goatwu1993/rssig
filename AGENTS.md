@@ -119,7 +119,8 @@ Claude conversation; nothing on GitHub is an approval.
    at most two extra: from the tenth round's findings on, only a new finding
    the agent judges a real defect is fixed, and a push that changes the
    commit (any push, a rebase included, unless the review-loop skill's
-   "Stop" finds the commit unchanged) gets one more whole-PR round, one
+   "Stop" finds the commit unchanged or the rebase list-only: owner,
+   2026-12-24) gets one more whole-PR round, one
    round covering every push since the last, up to two extra rounds in all.
    After those, only a real defect is fixed and the head merges (owner,
    2026-12-15 and 2026-12-16). A low-risk PR has one such round; the fixes

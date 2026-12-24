@@ -1,6 +1,6 @@
 # The harness
 
-Version 15 of the harness; [its history](harness-history.md) has each one.
+Version 16 of the harness; [its history](harness-history.md) has each one.
 The number is whole. It rises when a change to AGENTS.md, a project skill or
 a checking script ([glossary](glossary.md)) changes what a session does. The
 pull request that makes the change raises it here and adds the version's
@@ -80,7 +80,9 @@ CI and in each review round. The owner's answers of 2026-12-23:
   (DOC-T042), the owner freed a **list-only rebase**
   ([glossary](glossary.md)). The cost accepted: "the session judges; a lost
   list line or missed rename could merge unread". `make pr-check` can add a
-  round to such a rebase and never frees one.
+  round to such a rebase and never frees one. On 2026-12-24 the owner freed a
+  high-risk pull request's too
+  ([version 16](harness-history.md#16-a-high-risk-pull-requests-list-only-rebase-gets-no-round-2026-12-24)).
 
 ## The task scope
 

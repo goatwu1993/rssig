@@ -66,10 +66,13 @@ is how to keep them. The command for each GitHub step is in
   decides whether a rebase is needed, since a merge it refuses cannot be
   made. git here can differ from it over a file that `.gitattributes`
   merges by union, a milestone's or `CHANGELOG.md`.
-- A rebase that may be list-only starts from the head last pushed and is
-  pushed alone. A round's fixes already amended here are kept
+- A rebase that may be list-only, a high-risk PR's too, starts from the head
+  last pushed and is pushed alone. A low-risk PR's fixes of a round already
+  amended here are kept
   aside and go in a push of their own after it (commands.md), and nothing
-  else in the commit changes, the scope's `checked_against` included. A
+  else in the commit changes, the scope's `checked_against` included. (A
+  high-risk PR's fixes get a round anyway: they go with the rebase in one
+  push, which is then not list-only.) A
   session that takes a pull request over does the same: it sets
   `checked_against` again (the take-task skill, section 3) with the next
   change to the commit, not in this push. Before the push, give
@@ -172,7 +175,7 @@ Scope checked on <date>.
 
 ## Review ledger
 - round <n>, `<head>`, <reviewer>: <each finding in a few words, with its judgement>
-- no round, `<head>`: <the fixes a low-risk PR pushed after a round, or, for a list-only rebase, the line `rebase: this check found no reason ...` that `make pr-check` printed and what was put together by hand>
+- no round, `<head>`: <the fixes a low-risk PR pushed after a round, or, for a list-only rebase of any PR, the line `rebase: this check found no reason ...` that `make pr-check` printed and what was put together by hand>
 ```
 
 The verdict report is the one CI's "Verdict report" job made for the head
@@ -220,9 +223,9 @@ marked ready and does not merge.
   without waiting to be asked. A draft is not reviewed. For a high-risk
   PR, review is finished when `/review-loop` has
   run and stopped and the head that merges is the head the last round
-  reviewed whole, or the same commit by the test below, or any head pushed
-  after the twelfth round, the only case in which a high-risk PR merges
-  unreviewed (review-loop, "Stop"). For a
+  reviewed whole, or the same commit by review-loop's test ("Stop"), list-only rebases
+  aside, or any head pushed after the twelfth round, the only case in which a high-risk PR merges
+  with a change that no round reviewed (review-loop, "Stop"). For a
   low-risk PR, review is finished when a round has run, each finding is
   fixed, tracked or judged invalid, and nothing but the fixes of a round's
   findings and list-only rebases was pushed since the last round
@@ -232,11 +235,9 @@ marked ready and does not merge.
   round, an extra round if it comes after the tenth, until two extra rounds
   are spent; a push after the twelfth round reopens nothing (review-loop,
   "Stop"). One round covers every push since the last round. Any push, a
-  rebase or a recommit included, reopens it unless both hold:
-  `git diff <reviewed-head>~ <reviewed-head> | git patch-id --verbatim` and
-  the same for `HEAD` print the same non-empty ID, and
-  `git log -1 --format=%B <head>` prints the same message for
-  `<reviewed-head>` and `HEAD`.
+  rebase or a recommit included, reopens it unless it is a list-only rebase
+  or leaves the commit unchanged, by the test that review-loop, "Stop",
+  gives.
 - **A high-risk PR merges on its turn, the label `merge-turn`** (owner,
   2026-12-23: "Never: keep one at a time"). Once its review has stopped, it
   neither rebases for the merge nor merges until it has the label, so that
@@ -249,8 +250,8 @@ marked ready and does not merge.
     had it for ten minutes or, when no session started yours, as soon as none
     has it. No message grants a turn, not one that calls it free.
   - **Holding it.** Rebase if main has moved, wait for CI and for the round a
-    changed commit needs, and run the last check and the merge call as one
-    command, never the call alone; each new try runs all of it. If main moves
+    changed commit needs (a list-only rebase needs none: "Branch"), and run the last
+    check and the merge call as one command, never the call alone; each new try runs all of it. If main moves
     again, keep the label and do this again. Asked whether you still need it,
     answer between a round's steps. After the merge, send the merge commit to
     the session that started yours, if one did.

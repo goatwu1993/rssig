@@ -1650,6 +1650,7 @@ mod on_a_branch {
             "# Tasks\n\n### Next task numbers\n\nThe next number.\n\n\
              | Scope | Next ID | Last taken |\n|---|---|---|\n{rows}\n\
              ## P0\n\n| A | B |\n|---|---|\n| `one` | two |\n\n\
+             - [ ] **CRL-T003** fix: A first task.\n\
              - [ ] **CRL-T004** fix: An old task.\n\
              - [ ] **TSA-T001** fix: Another scope's.\n{entries}{LATER}"
         )
@@ -1662,6 +1663,14 @@ mod on_a_branch {
     const TSA_ROW: &str = "| `TSA` | `TSA-T002` | TSA-T001 fix: An old task |\n";
     const CRL_ROW: &str = "| `CRL` | `CRL-T005` | CRL-T004 fix: An old task |\n";
     const LOW: Option<&str> = Some("low: a note");
+    /// Product code of nine lines.
+    const CODE: &str = "engine/src/rows.rs";
+    const ROWS: &str = "// 1\n// 2\n// 3\n// 4\n// 5\n// 6\n// 7\n// 8\n// 9\n";
+
+    /// A text to git, which looks for a NUL byte in the first 8000 bytes.
+    fn late() -> String {
+        format!("{}{PICTURE}", "  A line.\n".repeat(900))
+    }
 
     /// A low-risk branch that writes each list, and the head it had before
     /// main moved.
@@ -1685,6 +1694,11 @@ mod on_a_branch {
             );
             branch.file("milestones/0.1.0.txt", "required CRL-T002\n");
             branch.file("docs/picture", &format!("{PICTURE}  Its end.\n"));
+            branch.file(CODE, ROWS);
+            branch.file("docs/rows.md", ROWS);
+            branch.file("docs/links.md", "No task is CRL-T050 yet.\n");
+            branch.file("docs/twice.md", &ROWS.repeat(2));
+            branch.file("docs/late", &late());
             branch.file("milestones/0.2.0.txt", "required CRL-T001\n");
             branch.git(&["add", "-A"]);
             branch.git(&["commit", "-q", "-m", "lists"]);
@@ -1786,13 +1800,21 @@ mod on_a_branch {
             self.old = branch.git(&["rev-parse", "HEAD"]);
         }
 
+        /// The commit before the rebase, made high risk: its scope says so,
+        /// and it writes this line in the middle of the product code.
+        fn high(&mut self, line: &str) {
+            self.amend_old("docs/tasks/crl-t001.md", &scope_document(None));
+            self.amend_old(CODE, &ROWS.replace("// 5", line));
+        }
+
         /// The commit on the new main, its new task under the next number,
         /// and then this edit.
         fn renumber(&self, edit: &dyn Fn()) {
             let branch = &self.branch;
             branch.git(&["checkout", "-q", "-B", "a-task", "origin/main"]);
-            let kept = ["notes.md", "docs/tasks/crl-t001.md"];
-            branch.git(&["checkout", "-q", &self.old, "--", kept[0], kept[1]]);
+            for kept in ["notes.md", "docs/tasks/crl-t001.md", CODE] {
+                branch.git(&["checkout", "-q", &self.old, "--", kept]);
+            }
             Rebase::write(branch, "CRL-T006", &format!("{FIRST}{MAINS}{OURS}"));
             self.entries(&format!(
                 "{MAINS_TASK}- [ ] **CRL-T006** fix: Ours, in docs/tasks/crl-t006.md,\n  \
@@ -2223,6 +2245,89 @@ mod on_a_branch {
         rebase.needs_a_round(PAIR, "CRL-T005=CRL-T006 takes a number that main has");
     }
 
+    /// DOC-T060: a pair whose old ID is no new task of the old commit, or whose
+    /// new one is none of the head, is a reason: it takes the scope's row and
+    /// its entries from that ID on out of what is compared.
+    #[test]
+    fn a_pair_of_no_new_task_gives_a_reason() {
+        let mains_old = |pair: &str| format!("{pair} renumbers a task that main had");
+        // Main and the commit edit entries of old tasks that stand together.
+        let list = todo(&format!("{CRL_ROW}{TSA_ROW}"), "- One.\n- Two.\n- Three.\n");
+        let mains = list.replace("A first task.", "A first task of main's.");
+        let mut rebase = Rebase::new("pair-entries", &[("TODO.md", &mains)]);
+        let ours = std::fs::read_to_string(rebase.branch.work.join("TODO.md")).unwrap();
+        let ours = ours.replace("An old task.\n", "An old task of ours.\n");
+        rebase.amend_old("TODO.md", &ours);
+        rebase.amend_old("notes.md", "See CRL-T003.\n");
+        let both = ours.replace("A first task.", "A first task of main's.");
+        rebase.resolve(&[("TODO.md", &both)]);
+        rebase.needs_a_round("", "TODO.md was in conflict or is not as git merges it");
+        let pair = "CRL-T002=CRL-T014";
+        rebase.needs_a_round(pair, &mains_old(pair));
+        // An old task given a number in the commit's own words.
+        rebase.resolve(&[("TODO.md", &both), ("notes.md", "See CRL-T014.\n")]);
+        let pair = "CRL-T003=CRL-T014";
+        rebase.needs_a_round(pair, &mains_old(pair));
+        // An ID that stands nowhere but in a longer one and in a line that the
+        // commit takes out: the row of its scope is not compared.
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        let mut rebase = Rebase::new("pair-nowhere", &[("CHANGELOG.md", &main)]);
+        rebase.amend_old("notes.md", "CRL-T0500\n");
+        let row = "| `CRL` | `CRL-T006` | CRL-T005 fix: Ours |\n";
+        let other = row.replace("Ours", "Others");
+        let ours = std::fs::read_to_string(rebase.branch.work.join("TODO.md")).unwrap();
+        let head = [
+            ("CHANGELOG.md", good.as_str()),
+            ("TODO.md", &ours.replace(row, &other)),
+        ];
+        rebase.resolve(&head);
+        rebase.needs_a_round(
+            "CRL-T050=CRL-T051",
+            &format!("CRL-T050 stands nowhere in what {} adds", rebase.old),
+        );
+        // An ID that the commit holds in its row or in its message alone, and a
+        // new one that the head does not hold.
+        let branch = &rebase.branch;
+        branch.git(&["checkout", "-q", "-B", "a-task", &rebase.old]);
+        for path in ["docs/tasks/crl-t005.md", "docs/crl-t005-notes.md"] {
+            branch.git(&["rm", "-q", path]);
+        }
+        branch.git(&[
+            "checkout",
+            "-q",
+            "HEAD~",
+            "--",
+            "milestones",
+            "docs/links.md",
+        ]);
+        for (last, ends) in [("CRL-T005 fix: Ours", ""), ("Ours", "\nNew: CRL-T005\n")] {
+            let branch = &rebase.branch;
+            let message = format!("{SUBJECT}\n\nOne read, not two.\n{ends}");
+            let row = format!("| `CRL` | `CRL-T006` | {last} |\n");
+            if !ends.is_empty() {
+                branch.git(&["checkout", "-q", "-B", "a-task", &rebase.old]);
+            }
+            branch.file("TODO.md", &list.replace(CRL_ROW, &row));
+            branch.git(&["add", "-A"]);
+            branch.commit_message(&message);
+            rebase.old = rebase.branch.git(&["rev-parse", "HEAD"]);
+            let row = row.replace("T006", "T007").replace("T005", "T006");
+            let list = list.replace(CRL_ROW, &row);
+            rebase.resolve(&[("CHANGELOG.md", &good), ("TODO.md", &list)]);
+            rebase
+                .branch
+                .commit_message(&message.replace("T005", "T006"));
+            let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
+            assert!(printed.contains(FOUND_NONE), "{printed}");
+            let head = rebase.branch.git(&["rev-parse", "HEAD"]);
+            rebase.needs_a_round(
+                "CRL-T005=CRL-T008",
+                &format!("CRL-T008 stands nowhere in what {head} adds"),
+            );
+        }
+    }
+
     /// Two new tasks of which main took the first number: that one takes the
     /// number after the second. One not said to be renumbered is a reason.
     #[test]
@@ -2341,26 +2446,314 @@ mod on_a_branch {
         come.needs_a_round("", because);
     }
 
-    /// A pull request that is high risk, or was when main had not yet taken
-    /// what made it so, by a path or by its scope.
+    /// DOC-T060: a high-risk commit whose rebase changed the lists alone gives
+    /// no reason, with a script, a skill, a case's text and product code in it,
+    /// and one whose code was in conflict or edited gives one.
     #[test]
-    fn a_commit_that_is_or_was_high_risk_gives_a_reason() {
+    fn a_high_risk_commit_with_a_list_conflict_alone_gives_no_reason() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        let mut rebase = Rebase::new("high-list", &[("CHANGELOG.md", &main)]);
+        rebase.high("ours();");
+        for path in ["tests/cases.json", ".claude/skills/a/SKILL.md"] {
+            rebase.amend_old(path, "Ours.\n");
+        }
+        let script = rebase.branch.work.join("scripts/a.sh");
+        write(&script, "true\n");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        rebase.amend_old("notes.md", "A note.\n");
+        assert!(
+            rebase
+                .branch
+                .git(&["ls-tree", &rebase.old, "scripts/a.sh"])
+                .starts_with("100755")
+        );
+        rebase.resolve(&[("CHANGELOG.md", &good)]);
+        rebase.gives_no_reason("CHANGELOG.md");
+        // Its code edited in the rebase.
+        let other = ROWS.replace("// 5", "others();");
+        rebase.resolve(&[("CHANGELOG.md", &good), (CODE, &other)]);
+        rebase.needs_a_round("", &format!("{CODE} was in conflict or is not"));
+        // Its code in conflict with main's, whichever side was kept.
+        let mains = ROWS.replace("// 5", "mains();");
+        let files = [("CHANGELOG.md", main.as_str()), (CODE, &mains)];
+        let mut rebase = Rebase::new("high-code", &files);
+        rebase.high("ours();");
+        let ours = ROWS.replace("// 5", "ours();");
+        for kept in [ours, mains.replace("mains();", "mains();\nours();")] {
+            rebase.resolve(&[("CHANGELOG.md", &good), (CODE, &kept)]);
+            rebase.needs_a_round("", &format!("{CODE} was in conflict or is not"));
+        }
+    }
+
+    /// The owner did not free a high-risk commit where main changed a line
+    /// beside its own, which git merges with no conflict: one of the three
+    /// lines around it, by a blank alone too, and not one further off or beside
+    /// its lines of a list.
+    /// For a low-risk commit it is none.
+    #[test]
+    fn a_line_beside_a_high_risk_commits_own_gives_a_reason() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        let because = "the high-risk commit's patch changed, the lists aside: for example, main changed a line beside one of its own, or took one";
+        for (name, line, to, near) in [
+            ("near", "// 2", "mains();", true),
+            ("blank", "// 3", "//  3", true),
+            ("far", "// 1", "mains();", false),
+        ] {
+            let mains = ROWS.replace(line, to);
+            let files = [("CHANGELOG.md", main.as_str()), (CODE, &mains)];
+            let mut rebase = Rebase::new(&format!("high-{name}"), &files);
+            rebase.high("ours();");
+            rebase.resolve(&[("CHANGELOG.md", &good)]);
+            if near {
+                rebase.needs_a_round("", because);
+            } else {
+                rebase.gives_no_reason("CHANGELOG.md");
+            }
+        }
+        // The same of a document, in a commit that is low risk and then high.
+        let mains = ROWS.replace("// 2", "Main's.");
+        let files = [("CHANGELOG.md", main.as_str()), ("docs/rows.md", &mains)];
+        let mut rebase = Rebase::new("high-document", &files);
+        rebase.amend_old("docs/rows.md", &ROWS.replace("// 5", "Ours."));
+        rebase.resolve(&[("CHANGELOG.md", &good)]);
+        let printed = rebase.says("", "");
+        assert!(printed.contains(FOUND_NONE), "{printed}");
+        rebase.amend_old("docs/tasks/crl-t001.md", &scope_document(None));
+        rebase.resolve(&[("CHANGELOG.md", &good)]);
+        rebase.needs_a_round("", because);
+    }
+
+    /// A high-risk commit is rebased with no conflict too. Main's row beside
+    /// its own in a list gives no reason then, a line beside its code gives
+    /// one, and a commit that came out unchanged is not what the check is for,
+    /// whatever its files hold. A low-risk one has no such rebase.
+    #[test]
+    fn a_high_risk_rebase_without_a_conflict_is_compared() {
+        let row = "| `P7S` | `P7S-T001` | none yet |\n";
+        let entries = "- One.\n- Two.\n- Three.\n";
+        let list = todo(&format!("{CRL_ROW}{TSA_ROW}{row}"), entries);
+        let mut rebase = Rebase::new("high-row", &[("TODO.md", &list)]);
+        rebase.resolve(&[]);
+        let not_for = "rebase: git reports no conflict between ";
+        let printed = rebase.says("", "");
+        assert!(printed.contains(not_for), "{printed}");
+        rebase.high("ours();");
+        rebase.resolve(&[]);
+        let printed = rebase.says("", "");
+        assert!(printed.contains(FOUND_NONE), "{printed}");
+        assert!(
+            printed.contains("; in conflict: nothing; renumbered: nothing\n"),
+            "{printed}"
+        );
+        let mains = ROWS.replace("// 2", "mains();");
+        let mut rebase = Rebase::new("high-clean", &[(CODE, &mains)]);
+        rebase.high("ours();");
+        rebase.resolve(&[]);
+        rebase.needs_a_round("", "the high-risk commit's patch changed");
+        // Unchanged, with a file that is a reason where the check compares.
+        let mut rebase = Rebase::new("high-same", &[("moved.md", "moved\n")]);
+        rebase.high("ours();");
+        rebase.amend_old("docs/picture", &format!("{PICTURE}  Our end.\n"));
+        rebase.resolve(&[]);
+        let printed = rebase.says("", "");
+        assert!(printed.contains(not_for), "{printed}");
+        assert!(!printed.contains("round is due"), "{printed}");
+        let message = Rebase::message("CRL-T005").replace("not two", "not 2");
+        rebase.branch.commit_message(&message);
+        rebase.needs_a_round("", "the message changed");
+    }
+
+    /// DOC-T060: with no conflict, what the patch ID does not show has the
+    /// commit compared too: bytes after a NUL, of the commit or of main beside
+    /// it, and a change put by hand in another place that reads the same.
+    #[test]
+    fn a_high_risk_commit_changed_under_the_same_patch_id_gives_a_reason() {
+        let is_not_the_merge = |path: &str| format!("{path} was in conflict or is not as git");
+        let unchanged = |rebase: &Rebase| {
+            rebase.resolve(&[]);
+            let printed = rebase.says("", "");
+            assert!(
+                printed.contains("its patch and message are unchanged"),
+                "{printed}"
+            );
+            assert!(!printed.contains("round is due"), "{printed}");
+        };
+        let fixture = "tests/fixtures/x.bin";
+        let mut rebase = Rebase::new("same-fixture", &[("moved.md", "moved\n")]);
+        rebase.high("ours();");
+        rebase.amend_old(fixture, "a\0b");
+        unchanged(&rebase);
+        rebase.resolve(&[(fixture, "a\0c")]);
+        rebase.needs_a_round("", &is_not_the_merge(fixture));
+        let place =
+            |first: &str, second: &str| ROWS.replace("// 5", first) + &ROWS.replace("// 5", second);
+        let mut rebase = Rebase::new("same-twice", &[("moved.md", "moved\n")]);
+        rebase.high("ours();");
+        rebase.amend_old("docs/twice.md", &place("Ours.", "// 5"));
+        unchanged(&rebase);
+        rebase.resolve(&[("docs/twice.md", &place("// 5", "Ours."))]);
+        rebase.needs_a_round("", &is_not_the_merge("docs/twice.md"));
+        let mains = late().replace("\0 is", "\0 was");
+        let mut rebase = Rebase::new("same-late", &[("docs/late", &mains)]);
+        rebase.high("ours();");
+        rebase.amend_old("docs/late", &late().replace("  than\n", "  then\n"));
+        rebase.resolve(&[]);
+        rebase.needs_a_round("", "the high-risk commit's patch changed");
+        // The NUL byte itself, which main took out or made another byte, each
+        // that stands for it in an ID among them.
+        for (at, byte) in ["", "\u{1}", "\u{2}"].into_iter().enumerate() {
+            let mains = late().replace('\0', byte);
+            let mut rebase = Rebase::new(&format!("same-nul-{at}"), &[("docs/late", &mains)]);
+            rebase.high("ours();");
+            rebase.amend_old("docs/late", &late().replace("  than\n", "  then\n"));
+            rebase.resolve(&[]);
+            rebase.needs_a_round("", "the high-risk commit's patch changed");
+        }
+    }
+
+    /// DOC-T060: a file that a high-risk commit moves is compared with the one
+    /// it was. A line of main's far from the commit's own in it gives no
+    /// reason, with a list's row changed or not, and one beside gives one.
+    #[test]
+    fn a_file_a_high_risk_commit_moves_is_compared_with_the_one_it_was() {
+        let row = "| `P7S` | `P7S-T001` | none yet |\n";
+        let entries = "- One.\n- Two.\n- Three.\n";
+        let list = todo(&format!("{CRL_ROW}{TSA_ROW}{row}"), entries);
+        let lines = (1..=40).map(|n| format!("// {n:02}\n"));
+        let long: String = lines.collect();
+        let moved = "engine/src/moved.rs";
+        for (name, line, near) in [("far", "// 20", false), ("near", "// 03", true)] {
+            for with_row in [true, false] {
+                // Main holds the long file before the commit.
+                let name = format!("moved-{name}-{with_row}");
+                let mut rebase = Rebase::new(&name, &[(CODE, &long)]);
+                rebase.resolve(&[]);
+                let main = ["update-ref", "refs/heads/main", "origin/main"];
+                rebase.branch.git(&main);
+                rebase.old = rebase.branch.git(&["rev-parse", "HEAD"]);
+                rebase.amend_old("docs/tasks/crl-t001.md", &scope_document(None));
+                rebase.branch.git(&["mv", CODE, moved]);
+                rebase.amend_old(moved, &long.replace("// 05", "// ab"));
+                let mains = long.replace(line, "// cd");
+                let mut files = vec![(CODE, mains.as_str())];
+                if with_row {
+                    files.push(("TODO.md", &list));
+                }
+                rebase.branch.main_moves_in(&files);
+                rebase.branch.git(&["fetch", "-q", "origin", "main"]);
+                rebase.resolve(&[]);
+                if near {
+                    rebase.needs_a_round("", "the high-risk commit's patch changed");
+                    continue;
+                }
+                let printed = rebase.says("", "## Outcome\nOne read.\n");
+                assert!(!printed.contains("round is due"), "{printed}");
+                assert_eq!(printed.contains(FOUND_NONE), with_row, "{printed}");
+            }
+        }
+    }
+
+    /// With no conflict either, a class that the rebase changed is a reason,
+    /// from low to high and from high to low.
+    #[test]
+    fn a_risk_class_changed_without_a_conflict_gives_a_reason() {
+        let mut rebase = Rebase::new("class-clean", &[("moved.md", "moved\n")]);
+        let path = "docs/tasks/crl-t001.md";
+        let (low, high) = (scope_document(LOW), scope_document(None));
+        for (old, new, was, is) in [(&low, &high, "low", "high"), (&high, &low, "high", "low")] {
+            rebase.amend_old(path, old);
+            rebase.resolve(&[(path, new)]);
+            let because = format!("{} was {was}, the commit is {is}", rebase.old);
+            rebase.needs_a_round("", &format!("the risk class changed: {because}"));
+        }
+    }
+
+    /// The new task's ID in product code, a test's file and its name, and a
+    /// symbolic link: no reason where each has the new number, and one where
+    /// one was left or its code changed beside it.
+    #[test]
+    fn a_task_renumbered_in_code_is_compared() {
+        let mut rebase = Rebase::taken("high-renumbered", "A note.\n");
+        rebase.high("// CRL-T005, not CRL-T0051");
+        rebase.amend_old("tests/cli/crl-t005.rs", "// crl-t005\n");
+        let branch = &rebase.branch;
+        let link = |id: &str| {
+            let path = branch.work.join("docs/ours.md");
+            std::os::unix::fs::symlink(format!("tasks/{id}.md"), path).unwrap();
+        };
+        link("crl-t005");
+        branch.git(&["add", "-A"]);
+        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        rebase.old = branch.git(&["rev-parse", "HEAD"]);
+        let head = |code: &str, test: &str, id: &str| {
+            rebase.renumber(&|| {
+                branch.file(CODE, &ROWS.replace("// 5", code));
+                branch.file(test, "// crl-t006\n");
+                link(id);
+            });
+        };
+        let (code, test) = ("// CRL-T006, not CRL-T0051", "tests/cli/crl-t006.rs");
+        head(code, test, "crl-t006");
+        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
+        assert!(printed.contains(FOUND_NONE), "{printed}");
+        let old = "tests/cli/crl-t005.rs";
+        for (path, code, test, id) in [
+            (CODE, "// CRL-T005, not CRL-T0051", test, "crl-t006"),
+            (CODE, "ours(); // CRL-T006, not CRL-T0051", test, "crl-t006"),
+            (old, code, old, "crl-t006"),
+            ("docs/ours.md", code, test, "crl-t005"),
+        ] {
+            head(code, test, id);
+            rebase.needs_a_round(PAIR, &format!("{path} was in conflict or is not"));
+        }
+    }
+
+    /// The class that the rebase changed, by the scope or by a path that main
+    /// has taken since, or that could not be read of the old commit.
+    #[test]
+    fn a_changed_risk_class_gives_a_reason() {
         let main = changelog(&format!("{FIRST}{MAINS}"));
         let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
         let mains = [("CHANGELOG.md", main.as_str()), ("scripts/a.sh", "true\n")];
         let mut rebase = Rebase::new("list-high", &mains);
+        let changed = |rebase: &Rebase, was: &str, is: &str| {
+            format!(
+                "the risk class changed: {} was {was}, the commit is {is}",
+                rebase.old
+            )
+        };
         let high = scope_document(None);
         rebase.resolve(&[("CHANGELOG.md", &good), ("docs/tasks/crl-t001.md", &high)]);
-        rebase.needs_a_round("", "the commit is high risk");
+        rebase.needs_a_round("", &changed(&rebase, "low", "high"));
         let plain = rebase.old.clone();
         rebase.amend_old("docs/tasks/crl-t001.md", &high);
         let low = scope_document(LOW);
         rebase.resolve(&[("CHANGELOG.md", &good), ("docs/tasks/crl-t001.md", &low)]);
-        rebase.needs_a_round("", &format!("{} was high risk", rebase.old));
+        rebase.needs_a_round("", &changed(&rebase, "high", "low"));
         rebase.old = plain;
         rebase.amend_old("scripts/a.sh", "true\n");
         rebase.resolve(&[("CHANGELOG.md", &good)]);
-        rebase.needs_a_round("", &format!("{} was high risk", rebase.old));
+        rebase.needs_a_round("", &changed(&rebase, "high", "low"));
+        // A git that does not list what the old commit changes.
+        let mut rebase = Rebase::new("high-unread", &[("CHANGELOG.md", &main)]);
+        rebase.high("ours();");
+        rebase.resolve(&[("CHANGELOG.md", &good)]);
+        rebase.gives_no_reason("CHANGELOG.md");
+        let git = rebase.branch.top.join("bin/git");
+        write(
+            &git,
+            "#!/bin/sh\ncase \"$*\" in 'diff --raw '*'~ '*) exit 129 ;; esac\n\
+             PATH=\"${PATH#*:}\" exec git \"$@\"\n",
+        );
+        std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let bin = git.parent().unwrap().display();
+        let path = format!("{bin}:{}", std::env::var("PATH").unwrap());
+        let (code, printed) = rebase.run(&[("PATH", &path)]);
+        let unread = changed(&rebase, "not read", "high");
+        assert!(printed.contains(&unread), "{printed}");
+        passes((code, printed));
     }
 
     /// The same once the commit deletes the task's document: what the old head
@@ -2384,7 +2777,7 @@ mod on_a_branch {
             rebase.branch.commit_message(&message("Risk: low\n"));
             let printed = rebase.says("", &low);
             assert_eq!(
-                printed.contains(&format!("{} was high risk", rebase.old)),
+                printed.contains(&format!("{} was high, the commit is low", rebase.old)),
                 due,
                 "{was}: {printed}"
             );
@@ -2461,7 +2854,8 @@ mod on_a_branch {
     /// its directory takes no file, that is a reason and no pass.
     #[test]
     fn a_tool_that_fails_gives_a_reason() {
-        let rebase = Rebase::taken("list-tools", "A note.\n");
+        let mut rebase = Rebase::taken("list-tools", "A note.\n");
+        rebase.high("ours();");
         rebase.renumber(&|| {});
         let branch = &rebase.branch;
         let file = branch.top.join("description.md");
@@ -2492,6 +2886,8 @@ mod on_a_branch {
             ("git", "*pr-check*'diff --name-only '*"),
             ("git", "*pr-check*'diff --text '*-U99*"),
             ("git", "*pr-check*'--no-renames '[0-9a-f]*"),
+            ("git", "*pr-check*'--no-renames -U3 '*"),
+            ("git", "*'patch-id '*"),
             ("git", "*pr-check*'ls-tree --name-only'*"),
             ("git", "*pr-check*'ls-tree '*literal*"),
             ("git", "*'cat-file '*"),
@@ -2602,6 +2998,8 @@ mod on_a_branch {
         assert_eq!(code, Some(3), "{printed}");
         let because = "round is due: a check above failed or could not run";
         assert!(printed.contains(because), "{printed}");
+        // That is not read as the old commit's class.
+        assert!(!printed.contains("risk class changed"), "{printed}");
         rebase
             .branch
             .git(&["commit", "-q", "--allow-empty", "-m", SUBJECT]);

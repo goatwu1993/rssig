@@ -157,6 +157,11 @@ its fix push.
   form is the owner's (2026-12-22), so the line is asked first.
 - **Scope lines rewritten for the deletion.** No text says whether they need
   a new scope check; a new check before a merge is asked first.
+- **A rebase of a commit that changes a binary file always gets a round.**
+  The check of a list-only rebase gives a reason for any file with a NUL
+  byte that the commit changes, so a pure renumbering of a pull request with
+  a fixture is not freed (round 10 of PR #376 would not have been). Comparing
+  such a file by its blob would free those rounds, which is asked first.
 - Anything else above that changes who decides, the review rounds or what
   merges. The rest adds a check or a command, or words a rule more clearly:
   skill upkeep ([glossary](../glossary.md)).
@@ -167,5 +172,6 @@ Mutants before round 1: BUILD-T035, BUILD-T054 and [doc-t048.md](doc-t048.md).
 Breaking each rule of `scripts/pr-check.sh`: BUILD-T039. Two builds in one
 target directory: BUILD-T053 and [doc-t039.md](doc-t039.md). New sentences
 against the code, and a new task's text against its sources: DOC-T050. A follow-up's class: [doc-t049.md](doc-t049.md).
-No round for a renumbering: [doc-t048.md](doc-t048.md), "Ask first". That a
+No round for a renumbering: on main since DOC-T060 (the `review-loop` skill,
+"Stop"). That a
 behaviour is said in one place: [harness.md](../harness.md).

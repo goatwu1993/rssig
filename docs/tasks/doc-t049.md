@@ -113,7 +113,9 @@ others are skill upkeep unless the wording chosen makes them more.
   3, frees such a rebase of a round and does not say that a reason from
   `make pr-check` means one; the glossary and the review-loop skill do. The
   section opens with "It wins over any stricter text below, in `docs/` or in a
-  skill", and the veto is stricter than item 3 read alone. Say in item 3 that
+  skill", and the veto is stricter than item 3 read alone. (For a high-risk
+  pull request item 3 points to that skill's "Stop", which holds the veto:
+  DOC-T060.) Say in item 3 that
   the check must give no reason for a round: it can only add one. **Ask.** A
   candidate for the owner, from review round 5, is that item 3's parenthesis
   reads "(the session judges, as the review-loop skill's "Stop" says;

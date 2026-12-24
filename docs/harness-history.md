@@ -422,6 +422,60 @@ A change since, which raises no version:
   chose "Use this wording (Recommended)" (2026-12-24). Not chosen: "Skip PRs
   with no scope", by which a `docs: ...` pull request would add no line.
 
+### 16: a high-risk pull request's list-only rebase gets no round (2026-12-24)
+
+- A high-risk pull request's rebase gets no review round when it changed nothing
+  of the commit but the three lists of version 9 and a renumbered new task's
+  number (DOC-T060). That holds with no conflict too, as where main changed a
+  row two or three lines from the commit's own: the agent's reading of "changed only the lists"
+  below. Before, any rebase that changed its patch or its message got a round. A
+  line of main's beside the commit's own outside the lists, and any other file
+  put together by hand, still cost one.
+- What a session does differently: before it pushes a rebase that changed a
+  high-risk commit, it gives `make pr-check` the head before the rebase, as for a
+  low-risk one, and judges. A list-only push is not counted for the extra rounds,
+  and the ledger gets a line for it. For a high-risk commit the check also
+  compares its patch outside the lists, and for either class a renumbered pair
+  must be of a new task ([testing](testing.md#the-check-of-a-list-only-rebase)).
+  CI is green before the merge, as before.
+- Owner, 2026-12-24, who first typed "maybe each after rebase if test still pass
+  and test are valid enoguh no need a seperate review?", to the prompt "After a
+  rebase of a high-risk pull request, when is a new review round needed?":
+  "Lists and numbers free (Recommended)". The option read: "No new review when
+  the rebase changed only the lists (task numbers, changelog, release list) or a
+  new task's number, a machine check confirms it, and CI is green." Its con: "a
+  rebase that changes lines next to the pull request's lines still costs a
+  round."
+- Why: one agent read the "Review ledger" of 94 pull requests (#323 to #424) and
+  counted 21 rounds that followed a rebase alone; the review of PR #427 found one
+  more, which makes 22. Of their places in this table, only those of
+  the four rounds named below it were checked. The kinds are the agent's own:
+
+  | What the rebase did | Rounds | What they found |
+  |---|---|---|
+  | gave a new task another number and edited no other file by hand | 1 (#376, round 10) | nothing |
+  | left the commit's own lines unchanged: a nearby line or a list conflict | 10 | nothing in 5, points in text in 3, in a test or check in 2 |
+  | had another file solved or edited by hand | 11 | nothing in 7, points in text in 3, a wrong acceptance in 1 |
+
+  The option shown to the owner said of the rounds after a new number "the 3 such
+  rounds counted found nothing". There were four: rounds 4 and 10 of PR #376 and
+  round 5 each of PRs #380 and #384. The option left out round 4 of PR #376, whose
+  rebase gave the new task CMS-T017 the number CMS-T018. It found that CMS-020's
+  SignTool citation did not say which `/u` it quotes (fixed), and an error in
+  `docs/limit.md`, which that pull request did not touch (added to CMS-T012).
+
+  Three of the four stand in the last row, since their rebases edited another
+  file too: two fields of the task scope (#376, round 4), comments under
+  `engine/src` (#380) and text moved to a new task (#384). The check as built
+  would have freed none of the four: run on each, it gives a reason. For round 10
+  of PR #376 the only reason from the rebase is a file that holds a NUL byte. It
+  was not run on the other 18.
+
+  The wrong acceptance is round 12 of PR #392, after a conflict in
+  `CHANGELOG.md` and `docs/library.md`; that it was there before the rebase was
+  not proved. Such a rebase keeps its round.
+- What to watch: a defect found later in a head that a list-only rebase pushed.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -475,6 +529,7 @@ as files, after 0.4.0", and the merge-order options are recorded here and in
 | a finished task's file: "Keep only the scope (Recommended)", "Keep files as today"; the review step for "is not stated": "Only for error reports", "No, leave review as is" | 2026-12-24 | "Delete at once"; "Yes, add it (Recommended)" (version 12) |
 | a high-risk pull request merging without a rebase when GitHub shows no conflict and main changed none of its files since its last rebase (the changelog, `TODO.md` and the release's task list aside), or whenever there is no conflict; with either, "While main is red only the fix merges" | 2026-12-23 | "Never: keep one at a time" ([version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)) |
 | whether a low-risk pull request must wait while a turn is open: "Yes, wait for the turn (Recommended)", "No, never wait", "Wait only on shared files" | 2026-12-24 | none; typed "what do you think? or maybe no need? since test protect those? the turn is for avoid other merge in and have to rebasing not becase i force so.", "but anyway a low can ignore rebase and ignore merge window." and "but then a high will be difficult to merge?" ([version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)) |
+| when a high-risk pull request's rebase needs a round: "Nearby lines free too", "Never, if CI is green", "Keep as today" | 2026-12-24 | "Lists and numbers free (Recommended)" ([version 16](#16-a-high-risk-pull-requests-list-only-rebase-gets-no-round-2026-12-24)) |
 
 What the design of version 5 left out is in [harness.md](harness.md#not-taken).
 

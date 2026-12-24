@@ -190,19 +190,21 @@ finding closed by a task the push adds to `TODO.md` is fixed for this
 (AGENTS.md, "Review findings"). Anything else in that push makes it
 another change. Any
 other change to the commit gets a round, a rebase for a conflict with main
-included unless it is a list-only rebase (next paragraph), and that
+included unless it is a list-only rebase (below), and that
 round's fixes are pushed in the same way. The fix
 of a red check the round did not report, one that went red after the fix
 push included, is such a change and gets a round. Any change, a fix included, or a finding that makes
 the PR high risk moves it to the rules below, the
 rounds it has had counted, and it stays there.
 
-A low-risk PR's rebase for a conflict is list-only (docs/glossary.md;
-owner, 2026-12-23), and its push gets no round, when all three hold:
+A PR's rebase is list-only (docs/glossary.md; owner, 2026-12-23 for a
+low-risk PR's rebase for a conflict, 2026-12-24 for any rebase of a
+high-risk PR), and its push gets no round, when all three hold:
 
 - the session finds that, once a renumbered new task has its new number,
   nothing but the three lists and that task's own entry beside main's was
-  in conflict;
+  in conflict; for a high-risk PR, nothing else of the commit changed
+  either, not even a line of main's within three lines of its own;
 - `make pr-check`, given the head before the rebase (pr-maintenance,
   "Branch"), gives no reason for a round;
 - the session has read what the check printed below its line, the lists
@@ -213,7 +215,16 @@ The check is a veto and no verdict. A line `rebase: a review round is due`
 about the head that is pushed always means a round. The line `rebase: this
 check found no reason for a round` is never enough by itself: what the
 check does not see is in docs/testing.md, "The check of a list-only
-rebase".
+rebase". The checks of the pushed head are green before the merge, as for
+every head (pr-maintenance, "Merge"), and a verdict that its verdict report
+moves and the report before the rebase did not means a round.
+
+For a high-risk PR a list-only rebase leaves the loop where it was: its
+push asks for no round and is not counted for the extra rounds, a round
+that was due before it is still due, and the ledger gets a line for it.
+Where the head before it was the `<reviewed-head>` of the test of an
+unchanged commit below, or stood for it, the head it pushed now does. That
+test comes first: a rebase it finds unchanged needs no check.
 
 Up to "However the loop
 stops", the rest of this section is for a high-risk PR; the reports after
@@ -222,17 +233,26 @@ it are for every PR.
 When a round up to the ninth brings no new valid finding in code or
 tests, push the collected wording fixes, if any. If the PR changed after
 the head that round reviewed (collected wording fixes, a false statement
-fixed at once, or a rebase that changed the commit), run one more round on
-the whole PR, as "Each round" step 1 says, and stop when a round brings no
-new valid finding (from the tenth round on, the paragraph below decides);
+fixed at once, or a rebase that changed the commit and is not list-only),
+run one more round on the whole PR, as "Each round" step 1 says, and stop
+when a round brings no new valid finding (from the tenth round on, the paragraph below decides);
 otherwise stop there. A push, a rebase included, leaves the commit
-unchanged when
-`git diff <reviewed-head>~ <reviewed-head> | git patch-id --verbatim` and
-the same for `HEAD` print the same non-empty ID (`--verbatim` needs git
-2.39 or later; older git prints nothing) and `git log -1 --format=%B <head>`
-prints the same message for both heads; `--verbatim`, not `--stable`, because
-`--stable` ignores whitespace. Any other push, such as a fix or a rebase
-that resolved a conflict or renamed a task, changed the commit. This holds
+unchanged when all three hold:
+
+- `for b in 1 2; do git diff <head>~ <head> | tr '\000' "\00$b" | git patch-id --verbatim; done`
+  prints the same two lines for `<reviewed-head>` and for `HEAD`, and neither
+  is empty (a patch ID stops at a NUL byte, so another byte stands for it,
+  one in each line, since a file may hold either itself; `--verbatim`, not
+  `--stable`, because `--stable` ignores whitespace);
+- `git log -1 --format=%B <head>` prints the same message for both heads;
+- `git merge-tree --write-tree --merge-base=<reviewed-head>~ HEAD~ <reviewed-head>`
+  prints the tree that `git rev-parse HEAD^{tree}` prints (a patch ID does
+  not see a hunk moved to an identical block). `--merge-base` needs git 2.40
+  or later: an older git prints no tree, and the commit counts as changed.
+
+Any other push but a list-only rebase, such
+as a fix or a rebase that resolved a conflict in another file, changed the
+commit. This holds
 until the merge: such a change after the loop stopped reopens it for one
 more round, within the cap below.
 
@@ -244,7 +264,8 @@ or a real coverage gap, and drop the rest, style and wording points and
 wording fixes still collected among them, with a reason.
 From the tenth round on, the loop stops after each round unless a push that
 changes the commit follows it: any push the test above does not find
-unchanged, whether a fix, a tracked task or a rebase. That push reopens it
+unchanged, whether a fix, a tracked task or a rebase that is not list-only.
+That push reopens it
 for one more round on the whole PR, an extra round; one extra round covers
 every push since the last round, reviewing the latest head whole. There are
 at most two extra rounds in all, rounds 11 and 12. After the twelfth round,
@@ -252,9 +273,9 @@ fix only a real defect, track as above, run no further round, and merge the
 head. The owner ruled so in the Claude conversation (DOC-T024): the extra
 rounds on 2026-12-15, after PR #283's head, a rebase pushed after its last
 round, merged unreviewed; one round for several pushes, and only real
-defects fixed from the tenth round's findings on, on 2026-12-16. So the head that merges is identical, by patch ID and message,
-to the head the last round reviewed whole, unless it was pushed after the
-twelfth round.
+defects fixed from the tenth round's findings on, on 2026-12-16. So the head that merges is the head the last round reviewed
+whole or, by the test above, the same commit, list-only rebases aside, unless it
+was pushed after the twelfth round.
 
 However the loop stops, report what was fixed, what is tracked and where,
 and what was judged invalid, why, and which test guards each reason.

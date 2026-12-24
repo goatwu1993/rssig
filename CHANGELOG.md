@@ -83,6 +83,7 @@ entries this file had until 2026-12-24 are in git: `git show 7a5aca1:CHANGELOG.m
 
 ### Others
 
+- **doc:** free a high-risk pull request's list-only rebase from a review round (#427)
 - add tasks for a memory row at its bound and for a path name hashed again (#430)
 - record the owner's answer on names of a crl that only openssl finds equal (#429)
 - **doc:** hold each decision entry to a length and a shape, and give each index past the limit a trim task (#423)

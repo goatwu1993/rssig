@@ -14,8 +14,8 @@ itself:
   wording findings in five of the rounds. The pull request's "Review ledger" is
   the record of its rounds;
 - two later proposals of the session working the limit tasks, made after
-  PR #384, which the session of CMS-T014 confirmed on PR #376. They are the
-  first two under "Ask first";
+  PR #384, which the session of CMS-T014 confirmed on PR #376. One is the
+  first under "Ask first", the other the last under "Already answered";
 - the report of the session that worked LIMIT-T056 (PR #386, merged as
   `f33acaf` on 2026-12-24), sent on 2026-12-24: four review rounds, no finding
   in product code, five test gaps, a stated bound false twice, about twelve
@@ -160,22 +160,6 @@ to the owner (the `owner-question` skill). Nothing is decided here.
   the `pr-maintenance` skill give (a new task takes its number in the commit
   that adds it) and changes the claim of the `take-task` skill, which is not
   skill upkeep.
-- **Ask: no round for a renumbering.** On a high-risk pull request, a rebase
-  whose only change is a renumbering or a neighbouring list row gets no further
-  round. Witnesses: PR #384, and PR #376, where a neighbouring `TODO.md` row
-  is reported to have changed in a rebase and cost a whole round. Reported
-  too: rounds 7 and 11 of PR #374 each followed a rebase that changed only
-  context lines; round 7 found a false statement in `docs/testing.md` and in a
-  failure message (fixed), round 11 one wording point (dropped), as its review
-  ledger says. PR #382
-  (DOC-T042) carries an answer for low-risk pull requests only, "Skip
-  list-only conflicts (Recommended)", so this is not covered by it. The owner
-  did not take a near offer on 2026-12-22, that a rebase which moves only
-  context lines leaves the commit unchanged
-  ([offered and not taken](../harness-history.md#offered-and-not-taken)). The risk
-  named then: round 12 of PR #298, run for such a rebase, found a reject-to-accept
-  effect that had been there since round 1. It is asked first because it changes
-  the review rounds.
 - **Ask: a verdict report pending CI.** Let the description say that the
   report is pending CI for a head, in a form `make pr-check` accepts. Today
   the `pr-maintenance` skill ("Title and description") has a push that changes
@@ -223,4 +207,9 @@ Not to be asked again without new evidence:
   freed a low-risk pull request's fixes only;
 - it proposes a merge window, or a merge when main moved only outside the
   verdict inputs. The owner answered "Never: keep one at a time" (2026-12-23,
-  [version 14](../harness-history.md#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)), which keeps the window and no such merge.
+  [version 14](../harness-history.md#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)), which keeps the window and no such merge;
+- a session proposed that a high-risk pull request's rebase whose only change is
+  a renumbering or a neighbouring list row gets no further round. The owner
+  answered "Lists and numbers free (Recommended)" (2026-12-24,
+  [version 16](../harness-history.md#16-a-high-risk-pull-requests-list-only-rebase-gets-no-round-2026-12-24));
+  the rule is in the `review-loop` skill, "Stop" (DOC-T060).

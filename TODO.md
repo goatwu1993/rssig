@@ -94,7 +94,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T063` | TEST-T062 test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T060` | DOC-T059 docs: Keep a low-risk pull request's changelog line out of a release that main made since |
+| `DOC` | `DOC-T061` | DOC-T060 docs: Free a high-risk pull request's list-only rebase from a review round |
 | `BUILD` | `BUILD-T061` | BUILD-T060 build: Tell a session when its stable toolchain is older than the one CI's Lint job ran |
 
 ## P0 — Verification correctness and bounded work

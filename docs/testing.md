@@ -234,10 +234,11 @@ its header.
 
 ### The check of a list-only rebase
 
-Whether a low-risk pull request's rebase for a conflict is list-only
+Whether a low-risk pull request's rebase for a conflict, or any rebase of a
+high-risk one, is list-only
 ([glossary](glossary.md)) is the session's judgement. With
 `PR_CHECK_REBASED_FROM=<head before the rebase>` the script looks for reasons
-against it (DOC-T042): it can add a review round and free none.
+against it (DOC-T042, DOC-T060): it can add a review round and free none.
 `PR_CHECK_RENUMBERED="CRL-T012=CRL-T013"` holds the new tasks renumbered in the
 rebase. git, 2.40 or later, merges the old commit, with those tasks renumbered,
 with the new main once more, in a temporary repository that no setting,
@@ -247,12 +248,14 @@ its test in `tests/repository/pr_check.rs`:
 | Reason | Test |
 |---|---|
 | the old head was not one commit on main, or the head stands on no later main | `a_rebase_the_check_is_not_for_gives_no_verdict` |
-| the commit is high risk, or the old one was | `a_commit_that_is_or_was_high_risk_gives_a_reason` |
+| the commit's risk class is not the old one's, or the old one's could not be read | `a_changed_risk_class_gives_a_reason`, `a_risk_class_changed_without_a_conflict_gives_a_reason`, `an_old_heads_class_is_not_read_from_the_description` |
+| the patch of a high-risk commit, the lists aside, has another patch ID (`git patch-id --verbatim`): for example, main changed one of the three lines on either side of the commit's own, by a blank alone too, which git merges with no conflict, or took one of its own; and, for a file the commit moves, a change of main's anywhere in it that changes how alike git finds the old file and the new one | `a_line_beside_a_high_risk_commits_own_gives_a_reason`, `a_file_a_high_risk_commit_moves_is_compared_with_the_one_it_was` |
 | the message is not the old one with the tasks renumbered | `a_changelog_conflict_alone_gives_no_reason`, `a_renumbered_task_gives_no_reason` |
 | a file the commit changes, moves or removes holds a NUL byte, as any image does | `a_file_with_a_nul_byte_gives_a_reason` |
-| a file, the lists aside, was in conflict or is not as git merges it, a list's mode included | `a_conflict_outside_a_list_gives_a_reason`, `a_change_to_a_list_that_shows_no_line_gives_a_reason`, `an_entry_under_a_release_gives_a_reason`, `the_callers_git_does_not_decide_the_merge` |
+| a file, the lists aside, was in conflict or is not as git merges it, a list's mode included | `a_conflict_outside_a_list_gives_a_reason`, `a_change_to_a_list_that_shows_no_line_gives_a_reason`, `an_entry_under_a_release_gives_a_reason`, `the_callers_git_does_not_decide_the_merge`, `a_high_risk_commit_with_a_list_conflict_alone_gives_no_reason`, `a_task_renumbered_in_code_is_compared`, `a_high_risk_commit_changed_under_the_same_patch_id_gives_a_reason` |
 | the commit does not add and remove the items of a list that the old one did: whole entries under "Unreleased", rows of the number table, lines of a milestone and, for the scope of a renumbered task, the task entries in `TODO.md` from its old number on | `an_entry_of_the_changelog_is_compared_whole`, `the_number_table_and_the_milestone_are_lists`, `a_renumbered_task_gives_no_reason` |
 | a renumbered task's new number is below main's next one | `a_wrong_pair_gives_a_reason` |
+| a pair is of no new task: its old number is below the next one of the main that the old commit stood on, or what that commit adds (its lines and its message) does not hold the old ID, or what the head adds does not hold the new one | `a_pair_of_no_new_task_gives_a_reason` |
 | the description holds the old ID of a renumbered task, the pair `CRL-T012=CRL-T013` aside | `the_description_of_a_renumbered_task_is_read` |
 | any other check of the script failed or could not run | `a_rebase_beside_a_failure_gives_a_reason` |
 | git or a tool gave no answer, as for a changed milestone file that one of the commits does not have, or the temporary directory takes no file | `a_tool_that_fails_gives_a_reason`, `a_change_to_a_list_that_shows_no_line_gives_a_reason` |
@@ -261,12 +264,15 @@ It prints `rebase: a review round is due` with each reason, or `rebase: this
 check found no reason for a round` with both commits, the files that were in
 conflict and the tasks renumbered, and below it, for the session to read, the
 diff of the three lists from git's own merge, conflict marks included, to the
-head (`what_was_put_together_by_hand_is_printed`). A pair that is wrong or
-missing has no other rule than main's next number: the merge then differs
-from the head where the ID stands (`a_wrong_pair_gives_a_reason`,
+head (`what_was_put_together_by_hand_is_printed`). A pair that is
+missing, or that gives a new task another number than the head does, one that
+what the head adds holds too, has no row of its own: the merge then differs from
+the head where the ID stands (`a_wrong_pair_gives_a_reason`,
 `the_first_of_two_new_tasks_goes_past_the_second`). When git reports no
-conflict, it compares nothing further, says so, and says that this rule does
-not apply, unless the first or the last two rows gave a reason. A reason is
+conflict and the commit was and is low risk, or its patch ID and message are the
+old ones and the head is git's merge, it compares nothing further, says so, and
+says that this rule does not apply, unless the first or the last two rows gave a
+reason (`a_high_risk_rebase_without_a_conflict_is_compared`). A reason is
 itself no failure and changes no exit code. The check writes nothing to the
 repository (`the_repository_gets_no_object`).
 
@@ -281,9 +287,13 @@ It does not see:
 - blank lines added between two entries under "Unreleased", or a list's
   file without its last newline;
 - the number table's row of a renumbered task's scope;
+- what a change of main's further than three lines off, or in another file,
+  does to a high-risk commit's code: CI's checks of the new head show it, and
+  its verdict report the verdicts, as after a rebase that leaves the commit
+  unchanged;
 - the number of a renumbered task in another form than the whole ID (`T012`,
-  `CRL-T011/012`), or one that the commit writes, without a task of that
-  number, and main has taken since.
+  `CRL-T011/012`, or with an underscore in a name of code), or one that the
+  commit writes, without a task of that number, and main has taken since.
 
 The session's reading stands behind those, and so do the repository tests CI
 runs: `tests/repository/tasks.rs` for the form of the number table and the

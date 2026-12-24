@@ -112,5 +112,5 @@ git commit --quiet --amend --all --cleanup=verbatim -F "$scratch/message" ||
 echo "renamed $old to $new in the commit, its message included"
 echo "in the rebase, keep this row of the number table in TODO.md, and main's rows of the scopes the commit does not change:"
 echo "$row"
-echo "after it, with the title and the description renamed too, the check of a low-risk rebase:"
+echo "after it, with the title and the description renamed too, the check of a list-only rebase:"
 echo "PR_CHECK_REBASED_FROM=<the head last pushed> PR_CHECK_RENUMBERED=\"$old=$new\" make pr-check"

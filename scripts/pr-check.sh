@@ -35,10 +35,11 @@
 # program to run as `gh`. PR_CHECK_SCOPE names a program to run in place of
 # cargo's build of the repository tests. The script's test uses all four.
 #
-# PR_CHECK_REBASED_FROM names the head before a rebase for a conflict
-# (DOC-T042). The script then makes that rebase again, in a repository of its
-# own, and prints each reason it finds for a review round, or that it found
-# none, which is no proof: the session judges (review-loop, "Stop").
+# PR_CHECK_REBASED_FROM names the head before a rebase that may be list-only
+# (DOC-T042, DOC-T060). The script then makes that rebase again, in a
+# repository of its own, and prints each reason it finds for a review round, or
+# that it found none, which is no proof: the session judges (review-loop,
+# "Stop").
 # PR_CHECK_RENUMBERED holds the new tasks renumbered in it,
 # `CRL-T012=CRL-T013`, a blank between. A round that is due is no failure.
 #
@@ -583,11 +584,12 @@ for id in $scoped; do
   fi
 done
 
-# Reasons for a review round after a rebase for a conflict (docs/glossary.md,
-# "list-only rebase"; DOC-T042). A veto and no verdict: the session judges,
-# and what is found here can only add a round. git merges the commit before
-# the rebase, its new tasks renumbered, with the new base once more. The lists
-# aside, the head must be that merge; in them it must change the same items.
+# Reasons for a review round after a rebase (docs/glossary.md, "list-only
+# rebase"; DOC-T042, and DOC-T060 for a high-risk commit). A veto and no
+# verdict: the session judges, and what is found here can only add a round. git
+# merges the commit before the rebase, its new tasks renumbered, with the new
+# base once more. The lists aside, the head must be that merge, and a high-risk
+# commit's patch the one it was; in the lists it must change the same items.
 reasons=""
 reason() { reasons+="rebase: a review round is due: $1"$'\n'; }
 # Runs a command of which a status above $1 is no answer. The mark that all
@@ -608,6 +610,18 @@ ask() {
     GIT_DIR="$scratch/repository" git -c user.name=pr-check -c user.email=pr-check "$@"
 }
 patch() { ask 0 diff --text --no-renames "$@"; }
+# The IDs of the patch from one commit to another: its lines, those around them
+# included, and not where in a file they stand. A file the commit moves is
+# compared with the one it was, and how alike git finds the two is in the ID.
+# git reads a line up to a NUL byte, so another byte stands for that: one for
+# the first ID and another for the second, since a file may hold either itself.
+patch_id() {
+  local byte
+  for byte in '\001' '\002'; do
+    patch -U3 --find-renames "$1" "$2" | ran 0 tr '\000' "$byte" >"$scratch/patch"
+    ask 0 patch-id --verbatim <"$scratch/patch"
+  done
+}
 names() { ask 0 diff --name-only -z "$@" | ran 0 tr '\0' '\n'; }
 # The file $2 on stdin: its list, an item a line (`items`), or all but its list
 # (`rest`). A changelog item is an entry or a heading with the lines under it,
@@ -680,8 +694,19 @@ merged() { ask 1 merge-tree --write-tree --name-only --no-messages --merge-base=
 # The items of the file $3 that only one of two commits has.
 items() { ask 0 cat-file blob "$1:$2" | lists items "$2" | ran 0 sort; }
 moved_items() { ran 0 comm -3 <(items "$1" "$3") <(items "$2" "$3"); }
+# The next number of the pair $2's scope in the number table of the commit $1.
+next_of() { ask 0 cat-file blob "$1:TODO.md" | ran 0 sed -nE "s/^\\| \`${2%%-*}\` \\| \`([^\`]*)\`.*/\\1/p"; }
+# Where the ID $2 stands whole in what the commit $1 adds: its lines and its
+# message.
+added() {
+  {
+    ask 0 log -1 --format=%B "$1"
+    patch -U0 "$1~" "$1" | ran 0 sed -n '/^+/p'
+  } | ran 1 grep -oE "$2([^0-9]|\$)"
+}
 rebase_reasons() {
-  local old="$1" made tree path pair next again
+  local old="$1" made was tree path pair next again
+  local old_rest base_rest made_rest head_rest
   if [ "$(ask 128 rev-parse --verify "$old~")" != "$(ask 1 merge-base "$main_head" "$old")" ]; then
     reason "$old was not one commit on main"
     return
@@ -695,17 +720,32 @@ rebase_reasons() {
   for tree in "$old~" "$base" "$made"; do ask 0 ls-tree -r "$tree" >/dev/null; done
   merge="$(merged "$old~" "$base" "$made")"
   conflict="$(printf '%s\n' "$merge" | ran 0 sed 1d | ran 0 tr '\n' ' ')"
-  [ -n "$conflict" ] || return
-  [ "$risk" = low ] || reason "the commit is high risk"
-  # What it was, it stays, whatever of it main has taken since.
-  [ "$(risk_of "$old~" "$old" >/dev/null && echo "$risk")" = low ] || reason "$old was high risk"
+  # Read apart from the head's; nothing when a list for it could not be made.
+  was="$(unread=0; risk_of "$old~" "$old" >/dev/null; [ "$unread" -ne 0 ] || echo "$risk")"
+  # A low-risk commit is rebased only for a conflict. A high-risk one is
+  # rebased without one too, and may come out unchanged (review-loop, "Stop").
+  if [ -z "$conflict" ]; then
+    [ "$was $risk" != "low low" ] || return
+    # A patch ID does not say where a line stands: git's merge does.
+    if [ "${merge%%$'\n'*}" = "$(ask 0 rev-parse "$head^{tree}")" ] &&
+      [ "$(patch_id "$old~" "$old")" = "$(patch_id "$base" "$head")" ] &&
+      [ "$(ask 0 log -1 --format=%B "$old")" = "$message" ]; then return; fi
+  fi
+  compared=yes
+  [ "$was" = "$risk" ] || reason "the risk class changed: $old was ${was:-not read}, the commit is $risk"
   [ -z "$({ patch -U999999 "$old~" "$old"; patch -U999999 "$base" "$head"; } | ran 0 tr -dc '\000' | ran 0 tr '\000' 0)" ] ||
     reason "a file the commit changes holds a NUL byte"
   [ "$(ask 0 log -1 --format=%B "$old" | ran 0 sed -E "$renumber")" = "$message" ] || reason "the message changed"
   if [ -n "$renumber" ]; then
+    # `lists` leaves the row of a pair's scope and its entries from the old ID
+    # on out of the comparison, so a pair must be of a new task.
     for pair in $PR_CHECK_RENUMBERED; do
-      next="$(ask 0 cat-file blob "$base:TODO.md" | ran 0 sed -nE "s/^\\| \`${pair%%-*}\` \\| \`([^\`]*)\`.*/\\1/p")"
+      next="$(next_of "$old~" "$pair")"
+      ! [[ ${pair%=*} < $next ]] || reason "$pair renumbers a task that main had"
+      next="$(next_of "$base" "$pair")"
       ! [[ ${pair#*=} < $next ]] || reason "$pair takes a number that main has"
+      [ -n "$(added "$old" "${pair%=*}")" ] || reason "${pair%=*} stands nowhere in what $old adds"
+      [ -n "$(added "$head" "${pair#*=}")" ] || reason "${pair#*=} stands nowhere in what $head adds"
     done
     [ -n "$body" ] || not_checked "the description, for a renumbered task's old number: none was read"
     # A pair says that a task was renumbered, now or before.
@@ -714,13 +754,20 @@ rebase_reasons() {
     [ -z "$again" ] || reason "the description holds the number of a renumbered task: $again"
   fi
   # Without the lists, the head is what git makes with no conflict.
-  tree="$(merged "$(written_again "$old~" "")" "$(written_again "$base" "")" "$(written_again "$made" "")")"
+  old_rest="$(written_again "$old~" "")"
+  base_rest="$(written_again "$base" "")"
+  made_rest="$(written_again "$made" "")"
+  head_rest="$(written_again "$head" "")"
+  tree="$(merged "$old_rest" "$base_rest" "$made_rest")"
   while IFS= read -r path; do
     [ -z "$path" ] || reason "$path was in conflict or is not as git merges it, the lists aside"
   done < <({
     printf '%s\n' "$tree" | ran 0 sed 1d
-    names "${tree%%$'\n'*}" "$(written_again "$head" "")"
+    names "${tree%%$'\n'*}" "$head_rest"
   } | ran 0 sort -u)
+  # git's merge may still have changed the lines around a high-risk commit's.
+  [ "$risk" = low ] || [ "$(patch_id "$old_rest" "$made_rest")" = "$(patch_id "$base_rest" "$head_rest")" ] ||
+    reason "the high-risk commit's patch changed, the lists aside: for example, main changed a line beside one of its own, or took one"
   while IFS= read -r path; do
     [ "$(moved_items "$old~" "$made" "$path")" = "$(moved_items "$base" "$head" "$path")" ] ||
       reason "the commit does not change the items of $path it changed before: one was lost, added, edited or split"
@@ -731,7 +778,7 @@ rebase_reasons() {
   # What was put together by hand. With no reason it is in the lists alone.
   by_hand="$(patch "${merge%%$'\n'*}" "$head")"
 }
-olds=" " news=" " ids="" conflict="" by_hand="" merge=""
+olds=" " news=" " ids="" conflict="" compared="" by_hand="" merge=""
 renumber="" # A sed script: each old ID to its new one, where it stands whole.
 for pair in ${PR_CHECK_RENUMBERED:-}; do
   if [[ $pair =~ ^([A-Z][A-Z0-9]*)-T[0-9]{3}=([A-Z][A-Z0-9]*)-T[0-9]{3}$ ]] &&
@@ -766,10 +813,11 @@ if [ -n "${PR_CHECK_REBASED_FROM:-}" ]; then
   fi
   if [ -n "$reasons" ]; then
     printf '%s' "$reasons"
-  elif [ -z "$conflict" ]; then
-    echo "rebase: git reports no conflict between $old and $base, so the rule for a rebase for a conflict does not apply"
+  elif [ -z "$compared" ]; then
+    echo "rebase: git reports no conflict between $old and $base, and the commit was and is low risk or its patch and message are unchanged, so the rule for a list-only rebase does not apply"
   else
-    echo "rebase: this check found no reason for a round: from $old onto $base; in conflict: ${conflict% }; renumbered: ${PR_CHECK_RENUMBERED:-nothing}"
+    conflict="${conflict% }"
+    echo "rebase: this check found no reason for a round: from $old onto $base; in conflict: ${conflict:-nothing}; renumbered: ${PR_CHECK_RENUMBERED:-nothing}"
     echo "rebase: read what was put together by hand in the lists, from git's own merge to the head:"
     printf '%s\n' "$by_hand"
   fi
