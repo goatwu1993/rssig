@@ -22,7 +22,7 @@ section; a skeleton index has only the latter.
 | `INSPECT-` | [inspect.md](inspect.md) (skeleton) | What `parse` reports |
 | `PE-` | [pe-decisions.md](pe-decisions.md) | PE parsing and hashing |
 | `MSI-` | [msi-decisions.md](msi-decisions.md) (skeleton) | MSI and MSP parsing and hashing |
-| `CAB-` | [cab-decisions.md](cab-decisions.md) (skeleton) | CAB parsing and hashing |
+| `CAB-` | [cab-decisions.md](cab-decisions.md) | CAB parsing and hashing |
 | `NAVX-` | [navx-decisions.md](navx-decisions.md) (skeleton) | NAVX parsing and hashing |
 | `PS-` | [ps-decisions.md](ps-decisions.md) (skeleton) | PowerShell and PowerShell XML scripts |
 | `WSH-` | [wsh-decisions.md](wsh-decisions.md) (skeleton) | Windows Script Host scripts |

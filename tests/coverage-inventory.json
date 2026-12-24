@@ -33,8 +33,8 @@
       "id": "cab-sip",
       "claim": "CAB payload hashing",
       "cases": [
-        "cab-trusted",
-        "cab-digest"
+        "cab-006-trusted",
+        "cab-001-tampered-payload"
       ]
     },
     {
@@ -105,8 +105,8 @@
       "claim": "SHA-256/384/512 acceptance",
       "cases": [
         "pe-006-pe64",
-        "cab-sha384",
-        "cab-sha512"
+        "cab-006-sha384",
+        "cab-006-sha512"
       ]
     },
     {
@@ -725,9 +725,9 @@
     },
     "invalid_cab": {
       "cases": [
-        "cab-flags",
-        "cab-reserve",
-        "cab-offset"
+        "cab-003-multipart-flags",
+        "cab-003-reserve-size",
+        "cab-003-signature-offset"
       ],
       "gap": ""
     },
@@ -823,8 +823,8 @@
     },
     "cab_digest_mismatch": {
       "cases": [
-        "cab-digest",
-        "cab-independent-tampered"
+        "cab-001-tampered-payload",
+        "cab-001-independent-tampered-payload"
       ],
       "gap": ""
     },
@@ -848,7 +848,7 @@
       "cases": [
         "pe-007-unsigned",
         "msi-unsigned",
-        "cab-unsigned"
+        "cab-007-empty-signature-reserve"
       ],
       "gap": ""
     },
@@ -1174,8 +1174,8 @@
   "independent_cases": [
     "alg-002-msi-independent-signtool",
     "msi-independent-jsign",
-    "cab-independent-jsign",
-    "cab-independent-tampered",
+    "cab-006-independent-jsign",
+    "cab-001-independent-tampered-payload",
     "powershell-independent-jsign",
     "powershell-independent-jsign-utf16le",
     "powershell-independent-jsign-utf16be",

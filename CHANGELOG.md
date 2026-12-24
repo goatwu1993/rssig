@@ -562,6 +562,13 @@ tracking"); a release renames that section to its version.
   deserializes, and `AppxKind` no longer implements `Default` (APPX-T003;
   [migration note](docs/library.md#required-appxreportkind)). Output is
   unchanged.
+- The `CAB-` index is numbered: CAB-001 to CAB-008 state what the cabinet hash covers, that
+  nothing follows the signature, the supported layout, the signed content's data type, the zero
+  padding after the CMS object, the digests that verify, and when a cabinet is `unsigned` rather
+  than `invalid_cab`. The 38 cases it claimed are renamed `cab-<nnn>-…` and name their entry
+  (`cab-trusted` becomes `cab-006-trusted` and `cab-wrong-sip` becomes `cab-004-pe-data-type`),
+  and four new `cab-…-integrity-only` cases pin that CAB-002 to CAB-005 hold under
+  `--integrity-only`; no verdict moves (CAB-T001).
 - The `POLICY-` index is numbered: POLICY-007 to POLICY-011 state that verification is trusted
   unless an option lowers it, that `--no-revocation` still builds the path and checks no revocation,
   that `--integrity-only` checks, for the signatures the signature policy requires, what needs no

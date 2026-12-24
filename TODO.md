@@ -76,7 +76,7 @@ that.
 | `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
 | `PATH` | `PATH-T078` | PATH-T077 fix: Say, and ask the owner about, what PATH-023 and PATH-039 newly accept other than at a work limit |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
-| `CMS` | `CMS-T021` | CMS-T020 test: Pin that a misplaced attribute of a token's signer is judged before the TSA's certificate path |
+| `CMS` | `CMS-T022` | CMS-T021 test: Pin that a PowerShell, NAVX, WSH, MSIX/AppX or MSI signature of another content type is rejected |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
 | `LIMIT` | `LIMIT-T063` | LIMIT-T062 fix: Write long text an error quotes from a file by its length and SHA-256 |
@@ -85,7 +85,7 @@ that.
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
 | `PE` | `PE-T008` | PE-T007 docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005 |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
-| `CAB` | `CAB-T008` | CAB-T007 test: Pin a continuation-marker iFolder in a cabinet with 0xFFFE or more folders |
+| `CAB` | `CAB-T010` | CAB-T009 docs: Read Microsoft's KB 287547 for the OID of the CAB data type and cite it in CAB-004 |
 | `NAVX` | `NAVX-T003` | NAVX-T002 test: Expand NAVX envelope interoperability |
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
@@ -794,6 +794,11 @@ that.
   `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work` still passes with the check (CMS-019) moved after that
   path: it takes the smallest crypto budget the file passes, which then holds the path's work too. Compare that budget with one
   of a file that builds no path, as `a_forbidden_signing_time_sets_a_signature_aside_before_its_paths` does. Found in TSA-T012.
+- [ ] **CMS-T021** test: Pin that a PowerShell, NAVX, WSH, MSIX/AppX or MSI signature of another content type is rejected.
+  Each reader in `engine/src/cms.rs` (`script_digest`, `navx_digest`, `wsh_digest`, `appx_digest`,
+  `package_digest`) asks for an SpcIndirectDataContent by its type, and no engine, CLI or spec test fails with
+  that check removed. The CAB one has `a_cab_signature_of_another_content_type_is_rejected`
+  (`engine/src/cab.rs`), and the PE one a case. Found in CAB-T001.
 
 ### APPX
 
@@ -1333,13 +1338,7 @@ that.
   [docs/msi-decisions.md](docs/msi-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
   What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
-  Waits for CAB-T001 and RDP-T002.
-
-### CAB
-
-- [ ] **CAB-T001** refactor: Number the `CAB-` index. Fill
-  [docs/cab-decisions.md](docs/cab-decisions.md) from its skeleton.
-  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for RDP-T002.
 
 ### NAVX
 
@@ -1353,7 +1352,7 @@ that.
 - [ ] **PS-T001** refactor: Number the `PS-` index. Fill
   [docs/ps-decisions.md](docs/ps-decisions.md) from its skeleton.
   What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
-  Waits for CAB-T001 and RDP-T002.
+  Waits for RDP-T002.
 
 ### WSH
 
@@ -1684,8 +1683,8 @@ that.
 - [ ] **CAB-T004** fix: Decide whether a CAB header reserve with empty structures and zero padding is unsigned.
   jsign's `mscab/sample4.cab` (makecab `ReservePerCabinetSize=6144`: `cbCFHeader` = 6144, all zero) is
   `invalid_cab` today; jsign and relic read it as an empty signature reserve,
-  osslsigncode refuses it. See the `unsigned` rule in
-  [docs/cab-decisions.md](docs/cab-decisions.md#candidate-rules).
+  osslsigncode refuses it. See the Note of CAB-003 in
+  [docs/cab-decisions.md](docs/cab-decisions.md).
 - [ ] **CAB-T006** test: Pin a makecab-produced folder-reserve cabinet.
   Build one with makecab from jsign's `mscab/sample3.ddf` directives
   (`ReservePerFolderSize=128`, MSZIP) over inert, freely licensed content and
@@ -1700,6 +1699,22 @@ that.
   Makefile sets (`FUZZ_FLAGS`).
   Decide whether to commit a fixture that size, or how else to pin it in
   `tests/cases.json`, signed and unsigned.
+- [ ] **CAB-T008** test: Pin in `tests/cases.json` the CAB layout checks that only Rust tests hold.
+  Find them by dropping each check of CAB-003, CAB-004 and CAB-005 in turn and running
+  `cargo test --locked --test spec`: one that still passes needs a narrowly changed
+  fixture and case. Known, on a cabinet with a signature reserve: the version, the
+  reserved header fields, a flag other than PREV_CABINET, iCabinet, a per-folder or
+  per-datablock reserve beside the signature reserve, the reserve's own structure lengths
+  and trailing fields, the table walk but for the first folder's data offset, CAB-004's
+  content type and its bound of one value beside the data type, and CAB-005's bound,
+  seven zero bytes accepted and eight rejected. The Rust tests are those these three
+  entries name.
+- [ ] **CAB-T009** docs: Read Microsoft's KB 287547 for the OID of the CAB data type and cite it in CAB-004.
+  CAB-004 says no page on learn.microsoft.com names a data type for a cabinet
+  (searched 2026-12-24). A search result says the withdrawn article KB 287547,
+  "Object IDs associated with Microsoft cryptography", lists SPC_CAB_DATA_OBJID;
+  only a third party's mirror was found, and it was not read. If the article says
+  so, cite it with a copy's URL; it can name the OID, not a check, so the rule stays.
 
 ### NAVX
 

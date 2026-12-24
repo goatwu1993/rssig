@@ -11056,7 +11056,8 @@
       "input": "good-pe64.exe"
     },
     {
-      "id": "cab-trusted",
+      "id": "cab-006-trusted",
+      "decision": "CAB-006",
       "input": "good.cab",
       "command": [
         "verify",
@@ -11189,7 +11190,8 @@
       }
     },
     {
-      "id": "cab-sha384",
+      "id": "cab-006-sha384",
+      "decision": "CAB-006",
       "input": "good-cab-sha384.cab",
       "command": [
         "verify",
@@ -11225,7 +11227,8 @@
       }
     },
     {
-      "id": "cab-sha512",
+      "id": "cab-006-sha512",
+      "decision": "CAB-006",
       "input": "good-cab-sha512.cab",
       "command": [
         "verify",
@@ -11447,7 +11450,8 @@
       }
     },
     {
-      "id": "cab-digest",
+      "id": "cab-001-tampered-payload",
+      "decision": "CAB-001",
       "input": "bad-cab-digest.cab",
       "command": [
         "verify",
@@ -11570,7 +11574,8 @@
       }
     },
     {
-      "id": "cab-wrong-sip",
+      "id": "cab-004-pe-data-type",
+      "decision": "CAB-004",
       "input": "bad-cab-sip.cab",
       "command": [
         "verify",
@@ -11600,7 +11605,36 @@
       }
     },
     {
-      "id": "cab-unsigned",
+      "id": "cab-004-pe-data-type-integrity-only",
+      "decision": "CAB-004",
+      "input": "bad-cab-sip.cab",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "title": "Malformed CMS data",
+                "message": "not a CAB signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-007-empty-signature-reserve",
+      "decision": "CAB-007",
       "input": "unsigned.cab",
       "command": [
         "verify",
@@ -11630,7 +11664,8 @@
       }
     },
     {
-      "id": "cab-flags",
+      "id": "cab-003-multipart-flags",
+      "decision": "CAB-003",
       "input": "bad-cab-flags.cab",
       "command": [
         "verify",
@@ -11660,7 +11695,8 @@
       }
     },
     {
-      "id": "cab-reserve",
+      "id": "cab-003-reserve-size",
+      "decision": "CAB-003",
       "input": "bad-cab-reserve.cab",
       "command": [
         "verify",
@@ -11690,7 +11726,8 @@
       }
     },
     {
-      "id": "cab-offset",
+      "id": "cab-003-signature-offset",
+      "decision": "CAB-003",
       "input": "bad-cab-offset.cab",
       "command": [
         "verify",
@@ -11720,7 +11757,8 @@
       }
     },
     {
-      "id": "cab-folder-offset",
+      "id": "cab-003-folder-data-offset",
+      "decision": "CAB-003",
       "input": "bad-cab-folder-offset.cab",
       "command": [
         "verify",
@@ -11750,7 +11788,36 @@
       }
     },
     {
-      "id": "cab-trailing",
+      "id": "cab-003-folder-data-offset-integrity-only",
+      "decision": "CAB-003",
+      "input": "bad-cab-folder-offset.cab",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "noncontiguous or invalid CAB folder data offset"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-002-trailing-data",
+      "decision": "CAB-002",
       "input": "bad-cab-trailing.cab",
       "command": [
         "verify",
@@ -11780,7 +11847,36 @@
       }
     },
     {
-      "id": "cab-truncated",
+      "id": "cab-002-trailing-data-integrity-only",
+      "decision": "CAB-002",
+      "input": "bad-cab-trailing.cab",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_cab",
+                "stage": "cab",
+                "title": "Invalid CAB container",
+                "message": "CAB signature size mismatch or trailing data"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-003-truncated",
+      "decision": "CAB-003",
       "input": "bad-cab-truncated.cab",
       "command": [
         "verify",
@@ -11869,7 +11965,8 @@
       }
     },
     {
-      "id": "cab-independent-jsign",
+      "id": "cab-006-independent-jsign",
+      "decision": "CAB-006",
       "input": "cab-independent-jsign.cab",
       "command": [
         "verify",
@@ -11907,7 +12004,8 @@
       }
     },
     {
-      "id": "cab-independent-tampered",
+      "id": "cab-001-independent-tampered-payload",
+      "decision": "CAB-001",
       "input": "bad-cab-independent-digest.cab",
       "command": [
         "verify",
@@ -11937,7 +12035,8 @@
       }
     },
     {
-      "id": "cab-unsigned-no-reserve",
+      "id": "cab-007-no-reserve",
+      "decision": "CAB-007",
       "input": "unsigned-cab-no-reserve.cab",
       "command": [
         "verify",
@@ -11969,7 +12068,8 @@
       }
     },
     {
-      "id": "cab-no-reserve-trailing",
+      "id": "cab-008-no-reserve-trailing",
+      "decision": "CAB-008",
       "input": "bad-cab-no-reserve-trailing.cab",
       "command": [
         "verify",
@@ -12001,7 +12101,8 @@
       }
     },
     {
-      "id": "cab-unsigned-folder-reserve",
+      "id": "cab-007-folder-reserve",
+      "decision": "CAB-007",
       "input": "unsigned-cab-folder-reserve.cab",
       "command": [
         "verify",
@@ -12033,7 +12134,8 @@
       }
     },
     {
-      "id": "cab-unsigned-zero-reserve-sizes",
+      "id": "cab-007-zero-reserve-sizes",
+      "decision": "CAB-007",
       "input": "unsigned-cab-zero-reserve-sizes.cab",
       "command": [
         "verify",
@@ -12065,7 +12167,8 @@
       }
     },
     {
-      "id": "cab-folder-reserve-trailing",
+      "id": "cab-008-folder-reserve-trailing",
+      "decision": "CAB-008",
       "input": "bad-cab-folder-reserve-trailing.cab",
       "command": [
         "verify",
@@ -12097,7 +12200,8 @@
       }
     },
     {
-      "id": "cab-reserve-sizes-outside",
+      "id": "cab-008-reserve-sizes-outside",
+      "decision": "CAB-008",
       "input": "bad-cab-reserve-sizes-outside.cab",
       "command": [
         "verify",
@@ -12129,7 +12233,8 @@
       }
     },
     {
-      "id": "cab-unsigned-folder-reserve-128",
+      "id": "cab-007-folder-reserve-128",
+      "decision": "CAB-007",
       "input": "unsigned-cab-folder-reserve-128.cab",
       "command": [
         "verify",
@@ -12161,7 +12266,8 @@
       }
     },
     {
-      "id": "cab-unsigned-data-reserve",
+      "id": "cab-007-data-reserve",
+      "decision": "CAB-007",
       "input": "unsigned-cab-data-reserve.cab",
       "command": [
         "verify",
@@ -12193,7 +12299,8 @@
       }
     },
     {
-      "id": "cab-unsigned-folder-table",
+      "id": "cab-008-folder-table",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-folder-table.cab",
       "command": [
         "verify",
@@ -12225,7 +12332,8 @@
       }
     },
     {
-      "id": "cab-unsigned-file-table",
+      "id": "cab-008-file-table",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-file-table.cab",
       "command": [
         "verify",
@@ -12257,7 +12365,8 @@
       }
     },
     {
-      "id": "cab-unsigned-data-table",
+      "id": "cab-008-data-table",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-data-table.cab",
       "command": [
         "verify",
@@ -12289,7 +12398,8 @@
       }
     },
     {
-      "id": "cab-unsigned-data-block",
+      "id": "cab-008-data-block",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-data-block.cab",
       "command": [
         "verify",
@@ -12321,7 +12431,8 @@
       }
     },
     {
-      "id": "cab-unsigned-no-files",
+      "id": "cab-008-no-files",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-no-files.cab",
       "command": [
         "verify",
@@ -12353,7 +12464,8 @@
       }
     },
     {
-      "id": "cab-unsigned-file-offset",
+      "id": "cab-008-file-offset",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-file-offset.cab",
       "command": [
         "verify",
@@ -12385,7 +12497,8 @@
       }
     },
     {
-      "id": "cab-unsigned-data-offset",
+      "id": "cab-008-data-offset",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-data-offset.cab",
       "command": [
         "verify",
@@ -12417,7 +12530,8 @@
       }
     },
     {
-      "id": "cab-unsigned-split-block",
+      "id": "cab-008-split-block",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-split-block.cab",
       "command": [
         "verify",
@@ -12449,7 +12563,8 @@
       }
     },
     {
-      "id": "cab-unsigned-file-folder",
+      "id": "cab-008-file-folder",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-file-folder.cab",
       "command": [
         "verify",
@@ -12481,7 +12596,8 @@
       }
     },
     {
-      "id": "cab-unsigned-file-bounds",
+      "id": "cab-008-file-bounds",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-file-bounds.cab",
       "command": [
         "verify",
@@ -12513,7 +12629,8 @@
       }
     },
     {
-      "id": "cab-unsigned-file-name",
+      "id": "cab-008-file-name",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-file-name.cab",
       "command": [
         "verify",
@@ -12545,7 +12662,8 @@
       }
     },
     {
-      "id": "cab-unsigned-empty",
+      "id": "cab-008-empty",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-empty.cab",
       "command": [
         "verify",
@@ -12577,7 +12695,8 @@
       }
     },
     {
-      "id": "cab-unsigned-unaccounted",
+      "id": "cab-008-unaccounted",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-unaccounted.cab",
       "command": [
         "verify",
@@ -12609,7 +12728,8 @@
       }
     },
     {
-      "id": "cab-unsigned-folder-reserve-overrun",
+      "id": "cab-008-folder-reserve-overrun",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-folder-reserve-overrun.cab",
       "command": [
         "verify",
@@ -12641,7 +12761,8 @@
       }
     },
     {
-      "id": "cab-unsigned-data-reserve-overrun",
+      "id": "cab-008-data-reserve-overrun",
+      "decision": "CAB-008",
       "input": "bad-cab-unsigned-data-reserve-overrun.cab",
       "command": [
         "verify",
@@ -30746,7 +30867,8 @@
       }
     },
     {
-      "id": "cab-framing-before-digest",
+      "id": "cab-005-nonzero-padding-before-digest",
+      "decision": "CAB-005",
       "input": "bad-cab-framing-and-digest.cab",
       "command": [
         "verify",
@@ -30773,6 +30895,34 @@
                 "causes": [
                   "invalid trailing data in CAB signature"
                 ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cab-005-nonzero-padding-integrity-only",
+      "decision": "CAB-005",
+      "input": "bad-cab-framing-and-digest.cab",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "title": "Malformed CMS data",
+                "message": "invalid trailing data in CAB signature"
               }
             }
           ]

@@ -116,56 +116,6 @@
         "appxbundle-nested-bundle"
       ]
     },
-    "CAB": {
-      "hash": [
-        "cab-digest",
-        "cab-independent-tampered"
-      ],
-      "sip": [
-        "cab-framing-before-digest",
-        "cab-wrong-sip"
-      ],
-      "structure": [
-        "cab-flags",
-        "cab-folder-offset",
-        "cab-folder-reserve-trailing",
-        "cab-no-reserve-trailing",
-        "cab-offset",
-        "cab-reserve",
-        "cab-reserve-sizes-outside",
-        "cab-trailing",
-        "cab-truncated",
-        "cab-unsigned-data-block",
-        "cab-unsigned-data-offset",
-        "cab-unsigned-data-reserve-overrun",
-        "cab-unsigned-data-table",
-        "cab-unsigned-empty",
-        "cab-unsigned-file-bounds",
-        "cab-unsigned-file-folder",
-        "cab-unsigned-file-name",
-        "cab-unsigned-file-offset",
-        "cab-unsigned-file-table",
-        "cab-unsigned-folder-reserve-overrun",
-        "cab-unsigned-folder-table",
-        "cab-unsigned-no-files",
-        "cab-unsigned-split-block",
-        "cab-unsigned-unaccounted"
-      ],
-      "support": [
-        "cab-independent-jsign",
-        "cab-sha384",
-        "cab-sha512",
-        "cab-trusted"
-      ],
-      "unsigned": [
-        "cab-unsigned",
-        "cab-unsigned-data-reserve",
-        "cab-unsigned-folder-reserve",
-        "cab-unsigned-folder-reserve-128",
-        "cab-unsigned-no-reserve",
-        "cab-unsigned-zero-reserve-sizes"
-      ]
-    },
     "CLI": {
       "absent-values": [
         "cli-absent-values-appx-identity-without-a-processor-architecture",
