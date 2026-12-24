@@ -1,8 +1,7 @@
 //! rssig's own CRL reader (CRL-T093), the one production uses: whether a CRL
 //! is usable apart from rssig's own rules (its signature, issuer, scope,
 //! time and entries, judged in `loaded_crl.rs`, `listed_points.rs` and
-//! `revocation.rs`), returned as
-//! [`CrlReading`](crate::trust::crl_reading::CrlReading).
+//! `revocation.rs`), returned as `CrlReading`.
 //!
 //! It admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
