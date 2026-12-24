@@ -78,7 +78,7 @@ that.
 | `CMS` | `CMS-T023` | CMS-T022 docs: Trim the CMS entries over the word limit |
 | `ALG` | `ALG-T017` | ALG-T016 docs: Trim the ALG entries over the word limit |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T065` | LIMIT-T064 docs: Trim the LIMIT entries over the word limit |
+| `LIMIT` | `LIMIT-T067` | LIMIT-T066 test: Give the row of `held_memory_figures` for a signer and a countersigner of 1 MB a margin over a process's spread |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -151,6 +151,14 @@ that.
 - [ ] **LIMIT-T063** test: Count what `include_certificates` and `include_crls` allocate, which peak resident memory hides.
   A second copy made while a PEM is written, or of a token's certificates when a result takes them, would pass today's
   tests; [limit-t063.md](docs/tasks/limit-t063.md) has what is pinned, what to count and what stands in the way.
+- [ ] **LIMIT-T066** test: Give the row of `held_memory_figures` for a signer and a countersigner of 1 MB a margin over a process's spread.
+  The row "(f) an MSI of a signer and a countersigner of 1 MB, Pairs" holds nearly all its bound allows, and a run can end over it.
+  Find what the row holds beside its input, and fit the row or restate its bound so that it passes whatever else the machine does;
+  [limit-t066.md](docs/tasks/limit-t066.md) has the runs.
+- [ ] **LIMIT-T065** fix: Name a path's certificates by the digests their reports hold, so that none is hashed again without revocation.
+  A `path` (CLI-T021) names a configured root by its report's digest, and hashes each other certificate of an accepted path once more for
+  its name when revocation is not checked. Waits for LIMIT-T043, whose result may leave no report to take a digest from;
+  [limit-t065.md](docs/tasks/limit-t065.md) has the count and the sentence to correct.
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by
