@@ -1,6 +1,6 @@
 # The harness
 
-Version 9 of the harness; [its history](harness-history.md) has each one.
+Version 10 of the harness; [its history](harness-history.md) has each one.
 The number is whole. It rises when a change to AGENTS.md, a project skill or
 a checking script ([glossary](glossary.md)) changes what a session does. The
 pull request that makes the change raises it here and adds the version's

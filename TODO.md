@@ -45,7 +45,7 @@ scope and ID they make the PR title, `type(scope): ID title`
 (the `pr-maintenance` skill, "Titles and merge messages"). A task adds "(owner decision)" after the
 title when it cannot be finished without the owner: its goal is a change AGENTS.md "Pre-1.0 flow"
 item 1 asks first about, or to decide whether to make one, or it needs what only the owner may do or
-has reserved (a CI change, a tag, a repository setting, the 1.0 review). A task that can be finished
+has reserved (a tag, a repository setting, the 1.0 review). A task that can be finished
 without asking, a reindex included, is not marked, though its session may still ask (owner, PR #348).
 One that must not start before another task merges says "Waits for <ID>" in its entry: the IDs
 follow those words directly, joined by commas or "and", before any other
@@ -946,7 +946,7 @@ that.
   skip a run example the guard counts. Run the observation table through the
   toolchain's own rustdoc (`--test -- --list`) in a test, or pin the toolchain.
   The test is the agent's call; pinning the toolchain CI runs, in a workflow or by a
-  `rust-toolchain` file, is a CI change the owner reserved, so it is asked first.
+  toolchain file, is asked first: CI would stop checking newer releases, so it checks less.
   From the TEST-T050 review (PR #318).
 - [ ] **TEST-T053** test: Fail when a milestone file names an ID that no task ever had.
   A number below its scope's next one that no task took counts as done in `make status`, and no test fails. Some
@@ -1028,7 +1028,7 @@ that.
   with CRLF and the manifest SHA-256 check fails, as it already did before
   PR #110 added the generator byte check. Mark them `-text`, with a check that
   fails without it. Found in the review of PR #110.
-- [ ] **BUILD-T019** build: Run `make pkits` in CI (owner decision: CI change).
+- [ ] **BUILD-T019** build: Run `make pkits` in CI. Detail in [build-t019.md](docs/tasks/build-t019.md).
   The PKITS harness runs only by hand (docs/pkits.md says "not in CI"); x509-limbo has its own workflow. A job would download the corpus, check `pkits/corpus.sha256` and fail on any problem (found in the audit of task reports, 2026-12-09; from PATH-T038, PR #166).
 - [ ] **BUILD-T021** build: Make `make lint-release` refuse to run when the environment turns debug assertions on.
   `RUSTFLAGS` or `CARGO_ENCODED_RUSTFLAGS` with `-Cdebug-assertions`, or a user-level Cargo config, still turns them on despite `--config` (only a Makefile comment says so, BUILD-T018, PR #203); check and fail instead (found in the audit of task reports, 2026-12-09).
@@ -1087,7 +1087,7 @@ that.
 - [ ] **BUILD-T050** docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target.
   Owner decision (PR #388): "make sure task add fuzz target" (2026-12-23). AGENTS.md, "Fuzzing", asks for the target,
   and nothing checks it. Detail in [build-t050.md](docs/tasks/build-t050.md).
-- [ ] **BUILD-T052** build: Measure a build cache and a split Lint job now that dependencies are optimised (owner decision: CI change).
+- [ ] **BUILD-T052** build: Measure a build cache and a split Lint job now that dependencies are optimised.
   A build cache was estimated to save too little to be offered, before BUILD-T051 made compiling take longer; a split of the Lint
   job, whose Clippy and documentation passes run one after another, was not offered. Neither was measured. Detail in [build-t052.md](docs/tasks/build-t052.md).
 - [ ] **BUILD-T053** build: Keep two sessions' builds out of one target directory.
@@ -1096,9 +1096,9 @@ that.
 - [ ] **BUILD-T054** build: Run a break-each-condition check of a changed repository check before review.
   BUILD-T035's entry leaves the repository checks' own parsers out, and BUILD-T039 is for `scripts/pr-check.sh` alone.
   Detail in [build-t054.md](docs/tasks/build-t054.md).
-- [ ] **BUILD-T055** build: Upload the crashing inputs of a fuzz run that is cancelled or times out (owner decision: CI change).
-  `fuzz.yml` uploads them only on `failure()`, so such a run uploads none. BUILD-T047's session may take this in the same change
-  if the owner agrees then. Detail in [build-t055.md](docs/tasks/build-t055.md).
+- [ ] **BUILD-T055** build: Upload the crashing inputs of a fuzz run that is cancelled or times out.
+  `fuzz.yml` uploads them only on `failure()`, so such a run uploads none.
+  Detail in [build-t055.md](docs/tasks/build-t055.md).
 
 ### CRL
 
@@ -1489,9 +1489,6 @@ that.
 - [ ] **DOC-T025** docs: Give an owner's answer pushed after the twelfth review round one round of its own.
   Owner decision (PR #375): "Review it once (Recommended)" (2026-12-23); from the tenth round on such a push may be made. Changes AGENTS.md
   and two skills. Detail in [doc-t025.md](docs/tasks/doc-t025.md).
-- [ ] **DOC-T030** docs: Say in AGENTS.md that a CI change is asked first only when it weakens a check or widens what a job may do.
-  Owner decision (PR #375): "Only when checks weaken (Recommended)" (2026-12-23). Changes AGENTS.md, "Task IDs" above and docs/release.md, and
-  frees BUILD-T011, and BUILD-T019 if its job uses only actions the workflows use already and read permission. Detail in [doc-t030.md](docs/tasks/doc-t030.md).
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   AGENTS.md "Pre-1.0 flow" item 4 has the owner review each call made under item 2; they are in each PR's
   description under "Decided without asking". Say how DOC-T012 collects them.
@@ -1551,11 +1548,10 @@ that.
   decision). On a `v*` tag, build the runtime-tested Linux and macOS targets
   twice from different paths, fail on differing digests, and upload archives
   with `SHA256SUMS`. Whether a release ships binaries at all is this decision
-  (0.2.0 and 0.3.0 did not).
+  (0.2.0 and 0.3.0 did not), and the job needs `contents: write`.
   Detail and the proposed workflow in [build-t009.md](docs/tasks/build-t009.md).
-- [ ] **BUILD-T011** build: Install `thumbv7em-none-eabi` in CI's `package` job (owner
-  decision: a workflow change). Without it `make package-check` skips the
-  packaged engine's no_std builds there (BUILD-T010); the job's
+- [ ] **BUILD-T011** build: Install `thumbv7em-none-eabi` in CI's `package` job.
+  Without it `make package-check` skips the packaged engine's no_std builds there (BUILD-T010); the job's
   `dtolnay/rust-toolchain` step needs `targets: thumbv7em-none-eabi`.
 
 ### LIB

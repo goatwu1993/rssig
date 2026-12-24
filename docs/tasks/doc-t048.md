@@ -35,8 +35,8 @@ of LIMIT-T052; a later one is named.
 Each is a check or a line to add, for this task's session to weigh. None is on
 main, unless its item says that a part is. AGENTS.md "Pre-1.0 flow" asks first
 before a change to AGENTS.md or a skill that is more than
-[skill upkeep](../glossary.md), and the owner reserved CI changes
-([release.md](../release.md#proposed-ci-jobs)).
+[skill upkeep](../glossary.md), and before some changes to
+`.github/workflows/`.
 
 - **The scope's paths.** A check in `make pr-check` that would compare the
   paths of the scope's `changes` with `git diff --name-only origin/main...HEAD`

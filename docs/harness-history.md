@@ -231,6 +231,20 @@ version. They are written here, as what `main` held when the rule began.
 - Opened DOC-T049, which holds what the check does not see and asks whether
   AGENTS.md itself says that the check can add a round.
 
+### 10: most CI changes need no answer first (2026-12-24)
+
+- A change to `.github/workflows/`, or to a toolchain file CI would
+  read, is asked first only when a check runs less often or checks less, or a
+  job can do more: a permission more than read, a secret, a new third-party
+  action, an action used off its pinned commit, a `pull_request_target` trigger
+  or a self-hosted runner (DOC-T030, PR #404). Before, every change to the workflows was.
+- What a session does differently: it makes any other such change itself and
+  tells the owner at the merge. The pull request stays high risk. BUILD-T011,
+  BUILD-T019, BUILD-T052 and BUILD-T055 no longer wait for the owner.
+- Owner, 2026-12-23: "Only when checks weaken (Recommended)"; 2026-12-24, on the
+  trigger, the runner and the pin: "Keep all three asked (Recommended)". The
+  options' words, with what each gives up: the [record](tasks/doc-t030.md).
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -245,7 +259,6 @@ changed in its version's section, or in the last one where it raises none.
 | Answer | What it settles | Task | Recorded by |
 |---|---|---|---|
 | "Review it once (Recommended)" | an owner's answer pushed after the twelfth review round gets one round | DOC-T025 | PR #375 |
-| "Only when checks weaken (Recommended)" | which CI changes are asked first | DOC-T030 | PR #375 |
 | typed "say what change but keep task id in title" | a pull request's title says what changed and keeps the task ID | DOC-T033 | PR #375 |
 | "One file per task (Recommended)" | each open task in a file of its own; the list and the next number are derived from the files, and the milestone file goes | DOC-T044 | PR #383, [its document](tasks/doc-t044.md) |
 | "Build only, every PR (Recommended)" | CI compiles both packages, their tests and the no_std builds on the MSRV, on every pull request | BUILD-T008 | PR #375 |

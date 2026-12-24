@@ -293,13 +293,18 @@ on every release.
 
 ## Proposed CI jobs
 
-The owner reserved CI changes (`.github/workflows/`) for themselves when
-assigning BUILD-T005 (2026-12-01, in the Claude conversation), so this change
-proposes jobs instead of adding them. These jobs would keep the
-claims above true. The owner chose the MSRV job on 2026-12-23 (BUILD-T008 in
-[TODO.md](../TODO.md)); the release job (BUILD-T009) is still theirs to
-decide. The exact YAML is in their task documents,
-[build-t008.md](tasks/build-t008.md) and [build-t009.md](tasks/build-t009.md).
+Which change to `.github/workflows/` is asked first is in
+[AGENTS.md](../AGENTS.md#pre-10-flow), "Pre-1.0 flow", item 1 (owner,
+2026-12-23 and 2026-12-24, [the record](tasks/doc-t030.md); from 2026-12-01 until DOC-T030
+merged every one was). A check there includes a scheduled run, such as the
+daily macOS and the fuzz runs; a new third-party action is one no workflow
+uses yet; added run time alone is not asked.
+
+These jobs would keep the claims above true. The owner chose the MSRV job on
+2026-12-23 (BUILD-T008 in [TODO.md](../TODO.md)); the release job (BUILD-T009)
+is still theirs to decide, since it needs `contents: write`. The exact YAML is
+in their task documents, [build-t008.md](tasks/build-t008.md) and
+[build-t009.md](tasks/build-t009.md).
 
 - **MSRV** (BUILD-T008): on ubuntu-latest, install 1.89.0 with the
   `thumbv7em-none-eabi` target, then compile both packages and their tests

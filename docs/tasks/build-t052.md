@@ -15,5 +15,7 @@ Two ideas, neither measured:
   BUILD-T051's change as it is ([table](build-t051.md#on-ci)).
 
 Measure both from the timestamps in the job logs of finished runs (cargo's
-`Finished` lines for compile time, and the passes of `make lint`), then ask the
-owner with the figures: each is a CI change.
+`Finished` lines for compile time, and the passes of `make lint`), then decide
+with the figures. The owner is asked only for what
+[AGENTS.md](../../AGENTS.md#pre-10-flow), item 1, lists, such as a
+job that would run less often or a new third-party action for the cache.

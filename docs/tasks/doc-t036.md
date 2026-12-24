@@ -3,7 +3,7 @@
 Task detail for **DOC-T036** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. The coordinator's prompt of the cold-start audit
 ([BUILD-T033](build-t033.md), 2026-12-23) found these in text that change did
-not make. What DOC-T029 has landed (PR #347), and what DOC-T030, TEST-T053 and
+not make. What DOC-T029 (PR #347) and DOC-T030 (PR #404) landed, and what TEST-T053 and
 BUILD-T037 hold, is not repeated.
 
 In the `coordinate-release` skill, unless another place is named:
@@ -25,5 +25,13 @@ In the `coordinate-release` skill, unless another place is named:
   nor which model a "Decide whether" task gets before it has a scope.
 - **The release gate.** The release task is taken when the exit criteria
   hold, and one criterion needs steps that task itself adds.
+- **After the release's pull request.** Its merge removes the release task, so
+  section 1 finds no open milestone and says "the owner owes the tag", while
+  steps 4 and 5 of the [release checklist](../release.md#release-checklist),
+  the macOS and the fuzz run on that commit, may not have run. Have section 1
+  see both pass before the tag is asked for (cold-start audit of PR #404).
+- **Starting a session.** Section 3 gives the line, the model and the effort,
+  and not the environment, the permission mode or what to do where the model
+  or the effort cannot be set (the same audit).
 - **Checks no test makes.** A follow-up with no milestone line passes, and
   nothing says whether the coordinator's milestone pull requests are reviewed.

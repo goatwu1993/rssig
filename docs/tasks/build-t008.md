@@ -7,8 +7,7 @@ title and checkbox. From PR #147 (BUILD-T005).
 PR (Recommended)": "Nothing rssig accepts or rejects changes. Compiles both
 packages, their tests and the no_std builds on 1.89; less than the task asks
 (the task also runs tests). Pro: caught before merge, about 2 runner minutes
-(estimate), in parallel. Con: tests are not run on 1.89." The answer is the
-approval a CI change needs. The [release
+(estimate), in parallel. Con: tests are not run on 1.89." The [release
 checklist](../release.md#release-checklist), step 3, still runs the tests on
 the MSRV by hand.
 
