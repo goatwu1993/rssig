@@ -162,7 +162,11 @@ to the owner (the `owner-question` skill). Nothing is decided here.
 - **Ask: no round for a renumbering.** On a high-risk pull request, a rebase
   whose only change is a renumbering or a neighbouring list row gets no further
   round. Witnesses: PR #384, and PR #376, where a neighbouring `TODO.md` row
-  is reported to have changed in a rebase and cost a whole round. PR #382
+  is reported to have changed in a rebase and cost a whole round. Reported
+  too: rounds 7 and 11 of PR #374 each followed a rebase that changed only
+  context lines; round 7 found a false statement in `docs/testing.md` and in a
+  failure message (fixed), round 11 one wording point (dropped), as its review
+  ledger says. PR #382
   (DOC-T042) carries an answer for low-risk pull requests only, "Skip
   list-only conflicts (Recommended)", so this is not covered by it. The owner
   did not take a near offer on 2026-12-22, that a rebase which moves only
