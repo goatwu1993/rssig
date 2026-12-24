@@ -95,7 +95,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T061` | TEST-T060 test: Find, or record as accepted, what the scan of `details` cannot see |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T049` | DOC-T048 docs: Add the checks the LIMIT-T052 review named |
+| `DOC` | `DOC-T050` | DOC-T049 docs: Close the gaps the cold-start audit of PR #382 found outside its change |
 | `BUILD` | `BUILD-T054` | BUILD-T053 build: Keep two sessions' builds out of one target directory |
 
 ## P0 — Verification correctness and bounded work
@@ -1506,10 +1506,6 @@ that.
 - [ ] **DOC-T041** docs: Say what jsign commit cf5d2ce is, where documents call it 7.6.
   The 7.6 tag is edc7b87 and is not its ancestor: cf5d2ce is a later `master` commit, "Merged Jsign 7.6
   changes from the 7.x branch". From DOC-T032's review.
-- [ ] **DOC-T042** docs: Say whether a low-risk pull request's rebase for a conflict needs a review round (owner decision).
-  The owner's answer of 2026-12-23 (DOC-T040) gives a low-risk PR one round and no rebase unless git reports a conflict; it does not say
-  whether that rebase's push gets a round. Until answered it gets one: AGENTS.md "Pre-1.0 flow" item 3, the glossary's "review round" row,
-  the review-loop skill's "Stop" and the pr-maintenance skill's "Branch" say so, and an answer that frees it changes all four.
 - [ ] **DOC-T044** docs: Hold each open task in a file of its own (owner decision: the skill steps the move replaces).
   Owner decision (PR #383): "One file per task (Recommended)" (2026-12-23): the list and the next number are
   derived from the files, and the milestone file goes. Detail in [doc-t044.md](docs/tasks/doc-t044.md).
@@ -1525,6 +1521,9 @@ that.
 - [ ] **DOC-T048** docs: Add the checks the LIMIT-T052 review named.
   Candidates for its session to weigh, some held in part by other tasks and two asked first. Detail in
   [doc-t048.md](docs/tasks/doc-t048.md).
+- [ ] **DOC-T049** docs: Close the gaps the cold-start audit of PR #382 found outside its change (owner decision: some items change AGENTS.md or what a skill asks).
+  How tasks are ordered and a claim is given up, what a scope and a report must hold, and rules two texts give differently; the list is in
+  [doc-t049.md](docs/tasks/doc-t049.md), which says which items are asked first.
 
 ### BUILD
 

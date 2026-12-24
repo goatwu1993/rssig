@@ -29,9 +29,10 @@ is how to keep them. The command for each GitHub step is in
   scope and what no diff or entry holds, such as research, and no account
   of how the work went), takes a
   new task's number from its "Next task numbers" table, raises it and names
-  the task as the row's last taken (a conflict on that row after a rebase
-  means main took the number first: take the next one from main's row and
-  rename the task everywhere in the PR), and,
+  the task as the row's last taken (when a rebase finds that main's row for
+  that scope has your number as taken, take the next one from main's row and
+  rename the task everywhere in the PR; git also reports a conflict there
+  when main changed only a row beside it, and then the number stays), and,
   for a change users can see, adds a line under "Unreleased" in
   `CHANGELOG.md` (AGENTS.md, "Task tracking").
 - All of that is in the commit before the PR is marked ready for review
@@ -45,7 +46,21 @@ is how to keep them. The command for each GitHub step is in
   never merged with it (`git fetch origin main && git rebase origin/main`).
   A low-risk PR is rebased only when git reports a conflict with main
   (owner, 2026-12-23): `make pr-check` fails it then, commands.md has
-  GitHub's answer, and that push gets a round (review-loop, "Stop").
+  GitHub's answer, and that push gets a round unless the rebase is
+  list-only (docs/glossary.md; review-loop, "Stop"). GitHub's answer
+  decides whether a rebase is needed, since a merge it refuses cannot be
+  made. git here can differ from it over a file that `.gitattributes`
+  merges by union, a milestone's.
+- A rebase that may be list-only starts from the head last pushed and is
+  pushed alone. A round's fixes already amended here are kept
+  aside and go in a push of their own after it (commands.md), and nothing
+  else in the commit changes, the scope's `checked_against` included. A
+  session that takes a pull request over does the same: it sets
+  `checked_against` again (the take-task skill, section 3) with the next
+  change to the commit, not in this push. Before the push, give
+  `make pr-check` the old head and each new task renumbered (commands.md),
+  and read what it prints. The ledger line keeps the check's line and says
+  what was put together by hand.
 - Push with `git push --force-with-lease origin <branch>`. If the lease is
   refused, fetch and look before anything else; never plain `--force`, and
   never drop a commit you did not write without the owner's word.
@@ -136,7 +151,7 @@ The description:
 
 ## Review ledger
 - round <n>, `<head>`, <reviewer>: <each finding in a few words, with its judgement>
-- no round, `<head>`: <the fixes a low-risk PR pushed after a round>
+- no round, `<head>`: <the fixes a low-risk PR pushed after a round, or, for a list-only rebase, the line `rebase: this check found no reason ...` that `make pr-check` printed and what was put together by hand>
 ```
 
 The verdict report is the one CI's "Verdict report" job made for the head
@@ -147,8 +162,9 @@ the round if one is due, beside CI (review-loop, "Each round"); when the
 head's checks have finished, paste the report from the job's log and run
 `make pr-check` again (commands.md has the commands), which must fail
 nothing about the report; then judge the round,
-and merge or fix. Its failure that main has moved holds up no judging: the
-next push rebases, and "Merge" still asks for the latest main. Between the
+and merge or fix. Its failure that main has moved, which only a high-risk PR
+gets without a conflict, holds up no judging: that PR rebases before its
+next push, and "Merge" still asks it for the latest main. Between the
 push and the paste the description holds no
 report. A push that leaves the inputs unchanged keeps the pasted report,
 which then names an older head and the same inputs. Round 1 is the
@@ -187,7 +203,8 @@ marked ready and does not merge.
   unreviewed (review-loop, "Stop"). For a
   low-risk PR, review is finished when a round has run, each finding is
   fixed, tracked or judged invalid, and nothing but the fixes of a round's
-  findings was pushed since the last round (review-loop, "Stop"); the next
+  findings and list-only rebases was pushed since the last round
+  (review-loop, "Stop"); the next
   bullet is for a high-risk PR.
 - A push after the last round reopens the review for one more whole-PR
   round, an extra round if it comes after the tenth, until two extra rounds

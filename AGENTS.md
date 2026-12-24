@@ -120,13 +120,16 @@ Claude conversation; nothing on GitHub is an approval.
    2026-12-15 and 2026-12-16). A low-risk PR has one such round; the fixes
    of a round's findings are checked by the test suite, which CI runs, and
    by `make pr-check`, with no further round. Any other change to its
-   commit, a rebase for a conflict included, gets a round, and any change,
-   a fix included, that makes the PR high risk puts it under the rules
-   above, where it stays. A low-risk PR merges without
-   a rebase when git reports no conflict. A PR with no unanswered
-   ask-first change merges by squash, without asking, once its checks are
-   green (the fuzz job may still be running), and the owner is told what
-   merged.
+   commit gets a round, a rebase for a conflict included unless, once a
+   renumbered new task has its new number, nothing but the three lists (the
+   changelog, the task-number table and the release task list) and that
+   task's own entry beside main's was in conflict (docs/glossary.md,
+   "list-only rebase"; owner, 2026-12-23). Any change, a fix included, that
+   makes the PR high risk puts it under the rules above, where it stays. A
+   low-risk PR merges without a rebase when git reports no conflict. A PR
+   with no unanswered ask-first change merges by squash, without asking,
+   once its checks are green (the fuzz job may still be running), and the
+   owner is told what merged.
 4. **The 1.0 gate** (DOC-T012). Before 1.0.0 the owner reviews every
    Observed entry and every call made under item 2, and this section is
    replaced.

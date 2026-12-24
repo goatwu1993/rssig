@@ -212,6 +212,25 @@ version. They are written here, as what `main` held when the rule began.
   What the jobs took is in [the record's table](tasks/build-t051.md#on-ci).
   Opened BUILD-T052, an owner decision.
 
+### 9: a list-only rebase gets no round (2026-12-24)
+
+- A low-risk pull request's rebase for a conflict gets no review round when,
+  once a renumbered new task has its new number, nothing but the changelog,
+  the task-number table, the release's task list and that task's own entry
+  beside main's was in conflict (DOC-T042, PR #382). A high-risk one keeps
+  every rule it had.
+- What a session does differently: it pushes such a rebase alone, a round's
+  fixes after it. Before that push it gives `make pr-check` the head before the
+  rebase and the tasks renumbered, reads the lists the check prints, and judges;
+  the ledger says what it put together by hand. A reason the check gives always
+  means a round, and no reason is never enough by itself
+  ([testing](testing.md#the-check-of-a-list-only-rebase)).
+- Owner, 2026-12-23: "Skip list-only conflicts (Recommended)", to the prompt
+  "Rebase round". Why, and the figures shown with the question: the
+  [record](tasks/doc-t042.md).
+- Opened DOC-T049, which holds what the check does not see and asks whether
+  AGENTS.md itself says that the check can add a round.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -220,16 +239,14 @@ each asks for is not on main. It is no live list. For a later answer, read the
 "Owner decision" lines of the open tasks
 (`grep -n 'Owner decision (' TODO.md`); a task may also keep an answer in its
 document alone. A row with no date is of 2026-12-23. PR #375 is merged
-(`015d32c`), and PR #382 was open when this was written. The pull request that
-builds one removes its row and says what it changed in its version's section,
-or in the last one where it raises none.
+(`015d32c`). The pull request that builds one removes its row and says what it
+changed in its version's section, or in the last one where it raises none.
 
 | Answer | What it settles | Task | Recorded by |
 |---|---|---|---|
 | "Review it once (Recommended)" | an owner's answer pushed after the twelfth review round gets one round | DOC-T025 | PR #375 |
 | "Only when checks weaken (Recommended)" | which CI changes are asked first | DOC-T030 | PR #375 |
 | typed "say what change but keep task id in title" | a pull request's title says what changed and keeps the task ID | DOC-T033 | PR #375 |
-| "Skip list-only conflicts (Recommended)" | a low-risk pull request's rebase for a conflict in only the changelog, the task-number table or the release's task list gets no round, whether or not it renumbers a new task | DOC-T042 | PR #382 |
 | "One file per task (Recommended)" | each open task in a file of its own; the list and the next number are derived from the files, and the milestone file goes | DOC-T044 | PR #383, [its document](tasks/doc-t044.md) |
 | "Build only, every PR (Recommended)" | CI compiles both packages, their tests and the no_std builds on the MSRV, on every pull request | BUILD-T008 | PR #375 |
 | "Run the real binary (Recommended)" | CI runs the release program with its standard output closed | BUILD-T029 | PR #375 |

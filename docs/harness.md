@@ -1,6 +1,6 @@
 # The harness
 
-Version 8 of the harness; [its history](harness-history.md) has each one.
+Version 9 of the harness; [its history](harness-history.md) has each one.
 The number is whole. It rises when a change to AGENTS.md, a project skill or
 a checking script ([glossary](glossary.md)) changes what a session does. The
 pull request that makes the change raises it here and adds the version's
@@ -59,8 +59,8 @@ reads everything. So:
 
 Every pull request had the full review loop on the latest main, and every
 head ran the complete suite three times: in the session before the push, in
-CI and in each review round. The owner's two answers of 2026-12-23, whose
-words are in [doc-t040.md](tasks/doc-t040.md):
+CI and in each review round. The owner's answers of 2026-12-23, the words
+of the first two in [doc-t040.md](tasks/doc-t040.md):
 
 - **"Risk decides both."** A pull request's risk class
   ([glossary](glossary.md)) decides how much review it gets and whether it
@@ -75,6 +75,12 @@ words are in [doc-t040.md](tasks/doc-t040.md):
   reviewer reads CI's result before it reports. The cost: a failure the
   complete suite would have caught in the session costs a round trip
   through CI.
+- **"Skip list-only conflicts."** Asked the same day whether a low-risk pull
+  request's rebase for a conflict keeps its round
+  ([doc-t042.md](tasks/doc-t042.md)), the owner freed a **list-only rebase**
+  ([glossary](glossary.md)). The cost accepted: "the session judges; a lost
+  list line or missed rename could merge unread". `make pr-check` can add a
+  round to such a rebase and never frees one.
 
 ## The task scope
 

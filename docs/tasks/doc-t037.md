@@ -13,11 +13,10 @@ not make.
   which comes after the merge.
 - The review-loop skill, "Who reviews", fixes the reviewer's effort and not
   the level of `/code-review`.
-- [commands.md](../../.claude/skills/pr-maintenance/commands.md) has no
-  command that reads a pull request's description, or finds the number of a
-  branch's pull request, which a take-over and every ledger update need.
-- Its wait for CI can run an hour, past what one foreground shell call may,
-  and its merge line needs variables a new shell has lost.
+- The wait for CI in
+  [commands.md](../../.claude/skills/pr-maintenance/commands.md) can run an
+  hour, past what one foreground shell call may, and its merge line needs
+  variables a new shell has lost.
 - Nothing says whether a session may push a file under `.github/workflows/`.
 
 ## BUILD-T008

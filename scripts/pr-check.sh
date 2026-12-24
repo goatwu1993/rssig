@@ -24,6 +24,13 @@
 # before it is sent. PR_CHECK_ROOT names another tree and PR_CHECK_GH another
 # program to run as `gh`. The script's test uses all three.
 #
+# PR_CHECK_REBASED_FROM names the head before a rebase for a conflict
+# (DOC-T042). The script then makes that rebase again, in a repository of its
+# own, and prints each reason it finds for a review round, or that it found
+# none, which is no proof: the session judges (review-loop, "Stop").
+# PR_CHECK_RENUMBERED holds the new tasks renumbered in it,
+# `CRL-T012=CRL-T013`, a blank between. A round that is due is no failure.
+#
 # Exit 0: passed. 1: a check failed. 3: none failed, but one could not run.
 set -uo pipefail
 export LC_ALL=C
@@ -90,9 +97,9 @@ fi
 # under both of its names, and a symbolic link the commit adds, changes or
 # removes makes it high wherever it is: it can stand for one of these paths.
 high_paths='^(engine/src/|src/|engine/Cargo\.toml$|Cargo\.toml$|Cargo\.lock$|tests/cases\.json$|tests/cases\.schema\.json$|tests/fixtures/|tests/spec\.rs$|tests/common/|(.*/)?AGENTS\.md$|(.*/)?CLAUDE(\.local)?\.md$|(.*/)?\.claude/|scripts/|tests/repository/|tests/repository\.rs$|tests/manifest\.rs$|Makefile$|GNUmakefile$|makefile$|\.github/|\.cargo/|build\.rs$|.*/build\.rs$|(.*/)?rust-toolchain(\.toml)?$|(.*/)?\.?clippy\.toml$|(.*/)?\.?rustfmt\.toml$|fuzz/|limbo/|pkits/)'
-# The `risk` of the scope in a task's document, as the head holds it.
+# The `risk` of the scope in a task's document, as a commit holds it.
 scope_risk() {
-  git show "HEAD:$1" 2>/dev/null | awk '
+  git show "$1:$2" 2>/dev/null | awk '
     /^## Task scope[ \t]*$/ { at = 1; next }
     at == 1 && /^```yaml[ \t]*$/ { at = 2; next }
     at == 2 && /^```[ \t]*$/ { exit }
@@ -104,19 +111,21 @@ indexes_of() {
   git show "$1:docs/decisions.md" 2>/dev/null |
     sed -nE 's/^\| `[A-Z0-9]+-` \| \[[^]]*\]\(([^)#]+)[)#].*$/docs\/\1/p'
 }
-risk=high
-because="its task's scope does not say low"
-if ! git rev-parse --quiet --verify origin/main >/dev/null; then
-  : # Said above: there is nothing to compare with.
-elif base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
+# The risk class of the commit $2 on the commit $1, in `risk`, with the reason
+# in `because` and the path that makes it high whatever its scope says in
+# `floor`.
+risk_of() {
+  local task listed raw document indexes entry
+  risk=high
+  because="its task's scope does not say low"
   # What the commit changes, as git holds it, two lines a file: its modes
   # and then its path. `-z` leaves a name outside ASCII unquoted. Every
   # line that is no line of modes is read as a path, so a name that holds a
   # line break hides none after it. A list git could not make is no list of
   # nothing: the commit stays high and the check is not a pass.
-  task="$(sed -nE 's/^[a-z]+\([a-z0-9]+\): ([A-Z][A-Z0-9]*-T[0-9]{3}) .*$/\1/p' <<<"$subject")"
+  task="$(git log -1 --format=%s "$2" | sed -nE 's/^[a-z]+\([a-z0-9]+\): ([A-Z][A-Z0-9]*-T[0-9]{3}) .*$/\1/p')"
   listed=yes
-  raw="$(git diff --raw --no-renames -z "$base" HEAD | tr '\0' '\n')" || listed=""
+  raw="$(git diff --raw --no-renames -z "$1" "$2" | tr '\0' '\n')" || listed=""
   changed="$(grep -vE '^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ [A-Z]$' <<<"$raw" || true)"
   # The symbolic links among them: mode 120000 before the commit or after.
   links="$(awk '/^:120000 [0-7]+ [0-9a-f]+ [0-9a-f]+ [A-Z]$/ || /^:[0-7]+ 120000 [0-9a-f]+ [0-9a-f]+ [A-Z]$/ { getline; print }' <<<"$raw")"
@@ -127,7 +136,7 @@ elif base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
     because="the paths it changes could not be listed"
   elif [ -n "$task" ]; then
     document="docs/tasks/$(tr '[:upper:]' '[:lower:]' <<<"$task").md"
-    if [ "$(scope_risk "$document")" = low ]; then
+    if [ "$(scope_risk "$2" "$document")" = low ]; then
       risk=low
       because="the scope in $document says so"
     fi
@@ -137,8 +146,8 @@ elif base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
     # indexes are those listed before the commit or by it; none listed is
     # no reason to call it low.
     indexes="$({
-      indexes_of "$base"
-      indexes_of HEAD
+      indexes_of "$1"
+      indexes_of "$2"
     } | sort -u)"
     entry="$(grep -m 1 -xF -e tests/decision-claims.json -e "${indexes:-tests/decision-claims.json}" <<<"$changed" || true)"
     if [ -z "$indexes" ]; then
@@ -152,12 +161,18 @@ elif base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
   fi
   floor="$(grep -m 1 -E "$high_paths" <<<"$changed" || true)"
   [ -n "$floor" ] || [ -z "$links" ] || floor="the symbolic link $(head -n 1 <<<"$links")"
-  if [ -n "$floor" ]; then
-    [ "$risk" = high ] || [ -z "$task" ] ||
-      fail "the scope says \`risk: \"low: ...\"\`, and the commit changes $floor, which makes it high risk (docs/glossary.md, \"risk class\")"
-    risk=high
-    because="it changes $floor"
-  fi
+  [ -n "$floor" ] || return 0
+  [ "$risk" = high ] || [ -z "$task" ] ||
+    fail "the scope says \`risk: \"low: ...\"\`, and the commit changes $floor, which makes it high risk (docs/glossary.md, \"risk class\")"
+  risk=high
+  because="it changes $floor"
+}
+risk=high
+base=""
+if ! git rev-parse --quiet --verify origin/main >/dev/null; then
+  : # Said above: there is nothing to compare with.
+elif base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
+  risk_of "$base" HEAD
   echo "risk class: $risk ($because)"
   if ! git merge-base --is-ancestor origin/main HEAD; then
     if [ "$risk" = high ]; then
@@ -366,6 +381,198 @@ if [ -n "$body" ]; then
     elif grep -qvxF -e "$current" <<<"$reported"; then
       fail "the verdict report was made from other inputs than the head's (an uncommitted file under them counts); take it out of the description, push, and paste the report CI makes for the head (pr-maintenance, \"Title and description\")"
     fi
+  fi
+fi
+
+# Reasons for a review round after a rebase for a conflict (docs/glossary.md,
+# "list-only rebase"; DOC-T042). A veto and no verdict: the session judges,
+# and what is found here can only add a round. git merges the commit before
+# the rebase, its new tasks renumbered, with the new base once more. The lists
+# aside, the head must be that merge; in them it must change the same items.
+reasons=""
+reason() { reasons+="rebase: a review round is due: $1"$'\n'; }
+# Runs a command of which a status above $1 is no answer. The mark that all
+# was answered is then taken away, which a full disk does not prevent.
+ran() {
+  local most="$1" status=0
+  shift
+  "$@" 2>/dev/null || status=$?
+  [ "$status" -le "$most" ] || rm -f "$scratch/answered"
+  return "$status"
+}
+# git on a repository of its own that has this one's objects: no setting,
+# attribute or variable of the caller's reaches it, and it writes there.
+ask() {
+  local most="$1"
+  shift
+  ran "$most" env -i PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 \
+    GIT_DIR="$scratch/repository" git -c user.name=pr-check -c user.email=pr-check "$@"
+}
+patch() { ask 0 diff --text --no-renames "$@"; }
+names() { ask 0 diff --name-only -z "$@" | ran 0 tr '\0' '\n'; }
+# The file $2 on stdin: its list, an item a line (`items`), or all but its list
+# (`rest`). A changelog item is an entry or a heading with the lines under it,
+# but not the blank ones after. In TODO.md each row of the number table is one;
+# for the scope of a renumbered task its entries from that number on are, main's
+# among them, and its row is neither.
+lists() {
+  ran 0 awk -v want="$1" -v path="$2" -v olds="$olds" '
+    function put(text) { if (want == "items") print text }
+    function flush() { if (item != "") put(item); item = "" }
+    function add(text) {
+      if (text ~ /^[ \t\r]*$/) { gap++; return }
+      for (; gap > 0; gap--) if (item != "") item = item sep
+      item = item == "" ? text : item sep text
+    }
+    # Whether a renumbered task has the scope of this ID, and, unless any
+    # number will do, one no higher.
+    function moved(id, any,   i) {
+      for (i = 1; i <= n; i++)
+        if (index(id, substr(old[i], 1, index(old[i], "-"))) == 1 && (any || id >= old[i])) return 1
+      return 0
+    }
+    BEGIN { sep = sprintf("%c", 2); n = split(olds, old, " ") }
+    path ~ /^milestones\/[^\/]*\.txt$/ { put($0); next }
+    path == "CHANGELOG.md" && /^## / { flush(); inside = ($0 ~ /^## Unreleased[ \t]*$/) }
+    path == "CHANGELOG.md" && inside && !/^## / { if (/^(- |#)/) flush(); add($0); next }
+    path == "TODO.md" {
+      if (/^#/) table = ($0 ~ /^### Next task numbers[ \t]*$/)
+      if (/^(- |#|[ \t]*$)/) { flush(); entry = 0 }
+      if (split($0, part, "`") > 2 && table && part[1] == "| ") {
+        if (!moved(part[2] "-", 1)) put($0)
+        next
+      }
+      if (/^- (\[.\] )?\*\*[A-Z][A-Z0-9]*-T[0-9][0-9][0-9]\*\*/) {
+        split($0, part, /\*\*/)
+        entry = moved(part[2], 0)
+      }
+      if (entry) { add($0); next }
+    }
+    want == "rest" { print }
+    END { flush() }'
+}
+# The commit $1 written again in that repository: with the sed script $2 on
+# what it changes, the names included, or, with no script, without its lists.
+# The files go first, since one can take the name another leaves.
+written_again() {
+  local commit="$1" script="$2" path entry blob
+  local -a paths=()
+  ask 0 read-tree "$commit"
+  while IFS= read -r -d '' path; do paths+=("$path"); done < <(
+    if [ -n "$script" ]; then
+      ask 0 diff --name-only --diff-filter=d -z "$commit~" "$commit"
+    else
+      ask 0 ls-tree --name-only -z "$commit" -- CHANGELOG.md TODO.md milestones/
+    fi)
+  {
+    for path in "${paths[@]}"; do printf '0 %040d\t%s\0' 0 "$path"; done
+    for path in "${paths[@]}"; do
+      entry="$(ask 0 ls-tree "$commit" -- ":(literal)$path")"
+      blob="$(ask 0 cat-file blob "$commit:$path" |
+        if [ -n "$script" ]; then ran 0 sed -E "$script"; else lists rest "$path"; fi |
+        ask 0 hash-object -w --stdin)"
+      printf '%s %s\t%s\0' "${entry%% *}" "$blob" "$(printf '%s\n' "$path" | ran 0 sed -E "$script")"
+    done
+  } | ask 0 update-index -z --index-info
+  ask 0 commit-tree "$(ask 0 write-tree)" -m "written again"
+}
+# git's merge of two commits: its tree, then the names of what is in conflict.
+merged() { ask 1 merge-tree --write-tree --name-only --no-messages --merge-base="$1" "$2" "$3"; }
+# The items of the file $3 that only one of two commits has.
+items() { ask 0 cat-file blob "$1:$2" | lists items "$2" | ran 0 sort; }
+moved_items() { ran 0 comm -3 <(items "$1" "$3") <(items "$2" "$3"); }
+rebase_reasons() {
+  local old="$1" made tree path pair next again
+  if [ "$(ask 128 rev-parse --verify "$old~")" != "$(ask 1 merge-base "$main_head" "$old")" ]; then
+    reason "$old was not one commit on main"
+    return
+  elif [ "$(ask 0 rev-parse "$old~")" = "$base" ] || ! ask 1 merge-base --is-ancestor "$old~" "$base"; then
+    reason "it is no rebase onto a later main"
+    return
+  fi
+  made="$old"
+  [ -z "$renumber" ] || made="$(written_again "$old" "$renumber")"
+  # A tree that a partial clone lacks is an empty one to git's merge.
+  for tree in "$old~" "$base" "$made"; do ask 0 ls-tree -r "$tree" >/dev/null; done
+  merge="$(merged "$old~" "$base" "$made")"
+  conflict="$(printf '%s\n' "$merge" | ran 0 sed 1d | ran 0 tr '\n' ' ')"
+  [ -n "$conflict" ] || return
+  [ "$risk" = low ] || reason "the commit is high risk"
+  # What it was, it stays, whatever of it main has taken since.
+  [ "$(risk_of "$old~" "$old" >/dev/null && echo "$risk")" = low ] || reason "$old was high risk"
+  [ -z "$({ patch -U999999 "$old~" "$old"; patch -U999999 "$base" "$head"; } | ran 0 tr -dc '\000' | ran 0 tr '\000' 0)" ] ||
+    reason "a file the commit changes holds a NUL byte"
+  [ "$(ask 0 log -1 --format=%B "$old" | ran 0 sed -E "$renumber")" = "$message" ] || reason "the message changed"
+  if [ -n "$renumber" ]; then
+    for pair in $PR_CHECK_RENUMBERED; do
+      next="$(ask 0 cat-file blob "$base:TODO.md" | ran 0 sed -nE "s/^\\| \`${pair%%-*}\` \\| \`([^\`]*)\`.*/\\1/p")"
+      ! [[ ${pair#*=} < $next ]] || reason "$pair takes a number that main has"
+    done
+    [ -n "$body" ] || not_checked "the description, for a renumbered task's old number: none was read"
+    # A pair says that a task was renumbered, now or before.
+    again="$(printf '%s\n' "$body" | ran 0 sed -E 's/[A-Z][A-Z0-9]*-T[0-9]{3}=[A-Z][A-Z0-9]*-T[0-9]{3}//g' |
+      ran 1 grep -oiE "($ids)([^0-9]|\$)" | ran 0 tr '\n' ' ')"
+    [ -z "$again" ] || reason "the description holds the number of a renumbered task: $again"
+  fi
+  # Without the lists, the head is what git makes with no conflict.
+  tree="$(merged "$(written_again "$old~" "")" "$(written_again "$base" "")" "$(written_again "$made" "")")"
+  while IFS= read -r path; do
+    [ -z "$path" ] || reason "$path was in conflict or is not as git merges it, the lists aside"
+  done < <({
+    printf '%s\n' "$tree" | ran 0 sed 1d
+    names "${tree%%$'\n'*}" "$(written_again "$head" "")"
+  } | ran 0 sort -u)
+  while IFS= read -r path; do
+    [ "$(moved_items "$old~" "$made" "$path")" = "$(moved_items "$base" "$head" "$path")" ] ||
+      reason "the commit does not change the items of $path it changed before: one was lost, added, edited or split"
+  done < <({
+    names "$old~" "$made"
+    names "$base" "$head"
+  } | ran 1 grep -E '^(CHANGELOG\.md|TODO\.md|milestones/[^/]*\.txt)$' | ran 0 sort -u)
+  # What was put together by hand. With no reason it is in the lists alone.
+  by_hand="$(patch "${merge%%$'\n'*}" "$head")"
+}
+olds=" " news=" " ids="" conflict="" by_hand="" merge=""
+renumber="" # A sed script: each old ID to its new one, where it stands whole.
+for pair in ${PR_CHECK_RENUMBERED:-}; do
+  if [[ $pair =~ ^([A-Z][A-Z0-9]*)-T[0-9]{3}=([A-Z][A-Z0-9]*)-T[0-9]{3}$ ]] &&
+    [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ] &&
+    [[ $olds != *" ${pair%=*} "* && $news != *" ${pair#*=} "* ]]; then
+    olds+="${pair%=*} "
+    news+="${pair#*=} "
+    ids+="${ids:+|}${pair%=*}"
+    for pair in "$pair" "$(tr '[:upper:]' '[:lower:]' <<<"$pair")"; do
+      renumber+="s/${pair%=*}([^0-9]|\$)/${pair#*=}\\1/g;"
+    done
+  else
+    fail "PR_CHECK_RENUMBERED holds \`$pair\`, not \`CRL-T012=CRL-T013\` with each ID once on its side"
+  fi
+done
+if [ -n "${PR_CHECK_REBASED_FROM:-}" ]; then
+  scratch="$(mktemp -d)" || exit 1
+  trap 'rm -rf "$scratch"' EXIT
+  : >"$scratch/answered"
+  if ! old="$(git rev-parse --quiet --verify "$PR_CHECK_REBASED_FROM^{commit}")"; then
+    fail "PR_CHECK_REBASED_FROM names no commit here: \`git fetch origin $PR_CHECK_REBASED_FROM\` with its full ID"
+  elif [ -n "$base" ] && [ "$failures" -eq 0 ]; then
+    head="$(git rev-parse HEAD)" main_head="$(git rev-parse origin/main)"
+    ask 0 init --quiet --bare --template= "$scratch/repository"
+    git rev-parse --path-format=absolute --git-path objects >"$scratch/repository/objects/info/alternates"
+    rebase_reasons "$old"
+    [ -e "$scratch/answered" ] ||
+      not_checked "the rebase from $old: git or a tool gave no answer (a git before 2.40, a partial clone, or a changed milestone file that one of the commits does not have)"
+  fi
+  if [ "$failures" -gt 0 ] || [ "$unread" -ne 0 ]; then
+    reason "a check above failed or could not run"
+  fi
+  if [ -n "$reasons" ]; then
+    printf '%s' "$reasons"
+  elif [ -z "$conflict" ]; then
+    echo "rebase: git reports no conflict between $old and $base, so the rule for a rebase for a conflict does not apply"
+  else
+    echo "rebase: this check found no reason for a round: from $old onto $base; in conflict: ${conflict% }; renumbered: ${PR_CHECK_RENUMBERED:-nothing}"
+    echo "rebase: read what was put together by hand in the lists, from git's own merge to the head:"
+    printf '%s\n' "$by_hand"
   fi
 fi
 
