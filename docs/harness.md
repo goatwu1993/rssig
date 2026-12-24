@@ -1,6 +1,6 @@
 # The harness
 
-Version 17 of the harness; [its history](harness-history.md) has each one.
+Version 18 of the harness; [its history](harness-history.md) has each one.
 The number is whole. It rises when a change to AGENTS.md, a project skill or
 a checking script ([glossary](glossary.md)) changes what a session does. The
 pull request that makes the change raises it here and adds the version's
@@ -55,6 +55,31 @@ reads everything. So:
 - **A commit is checked.** `make pr-check` reads a commit and its
   description before each push
   ([Checks before a push](testing.md#checks-before-a-push)).
+
+### What a test can hold, a test holds
+
+The owner's rule for every document (2026-12-24,
+[version 18](harness-history.md#18-a-test-holds-a-fact-and-the-document-names-the-test-2026-12-24)):
+
+- **A test or a case holds** a behaviour (what is accepted, rejected, printed
+  or counted), a form, a list and a number.
+- **Short prose holds what no test can:** why a rule is so, the reference with
+  its citation, the owner's answer with its date, what is deliberately not
+  done, and how a user does something.
+- **Of what a test holds, a document keeps three things:** the rule in one or
+  two sentences, why it is so, and the names of the tests or cases. In a
+  decision entry the names go by [its format](decisions.md#entry-format): it
+  lists no case, each case names it.
+- **To trim a document,** delete a sentence that only repeats what a test or
+  case checks, and leave that test's name in its place. First break the
+  behaviour and see the test fail, by hand or, for a repository check, with
+  [`make break-conditions`](testing.md#breaking-each-condition-of-a-check).
+  Where no test fails, write or strengthen one first: prose is not the fix. A
+  pull request trims one index or one file. For a decision entry,
+  [Length and shape](decisions.md#length-and-shape) says which tests it still
+  names, what it keeps and when a task may stand in for a missing test.
+- **It is no reason to delete** a reason, a citation, an owner's answer or the
+  decision a pinned result names (AGENTS.md, "Pinned expectations").
 
 ## Risk decides the review, and CI runs the heavy checks
 

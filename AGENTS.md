@@ -247,6 +247,9 @@ Fixtures, cases and the manifest under `tests/` are shared by both packages
 its schema they are the portable specification another language could
 implement the CLI from, so do not add test commands to the product CLI.
 
+What a test can hold, a test holds: a document names the test and gives the
+reason, and does not describe the behaviour again.
+
 ## Fixtures
 
 Commit binary fixtures with provenance, SHA-256 digests and intended outcomes

@@ -94,7 +94,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T065` | TEST-T064 test: Compare main, the head and OpenSSL on generated inputs for a change to CRL or path handling |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T060` | DOC-T059 docs: Keep a low-risk pull request's changelog line out of a release that main made since |
+| `DOC` | `DOC-T062` | DOC-T061 docs: Write that a test holds a fact and the document names the test |
 | `BUILD` | `BUILD-T063` | BUILD-T062 build: Take the changelog line out of each pull request, and have the release write its section |
 
 ## P0 — Verification correctness and bounded work
@@ -1618,7 +1618,7 @@ that.
   Which documents, and what is stale in them, is in [doc-t054.md](docs/tasks/doc-t054.md).
 - [ ] **DOC-T055** docs: Shorten AGENTS.md and the skills without changing a rule (owner decision: it changes AGENTS.md).
   Owner (2026-12-24): "not onlu tasks, can shrink all prose, keep only the facts and  essentials". The owner sees the text before it
-  merges. Waits for DOC-T034.
+  merges. Waits for DOC-T034. What a test holds is cut by [the rule](docs/harness.md#what-a-test-can-hold-a-test-holds).
 - [ ] **DOC-T058** docs: Add what the sessions of 2026-12-24 reported about review rounds and the merge turn (owner decision: some items change the review rounds, what merges or the description's form).
   The last check before a merge does not look at CI; what a rule-text or workflow change does before round 1; what a
   reviewer subagent needs. The items are in [doc-t058.md](docs/tasks/doc-t058.md).

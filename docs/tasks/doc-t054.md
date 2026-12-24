@@ -1,7 +1,8 @@
 # DOC-T054 docs: Shrink the user and how-to documents to what no test holds
 
 Task detail for **DOC-T054** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Every file named is under `docs/`.
+title and checkbox. Every file named is under `docs/`. What to delete, and what
+to see fail first, is in [harness.md](../harness.md#what-a-test-can-hold-a-test-holds).
 
 - Shrink: library.md (migration notes), testing.md (tables that restate tests),
   crl-retrieval.md, certificate-paths.md, verification-budgets.md,

@@ -26,7 +26,7 @@ meaning (review of PR #344).
 | Pre-1.0 flow | item 4: [release.md](../release.md) | the heading and items 1 to 3, word for word |
 | Task tracking | [TODO.md](../../TODO.md)'s opening and "Task IDs", which state most of it; what the finishing PR does: the pr-maintenance skill, "One commit" | a row of "Read this when" |
 | Architecture and constraints | [architecture.md](../architecture.md), a new "Constraints" | four lines of "Always" |
-| Required TDD workflow | [testing.md](../testing.md), a new "Required TDD workflow" | the six steps, a line or two each |
+| Required TDD workflow | [testing.md](../testing.md), a new "Required TDD workflow" | the six steps, a line or two each, and its last sentence word for word (owner, 2026-12-24) |
 | Fixtures | [testing.md](../testing.md#fixtures) | one line of "Always" |
 | Pinned expectations | [decisions.md](../decisions.md), a new "Pinned expectations" | one line of "Always" |
 | Review findings | the opening sentence: the review-loop skill, "The rules for findings" | its two rules in "Always", word for word |

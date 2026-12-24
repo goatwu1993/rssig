@@ -451,6 +451,33 @@ A change since, which raises no version:
   newest stable rather than the version read from CI's log, which needs `gh`
   and three calls. Pinning CI's toolchain was not taken up; it is asked first.
 
+### 18: a test holds a fact and the document names the test (2026-12-24)
+
+- What a test can hold, a test holds; a document names the test and gives the
+  reason (DOC-T061). [harness.md](harness.md#what-a-test-can-hold-a-test-holds)
+  has the rule in full, and AGENTS.md, "Required TDD workflow", one sentence of
+  it. Before, such a rule stood for a commit message, a description, a review
+  finding that something "is not stated" (version 12) and the cut of a decision
+  entry ([PR #423](decisions.md#length-and-shape)), and for no other document.
+- What a session does differently: it writes a behaviour as a case or a test and
+  names that in the document. It trims a document only after it has seen the test
+  fail.
+- Owner, 2026-12-24, who first typed "but the problem is docs /prose is too much."
+  and "if somethting can be wrttien in tests, no prose just keep short facts? (
+  maybe reword). then can shrink the docs that already have test protecting", to
+  the question whether "What a test can hold, a test holds; the document names the
+  test and gives the reason" shall become a written rule for the docs: "Yes, for
+  all docs (Recommended)". The option read in part: "Decision entries, user docs
+  and task text are trimmed by it, one index or file per pull request."
+- Owner, the same day, asked whether AGENTS.md may get its sentence, word for word:
+  "Yes, add it (Recommended)".
+- Why: of 1,431 findings in 417 review rounds of 90 pull requests, 368 were in
+  text about tasks and 16 in product code. One agent placed them by hand, and no
+  one checked the placing row by row
+  ([the count](tasks/doc-t058.md#the-count-of-2026-12-24)).
+- What to watch: a fact lost in a trim because the test named for it does not
+  hold it.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -504,6 +531,8 @@ as files, after 0.4.0", and the merge-order options are recorded here and in
 | a finished task's file: "Keep only the scope (Recommended)", "Keep files as today"; the review step for "is not stated": "Only for error reports", "No, leave review as is" | 2026-12-24 | "Delete at once"; "Yes, add it (Recommended)" (version 12) |
 | a high-risk pull request merging without a rebase when GitHub shows no conflict and main changed none of its files since its last rebase (the changelog, `TODO.md` and the release's task list aside), or whenever there is no conflict; with either, "While main is red only the fix merges" | 2026-12-23 | "Never: keep one at a time" ([version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)) |
 | whether a low-risk pull request must wait while a turn is open: "Yes, wait for the turn (Recommended)", "No, never wait", "Wait only on shared files" | 2026-12-24 | none; typed "what do you think? or maybe no need? since test protect those? the turn is for avoid other merge in and have to rebasing not becase i force so.", "but anyway a low can ignore rebase and ignore merge window." and "but then a high will be difficult to merge?" ([version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)) |
+| the rule that a test holds a fact and the document names the test: "Decision entries first", "A direction, not a rule" | 2026-12-24 | "Yes, for all docs (Recommended)" ([version 18](#18-a-test-holds-a-fact-and-the-document-names-the-test-2026-12-24)) |
+| whether AGENTS.md gives that rule in one sentence: "Yes, but other words", `"Not in AGENTS.md"` | 2026-12-24 | "Yes, add it (Recommended)" ([version 18](#18-a-test-holds-a-fact-and-the-document-names-the-test-2026-12-24)) |
 
 What the design of version 5 left out is in [harness.md](harness.md#not-taken).
 

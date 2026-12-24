@@ -84,6 +84,7 @@ entries this file had until 2026-12-24 are in git: `git show 7a5aca1:CHANGELOG.m
 
 ### Others
 
+- **doc:** write that a test holds a fact and the document names the test (#438)
 - **build:** make quick says when the toolchain is older than the stable CI installs (#431)
 - open tasks for word limits, changelog lines written at release and a three-way comparison (#433)
 - **build:** hold each outside action of the workflows to its pinned commit by a test (#428)

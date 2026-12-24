@@ -39,8 +39,10 @@ Before the scope and before any question to the owner:
    there. A document created for it has the header "Task detail for
    **<ID>**", which a repository test requires. A task document holds the
    scope and what the entry cannot: the question, the evidence with its
-   sources, the plan and what is not yet verified. It is deleted when the
-   task finishes (AGENTS.md, "Task tracking").
+   sources, the plan and what is not yet verified. What a test or case holds
+   it names and does not describe
+   ([harness.md](../../../docs/harness.md#what-a-test-can-hold-a-test-holds)).
+   It is deleted when the task finishes (AGENTS.md, "Task tracking").
 3. Commit that, with the one line "Claimed; the task scope follows" as
    the body above the attribution lines (the `Claude-Session` line names
    the session that holds the task), run the claim's checks (section 5),

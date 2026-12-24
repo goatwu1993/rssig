@@ -94,6 +94,9 @@ and those belong to the listed index, which the format entry links to.
 
 ## Entry format
 
+An entry does not describe again what a case or a test shows
+([the rule](harness.md#what-a-test-can-hold-a-test-holds)).
+
 An entry is a level-three heading `### PREFIX-NNN: Title`, a short statement
 of the rule, and these fields as list items:
 
