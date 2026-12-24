@@ -62,3 +62,18 @@ ID that names no certificate of the token: OpenSSL's reading fails them all.
 - A legacy countersignature has no such rule.
 - CMS-T013 rules where these attributes may sit and that they may not repeat;
   this task is their presence in a token. One reader serves both.
+
+## Where to judge
+
+By reading where the counts are charged; no code exists yet. Under
+`--signatures any`, rejecting a token before a certificate path is searched
+spares work ([the budget effect](limit-t027.md#the-budget-effect)).
+
+- Judge the attribute after the token's signature is verified
+  (`token.verify` in `verify_timestamp`, `engine/src/verify/timestamp.rs`).
+  Its report is counted by then.
+- Until LIMIT-T027 merges, also judge it after both certificate paths, so
+  that nothing new is accepted, or ask the owner for this rule. The paths are
+  the TSA's (`trust.verify` in the same function) and the signature's own,
+  which `verify_signer` (`engine/src/verify/authenticode.rs`) searches after
+  `verify_timestamp` returns.

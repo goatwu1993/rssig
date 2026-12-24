@@ -74,7 +74,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T147` | CRL-T146 refactor: Classify the built-in CRL source's failures by typed values, not by what `details` holds |
 | `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
-| `PATH` | `PATH-T077` | PATH-T076 fix: Let a source complete a path beside a revoked one to a root whose reported extension does not decode |
+| `PATH` | `PATH-T078` | PATH-T077 fix: Say, and ask the owner about, what PATH-023 and PATH-039 newly accept other than at a work limit |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
 | `CMS` | `CMS-T021` | CMS-T020 test: Pin that a misplaced attribute of a token's signer is judged before the TSA's certificate path |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
@@ -317,6 +317,9 @@ that.
 - [ ] **PATH-T074** fix: Process rfc822Name and URI name constraints.
   Owner decision (PR #375): "Names, emails, URIs (Recommended)" (2026-12-23). Split from PATH-T036, which takes directoryName.
   Detail in [path-t074.md](docs/tasks/path-t074.md). Waits for PATH-T073.
+- [ ] **PATH-T077** fix: Say, and ask the owner about, what PATH-023 and PATH-039 newly accept other than at a work limit (owner decision).
+  By an uncommitted probe, a path they refuse can let a file verify on a second path where it would otherwise have failed; neither entry
+  says so. Detail in [path-t077.md](docs/tasks/path-t077.md).
 - [ ] **PATH-T037** fix: Decide whether a configured root's extendedKeyUsage restricts the usages its chain accepts (owner decision).
   PATH-011 reads only whether a configured root carries an EKU (for
   PATH-007's rule for a signer without one, PATH-T054), not what it lists, so
@@ -422,6 +425,7 @@ that.
   `HttpCrlSource`'s limits stay and with which figures
   ([limit-t027.md](docs/tasks/limit-t027.md#crl-retrieval-limit-002-crl-039-crl-045-crl-046)).
   LIMIT-T006 and LIMIT-T008 pin today's, and LIMIT-T010 documents it.
+  Check also whether a rule that rejects a signature early spares a retrieval allowance ([limit-t027.md](docs/tasks/limit-t027.md#the-command-line-limit-t033-and-retrieval-crl-t141)).
   Waits for LIMIT-T027.
 - [ ] **CRL-T006** fix: Decide unsupported-but-applicable CRL handling. Partly decided in PR #60: the best CRL decides, as in OpenSSL and Bouncy Castle, so a stale, delta, indirect, unsupported or out-of-scope CRL is set aside when another CRL of the issuer is usable and authoritative (full-plus-delta and old-beside-current deployments verify). Detail in [crl-t006.md](docs/tasks/crl-t006.md).
   Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-T076 and CRL-T077:
