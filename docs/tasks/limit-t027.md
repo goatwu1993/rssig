@@ -656,6 +656,48 @@ decision flip is acceptable", "ok go").
   `a_bundle_and_its_packages_share_one_expansion_cap` shows that the refused
   package was not verified by the budget's `containers` and `cms_objects`
   counts alone, so it needs other evidence of that before the counters go.
+- The budget sentences of CMS-019, TSA-005 and PATH-013 (PR #392) are
+  corrected here ([the budget effect](#the-budget-effect)). What TSA-005's and
+  PATH-013's rules spare goes with the counters; CMS-019's can still spare a
+  timestamp's report.
+
+## The budget effect
+
+Under `--signatures any`, a rule that rejects a signature sooner can spare
+work that a budget counter (LIMIT-003) would have refused, so that a file
+which fails without the rule with `resource_limit_exceeded` verifies on
+another signature.
+
+The owner has allowed this effect one rule at a time:
+
+- CMS-019, 2026-12-16 (PR #302): "1 A", keep the effect and record it.
+- TSA-005, 2026-12-24 (PR #393): "Allow it for this rule (Recommended)",
+  chosen over allowing it for every rule that only rejects more
+  ([tsa-t012.md](tsa-t012.md#owner-decision)).
+- PATH-T016, 2026-12-24 (PR #392's description): "Allow it now
+  (Recommended)", for that rule only. The replies before it, "citation please"
+  and "another worker is removing the total limit. consider that and
+  coordinate with it", chose nothing.
+
+There is no standing permission. A task that meets the effect, before this one
+merges or after it, either asks the owner for its own rule, with the
+owner-question skill (AGENTS.md, "Pre-1.0 flow", item 1), or judges its rule
+after the work the rule would spare, so that nothing new is accepted.
+
+After this task, one count is left: the 64 reports. It can still be spared, by
+a rule judged before a timestamp's report is counted. A signature's own report
+is counted whatever rejects it: `verify_signer` counts it before its own
+checks, and a signature that `any` sets aside earlier (a SignedData that does
+not parse or holds several SignerInfos, or whose content check fails) is
+counted where it is set aside (`failed_whole` and `verify_signature`,
+`engine/src/verify/authenticode.rs`). A timestamp's is counted later, after
+the signature's own signature check: in `verify_timestamp`
+(`engine/src/verify/timestamp.rs`), for an RFC 3161 token and for a
+countersignature, before that signer is verified.
+
+This is about the budget's counters. This task does not remove CRL retrieval's
+own allowances (LIMIT-002, CRL-039). Whether an early rejection can spare one
+of those is CRL-T141's to check.
 
 ## Choices
 
@@ -801,6 +843,10 @@ and the bytes a source reads, both 32 MiB today, and the command line's
 8 MiB for a supplied file rise with it, and only once a result no longer
 holds a CRL in full (CRL-T140; LIMIT-007 keeps a result to 8 MiB);
 otherwise 8 MiB stays, as rssig's own.
+
+CRL-T141 also checks whether, under `--signatures any`, a rule that rejects a
+signature before its path search can spare one of retrieval's allowances, so
+that another signature passes where it failed.
 
 ### `parse` (LIMIT-T032) and the figures of one structure (LIMIT-T035)
 
