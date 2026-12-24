@@ -884,6 +884,9 @@ fn structured_cms_views_preserve_borrowed_unknown_values() {
     );
 }
 
+/// CMS-008 and CMS-009 as the parser reads a list, and CMS-015: its defects
+/// of an attribute are `MalformedCms`, where verification reports
+/// `invalid_signature`.
 #[test]
 fn structured_signer_bounds_and_attribute_rules_are_explicit() {
     use rssig_engine::parse::{AlgorithmIdentifier, Attributes, SignerInfo};
@@ -902,6 +905,13 @@ fn structured_signer_bounds_and_attribute_rules_are_explicit() {
         v.extend(body);
         v
     };
+    let malformed = |list: &[u8]| {
+        assert_eq!(
+            Attributes::parse(list).unwrap_err().kind(),
+            ErrorKind::MalformedCms,
+            "{list:02x?}"
+        );
+    };
     let duplicate = wrap(0xa0, &[attr, attr].concat());
     // The parser keeps a repeated OID; the verifier limits which may repeat (CMS-009).
     assert_eq!(Attributes::parse(&duplicate).unwrap().attributes().len(), 2);
@@ -909,7 +919,15 @@ fn structured_signer_bounds_and_attribute_rules_are_explicit() {
     empty_value.truncate(7);
     empty_value[1] = 7;
     empty_value.extend([0x31, 0]);
-    assert!(Attributes::parse(&wrap(0xa0, &empty_value)).is_err());
+    malformed(&wrap(0xa0, &empty_value));
+    // An attribute whose OID has a padded arc.
+    malformed(&wrap(
+        0xa0,
+        &wrap(
+            0x30,
+            &[&[6, 3, 42, 0x80, 1][..], &wrap(0x31, &[5, 0])].concat(),
+        ),
+    ));
     let mut other = attr.to_vec();
     other[6] = 8;
     // The list is kept in the order received (CMS-008), signed or not.
@@ -927,7 +945,7 @@ fn structured_signer_bounds_and_attribute_rules_are_explicit() {
     let (sorted, unsorted) = (values(&[2, 1, 1, 2, 1, 2]), values(&[2, 1, 2, 2, 1, 1]));
     assert!(sorted < other, "the list below is out of order");
     assert!(Attributes::parse(&wrap(0xa0, &[&other[..], &sorted].concat())).is_ok());
-    assert!(Attributes::parse(&wrap(0xa0, &[&other[..], &unsorted].concat())).is_err());
+    malformed(&wrap(0xa0, &[&other[..], &unsorted].concat()));
     assert!(Attributes::parse(&wrap(0xa1, &[&other[..], &unsorted].concat())).is_ok());
     assert!(Attributes::parse(&wrap(0x31, attr)).is_err());
     assert!(AlgorithmIdentifier::parse(b"\x30\x00").is_err());

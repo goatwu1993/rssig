@@ -36,7 +36,7 @@ Entries are numbered from most to least important, in the tiers of [CRL decision
 
 1. **Fail-open:** a broken rule would accept a digest or a key that is too weak: ALG-001, ALG-002.
 2. **Availability:** a broken rule would reject a file signed with an algorithm rssig means to support: ALG-003 to ALG-008. ALG-007 and ALG-008 are here and not in tier 1, as read too loosely neither forges anything: ALG-007 then accepts the same integer in other octets, and ALG-008 another integer with the same residue modulo the modulus, each another encoding of a signature the key made. Read too strictly, ALG-007 rejects a signature that starts with a zero octet, as between one in 256 and one in 128 do under a 2048-bit key, and ALG-008, checked against a wrong bound (2^(8(k-1)), say, rather than the modulus), rejects a signature that is below the modulus but not below that bound, as a signature from 2^2048 to n - 1 is under a 2052-bit key. ALG-006 and ALG-008, Decided, follow Observed entries in this tier, as each took the next free number; ALG-T015 reindexes them.
-3. **Result diagnostics:** none yet. The code a rejected algorithm reports is part of each rule above, and its `details.oid` is CMS-016's.
+3. **Result diagnostics:** none yet. The code a rejected algorithm reports is part of each rule above, and its `details.oid` is ALG-004's.
 
 ## Index
 

@@ -70,7 +70,7 @@ that.
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T082` | PATH-T081 fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts |
 | `TSA` | `TSA-T018` | TSA-T017 docs: Trim the TSA entries over the word limit |
-| `CMS` | `CMS-T023` | CMS-T022 docs: Trim the CMS entries over the word limit |
+| `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T017` | ALG-T016 docs: Trim the ALG entries over the word limit |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
 | `LIMIT` | `LIMIT-T072` | LIMIT-T071 test: Give the two sets of `held_memory_figures` rows lettered (l) a letter each |
@@ -759,11 +759,11 @@ that.
 ### CMS
 
 - [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
-  Sixteen findings, five finished on their own (F2 done as CMS-018 in
+  Sixteen findings, six finished on their own (F2 done as CMS-018 in
   PR #291, CMS-T009; F1 done as CMS-010's version rule in PR #292, CMS-T010;
   F3 done as PE-008 in PR #294, PE-T005, which also corrected POLICY-002's
   and PE-004's Sources; F4 done as CMS-019 in PR #302, CMS-T011; F7 done in CMS-008 in
-  PR #389, CMS-T017). The rest:
+  PR #389, CMS-T017; F14 done in CMS-009 in PR #435, CMS-T022). The rest:
   wrong "Decided by" labels, references described wrongly (LIMIT-001's
   bounds), unrecorded departures (CMS-003, the SpcSpOpusInfo profile) and drifted citations. No verdict
   changes. F5 and F6 now belong to CMS-T013, and F8 to
@@ -795,6 +795,12 @@ that.
   `package_digest`) asks for an SpcIndirectDataContent by its type, and no engine, CLI or spec test fails with
   that check removed. The CAB one has `a_cab_signature_of_another_content_type_is_rejected`
   (`engine/src/cab.rs`), and the PE one a case. Found in CAB-T001.
+- [ ] **CMS-T023** docs: Say in CMS-005 which code a missing messageDigest has.
+  The entry says `content_digest_mismatch` for every failure; a missing one is `invalid_signature`
+  (`signed_attributes_without_content_type_or_message_digest_are_refused`). A second value too is to be checked. Found in CMS-T022.
+- [ ] **CMS-T024** fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer.
+  Such a file verifies: `attribute` in `engine/src/cms.rs` counts the values only of an attribute rssig reads. RFC 5652 section
+  11.3 asks for one; Bouncy Castle, OpenSSL's CMS verifier and CMS-009 (a timestamp's signer) reject two. Found in CMS-T022.
 
 ### APPX
 
@@ -1658,9 +1664,6 @@ that.
   TSA-009 (diagnostics) are, so renaming a reason does not touch a Decided
   acceptance entry. Add an Observed diagnostics entry, retag those cases and
   leave POLICY-006 to report the option only (found in PR #190).
-- [ ] **CMS-T022** docs: Trim the CMS entries over the word limit.
-  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how. CMS-015 also needs a test it can name.
-  CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### PE
 

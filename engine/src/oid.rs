@@ -251,7 +251,8 @@ mod tests {
     }
 
     /// An OID of a long run of one-octet arcs is written at most four bytes
-    /// per octet, with no per-arc state beyond the output (TSA-T011).
+    /// per octet, with no per-arc state beyond the output (TSA-T011): CMS-016
+    /// sets no limit on an OID's length.
     #[test]
     fn a_long_oid_is_written_in_a_bounded_string() {
         let mut content = vec![0x2a];
@@ -263,7 +264,7 @@ mod tests {
 
     /// A first sub-identifier of 80 or more is `2.` and the rest, so the
     /// whole sub-identifier must fit 128 bits: 2^128 - 1 is read (second arc
-    /// 2^128 - 81), 2^128 is not.
+    /// 2^128 - 81), 2^128 is not (TSA-005, CMS-016).
     #[test]
     fn the_first_subidentifier_as_a_whole_must_fit_128_bits() {
         let mut widest = vec![0x83];

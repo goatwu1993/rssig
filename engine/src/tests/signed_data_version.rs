@@ -303,7 +303,7 @@ fn regenerate_signed_data_version_fixtures() {
     regenerate("signed_data_version::write");
 }
 
-/// The fixtures defend the case: each is its generator's output, and each
+/// The CMS-010 fixtures defend the case: each is its generator's output, and each
 /// differs from a signature that verifies only by its SignedData version.
 /// With version 1 the same signature (and, at 4 and 5, the same
 /// CertificateChoices) verifies trusted, so a fixture fails only for its
@@ -526,6 +526,34 @@ fn the_version_is_checked_before_the_digest_algorithms() {
         assert_eq!(code(version), (ErrorCode::MalformedCms, Stage::Cms));
     }
     assert_eq!(code(1), (ErrorCode::UnsupportedAlgorithm, Stage::Cms));
+}
+
+/// CMS-010: an RDP file's detached SignedData has version 1. The version is
+/// outside what its signer signs, so the file differs from one that verifies
+/// by that octet alone.
+#[test]
+fn a_detached_rdp_signed_data_has_version_1() {
+    use super::rdp_fixtures::{ec_signer, envelope, frame};
+    let id = identity();
+    let good = envelope(
+        &id.cert,
+        crypto::Hash::Sha256,
+        &ec_signer(&id.cert, true),
+        &[],
+    );
+    let verify = |version| {
+        let file = frame(&with_version(&good, version, None));
+        crate::verify::verify_rdp(file.as_bytes(), &opts(None, false)).map(|_| ())
+    };
+    verify(1).unwrap();
+    for version in [0, 2, 3, 4, 5] {
+        let error = verify(version).unwrap_err();
+        assert_eq!(
+            (error.code, error.stage),
+            (ErrorCode::MalformedCms, Stage::Cms),
+            "{version}: {error:?}"
+        );
+    }
 }
 
 /// CMS-010: a timestamp token's SignedData takes version 1 or the version
