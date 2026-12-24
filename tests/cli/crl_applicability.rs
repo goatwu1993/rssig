@@ -2664,8 +2664,8 @@ fn crl_lists(value: &Value) -> usize {
 }
 
 /// CRL-065: a result of any format lists the CRLs its trust store held once,
-/// in the store's order, each by its SHA-256 and header and never its DER or
-/// its entries, and no signature's or timestamp's report holds a list of its
+/// in the store's order, each by its SHA-256 and header and never its
+/// entries, nor its DER unless `--include crls` asks for it as `pem`, and no signature's or timestamp's report holds a list of its
 /// own; a bundle's members add none. Without revocation there is no list.
 #[test]
 fn crl_065_every_format_lists_the_crls_once_by_digest_and_header() {

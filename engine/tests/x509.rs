@@ -559,9 +559,11 @@ fn the_objects_are_send_and_sync() {
     assert_eq!(subject, root.subject().display);
 }
 
-// The checks of decoded fields that `verify` cases make of a certificate or
-// a CRL the command is given as a file (`tests/decoded-field-homes.tsv`
-// names the cases): read here from the same file through the objects.
+// The checks of decoded fields that `verify` cases make, or made, of a
+// certificate or a CRL the command is given as a file
+// (`tests/decoded-field-homes.tsv` names the cases, and
+// `tests/moved-assertions.tsv` those whose check left them): read here from
+// the same file through the objects.
 
 fn fixture(name: &str) -> Vec<u8> {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

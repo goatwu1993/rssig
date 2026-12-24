@@ -78,24 +78,14 @@
                       ]
                     }
                   },
-                  "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
                 }
               ]
             }
@@ -1791,13 +1781,11 @@
               "ok": true,
               "signatures": [
                 {
-                  "trust": {
-                    "chain": [
-                      {},
-                      {},
-                      {}
-                    ]
-                  }
+                  "path": [
+                    {},
+                    {},
+                    {}
+                  ]
                 }
               ]
             }
@@ -1842,19 +1830,17 @@
                       "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
                     }
                   ],
-                  "trust": {
-                    "chain": [
-                      {
-                        "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
-                      },
-                      {
-                        "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
-                      },
-                      {
-                        "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+                    },
+                    {
+                      "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                    }
+                  ]
                 }
               ]
             }
@@ -1899,19 +1885,17 @@
                       "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
                     }
                   ],
-                  "trust": {
-                    "chain": [
-                      {
-                        "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
-                      },
-                      {
-                        "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
-                      },
-                      {
-                        "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "sha256": "559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+                    },
+                    {
+                      "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                    }
+                  ]
                 }
               ]
             }
@@ -1941,13 +1925,11 @@
               "ok": true,
               "signatures": [
                 {
-                  "trust": {
-                    "chain": [
-                      {},
-                      {},
-                      {}
-                    ]
-                  }
+                  "path": [
+                    {},
+                    {},
+                    {}
+                  ]
                 }
               ]
             }
@@ -1977,13 +1959,11 @@
               "ok": true,
               "signatures": [
                 {
-                  "trust": {
-                    "chain": [
-                      {},
-                      {},
-                      {}
-                    ]
-                  }
+                  "path": [
+                    {},
+                    {},
+                    {}
+                  ]
                 }
               ]
             }
@@ -2053,15 +2033,13 @@
               "ok": true,
               "signatures": [
                 {
-                  "trust": {
-                    "chain": [
-                      {},
-                      {
-                        "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
-                      },
-                      {}
-                    ]
-                  }
+                  "path": [
+                    {},
+                    {
+                      "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
+                    },
+                    {}
+                  ]
                 }
               ]
             }
@@ -2091,15 +2069,13 @@
               "ok": true,
               "signatures": [
                 {
-                  "trust": {
-                    "chain": [
-                      {},
-                      {
-                        "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
-                      },
-                      {}
-                    ]
-                  }
+                  "path": [
+                    {},
+                    {
+                      "sha256": "faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+                    },
+                    {}
+                  ]
                 }
               ]
             }
@@ -2221,19 +2197,17 @@
                       "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
                     }
                   ],
-                  "trust": {
-                    "chain": [
-                      {
-                        "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
-                      },
-                      {
-                        "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
-                      },
-                      {
-                        "sha256": "d41e77fe176a42c922a7f84a31b81219eba5f6af18b76157a067b6dfb176f451"
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
+                    },
+                    {
+                      "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
+                    },
+                    {
+                      "sha256": "d41e77fe176a42c922a7f84a31b81219eba5f6af18b76157a067b6dfb176f451"
+                    }
+                  ]
                 }
               ]
             }
@@ -3746,24 +3720,14 @@
                       ]
                     }
                   },
-                  "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ]
-                  },
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ],
                   "package_digest": {
                     "algorithm": "sha256",
                     "expected": "6613892dcd2f9bff6155defe44398120c1358c4fc45a6c2d799058a5654239f5",
@@ -9797,32 +9761,21 @@
                       "ca": false
                     }
                   },
-                  "trust": {
-                    "chain": [
-                      {
-                        "basic_constraints": {
-                          "critical": true,
-                          "ca": false
-                        }
-                      },
-                      {
-                        "basic_constraints": {
-                          "critical": true,
-                          "ca": true
-                        }
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                    }
+                  ]
                 }
               ]
             }
           ]
         },
         "json_absent": [
-          "/results/0/signatures/0/certificate/basic_constraints/path_length",
-          "/results/0/signatures/0/trust/chain/0/basic_constraints/path_length",
-          "/results/0/signatures/0/trust/chain/1/basic_constraints/path_length",
-          "/results/0/signatures/0/trust/chain/1/extended_key_usage"
+          "/results/0/signatures/0/certificate/basic_constraints/path_length"
         ]
       }
     },
@@ -11093,24 +11046,14 @@
                       ]
                     }
                   },
-                  "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
                 }
               ]
             }
@@ -12840,26 +12783,18 @@
                     }
                   },
                   "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ],
                     "revocation": {
                       "status": "good"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
                 }
               ]
             }
@@ -14743,29 +14678,21 @@
                     }
                   },
                   "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ],
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
                     },
                     "revocation": {
                       "status": "good"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
                 }
               ]
             }
@@ -17167,24 +17094,14 @@
                       ]
                     }
                   },
-                  "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
                 }
               ]
             }
@@ -18709,24 +18626,14 @@
                       ]
                     }
                   },
-                  "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
                 }
               ],
               "appx": {
@@ -28970,27 +28877,19 @@
                     }
                   },
                   "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
                   },
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ],
                   "package_digest": {
                     "algorithm": "sha256"
                   },
@@ -29081,27 +28980,19 @@
                     }
                   },
                   "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
                   },
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ],
                   "package_digest": {
                     "algorithm": "sha256"
                   }
@@ -29148,27 +29039,19 @@
                     }
                   },
                   "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
                   },
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ],
                   "package_digest": {
                     "algorithm": "sha256"
                   },
@@ -31727,24 +31610,14 @@
                       ]
                     }
                   },
-                  "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test publisher"
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "common_names": [
-                            "rssig test root"
-                          ]
-                        }
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
                 }
               ]
             }
@@ -36136,17 +36009,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -36155,7 +36017,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -37887,17 +37760,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -37906,7 +37768,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -37986,17 +37859,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -38006,6 +37868,17 @@
                       "method": "crl"
                     }
                   },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ],
                   "embedded_certificates": [
                     {},
                     {
@@ -39096,17 +38969,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -39115,7 +38977,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -39436,17 +39309,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -39455,7 +39317,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -39733,17 +39606,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "be55aa8d42359158b7442232ef0bdc489b40fabfac7b5f7f7ed3025d59327d97"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -39752,7 +39614,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "be55aa8d42359158b7442232ef0bdc489b40fabfac7b5f7f7ed3025d59327d97"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -39792,17 +39665,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "d4fba6c4bba52be0ce76dd121e9fe73b8b5a01294a71f68b6faa91bb6f9894b5"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -39811,7 +39673,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "d4fba6c4bba52be0ce76dd121e9fe73b8b5a01294a71f68b6faa91bb6f9894b5"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -39851,17 +39724,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "8f8cd13f07000ceaf80d9d718a2c5aad98d70e0ec28d6e2f9dbf6f8ca4118ad9"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -39870,7 +39732,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "8f8cd13f07000ceaf80d9d718a2c5aad98d70e0ec28d6e2f9dbf6f8ca4118ad9"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -39910,17 +39783,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "7f5d32e7168beee01dc6203ff08d5dba8b0eb6db436090181b4332790ef2911c"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -39929,7 +39791,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "7f5d32e7168beee01dc6203ff08d5dba8b0eb6db436090181b4332790ef2911c"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -39969,17 +39842,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "19ceb28b89d179e0bfda3884976369782d848daf3a86492edd24b429a4d0a281"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -39988,7 +39850,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "19ceb28b89d179e0bfda3884976369782d848daf3a86492edd24b429a4d0a281"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -40028,17 +39901,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "6213cc5bb34381575e1567886030324d11d1eed6e62ac0ad384a9bdb85626cd8"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -40047,7 +39909,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "6213cc5bb34381575e1567886030324d11d1eed6e62ac0ad384a9bdb85626cd8"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -40706,90 +40579,25 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "subject": {
-                          "rdns": [
-                            [
-                              {
-                                "oid": "2.5.4.3",
-                                "asn1_tag": "utf8_string",
-                                "value": "rssig test publisher"
-                              }
-                            ]
-                          ]
-                        },
-                        "issuer": {
-                          "rdns": [
-                            [
-                              {
-                                "oid": "2.5.4.3",
-                                "asn1_tag": "universal_string",
-                                "value": "rssig intermediate",
-                                "raw_value_hex": "000000720000007300000073000000690000006700000020000000690000006e0000007400000065000000720000006d000000650000006400000069000000610000007400000065"
-                              }
-                            ]
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "rdns": [
-                            [
-                              {
-                                "oid": "2.5.4.3",
-                                "asn1_tag": "universal_string",
-                                "value": "rssig intermediate",
-                                "raw_value_hex": "000000720000007300000073000000690000006700000020000000690000006e0000007400000065000000720000006d000000650000006400000069000000610000007400000065"
-                              }
-                            ]
-                          ]
-                        },
-                        "issuer": {
-                          "rdns": [
-                            [
-                              {
-                                "oid": "2.5.4.3",
-                                "asn1_tag": "universal_string",
-                                "value": "rssig test root",
-                                "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
-                              }
-                            ]
-                          ]
-                        }
-                      },
-                      {
-                        "subject": {
-                          "rdns": [
-                            [
-                              {
-                                "oid": "2.5.4.3",
-                                "asn1_tag": "universal_string",
-                                "value": "rssig test root",
-                                "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
-                              }
-                            ]
-                          ]
-                        },
-                        "issuer": {
-                          "rdns": [
-                            [
-                              {
-                                "oid": "2.5.4.3",
-                                "asn1_tag": "universal_string",
-                                "value": "rssig test root",
-                                "raw_value_hex": "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
-                              }
-                            ]
-                          ]
-                        }
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "96846a2dda1bc0a1d3ed08cfa67e24650da9b64899a306d127cd51a038f8deef",
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "sha256": "98766b286980135b9af221b0d6dcfeaaeb9db6bd17df531ffe4de42c84aede26",
+                      "subject": "2.5.4.3=#1c48000000720000007300000073000000690000006700000020000000690000006e0000007400000065000000720000006d000000650000006400000069000000610000007400000065"
+                    },
+                    {
+                      "sha256": "64f49123db333966ab24f0fb59ccd819184cf88ed01c623e677373c711836791",
+                      "subject": "2.5.4.3=#1c3c0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074"
+                    }
+                  ]
                 }
               ]
             }
@@ -44376,17 +44184,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -44395,7 +44192,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -44615,20 +44423,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "00b58b449214cae84b49a98b8db0b94bf7b64dfad55367f6141fc9896f195f5a"
-                      },
-                      {
-                        "sha256": "30b29d397a5b706309be9fbcc6df9c39667d358df19603be24554116c518ad05"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -44637,7 +44431,21 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "00b58b449214cae84b49a98b8db0b94bf7b64dfad55367f6141fc9896f195f5a"
+                    },
+                    {
+                      "sha256": "30b29d397a5b706309be9fbcc6df9c39667d358df19603be24554116c518ad05"
+                    }
+                  ]
                 }
               ]
             }
@@ -44679,17 +44487,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -44698,7 +44495,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -44812,17 +44620,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -44831,7 +44628,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -44871,17 +44679,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -44890,7 +44687,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -44974,17 +44782,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -44993,7 +44790,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -45077,17 +44885,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -45096,7 +44893,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -45180,17 +44988,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -45199,7 +44996,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -45283,17 +45091,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -45302,7 +45099,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -45386,17 +45194,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -45405,7 +45202,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -45489,17 +45297,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -45508,7 +45305,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -45816,17 +45624,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -45835,7 +45632,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
+                    }
+                  ]
                 }
               ]
             }
@@ -46154,17 +45962,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "a247a5ff456f81b1800084cc1586e24da9ae2cb073d5981720b3f340ee9b839e"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -46173,7 +45970,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "a247a5ff456f81b1800084cc1586e24da9ae2cb073d5981720b3f340ee9b839e"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -46295,17 +46103,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "4f3f8373cc91afa9b4fe144f1ef39e1e56a2aae95d035587949730d17fdd9d0b"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -46314,7 +46111,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "4b5aa063b28e1a49773b2966db18a95c5826dc8c22b32a818acbb0673dea398a"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "4f3f8373cc91afa9b4fe144f1ef39e1e56a2aae95d035587949730d17fdd9d0b"
+                    }
+                  ]
                 }
               ]
             }
@@ -46397,17 +46205,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "f390f60c2ef8bb3f090fdbf9a143638d8b76b09da5dee6080659dd51cd464b74"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -46416,7 +46213,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "f390f60c2ef8bb3f090fdbf9a143638d8b76b09da5dee6080659dd51cd464b74"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -46684,20 +46492,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "37e5b746820fc4ecf2c62394f24d67163f2fba49da5f1a9f66b5d24b7fc6180a"
-                      },
-                      {
-                        "sha256": "107f152b465a61b437f68773ef102807d4cce7f85a87c0f5e8a6c73546a2da65"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -46706,7 +46500,21 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "37e5b746820fc4ecf2c62394f24d67163f2fba49da5f1a9f66b5d24b7fc6180a"
+                    },
+                    {
+                      "sha256": "107f152b465a61b437f68773ef102807d4cce7f85a87c0f5e8a6c73546a2da65"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -46746,17 +46554,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "2b1033c557c346f35157cca0a88bfc402bc71ec919d4de4b350bb2e5bdbaa32d"
-                      },
-                      {
-                        "sha256": "bc6c6576cf5f9b55f92a29b2390392cf67904a837207c1dbd85c4040ff7a38f2"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -46765,7 +46562,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "2b1033c557c346f35157cca0a88bfc402bc71ec919d4de4b350bb2e5bdbaa32d"
+                    },
+                    {
+                      "sha256": "bc6c6576cf5f9b55f92a29b2390392cf67904a837207c1dbd85c4040ff7a38f2"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -46805,17 +46613,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -46824,7 +46621,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -46864,17 +46672,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -46883,7 +46680,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -46923,17 +46731,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -46942,7 +46739,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -46982,17 +46790,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47001,7 +46798,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -47041,17 +46849,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47060,7 +46857,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -47100,17 +46908,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47119,7 +46916,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -47159,17 +46967,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47178,7 +46975,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -47218,17 +47026,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47237,7 +47034,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -47394,17 +47202,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "a0df40ee3256c4834a426f5583bf8e8895eaa38a513006c030f03ec64cdd68c1"
-                      },
-                      {
-                        "sha256": "30b29d397a5b706309be9fbcc6df9c39667d358df19603be24554116c518ad05"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47413,7 +47210,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "a0df40ee3256c4834a426f5583bf8e8895eaa38a513006c030f03ec64cdd68c1"
+                    },
+                    {
+                      "sha256": "30b29d397a5b706309be9fbcc6df9c39667d358df19603be24554116c518ad05"
+                    }
+                  ]
                 }
               ]
             }
@@ -47453,17 +47261,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "6046e5b3cf820ab132f65da39c6153fdb73ee73e33c204de6db74bcdb2dd2319"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47472,7 +47269,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "6046e5b3cf820ab132f65da39c6153fdb73ee73e33c204de6db74bcdb2dd2319"
+                    }
+                  ]
                 }
               ]
             }
@@ -47512,17 +47320,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "d8c2fd3d462ff96f3c7646eb001552a9ba16044f3971e0c8aa4c43e5ba7384a5"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47531,7 +47328,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "d8c2fd3d462ff96f3c7646eb001552a9ba16044f3971e0c8aa4c43e5ba7384a5"
+                    }
+                  ]
                 }
               ]
             }
@@ -47571,17 +47379,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "2b1033c557c346f35157cca0a88bfc402bc71ec919d4de4b350bb2e5bdbaa32d"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47590,7 +47387,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "2b1033c557c346f35157cca0a88bfc402bc71ec919d4de4b350bb2e5bdbaa32d"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
+                    }
+                  ]
                 }
               ]
             }
@@ -47669,18 +47477,18 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
+                  "path": [
+                    {
+                      "sha256": "2f37abfb5debd0e95911908cdb2442ea2fc7090f83785c2a1306a221fc6407d9"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ],
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "2f37abfb5debd0e95911908cdb2442ea2fc7090f83785c2a1306a221fc6407d9"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47808,18 +47616,18 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
+                  "path": [
+                    {
+                      "sha256": "e2be6f69e1af70f0fb51c201727cf234b4e2dc672c9355acc9bcca51cd40b6d6"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
+                    }
+                  ],
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "e2be6f69e1af70f0fb51c201727cf234b4e2dc672c9355acc9bcca51cd40b6d6"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -47907,18 +47715,18 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
+                  "path": [
+                    {
+                      "sha256": "57c4106c9e21a7a9125970e402b7a0ab84bdf88b3239d930418e2c84c9cc3190"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ],
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "57c4106c9e21a7a9125970e402b7a0ab84bdf88b3239d930418e2c84c9cc3190"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -48046,18 +47854,18 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": true,
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "89034909333af77235c4abb9fed2b73c524c04651bbe6020d60e9327078f5db9"
+                    }
+                  ],
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "89034909333af77235c4abb9fed2b73c524c04651bbe6020d60e9327078f5db9"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -48785,16 +48593,14 @@
                 {
                   "chain_trusted": true,
                   "revocation_checked": false,
-                  "trust": {
-                    "chain": [
-                      {
-                        "sha256": "d658eb2d1f71b8fcb48eab9df2d934e932488edced3a800a15d6dd20ee280c28"
-                      },
-                      {
-                        "sha256": "d658eb2d1f71b8fcb48eab9df2d934e932488edced3a800a15d6dd20ee280c28"
-                      }
-                    ]
-                  }
+                  "path": [
+                    {
+                      "sha256": "d658eb2d1f71b8fcb48eab9df2d934e932488edced3a800a15d6dd20ee280c28"
+                    },
+                    {
+                      "sha256": "d658eb2d1f71b8fcb48eab9df2d934e932488edced3a800a15d6dd20ee280c28"
+                    }
+                  ]
                 }
               ]
             }
@@ -48834,17 +48640,6 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "2b1033c557c346f35157cca0a88bfc402bc71ec919d4de4b350bb2e5bdbaa32d"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
-                      }
-                    ],
                     "validation_time": 1800000000,
                     "required_eku": {
                       "oid": "1.3.6.1.5.5.7.3.3"
@@ -48853,7 +48648,18 @@
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "2b1033c557c346f35157cca0a88bfc402bc71ec919d4de4b350bb2e5bdbaa32d"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
+                    }
+                  ]
                 }
               ]
             }
@@ -51845,15 +51651,14 @@
                   "trust": {
                     "revocation": {
                       "status": "good"
-                    },
-                    "chain": [
-                      {},
-                      {
-                        "version": 1,
-                        "sha256": "2e934eed41b9f009652b8f86a4ea639278b8e87567f5dc716033a8ca4b6b2a1c"
-                      }
-                    ]
-                  }
+                    }
+                  },
+                  "path": [
+                    {},
+                    {
+                      "sha256": "2e934eed41b9f009652b8f86a4ea639278b8e87567f5dc716033a8ca4b6b2a1c"
+                    }
+                  ]
                 }
               ],
               "crls": [
@@ -59546,19 +59351,16 @@
                   "timestamp": 1799998000,
                   "trust": {
                     "validation_time": 1799998000,
-                    "lifetime_signing": false,
-                    "chain": [
-                      {},
-                      {
-                        "subject": {
-                          "display": "CN=SEC-09 intermediate"
-                        },
-                        "not_after": 1800009000,
-                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
-                      },
-                      {}
-                    ]
+                    "lifetime_signing": false
                   },
+                  "path": [
+                    {},
+                    {
+                      "subject": "CN=SEC-09 intermediate",
+                      "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
+                    },
+                    {}
+                  ],
                   "timestamp_verification": {
                     "fractional_seconds": "5"
                   }
@@ -59598,21 +59400,18 @@
                   "trust": {
                     "validation_time": 1799998000,
                     "lifetime_signing": false,
-                    "chain": [
-                      {},
-                      {
-                        "subject": {
-                          "display": "CN=SEC-09 intermediate"
-                        },
-                        "not_after": 1800009000,
-                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
-                      },
-                      {}
-                    ],
                     "revocation": {
                       "status": "good"
                     }
                   },
+                  "path": [
+                    {},
+                    {
+                      "subject": "CN=SEC-09 intermediate",
+                      "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
+                    },
+                    {}
+                  ],
                   "timestamp_verification": {
                     "fractional_seconds": "5"
                   }
@@ -59648,19 +59447,16 @@
                   "timestamp": 1799998000,
                   "trust": {
                     "validation_time": 1799998000,
-                    "lifetime_signing": false,
-                    "chain": [
-                      {},
-                      {
-                        "subject": {
-                          "display": "CN=SEC-09 intermediate"
-                        },
-                        "not_after": 1800009000,
-                        "sha256": "bff5a1e51d2d7ffc8328bcd7bef0741657bb9f8a910cd7b33bd186eec34c9aaf"
-                      },
-                      {}
-                    ]
+                    "lifetime_signing": false
                   },
+                  "path": [
+                    {},
+                    {
+                      "subject": "CN=SEC-09 intermediate",
+                      "sha256": "bff5a1e51d2d7ffc8328bcd7bef0741657bb9f8a910cd7b33bd186eec34c9aaf"
+                    },
+                    {}
+                  ],
                   "timestamp_verification": {
                     "fractional_seconds": "5"
                   }
@@ -59737,19 +59533,16 @@
                   "timestamp": 1799998000,
                   "trust": {
                     "validation_time": 1799998000,
-                    "lifetime_signing": false,
-                    "chain": [
-                      {},
-                      {
-                        "subject": {
-                          "display": "CN=SEC-09 intermediate"
-                        },
-                        "not_after": 1800009000,
-                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
-                      },
-                      {}
-                    ]
+                    "lifetime_signing": false
                   },
+                  "path": [
+                    {},
+                    {
+                      "subject": "CN=SEC-09 intermediate",
+                      "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
+                    },
+                    {}
+                  ],
                   "timestamp_verification": {
                     "fractional_seconds": "5"
                   }
@@ -59827,23 +59620,18 @@
                   "timestamp_verification": {
                     "fractional_seconds": "5",
                     "trust": {
-                      "validation_time": 1799998000,
-                      "chain": [
-                        {
-                          "subject": {
-                            "display": "CN=SEC-09 TSA"
-                          }
-                        },
-                        {
-                          "subject": {
-                            "display": "CN=SEC-09 TSA intermediate"
-                          },
-                          "not_after": 1800009000,
-                          "sha256": "c0b820887eecda2c12943e1b855d11992ddb9665b3833837ba9ae14be6657d16"
-                        },
-                        {}
-                      ]
-                    }
+                      "validation_time": 1799998000
+                    },
+                    "path": [
+                      {
+                        "subject": "CN=SEC-09 TSA"
+                      },
+                      {
+                        "subject": "CN=SEC-09 TSA intermediate",
+                        "sha256": "c0b820887eecda2c12943e1b855d11992ddb9665b3833837ba9ae14be6657d16"
+                      },
+                      {}
+                    ]
                   }
                 }
               ]
@@ -59876,33 +59664,25 @@
                 {
                   "timestamp": 1800010000,
                   "trust": {
-                    "validation_time": 1800010000,
-                    "chain": [
+                    "validation_time": 1800010000
+                  },
+                  "path": [
+                    {},
+                    {
+                      "subject": "CN=rssig test root",
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                    }
+                  ],
+                  "timestamp_verification": {
+                    "fractional_seconds": "5",
+                    "path": [
+                      {},
                       {},
                       {
-                        "subject": {
-                          "display": "CN=rssig test root"
-                        },
-                        "not_after": 1800010000,
+                        "subject": "CN=rssig test root",
                         "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
                       }
                     ]
-                  },
-                  "timestamp_verification": {
-                    "fractional_seconds": "5",
-                    "trust": {
-                      "chain": [
-                        {},
-                        {},
-                        {
-                          "subject": {
-                            "display": "CN=rssig test root"
-                          },
-                          "not_after": 1800010000,
-                          "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
-                        }
-                      ]
-                    }
                   }
                 }
               ]
@@ -60188,19 +59968,16 @@
                   "timestamp": 1799995000,
                   "trust": {
                     "validation_time": 1800000000,
-                    "lifetime_signing": true,
-                    "chain": [
-                      {},
-                      {
-                        "subject": {
-                          "display": "CN=SEC-09 intermediate"
-                        },
-                        "not_before": 1799991000,
-                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
-                      },
-                      {}
-                    ]
-                  }
+                    "lifetime_signing": true
+                  },
+                  "path": [
+                    {},
+                    {
+                      "subject": "CN=SEC-09 intermediate",
+                      "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
+                    },
+                    {}
+                  ]
                 }
               ]
             }
@@ -60567,19 +60344,16 @@
                     "revocation": {
                       "status": "good",
                       "method": "crl"
+                    }
+                  },
+                  "path": [
+                    {},
+                    {
+                      "subject": "CN=SEC-09 intermediate",
+                      "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
                     },
-                    "chain": [
-                      {},
-                      {
-                        "subject": {
-                          "display": "CN=SEC-09 intermediate"
-                        },
-                        "not_before": 1799991000,
-                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
-                      },
-                      {}
-                    ]
-                  }
+                    {}
+                  ]
                 }
               ]
             }
@@ -60872,15 +60646,14 @@
                   "timestamp": 1799995000,
                   "trust": {
                     "validation_time": 1800000000,
-                    "lifetime_signing": true,
-                    "chain": [
-                      {
-                        "not_before": 1799995000,
-                        "sha256": "ad281cf15786521a6736615a6dd7f306e265476319039fc8347365ec404815f7"
-                      },
-                      {}
-                    ]
-                  }
+                    "lifetime_signing": true
+                  },
+                  "path": [
+                    {
+                      "sha256": "ad281cf15786521a6736615a6dd7f306e265476319039fc8347365ec404815f7"
+                    },
+                    {}
+                  ]
                 }
               ]
             }
@@ -60961,19 +60734,16 @@
                     "lifetime_signing": true,
                     "revocation": {
                       "status": "good"
+                    }
+                  },
+                  "path": [
+                    {},
+                    {
+                      "subject": "CN=SEC-09 intermediate",
+                      "sha256": "045ea4dd0b25d33eb772fca39ed025ab5e2063917bc89e7d92a968cb60634ac4"
                     },
-                    "chain": [
-                      {},
-                      {
-                        "subject": {
-                          "display": "CN=SEC-09 intermediate"
-                        },
-                        "not_before": 1799995000,
-                        "sha256": "045ea4dd0b25d33eb772fca39ed025ab5e2063917bc89e7d92a968cb60634ac4"
-                      },
-                      {}
-                    ]
-                  }
+                    {}
+                  ]
                 }
               ]
             }
@@ -64569,19 +64339,19 @@
                     "revocation": {
                       "status": "good",
                       "method": "crl"
+                    }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
                     },
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "7836ced255c0cdead16a268f56fd0a6a9948fd1074f18e4949c2be6e4a017974"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ]
-                  }
+                    {
+                      "sha256": "7836ced255c0cdead16a268f56fd0a6a9948fd1074f18e4949c2be6e4a017974"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -64617,19 +64387,19 @@
                     "revocation": {
                       "status": "good",
                       "method": "crl"
+                    }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
                     },
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "7836ced255c0cdead16a268f56fd0a6a9948fd1074f18e4949c2be6e4a017974"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ]
-                  }
+                    {
+                      "sha256": "7836ced255c0cdead16a268f56fd0a6a9948fd1074f18e4949c2be6e4a017974"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -65150,30 +64920,27 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "00c40f24d4621ba7c1ad851ee9ad628b7dfa05b11ccefccfa848edb84ce2e253"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "00c40f24d4621ba7c1ad851ee9ad628b7dfa05b11ccefccfa848edb84ce2e253"
+                    }
+                  ]
                 }
               ]
             }
           ]
-        },
-        "json_absent": [
-          "/results/0/signatures/0/trust/chain/2/key_usage"
-        ]
+        }
       }
     },
     {
@@ -65343,22 +65110,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -65463,22 +65230,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -65593,22 +65360,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -65643,22 +65410,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -65693,22 +65460,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -65837,22 +65604,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -65916,22 +65683,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
-                      },
-                      {
-                        "sha256": "8dc7731929354e18379fa5f78b071548885ed9f2bb12aded834dddfb44815fbb"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "8dc7731929354e18379fa5f78b071548885ed9f2bb12aded834dddfb44815fbb"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -65995,22 +65762,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "53af4ab427625a14a3f148cb35f101dd2c79725123085d301dec3df57dc419a1"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -66043,22 +65810,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "f2268e03ac0b4fd3f3dbfc6dac5af115684a921093bbf40ca2062d9d24c27c78"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "f2268e03ac0b4fd3f3dbfc6dac5af115684a921093bbf40ca2062d9d24c27c78"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -66122,22 +65889,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "f2268e03ac0b4fd3f3dbfc6dac5af115684a921093bbf40ca2062d9d24c27c78"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "f2268e03ac0b4fd3f3dbfc6dac5af115684a921093bbf40ca2062d9d24c27c78"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -66209,22 +65976,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "82e23fbc618ea56fed446b5d5e5d355c6eb9fdf7b79bb0edc307ee469acdda1d"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "82e23fbc618ea56fed446b5d5e5d355c6eb9fdf7b79bb0edc307ee469acdda1d"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -67912,22 +67679,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "669151a0be30fe350ebf195372e781067c872a05d687bfe02b5d6a05b96a304d"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "669151a0be30fe350ebf195372e781067c872a05d687bfe02b5d6a05b96a304d"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -67992,22 +67759,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "3697095baa0c5713570b1552b3ebd3510bf639eb3bbef5b5f02aae1666866fa2"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "3697095baa0c5713570b1552b3ebd3510bf639eb3bbef5b5f02aae1666866fa2"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -68071,22 +67838,22 @@
               "signatures": [
                 {
                   "trust": {
-                    "chain": [
-                      {
-                        "sha256": "2ee620e40b5d9938fc8483a942a41621c7fe3f231072021660809066c4d3be3c"
-                      },
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {
-                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
-                      }
-                    ],
                     "revocation": {
                       "status": "good",
                       "method": "crl"
                     }
-                  }
+                  },
+                  "path": [
+                    {
+                      "sha256": "2ee620e40b5d9938fc8483a942a41621c7fe3f231072021660809066c4d3be3c"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
                 }
               ]
             }
@@ -68500,17 +68267,17 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {},
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {}
-                    ],
                     "revocation": {
                       "status": "good"
                     }
-                  }
+                  },
+                  "path": [
+                    {},
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {}
+                  ]
                 }
               ]
             }
@@ -68892,17 +68659,17 @@
                   "chain_trusted": true,
                   "revocation_checked": true,
                   "trust": {
-                    "chain": [
-                      {},
-                      {
-                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
-                      },
-                      {}
-                    ],
                     "revocation": {
                       "status": "good"
                     }
-                  }
+                  },
+                  "path": [
+                    {},
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {}
+                  ]
                 }
               ]
             }
@@ -86086,6 +85853,1091 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "cli-path-list-a-signer-and-its-timestamp-name-their-paths",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "path": [
+                    {
+                      "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                      "subject": "CN=rssig test root"
+                    }
+                  ],
+                  "timestamp_verification": {
+                    "path": [
+                      {
+                        "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8",
+                        "subject": "CN=rssig test TSA"
+                      },
+                      {
+                        "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                        "subject": "CN=rssig test root"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-path-list-an-integrity-only-result-names-no-path",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "timestamp_verification": {
+                    "kind": "rfc3161"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/path",
+          "/results/0/signatures/0/timestamp_verification/path"
+        ]
+      }
+    },
+    {
+      "id": "cli-path-list-a-bundle-member-names-its-path",
+      "input": "good-appxbundle-multi.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "path": [
+                    {
+                      "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
+                }
+              ],
+              "appx": {
+                "bundle_packages": [
+                  {
+                    "verification": {
+                      "signatures": [
+                        {
+                          "path": [
+                            {
+                              "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                              "subject": "CN=rssig test publisher"
+                            },
+                            {
+                              "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                              "subject": "CN=rssig test root"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "verification": {
+                      "signatures": [
+                        {
+                          "path": [
+                            {
+                              "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                              "subject": "CN=rssig test publisher"
+                            },
+                            {
+                              "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                              "subject": "CN=rssig test root"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-path-list-the-first-and-last-signer-of-an-rdp-file-name-their-paths",
+      "input": "limit-rdp-signers-64.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "path": [
+                    {
+                      "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
+                },
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {},
+                {
+                  "path": [
+                    {
+                      "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                      "subject": "CN=rssig test publisher"
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-path-list-a-subject-of-1024-octets-is-written",
+      "input": "good-signer-subject-1024.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "path": [
+                    {
+                      "sha256": "4da358ca5b162dbf07422f6916d67502270871b38889a25f5184bf54e5722b99",
+                      "subject": "TITLE=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/path/0/subject_length"
+        ]
+      }
+    },
+    {
+      "id": "cli-path-list-a-subject-over-1024-octets-is-left-out",
+      "input": "good-signer-subject-1025.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "path": [
+                    {
+                      "sha256": "1bafc8ee3a3895268d7a32f35e764238424ef141cc8da2e1f501b2ea02221bb6",
+                      "subject_length": 1025
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                      "subject": "CN=rssig test root"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/path/0/subject"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-certificates-lists-each-certificate-once-as-pem",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--include",
+        "certificates"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "certificates": [
+                {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIBnzCCAUagAwIBAgIBAjAKBggqhkjOPQQDAjAaMRgwFgYDVQQDDA9yc3NpZyB0\nZXN0IHJvb3QwHhcNMjcwMTE1MDUxMzIwWhcNMjcwMTE1MTA0NjQwWjAfMR0wGwYD\nVQQDDBRyc3NpZyB0ZXN0IHB1Ymxpc2hlcjBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABHE1+k/ZOgnc6Yu/aBtL/PUOfA1jVOYq+wv/KjQpYXhl7UwfAt25Aj7lalV+\nUV1qncZsEfIglg3llDNN9Yh3ZySjeDB2MB0GA1UdDgQWBBRXcaXDEZgopm73XWxi\n2/z1vD0FoDAfBgNVHSMEGDAWgBRmNGgG6cz7ywLyqDefl0Ld8fQKBTAMBgNVHRMB\nAf8EAjAAMA4GA1UdDwEB/wQEAwIGwDAWBgNVHSUBAf8EDDAKBggrBgEFBQcDAzAK\nBggqhkjOPQQDAgNHADBEAiBN+zersxve3R1aEpOvy4lI7fYUsqiYqRSZ4r2l67ht\nlgIgCUEJvWLWS9/agwFNB0BuIs3hMZrSNRzRK7kjfxaBOw0=\n-----END CERTIFICATE-----\n",
+                  "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                },
+                {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIBZjCCAQugAwIBAgIBATAKBggqhkjOPQQDAjAaMRgwFgYDVQQDDA9yc3NpZyB0\nZXN0IHJvb3QwHhcNMjcwMTE1MDUxMzIwWhcNMjcwMTE1MTA0NjQwWjAaMRgwFgYD\nVQQDDA9yc3NpZyB0ZXN0IHJvb3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQe\nGFMv1HVMAvMEHZx1zrM7g//YGsfOT+iCzLHJi8WJbqRsMRxOL/QN2Wo2U+bkVEXT\nLf5Ibs7XXHqQxqGIgcCjo0IwQDAdBgNVHQ4EFgQUZjRoBunM+8sC8qg3n5dC3fH0\nCgUwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwID\nSQAwRgIhAJPey5ab5Jkjh0rVS5n6aGL+8Wj7BOa/DzZCL8yWmIlgAiEAhIr9BJCD\n2H9jhWub1RqsaRMMW9SxqDO5QBScFfGMHII=\n-----END CERTIFICATE-----\n",
+                  "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                },
+                {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIBmjCCAUCgAwIBAgIBAzAKBggqhkjOPQQDAjAaMRgwFgYDVQQDDA9yc3NpZyB0\nZXN0IHJvb3QwHhcNMjcwMTE1MDUxMzIwWhcNMjcwMTE1MTA0NjQwWjAZMRcwFQYD\nVQQDDA5yc3NpZyB0ZXN0IFRTQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABCCc\nMXtjeTXdPaHFT2NJXfsx+X0pPfCFcQMgWVyarLg/3eTGn8F6DHTCDMaSZi8EmJK6\nN6S6R9LHDNipmYY5H5ujeDB2MB0GA1UdDgQWBBSje/33Wy9y/TQ803Tgih0AOhiX\n2TAfBgNVHSMEGDAWgBRmNGgG6cz7ywLyqDefl0Ld8fQKBTAMBgNVHRMBAf8EAjAA\nMA4GA1UdDwEB/wQEAwIGwDAWBgNVHSUBAf8EDDAKBggrBgEFBQcDCDAKBggqhkjO\nPQQDAgNIADBFAiEA+/Is8ZGQk7Hyfgo+F4TqBv10OB4oSw0gvldMUvArcjwCIFKq\nFGKaWwFVJ12HusGIdFoQ0LnwnrMZcQxpBt5beBp/\n-----END CERTIFICATE-----\n",
+                  "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                }
+              ],
+              "crls": [
+                {
+                  "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796"
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/crls/0/pem"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-crls-gives-each-crl-its-pem",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--include",
+        "crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crls": [
+                {
+                  "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796",
+                  "pem": "-----BEGIN X509 CRL-----\nMIG0MF0CAQEwCgYIKoZIzj0EAwIwGjEYMBYGA1UEAwwPcnNzaWcgdGVzdCByb290\nGA8yMDI3MDExNTA3NTgyMFoYDzIwMjcwMTE1MDgxNjQwWqAOMAwwCgYDVR0UBAMC\nAQEwCgYIKoZIzj0EAwIDRwAwRAIgOpO0UAN1fnsDv6q6oRSHv3/ZpvCiPrM0r4kS\nKmBgq0gCIC5kQcJyxcZQ2/lNaY3RxODHSyis93mDzfQTP6YI0vCv\n-----END X509 CRL-----\n"
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/certificates"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-both-values-add-certificates-and-crl-pem",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--include",
+        "certificates",
+        "--include",
+        "crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "certificates": [
+                {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIBnzCCAUagAwIBAgIBAjAKBggqhkjOPQQDAjAaMRgwFgYDVQQDDA9yc3NpZyB0\nZXN0IHJvb3QwHhcNMjcwMTE1MDUxMzIwWhcNMjcwMTE1MTA0NjQwWjAfMR0wGwYD\nVQQDDBRyc3NpZyB0ZXN0IHB1Ymxpc2hlcjBZMBMGByqGSM49AgEGCCqGSM49AwEH\nA0IABHE1+k/ZOgnc6Yu/aBtL/PUOfA1jVOYq+wv/KjQpYXhl7UwfAt25Aj7lalV+\nUV1qncZsEfIglg3llDNN9Yh3ZySjeDB2MB0GA1UdDgQWBBRXcaXDEZgopm73XWxi\n2/z1vD0FoDAfBgNVHSMEGDAWgBRmNGgG6cz7ywLyqDefl0Ld8fQKBTAMBgNVHRMB\nAf8EAjAAMA4GA1UdDwEB/wQEAwIGwDAWBgNVHSUBAf8EDDAKBggrBgEFBQcDAzAK\nBggqhkjOPQQDAgNHADBEAiBN+zersxve3R1aEpOvy4lI7fYUsqiYqRSZ4r2l67ht\nlgIgCUEJvWLWS9/agwFNB0BuIs3hMZrSNRzRK7kjfxaBOw0=\n-----END CERTIFICATE-----\n",
+                  "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                },
+                {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIBZjCCAQugAwIBAgIBATAKBggqhkjOPQQDAjAaMRgwFgYDVQQDDA9yc3NpZyB0\nZXN0IHJvb3QwHhcNMjcwMTE1MDUxMzIwWhcNMjcwMTE1MTA0NjQwWjAaMRgwFgYD\nVQQDDA9yc3NpZyB0ZXN0IHJvb3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQe\nGFMv1HVMAvMEHZx1zrM7g//YGsfOT+iCzLHJi8WJbqRsMRxOL/QN2Wo2U+bkVEXT\nLf5Ibs7XXHqQxqGIgcCjo0IwQDAdBgNVHQ4EFgQUZjRoBunM+8sC8qg3n5dC3fH0\nCgUwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwID\nSQAwRgIhAJPey5ab5Jkjh0rVS5n6aGL+8Wj7BOa/DzZCL8yWmIlgAiEAhIr9BJCD\n2H9jhWub1RqsaRMMW9SxqDO5QBScFfGMHII=\n-----END CERTIFICATE-----\n",
+                  "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                },
+                {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIBmjCCAUCgAwIBAgIBAzAKBggqhkjOPQQDAjAaMRgwFgYDVQQDDA9yc3NpZyB0\nZXN0IHJvb3QwHhcNMjcwMTE1MDUxMzIwWhcNMjcwMTE1MTA0NjQwWjAZMRcwFQYD\nVQQDDA5yc3NpZyB0ZXN0IFRTQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABCCc\nMXtjeTXdPaHFT2NJXfsx+X0pPfCFcQMgWVyarLg/3eTGn8F6DHTCDMaSZi8EmJK6\nN6S6R9LHDNipmYY5H5ujeDB2MB0GA1UdDgQWBBSje/33Wy9y/TQ803Tgih0AOhiX\n2TAfBgNVHSMEGDAWgBRmNGgG6cz7ywLyqDefl0Ld8fQKBTAMBgNVHRMBAf8EAjAA\nMA4GA1UdDwEB/wQEAwIGwDAWBgNVHSUBAf8EDDAKBggrBgEFBQcDCDAKBggqhkjO\nPQQDAgNIADBFAiEA+/Is8ZGQk7Hyfgo+F4TqBv10OB4oSw0gvldMUvArcjwCIFKq\nFGKaWwFVJ12HusGIdFoQ0LnwnrMZcQxpBt5beBp/\n-----END CERTIFICATE-----\n",
+                  "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                }
+              ],
+              "crls": [
+                {
+                  "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796",
+                  "pem": "-----BEGIN X509 CRL-----\nMIG0MF0CAQEwCgYIKoZIzj0EAwIwGjEYMBYGA1UEAwwPcnNzaWcgdGVzdCByb290\nGA8yMDI3MDExNTA3NTgyMFoYDzIwMjcwMTE1MDgxNjQwWqAOMAwwCgYDVR0UBAMC\nAQEwCgYIKoZIzj0EAwIDRwAwRAIgOpO0UAN1fnsDv6q6oRSHv3/ZpvCiPrM0r4kS\nKmBgq0gCIC5kQcJyxcZQ2/lNaY3RxODHSyis93mDzfQTP6YI0vCv\n-----END X509 CRL-----\n"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-include-without-the-option-a-result-holds-no-pem",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crls": [
+                {
+                  "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796"
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/certificates",
+          "/results/0/crls/0/pem"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-a-value-given-twice-counts-once",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--include",
+        "certificates",
+        "--include",
+        "certificates"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "certificates": [
+                {
+                  "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                },
+                {
+                  "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                },
+                {
+                  "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/crls/0/pem"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-an-unknown-value-is-a-usage-error",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--include",
+        "keys"
+      ],
+      "expect": {
+        "exit_code": 2,
+        "stdout": "",
+        "stderr_contains": [
+          "invalid value 'keys' for '--include <INCLUDE>'",
+          "possible values: certificates, crls"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-certificates-lists-a-carried-certificate-off-the-path-before-the-root",
+      "input": "good-path-wrong-key-first.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl",
+        "--include",
+        "certificates"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "certificates": [
+                {
+                  "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                },
+                {
+                  "sha256": "e10c9694528b7392490807c5f7a7dc48f8ca3725a61b89e2a76740fc71c88c44"
+                },
+                {
+                  "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                },
+                {
+                  "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                }
+              ],
+              "signatures": [
+                {
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-include-certificates-lists-a-token-certificate-on-no-path",
+      "input": "good-rfc3161-token-unused-certificate.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--include",
+        "certificates"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "certificates": [
+                {
+                  "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                },
+                {
+                  "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                },
+                {
+                  "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                },
+                {
+                  "pem": "-----BEGIN CERTIFICATE-----\nMIIBSDCB8KADAgECAgEFMAoGCCqGSM49BAMCMBIxEDAOBgNVBAMMB2Fub3RoZXIw\nIhgPMjAyNzAxMTUwNzQzMjBaGA8yMDI3MDExNTA4MTY0MFowEjEQMA4GA1UEAwwH\nYW5vdGhlcjBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABAeBDql0zqV3PmO4l/N+\nO+mgnnpf6blxpE0QZawqOpMRY35HpPmUZKD9zkSojsfXA6kYPB0GVS2eLWt2BpSB\nxXejMzAxMA8GA1UdEwEB/wQFMAMBAf8wDQYDVR0OBAYEBAUFBQUwDwYDVR0jBAgw\nBoAEBQUFBTAKBggqhkjOPQQDAgNHADBEAiAHyeOoTpNkvk5G04PXWUvx3kv3R2m4\nCb3D+VV9N0fmwwIgOzUr1Y8W+VlCNGiptf1ioM8qSHGm7e1M07okmCcwhic=\n-----END CERTIFICATE-----\n",
+                  "sha256": "5d25dc9ffa77df3423f10505238839233861bdf8567bda853f1e6a2b65fdfbb9"
+                }
+              ],
+              "signatures": [
+                {
+                  "path": [
+                    {
+                      "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                    },
+                    {
+                      "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                    }
+                  ],
+                  "timestamp_verification": {
+                    "path": [
+                      {
+                        "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                      },
+                      {
+                        "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-include-certificates-lists-the-certificates-of-64-rdp-signers-once",
+      "input": "limit-rdp-signers-64.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--include",
+        "certificates"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "certificates": [
+                {
+                  "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                },
+                {
+                  "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-include-certificates-lists-a-bundle-members-in-the-bundles-result",
+      "input": "good-appxbundle-multi.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--include",
+        "certificates"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "certificates": [
+                {
+                  "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                },
+                {
+                  "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/appx/bundle_packages/0/verification/certificates",
+          "/results/0/appx/bundle_packages/1/verification/certificates"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-certificates-lists-what-a-failed-entry-names",
+      "input": "policy-good-primary-untrusted-then-bad-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--include",
+        "certificates"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "certificates": [
+                {
+                  "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                },
+                {
+                  "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                },
+                {
+                  "sha256": "42797cec18c8da3e594059cf6c8c96491b1b56dec79529adac459d861b4a61bd"
+                }
+              ],
+              "signature_outcomes": [
+                {
+                  "verified": true
+                },
+                {
+                  "verified": false,
+                  "error": {
+                    "code": "untrusted_root",
+                    "details": {
+                      "certificate": {
+                        "sha256": "42797cec18c8da3e594059cf6c8c96491b1b56dec79529adac459d861b4a61bd"
+                      }
+                    }
+                  }
+                },
+                {
+                  "verified": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-include-a-file-that-verification-rejects-gains-nothing",
+      "input": "good-pe64.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/revoked.crl",
+        "--time",
+        "1800000000",
+        "--include",
+        "certificates",
+        "--include",
+        "crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/certificates",
+          "/results/0/crls",
+          "/results/0/error/details/crl/pem"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-certificates-of-an-integrity-only-result",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--include",
+        "certificates",
+        "--include",
+        "crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "certificates": [
+                {
+                  "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                },
+                {
+                  "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
+                },
+                {
+                  "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/crls",
+          "/results/0/signatures/0/path"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-crls-adds-nothing-when-revocation-is-not-checked",
+      "input": "tsa-good.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000",
+        "--include",
+        "crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/crls",
+          "/results/0/certificates"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-crls-gives-a-retrieved-crl-its-pem",
+      "input": "good-crl-discovery.exe",
+      "crl_responses": {
+        "http://crl.example.invalid/test.crl": "good.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls",
+        "--include",
+        "crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "crl_retrieval": {
+                "artifacts": [
+                  {
+                    "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796"
+                  }
+                ]
+              },
+              "crls": [
+                {
+                  "sha256": "8f8808824ea23e422ee22b86737d4626847d7d56226fa5990307fe079500e796",
+                  "pem": "-----BEGIN X509 CRL-----\nMIG0MF0CAQEwCgYIKoZIzj0EAwIwGjEYMBYGA1UEAwwPcnNzaWcgdGVzdCByb290\nGA8yMDI3MDExNTA3NTgyMFoYDzIwMjcwMTE1MDgxNjQwWqAOMAwwCgYDVR0UBAMC\nAQEwCgYIKoZIzj0EAwIDRwAwRAIgOpO0UAN1fnsDv6q6oRSHv3/ZpvCiPrM0r4kS\nKmBgq0gCIC5kQcJyxcZQ2/lNaY3RxODHSyis93mDzfQTP6YI0vCv\n-----END X509 CRL-----\n"
+                }
+              ]
+            }
+          ]
+        },
+        "crl_requests": [
+          "http://crl.example.invalid/test.crl"
+        ]
+      }
+    },
+    {
+      "id": "cli-include-certificates-can-take-a-result-past-a-report-limit",
+      "input": "limit-certificate-name-1048576.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--max-report-bytes",
+        "7000000",
+        "--include",
+        "certificates"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "resource_limit_exceeded",
+                "stage": "input",
+                "details": {
+                  "resource": "report_bytes",
+                  "limit": 7000000
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-include-without-certificates-the-same-result-fits-the-report-limit",
+      "input": "limit-certificate-name-1048576.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--max-report-bytes",
+        "7000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/certificates"
+        ]
       }
     }
   ]

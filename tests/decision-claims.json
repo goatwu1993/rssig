@@ -195,6 +195,33 @@
         "cli-report-vocabulary-digest-algorithm-and-asn1-tag-names",
         "cli-report-vocabulary-io-kind-of-a-missing-input",
         "cli-report-vocabulary-parse-purpose-and-attribute-names"
+      ],
+      "include": [
+        "cli-include-certificates-lists-each-certificate-once-as-pem",
+        "cli-include-crls-gives-each-crl-its-pem",
+        "cli-include-both-values-add-certificates-and-crl-pem",
+        "cli-include-without-the-option-a-result-holds-no-pem",
+        "cli-include-a-value-given-twice-counts-once",
+        "cli-include-an-unknown-value-is-a-usage-error",
+        "cli-include-certificates-lists-a-carried-certificate-off-the-path-before-the-root",
+        "cli-include-certificates-lists-a-token-certificate-on-no-path",
+        "cli-include-certificates-lists-the-certificates-of-64-rdp-signers-once",
+        "cli-include-certificates-lists-a-bundle-members-in-the-bundles-result",
+        "cli-include-certificates-lists-what-a-failed-entry-names",
+        "cli-include-a-file-that-verification-rejects-gains-nothing",
+        "cli-include-certificates-of-an-integrity-only-result",
+        "cli-include-crls-adds-nothing-when-revocation-is-not-checked",
+        "cli-include-crls-gives-a-retrieved-crl-its-pem",
+        "cli-include-certificates-can-take-a-result-past-a-report-limit",
+        "cli-include-without-certificates-the-same-result-fits-the-report-limit"
+      ],
+      "path-list": [
+        "cli-path-list-a-signer-and-its-timestamp-name-their-paths",
+        "cli-path-list-an-integrity-only-result-names-no-path",
+        "cli-path-list-a-bundle-member-names-its-path",
+        "cli-path-list-the-first-and-last-signer-of-an-rdp-file-name-their-paths",
+        "cli-path-list-a-subject-of-1024-octets-is-written",
+        "cli-path-list-a-subject-over-1024-octets-is-left-out"
       ]
     },
     "CRL": {

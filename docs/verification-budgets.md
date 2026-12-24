@@ -71,6 +71,21 @@ by a digest of its issuer's name among those of the search's certificates and ro
 What is decoded and reported is kept in lists with the room they need, and the certificates of a signature are dropped
 decoded once it is judged, before those nested in it are read.
 [What a verification holds and takes](#what-a-verification-holds-and-takes) states the bound.
+A `path` is within the bound: it holds a digest for each certificate of a path, and one text of the subject of each certificate of a
+SignedData, and of each configured root, whatever number of that SignedData's paths, or for a root of the verification's, name it. So that it can be asked for them, a result also keeps, asked or not, the octets of the certificates each
+RFC 3161 token carried, once for each token, and those of its store's CRLs, which are the store's own and outlive it with the result
+([library.md](library.md#a-result-names-each-path-and-holds-pem-when-asked)). A result asked for its certificates or its CRLs whole
+(`VerificationBundle::include_certificates` and `include_crls`, the command's `--include`) holds their PEM beside what the bound counts:
+at most seven fifths of the octets of each distinct certificate and of each CRL, and 64 octets for each; while a certificate read from
+its report is written, its own octets once more; and a digest, an entry and the markers for each.
+`what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes` pins the room of each PEM and that `unhex`, which reads a report's
+octets, takes exactly their room, and `a_pem_block_is_written_in_exactly_its_room` that a PEM's text has exactly its room; that the
+writer makes no other text of it, and a call no other copy, is the code's, and no test's yet (LIMIT-T063). So with both it
+holds, more than the bound, at most 3 times the octets of the file and its roots, a package's signature counted as it expands as the
+bound counts it, 2 times those of the store's CRLs, and 1 KiB for each certificate and CRL listed
+(CLI-T021, PR #401, whose description has the judged figures; the rows (j) of `held_memory_figures` print a process's peak with both, so a row shows the options only where they raise that peak).
+Each result that is asked counts for itself: a bundle member's `verification` is a result too, and a caller that asks it and then the bundle holds the member's certificates as PEM in both.
+Time has no bound of its own for these: a `path` is made from what a path's check has read, and the two methods read each octet a result holds of its certificates and CRLs a fixed number of times, one that tokens carry being hashed once for each copy carried and written once.
 Two values of `details.resource` are no counter of this budget but limits of one certificate, each from none:
 `certificate_name_bytes`, 1,048,576 octets of its issuer or subject, and `certificate_fields`, 16,384 elements of its tbsCertificate
 ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)). They stay when a counter goes.

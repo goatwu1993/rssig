@@ -2231,7 +2231,9 @@ and is reported only when no candidate failed for a reason ranked higher
 ### PATH-012: The reported anchor is the one whose constraints accepted the path
 
 When configured roots share a subject and key, `trust.chain` reports the one
-whose name constraints accepted the path.
+whose name constraints accepted the path, and `path`, which names the same
+certificates (CLI rule `path-list`, [cli.md](cli.md#candidate-rules);
+CLI-T021), names it last.
 
 - **Status:** Decided
 - **Decided by:** review fix, PR #40 (the first run reported a root whose
@@ -2950,7 +2952,11 @@ detail of its own (`not_before`, `not_after`, TIME-013).
   `what_a_failure_writes_does_not_grow_with_its_certificates`
   (`engine/src/tests/failure_certificates.rs`).
 - **Note:** what a result writes of a certificate is unchanged: a verified
-  signature's report holds it whole.
+  signature's report holds it whole. Its `path` names each certificate of the
+  path by this rule, the cut included, which that rule's cases pin on each
+  side (CLI rule `path-list`, [cli.md](cli.md#candidate-rules)), and
+  `--include certificates` writes the certificates an error of a result
+  names (CLI rule `include`).
 
 ### PATH-037: An issuer is found by its name as OpenSSL compares names
 

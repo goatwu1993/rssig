@@ -749,6 +749,8 @@ impl CrlReport {
             signature_algorithm: OidReport::new(signature_algorithm),
             role: CrlRole::Supplied,
             extensions: extensions(tbs.crl_extensions.as_deref().unwrap_or_default()),
+            pem: None,
+            der: Default::default(),
         }
     }
 }

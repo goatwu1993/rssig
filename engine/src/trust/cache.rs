@@ -24,7 +24,7 @@ use super::{
     names::NameDigest,
     rssig_path::{Anchor, AnchorFields, Names, anchor_fields, anchors_from},
 };
-use crate::domain::CertificateReport;
+use crate::domain::{CertificateReport, NamedCertificate};
 use alloc::{collections::BTreeMap, rc::Rc, sync::Arc, vec::Vec};
 use anyhow::{Context, Result};
 use core::cell::{Cell, OnceCell, RefCell};
@@ -165,6 +165,10 @@ impl ReadCrl {
     }
 }
 
+/// A root's report and its name, whose subject is one text for every path of
+/// a verification that ends at the root.
+type RootReport = (Arc<CertificateReport>, NamedCertificate);
+
 /// What has been read of the configured roots `key`, each part when it is
 /// first asked for. Every part is by index in configuration order.
 pub(super) struct ReadRoots {
@@ -176,7 +180,7 @@ pub(super) struct ReadRoots {
     with_eku: OnceCell<Vec<Option<DecodedCertificate>>>,
     subjects: OnceCell<Vec<NameDigest>>,
     /// The report of each root a path has ended at, by index.
-    reports: RefCell<BTreeMap<usize, Arc<CertificateReport>>>,
+    reports: RefCell<BTreeMap<usize, RootReport>>,
     /// [`ReadRoots::undecodable`] of each root a path has ended at and of its
     /// copies, by index.
     undecodable: RefCell<BTreeMap<usize, Option<UndecodableRoot>>>,
@@ -264,16 +268,22 @@ impl ReadRoots {
     /// decoded alone: a search without revocation, of a signer with an
     /// extKeyUsage ([`ReadRoots::with_eku`]), decodes no other but those of
     /// its key ([`ReadRoots::undecodable`]).
-    pub(super) fn report(&self, index: usize) -> Result<Option<Arc<CertificateReport>>> {
+    ///
+    /// With it comes the root's name, whose subject is one text for every
+    /// `path` that ends at the root (CLI-T021).
+    pub(super) fn report(&self, index: usize) -> Result<Option<RootReport>> {
         let Some(root) = self.key.get(index) else {
             return Ok(None);
         };
-        if let Some(report) = self.reports.borrow().get(&index) {
-            return Ok(Some(Arc::clone(report)));
+        if let Some(held) = self.reports.borrow().get(&index) {
+            return Ok(Some(held.clone()));
         }
-        let report = DecodedCertificate::decode(root.as_ref())?.report();
-        self.reports.borrow_mut().insert(index, Arc::clone(&report));
-        Ok(Some(report))
+        let decoded = DecodedCertificate::decode(root.as_ref())?;
+        let report = decoded.report();
+        let name = NamedCertificate::of_reported(&decoded, &report);
+        let held = (report, name);
+        self.reports.borrow_mut().insert(index, held.clone());
+        Ok(Some(held))
     }
 
     /// PATH-013 for the configured root `index`, which a path ends at: the

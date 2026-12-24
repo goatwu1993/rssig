@@ -11907,7 +11907,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-002-good-wrong-key-first"
+        "path-002-good-wrong-key-first",
+        "cli-include-certificates-lists-a-carried-certificate-off-the-path-before-the-root"
       ]
     },
     {
@@ -22324,6 +22325,17 @@
       ]
     },
     {
+      "file": "good-rfc3161-token-unused-certificate.msix",
+      "sha256": "7b120b1bbf03bb3024deff10f97a2adbbfd12d779414c88944bf5a510cfa33a6",
+      "bytes": 3096,
+      "description": "CLI-T021 fixture. Signed MSIX package whose RFC 3161 token holds, beside the test TSA's certificate, a certificate that no path goes through (CN=another, issued by CN=another): it verifies, and `--include certificates` lists that certificate after those of the paths. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/certificate_limits.rs::regenerate_certificate_limit_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cli-include-certificates-lists-a-token-certificate-on-no-path"
+      ]
+    },
+    {
       "file": "limit-certificate-name-nested.msix",
       "sha256": "5f35ef16638b8bc3ad41c37fd981e1d129d05788dbe20379421ba955ea9f6b2d",
       "bytes": 4424,
@@ -22379,6 +22391,28 @@
       "license": "Apache-2.0",
       "cases": [
         "path-042-an-error-leaves-out-a-subject-of-1025-octets"
+      ]
+    },
+    {
+      "file": "good-signer-subject-1024.exe",
+      "sha256": "955c6df5ccb07f977a21a6bb4070159965e078f7a08c382c87d5bffa51f756b6",
+      "bytes": 2808,
+      "description": "CLI-T021 fixture. bad-signer-eku-subject-1024.exe with codeSigning as the signer's one purpose: it verifies, and its `path` writes the signer's subject, whose Name is 1,024 octets of DER. Image, CMS and certificate signatures are valid. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/error_certificates.rs::regenerate_error_certificate_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cli-path-list-a-subject-of-1024-octets-is-written"
+      ]
+    },
+    {
+      "file": "good-signer-subject-1025.exe",
+      "sha256": "6aa1376e74423a2d9d6951806492aeba0aa2dfed0695dd46990ed9d433092b2d",
+      "bytes": 2808,
+      "description": "CLI-T021 fixture. good-signer-subject-1024.exe with a subject one octet longer, 1,025 of DER: it verifies, and its `path` gives subject_length in place of the signer's subject. Image, CMS and certificate signatures are valid. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/error_certificates.rs::regenerate_error_certificate_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "cli-path-list-a-subject-over-1024-octets-is-left-out"
       ]
     },
     {

@@ -27,6 +27,25 @@ reservation itself never refuses CLI input; input at the ceiling leaves no
 `resource_limit_exceeded` (LIMIT-T014,
 [verification budgets](verification-budgets.md#format-detection)).
 
+A result's `path` lists and what `--include` adds to it, `certificates` and
+each CRL's `pem` (CLI rule `include`, [cli.md](cli.md#candidate-rules)), are
+members of the result and count toward both report limits. PEM is four
+thirds of the DER and a line feed for each 64 characters, so beside CRLs of
+more than about 6 MiB in all, `--include crls` takes every result past the
+8 MiB of one file, and the file is refused as `report_bytes` (arithmetic;
+the case `cli-include-certificates-can-take-a-result-past-a-report-limit`
+pins the refusal at a lowered limit, and CRL-T142 tracks what a caller with
+such CRLs is given). Each file's result holds the PEM of every CRL the store
+held, and each counts it toward the 32 MiB of the batch: the results of a
+command of 128 files pass that beside CRLs of about 190 KB in all, less what
+each result holds besides. A file whose result does not fit what is left is
+then refused as `total_report_bytes` and spends none of it, so a later file
+with a smaller result is still accepted (LIMIT-007; arithmetic;
+`each_files_result_holds_the_stores_crls_toward_the_total_limit`
+in `tests/cli/include.rs` pins a refusal at a lowered limit). A result is
+measured after the option is applied, and a refused file's failure holds no
+PEM.
+
 The four options accept positive decimal byte counts up to their hard ceilings.
 A count/path/option violation is a configuration error: plain stderr, exit 2,
 and no JSON on stdout. Root/CRL loading failures use the same configuration

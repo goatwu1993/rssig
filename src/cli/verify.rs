@@ -20,6 +20,17 @@ enum Signatures {
     Any,
 }
 
+/// `--include`: what an accepted file's result holds whole when asked
+/// (CLI rule `include`, CLI-T021).
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum Include {
+    /// Each certificate of the verified signatures, and of the errors of
+    /// those set aside, once, as PEM.
+    Certificates,
+    /// Each CRL the trust store held, as PEM in its `crls` entry.
+    Crls,
+}
+
 #[derive(clap::Args)]
 pub(super) struct Args {
     #[arg(required = true)]
@@ -68,6 +79,12 @@ pub(super) struct Args {
     /// Reported in output.
     #[arg(long, value_enum, default_value_t = Signatures::All)]
     signatures: Signatures,
+    /// Add to the result of a file that verifies, as PEM: `certificates`,
+    /// each certificate of its verified signatures once; `crls`, each CRL
+    /// its trust store held, in that CRL's `crls` entry. Repeatable. The
+    /// result of a file that does not verify gains nothing.
+    #[arg(long, value_enum)]
+    include: Vec<Include>,
     /// Validation time as Unix seconds. Defaults to the current time.
     #[arg(long = "time")]
     at: Option<u64>,
@@ -95,6 +112,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         allow_countersignature_content_type,
         require_critical_tsa_eku,
         signatures,
+        include,
         at,
         json: _,
     } = args;
@@ -197,14 +215,26 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
                     ));
                 }
             }
-            if fetch_crls {
+            let verified = if fetch_crls {
                 // Each verification starts its source's allowances afresh
                 // (`CrlSource::begin_verification`): the built-in source's
                 // limits bound one file, not the batch.
                 verifier.verify_with_crl_source(bytes, hint.as_deref(), source)
             } else {
                 verifier.verify_with_hint(bytes, hint.as_deref())
-            }
+            };
+            // Only a file that verified gains anything, and before its
+            // result is measured (LIMIT-007): a failure's result is the same
+            // with and without the option.
+            verified.and_then(|mut verification| {
+                if include.contains(&Include::Certificates) {
+                    verification.include_certificates()?;
+                }
+                if include.contains(&Include::Crls) {
+                    verification.include_crls();
+                }
+                Ok(verification)
+            })
         },
         |file, file_hex, verification| {
             FileResult::Success(FileSuccess::new(file, verification).with_file_hex(file_hex))

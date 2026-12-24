@@ -174,6 +174,9 @@ struct Input {
     /// For a file whose signatures fail, how its verification ends, as
     /// [`failures::ended`] says it: under today's counters and with only `reports`.
     ends: Option<[String; 2]>,
+    /// Whether the result is then asked for its certificates and its CRLs
+    /// whole, as `--include certificates --include crls` asks (CLI-T021).
+    included: bool,
 }
 
 /// The SignerInfo of an RDP file by the certificate `der`, of key 1.
@@ -930,6 +933,145 @@ fn a_signature_holds_one_report_of_each_certificate() {
     }
 }
 
+/// What a result gains when it is asked for its certificates and CRLs whole
+/// is their PEM, held with the room it needs: at most seven fifths of the
+/// octets of each distinct certificate and of each CRL, and 64 octets of
+/// markers for each, beside what the verification held (CLI-T021). The
+/// octets a report's `der_hex` is read into take exactly their room, and a
+/// CRL's PEM is written from the octets its report held, read into nothing.
+/// A `path` holds a name for each of its certificates, and two paths that
+/// end at one root share the text of its subject.
+#[test]
+fn what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes() {
+    use crate::format::Format;
+    use alloc::sync::Arc;
+    let room = |octets: usize| octets * 7 / 5 + 64;
+    for (input, format) in [
+        (chains(2, 6, Shape::Pairs), Format::Pe),
+        (rdp_signers(2, 2, 1, Shape::Cns), Format::Rdp),
+    ] {
+        let (mut bundle, _, _) = verified(&input, format);
+        // The octets a CRL's PEM is written from are those its report held
+        // before it was asked: the same allocation, not a copy made to ask.
+        let held: Vec<_> = bundle.crls.iter().map(|crl| crl.der.0.clone()).collect();
+        bundle.include_certificates().unwrap();
+        bundle.include_crls();
+        let mut reports: Vec<_> = bundle
+            .signatures
+            .iter()
+            .flat_map(|signature| {
+                let path = signature.trust.iter().flat_map(|trust| &trust.chain);
+                signature.embedded_certificates.iter().chain(path)
+            })
+            .collect();
+        reports.sort_by(|a, b| a.sha256.cmp(&b.sha256));
+        reports.dedup_by(|a, b| a.sha256 == b.sha256);
+        assert_eq!(bundle.certificates.len(), reports.len());
+        for included in &bundle.certificates {
+            let report = reports.iter().find(|r| r.sha256 == included.sha256);
+            let octets = report.unwrap().der_hex.len() / 2;
+            let read = crate::domain::unhex(&report.unwrap().der_hex).unwrap();
+            assert_eq!(
+                (read.len(), read.capacity()),
+                (octets, octets),
+                "a certificate is read into more than its own octets"
+            );
+            assert!(
+                included.pem.capacity() <= room(octets),
+                "a certificate of {octets} octets is held as {} of PEM",
+                included.pem.capacity()
+            );
+        }
+        assert_eq!(bundle.crls.len(), input.crls.len());
+        for (crl, before) in bundle.crls.iter().zip(&held) {
+            assert!(Arc::ptr_eq(&crl.der.0[0], &before[0]));
+            let octets = crl.der.0[0].len();
+            let pem = crl.pem.as_ref().unwrap();
+            assert!(
+                pem.capacity() <= room(octets),
+                "a CRL of {octets} octets is held as {} of PEM",
+                pem.capacity()
+            );
+            // They are a CRL the store was given.
+            let stored = input.crls.iter().find(|der| ***der == *crl.der.0[0]);
+            assert!(stored.is_some());
+        }
+        // The paths of two signatures share the subject of the root they
+        // end at.
+        let [first, second] = &bundle.signatures[..] else {
+            panic!("two signatures")
+        };
+        let root = |signature: &crate::domain::SignatureReport| {
+            Arc::clone(signature.path.last().unwrap().subject.as_ref().unwrap())
+        };
+        assert!(Arc::ptr_eq(&root(first), &root(second)));
+    }
+}
+
+/// A result's entry of a CRL holds the store's own octets and no copy of
+/// them: one allocation that the store and the entry hold while the store
+/// lives, and the entry alone after; and its `Debug` writes how many
+/// encodings it holds, not their octets (CLI-T021).
+#[test]
+fn a_result_holds_the_octets_of_its_stores_crls_and_no_copy() {
+    use alloc::sync::Arc;
+    let input = rdp_signers(2, 2, 1, Shape::Cns);
+    let mut store = TrustStore::default();
+    store.add_roots(&root()).unwrap();
+    for crl in &input.crls {
+        store.add_crl(crl).unwrap();
+    }
+    // The budget holds what the verification read of the store, so it goes
+    // before the holders are counted.
+    let budget = crate::verify::budget::Budget::default();
+    let bundle = crate::verify::verify_inner_budget(
+        &input.file,
+        &opts(Some(&store), true),
+        crate::format::Format::Rdp,
+        &budget,
+    )
+    .unwrap();
+    drop(budget);
+    assert_eq!(bundle.crls.len(), input.crls.len());
+    let held = |crl: &crate::domain::CrlReport| Arc::strong_count(&crl.der.0[0]);
+    assert!(bundle.crls.iter().all(|crl| held(crl) == 2));
+    drop(store);
+    assert!(bundle.crls.iter().all(|crl| held(crl) == 1));
+    assert_eq!(format!("{:?}", bundle.crls[0].der), "HeldDer(1)");
+}
+
+/// A report's octets are read from hex of either case, two digits a byte,
+/// and from nothing else (CLI-T021).
+#[test]
+fn a_reports_octets_are_read_from_hex_of_either_case() {
+    use crate::domain::unhex;
+    assert_eq!(unhex("00a9AfF0"), Some(vec![0x00, 0xa9, 0xaf, 0xf0]));
+    assert_eq!(unhex(""), Some(Vec::new()));
+    for text in ["0", "abc", "0g", "g0", " 0", "0x", "+1", "é"] {
+        assert_eq!(unhex(text), None, "{text:?}");
+    }
+}
+
+/// A PEM block is the base64 of its octets in lines of 64 characters, only
+/// the last one padded, between its markers, and its text has exactly its
+/// room, at every length of the last line (CLI-T021).
+#[test]
+fn a_pem_block_is_written_in_exactly_its_room() {
+    use base64ct::{Base64, Encoding};
+    for octets in 0..=200_u8 {
+        let der: Vec<u8> = (0..octets).map(|n| n.wrapping_mul(7)).collect();
+        let text = crate::x509::pem("X509 CRL", &der);
+        assert_eq!(text.capacity(), text.len(), "{octets}");
+        let mut expected = String::from("-----BEGIN X509 CRL-----\n");
+        for line in Base64::encode_string(&der).as_bytes().chunks(64) {
+            expected.push_str(core::str::from_utf8(line).unwrap());
+            expected.push('\n');
+        }
+        expected.push_str("-----END X509 CRL-----\n");
+        assert_eq!(text, expected, "{octets}");
+    }
+}
+
 /// The report of the configured root a path ends at is the store's, the one
 /// exception: a file that carries the root lists a report of its own of it,
 /// equal and not the same. The signer's is the list's without a trust store
@@ -1188,6 +1330,9 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         if let Some(ends) = input.ends {
             std::fs::write(at.join("ends"), &ends[usize::from(!counters)]).unwrap();
         }
+        if input.included {
+            std::fs::write(at.join("included"), "").unwrap();
+        }
         for (kind, held) in [("crl", &input.crls), ("root", &input.roots)] {
             for (n, der) in held.iter().enumerate() {
                 std::fs::write(at.join(format!("{n}.{kind}")), der).unwrap();
@@ -1249,6 +1394,19 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     let start = std::time::Instant::now();
     let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
     let took = start.elapsed();
+    // What the options hold, and what writing it takes, is in the peak.
+    let included = read("included").is_ok();
+    let mut listed = 0;
+    let result = result.map(|mut bundle| {
+        if included {
+            bundle.include_certificates().unwrap();
+            bundle.include_crls();
+            assert!(!bundle.certificates.is_empty());
+            assert!(bundle.crls.iter().all(|crl| crl.pem.is_some()));
+            listed = bundle.certificates.len() + bundle.crls.len();
+        }
+        bundle
+    });
     let (peak, compared) = (status("VmHWM") - empty, crate::trust::time_compared());
     let verifies = result.is_ok();
     let ends = read("ends").ok();
@@ -1276,10 +1434,15 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     if format == Format::Appx {
         expands.add(&file);
     }
-    let bound = 40 * (file.len() - expands.stored + expands.parts + roots)
-        + 50 * crls
-        + (24 << 20)
-        + expands.largest;
+    // A package's signature is counted as it expands.
+    let counted = file.len() - expands.stored + expands.parts + roots;
+    let mut bound = 40 * counted + 50 * crls + (24 << 20) + expands.largest;
+    if included {
+        // CLI-T021: seven fifths of each certificate and CRL held as PEM,
+        // a certificate's own octets once more while it is written, and
+        // 1 KiB for each that is listed.
+        bound += 3 * counted + 2 * crls + (listed << 10);
+    }
     let excepted = read("excepted").map(|task| String::from_utf8(task).unwrap());
     std::println!(
         "{what}, {}: file {} KB, CRLs {} KB{}: searches in {took:.2?}, \
@@ -1495,6 +1658,48 @@ fn held_memory_figures() {
         };
         (what, Box::new(make) as Box<dyn Fn() -> Input>)
     }));
+    // (j) A result asked for its certificates and its CRLs whole (CLI-T021),
+    // of the rows that hold the most of their bound: paths of long
+    // certificates, a store's CRLs, a certificate as long as rssig reads,
+    // and the most of them a file of the command line's 128 MiB holds.
+    type Made = Box<dyn Fn() -> Input>;
+    let asked: [(&str, Made); 6] = [
+        (
+            "64 chains of 7, Pairs",
+            Box::new(|| chains(64, 6, Shape::Pairs)),
+        ),
+        (
+            "62 CRLs of the signer's issuer, Pairs",
+            Box::new(|| rdp_signers(1, 62, 0, Shape::Pairs)),
+        ),
+        (
+            "1 unused of two names of 1 MB, Pairs",
+            Box::new(|| unused(1, 2 * NAME, Shape::Pairs)),
+        ),
+        (
+            "an MSI of a signer and a countersigner of 1 MB, Pairs",
+            Box::new(|| long_countersigner_in_an_msi(Shape::Pairs)),
+        ),
+        (
+            "63 unused of two names of 1 MB, Pairs",
+            Box::new(|| unused(63, 2 * NAME, Shape::Pairs)),
+        ),
+        // A package's signature is compressed: what is listed is counted
+        // as it expands, not as the file holds it.
+        (
+            "an MSIX of three unused of an issuer of 1 MB, Pairs",
+            Box::new(|| long_names_in_a_package(Shape::Pairs)),
+        ),
+    ];
+    for (what, make) in asked {
+        inputs.push((
+            format!("(j) {what}, with its certificates and CRLs included"),
+            Box::new(move || Input {
+                included: true,
+                ..make()
+            }),
+        ));
+    }
     // Before the rows are numbered: each process sees the same list.
     if let Ok(only) = std::env::var("RSSIG_FIGURE_ONLY") {
         inputs.retain(|(what, _)| what.contains(&only));

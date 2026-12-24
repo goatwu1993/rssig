@@ -322,6 +322,7 @@ fn verify_chain_for(
             &Budget::default(),
             policy,
         )
+        .map(|trusted| trusted.report)
         // An untyped failure is tagged as the Authenticode verifier tags its
         // trust step (`verify/authenticode.rs`), so the code matches a
         // signed file's.

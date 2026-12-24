@@ -346,6 +346,15 @@ Diagnostic logging is opt-in through an injected `rssig_engine::log::Logger` (`v
 `rssig::cli::Host`); see `docs/logging.md`. There is no global logger, the binary injects none,
 and a logger must never change a result or write to stdout/stderr.
 
+`verify --include certificates` and `--include crls` add PEM to the result
+of a file that verifies, inside the JSON; rssig writes no certificate or CRL
+file. The result of a rejected file holds no PEM, so the CRLs retrieved for
+it are named and not given (CRL-T142), and neither are the certificates its
+error names; `certificates` leaves out a certificate of
+another form (`unverified_certificate_choices`), and what the options add
+counts toward the report limits ([host limits](host-limits.md)). See the
+rules `include` and `path-list` in [cli.md](cli.md#candidate-rules).
+
 NAVX embedded signatures use the shared verification engine; see `docs/navx.md` for envelope, SIP, hashing, and interoperability limits.
 
 None of this has had an independent security review, and passing fixtures are

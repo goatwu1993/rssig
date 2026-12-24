@@ -1212,6 +1212,39 @@ fn rdp_signers_hold_one_report_of_a_shared_issuer_and_authority() {
                 "signer {index} holds its own report of {what}"
             );
         }
+        // Each `path` names its chain, and within this file's one SignedData
+        // the subject of a certificate is one text for every path that names
+        // it (CLI-T021).
+        let named = &signer.path;
+        let named_above = &stamp(index).path;
+        for (names, reports) in [(named, chain), (named_above, above)] {
+            let of_names: Vec<_> = names
+                .iter()
+                .map(|n| (n.subject.as_deref(), &*n.sha256))
+                .collect();
+            let of_reports: Vec<_> = reports
+                .iter()
+                .map(|c| (Some(&*c.subject.display), &*c.sha256))
+                .collect();
+            assert_eq!(of_names, of_reports);
+        }
+        let (first_named, first_above) = (&signatures[0].path, &stamp(0).path);
+        for (what, held, shared) in [
+            ("the signer", &named[0], &first_named[0]),
+            ("the signer's issuer", &named[1], &first_named[1]),
+            ("the signer's root", &named[2], &first_named[2]),
+            ("the TSA", &named_above[0], &first_above[0]),
+            ("the TSA's issuer", &named_above[1], &first_named[1]),
+            ("the TSA's root", &named_above[2], &first_named[2]),
+        ] {
+            assert!(
+                Arc::ptr_eq(
+                    held.subject.as_ref().unwrap(),
+                    shared.subject.as_ref().unwrap()
+                ),
+                "signer {index} holds its own subject text of {what}"
+            );
+        }
     }
 }
 

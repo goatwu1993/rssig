@@ -40,6 +40,8 @@ mod package_parsing;
 #[path = "cli/policy.rs"]
 mod policy;
 
+#[path = "cli/include.rs"]
+mod include;
 #[path = "cli/signature_policy.rs"]
 mod signature_policy;
 #[path = "cli/signer_certificates.rs"]

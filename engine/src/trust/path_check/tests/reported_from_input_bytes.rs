@@ -99,13 +99,28 @@ fn an_intermediate_is_found_by_the_bytes_the_builder_read_and_reported_from_them
     let certificates = embedded();
     let found = embedded_certificate(&certificates, certificates[1].der()).unwrap();
     assert_eq!(found.der(), certificates[1].der());
-    let chain = TrustStore::chain_report(
-        certificates[0].report(),
+    let (chain, named) = TrustStore::chain_report(
+        &certificates[0],
         &path(vec![held(&certificates[1])]),
         &certificates,
         &TrustCache::default().roots(&store().roots),
     )
     .unwrap();
+    // The names are the reports' own, in the chain's order (CLI-T021).
+    let reported: Vec<_> = chain
+        .iter()
+        .map(|report| {
+            (
+                Some(report.subject.display.as_str()),
+                report.sha256.as_str(),
+            )
+        })
+        .collect();
+    let names: Vec<_> = named
+        .iter()
+        .map(|name| (name.subject.as_deref(), name.sha256.as_str()))
+        .collect();
+    assert_eq!(names, reported);
     assert_eq!(chain.len(), 3);
     assert_eq!(chain[0].der_hex, crate::domain::hex(certificates[0].der()));
     assert_eq!(chain[1].der_hex, crate::domain::hex(certificates[1].der()));
@@ -217,7 +232,7 @@ fn an_intermediate_that_is_not_embedded_fails_the_chain_report() {
     );
     assert!(embedded_certificate(&certificates, foreign.as_ref()).is_none());
     let error = TrustStore::chain_report(
-        certificates[0].report(),
+        &certificates[0],
         &path(vec![foreign]),
         &certificates,
         &TrustCache::default().roots(&store().roots),
