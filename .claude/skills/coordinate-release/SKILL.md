@@ -68,7 +68,9 @@ do not infer one.
   prints "Open pull requests: not read", start nothing.
 - **How many.** Three working sessions, unless the owner names another
   number. Never together: two tasks that name the same file under
-  `changes`, two that rename cases, fixtures or decision entries, a task
+  `changes`, two that rename cases, fixtures or decision entries (except
+  0.4.0's numbering tasks that its release task's document lists as running
+  together, at most three at once: owner, 2026-12-24), a task
   and one it waits for. Before a task is taken it
   has no scope, so judge from the entries.
 - **Model and effort.** High effort, on the model the task's `review`

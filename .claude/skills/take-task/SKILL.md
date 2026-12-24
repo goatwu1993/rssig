@@ -135,8 +135,14 @@ skill the commit, the title and the description. What they leave open:
 1. **Before marking ready**, the scope's `changes` matches the diff, the
    commit holds all its bookkeeping
    (pr-maintenance, "One commit"), and each follow-up has its entry and
-   its line in the milestone file this task is in (`required`, unless the
-   description says why `if-ready`; a task in no milestone adds none).
+   its line in the milestone file this task is in (`required` when its entry
+   names a file rssig wrongly accepts or rejects, a crash, a time or memory
+   cost over a stated bound, or a change to a code, or to a member other than
+   prose, that a file's JSON result has today (a new member alone is none);
+   when a required task or an exit criterion, other than the one that waits
+   for every required task, needs it; or when the owner put it in this
+   release; else `if-ready`; the description gives the class and the reason;
+   a task in no milestone adds none).
 2. Mark the pull request ready and run the `review-loop` skill. Each
    round's reviewer is a subagent on the model the scope's `review` names,
    given what its "Each round" step 1 lists. The scope's `risk` decides
