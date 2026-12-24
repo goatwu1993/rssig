@@ -73,12 +73,12 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T153` | CRL-T152 feat: Report what the status of a CRL signer relied on |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
-| `PATH` | `PATH-T081` | PATH-T080 docs: Trim the PATH entries over the word limit |
+| `PATH` | `PATH-T082` | PATH-T081 fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts |
 | `TSA` | `TSA-T018` | TSA-T017 docs: Trim the TSA entries over the word limit |
 | `CMS` | `CMS-T023` | CMS-T022 docs: Trim the CMS entries over the word limit |
 | `ALG` | `ALG-T017` | ALG-T016 docs: Trim the ALG entries over the word limit |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T067` | LIMIT-T066 test: Give the row of `held_memory_figures` for a signer and a countersigner of 1 MB a margin over a process's spread |
+| `LIMIT` | `LIMIT-T069` | LIMIT-T068 fix: Bound what a directoryName that TSA-006 compares with a token's `tsa` field holds |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -109,7 +109,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T058, LIMIT-T061 and TEST-T062.
+  counter goes. Waits for LIMIT-T058 and TEST-T062.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -131,10 +131,8 @@ that.
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
   803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
   8 MB of empty URIs takes 44.5 times, within the 50 of [verification-budgets.md](docs/verification-budgets.md), and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
-- [ ] **LIMIT-T061** fix: Read a certificate's GeneralNames without holding every name decoded.
-  `certificate_extension_defect` (`engine/src/trust/extensions.rs`) decodes a subjectAltName, nameConstraints, cRLDistributionPoints or authorityKeyIdentifier whole, and `check_signer`
-  runs it before the path builder refuses a certificate over its size (PATH-016). So a signer certificate filled with empty names holds many times its octets while it is read, and only
-  the budget's counters of octets, which LIMIT-T027 removes, bound how large it can be. Like LIMIT-T054, but the memory is freed and the file fails.
+  LIMIT-T061's reader of one name (`OneName`, `engine/src/set_order.rs`) and its comparison with the whole decode are there to use; what is left is also what a CRL
+  keeps of its names, an allocation each, to look them up.
 - [ ] **LIMIT-T062** fix: Write long text an error quotes from a file by its length and SHA-256.
   A digest, a timestamp's `tsa_name`, an algorithm's parameters, an OID and other text of the file go into `details` and the message at any length, and
   are held up to 12 times (LIMIT-T053's measurement). Settled with step 4 of the redesigned result (LIMIT-T043) or before it, as both
@@ -1251,6 +1249,9 @@ that.
 
 ### PATH
 
+- [ ] **PATH-T081** fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts.
+  Either add `details.failure` to its error and, for a timestamp's signer, change the code from `invalid_timestamp` to PATH-016's `certificate_chain_invalid` (asked
+  of the owner first if it moves a pinned case); or correct PATH-016, PATH-026, docs/problems.md and docs/library.md to what `signer_error` gives. Found by LIMIT-T061.
 - [ ] **PATH-T004** refactor: Attach the claimed `PATH-` cases. Name existing
   entries for the cases claimed under `attach` (every format's untrusted-root
   case), and add a PATH entry for `certificate-signature`.
@@ -1316,7 +1317,9 @@ that.
   and report PATH-013's `malformed_extension` details for one that does not
   decode, which TSA-006's check now reports as a bare `invalid_timestamp`
   (found in PR #153). The fix moves `match_tsa_name`'s oversized edge seed,
-  whose rejection its seed tests pin, to a match.
+  whose rejection its seed tests pin, to a match. Lifting the cap accepts more,
+  so it is asked first; and the names are to be read one at a time, as
+  LIMIT-T061 judges them, or every one is held decoded again.
 - [ ] **TSA-T007** test: Pin a malformed tsa field and TSA subjectAltName in
   the portable spec. Only unit tests pin TSA-006's rejection of a `tsa`
   field that is not one GeneralName and of an undecodable subjectAltName
@@ -1361,6 +1364,12 @@ that.
 
 ### LIMIT
 
+- [ ] **LIMIT-T067** fix: Read a certificate's distribution points one name at a time in the public `crl_distribution_points`.
+  It decodes the whole cRLDistributionPoints, many times its octets, before it stops at `MAX_LISTED_URLS`. Only a library caller reaches it
+  with a certificate over 65,534 octets, on input it chose; retrieval asks about path certificates alone. Found by LIMIT-T061.
+- [ ] **LIMIT-T068** fix: Bound what a directoryName that TSA-006 compares with a token's `tsa` field holds.
+  `CanonicalName` (`engine/src/trust/names.rs`) decodes such a name whole, at any length. Prepare it one RDN at a time, or refuse one over OpenSSL's 1 MiB among
+  those TSA-006 compares alone: a cap on every GeneralName accepts more (PATH-041). Found by LIMIT-T061. Detail in [limit-t068.md](docs/tasks/limit-t068.md).
 - [ ] **LIMIT-T034** docs: Compare each format's structural caps with Microsoft's documentation, then osslsigncode, jsign and relic.
   [parser-bounds.md](docs/parser-bounds.md) and the format indexes hold caps
   on ZIP, XML, MSI, RDP and script input that OpenSSL and Bouncy Castle

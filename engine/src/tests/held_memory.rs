@@ -8,6 +8,8 @@ use rdp_fixtures::{frame, signer as rdp_signer};
 use x509_cert::ext::Extension;
 
 mod failures;
+#[cfg(feature = "path-differential")]
+mod names;
 
 /// The least octets one element of a report's lists takes in a certificate,
 /// by kind: what makes a report longest for its certificate.
@@ -175,12 +177,18 @@ struct Input {
     /// What refuses it with only `reports` left, as [`print_held`] says it, for
     /// a file that must not verify there.
     refused: Option<&'static str>,
-    /// For a file whose signatures fail, how its verification ends, as
-    /// [`failures::ended`] says it: under today's counters and with only `reports`.
+    /// For a file whose signatures fail, and for one of a row (l), how its
+    /// verification ends, as [`failures::ended`] says it: under today's counters
+    /// and with only `reports`.
     ends: Option<[String; 2]>,
     /// Whether the result is then asked for its certificates and its CRLs
     /// whole, as `--include certificates --include crls` asks (CLI-T021).
     included: bool,
+    /// What its error's message is, where no limit refuses it.
+    says: Option<String>,
+    /// How many times the octets of the file and its roots it may hold, beside the
+    /// 24 MiB: 40 where it says nothing.
+    times: Option<usize>,
 }
 
 /// The SignerInfo of an RDP file by the certificate `der`, of key 1.
@@ -1383,6 +1391,12 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         if input.included {
             std::fs::write(at.join("included"), "").unwrap();
         }
+        if let Some(says) = &input.says {
+            std::fs::write(at.join("says"), says).unwrap();
+        }
+        if let Some(times) = input.times {
+            std::fs::write(at.join("times"), times.to_string()).unwrap();
+        }
         for (kind, held) in [("crl", &input.crls), ("root", &input.roots)] {
             for (n, der) in held.iter().enumerate() {
                 std::fs::write(at.join(format!("{n}.{kind}")), der).unwrap();
@@ -1462,6 +1476,11 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     let ends = read("ends").ok();
     let ends = ends.map(|text| String::from_utf8(text).unwrap());
     let ended = ends.as_ref().map(|_| failures::ended(&result));
+    // Of an error that is no limit's, whose message has its own words.
+    let message = result.as_ref().err().and_then(|error| {
+        let error = error.downcast_ref::<crate::domain::VerificationError>()?;
+        (!error.details.contains_key("resource")).then(|| error.message.clone())
+    });
     let said = match result {
         Ok(bundle) => format!("{} signatures good", bundle.signatures.len()),
         Err(error) => {
@@ -1484,9 +1503,12 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     if format == Format::Appx {
         expands.add(&file);
     }
+    let times = read("times").map_or(40, |times| {
+        String::from_utf8(times).unwrap().parse().unwrap()
+    });
     // A package's signature is counted as it expands.
     let counted = file.len() - expands.stored + expands.parts + roots;
-    let mut bound = 40 * counted + 50 * crls + (24 << 20) + expands.largest;
+    let mut bound = times * counted + 50 * crls + (24 << 20) + expands.largest;
     if included {
         // CLI-T021: seven fifths of each certificate and CRL held as PEM,
         // a certificate's own octets once more while it is written, and
@@ -1513,6 +1535,9 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         },
     );
     assert_eq!(ended, ends, "{what}: how it ends");
+    if let (Ok(says), Some(message)) = (read("says"), message) {
+        assert_eq!(message, String::from_utf8(says).unwrap(), "{what}");
+    }
     if ends.is_none() && !counters {
         let refused = read("refused").ok();
         let refused = refused.map(|text| String::from_utf8(text).unwrap());
@@ -1758,6 +1783,8 @@ fn held_memory_figures() {
             }),
         ));
     }
+    // (l) Certificates filled by what judging their extensions reads (LIMIT-T061).
+    inputs.extend(names::rows());
     // Before the rows are numbered: each process sees the same list.
     if let Ok(only) = std::env::var("RSSIG_FIGURE_ONLY") {
         inputs.retain(|(what, _)| what.contains(&only));

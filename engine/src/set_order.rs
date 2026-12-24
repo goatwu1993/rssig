@@ -26,8 +26,8 @@
 //!
 //! The octets rssig hashes, verifies, compares and reports are the file's, not
 //! this copy's: only the names' decoders (`crate::universal_string`) and
-//! `extension_value`, through which `certificate_extension_value` reads, call
-//! this.
+//! `extension_value`, through which `certificate_extension_value` reads, and
+//! `judge`, which keeps none of a certificate extension's names, call this.
 #[cfg(feature = "verify-core")]
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -248,8 +248,8 @@ holds_names! {
 }
 
 /// The value of an extension that holds names, decoded as x509-cert does. With
-/// [`certificate_extension_value`], which calls it, the only way to decode one
-/// in the engine, as `crate::universal_string` is for a name; `make
+/// [`certificate_extension_value`], which calls it, and [`judge`], which keeps
+/// none of its names, the only way to decode one in the engine, as `crate::universal_string` is for a name; `make
 /// lint-decoders` pins both.
 #[cfg(feature = "verify-core")]
 pub(crate) fn extension_value<T: HoldsNames>(value: &[u8]) -> Result<T, ::der::Error> {
@@ -270,6 +270,300 @@ pub(crate) fn certificate_extension_value<T: HoldsNames>(value: &[u8]) -> Result
     }
     Ok(read)
 }
+
+/// An extension [`judge`] reads without its names. This and the types it is read
+/// as are this module's own: `der` reads each from any octets, and only `judge`
+/// gives it a value put in order.
+#[cfg(feature = "verify-core")]
+trait Judged: HoldsNames {
+    /// What it is read as, by the calls `der` and x509-cert's derived decoders
+    /// make for it, so that the error is theirs, to its kind and octet.
+    type Read: for<'a> ::der::Decode<'a> + Element;
+}
+
+#[cfg(feature = "verify-core")]
+impl Judged for x509_cert::ext::pkix::SubjectAltName {
+    type Read = Each<OneName>;
+}
+
+#[cfg(feature = "verify-core")]
+impl Judged for x509_cert::ext::pkix::NameConstraints {
+    type Read = Constraints;
+}
+
+#[cfg(feature = "verify-core")]
+impl Judged for x509_cert::ext::pkix::CrlDistributionPoints {
+    type Read = Each<Point>;
+}
+
+#[cfg(feature = "verify-core")]
+impl Judged for x509_cert::ext::pkix::AuthorityKeyIdentifier {
+    type Read = KeyIdentifier;
+}
+
+/// Whether `value` decodes as the certificate's extension `T`: the error of
+/// [`certificate_extension_value`], or whether it is a cRLDistributionPoints
+/// with a point that names no CRL (PATH-038). Each
+/// element of its lists is dropped as it is read (LIMIT-T061). A list of empty
+/// names takes 40 times its octets decoded, and a signer's extensions are
+/// judged before the path builder refuses it for its length. The answer is
+/// handed out only when the whole value decodes.
+#[cfg(feature = "verify-core")]
+#[expect(private_bounds, reason = "no other module may decode what is read")]
+pub(crate) fn judge<T: Judged>(value: &[u8]) -> Result<bool, ::der::Error> {
+    judged_as::<T::Read>(value, T::SHAPE).map(|read| read.names_no_crl())
+}
+
+/// `value`, an extension of `shape` put in order, read as `R`.
+#[cfg(feature = "verify-core")]
+fn judged_as<R: for<'a> ::der::Decode<'a>>(value: &[u8], shape: Shape) -> Result<R, ::der::Error> {
+    let read = R::from_der(&in_order(value, shape))?;
+    if !fields_ascend(value, shape) {
+        let tag = ::der::Tag::Sequence;
+        return Err(::der::ErrorKind::Noncanonical { tag }.into());
+    }
+    Ok(read)
+}
+
+/// What [`judge`] gives `der`, for the tests that it is in order.
+#[cfg(all(test, feature = "verify"))]
+pub(crate) fn given_by_judge<R: for<'a> ::der::Decode<'a>>(
+    value: &[u8],
+    shape: Shape,
+) -> Result<R, ::der::Error> {
+    judged_as(value, shape)
+}
+
+/// What [`judge`] reads: an element of a list, or the list.
+#[cfg(feature = "verify-core")]
+trait Element {
+    /// Whether it is, or holds, a distribution point that names no CRL (PATH-038).
+    fn names_no_crl(&self) -> bool {
+        false
+    }
+}
+
+/// A SEQUENCE OF read as `der` reads a `Vec`, but for keeping its elements.
+#[cfg(feature = "verify-core")]
+struct Each<T> {
+    /// Whether it has no element.
+    empty: bool,
+    /// Whether an element [`Element::names_no_crl`].
+    names_no_crl: bool,
+    of: core::marker::PhantomData<T>,
+}
+
+#[cfg(feature = "verify-core")]
+impl<T> Element for Each<T> {
+    fn names_no_crl(&self) -> bool {
+        self.names_no_crl
+    }
+}
+
+/// A GeneralName, a directoryName's RDNs read one at a time.
+#[cfg(feature = "verify-core")]
+struct OneName;
+
+#[cfg(feature = "verify-core")]
+impl Element for OneName {}
+
+#[cfg(feature = "verify-core")]
+impl Element for x509_cert::name::RelativeDistinguishedName {}
+
+/// A GeneralSubtree.
+#[cfg(feature = "verify-core")]
+struct Subtree;
+
+#[cfg(feature = "verify-core")]
+impl Element for Subtree {}
+
+/// A NameConstraints.
+#[cfg(feature = "verify-core")]
+struct Constraints;
+
+#[cfg(feature = "verify-core")]
+impl Element for Constraints {}
+
+/// An AuthorityKeyIdentifier.
+#[cfg(feature = "verify-core")]
+struct KeyIdentifier;
+
+#[cfg(feature = "verify-core")]
+impl Element for KeyIdentifier {}
+
+/// A DistributionPoint.
+#[cfg(feature = "verify-core")]
+struct Point {
+    /// PATH-038: whether it has no distributionPoint and no cRLIssuer that
+    /// holds a name, which RFC 5280 section 4.2.1.13 forbids ("either
+    /// distributionPoint or cRLIssuer MUST be present") and OpenSSL's
+    /// `setup_dp` rejects (`dp->distpoint == NULL &&
+    /// sk_GENERAL_NAME_num(dp->CRLissuer) <= 0`), marking the certificate
+    /// invalid.
+    names_no_crl: bool,
+}
+
+#[cfg(feature = "verify-core")]
+impl Element for Point {
+    fn names_no_crl(&self) -> bool {
+        self.names_no_crl
+    }
+}
+
+/// A DistributionPointName.
+#[cfg(feature = "verify-core")]
+struct PointName;
+
+// The functions that read them, each named so that the check of the engine's
+// decoders of names can list it (`tests/repository/name_decoders.rs`).
+
+#[cfg(feature = "verify-core")]
+fn read_each<'a, T, R>(reader: &mut R) -> ::der::Result<Each<T>>
+where
+    T: ::der::Decode<'a> + Element,
+    R: ::der::Reader<'a>,
+{
+    let mut each = Each {
+        empty: true,
+        names_no_crl: false,
+        of: core::marker::PhantomData,
+    };
+    while !reader.is_finished() {
+        #[cfg(test)]
+        let held = elements::Held::new();
+        // Not `reader.decode()`, which adds this list's own position to an
+        // error's: `Vec` does not.
+        let element = T::decode(reader)?;
+        #[cfg(test)]
+        let element = held.with(element);
+        each.empty = false;
+        each.names_no_crl |= element.names_no_crl();
+    }
+    Ok(each)
+}
+
+#[cfg(feature = "verify-core")]
+fn read_name<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<OneName> {
+    use ::der::{Decode, Tag, TagNumber, asn1::ContextSpecific};
+    use x509_cert::{ext::pkix::name::GeneralName, name::RelativeDistinguishedName};
+    const DIRECTORY_NAME: Tag = Tag::ContextSpecific {
+        number: TagNumber::N4,
+        constructed: true,
+    };
+    if reader.peek_tag()? == DIRECTORY_NAME {
+        ContextSpecific::<Each<RelativeDistinguishedName>>::decode(reader)?;
+    } else {
+        GeneralName::decode(reader)?;
+    }
+    Ok(OneName)
+}
+
+#[cfg(feature = "verify-core")]
+fn read_subtree<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<Subtree> {
+    use ::der::{TagNumber, asn1::ContextSpecific};
+    // A field that is not optional: the derive's `reader.decode()`.
+    reader.decode::<OneName>()?;
+    ContextSpecific::<u32>::decode_implicit(reader, TagNumber::N0)?;
+    ContextSpecific::<u32>::decode_implicit(reader, TagNumber::N1)?;
+    Ok(Subtree)
+}
+
+#[cfg(feature = "verify-core")]
+fn read_constraints<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<Constraints> {
+    use ::der::{TagNumber, asn1::ContextSpecific};
+    ContextSpecific::<Each<Subtree>>::decode_implicit(reader, TagNumber::N0)?;
+    ContextSpecific::<Each<Subtree>>::decode_implicit(reader, TagNumber::N1)?;
+    Ok(Constraints)
+}
+
+#[cfg(feature = "verify-core")]
+fn read_key_identifier<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<KeyIdentifier> {
+    use ::der::{TagNumber, asn1::ContextSpecific, asn1::OctetString};
+    use x509_cert::serial_number::SerialNumber;
+    ContextSpecific::<OctetString>::decode_implicit(reader, TagNumber::N0)?;
+    ContextSpecific::<Each<OneName>>::decode_implicit(reader, TagNumber::N1)?;
+    ContextSpecific::<SerialNumber>::decode_implicit(reader, TagNumber::N2)?;
+    Ok(KeyIdentifier)
+}
+
+#[cfg(feature = "verify-core")]
+fn read_point<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<Point> {
+    use ::der::{TagNumber, asn1::ContextSpecific};
+    use x509_cert::ext::pkix::crl::dp::ReasonFlags;
+    let name = ContextSpecific::<PointName>::decode_explicit(reader, TagNumber::N0)?;
+    ContextSpecific::<ReasonFlags>::decode_implicit(reader, TagNumber::N1)?;
+    let issuers = ContextSpecific::<Each<OneName>>::decode_implicit(reader, TagNumber::N2)?;
+    Ok(Point {
+        names_no_crl: name.is_none() && issuers.is_none_or(|issuers| issuers.value.empty),
+    })
+}
+
+#[cfg(feature = "verify-core")]
+fn read_point_name<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<PointName> {
+    use ::der::{Tag, TagNumber, asn1::ContextSpecific};
+    use x509_cert::name::RelativeDistinguishedName;
+    match reader.peek_tag()? {
+        Tag::ContextSpecific {
+            number: TagNumber::N0,
+            constructed: true,
+        } => {
+            ContextSpecific::<Each<OneName>>::decode_implicit(reader, TagNumber::N0)?;
+        }
+        Tag::ContextSpecific {
+            number: TagNumber::N1,
+            constructed: true,
+        } => {
+            ContextSpecific::<RelativeDistinguishedName>::decode_implicit(reader, TagNumber::N1)?;
+        }
+        actual => {
+            let expected = None;
+            return Err(::der::ErrorKind::TagUnexpected { expected, actual }.into());
+        }
+    }
+    Ok(PointName)
+}
+
+/// Has `der` read a SEQUENCE by one of these functions, as the types it derives
+/// a decoder for, or a CHOICE.
+#[cfg(feature = "verify-core")]
+macro_rules! read_by {
+    (SEQUENCE $read:ty $(, $of:ident)?: $function:ident) => {
+        impl<'a $(, $of: ::der::Decode<'a> + Element)?> ::der::DecodeValue<'a> for $read {
+            fn decode_value<R: ::der::Reader<'a>>(
+                reader: &mut R,
+                header: ::der::Header,
+            ) -> ::der::Result<Self> {
+                reader.read_nested(header.length, |reader| $function(reader))
+            }
+        }
+
+        impl $(<$of>)? ::der::FixedTag for $read {
+            const TAG: ::der::Tag = ::der::Tag::Sequence;
+        }
+    };
+    (CHOICE $read:ty: $function:ident) => {
+        impl<'a> ::der::Decode<'a> for $read {
+            fn decode<R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<Self> {
+                $function(reader)
+            }
+        }
+    };
+}
+
+#[cfg(feature = "verify-core")]
+read_by!(SEQUENCE Each<T>, T: read_each);
+#[cfg(feature = "verify-core")]
+read_by!(SEQUENCE Subtree: read_subtree);
+#[cfg(feature = "verify-core")]
+read_by!(SEQUENCE Constraints: read_constraints);
+#[cfg(feature = "verify-core")]
+read_by!(SEQUENCE KeyIdentifier: read_key_identifier);
+#[cfg(feature = "verify-core")]
+read_by!(SEQUENCE Point: read_point);
+#[cfg(feature = "verify-core")]
+read_by!(CHOICE OneName: read_name);
+#[cfg(feature = "verify-core")]
+read_by!(CHOICE PointName: read_point_name);
 
 /// Whether the tagged fields of a SEQUENCE of these contents stand once each and
 /// in the order of their numbers.
@@ -340,12 +634,66 @@ pub(crate) fn only(
     Ok(first)
 }
 
+/// How many elements of the lists [`judge`] reads are held at once, for the
+/// tests that it keeps none: a count that falls when an element is dropped,
+/// not when a call returns.
+#[cfg(all(test, feature = "verify-core"))]
+pub(crate) mod elements {
+    use core::cell::Cell;
+    std::thread_local! {
+        /// Held now, the most held, and read in all.
+        static ELEMENTS: Cell<[usize; 3]> = const { Cell::new([0; 3]) };
+    }
+
+    /// Kept with an element from before it is read until it is dropped.
+    pub(super) struct Held;
+
+    impl Held {
+        pub(super) fn new() -> Self {
+            let [held, most, read] = ELEMENTS.get();
+            ELEMENTS.set([held + 1, most.max(held + 1), read + 1]);
+            Self
+        }
+
+        pub(super) fn with<T>(self, element: T) -> With<T> {
+            With(element, self)
+        }
+    }
+
+    /// An element and its count.
+    pub(super) struct With<T>(T, #[allow(dead_code)] Held);
+
+    impl<T> core::ops::Deref for With<T> {
+        type Target = T;
+        fn deref(&self) -> &T {
+            &self.0
+        }
+    }
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            let [held, most, read] = ELEMENTS.get();
+            ELEMENTS.set([held - 1, most, read]);
+        }
+    }
+
+    /// The most held at once and how many were read, since last asked.
+    pub(crate) fn take() -> (usize, usize) {
+        let [held, most, read] = ELEMENTS.replace([0; 3]);
+        assert_eq!(held, 0, "an element outlived its reading");
+        (most, read)
+    }
+}
+
 /// Fuzzing and tests only: panics unless x509-cert reads `der`, taken for each
 /// kind of encoding that holds names, the same with its RDNs put in order as
 /// it was written: one value, or one error at one octet. The value of each
 /// extension of a certificate or CRL is read so too. And unless each RDN is
 /// then in the order of its attributes' octets, which `der` would sort it into
-/// again whatever this gave it, but in quadratic time. `None`, unread, for more
+/// again whatever this gave it, but in quadratic time. And unless [`judge`]
+/// gives the error decoding the value whole does, and its extension is judged
+/// as one decoded whole is, a policyMappings too (`crate::trust::check_judged`,
+/// LIMIT-T061). `None`, unread, for more
 /// octets than `der` sorts in a moment, as it is the oracle.
 #[cfg(any(
     all(test, feature = "verify"),
@@ -372,6 +720,9 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
         read.ok()
     }
     fn value(der: &[u8]) {
+        for id in [17, 30, 31, 33, 35] {
+            crate::trust::check_judged(id, der);
+        }
         same::<pkix::SubjectAltName>(der, Shape::GeneralNames);
         same::<pkix::NameConstraints>(der, Shape::NameConstraints);
         same::<pkix::CrlDistributionPoints>(der, Shape::DistributionPoints);

@@ -580,9 +580,9 @@ pub(super) fn rust_sources() -> Vec<(String, String)> {
 /// maintenance run writes has passed `generate_each`'s checks. The engine's
 /// other file writes put in the system temporary directory the temporary
 /// signing key and certificate `msi_fixtures` gives an external signer, and
-/// the inputs `held_memory` and `set_aside_figures` measure in another process;
-/// `held_memory` and `bundle_report_figures`, whose `reset_peak`
-/// `set_aside_figures` calls, also reset a process's peak memory in `/proc`.
+/// the inputs `held_memory`, its `names` and `set_aside_figures` measure in
+/// another process; `held_memory`, `names` and `bundle_report_figures`, whose
+/// `reset_peak` `set_aside_figures` calls, also reset a process's peak memory in `/proc`.
 /// It searches this package's sources for the standard library's and `cfb`'s
 /// ways to create, write, copy or rename a file, imported grouped, aliased or
 /// not; a call split across lines escapes it, and the root package is not
@@ -620,7 +620,8 @@ fn only_write_files_writes_fixtures() {
         [
             ("src/tests/bundle_report_figures.rs".to_owned(), 1),
             ("src/tests/generated_fixtures.rs".to_owned(), 1),
-            ("src/tests/held_memory.rs".to_owned(), 9),
+            ("src/tests/held_memory.rs".to_owned(), 11),
+            ("src/tests/held_memory/names.rs".to_owned(), 2),
             ("src/tests/msi_fixtures.rs".to_owned(), 2),
             ("src/tests/set_aside_figures.rs".to_owned(), 1),
         ]

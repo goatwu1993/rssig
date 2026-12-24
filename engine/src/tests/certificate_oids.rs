@@ -486,7 +486,7 @@ fn a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary() {
 
 /// LIMIT-T051: a name, or an extension that holds one, is decoded in the
 /// engine only by `universal_string` and by `set_order::extension_value`,
-/// `certificate_extension_value` and `extension`, which give `der` each RDN in
+/// `certificate_extension_value`, `extension` and `judge`, which give `der` each RDN in
 /// order: another call of x509-cert's decoder in code that is not a test would
 /// let `der` sort an RDN by insertion. This finds one that names the type, as
 /// `decoded_out_of_order` says, in a run of `cargo test`; one whose type
@@ -545,6 +545,13 @@ fn a_name_or_its_extension_is_decoded_only_in_order() {
         "Vec::<AccessDescription>::from_der(value)",
         "TbsCertList::decode(reader)",
         "names::<NameConstraints>(value)",
+        // `judge` is `set_order`'s only where the call says so.
+        "judge::<NameConstraints>(value)",
+        "policy::judge::<NameConstraints>(value)",
+        "other_set_order::judge::<NameConstraints>(value)",
+        "other::set_order::judge::<NameConstraints>(value)",
+        "set_order::judged::<NameConstraints>(value)",
+        "set_order::judge::<NameConstraints>(NameConstraints::from_der(value))",
         "as_type::<x509_cert::ext::pkix::FreshestCrl>(value)",
         "<SubjectAltName as ::der::Decode>\n    ::from_der(value)",
         "DistinguishedName::from_der(value)",
@@ -559,6 +566,8 @@ fn a_name_or_its_extension_is_decoded_only_in_order() {
         "extension_value::<NameConstraints>(value)",
         "certificate_extension_value::<NameConstraints>(value)",
         "crate::set_order::extension::<CrlDistributionPoints>(tbs)",
+        "set_order::judge::<NameConstraints>(value)",
+        "crate::set_order::judge::<x509_cert::ext::pkix::SubjectAltName>(value)",
         "BasicConstraints::from_der(value)",
         "OtherFileName::from_der(value)",
         "Name::from_str(text)",
@@ -706,7 +715,18 @@ fn decodes_type(source: &str, start: usize, end: usize) -> bool {
         // `<T>::from_der` and `<T as Decode>::from_der`.
         decoder(&source[after..])
     } else if of.starts_with(char::is_lowercase) {
-        before.ends_with("::") && !IN_ORDER.contains(&of)
+        // `judge` is too common a word to be taken for `set_order`'s alone.
+        let module = path.trim_end_matches(word).strip_suffix("::");
+        let of_set_order = module.is_some_and(|module| {
+            let parent = module.strip_suffix("set_order");
+            parent.is_some_and(|parent| {
+                let of_crate = parent.strip_suffix("crate::");
+                let parent = of_crate.unwrap_or(parent);
+                !parent.ends_with(word) && !parent.ends_with(':')
+            })
+        });
+        let in_order = IN_ORDER.contains(&of) || (of == "judge" && of_set_order);
+        before.ends_with("::") && !in_order
     } else {
         // An argument of another type, which is then the one decoded.
         decoder(&source[after..]) || decodes_type(source, path.len() - of.len(), after)

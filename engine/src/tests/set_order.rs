@@ -5,7 +5,9 @@
 //! The certificates and CRLs are built from DER bytes, as x509-cert writes a
 //! SET OF sorted.
 use super::*;
-use crate::set_order::{HoldsNames, Shape, certificate_extension_value, extension_value};
+use crate::set_order::{
+    HoldsNames, Shape, certificate_extension_value, extension_value, given_by_judge,
+};
 use crate::universal_string::{Kind, readable};
 use x509_cert::ext::pkix;
 
@@ -143,9 +145,14 @@ impl<const SHAPE: u8> HoldsNames for Given<SHAPE> {
     };
 }
 
-/// What x509-cert is given of an extension's value.
+/// What x509-cert is given of an extension's value, whether it is decoded whole
+/// or judged one element at a time.
 fn of_extension<const SHAPE: u8>(value: &[u8]) -> Vec<u8> {
-    extension_value::<Given<SHAPE>>(value).unwrap().0
+    let given = extension_value::<Given<SHAPE>>(value).unwrap().0;
+    // `None` for a value whose fields do not ascend, which is judged malformed.
+    let judged = given_by_judge::<Given<SHAPE>>(value, Given::<SHAPE>::SHAPE).ok();
+    assert!(judged.is_none_or(|judged| judged.0 == given));
+    given
 }
 
 /// What x509-cert is given of an encoding of `kind`.

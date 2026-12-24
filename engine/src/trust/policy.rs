@@ -186,7 +186,9 @@ pub(crate) fn defect(oid: &[u8], value: &[u8]) -> Option<Option<&'static str>> {
             Ok((_, true)) => Some("names a policy twice"),
             Ok((_, false)) => None,
         },
-        POLICY_MAPPINGS => not_decoding(read_mappings(value).is_ok()),
+        // Without the map, which takes over 30 times the octets of a signer's
+        // that the path builder is yet to refuse for its length (LIMIT-T061).
+        POLICY_MAPPINGS => not_decoding(each_mapping(value, |_, _| {}).is_ok()),
         POLICY_CONSTRAINTS => match read_constraint_fields(value) {
             Err(()) => Some(DOES_NOT_DECODE),
             Ok((None, None)) => Some("is an empty SEQUENCE"),
@@ -1065,10 +1067,48 @@ fn read_text(der: &mut Der<'_>, types: &[u8]) -> Decoded<()> {
 }
 
 /// policyMappings ::= SEQUENCE SIZE (1..MAX) OF SEQUENCE {
-/// issuerDomainPolicy, subjectDomainPolicy }, as each issuerDomainPolicy's
-/// subjectDomainPolicies.
-fn read_mappings(value: &[u8]) -> Decoded<BTreeMap<&[u8], Vec<&[u8]>>> {
+/// issuerDomainPolicy, subjectDomainPolicy }: gives each mapping's two to
+/// `visit`, those before one that does not decode too.
+fn each_mapping<'a>(value: &'a [u8], mut visit: impl FnMut(&'a [u8], &'a [u8])) -> Decoded<()> {
     whole(value, SEQUENCE, |list| {
+        if list.at_end() {
+            return Err(());
+        }
+        while !list.at_end() {
+            let mapping = list.expect(SEQUENCE)?;
+            let mut mapping = Der::new(mapping);
+            let issuer = read_oid(&mut mapping)?;
+            let subject = read_oid(&mut mapping)?;
+            mapping.end()?;
+            #[cfg(test)]
+            super::counts::mapping(false);
+            visit(issuer, subject);
+        }
+        Ok(())
+    })
+}
+
+/// A policyMappings as each issuerDomainPolicy's subjectDomainPolicies.
+fn read_mappings(value: &[u8]) -> Decoded<BTreeMap<&[u8], Vec<&[u8]>>> {
+    let mut mappings: BTreeMap<&[u8], BTreeSet<&[u8]>> = BTreeMap::new();
+    each_mapping(value, |issuer, subject| {
+        #[cfg(test)]
+        super::counts::mapping(true);
+        mappings.entry(issuer).or_default().insert(subject);
+    })?;
+    Ok(mappings
+        .into_iter()
+        .map(|(issuer, subjects)| (issuer, subjects.into_iter().collect()))
+        .collect())
+}
+
+/// Fuzzing and tests only, an oracle for the two readers of a policyMappings:
+/// whether `value` decodes as one, by a loop of its own that keeps every
+/// mapping, as rssig read one before LIMIT-T061. Panics unless
+/// [`read_mappings`] gives the same map.
+#[cfg(any(test, feature = "fuzzing"))]
+pub(crate) fn mappings_decode(value: &[u8]) -> bool {
+    let read = whole(value, SEQUENCE, |list| {
         if list.at_end() {
             return Err(());
         }
@@ -1085,7 +1125,9 @@ fn read_mappings(value: &[u8]) -> Decoded<BTreeMap<&[u8], Vec<&[u8]>>> {
             .into_iter()
             .map(|(issuer, subjects)| (issuer, subjects.into_iter().collect()))
             .collect())
-    })
+    });
+    assert_eq!(read_mappings(value), read, "{value:02x?}");
+    read.is_ok()
 }
 
 /// policyConstraints ::= SEQUENCE { requireExplicitPolicy \[0\] SkipCerts

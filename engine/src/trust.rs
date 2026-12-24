@@ -116,6 +116,12 @@ pub(crate) use crl_differential::{compare_raw as compare_crls, counts as crl_dif
 pub(crate) use crosscheck::counts as crosscheck_counts;
 #[cfg(all(feature = "revocation-crosscheck", debug_assertions, feature = "std"))]
 pub(crate) use crosscheck::thread_counts as crosscheck_thread_counts;
+/// For `set_order::check`, which judges each value both ways.
+#[cfg(any(
+    all(test, feature = "verify"),
+    all(feature = "fuzzing", feature = "verify-core")
+))]
+pub(crate) use extensions::check_judged;
 /// For measurements elsewhere in the engine.
 #[cfg(all(test, feature = "verify", feature = "path-differential"))]
 pub(crate) use listed_points::tests::each_in_its_own_process;

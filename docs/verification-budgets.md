@@ -261,12 +261,26 @@ for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   ([below](#what-a-verification-whose-signatures-fail-holds)), is at most 40 times the octets of the file
   and its roots, 50 times those of its store's CRLs, and 24 MiB, a package's
   signature counted as it expands. The 40 is over the 33 to 35 times a file of
-  many certificates takes, the 50 over the 47.9 times of 62 CRLs of the signer's
+  many certificates takes and the 35 to 37 of a name TSA-006 compares (below), the 50 over the 47.9 times of 62 CRLs of the signer's
   issuer, and the 24 MiB are for one certificate of two names of 1 MiB
   ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)),
   held decoded beside its report, and a process's own few MB.
-- **Not in it:** a certificate filled with empty GeneralNames while it is read
-  (LIMIT-T061), a CRL whose issuingDistributionPoint lists so many names that
+- **A certificate's extensions.** A signer's subjectAltName, nameConstraints,
+  cRLDistributionPoints, authorityKeyIdentifier and policyMappings are judged
+  before the path builder refuses it for its length (PATH-016), and a TSA's
+  subjectAltName in integrity-only verification too (TSA-006). Each is judged
+  one element at a time and never held as a list, which took up to 53 times its
+  octets (LIMIT-T061). OpenSSL and Bouncy Castle decode each whole and have no
+  limit for its length, but OpenSSL reads no more than 1 MiB of any one name, one
+  inside a GeneralName included (`x509_name_ex_d2i`, `crypto/x509/x_name.c:24` and
+  `:163-164`, and `crypto/x509/v3_genn.c:39`, at 3a3f1356), as PATH-041 says of an issuer and a
+  subject. What a file whose certificate they fill holds is at
+  most 15 times the octets of the file and its roots, and 24 MiB, however it
+  ends, but for two kinds held to the 40 times: a certificate filled by one
+  RDN, whose attributes are held together; and a TSA's whose subjectAltName has
+  a long directoryName that TSA-006 compares with the token's `tsa` field,
+  whether it matches or not, as a name is decoded whole to be compared (LIMIT-T068).
+- **Not in it:** a CRL whose issuingDistributionPoint lists so many names that
   they fill it (LIMIT-T054),
   and what reading the file's own structure holds, which is each format's own
   ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
@@ -292,6 +306,26 @@ its names filled as `Pairs`, the costliest filling of a certificate's name found
 | (c) 2,050 unused certificates of 64 KB, 127 MB | 4,155 MB | 5,116 MB | 46.0 to 61.5 s of 128 |
 | (d) 62 CRLs of the signer's issuer, 3.8 MB | 183 MB | 226 MB | 2.6 s of 30 |
 | (f) an MSI of one unused certificate of two names of 1 MB | 101 MB | 105 MB | 1.1 s of 3 |
+
+The rows (l) (`engine/src/tests/held_memory/names.rs`) are of a certificate's
+extensions, each with today's counters and with `reports` alone, and each says how its
+file ends. Each row prints its figure with
+
+```sh
+(ulimit -v 9000000; RSSIG_FIGURE_ONLY="(l)" cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)
+```
+
+The most they hold, `reports` alone, on 2026-12-24:
+
+| Row | Holds | Times the file | Held to |
+| --- | --- | --- | --- |
+| (l) a name compared that does not match, in an MSI, 126 MB; the file fails | 4,669 MB | 36.8 | 40 |
+| (l) the same in a PE, 127 MB; and one before a name that matches, which verifies | 4,448 MB | 35.0 | 40 |
+| (l) a name compared that is itself the match, in an MSI, 126 MB; verifies | 2,632 MB | 20.7 | 40 |
+| (l) the same in a PE, 127 MB | 2,394 MB | 18.9 | 40 |
+| (l) one RDN, in an MSI, 126 MB | 2,073 MB | 16.3 | 40 |
+| (l) one RDN, in a PE, 23 MB | 334 MB | 14.6 | 40 |
+| (l) empty names, in an MSI that verifies for integrity only, 126 MB | 1,145 MB | 9.0 | 15 |
 
 ## What a verification whose signatures fail holds
 
@@ -349,7 +383,9 @@ and with what they use of its `failure_certificates.rs` in that commit's: `Party
 The 21 MB signer as the file's own failure holds 234 MB now and has no figure from before: on a machine of 15 GB the process
 aborted at `ulimit -v` 11,500,000 and at 13,000,000 KB, so it takes over 12 GB of address space.
 
-The bound leaves out: a certificate's GeneralNames while they are decoded (LIMIT-T061); other text of the file an error quotes,
+The rows (l) (`engine/src/tests/held_memory/names.rs`) hold files whose signatures fail to it too, for certificates filled by the names, points, subtrees
+or mappings of an extension, up to 127 MiB.
+The bound leaves out: other text of the file an error quotes,
 such as a messageDigest, once the verification returns ([LIMIT-T062](tasks/limit-t062.md)); signatures set aside whole (LIMIT-T052); what `--fetch-crls` adds to an error; a CRL
 filled by empty names (LIMIT-T054); a file's own structure; the JSON text a caller writes; and time. No row varies a timestamp's imprint or expiry
 failure, a countersignature's, CAB, NAVX and script files, or two of the above at their most together.
