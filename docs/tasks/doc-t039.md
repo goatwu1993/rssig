@@ -16,8 +16,7 @@ task waits for it and judges only what it left of:
 - the markers of DOC-T036 and DOC-T037 (DOC-T028, whose entry gave a change
   to a skill as the reason, left with DOC-T040; DOC-T033, which gave it as
   one reason of two, lost its marker with the owner's answer in PR #375),
-  each marked "it changes a skill", with what DOC-T037's document says is
-  asked first of BUILD-T034.
+  each marked "it changes a skill".
 
 A marker stays or goes by those rules alone; an entry states no rule of its
 own for when its session asks.

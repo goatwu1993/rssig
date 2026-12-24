@@ -95,7 +95,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T062` | TEST-T061 test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T056` | DOC-T055 docs: Shorten AGENTS.md and the skills without changing a rule |
+| `DOC` | `DOC-T057` | DOC-T056 docs: Move the changelog's LIB-T031 entry from 0.3.0 to "Unreleased" |
 | `BUILD` | `BUILD-T057` | BUILD-T056 build: Show when a fuzz corpus could not be shrunk |
 
 ## P0 — Verification correctness and bounded work
@@ -184,7 +184,7 @@ that.
   countersigner as levels, so it reads what verification reads after
   LIMIT-T031; dropping a count accepts more, so it is asked first. Step 8 of
   [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
-  Waits for LIMIT-T027.
+  Waits for LIMIT-T027 and LIMIT-T031.
 - [ ] **LIMIT-T033** fix: Decide which of the command line's limits stay, as no reference has them (owner decision).
   LIMIT-005 to LIMIT-007: bytes read for a file and a command, counts of
   files, roots and CRLs, and bytes of a report. OpenSSL reads `INT_MAX`
@@ -1045,11 +1045,6 @@ that.
   program, run `rssig --version >&-` and expect exit 2: no job builds the release `rssig` program, so losing the probe's link section
   (`src/startup.rs`, one for Linux and one for macOS) would go unseen. `output-stream` in docs/cli.md names only the unit test: add this check.
   Its cost, as the option stated: about 2 to 3 runner minutes a job (an estimate).
-- [ ] **BUILD-T034** build: Merge the changelog's unreleased lines by union, and rename a task whose number main took with a script.
-  Rebases conflict in CHANGELOG.md's "Unreleased" and in a task number main took first
-  ([DOC-T026](docs/tasks/doc-t026.md)). Give `CHANGELOG.md` `merge=union` in `.gitattributes` (BUILD-T006 adds
-  its fixture lines) with a repository test that fails on an entry repeated under "Unreleased", which a union
-  merge can leave, and add a script that renames a task ID everywhere in a branch, its document included.
 - [ ] **BUILD-T035** build: Add `make mutants`, a mutation run over the functions a branch changes.
   Reviewers and authors made mutants by hand (PRs #282, #303, #306, #329); 176 of the 248
   rounds with a code or test finding had test findings only ([DOC-T026](docs/tasks/doc-t026.md)). Run
@@ -1514,7 +1509,7 @@ that.
   In-flight and stopped sessions, the release gate, merge reports and what may run together; the list is in
   [doc-t036.md](docs/tasks/doc-t036.md).
 - [ ] **DOC-T037** docs: Close the gaps a session taking a task met in the cold-start audit of PR #349 (owner decision: it changes a skill).
-  Commands a skill needs and lacks, the review's level, and what BUILD-T008 and BUILD-T034 leave unsaid; the list is in
+  Commands a skill needs and lacks, the review's level, and what BUILD-T008 leaves unsaid; the list is in
   [doc-t037.md](docs/tasks/doc-t037.md).
 - [ ] **DOC-T039** docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills.
   Waits for TEST-T054. Which markers and sentences, and each gap, are in
@@ -1557,6 +1552,9 @@ that.
 - [ ] **DOC-T055** docs: Shorten AGENTS.md and the skills without changing a rule (owner decision: it changes AGENTS.md).
   Owner (2026-12-24): "not onlu tasks, can shrink all prose, keep only the facts and  essentials". The owner sees the text before it
   merges. Waits for DOC-T034.
+- [ ] **DOC-T056** docs: Move the changelog's LIB-T031 entry from 0.3.0 to "Unreleased".
+  PR #276 added it under 0.3.0 after the release commit `f2cab79`, which lacks the change. It is the only entry of 0.2.0 or 0.3.0
+  that its release commit does not have.
 
 ### BUILD
 

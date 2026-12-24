@@ -22,7 +22,11 @@
 # what the head holds; and it holds the scope of the subject's task once the
 # commit holds no document of it, and of another task whose document the commit
 # deletes while main has it claimed, not answered or unread, by the rules of
-# `tests/repository/harness.rs`.
+# `tests/repository/harness.rs`. The changelog, which merges by union
+# (BUILD-T034): no section main has as released gains an entry, and a commit
+# that adds a release leaves none under "Unreleased"; an entry main took out or
+# reworded is named, and what the commit changes there printed, and neither
+# fails anything.
 #
 # The title and the description are those of the branch's open pull request.
 # PR_CHECK_DESCRIPTION names a file to read as the description in its place,
@@ -247,7 +251,7 @@ elif base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
     if [ "$risk" = high ]; then
       fail "main has moved: origin/main is no ancestor of HEAD; rebase on it"
     elif git merge-tree --write-tree origin/main HEAD >/dev/null 2>&1; then
-      echo "main has moved; a low-risk commit that git merges with it is not rebased"
+      echo "main has moved; a low-risk commit that git merges with it is not rebased, unless GitHub reports a conflict (it need not merge by union, as git does here)"
     else
       fail "main has moved and git does not merge the commit with it (a conflict, or a git older than 2.38); rebase on it"
     fi
@@ -257,6 +261,39 @@ else
   # shallow to hold one.
   echo "risk class: high (it shares no commit with origin/main)"
   fail "main has moved: origin/main is no ancestor of HEAD; rebase on it"
+fi
+
+# The changelog. A union merge reports no conflict, so a rebase past a release
+# leaves the commit's entry under it, and one past an entry that main took out
+# or reworded brings the old one back beside the commit's own.
+changelog_of() { git show "$1:CHANGELOG.md" 2>/dev/null | tr -d '\000'; }
+# The first line of each entry, after its section's heading and a tab.
+changelog_entries() {
+  changelog_of "$1" |
+    awk '/^## / { section = $0 } section != "" && /^- / { print section "\t" $0 }'
+}
+if [ -n "$base" ]; then
+  mains_entries="$(changelog_entries "$base")"
+  our_entries="$(changelog_entries HEAD)"
+  while IFS= read -r section; do
+    [ "$(cut -f 1 <<<"$our_entries" | grep -cxF -e "$section")" -le "$(cut -f 1 <<<"$mains_entries" | grep -cxF -e "$section")" ] ||
+      fail "CHANGELOG.md has more entries under \"$section\" than main; a new one goes under \"## Unreleased\""
+  done < <(cut -f 1 <<<"$mains_entries" | sort -u | grep -vxF -e "## Unreleased" -e "")
+  # The commit that releases: what main added since is in the release too.
+  # It has a section more: a heading alone may be corrected.
+  if [ "$(changelog_of HEAD | grep -c '^## ')" -gt "$(changelog_of "$base" | grep -c '^## ')" ] &&
+    grep -qxF "## Unreleased" <<<"$(cut -f 1 <<<"$our_entries")"; then
+    fail "CHANGELOG.md gains a release and has entries under \"## Unreleased\": move them into it, as main may have added them since"
+  fi
+  while IFS= read -r entry; do
+    [ -z "$(git log -1 --format=%h -S"$entry" "$base" -- CHANGELOG.md)" ] ||
+      echo "main had this changelog entry and took it out or reworded it: $entry"
+  done < <(cut -f 2- <<<"$our_entries" | grep -vxF -f <(cut -f 2- <<<"$mains_entries") -e "")
+  # What no check above sees, such as a line this commit took out or reworded
+  # and the merge kept, is for the session to read.
+  changelog_lines="$(git diff --no-color --no-ext-diff --text -U0 "$base" HEAD -- CHANGELOG.md | tr -d '\000' | sed -n '/^@@/,$p' | grep -v '^@@')"
+  [ -z "$changelog_lines" ] ||
+    printf '%s\n' "read what the commit changes in CHANGELOG.md, which merges by union:" "$changelog_lines"
 fi
 
 hashed="$(grep -n '^#' <<<"$message" || true)"

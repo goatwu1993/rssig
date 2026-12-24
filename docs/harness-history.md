@@ -308,6 +308,23 @@ A CI change since, which raises no version:
   PATH-T026's its evaluation of certval.
 - Opened DOC-T052 to DOC-T055, which cut what exists.
 
+### 13: the changelog merges by union, and a script renames a task (2026-12-24)
+
+- A rebase keeps the entries both sides added to `CHANGELOG.md` and reports no
+  conflict there (BUILD-T034, PR #416). Before, a session put them together by
+  hand. A repository test and `make pr-check` read for what such a merge can
+  leave wrong ([testing](testing.md#the-changelogs-union-merge)).
+- What a session does differently: when main took the number of its new task, it
+  runs `scripts/rename-task.sh` before the rebase, where it renamed the task by
+  hand in the middle of one
+  ([testing](testing.md#a-task-whose-number-main-took)).
+- No owner was asked: the skill gains a command, which is skill upkeep
+  ([glossary](glossary.md)) since version 6.
+- Not merged by union: `TODO.md`'s "Next task
+  numbers", whose conflict is what shows two tasks that took one number, and
+  this page, where two versions would keep one number. A milestone file merges
+  so already.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

@@ -41,7 +41,22 @@ git fetch origin <branch> && old="$(git rev-parse FETCH_HEAD)"
 git diff --binary "$old" HEAD > "$work/fixes.patch"
 git log -1 --format=%B > "$work/message"
 git reset --hard "$old"
+# Only when main took the number of a new task of the commit, and for a
+# high-risk pull request too: before the rebase, one run for each such task,
+# the first one first (`git rebase --abort` leaves a rebase that showed it).
+# It gives the task the next free number everywhere in the commit, its
+# document and the message included, amends, and prints the pair for
+# PR_CHECK_RENUMBERED and the row of the number table to keep in the rebase.
+# It refuses a number that main has not taken. The pull request's title and
+# description are renamed by hand. A branch from before the script runs
+# main's: `git show origin/main:scripts/rename-task.sh | bash -s CRL-T012`.
+scripts/rename-task.sh CRL-T012
 git fetch origin main && git rebase origin/main
+# When it stops at a conflict: edit each file to hold what both sides mean (in
+# the number table, the row the script printed and main's rows of the scopes
+# the commit does not change), leave no conflict mark, `git add` any file you
+# made, and go on with
+#   git add -u && GIT_EDITOR=true git rebase --continue
 
 # Before the push of that rebase: the check for a reason that it needs a
 # review round. With none it prints what was put together by hand in the
@@ -62,7 +77,9 @@ PR_CHECK_REBASED_FROM="$old" PR_CHECK_RENUMBERED="CRL-T012=CRL-T013" \
 # conflict mark, and `git add` each file the fixes add or move, which
 # `commit -a` leaves out (`git apply --summary "$work/fixes.patch"` lists it
 # as "create" or "rename"). Then run the last line's commit, and see
-# `git status --short` print nothing.
+# `git status --short` print nothing. `CHANGELOG.md` merges by union with no
+# conflict, here and in the rebase, and can keep a line the commit reworded or
+# took out: read the lines of it that `make pr-check` prints.
 sed -i 's/CRL-T012/CRL-T013/g; s/crl-t012/crl-t013/g' "$work/fixes.patch" "$work/message"
 git apply --3way "$work/fixes.patch" &&
   git commit --amend -a -F "$work/message"

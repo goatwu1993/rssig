@@ -933,8 +933,57 @@ fn task_ids_are_read_whole() {
     );
 }
 
+/// What is wrong with the entries under "Unreleased", which git merges by
+/// union (`.gitattributes`). It keeps the lines both sides add at one place, so
+/// two entries that share their first or last lines come out as one, or as a
+/// piece and one; and an entry main edited stands beside its old lines. A piece
+/// ends with no full stop, and an entry put together from two has the end of
+/// both: a task ID, a bracket and a full stop, `CRL-T012).`.
+fn changelog_problems(changelog: &str) -> Vec<String> {
+    let unreleased = changelog
+        .lines()
+        .skip_while(|line| *line != "## Unreleased")
+        .skip(1)
+        .take_while(|line| !line.starts_with("## "));
+    let mut entries: Vec<Vec<&str>> = Vec::new();
+    let mut starts = true;
+    for line in unreleased.map(str::trim_end).filter(|l| !l.is_empty()) {
+        // A heading ends an entry and is none.
+        if line.starts_with('#') {
+            starts = true;
+            continue;
+        }
+        match entries.last_mut() {
+            Some(entry) if !starts && !line.starts_with("- ") => entry.push(line),
+            _ => entries.push(vec![line]),
+        }
+        starts = false;
+    }
+    let ends = |line: &&&str| {
+        line.strip_suffix(").").is_some_and(|text| {
+            let text = text.trim_end_matches(')');
+            let word = text.rsplit([' ', '(']).next().unwrap_or(text);
+            matches!(task_ids(word).as_slice(), [(scope, number)] if word == format!("{scope}-T{number:03}"))
+        })
+    };
+    let mut problems = Vec::new();
+    for (at, entry) in entries.iter().enumerate() {
+        let first = entry[0];
+        if entries[..at].contains(entry) {
+            problems.push(format!("an unreleased entry is repeated: {first}"));
+        }
+        if !entry.last().is_some_and(|line| line.ends_with('.')) {
+            problems.push(format!("an unreleased entry is cut off: {first}"));
+        }
+        if entry.iter().filter(ends).count() > 1 {
+            problems.push(format!("an unreleased entry has two ends: {first}"));
+        }
+    }
+    problems
+}
+
 #[test]
-fn the_changelog_has_an_unreleased_section() {
+fn the_changelog_has_an_unreleased_section_of_whole_entries() {
     let changelog = read("CHANGELOG.md");
     assert_eq!(
         changelog.lines().next(),
@@ -944,5 +993,86 @@ fn the_changelog_has_an_unreleased_section() {
     assert!(
         changelog.lines().any(|l| l == "## Unreleased"),
         "CHANGELOG.md has an \"## Unreleased\" section for the next release"
+    );
+    assert!(
+        read(".gitattributes")
+            .lines()
+            .any(|line| line == "CHANGELOG.md merge=union"),
+        "the changelog merges by union, which is what its entries are checked for"
+    );
+    assert_eq!(changelog_problems(&changelog), Vec::<String>::new());
+}
+
+/// Each text is what `git merge-file --union` makes of two sides of one base.
+#[test]
+fn what_a_union_merge_leaves_of_two_entries_is_named() {
+    const OLD: &str = "- An old one\n  goes on (CRL-T001).\n";
+    const ONE: &str = "- One side\n  goes on (CRL-T002).\n";
+    const OTHER: &str = "- Another side\n  goes on (CRL-T003).\n";
+    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-tasks-union-{}", std::process::id()));
+    let _remove = crate::Scratch::new(&scratch);
+    let merged = |base: &str, ours: &str, theirs: &str| {
+        for (name, unreleased) in [("ours", ours), ("base", base), ("theirs", theirs)] {
+            // A released section is not read.
+            let text =
+                format!("# Changelog\n\n## Unreleased\n\n{unreleased}\n## 0.1.0\n\n- x\n- x\n");
+            std::fs::write(scratch.join(name), text).unwrap();
+        }
+        let output = std::process::Command::new("git")
+            // Whatever style the developer's git has: `diff3` keeps a common
+            // last line in both sides.
+            .args(["-c", "merge.conflictStyle=merge"])
+            .args(["merge-file", "-p", "--union", "ours", "base", "theirs"])
+            .current_dir(&scratch)
+            .output()
+            .expect("git runs");
+        assert!(output.status.success(), "{output:?}");
+        changelog_problems(&String::from_utf8(output.stdout).unwrap())
+    };
+    // Two entries at one place, and one that says no task.
+    let ours = format!("{ONE}{OLD}");
+    let theirs = format!("{OTHER}- No task, `a`.\n{OLD}");
+    assert_eq!(merged(OLD, &ours, &theirs), Vec::<String>::new());
+    let headed = format!("### Added\n\n{OLD}\n### Fixed\n\nA line of text.\n\n{ONE}");
+    assert_eq!(merged(OLD, &headed, OLD), Vec::<String>::new());
+    // The same entry, added at two places.
+    assert_eq!(
+        merged(OLD, &ours, &format!("{OLD}{ONE}")),
+        ["an unreleased entry is repeated: - One side"]
+    );
+    // One last line, and then one first line, in both.
+    assert_eq!(
+        merged(
+            OLD,
+            &format!("- One side\n  goes on.\n{OLD}"),
+            &format!("- Another\n  goes on.\n{OLD}")
+        ),
+        ["an unreleased entry is cut off: - One side"]
+    );
+    assert_eq!(
+        merged(
+            OLD,
+            &ours,
+            &format!("- One side\n  differs (CRL-T003).\n{OLD}")
+        ),
+        ["an unreleased entry has two ends: - One side"]
+    );
+    // Main edits the old entry's first line, and then its last, beside ours.
+    assert_eq!(
+        merged(
+            OLD,
+            &OLD.replace("An old", "The old"),
+            &format!("{OTHER}{OLD}")
+        ),
+        ["an unreleased entry is cut off: - The old one"]
+    );
+    assert_eq!(
+        merged(
+            OLD,
+            &OLD.replace("goes on", "ends"),
+            &format!("{OLD}{OTHER}")
+        ),
+        ["an unreleased entry has two ends: - An old one"]
     );
 }
