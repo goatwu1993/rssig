@@ -39,7 +39,7 @@ inherited, and the contract changes the backlog already knows of (members,
 codes, what an error names) are made while incompatible changes are still
 free. 0.4.0 adds no format, algorithm or network capability, and no option but
 `--include certificates` and `--include crls`, part of the redesigned result
-([limit-t043.md](limit-t043.md)) that the owner put in 0.4.0 ("In 0.4.0
+([library.md](../library.md)) that the owner put in 0.4.0 ("In 0.4.0
 (Recommended)", 2026-12-23, PR #373).
 
 ## Exit criteria
@@ -151,8 +151,6 @@ Gates exit criteria 1 and 2.
 - Numbering a format index can add cases: the Note of POLICY-009 asks an
   integrity-only case of each acceptance entry, and every format index numbered
   here but `MSI-` has candidate rules with no `--integrity-only` case today.
-- CLI-T001 waits for LIMIT-T043, which replaces members that its rules state
-  ([limit-t043.md](limit-t043.md#order-of-work)).
 
 ### B. rssig's builder and CRL reader decide for themselves
 

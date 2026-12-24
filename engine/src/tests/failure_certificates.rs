@@ -10,8 +10,9 @@
 use super::*;
 use crate::{
     asked::tests::asked_as_listed as asked,
-    domain::{SignatureOutcome, SignaturePolicy, VerificationError},
+    domain::{Policy, SignaturePolicy, VerificationError},
     format::Format,
+    result::Rejection,
     verify::{budget::Budget, verify_inner_budget},
 };
 use ::der::Decode;
@@ -218,17 +219,31 @@ fn file(parties: &[&Party]) -> Vec<u8> {
     attach(base_pe(true), &primary, true)
 }
 
-fn failure(file: &[u8], format: Format, store: &TrustStore, revocation: bool) -> VerificationError {
+fn failure(file: &[u8], format: Format, store: &TrustStore, revocation: bool) -> Rejection {
     let options = VerifyOptions {
         signatures: SignaturePolicy::Any,
         ..opts(Some(store), revocation)
     };
     let error = verify_inner_budget(file, &options, format, &Budget::default()).unwrap_err();
-    VerificationError::from_internal(
+    rejection(error, &options, format)
+}
+
+/// The rejection of a file of `format` that failed with `error` under
+/// `options`.
+fn rejection(error: anyhow::Error, options: &VerifyOptions<'_>, format: Format) -> Rejection {
+    let error = VerificationError::from_internal(
         error,
         crate::domain::ErrorCode::InternalError,
         crate::domain::Stage::Cms,
-    )
+    );
+    Rejection::new(error, Policy::of(options, matches!(format, Format::Rdp)))
+}
+
+/// The `signatures` of `answer`, a file's answer: each signature as the
+/// answer prints it.
+fn printed(answer: &impl serde::Serialize) -> Vec<Value> {
+    let answer = serde_json::to_value(answer).unwrap();
+    answer["signatures"].as_array().unwrap().clone()
 }
 
 /// Every certificate named anywhere in `value`, by its SHA-256: how often it
@@ -295,26 +310,28 @@ impl Held {
     }
 }
 
-/// Check the bound on `error`, whose signature `i` holds the certificates
-/// `own[i]` and whose signatures take `octets` octets.
-fn check(error: &VerificationError, own: &[&[Vec<u8>]], octets: usize) -> Held {
-    let outcomes = error.signature_outcomes.as_deref().unwrap();
-    let mut held = check_outcomes(outcomes, own);
+/// Check the bound on `rejection`, whose signature `i` holds the
+/// certificates `own[i]` and whose signatures take `octets` octets.
+fn check(rejection: &Rejection, own: &[&[Vec<u8>]], octets: usize) -> Held {
+    let error = rejection.error();
+    let outcomes = rejection.signatures();
+    assert!(!outcomes.is_empty());
+    let mut held = check_outcomes(outcomes, &printed(&rejection.answer()), own);
     // The file's error is one outcome's, copied once, and reports no more.
-    let mut whole = error.clone();
-    whole.signature_outcomes = None;
+    let whole = serde_json::to_value(error).unwrap();
+    assert!(whole.get("signatures").is_none());
     let (mut copy, mut json) = (BTreeMap::new(), 0);
-    named_in(&serde_json::to_value(&whole).unwrap(), &mut copy, &mut json);
-    let failed = outcomes.iter().position(|o| !o.verified).unwrap();
+    named_in(&whole, &mut copy, &mut json);
+    let failed = outcomes.iter().position(|o| !o.is_verified()).unwrap();
     assert_eq!(copy, held.outcomes[failed], "the file's error");
     // It shares that outcome's octets: no certificate is held for it again.
     for octets in octets_held(error, &copy).keys() {
         assert!(held.held.contains_key(octets), "the file's error");
     }
-    lists(&serde_json::to_value(&whole).unwrap());
+    lists(&whole);
     asked(error);
     held.names_json += json;
-    held.json = serde_json::to_string(error).unwrap().len();
+    held.json = serde_json::to_string(&rejection.answer()).unwrap().len();
     assert!(held.octets() <= octets, "{} of {octets}", held.octets());
     held
 }
@@ -356,9 +373,14 @@ const LISTS: [&str; 3] = [
     "certificates_with_replaceable_crl",
 ];
 
-/// Each outcome names only its own signature's certificates, each at most
-/// [`COPIES`] times.
-fn check_outcomes(outcomes: &[SignatureOutcome], own: &[&[Vec<u8>]]) -> Held {
+/// Each outcome that failed names only its own signature's certificates,
+/// each at most [`COPIES`] times, as `printed` writes it, the entry of each
+/// in its file's answer; one that verified has no error there.
+fn check_outcomes(
+    outcomes: &[crate::result::Signature],
+    printed: &[Value],
+    own: &[&[Vec<u8>]],
+) -> Held {
     assert_eq!(outcomes.len(), own.len());
     let mut held = Held {
         outcomes: Vec::new(),
@@ -367,18 +389,22 @@ fn check_outcomes(outcomes: &[SignatureOutcome], own: &[&[Vec<u8>]]) -> Held {
         names_json: 0,
         json: 0,
     };
-    for (index, (outcome, own)) in outcomes.iter().zip(own).enumerate() {
+    assert_eq!(printed.len(), outcomes.len());
+    for (index, ((outcome, value), own)) in outcomes.iter().zip(printed).zip(own).enumerate() {
         let own: Vec<String> = own.iter().map(|der| sha_of(der)).collect();
         let mut names = BTreeMap::new();
-        let value = serde_json::to_value(outcome).unwrap();
-        named_in(&value, &mut names, &mut held.names_json);
-        if let Some(error) = value.get("error") {
-            held.listed.push(lists(error));
+        assert_eq!(value["verified"], outcome.is_verified());
+        match outcome.result() {
+            // What an accepted file's answer names of a signature that
+            // verified, its signer and its path, is no failure's.
+            Ok(_) => assert!(value.get("error").is_none(), "outcome {index}"),
+            Err(error) => {
+                named_in(value, &mut names, &mut held.names_json);
+                held.listed.push(lists(&value["error"]));
+                asked(error);
+                held.held.extend(octets_held(error, &names));
+            }
         }
-        outcome.error.iter().for_each(|error| {
-            asked(error);
-            held.held.extend(octets_held(error, &names));
-        });
         for (sha256, times) in &names {
             assert!(own.contains(sha256), "outcome {index} names another's");
             assert!(*times <= COPIES, "outcome {index}: {times} copies");
@@ -519,10 +545,11 @@ fn failures_of_signatures_sharing_nothing_report_each_its_own_certificates() {
         for count in [1, 64] {
             let parties: Vec<&Party> = parties[..count].iter().collect();
             let file = file(&parties);
-            let error = failure(&file, Format::Pe, store, revocation);
+            let rejection = failure(&file, Format::Pe, store, revocation);
+            let error = rejection.error();
             assert_eq!(error.code, code, "{case}: {error:?}");
             let own: Vec<&[Vec<u8>]> = parties.iter().map(|p| p.held.as_slice()).collect();
-            let held = check(&error, &own, file.len());
+            let held = check(&rejection, &own, file.len());
             show(&format!("{case}, {count} signature(s)"), file.len(), &held);
             for (index, own) in own.iter().enumerate() {
                 assert_eq!(times(&held, index, own), expected, "{case} {index}");
@@ -587,13 +614,14 @@ fn a_certificate_is_in_one_list_whatever_its_paths() {
     );
     store.add_crl(&crl).unwrap();
     let file = file(&[&party]);
-    let error = failure(&file, Format::Pe, &store, true);
+    let rejection = failure(&file, Format::Pe, &store, true);
+    let error = rejection.error();
     assert_eq!(
         error.code,
         crate::domain::ErrorCode::RevocationUnknown,
         "{error:?}"
     );
-    let held = check(&error, &[&party.held], file.len());
+    let held = check(&rejection, &[&party.held], file.len());
     show("one signer on two paths that differ", file.len(), &held);
     let sha = |der: &Vec<u8>| sha_of(der);
     let expected = BTreeMap::from([
@@ -619,9 +647,10 @@ fn a_revocation_names_another_paths_certificate_in_one_list() {
     let party = Party { id, held };
     let file = file(&[&party]);
     let store = store_with_crl(LATER, &[10_000]);
-    let error = failure(&file, Format::Pe, &store, true);
+    let rejection = failure(&file, Format::Pe, &store, true);
+    let error = rejection.error();
     assert_eq!(error.code, crate::domain::ErrorCode::CertificateRevoked);
-    let held = check(&error, &[&party.held], file.len());
+    let held = check(&rejection, &[&party.held], file.len());
     show("a revoked path beside an open one", file.len(), &held);
     let sha = sha_of(&party.held[0]);
     let expected = BTreeMap::from([("certificates_without_crl", vec![sha])]);
@@ -655,8 +684,8 @@ fn a_nested_signature_reports_nothing_of_the_signature_around_it() {
     let party = party(0, Some(CODE_SIGNING), LATER, 2000);
     let copies = [&party; 64];
     let same = file(&copies);
-    let error = failure(&same, Format::Pe, &trust(), true);
-    let held = check(&error, &[party.held.as_slice(); 64], same.len());
+    let rejection = failure(&same, Format::Pe, &trust(), true);
+    let held = check(&rejection, &[party.held.as_slice(); 64], same.len());
     show("unknown status, 64 holding the same", same.len(), &held);
 
     let (name, ca_key) = (named("CA 0"), key(10_000));
@@ -674,9 +703,9 @@ fn a_nested_signature_reports_nothing_of_the_signature_around_it() {
         let mut parties = vec![&nested; 64];
         parties[0] = &full;
         let file = file(&parties);
-        let error = failure(&file, Format::Pe, &trust(), true);
+        let rejection = failure(&file, Format::Pe, &trust(), true);
         let own: Vec<&[Vec<u8>]> = parties.iter().map(|p| p.held.as_slice()).collect();
-        let held = check(&error, &own, file.len());
+        let held = check(&rejection, &own, file.len());
         show(&format!("63 nested without the {case}"), file.len(), &held);
         assert_eq!(times(&held, 0, &full.held), [2, 1]);
         for index in 1..64 {
@@ -701,13 +730,17 @@ fn a_result_holds_each_set_aside_failure_once() {
         ..opts(Some(&store), false)
     };
     let result = verify_inner_budget(&file, &options, Format::Pe, &Budget::default()).unwrap();
-    assert_eq!(result.signatures.len(), 1);
+    assert_eq!(result.verified().count(), 1);
     let own: Vec<&[Vec<u8>]> = parties.iter().map(|p| p.held.as_slice()).collect();
-    let mut held = check_outcomes(&result.signature_outcomes, &own);
-    held.json = serde_json::to_string(&result).unwrap().len();
+    let answer = result.answer(crate::Include::none());
+    let mut held = check_outcomes(&result.signatures, &printed(&answer), &own);
+    held.json = serde_json::to_string(&answer).unwrap().len();
     show("result, 1 verified and 63 expired", file.len(), &held);
     assert!(held.octets() <= file.len());
-    assert!(held.outcomes[0].is_empty());
+    // The one that verified has no failure, and names its own signer.
+    assert!(result.signatures[0].is_verified() && answer.signatures[0].error.is_none());
+    let signer = answer.signatures[0].signer.as_ref().unwrap();
+    assert_eq!(signer.sha256, sha_of(&own[0][0]));
     for (index, own) in own.iter().enumerate().skip(1) {
         assert_eq!(times(&held, index, own), [1, 0]);
     }
@@ -749,8 +782,8 @@ fn a_failure_lists_a_certificate_once_however_many_paths_it_is_on() {
         held.insert(0, id.cert.to_der().unwrap());
         let party = Party { id, held };
         let file = file(&[&party]);
-        let error = failure(&file, Format::Pe, &trust(), true);
-        let held = check(&error, &[&party.held], file.len());
+        let rejection = failure(&file, Format::Pe, &trust(), true);
+        let held = check(&rejection, &[&party.held], file.len());
         show(&format!("{case}, {paths} paths"), file.len(), &held);
         let mut expected = vec![1; party.held.len()];
         expected[0] = 2;
@@ -782,8 +815,8 @@ fn a_failure_reports_no_configured_root() {
                 .add_roots(&root(900 + number, &key(900 + number), None))
                 .unwrap();
         }
-        let error = failure(&file_of_two, Format::Pe, &store, true);
-        let held = check(&error, &own, file_of_two.len());
+        let rejection = failure(&file_of_two, Format::Pe, &store, true);
+        let held = check(&rejection, &own, file_of_two.len());
         show(
             &format!("{count} root(s) of 60 KB"),
             file_of_two.len(),
@@ -799,9 +832,10 @@ fn a_failure_reports_no_configured_root() {
     store
         .add_roots(&root(1, &identity().root_key, Some(CODE_SIGNING)))
         .unwrap();
-    let error = failure(&file, Format::Pe, &store, true);
+    let rejection = failure(&file, Format::Pe, &store, true);
+    let error = rejection.error();
     assert_eq!(error.details["reason"], "chain_carries_eku");
-    let held = check(&error, &[&plain.held], file.len());
+    let held = check(&rejection, &[&plain.held], file.len());
     show("a root of 60 KB decides", file.len(), &held);
 
     let malformed = Certificate::from_der(&root(1, &identity().root_key, None)).unwrap();
@@ -810,10 +844,11 @@ fn a_failure_reports_no_configured_root() {
     });
     let mut store = store_with_crl(LATER, &[]);
     store.add_roots(&malformed.to_der().unwrap()).unwrap();
-    let error = failure(&file_of_two, Format::Pe, &store, true);
+    let rejection = failure(&file_of_two, Format::Pe, &store, true);
+    let error = rejection.error();
     let unusable = &error.details["unusable_crl"]["details"];
     assert_eq!(unusable["reason"], "malformed_extension", "{error:?}");
-    let held = check(&error, &own, file_of_two.len());
+    let held = check(&rejection, &own, file_of_two.len());
     show("a malformed root of 60 KB", file_of_two.len(), &held);
 }
 
@@ -828,9 +863,10 @@ fn a_failure_reports_a_configured_root_its_signature_holds() {
     let parties = [&parties[0], &parties[1]];
     let own = [parties[0].held.as_slice(), parties[1].held.as_slice()];
     let file = file(&parties);
-    let error = failure(&file, Format::Pe, &trust(), true);
+    let rejection = failure(&file, Format::Pe, &trust(), true);
+    let error = rejection.error();
     assert_eq!(error.code, crate::domain::ErrorCode::RevocationUnknown);
-    let held = check(&error, &own, file.len());
+    let held = check(&rejection, &own, file.len());
     show("the root held by one of two", file.len(), &held);
     assert_eq!(times(&held, 0, own[0]), [2, 1, 1]);
     assert_eq!(times(&held, 1, own[1]), [2, 1]);
@@ -907,14 +943,15 @@ fn a_timestamp_failure_reports_the_certificates_of_its_own_signature() {
         .collect();
     let primary = sign(&signatures[0], vec![attr(cms::NESTED, nested)]);
     let file = attach(base_pe(true), &primary, true);
-    let error = failure(&file, Format::Pe, &trust(), true);
+    let rejection = failure(&file, Format::Pe, &trust(), true);
+    let error = rejection.error();
     assert_eq!(error.code, crate::domain::ErrorCode::RevocationUnknown);
     let all: Vec<Vec<Vec<u8>>> = signatures
         .iter()
         .map(|(signer, tsa)| [tsa.held.clone(), signer.held.clone()].concat())
         .collect();
     let own: Vec<&[Vec<u8>]> = all.iter().map(Vec::as_slice).collect();
-    let held = check(&error, &own, file.len());
+    let held = check(&rejection, &own, file.len());
     show("32 timestamps of unknown status", file.len(), &held);
     for (index, own) in own.iter().enumerate() {
         assert_eq!(times(&held, index, own), [2, 1, 0, 0]);
@@ -941,9 +978,10 @@ fn a_countersignature_failure_reports_the_tsas_path_alone() {
         &stamped(&signer.id, &held, stamp, vec![]),
         true,
     );
-    let error = failure(&file, Format::Pe, &trust(), true);
+    let rejection = failure(&file, Format::Pe, &trust(), true);
+    let error = rejection.error();
     assert_eq!(error.code, crate::domain::ErrorCode::RevocationUnknown);
-    let found = check(&error, &[&held], file.len());
+    let found = check(&rejection, &[&held], file.len());
     show("a countersignature of unknown status", file.len(), &found);
     assert_eq!(times(&found, 0, &held), [0, 0, 2, 1]);
 }
@@ -1015,10 +1053,11 @@ fn a_failure_of_the_signing_time_reports_one_certificate_once() {
         let held = vec![id.cert.to_der().unwrap(), ca.to_der().unwrap()];
         let stamp = |value: &[u8]| token(&tsa, value, time.clone());
         let file = attach(base_pe(true), &stamped(&id, &held, stamp, vec![]), true);
-        let error = failure(&file, Format::Pe, &trust(), false);
+        let rejection = failure(&file, Format::Pe, &trust(), false);
+        let error = rejection.error();
         assert_eq!(error.code, code, "{case}: {error:?}");
         let own = [held.clone(), tsa.held.clone()].concat();
-        let found = check(&error, &[&own], file.len());
+        let found = check(&rejection, &[&own], file.len());
         show(case, file.len(), &found);
         assert_eq!(times(&found, 0, &held), expected, "{case}");
         assert_eq!(times(&found, 0, &tsa.held), [0, 0], "{case}");
@@ -1039,12 +1078,13 @@ fn what_a_failure_asks_about_is_what_its_details_list() {
         store_with_crl(NOW - 1, &[]),
         store_with_crl_from(NOW + 100, LATER, &[]),
     ] {
-        let error = failure(&file, Format::Pe, &store, true);
-        assert_eq!(asked(&error).len(), 2);
-        let outcomes = error.signature_outcomes.as_deref().unwrap();
+        let rejection = failure(&file, Format::Pe, &store, true);
+        let error = rejection.error();
+        assert_eq!(asked(error).len(), 2);
+        let outcomes = rejection.signatures();
         assert_eq!(outcomes.len(), 2);
         for outcome in outcomes {
-            assert_eq!(asked(outcome.error.as_ref().unwrap()).len(), 2);
+            assert_eq!(asked(outcome.result().unwrap_err()).len(), 2);
         }
     }
     // A bundle whose own signer the root's CRL covers, and whose member's
@@ -1056,11 +1096,12 @@ fn what_a_failure_asks_about_is_what_its_details_list() {
     let own = [identity().cert.to_der().unwrap()];
     let (bundle, _) =
         bundle_report_figures::bundle_of(&member, 1, &|c| signed_over(identity(), c, &own, vec![]));
-    let error = failure(&bundle, Format::Appx, &store_with_crl(LATER, &[]), true);
+    let rejection = failure(&bundle, Format::Appx, &store_with_crl(LATER, &[]), true);
+    let error = rejection.error();
     let code = crate::domain::ErrorCode::RevocationUnknown;
     assert_eq!(error.code, code, "{error:?}");
     assert_eq!(error.details["bundle_package"], "p00.appx");
-    let [asked] = asked(&error)[..] else {
+    let [asked] = asked(error)[..] else {
         panic!("the member's signer alone");
     };
     assert_eq!(asked.der()[..], parties[0].held[0]);
@@ -1088,14 +1129,15 @@ fn a_failure_shares_the_octets_of_what_it_asks_about() {
 
     // The verification's decoded certificates are gone when it returns.
     let parties = [0, 1].map(|n| party(n, Some(CODE_SIGNING), LATER, 0));
-    let error = failure(
+    let rejection = failure(
         &file(&[&parties[0], &parties[1]]),
         Format::Pe,
         &trust(),
         true,
     );
-    let outcome = error.signature_outcomes.as_ref().unwrap()[0].error.as_ref();
-    let (own, outcome) = (asked(&error), asked(outcome.unwrap()));
+    let error = rejection.error();
+    let outcome = rejection.signatures()[0].result().err();
+    let (own, outcome) = (asked(error), asked(outcome.unwrap()));
     assert_eq!(own.len(), 2);
     for (own, outcome) in own.into_iter().zip(outcome) {
         assert!(Arc::ptr_eq(own.der(), outcome.der()));
@@ -1147,7 +1189,10 @@ fn certificates_are_asked_about_in_the_order_of_their_lists() {
     let file = file(&[&Party { id, held }]);
     let options = opts(Some(&store), true);
     let error = verify_with_crl_source(&file, None, &options, &mut source).unwrap_err();
-    assert_eq!(error.code, crate::domain::ErrorCode::RevocationUnknown);
+    assert_eq!(
+        error.error().code,
+        crate::domain::ErrorCode::RevocationUnknown
+    );
     assert_eq!(source.0, [outer_ca, inner_ca, signer]);
 }
 
@@ -1204,12 +1249,13 @@ fn an_error_after_crl_retrieval_reports_no_certificate_again() {
     ] {
         let parties = [&usual[0], nested];
         let file = file(&parties);
-        let error =
+        let rejection =
             verify_with_crl_source(&file, None, &options, &mut Nothing(source)).unwrap_err();
+        let error = rejection.error();
         assert_eq!(error.code, code, "{case}: {error:?}");
         assert!(error.details.contains_key("crl_retrieval"), "{case}");
         let own = parties.map(|party| party.held.as_slice());
-        let held = check(&error, &own, file.len());
+        let held = check(&rejection, &own, file.len());
         show(&format!("CRL retrieval, {case}"), file.len(), &held);
         for (index, own) in own.iter().enumerate() {
             assert_eq!(times(&held, index, own), expected[index], "{case}");
@@ -1233,10 +1279,11 @@ fn a_bundle_members_failure_is_the_files_once() {
     let member = crate::parse::Appx::parse(packages[0].bytes).unwrap();
     let signature = cms::SignedData::parse(member.signature()).unwrap();
     let own: Vec<Vec<u8>> = signature.certs.iter().map(|c| c.der().to_vec()).collect();
-    let error = failure(&bundle, Format::Appx, &store_with_crl(LATER, &[3]), true);
+    let rejection = failure(&bundle, Format::Appx, &store_with_crl(LATER, &[3]), true);
+    let error = rejection.error();
     assert_eq!(error.code, crate::domain::ErrorCode::CertificateRevoked);
     assert_eq!(error.details["bundle_package"], "neutral.appx");
-    let held = check(&error, &[&own], bundle.len());
+    let held = check(&rejection, &[&own], bundle.len());
     show("a bundle's member is revoked", bundle.len(), &held);
     assert_eq!(times(&held, 0, &own)[0], 1);
 }
@@ -1265,13 +1312,14 @@ fn an_rdp_timestamp_failure_reports_the_tsas_path_alone() {
         let signer = tlv(0x30, &[fields.body, &tlv(0xa1, &stamp)].concat());
         let cms = rdp_fixtures::envelope(&id.cert, crypto::Hash::Sha256, &signer, embedded);
         let file = rdp_fixtures::frame(&cms);
-        let error = failure(file.as_bytes(), Format::Rdp, &trust(), true);
+        let rejection = failure(file.as_bytes(), Format::Rdp, &trust(), true);
+        let error = rejection.error();
         assert_eq!(
             error.code,
             crate::domain::ErrorCode::RevocationUnknown,
             "{case}: {error:?}"
         );
-        let held = check(&error, &[&own], file.len());
+        let held = check(&rejection, &[&own], file.len());
         show(
             &format!("RDP, a {case} of unknown status"),
             file.len(),
@@ -1343,10 +1391,11 @@ fn an_rdp_file_has_one_failure_whatever_its_signers_share() {
         let hash = crypto::Hash::Sha256;
         let cms = rdp_fixtures::envelope(&shared, hash, &signers, &own[2..]);
         let file = rdp_fixtures::frame(&cms);
-        let error = failure(file.as_bytes(), Format::Rdp, &trust(), revocation);
-        let outcomes = error.signature_outcomes.as_ref().unwrap();
+        let rejection = failure(file.as_bytes(), Format::Rdp, &trust(), revocation);
+        let error = rejection.error();
+        let outcomes = rejection.signatures();
         assert_eq!(outcomes.len(), failed + 1, "{case}: {error:?}");
-        let held = check(&error, &vec![own.as_slice(); failed + 1], file.len());
+        let held = check(&rejection, &vec![own.as_slice(); failed + 1], file.len());
         show(&format!("RDP, {case} fails"), file.len(), &held);
         assert_eq!(times(&held, failed, &own), expected);
     }
@@ -1431,18 +1480,20 @@ fn an_msix_failure_is_bounded_by_the_signature_as_it_expands() {
     ] {
         let (file, signature) = compressed_msix(id, &held);
         let revocation = code == ErrorCode::RevocationUnknown;
-        let error = failure(&file, Format::Appx, &trust(), revocation);
+        let rejection = failure(&file, Format::Appx, &trust(), revocation);
+        let error = rejection.error();
         assert_eq!(error.code, code, "{error:?}");
-        let found = check(&error, &[&held], signature.len());
+        let found = check(&rejection, &[&held], signature.len());
         show(&format!("MSIX, compressed, {case}"), file.len(), &found);
         assert!(times(&found, 0, &held).iter().all(|times| *times >= 1));
         assert!(found.octets() > file.len());
     }
     let (file, signature) = compressed_msix(&id, &[wide.clone(), wide].concat());
     assert!(signature.len() > 4 * 1024 * 1024);
-    let error = failure(&file, Format::Appx, &trust(), true);
+    let rejection = failure(&file, Format::Appx, &trust(), true);
+    let error = rejection.error();
     assert_eq!(error.code, ErrorCode::InvalidAppx, "{error:?}");
-    assert!(serde_json::to_string(&error).unwrap().len() < 1024);
+    assert!(serde_json::to_string(&rejection.answer()).unwrap().len() < 1024);
 }
 
 /// The octets of a certificate that differs from the test publisher's as
@@ -1451,7 +1502,7 @@ fn sizes(change: impl FnOnce(&mut Certificate)) -> [usize; 2] {
     let mut cert = identity().cert.clone();
     change(&mut cert);
     let cert = report::DecodedCertificate::from_certificate(cert);
-    let json = serde_json::to_string(&*cert.report()).unwrap();
+    let json = serde_json::to_string(&cert.object().report()).unwrap();
     [cert.der().len(), json.len()]
 }
 
@@ -1551,7 +1602,7 @@ fn a_report_is_at_most_a_fixed_multiple_of_its_certificate() {
 
 /// The verification a case of `tests/cases.json` asks for, with the failure it
 /// gives and how many certificate reports it built.
-fn case_failure(id: &str) -> (VerificationError, usize) {
+fn case_failure(id: &str) -> (Rejection, usize) {
     static CASES: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
         serde_json::from_str(include_str!("../../../tests/cases.json")).unwrap()
     });
@@ -1595,12 +1646,7 @@ fn case_failure(id: &str) -> (VerificationError, usize) {
     report::REPORTS_BUILT.with(|built| built.set(0));
     let error = verify_inner_budget(&read(name), &options, format, &Budget::default()).unwrap_err();
     let built = report::REPORTS_BUILT.with(core::cell::Cell::get);
-    let error = VerificationError::from_internal(
-        error,
-        crate::domain::ErrorCode::InternalError,
-        crate::domain::Stage::Cms,
-    );
-    (error, built)
+    (rejection(error, &options, format), built)
 }
 
 /// The file's error takes the outcomes the walk kept, which copying them would
@@ -1614,7 +1660,7 @@ fn the_files_error_takes_the_outcomes_and_copies_none() {
         let failed = VerificationError::new(ErrorCode::InvalidEku, Stage::Certificate, "x");
         let error = crate::verify::primary_signer_failure(failed.into(), policy, outcomes);
         let error = error.downcast_ref::<VerificationError>().unwrap();
-        let outcomes = error.signature_outcomes.as_ref().unwrap();
+        let outcomes = error.signatures.as_ref().unwrap();
         assert_eq!((outcomes.len(), outcomes.as_ptr()), (1, kept), "{policy:?}");
     }
 }
@@ -1664,12 +1710,11 @@ fn a_failure_names_its_certificates_and_builds_no_report() {
         // An RDP signer of no RDP usage.
         ("rdp-003-no-eku", "CN=rssig test publisher"),
     ] {
-        let (error, built) = case_failure(id);
-        // A timestamp verified before the signer failed has its own two: the
-        // TSA's and the root's.
-        let stamped = error.details.contains_key("signing_time")
-            || error.details.contains_key("fractional_seconds");
-        assert_eq!(built, if stamped { 2 } else { 0 }, "{id}");
+        let (rejection, built) = case_failure(id);
+        let error = rejection.error();
+        // Nor does a timestamp verified before the signer failed: it holds
+        // the TSA's certificate and the root's as objects.
+        assert_eq!(built, 0, "{id}");
         let named = &error.details["certificate"];
         assert_eq!(named["subject"], subject, "{id}");
         assert_eq!(named.as_object().unwrap().len(), 2, "{id}: {named}");
@@ -1684,26 +1729,28 @@ fn a_failure_names_its_certificates_and_builds_no_report() {
             error.clone().certificate_der(sha256).unwrap().as_ptr(),
             der.as_ptr()
         );
-        let outcome = error.signature_outcomes.as_ref().unwrap().last().unwrap();
-        let outcome = outcome.error.as_ref().unwrap();
+        let outcome = rejection.signatures().last().unwrap();
+        let outcome = outcome.result().unwrap_err();
         let shared = outcome.certificate_der(sha256).unwrap();
         assert_eq!(shared.as_ptr(), der.as_ptr(), "{id}");
         // Only as named, and only of the digest whole.
         for other in [&sha256[..63], &sha256.to_uppercase(), &"0".repeat(64), ""] {
             assert!(error.certificate_der(other).is_none(), "{id}: {other}");
         }
-        let json = serde_json::to_string(&error).unwrap();
+        let json = serde_json::to_string(error).unwrap();
         let read: VerificationError = serde_json::from_str(&json).unwrap();
         assert!(read.certificate_der(sha256).is_none(), "{id}");
     }
     // One that only `certificate_sha256` gives, the issuing CA's here.
-    let (error, _) = case_failure("path-013-bad-ca-malformed-ku");
+    let (rejection, _) = case_failure("path-013-bad-ca-malformed-ku");
+    let error = rejection.error();
     let other = error.details["certificate_sha256"].as_str().unwrap();
     assert_ne!(error.details["certificate"]["sha256"], other);
     assert!(error.certificate_der(other).is_none());
     // Each entry of a list, in order, with its own octets.
     let party = party(0, Some(CODE_SIGNING), LATER, 0);
-    let error = failure(&file(&[&party]), Format::Pe, &trust(), true);
+    let rejection = failure(&file(&[&party]), Format::Pe, &trust(), true);
+    let error = rejection.error();
     let listed = error.details["certificates_without_crl"]
         .as_array()
         .unwrap();
@@ -1791,7 +1838,8 @@ fn what_a_failure_writes_does_not_grow_with_its_certificates() {
             root: root.root.clone(),
         };
         let file = attach(base_pe(true), &signed(&id, &[leaf, ca], vec![]), true);
-        let error = failure(&file, Format::Pe, &store, false);
+        let rejection = failure(&file, Format::Pe, &store, false);
+        let error = rejection.error();
         assert_eq!(error.code, ErrorCode::InvalidEku, "{what}: {error:?}");
         assert_eq!(error.details["failure"], "required_eku_not_found", "{what}");
         let details = serde_json::to_string(&error.details).unwrap();

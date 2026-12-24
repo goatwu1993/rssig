@@ -271,7 +271,7 @@ reports the framing.
 A cabinet in the layout of CAB-003, with a matching cabinet hash in SHA-256,
 SHA-384 or SHA-512, verifies, subject to the CMS, path, time and revocation
 rules of the other indexes. The result's format is `cab_authenticode`, and each
-signature reports the hash in `package_digest`.
+signature reports the hash in `digests.package`.
 
 - **Status:** Decided
 - **Decided by:** references agree (osslsigncode, jsign and relic), PR #415

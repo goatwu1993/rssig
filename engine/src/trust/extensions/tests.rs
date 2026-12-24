@@ -2,6 +2,7 @@
 use crate::trust::extensions::*;
 use crate::trust::path::{Decisive, PathRejection, SearchFailure};
 use crate::trust::path_check::PathState;
+use crate::trust::revocation::tests::code_signer;
 use crate::trust::*;
 use ::der::{Decode, Encode};
 use alloc::boxed::Box;
@@ -405,14 +406,7 @@ fn an_intermediate_with_an_unknown_critical_extension_is_named() {
         decisive: Decisive::Rejection(0),
         report: VerificationError::new(ErrorCode::UntrustedRoot, Stage::CertificateChain, "x"),
     };
-    let requirements = SignerRequirements {
-        eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
-        lifetime_signing: false,
-        eku_free: false,
-        validation_time: 1_800_000_000,
-        lifetime_signed_at: None,
-        now: 1_800_000_000,
-    };
+    let requirements = code_signer(false);
     let error = path_error(
         &failure,
         &PathState::default(),

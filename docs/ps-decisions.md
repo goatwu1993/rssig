@@ -265,7 +265,7 @@ A hash-comment script or a PowerShell XML file that meets the entries above
 verifies with a script hash in SHA-256, SHA-384 or SHA-512, subject to the CMS,
 path, time and revocation rules of the other indexes. The result's format is
 `powershell_authenticode` or `powershell_xml_authenticode`, and each signature
-reports the hash in `script_digest`.
+reports the hash in `digests.script`.
 
 - **Status:** Decided
 - **Decided by:** references agree (osslsigncode, jsign and relic), PR #449

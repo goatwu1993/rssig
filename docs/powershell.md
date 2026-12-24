@@ -69,12 +69,14 @@ trust-policy equivalence are outside this hash-comment scope.
 
 ## JSON contract
 
-Success returns `format: "powershell_authenticode"`. Each signature includes
-`script_digest` with `algorithm`, `expected`, and `computed`. `image_digest`,
-`package_digest`, and `extended_digest` are omitted; `page_hashes` is left out.
-Existing certificate names/RDNs, EKUs, key usage, validity, selected trust chain,
-timestamp signer, and supplied CRL artifacts retain their domain types. Explicit
-integrity-only and revocation-disabled modes retain their existing JSON fields.
+Success returns `format: "powershell_authenticode"`. Each verified signature has
+`digests.script` with `algorithm` and `value`, the signed digest, which the
+script was found to have; `digests` has no `image`, `package`, `extended` or
+`page_hashes`. The signer, its path, the time and the timestamp are those of
+every format ([output contract](cli.md#output-contract)). Explicit
+integrity-only and revocation-disabled modes are in the result's `policy`
+(`trust`, `revocation`) and in the file's warnings `trust_not_checked` and
+`revocation_not_checked`.
 
 Malformed or unsupported script text/blocks return `invalid_powershell` at stage
 `powershell`; a missing block returns `unsigned` at that stage. Script digest

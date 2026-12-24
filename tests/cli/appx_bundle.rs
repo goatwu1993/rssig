@@ -1,4 +1,5 @@
 use super::support::*;
+use rssig_engine::domain::{PolicyRevocation, PolicyTrust};
 fn output(file: &str, integrity: bool) -> Output {
     if integrity {
         run_fixture(
@@ -50,19 +51,22 @@ fn success(file: &str, integrity: bool, count: usize) {
                 .bundle_packages
                 .is_none()
         );
+        assert!(p.verification.signatures[0].verified);
         assert_eq!(
-            p.verification.signatures[0].certificate_sha256,
-            out.success().signatures[0].certificate_sha256
+            p.verification.signatures[0].signer.as_ref().unwrap().sha256,
+            out.success().signatures[0].signer.as_ref().unwrap().sha256
         );
-        assert_eq!(p.verification.signatures[0].chain_trusted, !integrity);
-        assert_eq!(p.verification.signatures[0].revocation_checked, !integrity);
+        assert_eq!(
+            p.verification.policy.trust == PolicyTrust::Roots,
+            !integrity
+        );
+        assert_eq!(
+            p.verification.policy.revocation == PolicyRevocation::Crl,
+            !integrity
+        );
         if file.contains("rfc3161") || file.contains("countersignature") {
-            assert!(out.success().signatures[0].timestamp_verification.is_some());
-            assert!(
-                p.verification.signatures[0]
-                    .timestamp_verification
-                    .is_some()
-            );
+            assert!(out.success().signatures[0].timestamp.is_some());
+            assert!(p.verification.signatures[0].timestamp.is_some());
         }
     }
     assert_eq!(out.json["results"][0]["appx"]["kind"], "bundle");
@@ -575,7 +579,6 @@ fn appx_014_bundle_signatures_over_4_mib_together_are_refused() {
             );
             assert_eq!(error["details"]["bundle_package"], "neutral.appx");
             assert!(result.get("signatures").is_none());
-            assert!(error.get("signature_outcomes").is_none());
         }
     }
 }

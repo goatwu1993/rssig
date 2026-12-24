@@ -5,6 +5,7 @@ use crate::trust::loaded_crl::tests::crls_read_whole_once::{extension, searched,
 use crate::trust::rssig_path::tests::forge::{self, Cert, tlv};
 use crate::trust::*;
 use ::der::{Decode, Encode, asn1::ObjectIdentifier};
+use alloc::vec;
 use x509_cert::crl::CertificateList;
 
 /// The keys of the root `R`, of its CA `X`, of the leaf, of `X`'s CRL signer
@@ -38,7 +39,7 @@ fn search(
     leaf: &Cert,
     certificates: &[Cert],
     budget: &Budget,
-) -> Result<TrustReport, VerificationError> {
+) -> Result<CertificatePath, VerificationError> {
     let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
     let certificates: Vec<_> = certificates.iter().map(decoded).collect();
     searched(store, &decoded(leaf), &certificates, None, budget)
@@ -67,7 +68,7 @@ fn x_and_forged(count: u8) -> Vec<Cert> {
 
 /// That the 1,025th check is what ended a verification.
 #[track_caller]
-fn assert_refused(result: Result<TrustReport, VerificationError>) {
+fn assert_refused(result: Result<CertificatePath, VerificationError>) {
     let error = result.err().unwrap();
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{error:?}");
     assert_eq!(error.stage, Stage::Cms);

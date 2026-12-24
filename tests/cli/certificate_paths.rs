@@ -4,60 +4,95 @@ use rssig_engine::domain::{ErrorCode, KeyUsageName, Stage};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+/// The command line of [`run`]: `roots` and the four path CRLs.
+fn path_arguments(roots: &str) -> [&str; 14] {
+    [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        roots,
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl",
+    ]
+}
 fn run(input: &str, roots: &str) -> Output {
-    run_fixture(
-        input,
-        &[
-            "verify",
-            "--no-system-roots",
-            "--roots",
-            roots,
-            "--time",
-            "1800000000",
-            "--crl",
-            "fixtures/path-root.crl",
-            "--crl",
-            "fixtures/path-issuer.crl",
-            "--crl",
-            "fixtures/path-upper.crl",
-            "--crl",
-            "fixtures/path-other-root.crl",
-        ],
-    )
+    run_fixture(input, &path_arguments(roots))
 }
 fn selected(input: &str, roots: &str, certificates: &[&str]) {
+    use rssig_engine::domain::{RevocationMethod, RevocationStatus};
     let output = run(input, roots);
     assert_eq!(output.exit_code, 0, "{}", output.json);
     expect_success(&output);
-    let sig = &output.json["results"][0]["signatures"][0];
-    assert_eq!(sig["chain_trusted"], true);
-    assert_eq!(sig["revocation_checked"], true);
-    assert_eq!(sig["trust"]["revocation"]["status"], "good");
-    assert_eq!(sig["trust"]["revocation"]["method"], "crl");
-    assert_eq!(sig["trust"]["validation_time"], 1_800_000_000u64);
-    let chain = sig["trust"]["chain"].as_array().unwrap();
+    let result = &output.json["results"][0];
+    assert_eq!(result["policy"]["trust"], "roots");
+    assert_eq!(result["policy"]["revocation"], "crl");
+    let sig = &result["signatures"][0];
+    assert_eq!(sig["time"]["at"], 1_800_000_000u64);
+    let chain = sig["path"].as_array().unwrap();
     assert_eq!(chain.len(), certificates.len());
-    assert_eq!(sig["certificate"], chain[0]);
-    for (actual, name) in chain.iter().zip(certificates) {
+    assert_eq!(sig["signer"], chain[0]);
+    // The library's result holds the path's certificates and how their
+    // revocation was decided.
+    let verification = verify_library_as(input, &path_arguments(roots)).unwrap();
+    let verified = first_verified(&verification);
+    let path = verified.path().unwrap();
+    assert_eq!(path.revocation().status, RevocationStatus::Good);
+    assert_eq!(path.revocation().method, Some(RevocationMethod::Crl));
+    assert_eq!(path.validation_time(), 1_800_000_000u64);
+    assert_eq!(path.certificates().len(), certificates.len());
+    assert_eq!(verified.signer().der(), path.certificates()[0].der());
+    for ((named, held), name) in chain.iter().zip(path.certificates()).zip(certificates) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures")
             .join(format!("path-{name}.der"));
         let bytes = std::fs::read(path).unwrap();
         let digest = format!("{:x}", Sha256::digest(&bytes));
-        assert_eq!(actual["sha256"], digest, "selected certificate {name}");
-        let der: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(actual["der_hex"], der);
+        assert_eq!(named["sha256"], digest, "selected certificate {name}");
+        assert_eq!(held.sha256(), digest, "selected certificate {name}");
+        assert_eq!(held.der(), bytes, "selected certificate {name}");
     }
     // The typed domain result must carry the same complete chain.
     assert_eq!(
-        output.success().signatures[0]
-            .trust
-            .as_ref()
-            .unwrap()
-            .chain
-            .len(),
+        output.success().signatures[0].path.len(),
         certificates.len()
     );
+}
+/// A rejected file's result reports no signature as verified and names no
+/// signer.
+fn no_verified_signature(result: &Value) {
+    let signatures = result.get("signatures").and_then(Value::as_array);
+    for signature in signatures.into_iter().flatten() {
+        assert_eq!(signature["verified"], false, "{result}");
+        assert!(signature.get("signer").is_none(), "{result}");
+    }
+}
+/// The command accepts `input` when no path is required, and the library's
+/// result holds these certificates ([`certificate_reports`]).
+fn integrity_only_reports(input: &str) -> Value {
+    let output = integrity_only(input);
+    assert_eq!(output.json["results"][0]["policy"]["trust"], "none");
+    let verification = verify_library_integrity(input, 1_800_000_000).unwrap();
+    certificate_reports(&verification)
+}
+/// The command accepts `input` under `roots` and the path CRLs ([`run`]),
+/// and the library's result holds these certificates
+/// ([`certificate_reports`]).
+fn path_reports(input: &str, roots: &str) -> Value {
+    let output = run(input, roots);
+    assert_eq!(output.exit_code, 0, "{}", output.json);
+    let verification = verify_library_as(input, &path_arguments(roots)).unwrap();
+    let held = certificate_reports(&verification);
+    let answered = &output.json["results"][0]["signatures"][0];
+    assert_eq!(answered["signer"]["sha256"], held["certificate"]["sha256"]);
+    held
 }
 fn rejected(input: &str, roots: &str, code: ErrorCode, stage: Stage, diagnostic: &str) {
     let output = run(input, roots);
@@ -77,7 +112,7 @@ fn rejected(input: &str, roots: &str, code: ErrorCode, stage: Stage, diagnostic:
         error["message"].as_str().unwrap().contains(diagnostic),
         "{error}"
     );
-    assert!(output.json["results"][0].get("signatures").is_none());
+    no_verified_signature(&output.json["results"][0]);
 }
 
 #[test]
@@ -143,7 +178,7 @@ const SCT_LIST: &str = "1.3.6.1.4.1.11129.2.4.2";
 fn unknown_critical_extension_in_the_signer(input: &str, oid: &str) {
     let output = run(input, "fixtures/path-root.der");
     assert_eq!(output.exit_code, 1, "{}", output.json);
-    assert!(output.json["results"][0].get("signatures").is_none());
+    no_verified_signature(&output.json["results"][0]);
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "certificate_chain_invalid", "{error}");
     assert_eq!(error["stage"], "certificate_chain", "{error}");
@@ -201,7 +236,7 @@ fn unknown_critical_extension_is_reported_before_the_signers_usage() {
 fn bad_path_ca_critical_sct() {
     let output = run("bad-path-ca-critical-sct.exe", "fixtures/path-root.der");
     assert_eq!(output.exit_code, 1, "{}", output.json);
-    assert!(output.json["results"][0].get("signatures").is_none());
+    no_verified_signature(&output.json["results"][0]);
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "certificate_chain_invalid", "{error}");
     assert_eq!(error["stage"], "certificate_chain", "{error}");
@@ -219,21 +254,16 @@ fn bad_path_ca_critical_sct() {
             assert_eq!(details["extension"], SCT_LIST, "{error}");
             // The intermediate is blamed: the embedded certificate other
             // than the signer, as an integrity-only run reports it.
-            let integrity = run_fixture(
-                "bad-path-ca-critical-sct.exe",
-                &["verify", "--integrity-only", "--time", "1800000000"],
-            );
-            let signature = &integrity.json["results"][0]["signatures"][0];
-            let signer = signature["certificate"]["sha256"].clone();
-            let embedded: Vec<_> = signature["embedded_certificates"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|c| c["sha256"] != signer)
-                .collect();
-            assert_eq!(embedded.len(), 1, "{signature}");
+            let integrity =
+                verify_library_integrity("bad-path-ca-critical-sct.exe", 1_800_000_000).unwrap();
+            let signature = first_verified(&integrity);
+            let signer = signature.signer().sha256();
+            let embedded = signature.certificates().iter();
+            let embedded: Vec<_> = embedded.filter(|c| c.sha256() != signer).collect();
+            assert_eq!(embedded.len(), 1, "{error}");
             assert_eq!(
-                details["certificate_sha256"], embedded[0]["sha256"],
+                details["certificate_sha256"],
+                embedded[0].sha256(),
                 "{error}"
             );
             assert_eq!(details["certificate"]["sha256"], signer, "{error}");
@@ -263,7 +293,7 @@ fn malformed_extension_fails_the_path(certificate: &str) {
             "fixtures/path-root.der",
         );
         assert_eq!(output.exit_code, 1, "{label}: {}", output.json);
-        assert!(output.json["results"][0].get("signatures").is_none());
+        no_verified_signature(&output.json["results"][0]);
         let error = &output.json["results"][0]["error"];
         assert_eq!(
             error["code"], "certificate_chain_invalid",
@@ -352,7 +382,7 @@ fn repeated_extension_fails_the_path() {
             "fixtures/path-root.der",
         );
         assert_eq!(output.exit_code, 1, "{who} {label}: {}", output.json);
-        assert!(output.json["results"][0].get("signatures").is_none());
+        no_verified_signature(&output.json["results"][0]);
         let error = &output.json["results"][0]["error"];
         assert_eq!(error["code"], "certificate_chain_invalid", "{error}");
         assert_eq!(error["stage"], "certificate_chain", "{error}");
@@ -426,7 +456,7 @@ fn repeat_is_reported_before_an_earlier_malformed_value() {
 fn fails_in_webpki(input: &str, roots: &str) {
     let output = run(input, roots);
     assert_eq!(output.exit_code, 1, "{}", output.json);
-    assert!(output.json["results"][0].get("signatures").is_none());
+    no_verified_signature(&output.json["results"][0]);
     let error = &output.json["results"][0]["error"];
     assert_eq!(error["code"], "certificate_chain_invalid", "{error}");
     assert_eq!(error["stage"], "certificate_chain", "{error}");
@@ -498,23 +528,31 @@ fn intermediate_with_malformed_basic_constraints_is_passed_over_and_reported() {
     // PATH-013: the candidate the path goes around is still reported.
     let input = "good-path-ca-malformed-bc-first.exe";
     selected(input, "fixtures/path-root.der", &["leaf", "issuer", "root"]);
-    let output = run(input, "fixtures/path-root.der");
-    let signature = &output.json["results"][0]["signatures"][0];
-    let embedded = signature["embedded_certificates"].as_array().unwrap();
+    let arguments = path_arguments("fixtures/path-root.der");
+    let held = certificate_reports(&verify_library_as(input, &arguments).unwrap());
+    let embedded = held["embedded_certificates"].as_array().unwrap();
     let marked: Vec<_> = embedded
         .iter()
         .filter(|c| c.get("undecoded_extensions").is_some())
         .collect();
-    assert_eq!(marked.len(), 1, "{signature}");
+    assert_eq!(marked.len(), 1, "{held}");
     undecoded(
         marked[0],
         "basic_constraints",
         "2.5.29.19",
         "malformed_extension",
     );
-    for certificate in signature["trust"]["chain"].as_array().unwrap() {
+    let chain = held["chain"].as_array().unwrap();
+    assert_eq!(chain.len(), 3);
+    for certificate in chain {
         assert!(certificate.get("undecoded_extensions").is_none());
         assert_ne!(certificate["sha256"], marked[0]["sha256"]);
+    }
+    // The answer's path names the same certificates.
+    let output = run(input, "fixtures/path-root.der");
+    let path = &output.json["results"][0]["signatures"][0]["path"];
+    for (named, held) in path.as_array().unwrap().iter().zip(chain) {
+        assert_eq!(named["sha256"], held["sha256"]);
     }
 }
 
@@ -555,21 +593,19 @@ fn integrity_only(input: &str) -> Output {
 #[test]
 fn integrity_only_reports_a_signer_extension_it_cannot_decode() {
     for (label, field, oid) in REPORTED_EXTENSIONS {
-        let output = integrity_only(&format!("bad-path-leaf-malformed-{label}.exe"));
-        let signature = &output.json["results"][0]["signatures"][0];
-        assert_eq!(signature["chain_trusted"], false);
-        undecoded(&signature["certificate"], field, oid, "malformed_extension");
+        let held = integrity_only_reports(&format!("bad-path-leaf-malformed-{label}.exe"));
+        undecoded(&held["certificate"], field, oid, "malformed_extension");
         // The two fields the defect does not touch are still decoded.
         for (_, other, _) in REPORTED_EXTENSIONS {
             assert_eq!(
-                signature["certificate"].get(other).is_none(),
+                held["certificate"].get(other).is_none(),
                 other == field,
                 "{label} {other}"
             );
         }
     }
-    let output = integrity_only("bad-path-leaf-repeated-eku.exe");
-    let signer = &output.json["results"][0]["signatures"][0]["certificate"];
+    let held = integrity_only_reports("bad-path-leaf-repeated-eku.exe");
+    let signer = &held["certificate"];
     undecoded(
         signer,
         "extended_key_usage",
@@ -594,14 +630,10 @@ fn integrity_only_reports_an_embedded_certificate_extension_it_cannot_decode() {
         "repeated_extension",
     ));
     for (input, field, oid, reason) in inputs {
-        let output = integrity_only(&input);
-        let signature = &output.json["results"][0]["signatures"][0];
-        assert!(
-            signature["certificate"]
-                .get("undecoded_extensions")
-                .is_none()
-        );
-        let embedded = signature["embedded_certificates"].as_array().unwrap();
+        let held = integrity_only_reports(&input);
+        assert!(held["certificate"].is_object());
+        assert!(held["certificate"].get("undecoded_extensions").is_none());
+        let embedded = held["embedded_certificates"].as_array().unwrap();
         assert_eq!(embedded.len(), 2, "{input}");
         undecoded(&embedded[1], field, oid, reason);
     }
@@ -609,14 +641,9 @@ fn integrity_only_reports_an_embedded_certificate_extension_it_cannot_decode() {
 
 #[test]
 fn well_formed_certificate_report_has_no_undecoded_extensions_field() {
-    let output = integrity_only("good-path-basic.exe");
-    let signature = &output.json["results"][0]["signatures"][0];
-    assert!(
-        signature["certificate"]
-            .get("undecoded_extensions")
-            .is_none()
-    );
-    assert!(signature["certificate"]["basic_constraints"].is_object());
+    let held = integrity_only_reports("good-path-basic.exe");
+    assert!(held["certificate"].get("undecoded_extensions").is_none());
+    assert!(held["certificate"]["basic_constraints"].is_object());
 }
 
 #[test]
@@ -641,8 +668,8 @@ fn integrity_only_builds_no_path_so_a_malformed_signer_extension_verifies() {
         &["verify", "--integrity-only", "--time", "1800000000"],
     );
     assert_eq!(output.exit_code, 0, "{}", output.json);
-    let signature = &output.json["results"][0]["signatures"][0];
-    assert_eq!(signature["chain_trusted"], false);
+    assert_eq!(output.json["results"][0]["policy"]["trust"], "none");
+    assert_eq!(output.json["results"][0]["signatures"][0]["verified"], true);
 }
 
 #[test]
@@ -813,11 +840,20 @@ fn integrity_only_tsa_with_malformed_extension_verifies_and_reports_the_extensio
             &["verify", "--integrity-only", "--time", "1800000000"],
         );
         assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
+        assert_eq!(output.json["results"][0]["policy"]["trust"], "none");
         let signature = &output.json["results"][0]["signatures"][0];
-        assert_eq!(signature["chain_trusted"], false, "{input}: {signature}");
-        let timestamp = &signature["timestamp_verification"];
+        let timestamp = &signature["timestamp"];
         assert_eq!(timestamp["kind"], kind, "{input}: {timestamp}");
-        let certificate = &timestamp["certificate"];
+        assert_eq!(
+            timestamp["signer"]["subject"], "CN=rssig test TSA",
+            "{input}"
+        );
+        let held = integrity_only_reports(input);
+        let certificate = &held["timestamp"]["certificate"];
+        assert_eq!(
+            certificate["sha256"], timestamp["signer"]["sha256"],
+            "{input}"
+        );
         assert_eq!(
             certificate["subject"]["display"], "CN=rssig test TSA",
             "{input}"
@@ -915,12 +951,12 @@ fn unknown_critical_extension_is_not_judged_without_a_path() {
             &["verify", "--integrity-only", "--time", "1800000000"],
         );
         assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
-        let signature = &output.json["results"][0]["signatures"][0];
-        assert_eq!(signature["chain_trusted"], false, "{input}");
+        assert_eq!(output.json["results"][0]["policy"]["trust"], "none");
+        let held = integrity_only_reports(input);
         let certificate = if input.starts_with("tsa-") {
-            &signature["timestamp_verification"]["certificate"]
+            &held["timestamp"]["certificate"]
         } else {
-            &signature["certificate"]
+            &held["certificate"]
         };
         // The extension is reported, critical, and not marked undecoded.
         let extensions = certificate["extensions"].as_array().unwrap();
@@ -1195,7 +1231,7 @@ fn refused_oid(input: &str) -> serde_json::Value {
             .starts_with("invalid embedded certificate: "),
         "{error}"
     );
-    assert!(output.json["results"][0].get("signatures").is_none());
+    no_verified_signature(&output.json["results"][0]);
     error.clone()
 }
 
@@ -1234,12 +1270,11 @@ fn bad_path_ca_extension_oid_padded() {
 /// the one const-oid prints (2.5.29.14 here), nor classifies it by that.
 #[test]
 fn good_path_ca_extension_oid_wide_arc() {
-    let output = run(
+    let held = path_reports(
         "good-path-ca-extension-oid-wide-arc.exe",
         "fixtures/path-root.der",
     );
-    assert_eq!(output.exit_code, 0, "{}", output.json);
-    let ca = &output.json["results"][0]["signatures"][0]["embedded_certificates"][1];
+    let ca = &held["embedded_certificates"][1];
     let ids: Vec<&str> = ca["extensions"]
         .as_array()
         .unwrap()
@@ -1269,18 +1304,22 @@ fn good_path_leaf_name_oid_wide_arc() {
         "fixtures/path-root.der",
     );
     assert_eq!(output.exit_code, 0, "{}", output.json);
-    let subject = &output.json["results"][0]["signatures"][0]["certificate"]["subject"];
+    let held = path_reports(
+        "good-path-leaf-name-oid-wide-arc.exe",
+        "fixtures/path-root.der",
+    );
+    let subject = &held["certificate"]["subject"];
     assert_eq!(
         subject["common_names"],
         serde_json::json!(["SEC-06 publisher"]),
         "{subject}"
     );
     // The name as a string writes the type from its octets too, in the
-    // certificate's report and the signature's.
+    // certificate's report and where the answer names the signer.
     let display = "2.5.4.4294967299=#0c0477696465,CN=SEC-06 publisher";
     assert_eq!(subject["display"], display, "{subject}");
     assert_eq!(
-        output.json["results"][0]["signatures"][0]["subject"], display,
+        output.json["results"][0]["signatures"][0]["signer"]["subject"], display,
         "{}",
         output.json
     );
@@ -1296,12 +1335,11 @@ fn good_path_leaf_name_oid_wide_arc() {
 /// purpose that is not in the file or writing an empty `oid`.
 #[test]
 fn good_path_ca_eku_padded_purpose() {
-    let output = run(
+    let held = path_reports(
         "good-path-ca-eku-padded-purpose.exe",
         "fixtures/path-root.der",
     );
-    assert_eq!(output.exit_code, 0, "{}", output.json);
-    let ca = &output.json["results"][0]["signatures"][0]["embedded_certificates"][1];
+    let ca = &held["embedded_certificates"][1];
     assert!(ca.get("extended_key_usage").is_none(), "{ca}");
     assert_eq!(
         ca["undecoded_extensions"],
@@ -1324,13 +1362,14 @@ fn good_path_leaf_no_eku() {
     // certificate has no `extended_key_usage`, where good-path-basic.exe's
     // lists code signing; both report `required_eku` code signing.
     let signer = |input: &str| {
-        let output = run(input, "fixtures/path-root.der");
-        let signature = output.json["results"][0]["signatures"][0].clone();
+        let arguments = path_arguments("fixtures/path-root.der");
+        let verification = verify_library_as(input, &arguments).unwrap();
+        let signature = first_verified(&verification);
         assert_eq!(
-            signature["trust"]["required_eku"]["oid"],
+            signature.path().unwrap().required_eku().oid,
             "1.3.6.1.5.5.7.3.3"
         );
-        signature["certificate"].clone()
+        certificate_report(signature.signer())
     };
     assert!(
         signer("good-path-leaf-no-eku.exe")
@@ -1503,10 +1542,8 @@ fn application_policies_is_not_an_eku() {
     ] {
         let output = run(input, root);
         assert_eq!(output.exit_code, 0, "{input} {root} {}", output.json);
-        assert_eq!(
-            output.json["results"][0]["signatures"][0]["chain_trusted"],
-            true
-        );
+        assert_eq!(output.json["results"][0]["policy"]["trust"], "roots");
+        assert_eq!(output.json["results"][0]["signatures"][0]["verified"], true);
     }
 }
 
@@ -2025,7 +2062,7 @@ fn builder_failure(input: &str, roots: &str, message: &str, failure: &str) {
         "{error}"
     );
     assert_eq!(error["details"]["failure"], failure, "{error}");
-    assert!(output.json["results"][0].get("signatures").is_none());
+    no_verified_signature(&output.json["results"][0]);
 }
 
 /// PATH-023 (PATH-T033): a root whose nameConstraints has an empty subtree
@@ -2131,9 +2168,11 @@ fn good_path_email_name_without_an_email_constraint() {
         let output = run(input, &format!("fixtures/{root}"));
         assert_eq!(output.exit_code, 0, "{input} {root}: {}", output.json);
         expect_success(&output);
+        let policy = &output.json["results"][0]["policy"];
+        assert_eq!(policy["trust"], "roots", "{input} {root}");
+        assert_eq!(policy["revocation"], "crl", "{input} {root}");
         let signature = &output.json["results"][0]["signatures"][0];
-        assert_eq!(signature["chain_trusted"], true, "{input} {root}");
-        assert_eq!(signature["trust"]["revocation"]["status"], "good");
+        assert_eq!(signature["verified"], true, "{input} {root}");
     }
 }
 
@@ -2261,8 +2300,9 @@ fn good_own_signer_without_key_identifiers() {
         ],
     );
     assert_eq!(output.exit_code, 0, "{}", output.json);
+    assert_eq!(output.json["results"][0]["policy"]["trust"], "roots");
     let signature = &output.json["results"][0]["signatures"][0];
-    assert_eq!(signature["chain_trusted"], true, "{signature}");
+    assert_eq!(signature["verified"], true, "{signature}");
 }
 
 /// PATH-039: what an authorityKeyIdentifier says is not judged. The path is
@@ -2295,12 +2335,11 @@ fn good_authority_key_identifier_that_openssl_refuses() {
             ],
         );
         assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
+        let policy = &output.json["results"][0]["policy"];
+        assert_eq!(policy["trust"], "roots", "{input}: {policy}");
+        assert_eq!(policy["revocation"], "crl", "{input}: {policy}");
         let signature = &output.json["results"][0]["signatures"][0];
-        assert_eq!(signature["chain_trusted"], true, "{input}: {signature}");
-        assert_eq!(
-            signature["revocation_checked"], true,
-            "{input}: {signature}"
-        );
+        assert_eq!(signature["verified"], true, "{input}: {signature}");
         assert_eq!(signature["path"].as_array().unwrap().len(), 3, "{input}");
     }
 }
@@ -2312,8 +2351,9 @@ fn good_authority_key_identifier_that_openssl_refuses() {
 fn unique_identifiers_are_read_and_ignored() {
     let output = run("good-path-unique-ids.exe", "fixtures/path-root.der");
     assert_eq!(output.exit_code, 0, "{}", output.json);
-    let signature = &output.json["results"][0]["signatures"][0];
-    assert_eq!(signature["chain_trusted"], true, "{signature}");
+    let result = &output.json["results"][0];
+    assert_eq!(result["policy"]["trust"], "roots", "{result}");
+    assert_eq!(result["signatures"][0]["verified"], true, "{result}");
     let output = run_fixture(
         "good-path-unique-ids.exe",
         &[
@@ -2397,21 +2437,16 @@ fn good_path_root_selection() {
 /// The intermediate a policy fixture embeds beside its signer, as an
 /// integrity-only run reports it.
 fn embedded_issuer(input: &str) -> serde_json::Value {
-    let integrity = run_fixture(
-        input,
-        &["verify", "--integrity-only", "--time", "1800000000"],
-    );
-    let signature = &integrity.json["results"][0]["signatures"][0];
-    let signer = signature["certificate"]["sha256"].clone();
-    let embedded: Vec<_> = signature["embedded_certificates"]
-        .as_array()
-        .unwrap()
+    let integrity = verify_library_integrity(input, 1_800_000_000).unwrap();
+    let signature = first_verified(&integrity);
+    let signer = signature.signer().sha256();
+    let embedded: Vec<_> = signature
+        .certificates()
         .iter()
-        .filter(|c| c["sha256"] != signer)
-        .cloned()
+        .filter(|c| c.sha256() != signer)
         .collect();
-    assert_eq!(embedded.len(), 1, "{signature}");
-    embedded[0].clone()
+    assert_eq!(embedded.len(), 1, "{input}");
+    certificate_report(embedded[0])
 }
 
 /// PATH-027: each policy fixture verifies through its issuer, or fails for
@@ -2463,10 +2498,10 @@ fn certificate_policies_decide_the_path() {
         match reason {
             None => {
                 expect_success(&output);
-                let chain = &output.success().signatures[0].trust.as_ref().unwrap().chain;
+                let chain = &output.success().signatures[0].path;
                 assert_eq!(chain.len(), 3, "{input}");
                 assert_eq!(
-                    serde_json::to_value(&chain[1]).unwrap()["sha256"],
+                    chain[1].sha256.as_str(),
                     embedded_issuer(input)["sha256"],
                     "{input}"
                 );
@@ -2487,14 +2522,10 @@ fn certificate_policies_decide_the_path() {
 /// The extensions of a policy fixture's signer and issuer, as
 /// `(certificate, oid, critical, value)`, from an integrity-only run.
 fn policy_extensions(input: &str) -> std::collections::BTreeSet<(String, String, bool, String)> {
-    let integrity = run_fixture(
-        input,
-        &["verify", "--integrity-only", "--time", "1800000000"],
-    );
-    let signature = &integrity.json["results"][0]["signatures"][0];
-    let signer = signature["certificate"]["sha256"].clone();
+    let held = integrity_only_reports(input);
+    let signer = held["certificate"]["sha256"].clone();
     let mut out = std::collections::BTreeSet::new();
-    for cert in signature["embedded_certificates"].as_array().unwrap() {
+    for cert in held["embedded_certificates"].as_array().unwrap() {
         let role = if cert["sha256"] == signer {
             "signer"
         } else {
@@ -2751,14 +2782,20 @@ fn a_tsa_intermediate_with_critical_certificate_policies_verifies() {
     ];
     let output = run_fixture("time-tsa-ca-critical-policies-cps.exe", &args);
     expect_success(&output);
-    let timestamp = output.success().signatures[0]
-        .timestamp_verification
-        .as_ref()
-        .unwrap();
-    let tsa_chain = serde_json::to_value(timestamp).unwrap()["trust"]["chain"].clone();
-    let chain = tsa_chain.as_array().unwrap();
-    assert_eq!(chain.len(), 3, "{tsa_chain}");
-    let policies = chain[1]["extensions"]
+    let verification = verify_library_as("time-tsa-ca-critical-policies-cps.exe", &args).unwrap();
+    let timestamp = first_verified(&verification).timestamp().unwrap();
+    let chain = timestamp.path().unwrap().certificates();
+    assert_eq!(chain.len(), 3);
+    assert_eq!(
+        output.success().signatures[0]
+            .timestamp
+            .as_ref()
+            .unwrap()
+            .path
+            .len(),
+        3
+    );
+    let policies = certificate_report(&chain[1])["extensions"]
         .as_array()
         .unwrap()
         .iter()
@@ -2836,39 +2873,52 @@ fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
         assert_eq!(report["der_hex"], hex(der), "{place}");
         assert_eq!(report["sha256"], digest(der), "{place}");
     };
+    // A certificate of the library's result, and the report made of it.
+    let held_as = |certificate: &rssig_engine::x509::Certificate, der: &[u8], place: &str| {
+        assert_eq!(hex(certificate.der()), hex(der), "{place}");
+        assert_eq!(certificate.sha256(), digest(der), "{place}");
+        reported(&certificate_report(certificate), der, place);
+    };
 
     // A verified chain: the signer, each embedded certificate, each chain
     // certificate (the root as configured) and the signature's own digest.
-    let output = run_fixture(
-        "good-intermediate-explicit-false.exe",
-        &[
-            "verify",
-            "--no-system-roots",
-            "--roots",
-            "fixtures/root-explicit-false.der",
-            "--no-revocation",
-            "--time",
-            "1800000000",
-        ],
-    );
+    let trusted = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root-explicit-false.der",
+        "--no-revocation",
+        "--time",
+        "1800000000",
+    ];
+    let output = run_fixture("good-intermediate-explicit-false.exe", &trusted);
     expect_success(&output);
+    let verification = verify_library_as("good-intermediate-explicit-false.exe", &trusted).unwrap();
+    let verified = first_verified(&verification);
     let signature = &output.json["results"][0]["signatures"][0];
-    reported(&signature["certificate"], &held[0], "signer");
-    assert_eq!(signature["certificate_sha256"], digest(&held[0]));
-    let embedded = signature["embedded_certificates"].as_array().unwrap();
+    held_as(verified.signer(), &held[0], "signer");
+    assert_eq!(signature["signer"]["sha256"], digest(&held[0]));
+    let embedded = verified.certificates();
     assert_eq!(embedded.len(), 2);
-    for (index, report) in embedded.iter().enumerate() {
-        reported(report, &held[index], &format!("embedded {index}"));
+    for (index, certificate) in embedded.iter().enumerate() {
+        held_as(certificate, &held[index], &format!("embedded {index}"));
     }
-    let chain = signature["trust"]["chain"].as_array().unwrap();
+    let chain = verified.path().unwrap().certificates();
     assert_eq!(chain.len(), 3);
-    for (index, report) in chain.iter().enumerate() {
-        reported(report, &held[index], &format!("chain {index}"));
+    let named = signature["path"].as_array().unwrap();
+    assert_eq!(named.len(), 3);
+    for (index, certificate) in chain.iter().enumerate() {
+        held_as(certificate, &held[index], &format!("chain {index}"));
+        assert_eq!(named[index]["sha256"], digest(&held[index]), "path {index}");
     }
-    // The typed result carries the same bytes.
+    // The typed result names the same bytes.
     assert_eq!(
-        output.success().signatures[0].certificate.der_hex,
-        hex(&held[0])
+        output.success().signatures[0]
+            .signer
+            .as_ref()
+            .unwrap()
+            .sha256,
+        digest(&held[0])
     );
 
     // Integrity only reports the signer from the same bytes.
@@ -2878,7 +2928,14 @@ fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
     );
     expect_success(&output);
     let signature = &output.json["results"][0]["signatures"][0];
-    reported(&signature["certificate"], &held[0], "integrity-only signer");
+    assert_eq!(signature["signer"]["sha256"], digest(&held[0]));
+    let integrity =
+        verify_library_integrity("good-intermediate-explicit-false.exe", 1_800_000_000).unwrap();
+    held_as(
+        first_verified(&integrity).signer(),
+        &held[0],
+        "integrity-only signer",
+    );
 
     // A failure that names the signer.
     let output = run_fixture(
@@ -3025,7 +3082,7 @@ fn a_certificate_signature_is_verified_over_the_bytes_the_file_holds() {
         );
         if verifies {
             expect_success(&output);
-            let chain = output.json["results"][0]["signatures"][0]["trust"]["chain"]
+            let chain = output.json["results"][0]["signatures"][0]["path"]
                 .as_array()
                 .unwrap();
             assert_eq!(chain.len(), 3, "{name}");
@@ -3118,7 +3175,7 @@ fn an_intermediate_held_twice_is_one_candidate_the_first_copy() {
         );
         if written_first {
             expect_success(&output);
-            let chain = output.json["results"][0]["signatures"][0]["trust"]["chain"]
+            let chain = output.json["results"][0]["signatures"][0]["path"]
                 .as_array()
                 .unwrap();
             assert_eq!(chain.len(), 3, "{name}");
@@ -3205,9 +3262,15 @@ fn a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first() {
         expect_success(&output);
         let signature = &output.json["results"][0]["signatures"][0];
         let digest = format!("{:x}", Sha256::digest(&canonical));
-        assert_eq!(signature["certificate"]["sha256"], digest, "{name}");
-        assert_eq!(signature["certificate_sha256"], digest, "{name}");
-        assert_eq!(signature["trust"]["chain"][0]["sha256"], digest, "{name}");
+        assert_eq!(signature["signer"]["sha256"], digest, "{name}");
+        assert_eq!(signature["path"][0]["sha256"], digest, "{name}");
+        // The certificate the library's result holds is the canonical copy.
+        let verification = verify_library(name, &["root.der"], &[], 1_800_000_000).unwrap();
+        let verified = first_verified(&verification);
+        assert_eq!(verified.signer().sha256(), digest, "{name}");
+        assert_eq!(verified.signer().der(), canonical, "{name}");
+        let path = verified.path().unwrap().certificates();
+        assert_eq!(path[0].sha256(), digest, "{name}");
     }
 }
 
@@ -3282,7 +3345,7 @@ fn repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit() {
         ],
     );
     expect_success(&output);
-    let chain = output.json["results"][0]["signatures"][0]["trust"]["chain"]
+    let chain = output.json["results"][0]["signatures"][0]["path"]
         .as_array()
         .unwrap();
     assert_eq!(chain.len(), 3);
@@ -3299,25 +3362,31 @@ fn repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit() {
 /// holds are the file's.
 #[test]
 fn a_universal_string_name_is_reported_under_its_own_tag() {
-    let output = run_fixture(
-        "good-universal-names.exe",
-        &[
-            "verify",
-            "--no-system-roots",
-            "--roots",
-            "fixtures/universal-names-root.der",
-            "--crl",
-            "fixtures/good.crl",
-            "--crl",
-            "fixtures/good-intermediate.crl",
-            "--time",
-            "1800000000",
-        ],
-    );
+    let arguments = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/universal-names-root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/good-intermediate.crl",
+        "--time",
+        "1800000000",
+    ];
+    let output = run_fixture("good-universal-names.exe", &arguments);
     expect_success(&output);
-    let chain = output.json["results"][0]["signatures"][0]["trust"]["chain"]
-        .as_array()
-        .unwrap();
+    // The names are read of the certificates the library's result holds,
+    // which the answer's path names.
+    let verification = verify_library_as("good-universal-names.exe", &arguments).unwrap();
+    let held = certificate_reports(&verification);
+    let chain = held["chain"].as_array().unwrap();
+    assert_eq!(chain.len(), 3);
+    let path = &output.json["results"][0]["signatures"][0]["path"];
+    for (named, held) in path.as_array().unwrap().iter().zip(chain) {
+        assert_eq!(named["sha256"], held["sha256"]);
+    }
+    assert_eq!(path.as_array().unwrap().len(), 3);
     let ucs4 = |text: &str| -> String {
         text.chars()
             .map(|c| format!("{:08x}", u32::from(c)))
@@ -3398,11 +3467,18 @@ fn an_issuer_spelled_otherwise_is_found_by_openssls_name_comparison() {
         arguments.extend(["--time", "1800000000"]);
         let output = run_fixture(name, &arguments);
         expect_success(&output);
-        let signature = &output.json["results"][0]["signatures"][0];
-        assert_eq!(signature["chain_trusted"], true, "{name}");
-        assert_eq!(signature["revocation_checked"], revocation, "{name}");
-        let chain = signature["trust"]["chain"].as_array().unwrap();
+        let policy = &output.json["results"][0]["policy"];
+        assert_eq!(policy["trust"], "roots", "{name}");
+        let checked = if revocation { "crl" } else { "none" };
+        assert_eq!(policy["revocation"], checked, "{name}");
+        let named = &output.json["results"][0]["signatures"][0]["path"];
+        assert_eq!(named.as_array().unwrap().len(), 3, "{name}");
+        let held = certificate_reports(&verify_library_as(name, &arguments).unwrap());
+        let chain = held["chain"].as_array().unwrap();
         assert_eq!(chain.len(), 3, "{name}");
+        for (named, held) in named.as_array().unwrap().iter().zip(chain) {
+            assert_eq!(named["sha256"], held["sha256"], "{name}");
+        }
         let mut certificates = embedded(name);
         assert_eq!(certificates.len(), 2, "{name}");
         certificates.push(root.clone());
@@ -3658,10 +3734,13 @@ fn every_signer_stage_invalid_eku_names_the_signer_and_the_required_usage() {
             &["verify", "--integrity-only", "--time", "1800000000"],
         );
         assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
-        let report = &output.json["results"][0]["signatures"][0]["certificate"];
-        serde_json::json!({
+        let integrity = verify_library_integrity(input, 1_800_000_000).unwrap();
+        let report = certificate_report(first_verified(&integrity).signer());
+        let named = serde_json::json!({
             "sha256": report["sha256"], "subject": report["subject"]["display"],
-        })
+        });
+        assert_eq!(output.json["results"][0]["signatures"][0]["signer"], named);
+        named
     };
     for input in [
         "bad-signer-eku.exe",
@@ -3721,8 +3800,9 @@ fn a_certificate_over_a_limit_is_refused_wherever_a_file_holds_it() {
     for policy in ["all", "any"] {
         let output = run_fixture("limit-certificate-name-1048576.msix", &with(policy));
         assert_eq!(output.exit_code, 0, "{policy}");
-        let signature = &output.success().signatures[0];
-        assert_eq!(signature.embedded_certificates.len(), 2);
+        let verification =
+            verify_library_as("limit-certificate-name-1048576.msix", &with(policy)).unwrap();
+        assert_eq!(first_verified(&verification).certificates().len(), 2);
         for (input, details) in [
             ("limit-certificate-name-1048577.msix", &name),
             ("limit-certificate-name-in-token.msix", &name),

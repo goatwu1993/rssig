@@ -19,10 +19,9 @@ use super::revocation::{
 };
 use super::signer::{SignerRequirements, SigningTime};
 use super::{issued_after, loading, not_after, not_before, policy};
-use crate::domain::{
-    DecidedWithoutNextUpdate, ErrorCode, RevokedAfterSigning, Stage, VerificationError,
-};
+use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::report::DecodedCertificate;
+use crate::result::{DecidedWithoutNextUpdate, RevokedAfterSigning};
 use crate::verify::budget::Budget;
 #[cfg(test)]
 use crate::verify::budget::Tally;
@@ -56,7 +55,7 @@ pub(super) struct PathState {
 impl PathState {
     /// Each certificate on the accepted path whose status a CRL without
     /// nextUpdate decided, in path order, with that CRL (CRL-002, CRL-T098):
-    /// such a CRL is current however old it is, so the report says where the
+    /// such a CRL is current however old it is, so a warning says where the
     /// result relied on one.
     pub(super) fn decided_without_next_update(
         &self,
@@ -227,7 +226,7 @@ pub(super) fn embedded_certificate<'e>(
 ///
 /// Rejecting a candidate path is non-fatal: the builder tries other issuers,
 /// and keeps one failure across every candidate by its own ranking. What
-/// each path established is kept in `state` for the final report or error.
+/// each path established is kept in `state` for the path accepted or the error.
 pub(super) struct PathEvaluator<'a, 'b> {
     pub(super) signer: &'a DecodedCertificate,
     /// The embedded certificates, which the builder reads as the file holds

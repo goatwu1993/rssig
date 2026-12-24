@@ -282,9 +282,9 @@ pub(super) fn evaluate_crls(
     keys: &mut dyn CrlKeys,
 ) -> Option<CertificateEvidence> {
     // The bytes the certificate was decoded from, not its re-encoding: they
-    // are what `chain` names, what a source is asked about and what the
-    // reports below hold, for a certificate that does not re-encode to itself
-    // as for one that does (PATH-031, CRL-T109).
+    // are what the path names and what a source is asked about, for a
+    // certificate that does not re-encode to itself as for one that does
+    // (PATH-031, CRL-T109).
     let (end_entity, signed_at) = match position {
         Position::Signer { signed_at } => (true, signed_at),
         Position::Ca => (false, None),
@@ -1119,7 +1119,7 @@ pub(super) fn names_a_key(crl: &LoadedCrl) -> bool {
 /// How usable CRLs with one thisUpdate are told apart, the smallest first
 /// (CRL-058, CRL-059): one that does not name the key that signed it (the
 /// safe side of `ambiguous_issuer_keys`), then one without nextUpdate (so the
-/// report shows the reliance on a CRL that never expires), then the smaller
+/// warning shows the reliance on a CRL that never expires), then the smaller
 /// DER encoding. Every field is the CRL's own, so the order the CRLs were
 /// loaded in never decides (CRL-T101).
 fn tie_order(
@@ -1296,7 +1296,7 @@ fn with_replaceable_crl(outcomes: &[&CertificateEvidence]) -> Vec<DecodedCertifi
 
 /// The certificates an error reports for the outcomes `wanted` takes, once
 /// each: each as it was judged, with the bytes it was decoded from (PATH-031),
-/// so its report is the one `chain` has.
+/// so its `sha256` is the one the path has.
 pub(super) fn reports(
     outcomes: &[&CertificateEvidence],
     wanted: impl Fn(&Outcome) -> bool,

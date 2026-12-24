@@ -16156,7 +16156,7 @@
       "file": "tsa-malformed-eku.exe",
       "sha256": "7ad29d3eb1388283ebf54bfaeacd6997c36fc62602e3e44793f7c26fc11e77e1",
       "bytes": 3744,
-      "description": "PATH-013: malformed-eku. The TSA certificate's critical extKeyUsage keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in timestamp_verification.certificate.",
+      "description": "PATH-013: malformed-eku. The TSA certificate's critical extKeyUsage keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in the certificate report.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -16169,7 +16169,7 @@
       "file": "tsa-malformed-bc.exe",
       "sha256": "95266744cafb05b001dd50c633708c5b7159bb73d63979517dc3de2258577b57",
       "bytes": 3768,
-      "description": "PATH-013: malformed-bc. The TSA certificate's critical basicConstraints keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in timestamp_verification.certificate.",
+      "description": "PATH-013: malformed-bc. The TSA certificate's critical basicConstraints keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in the certificate report.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -16182,7 +16182,7 @@
       "file": "tsa-malformed-ku.exe",
       "sha256": "0ce3996a8f82bf769702cb7b8a626eeb9fd0cabccd1bf0b5625ebb909dd26a38",
       "bytes": 3760,
-      "description": "PATH-013: malformed-ku. The TSA certificate's critical keyUsage keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in timestamp_verification.certificate.",
+      "description": "PATH-013: malformed-ku. The TSA certificate's critical keyUsage keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in the certificate report.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -16195,7 +16195,7 @@
       "file": "tsa-counter-malformed-eku.exe",
       "sha256": "ad2c51191a56a2224211fd9a832ea04ee7a3b972918ce7ed6f93e60c9a527df7",
       "bytes": 2824,
-      "description": "PATH-013: counter-malformed-eku. The countersignature's TSA certificate's critical extKeyUsage keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in timestamp_verification.certificate.",
+      "description": "PATH-013: counter-malformed-eku. The countersignature's TSA certificate's critical extKeyUsage keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in the certificate report.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [

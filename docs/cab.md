@@ -61,12 +61,14 @@ CMS signing algorithms and trust checks retain the shared engine's limits.
 
 ## JSON contract
 
-Success returns `format: "cab_authenticode"`. Each signature has a
-`package_digest` with `algorithm`, `expected`, and `computed`; `image_digest`
-and `extended_digest` are omitted, and so is `page_hashes`. Certificate names,
-EKUs, key usage, validity, trust chain, timestamp signer, and supplied CRL artifacts
-use the existing domain types. Integrity-only and revocation-disabled modes are
-explicitly reflected in the existing trust/revocation fields.
+Success returns `format: "cab_authenticode"`. Each verified signature has
+`digests.package` with `algorithm` and `value`, the signed digest, which the
+cabinet was found to have; `digests` has no `image`, `extended` or
+`page_hashes`. The signer, its path, the time and the timestamp are those of
+every format ([output contract](cli.md#output-contract)). Integrity-only and
+revocation-disabled modes are explicit in the result's `policy` (`trust`,
+`revocation`) and in the file's warnings `trust_not_checked` and
+`revocation_not_checked`.
 
 Malformed/unsupported CAB containers return `invalid_cab` at stage `cab`;
 missing signatures return `unsigned` at stage `cab`. Digest mismatches return

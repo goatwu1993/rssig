@@ -176,7 +176,7 @@ fn regenerate_certificate_limit_fixtures() {
     regenerate("certificate_limits::write");
 }
 
-type Verdict = Result<VerificationBundle, VerificationError>;
+type Verdict = Result<crate::Verification, VerificationError>;
 
 fn verified(file: &[u8], format: Format, policy: SignaturePolicy) -> Verdict {
     let options = VerifyOptions {
@@ -300,7 +300,7 @@ fn a_name_over_the_cap_is_refused_for_its_length_whatever_it_holds() {
                 if over {
                     assert_limit(verdict, "certificate_name_bytes", &what);
                 } else if policy == SignaturePolicy::Any {
-                    assert_eq!(verdict.unwrap().signatures.len(), 1, "{what}");
+                    assert_eq!(verdict.unwrap().verified().count(), 1, "{what}");
                 } else {
                     let code = verdict.unwrap_err().code;
                     assert_eq!(code, crate::domain::ErrorCode::MalformedCms, "{what}");
@@ -515,7 +515,7 @@ fn retrieved(
     let options = opts(Some(store), true);
     crate::retrieval::verify_with_crl_source(file, None, &options, &mut Bodies(bodies))
         .err()
-        .map(|error| error.code)
+        .map(|error| error.error().code)
 }
 
 /// A retrieved CRL whose issuer is written past the cap loads and revokes, in

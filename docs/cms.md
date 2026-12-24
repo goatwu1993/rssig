@@ -369,8 +369,8 @@ for the envelope, `invalid_signature` at `cms` for a SignerInfo field
 (CMS-015), and `invalid_timestamp` at `timestamp` for either in a timestamp. An
 Authenticode version is checked before digest algorithms and CMS-017's signer
 count. A primary of another version fails the file under `--signatures all` and
-`any`, with no outcomes (POLICY-001); `any` sets a nested one aside
-(POLICY-013).
+`any`, with no `signatures` in the result (POLICY-001); `any` sets a nested
+one aside (POLICY-013).
 
 - **Status:** Decided
 - **Decided by:** written choice, PR #37 (CMS-T001); owner, PR #280 (CMS-T008,
@@ -541,7 +541,7 @@ exactly one SignerInfo, a primary signature's and a nested one's
 `details.signer_infos`, the number it holds, found once the envelope parses
 with version 1 and before any SignerInfo is checked; none, or 65 or more, is
 CMS-010's. A primary with more than one fails the file under `--signatures all`
-and `any`, with no outcomes (POLICY-001). A nested one fails the file under
+and `any`, with no `signatures` in the result (POLICY-001). A nested one fails the file under
 `all`, and `any` sets it aside (POLICY-013). An RDP signature is not
 Authenticode and may hold several (CMS-010).
 

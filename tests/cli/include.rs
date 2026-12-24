@@ -2,11 +2,13 @@
 //! `include`), and the `path` a verified signature and timestamp name
 //! their certificates in (CLI rule `path-list`): what the cases
 //! `cli-include-*` and `cli-path-list-*` pin for one file each, checked
-//! here against the octets. A PEM is read with the `pem-rfc7468` decoder
-//! `x509-cert` carries, not with rssig's, and the DER it holds with the
-//! library's certificate and CRL objects.
-use crate::support::{fixture_sha256, run_fixture};
+//! here against the octets and against the objects the library's result
+//! gives for the same file and arguments. A PEM is read with the
+//! `pem-rfc7468` decoder `x509-cert` carries, not with rssig's, and the DER
+//! it holds with the library's certificate and CRL objects.
+use crate::support::{fixture_sha256, run_fixture, verify_library_as};
 use rssig_engine::x509::{Certificate, Crl};
+use rssig_engine::{CertificatePath, Verification};
 use serde_json::Value;
 use std::{collections::BTreeSet, ffi::OsString, path::Path};
 
@@ -89,24 +91,62 @@ fn results(result: &Value) -> Vec<&Value> {
         .collect()
 }
 
-/// The SHA-256 of each certificate report the signatures of `result` hold
-/// and of each certificate an error of a failed entry names, in the order
-/// `--include certificates` is documented to meet them.
-fn reported(result: &Value) -> Vec<&str> {
+/// Every result the library's result holds, in the order of [`results`]:
+/// its own, then each bundle member's.
+fn held_results(verification: &Verification) -> Vec<&Verification> {
+    core::iter::once(verification)
+        .chain(verification.bundle_members())
+        .collect()
+}
+
+/// The entries of `result` that verified, in file order.
+fn verified(result: &Value) -> impl Iterator<Item = &Value> {
+    let signatures = list(result, "signatures").iter();
+    signatures.filter(|signature| signature["verified"] == true)
+}
+
+/// The certificates of a path, the signer or TSA first; none where no path
+/// was required.
+fn on_path(path: Option<&CertificatePath>) -> &[Certificate] {
+    path.map(CertificatePath::certificates).unwrap_or_default()
+}
+
+/// The SHA-256 of each certificate the verified signatures of `held` give:
+/// of each in turn the signer, the certificates its SignedData carries, its
+/// path, its timestamp's signer and that path. What only a timestamp token
+/// carries is not among them.
+fn given(held: &Verification) -> Vec<&str> {
     let mut found = Vec::new();
-    for result in results(result) {
-        for signature in list(result, "signatures") {
-            found.push(text(&signature["certificate"], "sha256"));
-            let carried = list(signature, "embedded_certificates");
-            let path = list(&signature["trust"], "chain");
-            found.extend(carried.iter().chain(path).map(|c| text(c, "sha256")));
-            let timestamp = &signature["timestamp_verification"];
-            if timestamp.is_object() {
-                found.push(text(&timestamp["certificate"], "sha256"));
-                let path = list(&timestamp["trust"], "chain");
-                found.extend(path.iter().map(|c| text(c, "sha256")));
-            }
+    for signature in held.verified() {
+        found.push(signature.signer().sha256());
+        let carried = signature.certificates().iter();
+        let path = on_path(signature.path());
+        found.extend(carried.chain(path).map(Certificate::sha256));
+        if let Some(timestamp) = signature.timestamp() {
+            found.push(timestamp.signer().sha256());
+            let path = on_path(timestamp.path());
+            found.extend(path.iter().map(Certificate::sha256));
         }
+    }
+    found
+}
+
+/// The SHA-256 of each certificate the signatures of `verification`, the
+/// library's result of what the command answered with `result`, give, and
+/// of each certificate an error of a failed entry names, in the order
+/// `--include certificates` is documented to meet them. The command names a
+/// signer by the SHA-256 its object has.
+fn reported<'a>(result: &'a Value, verification: &'a Verification) -> Vec<&'a str> {
+    let mut found = Vec::new();
+    let (results, held) = (results(result), held_results(verification));
+    assert_eq!(results.len(), held.len());
+    for (result, held) in results.into_iter().zip(held) {
+        let named: Vec<_> = verified(result)
+            .map(|signature| text(&signature["signer"], "sha256"))
+            .collect();
+        let signers: Vec<_> = held.verified().map(|s| s.signer().sha256()).collect();
+        assert_eq!(named, signers);
+        found.extend(given(held));
         found.extend(named_by_failures(result));
     }
     found
@@ -116,7 +156,7 @@ fn reported(result: &Value) -> Vec<&str> {
 /// that failed names, the one it is about first.
 fn named_by_failures(result: &Value) -> Vec<&str> {
     let mut found = Vec::new();
-    for outcome in list(result, "signature_outcomes") {
+    for outcome in list(result, "signatures") {
         let details = &outcome["error"]["details"];
         if details["certificate"].is_object() {
             found.push(text(&details["certificate"], "sha256"));
@@ -255,25 +295,28 @@ fn certificates_lists_each_certificate_once_in_the_order_first_met() {
     }
     for (input, arguments) in runs {
         let result = accepted(input, &with(&[&arguments, CERTIFICATES]));
+        let verification = verify_library_as(input, &arguments).unwrap();
         let included: Vec<_> = list(&result, "certificates")
             .iter()
             .map(|entry| text(entry, "sha256"))
             .collect();
         assert_eq!(once(&included), included, "{input}: listed twice");
-        let reported = once(&reported(&result));
-        // What only the timestamp token carries is in no report and in no
-        // error.
+        let reported = once(&reported(&result, &verification));
+        // What only the timestamp token carries is no signer's, in no
+        // SignedData's list, on no path and in no error.
         let (of_reports, of_tokens) = included.split_at(reported.len());
         assert_eq!(of_reports, reported, "{input}");
         let token_alone = input == "good-rfc3161-token-unused-certificate.msix";
         assert_eq!(of_tokens.len(), usize::from(token_alone), "{input}");
         // The file with entries that failed lists the certificate that
-        // only an error names, last: no report of the result holds it.
+        // only an error names, last: no verified signature of the result
+        // gives or names it.
         if input == "policy-good-primary-untrusted-then-bad-nested.exe" {
             let named = named_by_failures(&result);
             assert_eq!(named.len(), 1, "{input}");
             assert_eq!(included.last(), named.first(), "{input}");
-            assert!(!result["signatures"].to_string().contains(named[0]));
+            assert!(!given(&verification).contains(&named[0]));
+            assert!(verified(&result).all(|entry| !entry.to_string().contains(named[0])));
             let listed = list(&result, "certificates").last().unwrap();
             let der = der_of(text(listed, "pem"), "CERTIFICATE");
             assert_eq!(sha256(&der), named[0], "{input}");
@@ -287,15 +330,23 @@ fn certificates_lists_each_certificate_once_in_the_order_first_met() {
         .iter()
         .map(|name| text(name, "sha256"))
         .collect();
-    let carried = list(signature, "embedded_certificates");
+    // The command's JSON names the path; the library gives what the
+    // signature's SignedData carries.
+    let verification = verify_library_as(OFF_THE_PATH.0, OFF_THE_PATH.1).unwrap();
+    let object = verification.signatures()[0].result().unwrap();
+    assert_eq!(
+        text(&signature["signer"], "sha256"),
+        object.signer().sha256()
+    );
+    let carried = object.certificates();
     let off_the_path: Vec<_> = carried
         .iter()
-        .map(|certificate| text(certificate, "sha256"))
+        .map(Certificate::sha256)
         .filter(|sha256| !path.contains(sha256))
         .collect();
     assert_eq!(off_the_path.len(), 1);
     let root = *path.last().unwrap();
-    assert!(carried.iter().all(|c| text(c, "sha256") != root));
+    assert!(carried.iter().all(|c| c.sha256() != root));
     let place = |sha256: &str| {
         let included = list(&result, "certificates");
         included
@@ -307,7 +358,8 @@ fn certificates_lists_each_certificate_once_in_the_order_first_met() {
 }
 
 /// The certificate a timestamp token carries beside its signer's, which no
-/// path goes through and no report names, is included, after the others.
+/// path goes through and the result names nowhere, is included, after the
+/// others: the library's timestamp gives it.
 #[test]
 fn a_token_certificate_on_no_path_is_included() {
     let input = "good-rfc3161-token-unused-certificate.msix";
@@ -316,7 +368,11 @@ fn a_token_certificate_on_no_path_is_included() {
     let last = included.last().unwrap();
     let certificate = Certificate::from_der(&der_of(text(last, "pem"), "CERTIFICATE")).unwrap();
     assert_eq!(certificate.subject().display, "CN=another");
-    assert!(!reported(&result).contains(&text(last, "sha256")));
+    let verification = verify_library_as(input, TRUSTED).unwrap();
+    assert!(!reported(&result, &verification).contains(&text(last, "sha256")));
+    let signature = verification.signatures()[0].result().unwrap();
+    let token = signature.timestamp().unwrap().certificates();
+    assert!(token.iter().any(|c| c.sha256() == text(last, "sha256")));
     let without: Value = accepted(input, TRUSTED);
     assert!(!without.to_string().contains(text(last, "sha256")));
 }
@@ -338,8 +394,8 @@ fn a_bundle_lists_its_members_certificates_in_its_own_result() {
         assert!(verification.get("certificates").is_none());
         // A member's result lists no CRLs: the bundle's does (CRL-065).
         assert!(verification.get("crls").is_none());
-        for signature in list(verification, "signatures") {
-            assert!(included.contains(&text(&signature["certificate"], "sha256")));
+        for signature in verified(verification) {
+            assert!(included.contains(&text(&signature["signer"], "sha256")));
             assert!(!list(signature, "path").is_empty());
         }
     }
@@ -384,12 +440,13 @@ fn two_values_joined_by_a_comma_are_an_argument_error() {
 #[test]
 fn each_files_result_holds_the_stores_crls_toward_the_total_limit() {
     // A CRL of 34,567 octets that no path uses: about 47 KB as PEM in each
-    // result, beside about 23 KB of the result itself.
+    // result, beside under 2 KB of the answer itself. One such result fits
+    // the limit and two do not.
     let store = &[
         "--crl",
         "fixtures/crl-unrelated-1500-entries.crl",
         "--max-total-report-bytes",
-        "100000",
+        "75000",
         "fixtures/tsa-good.exe",
     ];
     let document = |include: &[&str]| -> (u8, Value) {
@@ -467,33 +524,37 @@ fn without_included(result: &Value) -> Value {
     let mut result = result.clone();
     let members = result.as_object_mut().unwrap();
     members.remove("certificates");
-    if let Some(crls) = members.get_mut("crls").and_then(Value::as_array_mut) {
-        for crl in crls {
-            crl.as_object_mut().unwrap().remove("pem");
-        }
-    }
+    members.remove("crls");
     result
 }
 
 /// An accepted file's result with the options is its result without them
-/// and, beside it, `certificates` and each CRL's `pem`; each value adds its
-/// own member alone.
+/// and, beside it, `certificates` and `crls`, each entry a SHA-256 and a
+/// PEM; each value adds its own member alone, and without one its list is
+/// not in the result.
 #[test]
 fn the_options_add_only_certificates_and_pem() {
     for (input, more) in ACCEPTED {
         let plain = accepted(input, &with(&[TRUSTED, more]));
         assert!(plain.get("certificates").is_none(), "{input}");
-        assert!(list(&plain, "crls")[0].get("pem").is_none(), "{input}");
+        assert!(plain.get("crls").is_none(), "{input}");
         let both = accepted(input, &with(&[TRUSTED, more, BOTH]));
         assert!(!list(&both, "certificates").is_empty(), "{input}");
-        assert!(list(&both, "crls")[0].get("pem").is_some(), "{input}");
+        assert!(!list(&both, "crls").is_empty(), "{input}");
+        for entry in list(&both, "certificates")
+            .iter()
+            .chain(list(&both, "crls"))
+        {
+            let members: Vec<_> = entry.as_object().unwrap().keys().collect();
+            assert_eq!(members, ["pem", "sha256"], "{input}");
+        }
         assert_eq!(without_included(&both), plain, "{input}");
         let certificates = accepted(input, &with(&[TRUSTED, more, CERTIFICATES]));
         assert_eq!(
             certificates["certificates"], both["certificates"],
             "{input}"
         );
-        assert_eq!(certificates["crls"], plain["crls"], "{input}");
+        assert!(certificates.get("crls").is_none(), "{input}");
         let crls = accepted(input, &with(&[TRUSTED, more, CRLS]));
         assert!(crls.get("certificates").is_none(), "{input}");
         assert_eq!(crls["crls"], both["crls"], "{input}");
@@ -517,46 +578,67 @@ fn the_options_add_only_certificates_and_pem() {
     }
 }
 
-/// `path` names the certificates of `trust.chain`, in its order, by the
-/// subject and SHA-256 their reports give, for every signer, timestamp and
-/// bundle member; a signer or timestamp without `trust` has no `path`.
+/// `path` names the certificates of the path the library's result gives
+/// beside it, in its order, by the subject and SHA-256 the objects give,
+/// for every signer, timestamp and bundle member; a signer or timestamp no
+/// path was required of has no `path`.
 #[test]
 fn a_path_names_the_certificates_of_the_chain_beside_it() {
-    let named = |report: &Value| -> Value {
-        let chain = list(&report["trust"], "chain");
-        chain
+    let named = |path: Option<&CertificatePath>| -> Value {
+        on_path(path)
             .iter()
             .map(|certificate| {
                 serde_json::json!({
-                    "subject": certificate["subject"]["display"],
-                    "sha256": certificate["sha256"],
+                    "subject": certificate.subject().display,
+                    "sha256": certificate.sha256(),
                 })
             })
             .collect()
     };
     let mut paths = 0;
     for (input, more) in ACCEPTED {
-        let result = accepted(input, &with(&[TRUSTED, more]));
-        for result in results(&result) {
-            for signature in list(result, "signatures") {
-                assert!(signature["trust"].is_object(), "{input}");
-                assert_eq!(signature["path"], named(signature), "{input}");
-                let timestamp = &signature["timestamp_verification"];
-                if timestamp.is_object() {
-                    assert_eq!(timestamp["path"], named(timestamp), "{input}");
+        let arguments = with(&[TRUSTED, more]);
+        let result = accepted(input, &arguments);
+        let verification = verify_library_as(input, &arguments).unwrap();
+        let held = held_results(&verification);
+        assert_eq!(results(&result).len(), held.len(), "{input}");
+        for (result, held) in results(&result).into_iter().zip(held) {
+            let mut objects = held.verified();
+            for signature in verified(result) {
+                let object = objects.next().unwrap();
+                assert!(object.path().is_some(), "{input}");
+                assert!(signature["time"].is_object(), "{input}");
+                assert_eq!(signature["path"], named(object.path()), "{input}");
+                let timestamp = &signature["timestamp"];
+                assert_eq!(
+                    timestamp.is_object(),
+                    object.timestamp().is_some(),
+                    "{input}"
+                );
+                if let Some(object) = object.timestamp() {
+                    assert_eq!(timestamp["path"], named(object.path()), "{input}");
                     paths += 1;
                 }
                 paths += 1;
             }
+            assert!(objects.next().is_none(), "{input}");
         }
         if more.is_empty() {
             let result = accepted(input, INTEGRITY_ONLY);
-            for result in results(&result) {
+            let verification = verify_library_as(input, INTEGRITY_ONLY).unwrap();
+            let held = held_results(&verification);
+            assert_eq!(results(&result).len(), held.len(), "{input}");
+            for (result, held) in results(&result).into_iter().zip(held) {
                 for signature in list(result, "signatures") {
-                    assert!(signature.get("trust").is_none(), "{input}");
+                    assert!(signature.get("time").is_none(), "{input}");
                     assert!(signature.get("path").is_none(), "{input}");
-                    let timestamp = &signature["timestamp_verification"];
+                    let timestamp = &signature["timestamp"];
                     assert!(timestamp.get("path").is_none(), "{input}");
+                }
+                for object in held.verified() {
+                    assert!(object.path().is_none(), "{input}");
+                    let timestamp = object.timestamp();
+                    assert!(timestamp.is_none_or(|t| t.path().is_none()), "{input}");
                 }
             }
         }

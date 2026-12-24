@@ -20,7 +20,6 @@ there.
 | `ci.rs` | 58 | 0 | 8 | 50 | 0 |
 | `compatibility.rs` | 129 | 105 | 20 | 4 | 0 |
 | `cycle.rs` | 25 | 11 | 3 | 11 | 0 |
-| `decoded_field_homes.rs` | 118 | 98 | 20 | 0 | 0 |
 | `doc_examples.rs` | 196 | 139 | 54 | 3 | 0 |
 | `fuzz_seed_exclude.rs` | 10 | 9 | 0 | 1 | 0 |
 | `fuzz_workflow.rs` | 59 | 0 | 6 | 53 | 0 |

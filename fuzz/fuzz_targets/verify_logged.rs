@@ -8,6 +8,7 @@
 use core::fmt::{self, Write};
 use core::sync::atomic::{AtomicUsize, Ordering};
 use libfuzzer_sys::fuzz_target;
+use rssig_engine::Include;
 use rssig_engine::log::{Logger, Record};
 use rssig_engine::verify::{SignaturePolicy, Verifier, VerifyOptions, verify};
 
@@ -44,9 +45,13 @@ fuzz_target!(|data: &[u8]| {
             let logged = Verifier::new(&options).with_logger(&count).verify(data);
             let plain = verify(data, &options);
             match (logged, plain) {
-                (Ok(_), Ok(_)) => all_accepted |= signatures == SignaturePolicy::All,
+                (Ok(_), Ok(plain)) => {
+                    let _ = plain.answer(Include::default().certificates(true));
+                    all_accepted |= signatures == SignaturePolicy::All;
+                }
                 (Err(logged), Err(plain)) => {
-                    assert_eq!(logged.code, plain.code);
+                    assert_eq!(logged.error().code, plain.error().code);
+                    let _ = plain.answer();
                     assert!(!all_accepted, "`any` rejected what `all` accepted");
                 }
                 _ => panic!("a logger changed the verification outcome"),

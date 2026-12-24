@@ -469,7 +469,7 @@ not a replacement for an application's network routing/firewall policy.
 
 ## Results and evidence
 
-Successful retrieval-mode bundles include optional `crl_retrieval.artifacts`:
+An accepted file's result of a retrieval-mode verification includes optional `crl_retrieval.artifacts`:
 the `certificate_sha256` the source was asked about, the `url` it names, if
 any, the `final_url` (`url` unless a redirect changed it), the response
 `sha256`, and `bytes`. A `url` is recorded only when it normalizes to one of
@@ -491,9 +491,12 @@ same cases (an entry about no point, or about a URL outside the request), and
 is never written as `null` (CRL-T029).
 The list can be empty when supplied artifacts cover every selected issuer.
 These are retrieval provenance fields, not individual CRL verification verdicts.
-Existing CRL reports retain `role: "supplied"`; full chain revocation remains
-required. Response hashes cover the original response bytes, including PEM if
-supplied, while existing CRL reports describe normalized DER.
+A retrieved CRL that loaded is one of the result's CRLs, after the supplied
+ones (`Verification::crls`; the result's `crls`, written with
+`--include crls`), where nothing tells it from a supplied one; full chain
+revocation remains required. Response hashes cover the original response
+bytes, including PEM if supplied, while a `crls` entry's `sha256` is of the
+CRL's DER.
 
 Points that yielded no evidence are listed in `crl_retrieval.failures` (omitted
 when empty), on success and in failure `details.crl_retrieval`; a successful

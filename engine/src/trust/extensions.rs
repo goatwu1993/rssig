@@ -302,8 +302,8 @@ pub(super) fn extension_defect_error(
 
 /// PATH-013's names for a certificate's extension defect: `reason`,
 /// `extension` and `certificate_sha256`, hashed from the bytes the certificate
-/// was decoded from, so it is the report's `sha256` (PATH-031). CRL-054 names
-/// a root's KeyUsage the same way.
+/// was decoded from, so it is the `sha256` a result names it by (PATH-031).
+/// CRL-054 names a root's KeyUsage the same way.
 pub(super) fn with_extension_defect(
     error: VerificationError,
     cert: &DecodedCertificate,

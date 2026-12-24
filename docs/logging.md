@@ -5,7 +5,7 @@ stream and emits nothing unless the caller supplies a `rssig_engine::log::Logger
 Logging is available with `verify-core`, including `no_std + alloc` builds.
 
 ```rust
-use rssig_engine::{VerificationBundle, VerificationError};
+use rssig_engine::{Rejection, Verification};
 use rssig_engine::{log::{Level, Logger, Record}, verify::{Verifier, VerifyOptions}};
 use std::sync::Mutex;
 
@@ -17,11 +17,11 @@ impl Logger for Lines {
     }
 }
 
-fn verify_logged(bytes: &[u8]) -> Result<(VerificationBundle, Vec<String>), VerificationError> {
+fn verify_logged(bytes: &[u8]) -> Result<(Verification, Vec<String>), Rejection> {
     let lines = Lines(Mutex::new(Vec::new()));
     let options = VerifyOptions::integrity_only(1800000000);
-    let report = Verifier::new(&options).with_logger(&lines).verify(bytes)?;
-    Ok((report, lines.0.into_inner().unwrap()))
+    let verification = Verifier::new(&options).with_logger(&lines).verify(bytes)?;
+    Ok((verification, lines.0.into_inner().unwrap()))
 }
 ```
 
@@ -66,8 +66,9 @@ struct literal sets it; see the
 
 The CLI adds one `Debug`/`input` record naming each file before it is verified.
 
-A record names an error code, a stage, a revocation status and a
-certificate-policy failure as the JSON result writes them
+A record names an error code, a stage and a certificate-policy failure as
+the JSON result writes them, and a revocation status by the name the library's
+`RevocationStatus` has
 (`verification failed (invalid_signature): …`, `revocation status good`,
 `certificate policies: malformed_extension: extension 2.5.29.32 in "CN=Signer"`,
 the last by the error's `details.reason`, extension and certificate), never by
@@ -116,11 +117,21 @@ and a CRL body with or without a URL.
 
 - A record is a diagnostic, not a verdict. A "signer verified" record can be
   followed by a failure of a later signer, nested signature or bundle child.
-  Only the returned `VerificationBundle` or `VerificationError` states the
-  outcome. A logger cannot change it: reports and errors are identical with
+  Only the returned `Verification` or `Rejection` states the
+  outcome. A logger cannot change it: results and errors are identical with
   and without one.
-- Messages are unstable prose. Match error codes, stages and report fields,
-  never message text.
+- A `Warn` record is not a warning of the result. A result's `warnings`
+  ([library.md](library.md#warnings)) are part of its answer, each a code,
+  and are the same with or without a logger. An integrity-only policy,
+  disabled revocation and a discounted listing have both a record above and a
+  warning (`trust_not_checked`, `revocation_not_checked`,
+  `revoked_after_signing`). A listing that did not count, a release by
+  removeFromCRL, permitted SHA-1 content digests and nested signatures that
+  were not checked are records only (CLI-T022), and a status that a CRL
+  without nextUpdate decided is a warning only
+  (`decided_without_next_update`).
+- Messages are unstable prose. Match error codes, stages and the result's
+  members, never message text.
 - Messages can quote text derived from untrusted input, such as certificate
   subjects and CRL URLs. That text is Rust-debug-escaped, but a sink must still
   treat every message as untrusted data.

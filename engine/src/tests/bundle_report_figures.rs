@@ -58,12 +58,12 @@ enum Holds {
     Chains(Fill),
     /// [`Holds::Chains`] nested beside a verified signature.
     ChainsNested(Fill),
-    /// One certificate, the publisher's, which integrity-only verification
-    /// reports as `certificate` and among the embedded ones.
+    /// One certificate, the publisher's, which an integrity-only result holds
+    /// as the signer and among those its SignedData carries.
     OneLarge(Fill),
     /// A signer on a trusted path, its certificate and its CA's of about 60
-    /// KB each or less: the report lists the signer's three times, as
-    /// `certificate`, embedded and in `trust.chain`, and the CA's twice.
+    /// KB each or less: the result gives the signer's as the signer, among
+    /// those carried and in the path, and the CA's as the last two.
     /// Revocation is not checked.
     Trusted(Fill),
     /// 77 certificates no path uses, each with one RDN of 3,157 attributes in
@@ -778,7 +778,7 @@ pub(super) fn json(value: &impl serde::Serialize) -> usize {
     count.0
 }
 
-fn run(input: Input, file: &[u8]) -> Result<VerificationBundle, VerificationError> {
+fn run(input: Input, file: &[u8]) -> Result<crate::Verification, crate::result::Rejection> {
     let mut store = store_with_crl(LATER, &[]);
     store.add_roots(&bare_root()).unwrap();
     if matches!(input.holds, Holds::SignatureSearches) {
@@ -791,11 +791,12 @@ fn run(input: Input, file: &[u8]) -> Result<VerificationBundle, VerificationErro
         ..opts((!integrity_only).then_some(&store), revocation)
     };
     verify_inner_budget(file, &options, Format::Appx, &Budget::default()).map_err(|error| {
-        VerificationError::from_internal(
+        let error = VerificationError::from_internal(
             error,
             crate::domain::ErrorCode::InternalError,
             crate::domain::Stage::Cms,
-        )
+        );
+        crate::result::Rejection::new(error, crate::domain::Policy::of(&options, false))
     })
 }
 
@@ -837,9 +838,17 @@ fn print_row(input: Input, ends: &str) {
     let (before, spent) = (peak(), processor_time());
     let start = std::time::Instant::now();
     let result = run(input, &file);
-    let (took, after) = (start.elapsed(), peak());
-    let spent = processor_time() - spent;
-    let size = result.as_ref().map_or_else(json, json);
+    let (took, spent) = (start.elapsed(), processor_time() - spent);
+    // The peak is of the result and the answer its JSON is written from.
+    let answer = match &result {
+        Ok(result) => Ok(result.answer(crate::Include::none())),
+        Err(rejection) => Err(rejection.answer()),
+    };
+    let after = peak();
+    let size = match &answer {
+        Ok(answer) => json(answer),
+        Err(answer) => json(answer),
+    };
     let ended = ending(&result);
     let shape = input
         .members

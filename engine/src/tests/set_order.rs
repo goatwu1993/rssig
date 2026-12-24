@@ -1110,5 +1110,6 @@ fn a_file_of_two_of_the_widest_spare_certificates_verifies() {
     let mut held = vec![id.cert.to_der().unwrap(), id.root.to_der().unwrap()];
     held.extend(spares(2 * WIDEST, Order::Shuffled));
     let result = verify_pe(&pe_holding(&held, vec![]), &opts(Some(&trust()), false)).unwrap();
-    assert_eq!(result.signatures[0].embedded_certificates.len(), 4);
+    let signature = result.verified().next().unwrap();
+    assert_eq!(signature.certificates().len(), 4);
 }

@@ -73,7 +73,9 @@ fn a_security_catalog_is_an_unsupported_format_named_as_a_catalog() {
             error["details"],
             serde_json::json!({"recognized_format": "security_catalog"})
         );
-        assert!(error.get("signature_policy").is_none());
+        // The error is the file's, not a signature's: no signature is listed
+        // beside it.
+        assert!(output.json["results"][0].get("signatures").is_none());
         let typed = output.failure();
         assert_eq!(typed.code, ErrorCode::UnsupportedFormat);
         assert_eq!(typed.stage, Stage::Input);
