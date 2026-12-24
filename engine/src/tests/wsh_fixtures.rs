@@ -192,6 +192,10 @@ pub(super) fn wsf_signed_by(body: &str, cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u
     let signed = block(Style::Wsf, &signature);
     format!("{}{signed}{}", &body[..at], &body[at..]).into_bytes()
 }
+/// The most attributes one element of these fixtures may have, without a
+/// prefix and with `xml`.
+const XML_ATTRIBUTES: usize = 1_585;
+const XML_PREFIXED: usize = 909;
 pub(super) fn write(out: &mut Generated) {
     let h = crypto::Hash::Sha256;
     for style in [Style::Vb, Style::Js, Style::Wsf] {
@@ -402,6 +406,49 @@ pub(super) fn write(out: &mut Generated) {
         )
         .as_bytes(),
     );
+    // WSH-001: one element of the most attributes the limit allows, and of
+    // one more, without a prefix and with `xml`, whose namespace is declared
+    // nowhere; and one over it whose signature does not parse.
+    let filled = |prefix: &str, count: usize, fault: &str| {
+        let body = format!(
+            "<job><x{}/></job>\r\n",
+            xml_shapes::attributes(prefix, count)
+        );
+        signed(out, &body, Style::Wsf, h, fault)
+    };
+    let xml = [
+        (
+            "good-wsh-xml-attributes.wsf",
+            filled("", XML_ATTRIBUTES, ""),
+        ),
+        (
+            "bad-wsh-xml-attributes.wsf",
+            filled("", XML_ATTRIBUTES + 1, ""),
+        ),
+        ("good-wsh-xml-prefix.wsf", filled("xml:", XML_PREFIXED, "")),
+        (
+            "bad-wsh-xml-prefix.wsf",
+            filled("xml:", XML_PREFIXED + 1, ""),
+        ),
+        (
+            "bad-wsh-xml-malformed-cms.wsf",
+            filled("", XML_ATTRIBUTES + 1, "malformed-cms"),
+        ),
+        // The opening Microsoft documents for a `.wsf`, in capitals.
+        (
+            "good-wsh-xml-declaration.wsf",
+            signed(
+                out,
+                &format!("<?XML version=\"1.0\" standalone=\"yes\" ?>\r\n{wsf}"),
+                Style::Wsf,
+                h,
+                "",
+            ),
+        ),
+    ];
+    for (name, text) in xml {
+        out.put(name, text.as_bytes());
+    }
     let mut b = vb_good.as_bytes().to_vec();
     b.insert(0, 0);
     out.put("bad-wsh-nul.vbs", &b);

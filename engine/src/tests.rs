@@ -44,6 +44,7 @@ mod universal_names;
 mod validation_time;
 mod vocabularies;
 mod wsh_fixtures;
+mod xml_shapes;
 
 use super::*;
 use ::der::{Encode, asn1::BitString};
@@ -1206,6 +1207,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     ("signed_data_version::write", signed_data_version::write),
     ("certificate_limits::write", certificate_limits::write),
     ("error_certificates::write", error_certificates::write),
+    ("xml_shapes::write", xml_shapes::write),
     // Last of all: it verifies every committed fixture, so it reads the
     // files of every generator before it.
     ("tsa_name_seeds::write", tsa_name_seeds::write),

@@ -55,7 +55,9 @@ revocation-crosscheck = ["dep:webpki"]
 # `match_tsa_name`, `fuzz_order_names`, the walk that puts a name's
 # attributes in order against x509-cert's own reading, for `order_names`, and
 # `fuzz_written_names`, the reader of a scope's names against the same, for
-# `written_names` (docs/fuzzing.md).
+# `written_names`; and, without `verify-core` too, `fuzz_xml_steps`, the count
+# of what a document costs the XML parser against its parsed tree, for
+# `xml_steps` (docs/fuzzing.md).
 fuzzing = ["appx"]
 # Testing only, never for a product build: `harness::verify_chain`, the trust
 # step of every format without a signature around it, for the x509-limbo
@@ -113,7 +115,9 @@ workspace = true
 url = { workspace = true, optional = true }
 flate2 = { version = "1", optional = true, default-features = false, features = ["rust_backend"] }
 crc32fast = { version = "1", optional = true }
-roxmltree = { version = "0.21", optional = true, default-features = false, features = ["positions"] }
+# Exact: the steps `src/parse/xml.rs` counts before it calls the parser are an
+# upper bound for this version. BUILD-T066 checks them for a later one.
+roxmltree = { version = "=0.21.2", optional = true, default-features = false, features = ["positions"] }
 base64ct = { version = "1", default-features = false, features = ["alloc"] }
 anyhow = { workspace = true }
 der = { version = "0.7", default-features = false, features = ["alloc", "derive", "oid"] }

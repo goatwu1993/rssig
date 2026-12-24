@@ -14,10 +14,10 @@ Fuzz targets for these parsers are described in [fuzzing](fuzzing.md).
 | MSI/MSP | Strict CFB dependency reader, sector alignment, bounded storage depth/entry counts, stream length bounded by input, checked aggregate stream lengths before reading. Mutation coverage includes CFB v3/v4 and MSP. Dependency internals are not independently proven by this audit. |
 | ZIP/AppX | Checked slices and u64-to-usize conversions; central-directory equality and count bounds precede allocation. Per-entry/total byte caps bound decompression buffers; exact stream consumption and CRC checked. Verification holds a bundle and its packages together to the one-ZIP total, by checked addition, before each package is verified, and their expanded signature parts to the 4 MiB of one part (APPX-001). Existing overlap/ZIP64/truncation tests retained. |
 | PowerShell/XML | Strict text decoding, even UTF-16 byte counts, ordered marker ranges, bounded signature text before base64 allocation. Whole-file decoding is proportional to caller input; host input caps remain LIMIT-T003. |
-| WSH | Input/signature limits, checked marker ordering and UTF-16 position conversion; XML node budget and DTD prohibition. Existing encoding, truncation, and resource-limit cases retained. |
+| WSH | Input/signature limits, checked marker ordering and UTF-16 position conversion; XML node budget, a limit on what a WSF's namespaces and attributes cost to read, asked before the parser reads it ([WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)), and DTD prohibition. Existing encoding, truncation, and resource-limit cases retained. |
 | RDP | Input/property budgets precede signature decoding; wrapper length compared by subtraction after a minimum-header check. Existing scope/encoding and maximum-count cases retained. |
 | Format detection | One pass over the input for every text marker in UTF-8, UTF-16LE and UTF-16BE, each start position reading a bounded number of bytes (`MAX_READS_PER_START`), about 7.5 reads per byte at worst measured, before and outside the verification budget; unit tests count the reads and compare the classification with the old per-marker scans on every fixture, and the `detect_markers` fuzz target does so on arbitrary input (LIMIT-T014, [verification budgets](verification-budgets.md#format-detection)). |
-| AppX XML | Footprint byte and XML node limits; bounded block sizes and checked accumulation. Existing namespace, identity, block-map, and bundle cases retained. |
+| AppX XML | Footprint byte and XML node limits, and one on what namespaces and attributes cost to read, asked before the parser reads the part ([APPX-002](appx-decisions.md#appx-002-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)); bounded block sizes and checked accumulation. Existing namespace, identity, block-map, and bundle cases retained. |
 
 ## What reading a structure holds
 
@@ -29,10 +29,174 @@ that verify (rows (g) to (i) of `held_memory_figures`, `engine/src/tests/held_me
 | Structure | Holds |
 | --- | --- |
 | MSIX/AppX entries | The largest entry but for the signature and XML parts, as it expands, at most 64 MiB: each is read whole and dropped. |
-| MSIX/AppX XML (content types, manifest, block map) | Up to 40 times as it expands, 16 to 19 the most found, but for XML that declares many namespaces, which can hold more. A bundle reads one package at a time. Many namespaces, or many attributes in one element, take time by the square of their number (LIMIT-T058). |
-| WSF XML | The same parser, before a signature is read: many namespaces take the same memory and time (LIMIT-T058). |
+| MSIX/AppX XML (content types, manifest, bundle manifest, block map) | Up to 40 times as it expands and 24 MiB, whatever namespaces and attributes it has, and each reading takes at most 0.4 s for each MiB and 10 ms in a release build ([the bound](#what-reading-xml-costs)). The most measured of a package with its XML as it expands: 15.9 times in the committed rows of 8 MB (row (g), 16 attributes an element), and 18.7 for one package's XML in the second judgement of LIMIT-T056 (`docs/tasks/limit-t056.md` at commit `019386d`). Short text is held to the 24 MiB more than to the 40 times: 5 MB for 112 KB, of 28 MB allowed ([the figures](#what-reading-xml-costs)). A bundle reads one package at a time; each part is read up to twice ([readings](#what-reading-xml-costs), APPX-T015). |
+| WSF XML | The same, read once, before a signature is read. What the parser reserves for each `<` and `=` is not in either bound: it is mostly never used, but can abort the process (LIMIT-T070). |
 | MSI/MSP directory | Each entry with its whole path: up to about 88 times the file, and about 1 GB for the 100,000 entries allowed (LIMIT-T059). |
 | CAB, NAVX, RDP, PE, PowerShell, WSH text; a package of many entries or with a code-integrity catalog | Not measured (LIMIT-T060). |
+
+## What reading XML costs
+
+[APPX-002](appx-decisions.md#appx-002-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused) and
+[WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)
+refuse a document whose namespaces and attributes would take the parser more than 16 steps an octet and 1,048,576,
+with the message `XML takes too many namespace and attribute comparisons to read`. The bound:
+
+> Read once in a release build, the XML of a document that the limit accepts
+> takes at most 0.4 s for each MiB of its text and 10 ms, and holds at most 40
+> times its text and 24 MiB of resident memory, whatever namespaces and
+> attributes it has, in each of the five readers: a package's manifest, content
+> types, block map and bundle manifest, and a `.wsf`.
+
+It is held by measurement, not by the count alone: a step takes at most about 7 ns in every row below whose names stand in
+order, the time of plain text taken off and the rows of open elements aside, whose steps are few and whose time is their nodes', and about 13 where the processor cannot foresee how a comparison ends, as with prefixes, their
+namespace names and lengths of local names at random. At 13 ns the steps of a MiB take
+218 ms and the plain text of a `.wsf` 35, 253 in all. The time was first stated as 0.25 s, when a step was taken to cost 4 ns, and
+that is over it; at 0.4 s a step may take about 21 ns, and the slowest measured take about 60 percent, one sample of 70. A `.wsf` of 64 MiB may take
+25.6 s, where before the limit a package of 7 KB took 36. It leaves out what the parser reserves for each `<` and `=`
+(LIMIT-T070), more than one reading, a package's other structure (LIMIT-T060) and a debug build.
+
+**Readings** in one verification. Content types, block map and a package's manifest: once for each digest
+algorithm of the file's signatures, of which a second ends in `invalid_appx`, so twice at most
+(`Digests::validated`, `engine/src/verify/integrity.rs`). A bundle's manifest and each member's: the
+same, and once more when it verifies, twice at most. A `.wsf`: once. The bound does not cover the
+sum over a bundle's members, which `decoded_bytes` holds down today
+([a condition of LIMIT-T027](tasks/limit-t027.md)). If POLICY-T004 lets `any` set the second reading's failure aside,
+each of four digest algorithms may bring one, and a manifest one more. APPX-T015 would make it one.
+
+**The figures**, of whole verifications on 2026-12-24 at a load average of 1.0 to 1.4, 2.1 as one of the six runs began, 28 samples of each row of
+distinct pairs and 12 of the others, by
+
+`(ulimit -v 9000000; RSSIG_FIGURE_ONLY="(h)" cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)`
+
+Each row but the ones of open elements holds the most of its filling that the limit reads in that document; "Share" is
+its steps of the most allowed, and "Of it" the slowest sample's part of the time allowed. The test asserts the memory; it prints the time and asserts nothing of it.
+
+| At the limit | Read | Text | Share | Holds | Allowed | Time, median (slowest) | Allowed | Of it |
+|---|---|---|---|---|---|---|---|---|
+| a manifest: namespaces | once | 1,535 KB | 99.0 % | 15 MB | 84 MB | 117 (156) ms | 610 ms | 26 % |
+| attributes | once | 8,194 KB | 98.9 % | 94 MB | 344 MB | 359 (481) ms | 3,211 ms | 15 % |
+| attributes with the prefix `xml` | once | 8,193 KB | 99.4 % | 64 MB | 344 MB | 439 (505) ms | 3,210 ms | 16 % |
+| long namespace names | once | 8,154 KB | 93.9 % | 78 MB | 342 MB | 357 (402) ms | 3,195 ms | 13 % |
+| distinct pairs, one to an element | once | 181 KB | 100.0 % | 5 MB | 31 MB | 11 (14) ms | 81 ms | 17 % |
+| distinct pairs, 64 to an element | once | 112 KB | 100.0 % | 4 MB | 28 MB | 8 (10) ms | 54 ms | 18 % |
+| distinct pairs in 8 MB of text | once | 8,194 KB | 100.0 % | 20 MB | 344 MB | 176 (220) ms | 3,211 ms | 7 % |
+| a mixture | once | 8,193 KB | 99.3 % | 69 MB | 344 MB | 412 (579) ms | 3,210 ms | 18 % |
+| random prefixes, 60 of them | once | 979 KB | 99.9 % | 5 MB | 62 MB | 72 (78) ms | 392 ms | 20 % |
+| random prefixes, 60 of them | once | 8,194 KB | 100.0 % | 12 MB | 344 MB | 564 (707) ms | 3,211 ms | 22 % |
+| the same on six of ten, 60 | once | 979 KB | 100.0 % | 5 MB | 62 MB | 49 (59) ms | 392 ms | 15 % |
+| the same on six of ten, 60 | once | 8,194 KB | 100.0 % | 13 MB | 344 MB | 472 (669) ms | 3,211 ms | 21 % |
+| namespaces, all again on each of ten levels | once | 8,190 KB | 99.7 % | 13 MB | 343 MB | 671 (769) ms | 3,209 ms | 24 % |
+| namespaces, a tenth again at random | once | 8,134 KB | 96.4 % | 28 MB | 341 MB | 919 (1,240) ms | 3,187 ms | 39 % |
+| 98,000 open elements, not at the limit | once | 2,014 KB | 3.5 % | 15 MB | 102 MB | 51 (80) ms | 797 ms | 10 % |
+| content types: namespaces | once | 5,389 KB | 96.2 % | 47 MB | 234 MB | 459 (581) ms | 2,115 ms | 27 % |
+| attributes, refused after | once | 8,185 KB | 99.6 % | 94 MB | 343 MB | 432 (540) ms | 3,207 ms | 17 % |
+| a block map: namespaces, refused after | once | 1,533 KB | 99.0 % | 19 MB | 83 MB | 152 (196) ms | 609 ms | 32 % |
+| attributes, refused after | once | 8,185 KB | 99.6 % | 94 MB | 343 MB | 456 (542) ms | 3,207 ms | 17 % |
+| a bundle's manifest: namespaces | twice | 2,208 KB | 95.6 % | 21 MB | 110 MB | 355 (419) ms | 1,745 ms | 24 % |
+| attributes, refused after | once | 8,194 KB | 99.6 % | 93 MB | 344 MB | 490 (537) ms | 3,211 ms | 17 % |
+| a member's manifest: namespaces | twice | 1,537 KB | 99.0 % | 16 MB | 84 MB | 252 (304) ms | 1,221 ms | 25 % |
+| a `.wsf`: namespaces | once | 1,532 KB | 98.9 % | 17 MB | 83 MB | 152 (187) ms | 608 ms | 31 % |
+| attributes | once | 8,184 KB | 99.8 % | 101 MB | 343 MB | 737 (930) ms | 3,207 ms | 29 % |
+| distinct pairs, one to an element | once | 182 KB | 100.0 % | 5 MB | 31 MB | 12 (14) ms | 81 ms | 17 % |
+| distinct pairs, 64 to an element | once | 112 KB | 100.0 % | 4 MB | 28 MB | 8 (9) ms | 54 ms | 18 % |
+| distinct pairs in 8 MB of text | once | 8,184 KB | 100.0 % | 41 MB | 343 MB | 393 (458) ms | 3,207 ms | 14 % |
+| random prefixes, 60 of them | once | 977 KB | 100.0 % | 7 MB | 62 MB | 159 (194) ms | 392 ms | 50 % |
+| random prefixes, 60 of them | once | 8,184 KB | 100.0 % | 36 MB | 343 MB | 1,390 (2,230) ms | 3,207 ms | 70 % |
+| the same on six of ten, 60 | once | 977 KB | 100.0 % | 7 MB | 62 MB | 156 (184) ms | 392 ms | 47 % |
+| the same on six of ten, 60 | once | 8,184 KB | 100.0 % | 36 MB | 343 MB | 1,460 (1,660) ms | 3,207 ms | 52 % |
+| namespaces, all again on each of ten levels | once | 8,183 KB | 99.9 % | 27 MB | 343 MB | 673 (917) ms | 3,206 ms | 29 % |
+| namespaces, a tenth again at random | once | 8,184 KB | 98.9 % | 35 MB | 343 MB | 1,070 (1,300) ms | 3,207 ms | 41 % |
+| 98,000 open elements, not at the limit | once | 2,011 KB | 2.6 % | 16 MB | 102 MB | 60 (98) ms | 796 ms | 12 % |
+| random prefixes, 2,000 of them | once | 64,454 KB | 100.0 % | 258 MB | 2,541 MB | 11,785 (15,580) ms | 25,187 ms | 62 % |
+| the same on six of ten, 60 | once | 64,454 KB | 100.0 % | 259 MB | 2,541 MB | 11,545 (14,670) ms | 25,187 ms | 58 % |
+
+The same with that XML plain: a manifest of 8,194 KB 44 ms, a `.wsf` of 8,184 KB 226 ms. The random
+prefixes are the slowest shapes found, and a tenth of the namespaces declared again at random the slowest of those that declare
+again. The count's own time is in each row: elements inside each other are what it holds the most of, and one tag
+of 100,000 namespaces, which it does not read to its end, takes a `.wsf` at most 7 ms to be refused. A document over the limit is read as far as where it goes over. A manifest takes under half the time of a `.wsf` for random prefixes, because its root has to
+declare a namespace of 63 octets to verify, which counts four steps for each pair, not two; one that declares none is refused, but
+after it is read, and costs what the `.wsf` does.
+
+### The count
+
+A step is one comparison of two names, and one more for each 32 octets that the
+longest names in play may make it read; or the move of 16 entries of the
+parser's sorted list, of two octets each, as 32 octets read and 32 written are what
+a comparison of 32 octets reads. A start tag with `n` namespaces in scope,
+its own among them, `a` attributes that
+declare none, `q` of them with a prefix, the longest prefix in scope of `P`
+octets, the longest namespace name of `V` and the longest local name of its
+attributes of `L`, all as written, takes
+
+- `a(a - 1)/2 × (1 + (V + L)/32) + q(q - 1)/2` steps to compare its attributes, where `V` is
+  at least 36, the length of the namespace no text declares, when one has the prefix `xml`:
+  of two with a prefix the parser compares the names of their namespaces and,
+  if those are equal, their local names too;
+- `(1 + q) × n × (1 + P/32)` to look up the prefixes of the element and its
+  attributes;
+- if it declares a namespace, `((n + x)(n + x + 1)/2 + s × d + (m - D) × n) × (1 + P/32)` to compare and
+  copy those in scope, as below;
+- for each namespace it declares, with a prefix of `p` octets and a name of `v`,
+  `(2 + log2 k) × (2 + (p + v)/32)` to find it among the `k` distinct pairs
+  of prefix and name declared before it in the document, that of `xml` among them, a
+  comparison of prefixes and one of names for each it looks at,
+  and, if it is new, `k/16` rounded up to put it in its place.
+
+The parser has one namespace in scope for each prefix, the innermost, with two
+exceptions the count keeps: it keeps each `xmlns` that one tag repeats, for that element and those below it
+that declare nothing, and does not keep `xmlns:xml`. So for a tag that declares `d` namespaces, a
+repeated `xmlns` each time, and `x` times that of `xml`, `n = d + (D - s)`: `D` is how many
+prefixes are in scope outside it, of `m` namespaces, and `s` how many of those it declares again, each of
+which the parser looks for among the `d`. A tag that declares none has its parent's `m`.
+
+Divisions and the logarithm round down. How each term follows from the parser's source is in the
+documentation of `engine/src/parse/xml.rs`.
+
+An attribute declares a namespace when its prefix or its local name is `xmlns`.
+The first term takes `V` for attributes without a prefix too, where the parser
+compares no namespace, so that the count needs no rule for which pairs do: in a
+manifest that declares the Windows 10 namespace it is three times the parser's
+work. One element there may have about 875 attributes. The lengths count because the
+parser compares names whole: two namespace names of 2 MB that differ at the end, on 99,000
+elements of two attributes, took it 15.6 s. The 44 namespaces
+Microsoft lists for a manifest may all be in scope, above 99,990 elements that
+each declare one of them again. A short document may declare some 10,800 distinct
+pairs, one to an element.
+
+### Why 16 steps an octet
+
+The figures are rssig's own. The other fixtures use under 2 percent of 16 steps an octet.
+Microsoft's 44 namespaces, below a root that declares them, use 7 percent of it when all are declared again on
+each of ten, seventeen, twenty or 2,300 levels, 90 when the shortest is declared again on each of five levels, many times over,
+and 94 when it is on each of 99,990 elements that hold nothing else; all are read. Under a new prefix of one letter those
+elements are just over the limit, at 7.1 MB
+(`forty_four_namespaces_are_within_the_limit`). A figure of 8 would refuse the last two once they are large. A larger figure
+costs time in proportion, and at 16 the slowest measured take about 60 percent of the bound, one sample of 70. The 1,048,576 steps, at most
+about 14 ms, leave a small document room.
+
+What Microsoft says, all read on 2026-12-24, beside the 44 namespaces of
+[What's different in Windows 10](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/what-s-changed-in-windows-10)
+(updated 2026-05-15), which says "include the namespaces and `IgnorableNamespaces` within the `Package` element":
+
+- [Package](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-f-package)
+  (updated 2026-06-17) lets `IgnorableNamespaces` be "An optional string between 1 and 32767 characters in
+  length", so the schema has room for more prefixes than the limit reads above many elements that declare one.
+- [BlockMap](https://learn.microsoft.com/en-us/uwp/schemas/blockmapschema/element-blockmap)
+  (updated 2021-05-14) gives its root one attribute.
+- [XmlLite Security](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ms752816(v=vs.85))
+  (updated 2021-10-26), on a parser of Windows, limits depth and says "Excessively long names can
+  constitute a denial of service attack"; that Windows reads packages with it is not established.
+- For a `.wsf`, [Using Windows Script Files (.wsf)](https://learn.microsoft.com/en-us/previous-versions/windows/internet-explorer/ie-developer/windows-scripting/15x4407c(v=vs.84))
+  (updated 2021-10-22) calls the file "a text document containing Extensible Markup Language (XML) code", and
+  [<job> Element](https://learn.microsoft.com/en-us/previous-versions/windows/internet-explorer/ie-developer/windows-scripting/aky1xc03(v=vs.84))
+  (updated 2021-10-22) gives a job one attribute, `id`.
+- ECMA-376 Part 2 and [MS-OE376] were not read, nor was Windows run (LIMIT-T034).
+
+Of the other implementations, osslsigncode 04c9aa7e searches the block map for its hash method alone
+(`appx.c:1277-1290`), jsign cf5d2ce looks for Publisher in at most 10 MB
+(`jsign-core/src/main/java/net/jsign/appx/APPXFile.java:199-202`), and relic 02c54d58 reads each part with Go's
+`encoding/xml`, and the manifests with `etree` 1.4.1 too (`lib/signappx/manifest.go:51-67`, `bundle.go:59` and
+`:115-119`, `contenttypes.go:74`, `blockmap.go:80`).
 
 ## Evidence
 

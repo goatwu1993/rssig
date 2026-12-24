@@ -313,6 +313,17 @@ pub fn fuzz_detect_markers(bytes: &[u8]) {
     format::oracle::check(bytes);
 }
 
+/// Panics unless the steps rssig counts before it lets the XML parser read
+/// `text` (APPX-002, WSH-001) are, under any limit, all of them or more than the
+/// limit, and at least what the parser compared; for text over the limit, or that the
+/// parser refuses, the first alone. Exists only with the fuzzing-only `fuzzing` feature, for the
+/// `xml_steps` fuzz target. Not a supported interface.
+#[cfg(feature = "fuzzing")]
+#[doc(hidden)]
+pub fn fuzz_xml_steps(text: &str) {
+    parse::xml::oracle::check(text);
+}
+
 /// TSA-006's matcher of a TSTInfo `tsa` name (`check_tsa_name`) on a `tsa`
 /// field and a TSA certificate built around `subject` (a DER Name) and one
 /// subjectAltName extension per entry of `alt_names`, each its extension

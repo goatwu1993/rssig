@@ -2,15 +2,7 @@
 use alloc::vec::Vec;
 use anyhow::{Result, ensure};
 pub(super) fn validate(text: &str, start: usize, after: usize) -> Result<()> {
-    let doc = roxmltree::Document::parse_with_options(
-        text,
-        roxmltree::ParsingOptions {
-            allow_dtd: false,
-            nodes_limit: 100_000,
-            ..Default::default()
-        },
-    )
-    .map_err(XmlError)?;
+    let doc = super::xml::parse(text)?;
     let root = doc.root_element();
     ensure!(
         root.has_tag_name("job") && root.tag_name().namespace().is_none(),
@@ -48,11 +40,3 @@ pub(super) fn validate(text: &str, start: usize, after: usize) -> Result<()> {
     );
     Ok(())
 }
-#[derive(Debug)]
-struct XmlError(roxmltree::Error);
-impl core::fmt::Display for XmlError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        self.0.fmt(f)
-    }
-}
-impl core::error::Error for XmlError {}

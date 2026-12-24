@@ -53,6 +53,8 @@ pub use wsh::{Kind as WshKind, Wsh};
 
 #[cfg(feature = "xml")]
 mod wsf_xml;
+#[cfg(feature = "xml")]
+pub(crate) mod xml;
 
 /// Stream an Authenticode image digest into any RustCrypto `digest::Update` sink.
 ///

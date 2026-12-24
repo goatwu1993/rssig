@@ -50,7 +50,9 @@ The parsed node must coincide exactly with the text block; CDATA/comment lookali
 and ambiguous insertion positions are rejected. Multi-job packages, namespace
 variants, detached signatures, and arbitrary XMLDSig are unsupported. This is not
 WSF schema or script runtime validation; external script references are never
-fetched. Each input is limited to 64 MiB and encoded signature text to 16 MiB.
+fetched. Each input is limited to 64 MiB and encoded signature text to 16 MiB,
+and what the namespaces and attributes of a WSF cost to read to 1,048,576
+comparisons and 16 for each octet of its text ([WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)).
 
 ## SIP, checks, and JSON
 

@@ -484,6 +484,56 @@ fn xml_attribute(s: &str) -> String {
         .replace('\n', "&#10;")
         .replace('\r', "&#13;")
 }
+/// APPX-002's fixtures: what the root of the manifest declares and what the
+/// manifest holds besides, for the package faults `xml-…`, the good ones at
+/// the limit and the `-over` ones past it.
+fn xml_filling(fault: &str) -> Option<(String, String)> {
+    let attributes = |count| format!("<x{}/>", xml_shapes::attributes("", count));
+    // Elements that declare one namespace each.
+    let declaring = || "<x xmlns:z=\"u\"/>".repeat(200);
+    let pairs = |count| "<x a:n=\"\" b:n=\"\"/>".repeat(count);
+    Some(match fault {
+        "xml-attributes" => (String::new(), attributes(XML_ATTRIBUTES)),
+        "xml-attributes-over" => (String::new(), attributes(XML_ATTRIBUTES + 1)),
+        "xml-namespaces" => (xml_shapes::namespaces(XML_NAMESPACES), declaring()),
+        "xml-namespaces-over" => (xml_shapes::namespaces(XML_NAMESPACES + 1), declaring()),
+        "xml-long-names" => (xml_shapes::long_names(32_000), pairs(XML_PAIRS)),
+        "xml-long-names-over" => (xml_shapes::long_names(32_000), pairs(XML_PAIRS + 1)),
+        _ => return None,
+    })
+}
+/// The most attributes, namespaces and pairs of attributes [`xml_filling`]
+/// may put in the manifest.
+const XML_ATTRIBUTES: usize = 876;
+const XML_NAMESPACES: usize = 102;
+const XML_PAIRS: usize = 2_856;
+/// The text of `xml` with `declared` in its root's tag, which `root` names
+/// and has attributes, and `elements` before its end.
+pub(super) fn filled_xml(xml: &[u8], root: &str, declared: &str, elements: &str) -> String {
+    let (start, end) = (format!("<{root} "), format!("</{root}>"));
+    let text = core::str::from_utf8(xml).unwrap();
+    assert!(text.contains(&start) && text.contains(&end));
+    text.replacen(&start, &format!("<{root}{declared} "), 1)
+        .replace(&end, &format!("{elements}{end}"))
+}
+/// A signed package whose part `name`, of the root `root`, is filled as
+/// [`filled_xml`] says.
+pub(super) fn filled_package(name: &str, root: &str, declared: &str, elements: &str) -> Vec<u8> {
+    let hash = crypto::Hash::Sha256;
+    let mut p = parts("", hash);
+    let fill = |p: &mut Vec<Part>| {
+        let one = p.iter_mut().find(|part| part.name == name).unwrap();
+        let text = filled_xml(&one.data, root, declared, elements);
+        *one = part(name, text.as_bytes(), true);
+    };
+    fill(&mut p);
+    // The block map holds the manifest's hashes.
+    if name != BM {
+        let map = block_map(&p, hash, false);
+        *p.iter_mut().find(|part| part.name == BM).unwrap() = part(BM, map.as_bytes(), true);
+    }
+    bundle_report_figures::finish(p, false, &|content| signed_with(hash, content)).0
+}
 pub(super) fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
     let keywords;
     let publisher = if let Some((publisher, _)) = grammar_publisher(fault) {
@@ -549,6 +599,10 @@ pub(super) fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
             false,
         ),
     ];
+    if let Some((declared, elements)) = xml_filling(fault) {
+        let text = filled_xml(&p[1].data, "Package", &declared, &elements);
+        p[1] = part(MANIFEST, text.as_bytes(), true);
+    }
     if fault == "catalog" {
         p.push(part(
             CI,
@@ -751,6 +805,8 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         "resource-boolean" => package(out, "resource-boolean", hash),
         "architecture-default" | "multi" => package(out, "x64", hash),
         f if f.starts_with("publisher-keyword") => package(out, "publisher-keywords", hash),
+        // APPX-002: a member whose manifest is over the limit.
+        "xml-member" => package(out, "xml-namespaces-over", hash),
         _ => package(out, "", hash),
     };
     if fault == "child-digest" {
@@ -869,6 +925,21 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     }
     if fault == "schema5" {
         manifest = manifest.replace("SchemaVersion=\"1.0\"", "SchemaVersion=\"5.0\" IgnorableNamespaces=\"b4\" xmlns:b4=\"http://schemas.microsoft.com/appx/2018/bundle\"");
+    }
+    // APPX-002: the bundle's own manifest is over the limit, by namespaces
+    // as in a package's, on elements a bundle may hold.
+    if fault == "xml-manifest" {
+        let resources = "<Resource xmlns:z=\"u\"/>".repeat(200);
+        manifest = filled_xml(
+            manifest.as_bytes(),
+            "Bundle",
+            &xml_shapes::namespaces(XML_NAMESPACES + 2),
+            "",
+        )
+        .replace(
+            "/></Packages>",
+            &format!("><Resources>{resources}</Resources></Package></Packages>"),
+        );
     }
     p.push(part(BUNDLE_MANIFEST, manifest.as_bytes(), false));
     let mut map = block_map(&p, hash, true);
@@ -1094,6 +1165,8 @@ pub(super) fn write(out: &mut Generated) {
         "flat",
         "sip",
         "signatures-over-4-mib",
+        "xml-manifest",
+        "xml-member",
     ] {
         out.put(
             format!("bad-appxbundle-{fault}.msixbundle"),
@@ -1133,6 +1206,9 @@ pub(super) fn write(out: &mut Generated) {
         "publisher-relic",
         "publisher-quoted",
         "no-architecture",
+        "xml-attributes",
+        "xml-namespaces",
+        "xml-long-names",
     ] {
         out.put(
             format!("good-appx-{fault}.msix"),
@@ -1176,6 +1252,9 @@ pub(super) fn write(out: &mut Generated) {
         "digest-AXCT",
         "digest-AXBM",
         "signer-no-eku",
+        "xml-attributes-over",
+        "xml-namespaces-over",
+        "xml-long-names-over",
     ] {
         out.put(
             format!("bad-appx-{fault}.msix"),
@@ -1358,4 +1437,58 @@ fn the_containers_fixture_verifies_below_its_budget() {
     )
     .unwrap();
     assert_eq!(report.appx.unwrap().bundle_packages.unwrap().len(), 64);
+}
+
+/// APPX-002: the stage at which a package is refused whose part `name`, of
+/// the root `root`, declares 2,000 namespaces there; one of 1,000 verifies.
+fn refused_part_stage(name: &str, root: &str) -> crate::domain::Stage {
+    let verify = |count| {
+        let file = filled_package(name, root, &xml_shapes::namespaces(count), "");
+        let options = crate::verify::VerifyOptions::integrity_only(NOW);
+        crate::verify::verify_appx(&file, &options)
+    };
+    verify(1_000).unwrap();
+    let error = verify(2_000).unwrap_err();
+    assert_eq!(error.code, crate::domain::ErrorCode::InvalidAppx);
+    assert_eq!(
+        error.message,
+        "XML takes too many namespace and attribute comparisons to read"
+    );
+    error.stage
+}
+
+/// APPX-002 and WSH-001: what stands after a tag that repeats `xmlns:xml`, which
+/// costs the parser nothing, is held to the limit, in a manifest and in a `.wsf`.
+#[test]
+fn attributes_after_a_repeated_declaration_of_xml_are_refused() {
+    let xml = " xmlns:xml=\"http://www.w3.org/XML/1998/namespace\"".repeat(4_000);
+    for other in ["", " xmlns:a=\"u\""] {
+        let elements = format!("<x{xml}{other}/><y{}/>", xml_shapes::attributes("", 4_000));
+        let file = filled_package(MANIFEST, "Package", "", &elements);
+        let options = crate::verify::VerifyOptions::integrity_only(NOW);
+        let error = crate::verify::verify_appx(&file, &options).unwrap_err();
+        assert_eq!(error.code, crate::domain::ErrorCode::InvalidAppx);
+        assert!(error.message.contains("comparisons"), "{}", error.message);
+        // Its signature is two octets that do not parse, and is not reached.
+        let body = format!("<job>{elements}</job>\r\n");
+        let file = wsh_fixtures::wsf_signed_by(&body, &|_| vec![0x30, 0]);
+        let error = crate::verify::verify_wsh(&file, &options).unwrap_err();
+        assert_eq!(error.code, crate::domain::ErrorCode::InvalidWsh);
+        assert!(error.message.contains("comparisons"), "{}", error.message);
+    }
+}
+
+/// APPX-002: the content types are held to the limit.
+#[test]
+fn content_types_over_the_limit_are_refused() {
+    let stage = refused_part_stage(CT, "Types");
+    assert_eq!(stage, crate::domain::Stage::Appx);
+}
+
+/// APPX-002: the block map is held to the limit, at the stage of any other
+/// failure of its XML.
+#[test]
+fn a_block_map_over_the_limit_is_refused() {
+    let stage = refused_part_stage(BM, "BlockMap");
+    assert_eq!(stage, crate::domain::Stage::BlockMap);
 }

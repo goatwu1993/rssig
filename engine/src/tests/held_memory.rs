@@ -474,30 +474,23 @@ fn expanding(xml: bool, members: Option<usize>) -> Input {
     }
 }
 
+/// `file`, of which only the integrity is verified.
+#[cfg(feature = "path-differential")]
+fn integrity_of(file: Vec<u8>) -> Input {
+    Input {
+        file,
+        integrity_only: true,
+        ..Input::default()
+    }
+}
+
 /// An integrity-only MSIX package whose manifest has `declared` in its root's tag
 /// and holds `elements`.
 #[cfg(feature = "path-differential")]
 fn manifest_of(declared: &str, elements: &str) -> Input {
-    use appx_fixtures::{BM, block_map, part};
-    let mut parts = appx_fixtures::parts("", crypto::Hash::Sha256);
-    let manifest = parts.iter_mut().find(|part| part.name == MANIFEST).unwrap();
-    let text = core::str::from_utf8(&manifest.data).unwrap();
-    assert!(text.contains("<Package ") && text.contains("</Package>"));
-    let text = text
-        .replacen("<Package ", &format!("<Package{declared} "), 1)
-        .replace("</Package>", &format!("{elements}</Package>"));
-    *manifest = part(MANIFEST, text.as_bytes(), true);
-    let map = block_map(&parts, crypto::Hash::Sha256, false);
-    *parts.iter_mut().find(|part| part.name == BM).unwrap() = part(BM, map.as_bytes(), true);
-    let sign = |content: Vec<u8>| {
-        let id = identity();
-        failure_certificates::signed_over(id, content, &[id.cert.to_der().unwrap()], vec![])
-    };
-    Input {
-        file: bundle_report_figures::finish(parts, false, &sign).0,
-        integrity_only: true,
-        ..Input::default()
-    }
+    integrity_of(appx_fixtures::filled_package(
+        MANIFEST, "Package", declared, elements,
+    ))
 }
 
 /// (g) A manifest of the most elements the parser reads, but for a few, each of
@@ -509,35 +502,45 @@ fn small_attributes() -> Input {
     manifest_of("", &format!("<x{attributes}/>").repeat(97_000))
 }
 
+/// What refuses the documents over the limit of APPX-002.
+#[cfg(feature = "path-differential")]
+const APPX_002: &str =
+    "InvalidAppx \"XML takes too many namespace and attribute comparisons to read\"";
+/// What refuses a `.wsf` over the limit of WSH-001.
+#[cfg(feature = "path-differential")]
+const WSH_001: &str =
+    "InvalidWsh \"XML takes too many namespace and attribute comparisons to read\"";
+
 /// (h) A manifest that declares `count` namespaces at its root and holds 99,000
-/// elements that declare one each: the XML parser copies the root's into every
-/// one of them. Over 300 it holds more than a package's other XML does, which
-/// LIMIT-T058 is to end, so nothing is asserted of what it holds.
+/// elements that declare one each, into every one of which the XML parser
+/// copies the root's: refused since LIMIT-T058.
 #[cfg(feature = "path-differential")]
 fn namespaces(count: usize) -> Input {
-    let declared: String = (0..count).map(|n| format!(" xmlns:n{n:x}=\"u\"")).collect();
     Input {
-        excepted: (count > 300).then_some("LIMIT-T058"),
-        ..manifest_of(&declared, &"<x xmlns:z=\"u\"/>".repeat(99_000))
+        refused: (count > 0).then_some(APPX_002),
+        ..manifest_of(
+            &xml_shapes::namespaces(count),
+            &"<x xmlns:z=\"u\"/>".repeat(99_000),
+        )
     }
 }
 
 /// (h) A manifest of one element of `count` empty attributes, each of which the XML
-/// parser compares with every one before it: the time, which no test asserts, is
-/// LIMIT-T058's, and what it holds is within the bound.
+/// parser compares with every one before it: refused since LIMIT-T058.
 #[cfg(feature = "path-differential")]
 fn attributes(count: usize) -> Input {
     let attributes: String = (0..count).map(|n| format!(" a{n:x}=\"\"")).collect();
-    manifest_of("", &format!("<x{attributes}/>"))
+    let element = format!("<x{attributes}/>");
+    Input {
+        refused: Some(APPX_002),
+        ..manifest_of("", &element)
+    }
 }
 
-/// (h) An integrity-only WSF whose job declares 300 namespaces and holds 99,000 elements
-/// that declare one each, as [`namespaces`]; signed, or with a signature of two octets,
-/// which does not parse, to show that the cost comes before a signature is read.
+/// An integrity-only WSF whose job has `declared` in its tag and holds `elements`;
+/// signed, or with a signature of two octets, which does not parse.
 #[cfg(feature = "path-differential")]
-fn namespaces_in_a_wsf(signed: bool) -> Input {
-    let declared: String = (0..300).map(|n| format!(" xmlns:n{n:x}=\"u\"")).collect();
-    let elements = "<x xmlns:z=\"u\"/>".repeat(99_000);
+fn wsf_of(declared: &str, elements: &str, signed: bool) -> Input {
     let body = format!("<job{declared}>{elements}</job>\r\n");
     let sign = |content: &[u8]| {
         let id = identity();
@@ -547,13 +550,267 @@ fn namespaces_in_a_wsf(signed: bool) -> Input {
             false => vec![0x30, 0],
         }
     };
+    integrity_of(wsh_fixtures::wsf_signed_by(&body, &sign))
+}
+
+/// (h) A WSF whose job declares 300 namespaces and holds 99,000 elements
+/// that declare one each, as [`namespaces`]: refused since LIMIT-T058, signed or
+/// not, as the limit is asked before a signature is read.
+#[cfg(feature = "path-differential")]
+fn namespaces_in_a_wsf(signed: bool) -> Input {
+    let elements = "<x xmlns:z=\"u\"/>".repeat(99_000);
     Input {
-        file: wsh_fixtures::wsf_signed_by(&body, &sign),
-        integrity_only: true,
-        excepted: Some("LIMIT-T058"),
-        refused: (!signed).then_some("MalformedCms \"expected 2 DER fields, got 0\""),
-        ..Input::default()
+        refused: Some(WSH_001),
+        ..wsf_of(&xml_shapes::namespaces(300), &elements, signed)
     }
+}
+
+/// What a document is filled with to the limit of APPX-002 and WSH-001.
+#[cfg(feature = "path-differential")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Xml {
+    /// 8 MB of text alone, to compare with.
+    Plain,
+    /// The same, about as long as [`Xml::Pairs`] and [`Xml::PackedPairs`].
+    ShortPlain,
+    /// Namespaces at the root, above 98,000 elements that declare one each.
+    Namespaces,
+    /// Attributes, as many in each element as may be, in 8 MB of elements.
+    Attributes,
+    /// The same, with the prefix `xml`.
+    Prefixed,
+    /// In 8 MB of elements, attributes of one local name, each in a namespace
+    /// of its own whose name of 1,000 octets differs in the last.
+    LongNames,
+    /// Distinct declarations in descending order, as many as may be, one to an
+    /// element: the parser puts each at the front of a sorted list.
+    Pairs,
+    /// The same, 64 to an element.
+    PackedPairs,
+    /// The same, one to an element, in 8 MB of text, which allows the most.
+    SparsePairs,
+    /// In 8 MB, namespaces of 60 octets at the root, above elements that each declare a
+    /// new one and have 20 attributes of those above and one of `xml`.
+    Mixture,
+    /// In so many octets, one element of as many attributes as may be, with one
+    /// of `prefixes` prefixes, at random, of two namespace names
+    /// ([`xml_shapes::irregular`]).
+    TwoNames { octets: usize, prefixes: usize },
+    /// The same, but six of ten attributes, at random, have a prefix.
+    SomePrefixed { octets: usize, prefixes: usize },
+    /// Namespaces at the root, all of them declared again on each of ten levels, in
+    /// 8 MB of such nests.
+    AllAgain,
+    /// The same, but a tenth of them, at random ([`xml_shapes::tenth_again`]).
+    TenthAgain,
+    /// 98,000 elements inside each other that each declare one prefix again: the
+    /// most the count of the limit holds of open elements.
+    Open,
+    /// One tag of 100,000 namespaces, which the limit refuses: what the count
+    /// reads of it.
+    OneTag,
+}
+
+/// A part of a package or a WSF that is filled as [`Xml`] says.
+#[cfg(feature = "path-differential")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reader {
+    Manifest,
+    ContentTypes,
+    BlockMap,
+    BundleManifest,
+    /// The manifest of a bundle's one package.
+    Member,
+    Wsf,
+}
+
+#[cfg(feature = "path-differential")]
+impl Xml {
+    /// The declarations of the root and the elements below it, with `count`
+    /// of what is as many as may be, each element begun by `element`, a name
+    /// and the attributes the reader needs.
+    fn filling(self, count: usize, element: &dyn Fn(usize) -> String) -> (String, String) {
+        const OCTETS: usize = 8_380_000;
+        const ELEMENTS: usize = 98_000;
+        let elements = |octets: usize, attributes: &dyn Fn(usize) -> String| {
+            let mut text = String::with_capacity(octets);
+            for n in 0..ELEMENTS {
+                let one = format!("<{}{}/>", element(n), attributes(n));
+                if text.len() + one.len() > octets {
+                    break;
+                }
+                text += &one;
+            }
+            text
+        };
+        // `count` namespaces whose names of `octets` differ at the end.
+        let named = |octets: usize| -> String {
+            let head = "u".repeat(octets - 3);
+            let name = xml_shapes::name;
+            (0..count)
+                .map(|n| format!(" xmlns:{}=\"{head}{}\"", name(n), name(n)))
+                .collect()
+        };
+        match self {
+            Self::Plain => (String::new(), "t".repeat(OCTETS)),
+            Self::ShortPlain => (String::new(), "t".repeat(210_000)),
+            Self::Namespaces => (
+                xml_shapes::namespaces(count),
+                elements(OCTETS, &|_| " xmlns:z=\"u\"".into()),
+            ),
+            Self::Attributes | Self::Prefixed => {
+                let prefix = if self == Self::Prefixed { "xml:" } else { "" };
+                let attributes = xml_shapes::attributes(prefix, count);
+                (String::new(), elements(OCTETS, &|_| attributes.clone()))
+            }
+            Self::LongNames => {
+                let declared = named(1_000);
+                let one = |n| format!(" {}:a=\"\"", xml_shapes::name(n));
+                let attributes: String = (0..count).map(one).collect();
+                let left = OCTETS - declared.len();
+                (declared, elements(left, &|_| attributes.clone()))
+            }
+            Self::Pairs | Self::PackedPairs | Self::SparsePairs => {
+                let in_one = if self == Self::PackedPairs { 64 } else { 1 };
+                let descending: Vec<_> = (0..count).rev().collect();
+                let one = |n: &usize| format!(" xmlns:{}=\"\"", xml_shapes::name(*n));
+                let mut text = String::new();
+                for (n, own) in descending.chunks(in_one).enumerate() {
+                    let own: String = own.iter().map(one).collect();
+                    text += &format!("<{}{own}/>", element(n));
+                }
+                if self == Self::SparsePairs {
+                    text += &"t".repeat(OCTETS.saturating_sub(text.len()));
+                }
+                (String::new(), text)
+            }
+            Self::Mixture => {
+                let used = |n| {
+                    let (prefix, local) = (n % count, n / count);
+                    let name = xml_shapes::name;
+                    format!(" {}:{}=\"\"", name(prefix), name(local))
+                };
+                let attributes: String = (0..20).map(used).collect();
+                let one = |n: usize| {
+                    let new = xml_shapes::name(ELEMENTS - n);
+                    format!(" xmlns:z=\"{new}\"{attributes} xml:a=\"\"")
+                };
+                (named(60), elements(OCTETS - 100 * count, &one))
+            }
+            Self::TwoNames { octets, prefixes } | Self::SomePrefixed { octets, prefixes } => {
+                let of_ten = if matches!(self, Self::TwoNames { .. }) {
+                    10
+                } else {
+                    6
+                };
+                let mut text = xml_shapes::irregular(prefixes, count, of_ten);
+                text += &"t".repeat(octets.saturating_sub(text.len()));
+                (String::new(), text)
+            }
+            Self::AllAgain => {
+                let declared = xml_shapes::namespaces(count);
+                let name = element(0);
+                let nest =
+                    format!("<{name}{declared}>").repeat(10) + &format!("</{name}>").repeat(10);
+                let times = ((OCTETS - declared.len()) / nest.len()).min(ELEMENTS / 10);
+                (declared, nest.repeat(times))
+            }
+            // Room for the root's, and for the nest that passes the octets.
+            Self::TenthAgain => {
+                xml_shapes::tenth_again(count, &element(0), OCTETS - 30 * count, ELEMENTS)
+            }
+            Self::Open => {
+                let start = format!("<{}{}>", element(0), xml_shapes::namespaces(1));
+                let end = format!("</{}>", element(0));
+                (
+                    String::new(),
+                    start.repeat(ELEMENTS) + &end.repeat(ELEMENTS),
+                )
+            }
+            Self::OneTag => {
+                let element = format!("<{}{}/>", element(0), xml_shapes::namespaces(100_000));
+                (String::new(), element)
+            }
+        }
+    }
+}
+
+/// (h) A document of `reader` filled with as much of `xml` as the limit lets
+/// be read there, and refused, if it is, for what it holds after it was read.
+#[cfg(feature = "path-differential")]
+fn at_the_limit(reader: Reader, xml: Xml) -> Input {
+    // Judged in the file itself, as what else its documents declare counts too.
+    let is_read = |count: usize| xml_share(&filled_with(reader, xml, count).file) <= 1.0;
+    let count = match xml {
+        Xml::Plain | Xml::ShortPlain | Xml::Open => 0,
+        _ => {
+            let (mut most, mut over) = match xml {
+                // The parser itself reads no more than 65,535 distinct declarations.
+                Xml::Pairs | Xml::PackedPairs | Xml::SparsePairs => (1, 65_536),
+                Xml::TwoNames { .. } | Xml::SomePrefixed { .. } => (1, 65_536),
+                _ => (1, 4_096),
+            };
+            assert!(is_read(most) && !is_read(over));
+            while over - most > 1 {
+                let middle = usize::midpoint(most, over);
+                if is_read(middle) {
+                    most = middle;
+                } else {
+                    over = middle;
+                }
+            }
+            most
+        }
+    };
+    // Printed by the process that makes the input.
+    std::println!("{reader:?} of {xml:?}: {count}");
+    filled_with(reader, xml, count)
+}
+
+/// A document of `reader` filled with `count` of `xml`.
+#[cfg(feature = "path-differential")]
+fn filled_with(reader: Reader, xml: Xml, count: usize) -> Input {
+    use appx_fixtures::{BM, CT, filled_package};
+    let element = |n: usize| match reader {
+        Reader::ContentTypes if xml == Xml::Namespaces => {
+            format!("Default Extension=\"q{n:x}\" ContentType=\"x\"")
+        }
+        Reader::BundleManifest => "Resource".into(),
+        _ => String::from("x"),
+    };
+    let (declared, elements) = xml.filling(count, &element);
+    let sign = |content| signed_with(crypto::Hash::Sha256, content);
+    let attribute = "InvalidAppx \"unsupported XML attribute: AAA\"";
+    let (input, refused) = match reader {
+        Reader::Manifest => (manifest_of(&declared, &elements), None),
+        Reader::ContentTypes => (
+            integrity_of(filled_package(CT, "Types", &declared, &elements)),
+            match xml {
+                Xml::Namespaces => None,
+                _ => Some("InvalidAppx \"unsupported content-types element\""),
+            },
+        ),
+        Reader::BlockMap => (
+            integrity_of(filled_package(BM, "BlockMap", &declared, &elements)),
+            Some("InvalidAppx \"block map must cover every payload part exactly once\""),
+        ),
+        Reader::BundleManifest => {
+            let child = manifest_of("", "").file;
+            let file =
+                bundle_report_figures::filled_bundle_of(&child, 1, &declared, &elements, &sign);
+            (
+                integrity_of(file.0),
+                (xml == Xml::Attributes).then_some(attribute),
+            )
+        }
+        Reader::Member => {
+            let child = manifest_of(&declared, &elements).file;
+            let file = bundle_report_figures::bundle_of(&child, 1, &sign).0;
+            (integrity_of(file), None)
+        }
+        Reader::Wsf => (wsf_of(&declared, &elements, true), None),
+    };
+    Input { refused, ..input }
 }
 
 /// (i) An integrity-only MSI of `streams` empty streams below `depth` storages, whose names
@@ -1313,11 +1570,8 @@ impl Expands {
     fn add(&mut self, bytes: &[u8]) {
         use appx_fixtures::{BM, BUNDLE_MANIFEST, CT, SIG};
         let appx = crate::appx::Appx::parse(bytes).unwrap();
-        let packages = if appx.is_bundle() {
-            appx.bundle_packages().unwrap()
-        } else {
-            vec![]
-        };
+        // None of a package, nor of a bundle refused for what its manifest holds.
+        let packages = appx.bundle_packages().unwrap_or_default();
         for part in appx.parts() {
             if packages.iter().any(|one| one.file_name == part.name()) {
                 continue;
@@ -1349,6 +1603,27 @@ fn format_of(file: &[u8]) -> crate::format::Format {
     }
 }
 
+/// The largest share of its limit that an XML document of a package, a bundle
+/// or a WSF takes (APPX-002, WSH-001).
+#[cfg(feature = "path-differential")]
+fn xml_share(file: &[u8]) -> f64 {
+    use appx_fixtures::{BM, BUNDLE_MANIFEST, CT};
+    let share = |xml: &[u8]| crate::parse::xml::oracle::share(core::str::from_utf8(xml).unwrap());
+    if !file.starts_with(b"PK") {
+        return share(file);
+    }
+    let appx = crate::appx::Appx::parse(file).unwrap();
+    let of = |part: &crate::parse::AppxPart<'_>| {
+        let read = || part.read(8 << 20).unwrap();
+        match part.name() {
+            CT | BM | BUNDLE_MANIFEST | MANIFEST => share(&read()),
+            name if name.ends_with(".appx") || name.ends_with(".msix") => xml_share(&read()),
+            _ => 0.0,
+        }
+    };
+    appx.parts().map(|part| of(&part)).fold(0.0, f64::max)
+}
+
 /// Verifies what `make` makes with the counters of today, or with none but
 /// the 64 reports, and prints what it took: the time, and how much of it the
 /// test build spent comparing its searches with webpki's; the peak memory of
@@ -1356,8 +1631,10 @@ fn format_of(file: &[u8]) -> crate::format::Format {
 /// and the store, so with both; that as a multiple of their octets, with those
 /// a package's signature and XML parts expand to; what the bound of
 /// `docs/verification-budgets.md` allows, and for a package what its structure may
-/// hold too; and what refused it. A file that verifies
-/// and is no exception to the bound fails the test if it holds more, and so does a row that,
+/// hold too; for a document at the limit of APPX-002, its share of that limit; and what
+/// refused it. A file that verifies
+/// and is no exception to the bound fails the test if it holds more, as one at the limit of
+/// APPX-002 does even if it is refused, and so does a row that,
 /// with none but the reports, neither verifies nor is refused as its input says it
 /// is, or whose process ends any other way, as one out of memory does. A file whose signatures
 /// fail is held to the bound too, and to how it ends in both modes (`Input::ends`). MB and KB are of 2^20 and 2^10 octets. The input is made by
@@ -1515,10 +1792,15 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         // 1 KiB for each that is listed.
         bound += 3 * counted + 2 * crls + (listed << 10);
     }
+    let at_the_limit = what.contains("at the limit");
+    let share = match at_the_limit {
+        true => format!(", {:.1} % of the limit's steps", 100.0 * xml_share(&file)),
+        false => String::new(),
+    };
     let excepted = read("excepted").map(|task| String::from_utf8(task).unwrap());
     std::println!(
         "{what}, {}: file {} KB, CRLs {} KB{}: searches in {took:.2?}, \
-         {compared:.2?} of it webpki's, holds {} MB ({} loaded), {:.1} times, {}, {said}",
+         {compared:.2?} of it webpki's, holds {} MB ({} loaded), {:.1} times, {}{share}, {said}",
         if counters { "today's" } else { "none" },
         file.len() / 1024,
         crls / 1024,
@@ -1544,8 +1826,10 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         let ended = (!verifies).then_some(said);
         assert_eq!(ended, refused, "{what}: what refuses it, if anything");
     }
+    // A document at the limit of APPX-002 is read whole, whatever refuses it after.
+    let asserted = verifies || ends.is_some() || at_the_limit;
     assert!(
-        !(verifies || ends.is_some()) || excepted.is_ok() || peak <= bound,
+        !asserted || excepted.is_ok() || peak <= bound,
         "{what} holds {peak} octets of {bound}"
     );
 }
@@ -1698,7 +1982,7 @@ fn held_memory_figures() {
         "(g) a package's manifest of 97,000 elements of 16 attributes".into(),
         Box::new(small_attributes),
     ));
-    // (h) What LIMIT-T058 is to bound: the last of each takes most of a minute, twice.
+    // (h) What the limit of APPX-002 and WSH-001 refuses (LIMIT-T058).
     for count in [0, 300, 600] {
         inputs.push((
             format!("(h) a package's manifest of {count} namespaces"),
@@ -1715,6 +1999,66 @@ fn held_memory_figures() {
         inputs.push((
             format!("(h) a package's manifest of one element of {count} attributes"),
             Box::new(move || attributes(count)),
+        ));
+    }
+    inputs.push((
+        "(h) a WSF of one element of 100000 namespaces".into(),
+        Box::new(|| Input {
+            refused: Some(WSH_001),
+            ..filled_with(Reader::Wsf, Xml::OneTag, 0)
+        }),
+    ));
+    // The most it lets be read. The bound on the time, 0.4 s for each MiB of the
+    // document's text and 10 ms, is for each time it is read.
+    let (manifest, wsf) = (Reader::Manifest, Reader::Wsf);
+    let two_names = |octets, prefixes| Xml::TwoNames { octets, prefixes };
+    let some_prefixed = |octets, prefixes| Xml::SomePrefixed { octets, prefixes };
+    for (reader, read, xml) in [
+        (manifest, "once", Xml::Plain),
+        (manifest, "once", Xml::ShortPlain),
+        (manifest, "once", Xml::Namespaces),
+        (manifest, "once", Xml::Attributes),
+        (manifest, "once", Xml::Prefixed),
+        (manifest, "once", Xml::LongNames),
+        (manifest, "once", Xml::Pairs),
+        (manifest, "once", Xml::PackedPairs),
+        (manifest, "once", Xml::SparsePairs),
+        (manifest, "once", Xml::Mixture),
+        (manifest, "once", two_names(1_000_000, 60)),
+        (manifest, "once", two_names(8_380_000, 60)),
+        (manifest, "once", some_prefixed(1_000_000, 60)),
+        (manifest, "once", some_prefixed(8_380_000, 60)),
+        (manifest, "once", Xml::AllAgain),
+        (manifest, "once", Xml::TenthAgain),
+        (manifest, "once", Xml::Open),
+        (Reader::ContentTypes, "once", Xml::Namespaces),
+        (Reader::ContentTypes, "once", Xml::Attributes),
+        (Reader::BlockMap, "once", Xml::Namespaces),
+        (Reader::BlockMap, "once", Xml::Attributes),
+        (Reader::BundleManifest, "twice", Xml::Namespaces),
+        (Reader::BundleManifest, "once", Xml::Attributes),
+        (Reader::Member, "twice", Xml::Namespaces),
+        (wsf, "once", Xml::Plain),
+        (wsf, "once", Xml::ShortPlain),
+        (wsf, "once", Xml::Namespaces),
+        (wsf, "once", Xml::Attributes),
+        (wsf, "once", Xml::Pairs),
+        (wsf, "once", Xml::PackedPairs),
+        (wsf, "once", Xml::SparsePairs),
+        (wsf, "once", two_names(1_000_000, 60)),
+        (wsf, "once", two_names(8_380_000, 60)),
+        (wsf, "once", some_prefixed(1_000_000, 60)),
+        (wsf, "once", some_prefixed(8_380_000, 60)),
+        (wsf, "once", Xml::AllAgain),
+        (wsf, "once", Xml::TenthAgain),
+        (wsf, "once", Xml::Open),
+        // Near the 64 MiB a script may have.
+        (wsf, "once", two_names(66_000_000, 2_000)),
+        (wsf, "once", some_prefixed(66_000_000, 60)),
+    ] {
+        inputs.push((
+            format!("(h) at the limit, {reader:?} of {xml:?}, read {read}"),
+            Box::new(move || at_the_limit(reader, xml)),
         ));
     }
     // (i) The directory of an MSI (LIMIT-T059): prints alone, but for the flat one.

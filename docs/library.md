@@ -301,7 +301,8 @@ library. WSF requires the optional `xml` feature for the bounded single-job XML
 and signature-placement adapter; without it, valid WSF input fails with
 `UnsupportedWsfXml` rather than falling back to comment framing. The XML adapter
 also builds without `std` using roxmltree with default features disabled. DTDs
-remain disabled and the existing 100,000-node limit applies. `verify` enables
+remain disabled and the existing 100,000-node limit applies, beside the limit on what
+namespaces and attributes cost to read ([WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)). `verify` enables
 `xml` automatically. Base64 decoding now belongs to the parser dependency set;
 no dependency versions or cryptographic providers change.
 
@@ -1392,6 +1393,27 @@ limit. The `CrlSource` is not asked about a certificate only on that path, so an
 a CRL that revokes another certificate, a body that does not load or a full
 store that only such a request would have caused no longer rejects the file.
 Integrity-only verification builds no path and does not change.
+
+#### XML whose namespaces and attributes cost too much to read is refused
+
+`parse::Wsh::parse` of a `.wsf`, `parse::BlockMap::parse`, and `identity`,
+`bundle_identity`, `bundle_packages`, `content_types` and `resource_package` of
+`parse::Appx` refuse a document whose namespaces and attributes would take the XML
+parser more than 1,048,576 comparisons and 16 for each octet
+([APPX-002](appx-decisions.md#appx-002-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused),
+[WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused), LIMIT-T058).
+The error is of the kind any other bad XML gives there, `ErrorKind::InvalidWsh` or
+`ErrorKind::InvalidAppx`, and verification reports `invalid_wsh` at `wsh`, or
+`invalid_appx` at `appx`, or at `block_map` for the block map, under `--signatures any` and with
+`--integrity-only` too. No type changes. Before, a package of 7 KB could take 36 s.
+
+One element may still have about 870 attributes in a manifest that declares the Windows 10
+namespace, about 1,550 in a `.wsf` and about 900 of the prefix `xml` there, and the 44
+namespaces Microsoft lists for a manifest may all be in scope.
+
+The engine now asks for `roxmltree` 0.21.2 exactly, since the comparisons are counted for
+that version. Cargo cannot use another 0.21 beside it, so a program that needs a later one
+cannot depend on the engine until BUILD-T066 moves it.
 
 #### A certificate with a name over 1 MiB or over 16,384 fields is refused
 

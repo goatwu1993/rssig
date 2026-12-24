@@ -7,7 +7,7 @@ use base64ct::{Base64, Encoding};
 #[cfg(feature = "fuzzing")]
 pub(crate) use publisher::check_publisher;
 pub(crate) use publisher::{Keywords, publisher_name};
-use roxmltree::{Document, Node, ParsingOptions};
+use roxmltree::{Document, Node};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 const SIG: &str = "AppxSignature.p7x";
@@ -29,15 +29,7 @@ fn structural<T>(r: Result<T>) -> core::result::Result<T, Error> {
 }
 fn xml(bytes: &[u8]) -> Result<Document<'_>> {
     ensure!(bytes.len() <= XML_LIMIT, "package XML exceeds size limit");
-    let text = std::str::from_utf8(bytes)?;
-    Ok(Document::parse_with_options(
-        text,
-        ParsingOptions {
-            allow_dtd: false,
-            nodes_limit: 100_000,
-            ..Default::default()
-        },
-    )?)
+    super::xml::parse(std::str::from_utf8(bytes)?)
 }
 fn attrs(node: Node<'_, '_>, allowed: &[&str]) -> Result<()> {
     for a in node.attributes() {

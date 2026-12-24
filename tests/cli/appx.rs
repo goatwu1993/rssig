@@ -1646,3 +1646,52 @@ fn appx_compressed_size() {
         None,
     );
 }
+
+/// What refuses XML over the limit of APPX-002 and WSH-001.
+const TOO_MANY_COMPARISONS: &str = "XML takes too many namespace and attribute comparisons to read";
+
+/// `file` is refused for its XML, trusted and with integrity only, under
+/// either signature policy, and nothing of it is reported.
+fn refused_for_its_xml(file: &str) {
+    for mode in [TRUSTED, INTEGRITY] {
+        for policy in ["all", "any"] {
+            let out = run_fixture(file, &[mode, &["--signatures", policy]].concat());
+            expect_failure(
+                &out,
+                1,
+                "invalid_appx",
+                "Invalid MSIX/AppX package",
+                Some("appx"),
+                None,
+            );
+            let result = &out.json["results"][0];
+            assert_eq!(result["error"]["message"], TOO_MANY_COMPARISONS);
+            assert!(result.get("signatures").is_none());
+        }
+    }
+}
+
+/// APPX-002: an element of the most attributes the limit allows is read, and
+/// one of one more is not.
+#[test]
+fn appx_002_the_attributes_of_an_element_are_limited() {
+    for mode in [TRUSTED, INTEGRITY] {
+        expect_appx(&run_fixture("good-appx-xml-attributes.msix", mode));
+    }
+    refused_for_its_xml("bad-appx-xml-attributes-over.msix");
+}
+
+/// APPX-002: the namespaces in scope count for each element that declares one.
+#[test]
+fn appx_002_the_namespaces_above_elements_that_declare_one_are_limited() {
+    expect_appx(&run_fixture("good-appx-xml-namespaces.msix", TRUSTED));
+    refused_for_its_xml("bad-appx-xml-namespaces-over.msix");
+}
+
+/// APPX-002: two attributes of one local name are told apart by the names of
+/// their namespaces, so the length of those counts.
+#[test]
+fn appx_002_the_length_of_namespace_names_counts() {
+    expect_appx(&run_fixture("good-appx-xml-long-names.msix", TRUSTED));
+    refused_for_its_xml("bad-appx-xml-long-names-over.msix");
+}
