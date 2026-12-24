@@ -2,10 +2,11 @@
 //! so no pull request can put anything into what others restore; a job
 //! restores the cache of its exact inputs or none; and nothing built from the
 //! repository's own code is in one, so every job compiles its own checkout's.
+//! BUILD-T058: every outside action a workflow uses is at its pinned commit.
 
 use std::collections::BTreeSet;
 
-use yaml_rust2::{Yaml, YamlLoader};
+use yaml_rust2::{Yaml, YamlEmitter, YamlLoader};
 
 use crate::tasks::{read, root};
 
@@ -493,13 +494,26 @@ fn a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone() {
     );
 }
 
-/// The outside actions that save no cache, read at the commits the workflows pin
-/// (2026-12-24). One that is added here is read for that first.
-const NO_CACHE: [&str; 4] = [
-    "actions/checkout",
-    "actions/upload-artifact",
-    "dtolnay/rust-toolchain",
-    "taiki-e/install-action",
+/// The outside actions that save no cache, each at the one commit the workflows
+/// use it at, and read there for that (2026-12-24). One that is added or moved
+/// here is read first, and asked first (AGENTS.md, "Pre-1.0 flow", item 1).
+const NO_CACHE: [(&str, &str); 4] = [
+    (
+        "actions/checkout",
+        "11d5960a326750d5838078e36cf38b85af677262",
+    ),
+    (
+        "actions/upload-artifact",
+        "ea165f8d65b6e75b540449e92b4886f43607fa02",
+    ),
+    (
+        "dtolnay/rust-toolchain",
+        "b725eda525362e7cf34af9a7243cac1e3f01a7ec",
+    ),
+    (
+        "taiki-e/install-action",
+        "1e29709c0ec63babbe8f266397a465f29a825f91",
+    ),
 ];
 
 /// The steps of `limbo.yml` that use the cache action, whole: the corpus alone.
@@ -521,7 +535,8 @@ const LIMBO: &str = r#"
 /// What is wrong with the use of caches in the workflow `file`, given as
 /// `text`: `ci.yml` alone saves a build cache, and each use of the two actions
 /// is one of the steps above, whole. Every other action is one of [`NO_CACHE`]
-/// or, whole and in order, a step that keeps the fuzz or the limbo corpus.
+/// at its commit or, whole and in order, a step that keeps the fuzz or the
+/// limbo corpus.
 fn use_problems(file: &str, text: &str) -> Vec<String> {
     let mut problems = Vec::new();
     let mut saves = 0;
@@ -552,9 +567,14 @@ fn use_problems(file: &str, text: &str) -> Vec<String> {
                 if !save && !same(step, &restore_step(restored)) {
                     problems.push(format!("`{file}` uses `{uses}` otherwise"));
                 }
-            } else if !NO_CACHE.contains(&uses.split('@').next().unwrap())
-                && !corpora.next().is_some_and(|corpus| same(step, corpus))
-            {
+                continue;
+            }
+            let (action, commit) = uses.split_once('@').unwrap_or((uses, ""));
+            if let Some((_, pin)) = NO_CACHE.iter().find(|(name, _)| *name == action) {
+                if commit != *pin {
+                    problems.push(format!("`{file}` uses `{uses}`, not commit {pin}"));
+                }
+            } else if !corpora.next().is_some_and(|corpus| same(step, corpus)) {
                 problems.push(format!("`{file}` may cache more than a corpus: `{uses}`"));
             }
         }
@@ -657,6 +677,64 @@ fn no_workflow_but_ci_saves_a_build_cache() {
         use_problems("limbo.yml", &called),
         ["`limbo.yml` calls another workflow"]
     );
+}
+
+/// Each use of an outside action in each workflow, moved alone: in the parsed
+/// file, so that no way to write a use is missed.
+#[test]
+fn every_outside_action_is_used_at_its_pinned_commit() {
+    let emitted = |workflow: &Yaml| {
+        let mut text = String::new();
+        YamlEmitter::new(&mut text).dump(workflow).unwrap();
+        text
+    };
+    let mut moved = BTreeSet::new();
+    for entry in std::fs::read_dir(root().join(".github/workflows")).unwrap() {
+        let file = entry.unwrap().file_name().into_string().unwrap();
+        let workflow = yaml(&read(&format!(".github/workflows/{file}")));
+        // Printed again unchanged it has no problem, so each below is the move's.
+        assert_eq!(
+            use_problems(&file, &emitted(&workflow)),
+            Vec::<String>::new()
+        );
+        for (job, body) in workflow["jobs"].as_hash().unwrap() {
+            for (at, step) in body["steps"].as_vec().unwrap().iter().enumerate() {
+                let Some(uses) = step["uses"].as_str().filter(|uses| !uses.starts_with("./"))
+                else {
+                    continue;
+                };
+                let (action, commit) = uses.split_once('@').unwrap();
+                let pin = NO_CACHE.iter().find(|(name, _)| *name == action);
+                // Another commit, a tag, the commit cut short, and none.
+                let other = format!("@{}", "0".repeat(40));
+                let short = format!("@{}", &commit[..7]);
+                for to in [other.as_str(), "@v4", &short, ""] {
+                    let to = format!("{action}{to}");
+                    let problem = match pin {
+                        Some((_, pin)) => format!("`{file}` uses `{to}`, not commit {pin}"),
+                        None => format!("`{file}` may cache more than a corpus: `{to}`"),
+                    };
+                    let mut broken = workflow.clone();
+                    let mut within = &mut broken;
+                    for key in [&Yaml::String("jobs".to_owned()), job] {
+                        within = within.as_mut_hash().unwrap().get_mut(key).unwrap();
+                    }
+                    let steps = within.as_mut_hash().unwrap();
+                    let steps = steps.get_mut(&Yaml::String("steps".to_owned())).unwrap();
+                    let step = steps.as_mut_vec().unwrap()[at].as_mut_hash().unwrap();
+                    *step.get_mut(&Yaml::String("uses".to_owned())).unwrap() = Yaml::String(to);
+                    assert_eq!(use_problems(&file, &emitted(&broken)), [problem]);
+                }
+                moved.insert(action.to_owned());
+            }
+        }
+    }
+    // It is no pass over nothing: each action is found, the cache's two too,
+    // and none is listed that no workflow uses.
+    let listed = NO_CACHE.iter().map(|(name, _)| *name);
+    let caches = ["actions/cache/restore", "actions/cache/save"];
+    let expected: BTreeSet<String> = listed.chain(caches).map(str::to_owned).collect();
+    assert_eq!(moved, expected);
 }
 
 #[cfg(unix)]

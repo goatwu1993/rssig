@@ -1117,9 +1117,6 @@ that.
 - [ ] **BUILD-T057** build: Measure the build cache from runs on main and after, and tell the owner the result.
   BUILD-T052's runs could not: a cache is saved only from main. The load time, the size against GitHub's 10 GB and the time from
   a push to its last check stand beside the estimate the owner chose by. Detail in [build-t057.md](docs/tasks/build-t057.md).
-- [ ] **BUILD-T058** build: Hold the pinned commit of each outside action by a test.
-  `no_workflow_but_ci_saves_a_build_cache` knows its listed actions by name: one moved off its pin in `ci.yml`, `limbo.yml` or
-  `verdict.yml` passes every test, though AGENTS.md makes that move ask-first. Found by the review of BUILD-T052 (PR #403).
 - [ ] **BUILD-T060** build: Tell a session when its stable toolchain is older than the one CI's Lint job ran.
   CI installs a floating stable; a session's container can hold an older one, and `make quick`'s Clippy then passes what CI's fails
   (CLI-T021: a lint on `chunks_exact`, which Clippy 1.100 has and 1.97 has not). Say so in `make quick`, or have it run the newer Clippy
