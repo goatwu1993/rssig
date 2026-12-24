@@ -16,7 +16,9 @@ not make; the last section is from a later audit.
 - The wait for CI in
   [commands.md](../../.claude/skills/pr-maintenance/commands.md) can run an
   hour, past what one foreground shell call may, and its merge line needs
-  variables a new shell has lost.
+  variables a new shell has lost, as do its other blocks that use `$slug`,
+  `$work` or `$title`: say to set them in each call, and to run the wait in the
+  background (the audit of PR #407).
 
 ## BUILD-T008
 

@@ -212,6 +212,29 @@ fn lint_checks_the_compiled_decoders_of_names() {
     );
 }
 
+/// BUILD-T054: `make break-conditions` selects the run, so a renamed test
+/// cannot pass by running none.
+#[test]
+#[cfg(unix)]
+fn break_conditions_selects_the_run() {
+    let name = "break_conditions::each_condition_of_a_changed_check_is_taken_out";
+    assert_eq!(
+        dry_run("break-conditions"),
+        [format!(
+            "echo test --locked --test repository {name} -- --ignored --exact --nocapture"
+        )]
+    );
+    let output = Command::new(std::env::current_exe().unwrap())
+        .args([name, "--ignored", "--exact", "--list"])
+        .output()
+        .expect("the test binary runs");
+    let listed = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        listed.lines().any(|line| line == format!("{name}: test")),
+        "{listed}"
+    );
+}
+
 /// The commands `make quick` must keep: formatting of the four crates,
 /// lockfile drift, the repository tests and Clippy.
 const QUICK_NEEDS: [&str; 9] = [

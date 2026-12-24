@@ -92,7 +92,7 @@ that.
 | `APPX` | `APPX-T015` | APPX-T014 docs: Trim the APPX entries over the word limit |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T063` | TEST-T062 test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take |
+| `TEST` | `TEST-T064` | TEST-T063 test: Give each gap `make break-conditions` lists for `cycle.rs` and `milestones.rs` a row, or a reason |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T060` | DOC-T059 docs: Keep a low-risk pull request's changelog line out of a release that main made since |
 | `BUILD` | `BUILD-T061` | BUILD-T060 build: Tell a session when its stable toolchain is older than the one CI's Lint job ran |
@@ -999,6 +999,10 @@ that.
 - [ ] **TEST-T062** test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take.
   PATH-041 refuses the certificates of the largest `OneLarge` names in `bundle_report_figures` (run on 2026-12-24) and, by reading, of the
   widest spare issuers in `set_order_figures`, so those rows measure a refusal. LIMIT-T027 measures with the first. Found in DOC-T052.
+- [ ] **TEST-T063** test: Give each gap `make break-conditions` lists for `cycle.rs` and `milestones.rs` a row, or a reason.
+  BUILD-T054 made the run for changed checks; the checks already on main were never broken so. These two come first. Detail, with what the
+  run lists for every check, in
+  [test-t063.md](docs/tasks/test-t063.md).
 
 ### BUILD
 
@@ -1071,7 +1075,9 @@ that.
 - [ ] **BUILD-T037** build: Push the tags `v0.2.0` and `v0.3.0`, or correct the texts that name them (owner decision).
   `git ls-remote --tags origin` prints nothing, while [docs/release.md](docs/release.md#versioning-before-10) says 0.2.0 and
   0.3.0 "are tagged on GitHub only" and gives an install line with `--tag v<version>`. The release
-  commits are `dc49015` (0.2.0, PR #164) and `f2cab79` (0.3.0, PR #259); a tag is the owner's to push.
+  commits are `dc49015` (0.2.0, PR #164) and `f2cab79` (0.3.0, PR #259); a tag is the owner's to push. SECURITY.md's
+  supported versions rest on the tags too. If the owner pushes them, the pull request waits as a draft until `ls-remote`
+  prints them.
 - [ ] **BUILD-T038** build: List in `make status` the open pull requests that name no task.
   It prints only those whose title names a task, so PR #257, open since 2026-12-12 and in conflict with main, is
   invisible to a coordinator. Print the others in a list of their own.
@@ -1102,9 +1108,6 @@ that.
 - [ ] **BUILD-T053** build: Keep two sessions' builds out of one target directory.
   Two checkouts that name one `CARGO_TARGET_DIR` can run each other's test binaries. Make the sharing fail, or
   the name unique. Detail in [build-t053.md](docs/tasks/build-t053.md).
-- [ ] **BUILD-T054** build: Run a break-each-condition check of a changed repository check before review.
-  BUILD-T035's entry leaves the repository checks' own parsers out, and BUILD-T039 is for `scripts/pr-check.sh` alone.
-  Detail in [build-t054.md](docs/tasks/build-t054.md).
 - [ ] **BUILD-T055** build: Upload the crashing inputs of a fuzz run that is cancelled or times out.
   `fuzz.yml` uploads them on `failure()`, after the fuzzing, so a run cancelled or timed out while it fuzzes uploads none.
   Detail in [build-t055.md](docs/tasks/build-t055.md).

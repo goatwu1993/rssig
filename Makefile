@@ -40,6 +40,14 @@ quick: ## Formatting, lockfile drift, repository tests and Clippy: after each ed
 	$(CARGO) test --locked --test repository
 	$(CARGO) clippy --all-targets --locked -- -D warnings
 
+# BUILD-T054: before round 1 of a pull request that adds or changes a
+# repository check (docs/testing.md, "Breaking each condition of a check").
+# CHECK names one check to break whole, such as tests/repository/names.rs. The
+# test reads CHECK from the environment, where make puts it.
+.PHONY: break-conditions
+break-conditions: ## The conditions of a changed repository check no test fails without
+	$(CARGO) test --locked --test repository break_conditions::each_condition_of_a_changed_check_is_taken_out -- --ignored --exact --nocapture
+
 .PHONY: test
 test: ## Every test of both packages (`cargo test --locked`)
 	$(CARGO) test --locked

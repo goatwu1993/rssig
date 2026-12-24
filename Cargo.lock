@@ -921,6 +921,7 @@ dependencies = [
  "clap",
  "httparse",
  "libc",
+ "proc-macro2",
  "pulldown-cmark",
  "rssig-engine",
  "rustls-native-certs",

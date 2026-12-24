@@ -65,14 +65,18 @@ revoked-to-good path) were all in PRs of the first kind.
    head commit it reviewed whole, the reviewer, and each finding in a few
    words with its judgement (fixed, tracked as which task, dropped and why,
    or invalid and why).
-3. **Have the task scope.** The task text the reviewer is given ("Each
+3. **Break a changed repository check.** If the PR adds or changes one
+   (docs/glossary.md), run `make break-conditions` and read what it lists:
+   each change that could alter an outcome gets a row in a unit test
+   (docs/testing.md, "Breaking each condition of a check").
+4. **Have the task scope.** The task text the reviewer is given ("Each
    round" step 1) is the task scope: in `docs/tasks/<id>.md` as the PR's head
    has it or, once the commit deletes that, in the description. Tell the
    reviewer to try `must_not_change` first. A finding in
    a line this PR adds or changes is inside, whatever `changes` lists. A
    valid finding in text the PR did not touch, outside `changes` and
    `done_when`, a wrong sentence included, is "not in this PR's scope" for
-   step 4, and one task may hold several; one that shows the scope itself
+   "Each round" step 4, and one task may hold several; one that shows the scope itself
    is wrong (a site it misses, a line already done) is fixed in the scope.
    What every PR carries is always inside:
    `TODO.md`, `CHANGELOG.md`, the milestone file, the task document's

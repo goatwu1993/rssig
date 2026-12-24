@@ -422,6 +422,23 @@ A change since, which raises no version:
   chose "Use this wording (Recommended)" (2026-12-24). Not chosen: "Skip PRs
   with no scope", by which a `docs: ...` pull request would add no line.
 
+### 16: a changed check is broken before review (2026-12-24)
+
+- `make break-conditions` takes out the conditions and match arms of the
+  functions a branch adds or changes in a repository check, one at a time, and
+  lists those no test fails without (BUILD-T054, PR #407).
+- What a session does differently: it makes the run before round 1 of a pull
+  request that adds or changes such a check, and gives a unit test a row for
+  each change listed that could alter an outcome
+  ([testing](testing.md#breaking-each-condition-of-a-check)).
+- Decided without asking, as a skill's line that only adds a check. Why: rounds
+  2 to 8 of PR #394 each found such a gap by hand. Run on the heads those rounds
+  reviewed, it lists each condition, arm, guard and fixed value they found that
+  no test held. It does not list what they found of other kinds: an argument, a
+  text, a sum, a loosened comparison, a pattern that asks for more.
+- Opened TEST-T063, to read what the run lists for two of the checks already on
+  main; the pull request that finishes it opens a task for the others.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
