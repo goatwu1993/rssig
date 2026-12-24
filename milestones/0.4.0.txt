@@ -303,3 +303,17 @@ if-ready DOC-T058
 if-ready BUILD-T058
 if-ready DOC-T059
 if-ready BUILD-T060
+if-ready PATH-T078
+if-ready PATH-T079
+if-ready PATH-T080
+if-ready CRL-T148
+if-ready TIME-T021
+if-ready TSA-T017
+if-ready CMS-T022
+if-ready ALG-T016
+if-ready TRUST-T007
+if-ready LIMIT-T064
+if-ready POLICY-T015
+if-ready PE-T008
+if-ready CAB-T010
+if-ready APPX-T014

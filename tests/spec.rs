@@ -1941,6 +1941,397 @@ fn no_entry_names_a_case() {
     );
 }
 
+/// The most words a decision entry has beside its "Decided by" and "Unit
+/// tests" fields (docs/decisions.md, "Length and shape", which says why).
+const MAX_ENTRY_WORDS: usize = 250;
+
+/// The entries longer than [`MAX_ENTRY_WORDS`], each index's until its trim
+/// task takes them out. This list and the two below only shrink: an entry
+/// that is not on them is brought to the shape, not added, but for what
+/// docs/decisions.md, "Length and shape", lets an older pull request add. It
+/// holds no lengths, so that an edit of a long entry changes no number here.
+const LONGER_ENTRIES: &[&str] = &[
+    "ALG-001",
+    "ALG-002",
+    "ALG-004",
+    "ALG-005",
+    "ALG-006",
+    "ALG-007",
+    "ALG-008",
+    "APPX-001",
+    "CAB-001",
+    "CAB-003",
+    "CAB-007",
+    "CAB-008",
+    "CMS-006",
+    "CMS-008",
+    "CMS-009",
+    "CMS-010",
+    "CMS-016",
+    "CMS-017",
+    "CMS-018",
+    "CMS-019",
+    "CMS-020",
+    "CRL-002",
+    "CRL-008",
+    "CRL-009",
+    "CRL-010",
+    "CRL-013",
+    "CRL-015",
+    "CRL-016",
+    "CRL-017",
+    "CRL-020",
+    "CRL-027",
+    "CRL-028",
+    "CRL-037",
+    "CRL-039",
+    "CRL-041",
+    "CRL-042",
+    "CRL-043",
+    "CRL-045",
+    "CRL-046",
+    "CRL-047",
+    "CRL-049",
+    "CRL-051",
+    "CRL-052",
+    "CRL-053",
+    "CRL-055",
+    "CRL-056",
+    "CRL-057",
+    "CRL-058",
+    "CRL-059",
+    "CRL-060",
+    "CRL-061",
+    "CRL-062",
+    "CRL-063",
+    "CRL-064",
+    "CRL-065",
+    "CRL-066",
+    "CRL-067",
+    "LIMIT-001",
+    "LIMIT-002",
+    "LIMIT-003",
+    "LIMIT-004",
+    "LIMIT-005",
+    "LIMIT-006",
+    "LIMIT-007",
+    "LIMIT-008",
+    "LIMIT-009",
+    "LIMIT-010",
+    "PATH-006",
+    "PATH-007",
+    "PATH-011",
+    "PATH-013",
+    "PATH-014",
+    "PATH-015",
+    "PATH-016",
+    "PATH-022",
+    "PATH-023",
+    "PATH-025",
+    "PATH-026",
+    "PATH-027",
+    "PATH-028",
+    "PATH-029",
+    "PATH-031",
+    "PATH-032",
+    "PATH-033",
+    "PATH-034",
+    "PATH-035",
+    "PATH-036",
+    "PATH-037",
+    "PATH-038",
+    "PATH-039",
+    "PATH-040",
+    "PATH-041",
+    "PATH-042",
+    "PE-001",
+    "PE-002",
+    "PE-003",
+    "PE-004",
+    "PE-005",
+    "PE-008",
+    "POLICY-001",
+    "POLICY-002",
+    "POLICY-003",
+    "POLICY-004",
+    "POLICY-007",
+    "POLICY-008",
+    "POLICY-009",
+    "TIME-005",
+    "TIME-013",
+    "TIME-014",
+    "TIME-015",
+    "TIME-017",
+    "TRUST-001",
+    "TRUST-002",
+    "TRUST-003",
+    "TRUST-005",
+    "TRUST-006",
+    "TRUST-007",
+    "TRUST-008",
+    "TRUST-009",
+    "TSA-003",
+    "TSA-005",
+    "TSA-006",
+    "TSA-008",
+    "TSA-010",
+];
+
+/// The entries without "Sources", until CRL-T128 adds them.
+const ENTRIES_WITHOUT_SOURCES: &[&str] = &["CRL-025", "CRL-040"];
+
+/// The entries that no case names and that have no "Unit tests", until their
+/// index's trim task names a test.
+const ENTRIES_WITHOUT_A_TEST: &[&str] = &["CMS-015", "CRL-003"];
+
+/// A decision entry's shape: its words outside "Decided by" and "Unit tests",
+/// whether its "Sources" hold text, and whether its "Unit tests" name a `.rs`
+/// file. That such a field names a test of the file is
+/// `every_unit_test_an_entry_names_is_in_a_file_it_names`'s to check.
+#[derive(Debug, PartialEq)]
+struct EntryShape {
+    words: usize,
+    sources: bool,
+    unit_tests: bool,
+}
+
+impl EntryShape {
+    fn is_too_long(&self) -> bool {
+        self.words > MAX_ENTRY_WORDS
+    }
+}
+
+/// The shape of an entry's text as [`entry_texts`] gives it. A field starts at
+/// `- **Label:**` and goes on over the lines right after it that two spaces
+/// indent, as [`parse_decisions`] and the check of "Unit tests" in
+/// `tests/repository/names.rs` read one; any other line is the entry's own
+/// text again. Words are what white space separates, a list's marks and a
+/// field's label included.
+fn entry_shape(body: &str) -> EntryShape {
+    let mut shape = EntryShape {
+        words: 0,
+        sources: false,
+        unit_tests: false,
+    };
+    let mut field = "";
+    for line in body.lines() {
+        let mut text = line;
+        if !line.starts_with("  ") {
+            (field, text) = line
+                .strip_prefix("- **")
+                .and_then(|rest| rest.split_once(":**"))
+                .unwrap_or(("", line));
+        }
+        shape.sources |= field == "Sources" && !text.trim().is_empty();
+        shape.unit_tests |= field == "Unit tests" && text.contains(".rs`");
+        if !matches!(field, "Decided by" | "Unit tests") {
+            shape.words += line.split_whitespace().count();
+        }
+    }
+    shape
+}
+
+/// The lines starting with `#` that cut an entry's text short, each after its
+/// entry's ID: [`entry_texts`] ends an entry at any such line, and only what
+/// Markdown reads as a level-two heading or the next entry's is an end; what
+/// follows any other would be counted nowhere.
+fn cut_short(document: &str, decisions: &BTreeMap<String, String>) -> Vec<String> {
+    let headings: BTreeSet<usize> = pulldown_cmark::Parser::new(document)
+        .into_offset_iter()
+        .filter(|(event, _)| {
+            matches!(
+                event,
+                pulldown_cmark::Event::Start(pulldown_cmark::Tag::Heading { .. })
+            )
+        })
+        .map(|(_, range)| range.start)
+        .collect();
+    let mut found = Vec::new();
+    let mut current = None;
+    let mut next = 0;
+    for line in document.split_inclusive('\n') {
+        let at = next;
+        next += line.len();
+        let line = line.trim_end();
+        if !line.starts_with('#') {
+            continue;
+        }
+        let id = line
+            .strip_prefix("### ")
+            .and_then(|heading| heading.split_once(": "))
+            .map(|(id, _)| id)
+            .filter(|id| decisions.contains_key(*id));
+        if headings.contains(&at) && (id.is_some() || line.starts_with("## ")) {
+            current = id;
+        } else if let Some(entry) = current {
+            found.push(format!("{entry} is cut short by {line:?}"));
+        }
+    }
+    found
+}
+
+/// The entries of a list of exceptions that have no place on it, and the
+/// entries that break the rule and are not on it.
+fn list_problems(name: &str, list: &[&str], breaks: &BTreeMap<&str, bool>) -> Vec<String> {
+    let mut problems = Vec::new();
+    for id in list {
+        match breaks.get(id) {
+            None => problems.push(format!("{name} lists {id}, which is no entry")),
+            Some(false) => problems.push(format!("{name} lists {id}, which no longer needs it")),
+            Some(true) => {}
+        }
+    }
+    for (id, _) in breaks.iter().filter(|(_, breaks)| **breaks) {
+        if !list.contains(id) {
+            problems.push(format!("{id} breaks the rule of {name}"));
+        }
+    }
+    problems
+}
+
+/// A decision entry has the shape docs/decisions.md, "Entry format", gives:
+/// at most [`MAX_ENTRY_WORDS`] words, "Sources", and "Unit tests" where no
+/// case names it; but for the three lists above, which hold no entry that has
+/// the shape or that is gone. No line cuts an entry's text short
+/// ([`cut_short`]).
+#[test]
+fn every_entry_keeps_to_its_shape() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let suite: Suite =
+        serde_json::from_slice(&std::fs::read(root.join("tests/cases.json")).unwrap()).unwrap();
+    let pinned: BTreeSet<&str> = suite
+        .cases
+        .iter()
+        .filter_map(|case| case.decision.as_deref())
+        .collect();
+    let decisions = committed_decisions().unwrap();
+    let mut shapes: BTreeMap<String, EntryShape> = BTreeMap::new();
+    let mut cut = Vec::new();
+    for entry in std::fs::read_dir(root.join("docs")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "md") {
+            let text = std::fs::read_to_string(&path).unwrap();
+            cut.extend(cut_short(&text, decisions));
+            for (id, body) in entry_texts(&text, decisions) {
+                shapes.insert(id, entry_shape(&body));
+            }
+        }
+    }
+    assert!(shapes.keys().eq(decisions.keys()), "every entry is read");
+    let breaking = |rule: &dyn Fn(&str, &EntryShape) -> bool| {
+        shapes
+            .iter()
+            .map(|(id, shape)| (id.as_str(), rule(id, shape)))
+            .collect::<BTreeMap<_, _>>()
+    };
+    let longer = breaking(&|_, shape| shape.is_too_long());
+    let unsourced = breaking(&|_, shape| !shape.sources);
+    let untested = breaking(&|id, shape| !shape.unit_tests && !pinned.contains(id));
+    let problems = [
+        cut,
+        list_problems("LONGER_ENTRIES", LONGER_ENTRIES, &longer),
+        list_problems(
+            "ENTRIES_WITHOUT_SOURCES",
+            ENTRIES_WITHOUT_SOURCES,
+            &unsourced,
+        ),
+        list_problems("ENTRIES_WITHOUT_A_TEST", ENTRIES_WITHOUT_A_TEST, &untested),
+    ]
+    .concat();
+    assert!(
+        problems.is_empty(),
+        "an entry holds its rule, who decided it, its reason with the source and its tests, in at \
+         most {MAX_ENTRY_WORDS} words beside \"Decided by\" and \"Unit tests\" \
+         (docs/decisions.md, \"Entry format\"): {problems:#?}"
+    );
+}
+
+/// `entry_shape` counts the words of an entry outside the two fields that are
+/// not counted, over their wrapped lines and nested lists, counts the text
+/// after them again, and finds Sources only with text in it and "Unit tests"
+/// only with a `.rs` file.
+#[test]
+fn an_entrys_shape_is_read_from_its_text() {
+    let shape = |body| {
+        let EntryShape {
+            words,
+            sources,
+            unit_tests,
+        } = entry_shape(body);
+        (words, sources, unit_tests)
+    };
+    assert_eq!(shape("One two\nthree.\n\n- a list\n"), (6, false, false));
+    let full = "Rule text.\n\n- **Status:** Decided\n- **Decided by:** owner, PR #1:\n  \"many words\"\n  more\n\
+                - **Sources:**\n  - RFC 5280\n- **Unit tests:** `a_test` in\n  `a.rs`\n- **Note:** last\n";
+    assert_eq!(shape(full), (2 + 3 + 2 + 3 + 3, true, true));
+    assert_eq!(
+        shape("- **Unit tests:** `a_test`, none\n\nA paragraph after `b.rs`.\n"),
+        (4, false, false)
+    );
+    assert_eq!(
+        shape("- **Decided by:** x\n- own item\n  wrapped\n"),
+        (4, false, false)
+    );
+    assert_eq!(
+        shape("- **Sources:**\n\n- **Unit tests:**\n"),
+        (2, false, false)
+    );
+    // Text that a blank line or a narrower indent parts from its field is the
+    // entry's own, so a test named there is none.
+    assert_eq!(
+        shape("- **Unit tests:**\n\n  - `a_test` in `a.rs`\n"),
+        (4, false, false)
+    );
+    assert_eq!(
+        shape("- **Unit tests:** none, see\n `a.rs`\n- **Sources:**\n\n  - x\n"),
+        (5, false, false)
+    );
+    assert_eq!(shape("the **Sources:** of it\n"), (4, false, false));
+    assert!(!entry_shape(&"word ".repeat(250)).is_too_long());
+    assert!(entry_shape(&"word ".repeat(251)).is_too_long());
+}
+
+/// A deeper heading, one that is no entry's, and a `#` line of a code block,
+/// of any level, cut an entry short; a level-two heading and the next entry
+/// end it, and what follows a level-two heading is no entry's.
+#[test]
+fn a_line_that_cuts_an_entry_short_is_found() {
+    let decisions = BTreeMap::from([
+        ("PE-001".to_owned(), "acceptance".to_owned()),
+        ("PE-002".to_owned(), "acceptance".to_owned()),
+    ]);
+    let found = |document| cut_short(document, &decisions);
+    let whole = "# T\n### Before\n### PE-001: a\nx\n### PE-002: b\n~~~\nx\n~~~\n## End\n#### Sub\n";
+    assert!(found(whole).is_empty());
+    let cut = "### PE-001: a\n#### More\n### PE-002: b\n~~~\n# run\n```\n## run\n```\n~~~\n### PE-009: c\n";
+    assert_eq!(
+        found(cut),
+        [
+            "PE-001 is cut short by \"#### More\"",
+            "PE-002 is cut short by \"# run\"",
+            "PE-002 is cut short by \"## run\"",
+            "PE-002 is cut short by \"### PE-009: c\""
+        ]
+    );
+}
+
+/// A list of exceptions fails on an entry that breaks its rule and is not on
+/// it, on one that no longer breaks it, and on one that is gone.
+#[test]
+fn a_list_of_exceptions_holds_exactly_the_entries_that_need_it() {
+    let breaks = BTreeMap::from([("PE-001", true), ("PE-002", false), ("PE-003", true)]);
+    let problems = |list: &[&str]| list_problems("LIST", list, &breaks);
+    assert!(problems(&["PE-001", "PE-003"]).is_empty());
+    assert_eq!(problems(&["PE-001"]), ["PE-003 breaks the rule of LIST"]);
+    assert_eq!(
+        problems(&["PE-001", "PE-002", "PE-003", "PE-009"]),
+        [
+            "LIST lists PE-002, which no longer needs it",
+            "LIST lists PE-009, which is no entry"
+        ]
+    );
+}
+
 /// Every case without a `decision` is claimed by exactly one decision index
 /// and one of its candidate rules in `tests/decision-claims.json`, and each
 /// candidate key is listed in that index's "Candidate rules" section.

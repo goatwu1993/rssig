@@ -150,6 +150,37 @@ command-line option in backticks alone that a case ID ends with
 (`-untrusted`), so an entry writes it with its command (`openssl verify
 -untrusted`).
 
+### Length and shape
+
+An entry holds its rule, who decided it, its reason with the source, and its
+tests, in at most 250 words, "Decided by" and "Unit tests" not counted: a
+trial trim of PATH-013, among the longest, put its rule, decider and reasons
+in 249. A word is what white space separates, so a list's marks and the
+labels of the counted fields count. It has Sources, and "Unit tests" that
+name a test's file where no case names it.
+`every_entry_keeps_to_its_shape` in `tests/spec.rs` checks this. The entries
+that do not have the shape yet are on that file's three lists, which only
+shrink: the pull request that brings one to the shape takes it off. One
+exception: a pull request opened before PR #423 added the check may add the
+entries it brought past the limit when it rebases, so that reviewed text is
+not cut for the merge; it opens a trim task for an index that has none. An
+entry ends at the next entry or at a level-two heading outside a code block;
+the check fails on any other line in it that starts with `#`.
+
+A pull request that cuts an entry down:
+
+- where cases name the entry, leaves in its "Unit tests" only a test of an
+  effect on acceptance that no case shows, and names the entry in a comment of
+  each other test;
+- keeps each owner's answer, and a sentence for what the rule newly accepts
+  that no test shows;
+- before it cuts a claim about what rssig does, finds the case or the test
+  that shows it, adds one, or opens a task for it;
+- keeps the meaning of a Decided rule that pins acceptance, and shows the old
+  rule beside the new in its description.
+
+### Disputed results
+
 For a disputed revocation, path or CRL result, Sources compare OpenSSL
 (`crypto/x509/x509_vfy.c`, `openssl verify -crl_check_all`) and Bouncy
 Castle (`RFC3280CertPathUtilities`, `X509RevocationChecker`): where they

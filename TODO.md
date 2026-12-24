@@ -71,25 +71,25 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T148` | CRL-T147 fix: Fail closed where OpenSSL finds a name of a CRL equal and rssig keeps it apart |
-| `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
-| `PATH` | `PATH-T078` | PATH-T077 fix: Say, and ask the owner about, what PATH-023 and PATH-039 newly accept other than at a work limit |
-| `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
-| `CMS` | `CMS-T022` | CMS-T021 test: Pin that a PowerShell, NAVX, WSH, MSIX/AppX or MSI signature of another content type is rejected |
-| `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
-| `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T064` | LIMIT-T063 test: Count what `include_certificates` and `include_crls` allocate, which peak resident memory hides |
-| `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
+| `CRL` | `CRL-T149` | CRL-T148 docs: Trim the CRL entries over the word limit |
+| `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
+| `PATH` | `PATH-T081` | PATH-T080 docs: Trim the PATH entries over the word limit |
+| `TSA` | `TSA-T018` | TSA-T017 docs: Trim the TSA entries over the word limit |
+| `CMS` | `CMS-T023` | CMS-T022 docs: Trim the CMS entries over the word limit |
+| `ALG` | `ALG-T017` | ALG-T016 docs: Trim the ALG entries over the word limit |
+| `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
+| `LIMIT` | `LIMIT-T065` | LIMIT-T064 docs: Trim the LIMIT entries over the word limit |
+| `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
-| `PE` | `PE-T008` | PE-T007 docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005 |
+| `PE` | `PE-T009` | PE-T008 docs: Trim the PE entries over the word limit |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
-| `CAB` | `CAB-T010` | CAB-T009 docs: Read Microsoft's KB 287547 for the OID of the CAB data type and cite it in CAB-004 |
+| `CAB` | `CAB-T011` | CAB-T010 docs: Trim the CAB entries over the word limit |
 | `NAVX` | `NAVX-T003` | NAVX-T002 test: Expand NAVX envelope interoperability |
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T008` | RDP-T007 fix: Build an RDP signature's certificate reports once, not once a signer |
-| `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
+| `APPX` | `APPX-T015` | APPX-T014 docs: Trim the APPX entries over the word limit |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T063` | TEST-T062 test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take |
@@ -1174,6 +1174,9 @@ that.
   on a wrong reading of Bouncy Castle; the PR tells the owner. Detail in
   [crl-t128.md](docs/tasks/crl-t128.md).
   Waits for CRL-T099.
+- [ ] **CRL-T148** docs: Trim the CRL entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how. CRL-003 also needs a test it can name.
+  CRL-T128 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### TIME
 
@@ -1202,6 +1205,9 @@ that.
   It also records that rssig revocation-checks the TSA chain, which
   Windows does not by default. No verdict changes. Detail in [time-t013.md](docs/tasks/time-t013.md).
   Waits for TIME-T004 and TSA-T003.
+- [ ] **TIME-T021** docs: Trim the TIME entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
+  TIME-T013 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### PATH
 
@@ -1251,6 +1257,13 @@ that.
   `root-unique-id.der` "trailing data after a certificate's extensions",
   though the builder stops at the issuerUniqueID before them. Both are valid
   DER. Diagnostics only (PATH-016, Observed). Found in TRUST-T004.
+- [ ] **PATH-T078** docs: Give how a malformed certificate is reported a short entry of its own.
+  PATH-013 holds it among its other rules, and PATH-006, PATH-014, PATH-028 and PATH-038 defer to it there.
+- [ ] **PATH-T079** test: Show each claim of PATH-013 that nothing shows.
+  Each ends as a case, a test or a task. The claims are in [path-t079.md](docs/tasks/path-t079.md).
+- [ ] **PATH-T080** docs: Trim the PATH entries over the word limit.
+  Waits for PATH-T078 and PATH-T079. PATH-T055 corrects some of their sources; either may go first, and the second takes what is left.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; how, and what a trial found, is in [path-t080.md](docs/tasks/path-t080.md).
 
 ### TSA
 
@@ -1280,6 +1293,9 @@ that.
   timestamp through (ALG-001); a file's own digest is in `digest_algorithm`.
   The `timestamp` object that replaces it ([limit-t043.md](docs/tasks/limit-t043.md)) names neither too.
   Adds members and changes no verdict (found in ALG-T010). Waits for LIMIT-T043.
+- [ ] **TSA-T017** docs: Trim the TSA entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
+  TIME-T013 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### TRUST
 
@@ -1300,6 +1316,8 @@ that.
   entry; narrowing it by root EKUs is PATH-T037, an owner decision because
   it changes PATH-011's rule (PATH-T054's answer counts the root in
   PATH-007's chain-wide rule, but leaves this open).
+- [ ] **TRUST-T007** docs: Trim the TRUST entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
 
 ### LIMIT
 
@@ -1339,6 +1357,9 @@ that.
   [LIMIT index boundaries](docs/limit.md#boundaries)). From TEST-T009. Pin the
   failure's `message` and `detail` too (`not used: ...`, CRL-T060).
   Waits for LIMIT-T027 (limits redesign), which may drop or change it: CRL-T141 decides whether the response bound stays.
+- [ ] **LIMIT-T064** docs: Trim the LIMIT entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
+  CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### MSI
 
@@ -1396,6 +1417,8 @@ that.
   ResourceId are invalid there, reject them and rebuild that fixture with
   distinct members. Found in LIMIT-T021's review.
   Waits for LIMIT-T027 (limits redesign), which changes what refuses the fixture: it takes 65 reports, so `reports` refuses it once every other counter goes.
+- [ ] **APPX-T014** docs: Trim the APPX entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
 
 ### DOC
 
@@ -1425,11 +1448,17 @@ that.
   its digest and signature finders, add the lines to each entry's Sources, record where a
   reference accepts what rssig rejects, and promote an entry to Decided where the
   references agree with it ([docs/alg.md](docs/alg.md#sources)).
+- [ ] **ALG-T016** docs: Trim the ALG entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
+  ALG-T011 adds to the Sources of four of them; either may go first, and the second takes what is left.
 
 ### POLICY
 
 - [ ] **POLICY-T006** test: Pin every cell of the verification-state table in cases.
   The cells [states](docs/compatibility.md#verification-states) names as pinned by no case yet. From DOC-T006.
+- [ ] **POLICY-T015** docs: Trim the POLICY entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
+  CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### CLI
 
@@ -1545,9 +1574,6 @@ that.
 - [ ] **DOC-T051** docs: Try whether the eight tasks after the numbering may run beside it (owner decision: it changes a skill).
   CRL-T080 to CMS-T012 run one at a time: no trial covered them, and the `coordinate-release` skill excepts only the numbering tasks. Try their
   renames as [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together) did; where they do not conflict, ask the owner.
-- [ ] **DOC-T053** docs: Trim each decision entry to its rule, who decided it, its reason with the source, and its tests.
-  A repository test holds the shape and a word limit. One task an index: the session that takes this splits it. What a trial on PATH-013
-  found, and what comes first, is in [doc-t053.md](docs/tasks/doc-t053.md).
 - [ ] **DOC-T054** docs: Shrink the user and how-to documents to what no test holds.
   Which documents, and what is stale in them, is in [doc-t054.md](docs/tasks/doc-t054.md).
 - [ ] **DOC-T055** docs: Shorten AGENTS.md and the skills without changing a rule (owner decision: it changes AGENTS.md).
@@ -1646,6 +1672,9 @@ that.
   acceptance entry. Add an Observed diagnostics entry, retag those cases and
   leave POLICY-006 to report the option only (found in PR #190).
   Waits for CRL-T053.
+- [ ] **CMS-T022** docs: Trim the CMS entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how. CMS-015 also needs a test it can name.
+  CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### PE
 
@@ -1662,6 +1691,9 @@ that.
   fixtures; a reindex is the agent's call, decided and reported (AGENTS.md,
   "Pre-1.0 flow" item 2).
   Found in PR #294's review.
+- [ ] **PE-T008** docs: Trim the PE entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
+  CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### MSI
 
@@ -1714,6 +1746,8 @@ that.
   "Object IDs associated with Microsoft cryptography", lists SPC_CAB_DATA_OBJID;
   only a third party's mirror was found, and it was not read. If the article says
   so, cite it with a copy's URL; it can name the OID, not a check, so the rule stays.
+- [ ] **CAB-T010** docs: Trim the CAB entries over the word limit.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
 
 ### NAVX
 
