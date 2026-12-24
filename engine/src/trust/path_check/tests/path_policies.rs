@@ -40,10 +40,13 @@ fn crl_008_compares_issuer_names_as_crl_041_matches_them() {
         let rdn = [&[0x31, attribute.len() as u8][..], &attribute].concat();
         [&[0x30, rdn.len() as u8][..], &rdn].concat()
     };
-    let chosen = |index: usize, key: u8, issuer: &str| ChosenCrl {
-        index,
+    let chosen = |key: u8, issuer: &str| ChosenCrl {
+        index: usize::from(key),
+        by_another: false,
         names_issuer: false,
-        issuer_spki: alloc::vec![key],
+        #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
+        by_another_key: Vec::new(),
+        issuer_spki: alloc::vec![key].into(),
         issuer_name: CanonicalName::new(cn(issuer)),
     };
     for (first, second, one_name) in [
@@ -54,7 +57,7 @@ fn crl_008_compares_issuer_names_as_crl_041_matches_them() {
         ("Zoë CA", "ZOë ca", true),
         ("rssig CA", "rssig CB", false),
     ] {
-        let path = [chosen(0, 1, first), chosen(1, 2, second)];
+        let path = [chosen(1, first), chosen(2, second)];
         assert_eq!(ambiguous_issuer_keys(&path), one_name, "{first} {second}");
     }
 }

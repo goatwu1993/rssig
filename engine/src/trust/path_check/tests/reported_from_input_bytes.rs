@@ -35,7 +35,7 @@ fn embedded() -> Vec<DecodedCertificate> {
 fn revocation_evidence_holds_the_bytes_the_certificate_was_decoded_from() {
     let certificates = embedded();
     let issuer = IssuerKey {
-        spki: Vec::new(),
+        spki: Vec::new().into(),
         key_id: None,
         certificates: Vec::new(),
         other_key_ids: Vec::new(),
@@ -56,7 +56,7 @@ fn revocation_evidence_holds_the_bytes_the_certificate_was_decoded_from() {
                 names: &Default::default(),
             },
             1_800_000_000,
-            &mut |_, _| Ok(Some(true)),
+            &mut |_: usize, _: &LoadedCrl| Ok(Some(true)),
         )
         .unwrap();
         let sha256 = |bytes: &[u8]| crate::domain::hex(&crate::crypto::Hash::Sha256.digest(bytes));
@@ -150,6 +150,7 @@ fn an_anchor_without_roots_fails_the_eku_free_rule() {
         anchor_certificates: &[],
         anchor_crl_sign: &[],
         crls: &[],
+        crl_signers: CrlSigners::new(&[], &[]),
         refused: loading::RefusedCrls {
             bodies: &[],
             names: &Default::default(),
@@ -189,6 +190,7 @@ fn a_candidate_paths_certificates_keep_the_bytes_they_were_decoded_from() {
         anchor_certificates: &[],
         anchor_crl_sign: &[],
         crls: &[],
+        crl_signers: CrlSigners::new(&[], &[]),
         refused: loading::RefusedCrls {
             bodies: &[],
             names: &Default::default(),
@@ -204,20 +206,26 @@ fn a_candidate_paths_certificates_keep_the_bytes_they_were_decoded_from() {
         state: Default::default(),
     };
     let path = evaluator
-        .path_certificates(&CandidatePath {
-            intermediates: vec![held(&certificates[1])],
-            anchor_roots: vec![0],
-        })
+        .path_certificates(
+            &certificates[0],
+            &CandidatePath {
+                intermediates: vec![held(&certificates[1])],
+                anchor_roots: vec![0],
+            },
+        )
         .unwrap();
     assert_eq!(path.len(), 2);
     assert_eq!(path[0].der(), certificates[0].der());
     assert_eq!(path[1].der(), certificates[1].der());
     // An intermediate no embedded certificate stands for is unreadable.
     assert!(matches!(
-        evaluator.path_certificates(&CandidatePath {
-            intermediates: vec![CertificateDer::from(vec![0x30, 0x00])],
-            anchor_roots: vec![0],
-        }),
+        evaluator.path_certificates(
+            &certificates[0],
+            &CandidatePath {
+                intermediates: vec![CertificateDer::from(vec![0x30, 0x00])],
+                anchor_roots: vec![0],
+            }
+        ),
         Err(PathRejection::Unreadable)
     ));
 }

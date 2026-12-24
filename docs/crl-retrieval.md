@@ -42,10 +42,15 @@ page links to them instead of restating them.
    ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)).
    A good result,
    or any failure but `revocation_unknown`, is final, with the exceptions
-   below (a revocation naming another path's gap, and an expired or
-   replaceable CRL): a forged or revoking local CRL is reported as it is without
+   below (a revocation naming another path's gap, an expired or replaceable
+   CRL, and under `--signatures any` a signature whose certificate waits for
+   the source under CRL-007): a forged or revoking local CRL is reported as it is without
    `--fetch-crls`, unless another CRL of the same issuer is usable (the best
-   CRL decides). An unknown status names, in
+   CRL decides). A certificate that only a CRL of another key of its issuer
+   clears is asked about as one without a CRL, and that CRL counts once the
+   source's turn came for it or the source stopped
+   ([CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer),
+   `crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key`). An unknown status names, in
    `details.certificates_without_crl`, every certificate on a tried path that
    has no CRL at all, each by its subject and SHA-256 (PATH-042; `unusable_crl` adds the most specific CRL
    that exists but could not be used). A revocation on one candidate path
@@ -96,14 +101,16 @@ page links to them instead of restating them.
    `crl-020-fetch-unusable-scope-supplied-crl-refreshed`), and without one the
    error stands (`crl-036-not-yet-valid-local-asks-provider`,
    `crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer`). A
-   certificate with a CRL that cannot be replaced is not offered: a bad
+   certificate with a CRL that cannot be replaced is not offered, unless a CRL
+   of another certified key of its issuer beside it would clear it (CRL-007): a bad
    signature (`crl-018-forged-local-asks-nothing`; OpenSSL and BoringSSL report
    it without another lookup), an unsupported signature algorithm, an issuer
    that may not sign CRLs (its KeyUsage lacks cRLSign, a configured root
    included, CRL-015; for a root, any configured root with its name and key
    that omits cRLSign or whose KeyUsage does not decode, CRL-053). A CRL
    without nextUpdate and with no other defect is usable (CRL-002), so its
-   certificate's status is known and it is not asked about
+   certificate's status is known and it is not asked about, unless another key
+   of the issuer signed it (CRL-007)
    (`crl-035-no-next-update-local-asks-nothing`; the references use such a
    CRL and do not look again); a source's CRL without nextUpdate decides as a
    supplied one would
@@ -124,7 +131,8 @@ page links to them instead of restating them.
    `crl-017-fetch-completes-the-path-beside-an-expired-path`).
 2. Ask the source about exactly those certificates, once each, as OpenSSL's
    `get_crl` and Bouncy Castle look up CRLs for the certificate being
-   checked; a certificate that a supplied CRL covers is never asked about
+   checked; a certificate that a usable supplied CRL of its issuer's own key
+   covers is never asked about
    (`crl-033-fetch-covered-signer-is-not-asked`,
    `crl-033-fetch-asks-only-the-uncovered-certificate`). A source that answers
    with a CRL naming no URL looked it up by certificate or issuer: the
@@ -146,8 +154,12 @@ page links to them instead of restating them.
    engine keeps no record of issuers, and a source that stores CRLs by issuer
    answers the repeat itself (CRL-033). A list that is present but empty (a certificate the
    verifier could not name) asks nothing.
-3. Verify again with what was added, and repeat steps 2 and 3 while a round
-   adds a CRL and another certificate is still reported without one.
+3. Verify again with what was added, or with a CRL of another key that now
+   counts (CRL-007), and repeat steps 2 and 3 while a certificate not yet
+   asked about is still reported without one. For a certificate without a
+   usable CRL of its issuer's own key, CRLs of other keys are set aside until
+   a failure names none left to ask about or the source stopped; from then on
+   they are read for every certificate.
 4. If evidence is still missing, the result is the verifier's own:
    `revocation_unknown`, a revocation, or the failure of a CRL a source
    could have replaced (`crl_expired`, `crl_not_yet_valid`, `invalid_crl`).
@@ -163,7 +175,8 @@ page links to them instead of restating them.
 
 Three outcomes, and nothing in between:
 
-- **The LIMIT-T002 work budget ends the run** with `resource_limit_exceeded`.
+- **The LIMIT-T002 work budget ends the run** with `resource_limit_exceeded`,
+  but where a definite result found before it stays (CRL-029).
 - **The engine's retrieval limits are recorded and the run goes on** with
   the evidence gathered, so the verifier's result stands (LIMIT-T004):
   once the store holds the 32 MiB of roots and CRLs it may retain (supplied
@@ -228,12 +241,12 @@ that certificate is recorded under it (CRL-051): the built-in source fetches
 it once per verification and returns the same body or failure for each. An unsupported point is skipped on its own, so a plain URI
 beside it is still requested (`crl-033-fetch-mixed-point-requests-plain-uri`). A
 response identical to a CRL already loaded adds nothing and does not trigger
-another verification. A body that does not load, or that the retained-CRL cap
+another verification, unless a CRL of another key now counts (CRL-007). A body that does not load, or that the retained-CRL cap
 drops, is not skipped silently when it is a CRL envelope claiming the issuer of
 the certificate asked about:
 it might be the CRL that revokes it, so the issuer's status is unknown, even
 beside another current CRL of the issuer that lists nothing, unless a usable
-CRL of the issuer that is newer decides ([CRL-061](crl.md#crl-061-a-retrieved-body-that-does-not-load-leaves-its-issuers-status-unknown-unless-a-newer-crl-decides)).
+CRL that the issuer's key on the path signed and that is newer decides ([CRL-061](crl.md#crl-061-a-retrieved-body-that-does-not-load-leaves-its-issuers-status-unknown-unless-a-newer-crl-decides)).
 So is a body rssig drops unread, over the size caps or in a response past the
 entry bound ([CRL-062](crl.md#crl-062-a-retrieved-body-rssig-drops-unread-leaves-its-issuers-status-unknown-as-one-that-does-not-load-does)):
 the body is scanned for its CRL envelopes, charged to the work budget, and only what an envelope claims for that issuer is kept (a later over-cap body of a `fetch_each` source is scanned as it passes, and a kept body `HttpCrlSource` refuses a later request is scanned from its memory, `CrlResponse::note_unread_body`; the engine charges the read).
@@ -256,10 +269,13 @@ same certificate supplies it
 stay loaded beside the fetched ones.
 
 Success is only ever the result of a pass with revocation required. A run
-verifies once when the supplied CRLs settle it. A run that reaches a request
+verifies once when the supplied CRLs settle it and none of another key was
+set aside (CRL-007). A run that reaches a request
 also verifies once without revocation before the first request (the
-whole-input integrity and trust check), and once more per retrieval round: 2
-plus the number of rounds in all. All passes share
+whole-input integrity and trust check), and once more for each retrieval round
+that adds a CRL or lets one of another key count (CRL-007), once where those
+of other keys that were set aside are read, and once at the end where the
+source stopped while one waits: at most 4 plus the number of rounds in all. All passes share
 LIMIT-T002 work allowances, so retrieval mode consumes additional
 signature/path/report units and can reach a limit earlier than offline mode.
 It does not exhaustively fetch evidence for alternative paths if the final path
@@ -285,7 +301,7 @@ source, `rssig::crl::HttpCrlSource`, and `cli` includes it. The parser and
   fails at the first unsupported point; retrieval itself skips such points one
   by one.
 - `CrlSource` is the single interface through which the engine obtains CRLs,
-  asked once per certificate that lacks a usable CRL (CRL-033): `crls(&CrlRequest)` receives the certificate
+  asked once per certificate that lacks a usable CRL, or that only a CRL of another key of its issuer clears (CRL-033): `crls(&CrlRequest)` receives the certificate
   (DER, as the input holds it, PATH-031), its issuer name (DER, the decoded name encoded as a CRL's issuer is read, so it is the key for a store of CRLs by issuer and may differ from the issuer bytes inside `certificate`, like
   OpenSSL's `lookup_crls`), its supported listed URIs in order (a hint:
   each once, deduplicated after normalization, including URIs offered for

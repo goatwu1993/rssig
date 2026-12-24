@@ -159,9 +159,9 @@ impl Default for Budget<'_> {
     }
 }
 impl<'a> Budget<'a> {
-    /// Every counter, for the path differential's checks of the whole
-    /// budget. Destructured, so a counter added later is not missed.
-    #[cfg(feature = "path-differential")]
+    /// Every counter, for what is asked of the whole budget. Destructured, so
+    /// a counter added later is not missed.
+    #[cfg(any(feature = "path-differential", feature = "retrieval"))]
     fn counters(&self) -> [&Counter; 13] {
         let Self {
             log: _,
@@ -195,6 +195,11 @@ impl<'a> Budget<'a> {
             policy_steps,
             crypto,
         ]
+    }
+    /// Whether any counter has refused a charge.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn ran_out(&self) -> bool {
+        self.counters().iter().any(|counter| counter.refused())
     }
     /// How many charges every counter has refused so far (test-only path
     /// differential, PATH-T028): a search during which this grew is not

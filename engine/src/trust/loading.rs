@@ -145,8 +145,8 @@ pub(crate) fn crl_issuers(bytes: &[u8]) -> Vec<(Vec<u8>, bool, Vec<u8>)> {
 /// CRL envelope without decoding anything inside it (CRL-061): the issuer
 /// name it claims, and its thisUpdate and nextUpdate when they
 /// read. It is unauthenticated, so it is never evidence of a status; it only
-/// keeps a status from being called good while a newer CRL of the issuer might
-/// have said otherwise.
+/// keeps a status from being called good where a CRL of the issuer might have
+/// said otherwise (CRL-061, CRL-007).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RefusedCrl {
     /// The issuer Name as the body wrote it, or with its lengths in DER's
@@ -168,8 +168,8 @@ pub(crate) struct RefusedCrl {
 
 impl RefusedCrl {
     /// Whether a listing in this body could count against a certificate of
-    /// its issuer whose deciding CRL has `decided` as thisUpdate at `now`, as
-    /// a listing in a loaded CRL would (CRL-016): the body is current, and no
+    /// its issuer whose deciding CRL, of the issuer's own key, has `decided` as
+    /// thisUpdate at `now`, as a listing in a loaded CRL would (CRL-016): the body is current, and no
     /// older than the deciding CRL. A time that does not read counts.
     pub(crate) fn could_count(&self, decided: u64, now: u64) -> bool {
         self.this_update.is_none_or(|t| t <= now && t >= decided)
@@ -191,13 +191,21 @@ pub(super) struct RefusedCrls<'a> {
 
 impl RefusedCrls<'_> {
     /// Whether a listing in a body that claims `issuer`, as CRL-041 compares
-    /// names, could count beside a deciding CRL of `decided`
+    /// names, could count beside a deciding CRL of the issuer's own key of `decided`
     /// ([`RefusedCrl::could_count`]).
     pub(super) fn could_count(&self, issuer: &CanonicalName, decided: u64, now: u64) -> bool {
-        self.bodies.iter().any(|body| {
-            body.could_count(decided, now)
-                && (body.issuer == issuer.der() || self.name(&body.issuer).matches(issuer))
-        })
+        let mut bodies = self.bodies.iter();
+        bodies.any(|body| body.could_count(decided, now) && self.claims(body, issuer))
+    }
+
+    /// Whether any body claims `issuer`, current or not: each counts beside a
+    /// deciding CRL of another key (CRL-007).
+    pub(super) fn any_claims(&self, issuer: &CanonicalName) -> bool {
+        self.bodies.iter().any(|body| self.claims(body, issuer))
+    }
+
+    fn claims(&self, body: &RefusedCrl, issuer: &CanonicalName) -> bool {
+        body.issuer == issuer.der() || self.name(&body.issuer).matches(issuer)
     }
 
     fn name(&self, der: &[u8]) -> Rc<CanonicalName> {

@@ -2774,3 +2774,119 @@ fn crl_067_a_partition_whose_fields_are_out_of_order_or_repeated_is_unusable() {
         ordered.json
     );
 }
+
+/// A signer whose issuer has several other certificates of its name in the
+/// file, each of another key (CRL-T092), with the root's CRL and `crls`, in
+/// that order and the reverse: both must give the same result.
+fn run_signers(input: &str, crls: &[&str]) -> Output {
+    // What a result says apart from its list of the CRLs supplied.
+    let said = |output: &Output| {
+        let result = &output.json["results"][0];
+        (result["signatures"].clone(), result["error"].clone())
+    };
+    let run = |crls: &[&str]| run_path_exact("crl-signer-root.der", input, crls);
+    let mut crls = [&["crl-signer-root.crl"], crls].concat();
+    let output = run(&crls);
+    crls.reverse();
+    let reversed = run(&crls);
+    assert_eq!(said(&output), said(&reversed), "{crls:?}");
+    assert_eq!(output.exit_code, reversed.exit_code);
+    output
+}
+
+#[test]
+fn crl_007_a_crl_of_another_certified_key_of_the_issuer_decides() {
+    for crl in [
+        "crl-signer-separate.crl",
+        "crl-signer-separate-by-serial.crl",
+    ] {
+        let output = run_signers("good-crl-signers.exe", &[crl]);
+        expect_success(&output);
+        let trust = &output.json["results"][0]["signatures"][0]["trust"];
+        assert_eq!(trust["revocation"]["status"], "good", "{crl}");
+        // The signer, its issuer and the root: the CRL's signer is on no path
+        // the result reports.
+        assert_eq!(trust["chain"].as_array().unwrap().len(), 3, "{crl}");
+    }
+}
+
+#[test]
+fn crl_007_a_listing_revokes_whichever_certified_key_signed_it() {
+    for (crls, listing) in [
+        (
+            &["crl-signer-separate-lists-signer.crl"][..],
+            "crl-signer-separate-lists-signer.crl",
+        ),
+        (
+            &[
+                "crl-signer-issuer-older.crl",
+                "crl-signer-separate-lists-signer.crl",
+            ],
+            "crl-signer-separate-lists-signer.crl",
+        ),
+        (
+            &[
+                "crl-signer-issuer-older-lists-signer.crl",
+                "crl-signer-separate.crl",
+            ],
+            "crl-signer-issuer-older-lists-signer.crl",
+        ),
+        (
+            &[
+                "crl-signer-issuer-older-unusable-lists-signer.crl",
+                "crl-signer-separate.crl",
+            ],
+            "crl-signer-issuer-older-unusable-lists-signer.crl",
+        ),
+    ] {
+        let output = run_signers("good-crl-signers.exe", crls);
+        assert_eq!(output.exit_code, 1);
+        let error = &output.json["results"][0]["error"];
+        assert_eq!(error["code"], "certificate_revoked", "{crls:?}");
+        // The error names the CRL that lists the certificate.
+        let named = &error["details"]["crl"]["sha256"];
+        assert_eq!(named, &fixture_sha256(listing), "{crls:?}");
+    }
+}
+
+#[test]
+fn crl_016_a_crl_of_another_key_keeps_the_issuers_own_from_releasing() {
+    let releases = "crl-signer-issuer-older-releases-signer.crl";
+    expect_success(&run_signers("good-crl-signers.exe", &[releases]));
+    let crls = [releases, "crl-signer-separate.crl"];
+    let output = run_signers("good-crl-signers.exe", &crls);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "certificate_revoked");
+    let named = &error["details"]["crl"]["sha256"];
+    assert_eq!(named, &fixture_sha256(releases));
+}
+
+#[test]
+fn crl_068_a_crl_whose_signer_is_revoked_is_reported_as_such() {
+    let output = run_signers("good-crl-signers.exe", &["crl-signer-revoked.crl"]);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "invalid_crl");
+    assert_eq!(error["stage"], "revocation");
+    assert_eq!(error["details"]["reason"], "crl_signer_revoked");
+    // Beside a CRL that a certified key signed, it changes nothing.
+    let crls = ["crl-signer-revoked.crl", "crl-signer-separate.crl"];
+    expect_success(&run_signers("good-crl-signers.exe", &crls));
+}
+
+#[test]
+fn limit_011_the_ninth_crl_signer_is_refused() {
+    let crls = ["crl-signer-ninth.crl"];
+    expect_success(&run_signers("limit-crl-signers-8.exe", &crls));
+    let output = run_signers("limit-crl-signers-9.exe", &crls);
+    assert_eq!(output.exit_code, 1);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "resource_limit_exceeded");
+    assert_eq!(error["stage"], "cms");
+    let details = &error["details"];
+    assert_eq!(details["resource"], "crl_signers");
+    assert_eq!(details["limit"], 8);
+    assert_eq!(details["used"], 8);
+    assert_eq!(details["requested"], 1);
+}

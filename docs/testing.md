@@ -1990,6 +1990,13 @@ exactly and a panic on any other (there is no allowlist):
   encoding, its role flags included (`scope_name_holds`). Handed that
   CRL alone, webpki must return `UnknownRevocationStatus`; rssig clears the
   certificate, so the CRL must not list it.
+- `AnotherKey` (CRL-007): the chosen CRL is signed by another certified key of
+  the issuer than the path's, which is proved here: it verifies under the key
+  rssig recorded and not under the issuer's. Handed that CRL alone, webpki,
+  which has the issuer's key alone, must return
+  `InvalidCrlSignatureForPublicKey`; rssig clears the certificate, so the CRL
+  must not list it. That the key's certificate may sign for the issuer is
+  pinned by CRL-007's cases, not by webpki.
 - `RevokedAfterSigning` (TIME-015, TIME-017): the chosen CRL lists the
   timestamped signer, or the TSA (the path's first certificate), only with
   entries dated after its signing time (a TSA's token's time), and not
@@ -2011,7 +2018,8 @@ No partition is proved for one whose cRLDistributionPoints do not decode, and
 the run panics.
 
 Where rssig clears a timestamped signer, or the TSA, that a counting CRL lists
-(authenticated, current, covering and at least as new as the chosen CRL),
+(authenticated, current, covering and at least as new as the chosen CRL, or of
+any age under the issuer's own key when another key signed the chosen one),
 `confirm_discount` reads every CRL and refused body of its issuer and panics
 unless TIME-015 allows the discount (TIME-T015): every authenticated, current
 listing is dated after the signing time for a reason that states no

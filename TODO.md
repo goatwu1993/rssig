@@ -71,7 +71,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T149` | CRL-T148 docs: Trim the CRL entries over the word limit |
+| `CRL` | `CRL-T153` | CRL-T152 feat: Report what the status of a CRL signer relied on |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T081` | PATH-T080 docs: Trim the PATH entries over the word limit |
 | `TSA` | `TSA-T018` | TSA-T017 docs: Trim the TSA entries over the word limit |
@@ -117,6 +117,10 @@ that.
   Its bound must cover path-search time: with only `reports` left, a package of 250 KB (60 signatures spending the name-constraint subtrees over
   250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
   `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
+  One path search makes up to 900 certificate signature checks since CRL-T092, not 100 (LIMIT-011): bound those too, and the comparing of keys
+  in `embedded_signer` (`engine/src/trust/crl_signer.rs`), which only `certificates` holds down: for each CRL and path it goes through every certificate
+  the CRL names, and one of the signer's own key counts as no try. Without the counters, 15,000 such certificates beside 60 CRLs and 26 paths (6.3 MB)
+  take 3.6 s with one signer and 19.8 s with four; main before took 0.9 s and 1.2 s (independent judge of PR #395).
 - [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
   Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go.
   Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of
@@ -224,7 +228,9 @@ that.
   that brings fresh keys pays again (64 searches today: 448 × 64 = 28,672 checks). The CRLs are configuration or retrieved. `crypto_operations` (1,024) holds this today, as does each search's reservation of the store's bytes (`charge_loaded`), and
   LIMIT-T027 removes those counters. Read what OpenSSL and Bouncy Castle do per chain before
   proposing a figure.
-  Waits for CRL-T092: its CRL signer keys change these figures; measure again after it, then ask.
+  Since CRL-T092 one path search may start 8 more for the signers of other keys' CRLs (LIMIT-011), each with 100 signature
+  checks of its own: at most 908 keys where there were 100, so 64 CRLs could cost one path search 58,112 checks
+  without `crypto_operations` ([LIMIT-011](docs/limit.md) has the figures).
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads
@@ -684,9 +690,30 @@ that.
   `unsupported_or_malformed` (`bad_der`) or `crl_version`. OpenSSL and Bouncy
   Castle decode the version and crlExtensions as optional.
   CRL-063 covers a CRL with other extensions only (PR #305 review).
-- [ ] **CRL-T092** feat: Use a CRL signed by another certified key of the certificate's issuer.
-  Owner decision (PR #375): "Any certified signer" (2026-12-23), not the recommended option: it costs a second path search and
-  revocation check, which the task must bound. Changes CRL-007 (Decided) and CRL-042 (Decided, diagnostics). Detail in [crl-t092.md](docs/tasks/crl-t092.md).
+- [ ] **CRL-T150** feat: Ask a CRL source for the CRLs that a CRL signer's own path lacks.
+  A CRL that another certified key of the issuer signed (CRL-T092) counts only when that key's certificate
+  has a status on a path of its own. With `--fetch-crls` rssig asks for the CRLs of the accepted path's
+  certificates only, so where the store lacks one that path needs, the status stays `revocation_unknown`. Count its requests in CRL-039's limits.
+- [ ] **CRL-T152** feat: Report what the status of a CRL signer relied on.
+  `decided_without_next_update` names nothing for the certificates of a CRL signer's own path (CRL-T092),
+  where a CRL without nextUpdate may have decided, and what is logged of the accepted path (a listing that did not count or was
+  released) is not logged of that one. CRL-002 names the chain only; no verdict depends on it (PR #395 review).
+- [ ] **CRL-T151** test: Hold two guards of the CRLs of another key that no test does.
+  Found in round 11 of PR #395; the code is right, and each break passes today. (1) `CertificateScope::known_apart` reading
+  `*only_ca_certs || *only_user_certs`, the certificate's role left out: another key's CRL then clears a signer that a users-only partition
+  of the issuer's own lists under a name only OpenSSL finds equal. Add to `a_listing_of_the_issuers_own_that_does_not_count_is_not_cleared_by_another_key`
+  that partition with onlyContainsUserCerts. (2) `confirm_discount` of the test-only cross-check without `own(crl) && !own(chosen)`:
+  add to `a_discount_in_a_crl_of_another_key_is_proved_alike` an older revoking CRL of the issuer's own beside another key's.
+- [ ] **CRL-T149** test: Predict what webpki says of a respelled issuer when its anchor has the name of a lower certificate's issuer.
+  Found in the review of PR #395, on main too; test builds only. Where a
+  certificate's issuer is spelled otherwise than the subject above it, the
+  revocation cross-check (`IssuerNameSpelling`) predicts `UnknownIssuer`. When
+  that subject is byte for byte the issuer of a certificate lower on the path,
+  under another key, webpki tries it there and says
+  `InvalidSignatureForPublicKey`, and the check panics. Smallest input: root `X`
+  (key 1), CA `X` (key 2) issued by `x` and signed by key 1, signer issued by
+  `X` (key 2), a clean CRL of each key. Predict each outcome exactly, and
+  correct the variant's comment and `docs/testing.md`.
 
 - [ ] **CRL-T145** fix: Keep using a CRL whose authorityKeyIdentifier has a field the decoder drops, and pin it.
   Owner decision (PR #402): "Keep using it (Recommended)" (2026-12-24). Record it in CRL-005 (Decided), pin which forms are used and

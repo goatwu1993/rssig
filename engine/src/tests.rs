@@ -9,6 +9,10 @@ mod certificate_paths;
 mod cms_audit;
 mod crl_applicability;
 mod crl_fetch_fixtures;
+mod crl_signer_figures;
+mod crl_signer_fixtures;
+#[cfg(feature = "retrieval")]
+mod crl_signer_retrieval;
 mod digest_algorithms;
 mod error_certificates;
 mod failure_certificates;
@@ -1162,6 +1166,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
         rdp_fixtures::write_eku_retry_fixtures,
     ),
     ("certificate_paths::write", certificate_paths::write),
+    ("crl_signer_fixtures::write", crl_signer_fixtures::write),
     ("write_core_fixtures", write_core_fixtures),
     ("certificate_choices::write", certificate_choices::write),
     (

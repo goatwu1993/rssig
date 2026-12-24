@@ -165,7 +165,8 @@ A CRL without nextUpdate claims no expiry, so it is current and usable like
 one whose nextUpdate is still to come, supplied or retrieved, as OpenSSL,
 BoringSSL and Bouncy Castle use it, though RFC 5280 section 5.1.2.5 requires
 the field: it clears, revokes and releases alike, and a source is not asked
-to replace it, however old it is
+to replace it, however old it is, unless another key of the issuer signed it
+(CRL-007)
 ([CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current)). Retrieval is
 plain HTTP, so an old CRL of this shape replayed by an on-path attacker is
 current too; `trust.revocation.decided_without_next_update` names each
@@ -258,7 +259,10 @@ in the subject and a SmtpUTF8Mailbox counting as rfc822Names
 self-issued intermediate counts against pathLenConstraint (PATH-T036,
 PATH-T074). A CRL
 signed by another certified key of the certificate's issuer, such as a
-separate CRL-signing certificate, is not used (CRL-T092). The
+separate CRL-signing certificate, is used when it names that key's
+certificate, which the file must embed unless it stands on the path
+([CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer)); `--fetch-crls`
+does not ask for the CRLs that certificate's own path lacks (CRL-T150). The
 [NIST PKITS run](pkits.md) shows each.
 A leaf, intermediate, timestamp signer or RDP signer that carries any
 extension more than once fails the path too
@@ -290,7 +294,8 @@ a source (CRL-039): the built-in source caps its own at 64 requests and 64 disti
 verification, keeps each URL's outcome for the verification and answers a repeat
 from it without counting, up to 16 MiB of bodies returned again (CRL-051; a kept body it does not return to a later request, refused or at a point the call never reaches, is read in memory for what it claims for that request's issuer, CRL-062), and fetches at most 16 points of a certificate
 per request, counting only points it has not answered before, denying the rest. The engine asks every
-certificate that lacks a CRL with every point it lists, and reuses no answer
+certificate that lacks a CRL, or that only a CRL of another key of its issuer
+clears (CRL-007), with every point it lists, and reuses no answer
 (CRL-033). A custom source owns its counts. The engine offers a source
 every listed URI and keeps 16 failure entries per certificate in its report
 (CRL-024). The engine's own retrieval limits are recorded and the run goes on
@@ -321,7 +326,8 @@ own certificate when its reasonCode is affiliationChanged, superseded or
 cessationOfOperation, every other current, covering listing of it qualifies
 too, each such CRL is usable, no entry is dated after its own CRL's
 thisUpdate, no CRL of its issuer that cannot be authenticated lists it, and no
-current CRL body that did not load claims its issuer;
+current CRL body that did not load claims its issuer (nor any such body, current
+or not, where a CRL of another key decides, CRL-007);
 `trust.revocation.revoked_after_signing` then names it
 ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)).
 Any other reason, or none, revokes whatever the date, though Microsoft's

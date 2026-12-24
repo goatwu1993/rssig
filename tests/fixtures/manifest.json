@@ -11707,7 +11707,8 @@
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
         "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies",
-        "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys"
+        "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys",
+        "crl-007-good-crl-of-the-other-key-higher-on-the-path"
       ]
     },
     {
@@ -13336,7 +13337,8 @@
         "crl-010-listing-by-an-issuer-alt-name-openssl-finds-equal-counts",
         "crl-010-issuer-alt-name-does-not-decide-past-a-point-openssl-finds-equal",
         "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable",
-        "crl-013-malformed-universal-string-partition-listing-does-not-count"
+        "crl-013-malformed-universal-string-partition-listing-does-not-count",
+        "crl-007-good-crl-of-the-other-key-higher-on-the-path"
       ]
     },
     {
@@ -13544,7 +13546,8 @@
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
-        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
+        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies",
+        "crl-007-good-crl-of-the-other-key-higher-on-the-path"
       ]
     },
     {
@@ -22286,6 +22289,550 @@
       "license": "Apache-2.0",
       "cases": [
         "alg-001-a-timestamp-token-that-only-lists-sha1-needs-no-opt-in"
+      ]
+    },
+    {
+      "file": "good-crl-signers.exe",
+      "sha256": "d3a63908ad6fb6ea192348346eb18b4b788adb42a3dd05134ceb0d69abc6266a",
+      "bytes": 6392,
+      "description": "CRL-T092 signed inert PE: its signer's issuer, a CA under the CRL-signer root, and beside it certificates of that CA's name that sign CRLs only, each with a key of its own: one good, one under another root, one revoked, one without cRLSign, one whose issuer has no CRL, one whose issuer's CRL yet another key signs, and one with a critical extension nothing processes. Image, CMS and certificate signatures are valid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-good-separate-crl-signer",
+        "crl-007-good-separate-crl-signer-named-by-issuer-and-serial",
+        "crl-007-bad-listed-by-a-separate-crl-signer",
+        "crl-007-bad-listed-by-a-newer-crl-of-another-key",
+        "crl-007-bad-own-listing-beside-a-newer-crl-of-another-key",
+        "crl-007-bad-own-listing-in-an-unusable-crl-beside-a-newer-crl-of-another-key",
+        "crl-007-bad-crl-signer-under-another-root",
+        "crl-007-bad-crl-signer-without-crl-sign",
+        "crl-007-bad-crl-signer-without-a-status",
+        "crl-007-bad-crl-signer-whose-status-needs-another-signer",
+        "crl-007-bad-crl-signer-with-a-critical-extension",
+        "crl-007-bad-separate-crl-signer-not-named",
+        "crl-016-bad-released-beside-a-crl-of-another-key",
+        "crl-068-bad-crl-signer-revoked",
+        "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key",
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+      ]
+    },
+    {
+      "file": "bad-crl-signer-expired.exe",
+      "sha256": "dd000a848d876dd2c291c4a4ccc463bbe3f9236a94ac4ff189205c888aacfe4c",
+      "bytes": 2656,
+      "description": "CRL-T092 signed inert PE: the signer and the issuer of good-crl-signers.exe with one certificate of that issuer's name that signs CRLs only and expired before 1800000000. Image, CMS and certificate signatures are valid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-expired"
+      ]
+    },
+    {
+      "file": "bad-crl-signer-own-key.exe",
+      "sha256": "084a71d1e05a164a3f708ec4a7e84881a60e3cd20c4bcc0b8177625919c99438",
+      "bytes": 3624,
+      "description": "CRL-T092 signed inert PE: its signer's issuer is a CA with its root's name. Embedded with it, two more certificates of the CA's key that list a distribution point the CA does not, one that signs CRLs only and a CA for serverAuth, and a CRL signer the CA's key certified. Image, CMS and certificate signatures are valid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signed-by-the-certificates-own-key",
+        "crl-007-bad-crl-signer-certified-by-the-certificates-own-key"
+      ]
+    },
+    {
+      "file": "limit-crl-signers-8.exe",
+      "sha256": "10b832ca4d6bf916bc36c585e646011d4c75d423430d66bdcba5a7a1ea57ce15",
+      "bytes": 5512,
+      "description": "CRL-T092 signed inert PE: eight certificates of its signer's issuer's name that sign CRLs only, each with a key of its own and all with one subjectKeyIdentifier, the most one path search tries (LIMIT-011). Image, CMS and certificate signatures are valid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "limit-011-eight-crl-signers"
+      ]
+    },
+    {
+      "file": "limit-crl-signers-9.exe",
+      "sha256": "0fa912bb29e67f48ca1793656da55b2af2bb768c22dfce7cdaad81d77d3ccd2d",
+      "bytes": 5920,
+      "description": "CRL-T092 signed inert PE: limit-crl-signers-8.exe with one more such certificate first, one more than a path search tries (LIMIT-011). Image, CMS and certificate signatures are valid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "limit-011-nine-crl-signers"
+      ]
+    },
+    {
+      "file": "crl-signer-root.der",
+      "sha256": "f207d7f1fa803149ede3006579a43f1d88a0284ba2f6773e22f9dd9acf66fe2c",
+      "bytes": 409,
+      "description": "CRL-T092: self-signed root of the CRL-signer fixtures.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-good-separate-crl-signer",
+        "crl-007-good-separate-crl-signer-named-by-issuer-and-serial",
+        "crl-007-bad-listed-by-a-separate-crl-signer",
+        "crl-007-bad-listed-by-a-newer-crl-of-another-key",
+        "crl-007-bad-own-listing-beside-a-newer-crl-of-another-key",
+        "crl-007-bad-own-listing-in-an-unusable-crl-beside-a-newer-crl-of-another-key",
+        "crl-007-bad-crl-signer-under-another-root",
+        "crl-007-bad-crl-signer-without-crl-sign",
+        "crl-007-bad-crl-signer-expired",
+        "crl-007-bad-crl-signer-without-a-status",
+        "crl-007-bad-crl-signer-whose-status-needs-another-signer",
+        "crl-007-bad-crl-signer-with-a-critical-extension",
+        "crl-007-bad-separate-crl-signer-not-named",
+        "crl-016-bad-released-beside-a-crl-of-another-key",
+        "crl-068-bad-crl-signer-revoked",
+        "limit-011-eight-crl-signers",
+        "limit-011-nine-crl-signers",
+        "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key",
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+      ]
+    },
+    {
+      "file": "crl-signer-other-root.der",
+      "sha256": "655d2e3cbbb084d1b89b9f15e03bf8092881e29794c008c951a71d31438d341d",
+      "bytes": 420,
+      "description": "CRL-T092: another self-signed root, which certified one CRL signer of good-crl-signers.exe.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-under-another-root"
+      ]
+    },
+    {
+      "file": "crl-signer-own-root.der",
+      "sha256": "bb2783e8b43b4f9d3018d8d9b2f1b72d390e487fd48e19391fc8f40c0f1fd895",
+      "bytes": 418,
+      "description": "CRL-T092: self-signed root of bad-crl-signer-own-key.exe, with the name of the CA below it.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signed-by-the-certificates-own-key",
+        "crl-007-bad-crl-signer-certified-by-the-certificates-own-key"
+      ]
+    },
+    {
+      "file": "crl-signer-root.crl",
+      "sha256": "b9b45c3b628dea16b7214ab69a5c74dcbc03c67b607f56cf38a9f8e6473d7a96",
+      "bytes": 251,
+      "description": "CRL-T092: the root's CRL, listing one CRL signer of good-crl-signers.exe, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-good-separate-crl-signer",
+        "crl-007-good-separate-crl-signer-named-by-issuer-and-serial",
+        "crl-007-bad-listed-by-a-separate-crl-signer",
+        "crl-007-bad-listed-by-a-newer-crl-of-another-key",
+        "crl-007-bad-own-listing-beside-a-newer-crl-of-another-key",
+        "crl-007-bad-own-listing-in-an-unusable-crl-beside-a-newer-crl-of-another-key",
+        "crl-007-bad-crl-signer-under-another-root",
+        "crl-007-bad-crl-signer-without-crl-sign",
+        "crl-007-bad-crl-signer-expired",
+        "crl-007-bad-crl-signer-without-a-status",
+        "crl-007-bad-crl-signer-whose-status-needs-another-signer",
+        "crl-007-bad-crl-signer-with-a-critical-extension",
+        "crl-007-bad-separate-crl-signer-not-named",
+        "crl-016-bad-released-beside-a-crl-of-another-key",
+        "crl-068-bad-crl-signer-revoked",
+        "limit-011-eight-crl-signers",
+        "limit-011-nine-crl-signers",
+        "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key",
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+      ]
+    },
+    {
+      "file": "crl-signer-other-root.crl",
+      "sha256": "f2e5925cc5cb87e89cbbe81dc7f5911247bb730612eedf27d873f9fa9a0a9413",
+      "bytes": 232,
+      "description": "CRL-T092: the other root's CRL, empty, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-under-another-root"
+      ]
+    },
+    {
+      "file": "crl-signer-separate.crl",
+      "sha256": "372f22fa6bc5249bf88f37ed5ecb70e594799c0f2dd35182b95afb0b106605ca",
+      "bytes": 226,
+      "description": "CRL-T092: empty CRL of the signer's issuer's name, signed by the good separate CRL signer and naming its key, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-good-separate-crl-signer",
+        "crl-007-bad-own-listing-beside-a-newer-crl-of-another-key",
+        "crl-007-bad-own-listing-in-an-unusable-crl-beside-a-newer-crl-of-another-key",
+        "crl-016-bad-released-beside-a-crl-of-another-key",
+        "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key",
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+      ]
+    },
+    {
+      "file": "crl-signer-separate-lists-signer.crl",
+      "sha256": "eab695f5140c71f3a59e435129bd2e1bcce7548d051472733a7e473c99642197",
+      "bytes": 253,
+      "description": "CRL-T092: crl-signer-separate.crl listing the PE's signer, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-listed-by-a-separate-crl-signer",
+        "crl-007-bad-listed-by-a-newer-crl-of-another-key"
+      ]
+    },
+    {
+      "file": "crl-signer-separate-by-serial.crl",
+      "sha256": "15005c272f641af4fd5d09049e1b8b5b139f87aa75cd8ccfea9d016e10aed510",
+      "bytes": 248,
+      "description": "CRL-T092: crl-signer-separate.crl naming its signer by issuer and serial number only, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-good-separate-crl-signer-named-by-issuer-and-serial"
+      ]
+    },
+    {
+      "file": "crl-signer-separate-not-named.crl",
+      "sha256": "de3adecc644e6387ce6936d5388fd97334da77d7d51f68f3566930228b45860e",
+      "bytes": 193,
+      "description": "CRL-T092: crl-signer-separate.crl without an authorityKeyIdentifier, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-separate-crl-signer-not-named"
+      ]
+    },
+    {
+      "file": "crl-signer-under-another-root.crl",
+      "sha256": "1fc11cff02b1ceb2ebd1625c4306c7e8e4590b014baede42bc1ad14e934ce198",
+      "bytes": 228,
+      "description": "CRL-T092: empty CRL of the signer's issuer's name, signed by the CRL signer under the other root, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-under-another-root"
+      ]
+    },
+    {
+      "file": "crl-signer-revoked.crl",
+      "sha256": "16ed6e2eaa59e1bace7a439b58cf54ba1ee6c8c18dfaae66e7dc78891b471bb5",
+      "bytes": 226,
+      "description": "CRL-T092: empty CRL of the signer's issuer's name, signed by the CRL signer the root's CRL lists, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-068-bad-crl-signer-revoked"
+      ]
+    },
+    {
+      "file": "crl-signer-without-crl-sign.crl",
+      "sha256": "433f66d34b2080a7c8676644b1259f0b0b1c3e2c3470a7af20b19c5eb8cf1000",
+      "bytes": 226,
+      "description": "CRL-T092: empty CRL of the signer's issuer's name, signed by the certificate whose KeyUsage omits cRLSign, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-without-crl-sign"
+      ]
+    },
+    {
+      "file": "crl-signer-expired.crl",
+      "sha256": "2c653026dd34ec2e2815537f64efb0a70bb1205c9c2003ad5e2753352759bab9",
+      "bytes": 227,
+      "description": "CRL-T092: empty CRL of the signer's issuer's name, signed by the CRL signer that expired before 1800000000, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-expired"
+      ]
+    },
+    {
+      "file": "crl-signer-without-a-status.crl",
+      "sha256": "07addf6a11dfa3efcbf69e7a9fa0f83890d3ff404cd9a23c669ca2a414c226ca",
+      "bytes": 227,
+      "description": "CRL-T092: empty CRL of the signer's issuer's name, signed by the CRL signer whose issuer has no CRL, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-without-a-status"
+      ]
+    },
+    {
+      "file": "crl-signer-with-a-critical-extension.crl",
+      "sha256": "696de548f5ec9af366eb16c1d2b76838504d32d68c67edf7135f6d30b65838a1",
+      "bytes": 227,
+      "description": "CRL-T092: empty CRL of the signer's issuer's name, signed by the CRL signer with an unknown critical extension, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-with-a-critical-extension"
+      ]
+    },
+    {
+      "file": "crl-signer-nested.crl",
+      "sha256": "91fbd5138b67a5b7b8878ed01c347064c85f077e52a4c455a805f73124c0ae64",
+      "bytes": 227,
+      "description": "CRL-T092: empty CRL of the signer's issuer's name, signed by the CRL signer whose own issuer's CRL is crl-signer-nested-issuer.crl, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-whose-status-needs-another-signer"
+      ]
+    },
+    {
+      "file": "crl-signer-nested-issuer.crl",
+      "sha256": "0f76b68ae14db01e5244950a531dcfc3b45041e682bcbed554cd16623474af65",
+      "bytes": 235,
+      "description": "CRL-T092: empty CRL of that CRL signer's issuer's name, signed by a CRL signer of its own, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-whose-status-needs-another-signer"
+      ]
+    },
+    {
+      "file": "crl-signer-issuer-older.crl",
+      "sha256": "050694011151337873f4f15da24161cd0edfcd0fbeac30a095b4cadd51fa45ce",
+      "bytes": 228,
+      "description": "CRL-T092: empty CRL signed by the signer's issuer, older than the CRLs of the other keys, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-listed-by-a-newer-crl-of-another-key",
+        "crl-007-good-fetched-own-crl-beside-a-crl-of-another-key"
+      ]
+    },
+    {
+      "file": "crl-signer-issuer-older-lists-signer.crl",
+      "sha256": "2d02b0c90634457110d57e05f2957dd6703da1412a55aa242c63250e6bb06838",
+      "bytes": 251,
+      "description": "CRL-T092: crl-signer-issuer-older.crl listing the PE's signer, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-own-listing-beside-a-newer-crl-of-another-key",
+        "crl-007-bad-fetched-own-listing-beside-a-crl-of-another-key"
+      ]
+    },
+    {
+      "file": "crl-signer-issuer-older-unusable-lists-signer.crl",
+      "sha256": "f23877a73cbf7b35cfdbadc63ac866ea60db3c99aa654767b17cdfcf8000ffa6",
+      "bytes": 256,
+      "description": "CRL-T092: crl-signer-issuer-older-lists-signer.crl with a critical cRLNumber, so that it is not usable (CRL-052), current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-own-listing-in-an-unusable-crl-beside-a-newer-crl-of-another-key"
+      ]
+    },
+    {
+      "file": "crl-signer-issuer-older-releases-signer.crl",
+      "sha256": "62873d120803cad0ebd9320fb359c9256185980a7e8dbc9b333bbed1b21ea8fb",
+      "bytes": 267,
+      "description": "CRL-T092: crl-signer-issuer-older.crl listing the PE's signer for reason removeFromCRL, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-016-bad-released-beside-a-crl-of-another-key"
+      ]
+    },
+    {
+      "file": "crl-signer-ninth.crl",
+      "sha256": "93388803620cf5e0f678635d0566c29e28082389efc73d667ae882d34c735809",
+      "bytes": 227,
+      "description": "CRL-T092: empty CRL signed by the last CRL signer of limit-crl-signers-9.exe and naming the identifier all of them have, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "limit-011-eight-crl-signers",
+        "limit-011-nine-crl-signers"
+      ]
+    },
+    {
+      "file": "crl-signer-own-root-partition.crl",
+      "sha256": "a79ddce79bf1e3f19531981f6c72673a1584a567a3221b8142458853c658fac4",
+      "bytes": 284,
+      "description": "CRL-T092: empty CRL of the own root, a partition for the point two certificates of bad-crl-signer-own-key.exe list, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signed-by-the-certificates-own-key",
+        "crl-007-bad-crl-signer-certified-by-the-certificates-own-key"
+      ]
+    },
+    {
+      "file": "crl-signer-own-key.crl",
+      "sha256": "c11e5330c62b5186c1565ce96265ab7f6617cf2ef538c3ba9b34bbf3e757fa25",
+      "bytes": 228,
+      "description": "CRL-T092: empty CRL signed by the key of the CA of bad-crl-signer-own-key.exe, whose own issuer has the same name, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signed-by-the-certificates-own-key",
+        "crl-007-bad-crl-signer-certified-by-the-certificates-own-key"
+      ]
+    },
+    {
+      "file": "crl-signer-below-own-key.crl",
+      "sha256": "73da64e33f3c5cda001e08bb534fe2dada3091ea89bcba01d1488b6619fc5723",
+      "bytes": 229,
+      "description": "CRL-T092: empty CRL signed by the CRL signer that CA's key certified, current at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/crl_signer_fixtures.rs::regenerate_crl_signer_fixtures",
+        "command": "cargo test --locked --lib regenerate_crl_signer_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 42, 60 to 76 and 80 to 88, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-007-bad-crl-signer-certified-by-the-certificates-own-key"
       ]
     },
     {

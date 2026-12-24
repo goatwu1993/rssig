@@ -1075,7 +1075,9 @@ one matched or a full CRL stood beside. `details.reason` is
 `certificate_distribution_points`, which until now meant only that the points
 could not be read; `details.relative_points` (how many there are) and
 `details.limit` (16) are present in the new case alone. A CRL source is not
-asked about such a certificate. No API changes.
+asked about such a certificate, unless only a CRL of another certified key of
+the issuer asks for the name, where it can be asked first (CRL-007). No API
+changes.
 
 #### A CRL that names its distribution point relative to its issuer is used
 
@@ -1324,6 +1326,34 @@ another signature. Remove the damaged
 root from the store, or replace it with one that decodes. Which roots load
 does not change, nor does integrity-only verification.
 
+#### A CRL signed by another certified key of the certificate's issuer is used
+
+A CRL that the certificate's issuer on the path did not sign, but another
+certificate of the issuer's name did, was set aside or forged. It is now used
+when it names that certificate in its authorityKeyIdentifier and the
+certificate may sign CRLs, chains to the same configured root and is not
+revoked, or stands above the issuer on the path
+([CRL-007](crl.md#crl-007-a-crl-may-be-signed-by-any-certified-key-of-the-certificates-issuer);
+CRL-T092). So a file whose status only such a CRL gives verifies, where it was
+`ErrorCode::RevocationUnknown` (or, forged, `InvalidCrlSignature`, or what
+another unusable CRL gave), and one that such a CRL lists fails with `ErrorCode::CertificateRevoked`, where it could verify beside
+a CRL of the issuer's own key that is no newer; so does one that the issuer's
+own CRL lists only for reason `removeFromCRL`, beside any such usable CRL
+(CRL-016). Two failures are new, both under existing
+codes: `ErrorCode::InvalidCrl` with `details.reason` `crl_signer_revoked`
+(CRL-068), and `ErrorCode::ResourceLimitExceeded` with `details.resource`
+`crl_signers` when one path search would make a ninth try of such a
+certificate (LIMIT-011); no CRL source is asked after it, but under `--signatures any`
+about a primary signature that failed before it for want of a CRL. A CRL source is asked about a certificate that
+only such a CRL clears as about one without a CRL (CRL-033), and first about
+those reported without a CRL of their issuer's own key; the CRL counts
+once the source's turn came for the certificate or the source stopped, beside
+what it returned. One whose own path search reaches a limit, or finds no
+path after rejecting one for its policy tree (`details.reason`
+`policy_tree_limit`, PATH-029), fails the signature with
+`ErrorCode::CertificateChainInvalid`. No type changes; the test-only `RevocationCrosscheckCounts`
+gains `another_key`.
+
 #### A certificate extension with a field repeated or out of order fails the path
 
 A signer, timestamp signer, RDP signer or intermediate whose
@@ -1567,9 +1597,9 @@ and its invalidityDate if present) and gives reasonCode affiliationChanged,
 superseded or cessationOfOperation, and every other CRL listing it that counts
 does too, each such CRL is usable, no entry is dated after its own CRL's
 thisUpdate, no CRL of the issuer that cannot be authenticated lists it, and
-no current body a source returned that did not load claims its issuer; such
-a file,
-which was
+no current body a source returned that did not load claims its issuer (nor any
+such body, current or not, where a CRL of another key decides, CRL-007); such
+a file, which was
 `CertificateRevoked`, verifies
 ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid),
 TIME-T012). No reason, unspecified, a compromise reason, certificateHold or

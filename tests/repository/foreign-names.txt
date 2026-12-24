@@ -46,6 +46,8 @@ check_sig_alg_match
 check_signing_allowed
 cms_check_attribute
 cms_sd_set_version
+check_crl_chain
+check_crl_path
 crl_akid_check
 crls_http_cb
 get0_best_issuer_sk

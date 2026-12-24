@@ -155,6 +155,10 @@ pub struct RevocationCrosscheckCounts {
     /// name webpki does not compare (CRL-010, CRL-009), where webpki found no
     /// authoritative CRL, as predicted.
     pub scope_name: usize,
+    /// Certificates decided by a CRL that another certified key of their
+    /// issuer signed (CRL-007), whose signature webpki, which has the path
+    /// issuer's key alone, refused, as predicted.
+    pub another_key: usize,
     /// Timestamped signers whose listings are dated after the signing time,
     /// and TSAs whose listings are dated after their token's time, for a
     /// reason that states no compromise (for a TSA, RFC 3161's four,

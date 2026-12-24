@@ -231,6 +231,9 @@ struct Case {
     chosen: Vec<usize>,
     /// Whether each chosen CRL names its issuer's key.
     names_issuer: bool,
+    /// The CRLs recorded as signed by another certified key, with it
+    /// (CRL-007).
+    by_another_key: Vec<(usize, Vec<u8>)>,
     /// The key recorded as the issuer's for the last certificate, in place of
     /// its issuer's own, to give rssig's data a pair webpki cannot confirm.
     last_issuer_spki: Option<Vec<u8>>,
@@ -269,14 +272,21 @@ impl Case {
                 let certificate = Certificate::from_der(certificates[position]).unwrap();
                 ChosenCrl {
                     index,
+                    by_another: self.by_another_key.iter().any(|(by, _)| *by == index),
                     names_issuer: self.names_issuer,
+                    by_another_key: self
+                        .by_another_key
+                        .iter()
+                        .map(|(by, key)| (*by, key.clone().into()))
+                        .collect(),
                     issuer_spki: match (&self.last_issuer_spki, position + 1 == self.chosen.len()) {
-                        (Some(spki), true) => spki.clone(),
+                        (Some(spki), true) => spki.clone().into(),
                         _ => issuer
                             .tbs_certificate
                             .subject_public_key_info
                             .to_der()
-                            .unwrap(),
+                            .unwrap()
+                            .into(),
                     },
                     issuer_name: super::super::CanonicalName::new(
                         certificate.tbs_certificate.issuer.to_der().unwrap(),
@@ -324,6 +334,7 @@ fn chain(signer_crl: Crl, ca_crl: Crl) -> Case {
         crls: vec![crl("CA", &key(2), signer_crl), crl("root", &key(1), ca_crl)],
         chosen: vec![0, 1],
         names_issuer: false,
+        by_another_key: Vec::new(),
         last_issuer_spki: None,
         signed_at: None,
         tsa: false,
@@ -346,6 +357,7 @@ fn rollover(signer_crl: Crl, new_key_crl: Crl) -> Case {
         ],
         chosen: vec![0, 1],
         names_issuer: true,
+        by_another_key: Vec::new(),
         last_issuer_spki: None,
         signed_at: None,
         tsa: false,
@@ -487,6 +499,7 @@ fn a_certificate_whose_crl_lacks_next_update_is_not_judged_with_another_crl_of_i
         ],
         chosen: vec![0, 1],
         names_issuer: false,
+        by_another_key: Vec::new(),
         last_issuer_spki: None,
         signed_at: None,
         tsa: false,
@@ -615,8 +628,10 @@ fn runs_split_at_a_predicted_difference_and_at_two_crls_of_one_issuer_name() {
             .iter()
             .map(|&index| ChosenCrl {
                 index,
+                by_another: false,
                 names_issuer: true,
-                issuer_spki: Vec::new(),
+                by_another_key: Vec::new(),
+                issuer_spki: Vec::new().into(),
                 issuer_name: super::super::CanonicalName::new(Vec::new()),
             })
             .collect()
@@ -806,6 +821,7 @@ fn the_whole_path_check_fires_when_webpki_does_not_fail() {
         crls: vec![crl("X", &key(1), current()), crl("X", &key(1), current())],
         chosen: vec![0, 1],
         names_issuer: false,
+        by_another_key: Vec::new(),
         last_issuer_spki: Some(vec![0]),
         signed_at: None,
         tsa: false,
@@ -1441,6 +1457,7 @@ fn a_discount_beside_a_listing_that_claims_another_root_of_the_anchor_is_caught(
         ],
         chosen: vec![0],
         names_issuer: false,
+        by_another_key: Vec::new(),
         last_issuer_spki: None,
         signed_at: Some(NOW - 300),
         tsa: false,
@@ -2200,4 +2217,77 @@ fn a_relative_partition_that_lists_the_signer_or_is_another_issuers_is_caught() 
     case.crls[0] = crl("Other", &key(2), relative_partition("sec10", &[]));
     let message = case.confirm(false).expect("the cross-check catches it");
     assert!(message.contains("of another issuer"), "{message}");
+}
+
+/// The chain whose signer's CRL another key (4) of its issuer signed
+/// (CRL-007), and is recorded as signed by `recorded`.
+fn by_another_key(signer_crl: Crl, recorded: &SigningKey) -> Case {
+    let mut case = chain(current(), current());
+    case.crls[0] = crl("CA", &key(4), signer_crl);
+    let spki = SubjectPublicKeyInfoOwned::from_key(*recorded.verifying_key()).unwrap();
+    case.by_another_key = vec![(0, spki.to_der().unwrap())];
+    case
+}
+
+/// CRL-007: webpki verifies a CRL under the issuer's key on the path alone, so
+/// it rejects the signature of one another key signed, and the rest of the
+/// path is confirmed.
+#[cfg(feature = "std")]
+#[test]
+fn a_crl_of_another_key_is_a_predicted_difference() {
+    assert_eq!(
+        counted(&by_another_key(current(), &key(4)), false),
+        crate::RevocationCrosscheckCounts {
+            paths: 1,
+            confirmed: 1,
+            another_key: 1,
+            ..Default::default()
+        }
+    );
+}
+
+/// The key rssig records for such a CRL must have signed it, and must not be
+/// the issuer's own.
+#[test]
+fn a_crl_recorded_under_a_key_that_did_not_sign_it_is_caught() {
+    let message = by_another_key(current(), &key(5)).confirm(false);
+    let message = message.expect("the cross-check catches it");
+    assert!(message.contains("that the other key"), "{message}");
+    let mut own = by_another_key(current(), &key(2));
+    own.crls[0] = crl("CA", &key(2), current());
+    let message = own.confirm(false).expect("the cross-check catches it");
+    assert!(message.contains("own key did"), "{message}");
+}
+
+/// webpki stops at such a CRL's signature, before its entries, so a listing
+/// rssig missed is read from the CRL.
+#[test]
+fn a_certificate_a_crl_of_another_key_lists_as_revoked_is_caught() {
+    let listed = Crl {
+        revoked: vec![30],
+        ..current()
+    };
+    let case = by_another_key(listed, &key(4));
+    assert!(case.confirm(false).is_some());
+}
+
+/// TIME-015 beside a CRL of another key: a listing in an older CRL of the
+/// issuer's own key counts there, so one that states a compromise makes the
+/// discount wrong; one in an older CRL of the other key does so too, as any
+/// authenticated listing.
+#[test]
+fn a_discount_in_a_crl_of_another_key_is_proved_alike() {
+    let mut case = by_another_key(superseded(), &key(4));
+    case.signed_at = Some(NOW - 1_000);
+    assert_eq!(case.confirm(false), None);
+    for signing in [2, 4] {
+        let mut beside = by_another_key(superseded(), &key(4));
+        beside.signed_at = Some(NOW - 1_000);
+        beside.crls.push(crl("CA", &key(signing), older_revoking()));
+        let recorded = beside.by_another_key[0].1.clone();
+        if signing == 4 {
+            beside.by_another_key.push((2, recorded));
+        }
+        assert!(beside.confirm(false).is_some(), "{signing}");
+    }
 }

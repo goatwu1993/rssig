@@ -153,10 +153,12 @@ const REASONS: &[(&str, Layer, &[&str])] = &[
         Layer::Revocation,
         &["invalid_key_usage:revocation"],
     ),
-    // The certificate of the key that signed the CRL is revoked. rssig takes
-    // no CRL signed by another key than the path's issuer key, so no
-    // rejection of rssig's is this reason.
-    ("crl-issuer-revoked", Layer::Revocation, &[]),
+    // The certificate of the key that signed the CRL is revoked (CRL-068).
+    (
+        "crl-issuer-revoked",
+        Layer::Revocation,
+        &["invalid_crl:crl_signer_revoked"],
+    ),
     // The only CRL is a delta CRL.
     (
         "delta-without-base",
@@ -1959,7 +1961,7 @@ fn crosscheck_since(
     };
     println!(
         "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
-         (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
+         (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
          read (PATH-027), {} ambiguous-key rejections webpki cannot show.",
         delta(|c| c.paths),
         delta(|c| c.confirmed),
@@ -1969,6 +1971,7 @@ fn crosscheck_since(
         delta(|c| c.remove_from_crl),
         delta(|c| c.issuer_name_spelling),
         delta(|c| c.scope_name),
+        delta(|c| c.another_key),
         delta(|c| c.revoked_after_signing),
         delta(|c| c.unreadable_paths),
         delta(|c| c.unconfirmed_rejections),
