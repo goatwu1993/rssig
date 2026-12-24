@@ -17,6 +17,7 @@ use crate::{
     format::Format,
     verify::verify_inner_budget,
 };
+use std::collections::BTreeMap;
 
 /// The most values the parser reads of one attribute (`der::Node::children`).
 const VALUES: usize = 16_384;
@@ -101,6 +102,25 @@ impl Kind {
                 envelope(vec![], many_chains(Fill::Dense, MIB).1.concat(), 2)
             }
             Kind::LongNames(certificates) => envelope(vec![], long_names(certificates), 2),
+        }
+    }
+}
+
+impl Kind {
+    /// The error of one set aside, as [`ending`] says it.
+    fn set_aside(self) -> &'static str {
+        match self {
+            Kind::Empty => "MalformedCms (expected 2 DER fields, got 0)",
+            Kind::Algorithm | Kind::LongAlgorithm => {
+                "UnsupportedAlgorithm (unsupported digest OID)"
+            }
+            Kind::BadCertificate => {
+                "MalformedCms (invalid embedded certificate: \
+                 ASN.1 DER message is incomplete: expected 3, actual 2 at DER byte 2)"
+            }
+            // Of several SignerInfos: a certificate among them that did not
+            // decode would be another message.
+            _ => "MalformedCms (an Authenticode SignedData holds more than one SignerInfo)",
         }
     }
 }
@@ -205,7 +225,116 @@ fn failures(result: &VerificationBundle) -> usize {
     failed(&result.signature_outcomes) + of_members.sum::<usize>()
 }
 
-/// Names the file a row verifies.
+/// How a verification ended: `verifies`, or its error; then each error of the
+/// signatures that failed, a bundle's members' included, and how many had it.
+/// An error is its code with `details.failure`, `details.resource` or, with
+/// neither, its message. So a row whose signatures fail for
+/// another reason than it is meant to measure ends otherwise, though the file
+/// verifies all the same.
+pub(super) fn ending(result: &Result<VerificationBundle, VerificationError>) -> String {
+    fn said(error: &VerificationError) -> String {
+        let named = ["failure", "resource"]
+            .iter()
+            .find_map(|key| error.details.get(*key)?.as_str());
+        let why = named.map_or_else(|| error.message.clone(), str::to_owned);
+        format!("{:?} ({why})", error.code)
+    }
+    fn count(outcomes: &[SignatureOutcome], failed: &mut BTreeMap<String, usize>) {
+        for error in outcomes.iter().filter_map(|one| one.error.as_ref()) {
+            *failed.entry(said(error)).or_default() += 1;
+        }
+    }
+    fn walk(bundle: &VerificationBundle, failed: &mut BTreeMap<String, usize>) {
+        count(&bundle.signature_outcomes, failed);
+        let packages = bundle
+            .appx
+            .iter()
+            .filter_map(|a| a.bundle_packages.as_ref());
+        for package in packages.flatten() {
+            walk(&package.verification, failed);
+        }
+    }
+    let mut failed = BTreeMap::new();
+    let mut ending = match result {
+        Ok(bundle) => {
+            walk(bundle, &mut failed);
+            "verifies".to_owned()
+        }
+        Err(error) => {
+            let outcomes = error.signature_outcomes.as_deref();
+            count(outcomes.unwrap_or_default(), &mut failed);
+            said(error)
+        }
+    };
+    for (error, times) in failed {
+        ending.push_str(&format!("; {times} {error}"));
+    }
+    ending
+}
+
+/// Runs each of `rows`, its number and what it is, in a process of its own,
+/// `test` run again with the number as [`given_row`] reads it, and prints the line it prints
+/// after `row: `. When all have run it fails, naming each row whose process
+/// failed, as one does that ends otherwise than its row says, or printed none.
+/// A row's process does not inherit [`FILE`]: one left set would have each row
+/// measure that file and not its own.
+pub(super) fn each_row(test: &str, rows: &[(usize, String)]) {
+    let mut wrong = Vec::new();
+    for (row, what) in rows {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--nocapture", "--exact", test])
+            .arg(format!("{ROW}{row}"))
+            .env_remove(FILE)
+            .output()
+            .unwrap();
+        let printed = String::from_utf8_lossy(&run.stdout);
+        let line = printed.lines().find_map(|line| line.split_once("row: "));
+        match line {
+            Some((_, line)) => std::println!("{line}"),
+            None => std::println!("{what}: printed no row"),
+        }
+        if !run.status.success() || line.is_none() {
+            let said = String::from_utf8_lossy(&run.stderr);
+            wrong.push(format!("{what}: {}\n{}", run.status, said.trim()));
+        }
+    }
+    let (count, all) = (wrong.len(), rows.len());
+    assert!(
+        wrong.is_empty(),
+        "{count} of {all} rows:\n{}",
+        wrong.join("\n")
+    );
+}
+
+/// Those of `rows` that contain the text of `RSSIG_FIGURE_ONLY`, or all,
+/// with their numbers.
+pub(super) fn chosen(rows: impl Iterator<Item = String>) -> Vec<(usize, String)> {
+    let only = std::env::var("RSSIG_FIGURE_ONLY").unwrap_or_default();
+    let chosen: Vec<_> = rows
+        .enumerate()
+        .filter(|(_, what)| what.contains(&only))
+        .collect();
+    // A text that matches no row would run nothing and pass.
+    assert!(
+        !chosen.is_empty(),
+        "RSSIG_FIGURE_ONLY={only:?} matches no row"
+    );
+    chosen
+}
+
+/// What goes before the number of the row a process is to run, in an argument
+/// of its own: for the test harness the exact name of one more test, which none
+/// has.
+const ROW: &str = "row=";
+
+/// The row this process is to run, or none for the one that runs them all. No
+/// variable of the environment says it: one left set would have the whole test
+/// run that row alone and pass.
+pub(super) fn given_row() -> Option<usize> {
+    std::env::args().find_map(|given| given.strip_prefix(ROW)?.parse().ok())
+}
+
+/// Names the file a row verifies, for the process [`verify_apart`] starts.
 const FILE: &str = "RSSIG_FIGURE_FILE";
 
 impl File {
@@ -232,7 +361,7 @@ fn verify_apart(input: Input) {
     assert!(run.unwrap().success());
 }
 
-fn print_row(input: Input, today: bool) {
+fn print_row(input: Input, today: bool, ends: &str) {
     let Ok(at) = std::env::var(FILE) else {
         return verify_apart(input);
     };
@@ -244,19 +373,10 @@ fn print_row(input: Input, today: bool) {
     let result = run(&file, format, today);
     let (took, after) = (start.elapsed(), peak());
     let spent = processor_time() - spent;
-    let (size, count, said) = match &result {
-        Ok(result) => (json(result), failures(result), "verifies".to_owned()),
-        Err(error) => {
-            let resource = error.details.get("resource").map(ToString::to_string);
-            (
-                json(error),
-                failed(error.signature_outcomes.as_deref().unwrap_or_default()),
-                format!("fails, {:?} {}", error.code, resource.unwrap_or_default()),
-            )
-        }
-    };
+    let size = result.as_ref().map_or_else(json, json);
+    let ended = ending(&result);
     std::println!(
-        "row: {input:?} of {} octets, {}: file {:.1} KiB, {took:.2?} ({spent:.2} s of processor time), peak {} MiB ({} before), JSON {:.3} MiB, {count} failed outcomes, {said}",
+        "row: {input:?} of {} octets, {}: file {:.1} KiB, {took:.2?} ({spent:.2} s of processor time), peak {} MiB ({} before), JSON {:.3} MiB, {ended}",
         input.kind.der().len(),
         if today { "today" } else { "only reports" },
         file.len() as f64 / 1024.0,
@@ -264,11 +384,14 @@ fn print_row(input: Input, today: bool) {
         before / 1024,
         size as f64 / MIB as f64,
     );
+    assert_eq!(ended, ends, "{input:?} today={today}");
 }
 
 /// What signatures set aside whole cost, each line of a process of its
 /// own, which reads the file another built; `RSSIG_FIGURE_ONLY=<text>`
 /// prints only the rows whose input, as the line begins, contains the text.
+/// Each row says how it ends ([`ending`]); the test fails, when every row has
+/// run, if one ends otherwise.
 ///
 /// LIMIT-T052's bound with only `reports` left, memory being what is added to
 /// what was held before. A row of more than 63 ends as `reports` refuses it,
@@ -283,77 +406,132 @@ fn print_row(input: Input, today: bool) {
 #[test]
 #[ignore = "measures; run by hand in a release build"]
 fn set_aside_figures() {
-    const ROW: &str = "RSSIG_FIGURE_ROW";
+    const REPORTS: &str = "ResourceLimitExceeded (reports)";
     let mut rows = Vec::new();
-    let mut add = |kind, file, carriers, each| {
+    let mut add = |kind, file, carriers, each, ends: [&str; 2]| {
         let input = Input {
             kind,
             file,
             carriers,
             each,
         };
-        rows.extend([(input, true), (input, false)]);
+        rows.extend(
+            [true, false].map(|today| (input, today, ends[usize::from(!today)].to_owned())),
+        );
+    };
+    let refused = |by: &str| format!("ResourceLimitExceeded ({by})");
+    // A PE each of whose `carriers` that is judged fails, with these others.
+    let failing = |carriers: usize, others: &str| {
+        let own = "InvalidSignature (CMS signature verification: signature error)";
+        format!("{own}; {carriers} {own}; {others}")
     };
     for kind in SMALL {
+        let why = kind.set_aside();
+        let aside = format!("verifies; 63 {why}");
         // As many as today's `cms_objects`, and as many as `reports` would
         // allow were each charged one.
-        add(kind, File::Pe, 1, 63);
-        add(kind, File::FailingPe, 1, 63);
+        add(kind, File::Pe, 1, 63, [&aside; 2]);
+        let whole = failing(1, &format!("63 {why}"));
+        add(kind, File::FailingPe, 1, 63, [&whole; 2]);
         // One attribute, whole; and one in each signature 64 reports allow.
-        add(kind, File::Pe, 1, VALUES);
-        add(kind, File::Pe, 64, VALUES);
-        add(kind, File::FailingPe, 64, VALUES);
+        let objects = &refused("cms_objects");
+        add(kind, File::Pe, 1, VALUES, [objects, REPORTS]);
+        // The largest of these files is read under neither.
+        let large = matches!(kind, Kind::ManySigners).then(|| refused("decoded_bytes"));
+        let first = large.as_ref().unwrap_or(objects);
+        add(kind, File::Pe, 64, VALUES, [first, REPORTS]);
+        // The primary, the first carrier and 62 more; then the refusal, which
+        // does not mask the primary's failure.
+        let most = |by| {
+            failing(
+                2,
+                &sorted([format!("62 {why}"), format!("1 {}", refused(by))]),
+            )
+        };
+        let today = large.clone().unwrap_or_else(|| most("cms_objects"));
+        add(
+            kind,
+            File::FailingPe,
+            64,
+            VALUES,
+            [&today, &most("reports")],
+        );
         // As many as the 4 MiB of the signature parts hold (APPX-001).
         let room = 4 * MIB - 64 * 2000;
         let most = (room / kind.der().len()).min(64 * VALUES);
         let carriers = most.div_ceil(VALUES);
-        add(kind, File::Package, 1, 63);
-        add(kind, File::Package, carriers, most / carriers);
-        add(kind, File::Bundle(63), 1, (most / 63).min(VALUES));
+        add(kind, File::Package, 1, 63, [&aside; 2]);
+        let each = most / carriers;
+        add(kind, File::Package, carriers, each, [objects, REPORTS]);
+        let each = (most / 63).min(VALUES);
+        add(kind, File::Bundle(63), 1, each, [objects, REPORTS]);
     }
     // What one costs for its octets, whatever their number: as many as the
     // 4 MiB hold, and more of the last two in a PE.
-    add(Kind::LongAlgorithm, File::Package, 1, 1);
-    add(Kind::LongAlgorithm, File::FailingPe, 1, 1);
+    let why = Kind::LongAlgorithm.set_aside();
+    let aside = format!("verifies; 1 {why}");
+    add(Kind::LongAlgorithm, File::Package, 1, 1, [&aside; 2]);
+    let whole = failing(1, &format!("1 {why}"));
+    add(Kind::LongAlgorithm, File::FailingPe, 1, 1, [&whole; 2]);
+    let octets = &refused("cms_bytes");
     for kind in [Kind::Certificates, Kind::DenseCertificates] {
+        let why = kind.set_aside();
         let most = (4 * MIB - 5000) / kind.der().len();
-        add(kind, File::Package, 1, most);
-        add(kind, File::Pe, 1, 63);
-        add(kind, File::FailingPe, 1, 63);
+        let aside = format!("verifies; {most} {why}");
+        add(
+            kind,
+            File::Package,
+            1,
+            most,
+            [&refused("certificates"), &aside],
+        );
+        let aside = format!("verifies; 63 {why}");
+        add(kind, File::Pe, 1, 63, [octets, &aside]);
+        // Of the smaller, the primary is read before a counter refuses.
+        let today = match kind {
+            Kind::Certificates => octets.clone(),
+            _ => failing(1, &sorted([format!("1 {why}"), format!("1 {octets}")])),
+        };
+        let whole = failing(1, &format!("63 {why}"));
+        add(kind, File::FailingPe, 1, 63, [&today, &whole]);
     }
     // The most memory for the octets, which the largest one decides; and the
     // same certificate where a signature that verifies holds it.
     for certificates in [1, 16, 24] {
-        add(Kind::LongNames(certificates), File::Pe, 1, 1);
-        add(Kind::LongNames(certificates), File::FailingPe, 1, 1);
-        add(Kind::LongNames(certificates), File::VerifyingPe, 1, 0);
+        let kind = Kind::LongNames(certificates);
+        let why = kind.set_aside();
+        let aside = format!("verifies; 1 {why}");
+        let whole = failing(1, &format!("1 {why}"));
+        let over = failing(1, &format!("1 {octets}"));
+        let today = if certificates == 1 {
+            [&aside, &whole]
+        } else {
+            [octets, &over]
+        };
+        add(kind, File::Pe, 1, 1, [today[0], &aside]);
+        add(kind, File::FailingPe, 1, 1, [today[1], &whole]);
+        let decoded = &refused("decoded_bytes");
+        let today = if certificates == 24 {
+            decoded
+        } else {
+            "verifies"
+        };
+        add(kind, File::VerifyingPe, 1, 0, [today, "verifies"]);
     }
-    if let Ok(row) = std::env::var(ROW) {
-        let (input, today) = rows[row.parse::<usize>().unwrap()];
-        return print_row(input, today);
+    if let Some(row) = given_row() {
+        let (input, today, ends) = &rows[row];
+        return print_row(*input, *today, ends);
     }
-    let only = std::env::var("RSSIG_FIGURE_ONLY").ok();
-    for (row, (input, today)) in rows.iter().enumerate() {
-        let what = format!("{input:?} today={today}");
-        if only.as_ref().is_some_and(|only| !what.contains(only)) {
-            continue;
-        }
-        let test = "tests::set_aside_figures::set_aside_figures";
-        let run = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--ignored", "--nocapture", "--exact", test])
-            .env(ROW, row.to_string())
-            .output()
-            .unwrap();
-        let printed = String::from_utf8_lossy(&run.stdout);
-        match printed.lines().find_map(|line| line.split_once("row: ")) {
-            Some((_, line)) => std::println!("{line}"),
-            None => {
-                let said = String::from_utf8_lossy(&run.stderr);
-                let last = said.lines().find(|line| !line.is_empty()).unwrap_or("");
-                std::println!("{what}: did not finish ({}, {last})", run.status);
-            }
-        }
-    }
+    let rows = rows
+        .iter()
+        .map(|(input, today, _)| format!("{input:?} today={today}"));
+    each_row("tests::set_aside_figures::set_aside_figures", &chosen(rows));
+}
+
+/// Two failures and their counts as [`ending`] lists them, by their names.
+fn sorted(mut two: [String; 2]) -> String {
+    two.sort_by_key(|one| one.split_once(' ').unwrap().1.to_owned());
+    two.join("; ")
 }
 
 /// A PE whose primary, the test publisher's, carries `values`.

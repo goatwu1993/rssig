@@ -55,13 +55,13 @@ asked first", says which are asked.
   `RSSIG_FIGURE_ONLY` that matches no row; it asserts each row's expected
   outcome with only the 64 reports left, and no outcome under today's
   counters.
-  `set_aside_figures` and `bundle_report_figures` name no expected outcome,
-  pass on a filter that matches no row, and print "did not finish" for a child
-  that printed no row, and pass. The doc comment of `bundle_report_figures`
-  gives that line as what a row over the memory limit prints, so failing on it
-  changes how that test is run. `set_order_figures` and the figure tests of
-  `listed_points/tests.rs` fail on a child that does not exit 0 and read no
-  filter.
+  `bundle_report_figures`, `set_aside_figures` and `set_order_figures` share
+  `each_row` of `set_aside_figures.rs`: every row names its
+  expected outcome, under today's counters too, and when all have run the test
+  fails for one that ends otherwise, does not exit 0 or prints no row; a filter
+  that matches no row fails the first two, and the third reads none. The figure
+  tests of `listed_points/tests.rs` fail on a child that does not exit 0, name
+  no outcome (TEST-T067) and read no filter.
 - **A bound quoted in several documents.** A repository test to add: the
   sentence between two markers is identical wherever it is quoted. Today
   `tests/repository/harness.rs` holds quotations of AGENTS.md and

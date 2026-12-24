@@ -87,7 +87,7 @@ that.
 | `APPX` | `APPX-T016` | APPX-T015 refactor: Read each XML part of a package once for a verification |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T067` | TEST-T066 test: Give a case whose command line the base refuses its own kind in the verdict report |
+| `TEST` | `TEST-T068` | TEST-T067 test: Name how each row of `listed_points/tests.rs`'s figure tests ends, and have CI catch a limit that refuses a figure row |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T061` | DOC-T060 docs: Replace the review round after a rebase with a self-check and CI |
 | `BUILD` | `BUILD-T067` | BUILD-T066 build: Move to roxmltree 0.21.3 without refusing a `.wsf` that opens with `<?XML ... ?>` |
@@ -104,7 +104,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for TEST-T062.
+  counter goes.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -1007,9 +1007,6 @@ that.
 - [ ] **TEST-T061** test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names.
   `tests/repository/fuzz_seed_exclude.rs` names it `rssig-seed-exclude`, so two runs in one checkout collide. Two more names are fixed: `rssig-msi-test-signing`
   (`engine/src/tests/msi_fixtures.rs`, in the system's temporary directory) and `builds` in `tests/repository/name_decoders.rs`, kept on purpose so a later run compiles nothing again.
-- [ ] **TEST-T062** test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take.
-  PATH-041 refuses the certificates of the largest `OneLarge` names in `bundle_report_figures` (run on 2026-12-24) and, by reading, of the
-  widest spare issuers in `set_order_figures`, so those rows measure a refusal. LIMIT-T027 measures with the first. Found in DOC-T052.
 - [ ] **TEST-T063** test: Give each gap `make break-conditions` lists for `cycle.rs` and `milestones.rs` a row, or a reason.
   BUILD-T054 made the run for changed checks; the checks already on main were never broken so. These two come first. Detail, with what the
   run lists for every check, in
@@ -1023,6 +1020,9 @@ that.
 - [ ] **TEST-T066** test: Give a case whose command line the base refuses its own kind in the verdict report.
   The kind needs no `covers` and may be named by family; until then a renamed option's cases are named one by one. A root
   or CRL the base cannot read is `exit 2 []` too: only `stderr`, which `Verdict` in `tests/spec.rs` drops, tells them apart.
+- [ ] **TEST-T067** test: Name how each row of `listed_points/tests.rs`'s figure tests ends, and have CI catch a limit that refuses a figure row.
+  `certificate_point_figures` and `path_name_figures` assert no ending, and with `RSSIG_FIGURE_ROW` preset they and `held_memory_figures` run one row and pass.
+  CI runs no short form of the rows of `Chains` but with `Purposes`, of `Unused` and `Trusted`, or of the widest files of `bundle_report_figures`.
 
 ### BUILD
 
