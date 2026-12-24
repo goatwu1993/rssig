@@ -206,11 +206,13 @@ its fix push.
 ## From PR #415 (CAB-T001)
 
 - **A pull request that numbers entries of existing code changes no
-  function**, so BUILD-T035's mutation run over the functions a branch changes
-  has nothing to run on. Rounds 1, 2, 3 and 7 each found a CAB check that no
+  function**, so `make mutants` over the functions a branch changes has
+  nothing to run on. Rounds 1, 2, 3 and 7 each found a CAB check that no
   test held, by mutants made by hand (reported: 53 by the session, then 318
-  by a script). To add: for such a pull request, where the run goes; the
-  session suggests that BUILD-T035 also take named files or functions.
+  by a script). `MUTANTS_FILE` now takes a whole file (docs/testing.md,
+  "Mutants of the changed functions"), but the tool changes nothing inside an
+  `ensure!`, as most of a parser's checks are (BUILD-T063). To add: that such a
+  pull request makes that run, and breaks those conditions by hand until then.
 - **A test that does not compile without `std`** was pushed after round 3;
   round 4 found "Lint" and "Library features and no_std" red. `make quick`
   does not build the reduced feature sets; `make lint` does. BUILD-T024
@@ -255,8 +257,8 @@ its fix push.
 
 ## Held elsewhere
 
-Mutants before round 1: BUILD-T035 and [doc-t048.md](doc-t048.md), and for a
-repository check [`make break-conditions`](../testing.md#breaking-each-condition-of-a-check).
+Mutants before round 1: [doc-t048.md](doc-t048.md), and for a repository check
+[`make break-conditions`](../testing.md#breaking-each-condition-of-a-check).
 Breaking each rule of `scripts/pr-check.sh`: BUILD-T039. Two builds in one
 target directory: BUILD-T053 and [doc-t039.md](doc-t039.md). New sentences
 against the code, and a new task's text against its sources: DOC-T050. A follow-up's class: [doc-t049.md](doc-t049.md).

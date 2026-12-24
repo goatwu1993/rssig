@@ -298,6 +298,94 @@ The session's reading stands behind those, and so do the repository tests CI
 runs: `tests/repository/tasks.rs` for the form of the number table and the
 task IDs, `tests/repository/milestones.rs` for the task lists (DOC-T049).
 
+## Mutants of the changed functions
+
+`make mutants` (BUILD-T035; `tests/repository/mutants.rs`) runs
+[cargo-mutants](https://mutants.rs) over the functions a branch changes and
+lists each change to them that no test catches. It is for before round 1 of a
+review, when it takes the place of mutants made by hand, but for what it does
+not see (the list that ends this section): above all a condition inside a macro
+call, such as `ensure!`. The tool is one to install, and nothing else needs it;
+the target prints the command when it is missing.
+
+A function is taken whole, with the functions nested in it, when a line of it
+was added or changed, or one removed from inside it, since the branch left
+`origin/main` (`MUTANTS_BASE` names another base), uncommitted and untracked
+files included.
+A mutant outside a function, in a constant's value, is taken when its own line
+changed. Each mutant is built in a copy of the tree in the system's temporary
+directory, and the unit tests and test targets of both packages run on it.
+`tests/manifest.rs` and `tests/repository.rs` do not: they read the
+repository's text, so they would catch a mutant by its spelling.
+
+```sh
+make mutants
+make mutants MUTANTS_FILE=engine/src/parse/cab.rs
+make mutants MUTANTS_FILE=engine/src/parse/cab.rs MUTANTS_FLAGS='--re walk_tables'
+make mutants MUTANTS_FLAGS='--shard 0/4'
+```
+
+`MUTANTS_FILE` takes whole files, changed or not: for a pull request that pins
+what existing code does and changes no function. `MUTANTS_FLAGS` goes to
+cargo-mutants; `--re` keeps the mutants whose name, as `cargo mutants
+--workspace --list` prints it, matches, and with them every mutant that
+deletes a field of a struct expression, which version 27.1.0 does not filter.
+Both variables are split at blanks and take no quotes: write `.` for a blank
+in a pattern, and `$$` for `$`, which make reads itself. The run fails when a
+file has no mutant or the flags leave none.
+
+The run first builds and tests a copy with nothing changed. A mutant that a
+test catches then ends at the first test program that fails, and one that no
+test catches takes every test, so a missed mutant costs the most. Start the run
+in the background. cargo-mutants prints the time of each mutant it lists, and
+of the others too with `MUTANTS_FLAGS='--caught --unviable'`; on four cores,
+with cargo-mutants 27.1.0 and Rust 1.97.0, `make mutants` took about 130
+seconds for a missed one, 20 seconds for a caught one, 1 second for a change
+that does not compile, and 5 minutes for the copy with nothing changed
+(2026-12-24). `--shard` splits a long run in parts. The run ends by
+printing where its lists and logs are; it keeps those of the run before it as
+`mutants.out.old` beside them and removes older ones, so copy each part's.
+
+A copy leaves out what git ignores, and also a tracked file that a personal
+rule ignores (`.git/info/exclude`, or git's global excludes): a test that reads
+one then fails with nothing changed.
+
+The run ends with status 0 whatever it lists, and fails when a test fails with
+nothing changed. Each line `MISSED` is one of these:
+
+- **a test gap**: add the case or test that fails on it;
+- **code that decides nothing**: take it out;
+- **no gap**: the mutant gives the same outcome for every input. It is left;
+- **code this build leaves out** (below): this run cannot tell. Look for the
+  test under the build that compiles it; with none, it is a test gap.
+
+A gap in a function the branch touches but in a line it does not is a task
+when it is not fixed (AGENTS.md, "Review findings"). A `TIMEOUT` is a mutant
+that made the tests run five times as long as they do, most often a loop
+without an end, and counts as caught.
+
+What it does not see:
+
+- anything inside a macro call, so no condition of an `ensure!` or a
+  `matches!`: a parser's checks are most often such conditions. Until
+  BUILD-T063, break those by hand;
+- code the default features of a test build leave out, such as `fuzzing`, a
+  build without `std` or another system's: its mutants are all listed;
+- a method or associated function named `new`, an `impl Default` and an `unsafe fn`, which the tool
+  never mutates: a branch that changes nothing else is told that no function
+  differs;
+- a removal just above a function, such as that of its first `#[cfg]`
+  attribute, which counts as outside it;
+- that a test caught a mutant by its spelling: some that do run read the
+  engine's source, such as `product_code_reads_nothing_out_of_details`;
+- documentation tests, which do not run, and the repository checks, which are
+  not mutated: [`make break-conditions`](#breaking-each-condition-of-a-check)
+  is for those;
+- a helper of tests under `#[cfg(all(test, ...))]` inside a product file,
+  which the tool takes for product code. `tests.rs` and `tests/` are left out;
+- what the tool never changes: a literal, a match arm's pattern, an
+  argument. An empty list is no proof that the tests hold every rule.
+
 ## Measured figures
 
 A change that removes or loosens a bound on the time, memory or work a file
@@ -1455,6 +1543,7 @@ with a pattern.
 | Release support | `tests/repository/release.rs` runs the Cargo that runs the tests (the `CARGO` variable, or `cargo` on `PATH` without it; never the `rssig` binary). `no_product_build_compiles_pem_rfc7468` (BUILD-T031) reads `cargo tree --locked --workspace --all-features --target all --edges normal,build` and requires no pem-rfc7468 in it, since product code reads PEM with its own reader (TRUST-009); so that a check that read too little does not pass, it requires that tree to hold `schannel` (a Windows dependency, listed only when every target is read) and the same tree with `dev` edges to hold pem-rfc7468. `no_locked_dependency_requires_a_newer_rust_than_the_declared_msrv` reads `cargo metadata --locked --all-features --filter-platform <host> --filter-platform thumbv7em-none-eabi` and requires both workspace members to declare the root package's `rust-version` (the [MSRV](release.md#supported-toolchain); both inherit it from the workspace, which the check does not itself read) and no locked dependency of the host or `thumbv7em-none-eabi`, with every feature of both packages and every dev-dependency, to declare a newer one (other targets' own dependencies and `fuzz/Cargo.lock`, which needs nightly, are outside it); it fails if no dependency declares one, so a misread graph does not pass. Each Cargo command runs `--offline` first and online only if that fails (a failure reports both errors), so a run without network passes once Cargo's cache holds every manifest; on a cold cache Cargo downloads those of dependencies the build left out, other platforms' included for the `cargo tree` check. `packaged_crates_ship_only_sources_and_licence_files` runs `cargo package --list --locked --allow-dirty` for each package and allows only Rust sources under `src/` outside a `tests.rs` file or `tests/` directory at any depth or a by-product there (a path segment starting with `.` or ending in `~`), as both `include` lists exclude them (they take only `src/**/*.rs`), `LICENSE`, `NOTICE`, the application's `README.md`, and Cargo's `Cargo.toml`, `Cargo.toml.orig`, `Cargo.lock` and `.cargo_vcs_info.json`; it fails if `src/lib.rs` is missing. `every_engine_feature_has_a_packaged_build` reads the engine's features with `cargo metadata --locked --no-deps` and requires each to be in a host set of `scripts/package-features.txt` or `covered` there, every name there to be an engine feature, no set listed twice in any order, and every set of CI's two library jobs kept, host and `thumbv7em-none-eabi` (BUILD-T010). `the_package_check_script_builds_each_set_with_cargos_toolchain` (Unix) runs `scripts/package-check.sh` with stand-ins for Cargo and rustc that log their arguments, from a directory other than the root by its absolute path and from the root by its relative path with a `CDPATH` set, and requires every set's build from the root with the flags passed through and logged as run, a failing build to fail the script with no build after it, a signal to end it with that signal's status and its temporary directory removed (a signal ignored when the tests started, as under `nohup`, cannot be delivered and its case is skipped with a message), relative paths in `CARGO` and `RUSTC` to be the caller's, a `CARGO` path with blanks, a multi-word `CARGO` (split on blanks, tabs included), the rustc of Cargo's toolchain asked with its `+toolchain` as `RUSTUP_TOOLCHAIN`, and the no_std builds skipped with a message where it lacks the target. `the_package_check_runs_cargo_with_a_private_cargo_home` (Unix) runs the script with stand-ins and requires its private `CARGO_HOME` (under the target directory, absolute or relative, or the checkout's `target/` for a copy of the script) to be the same every run, the `rssig-*` extractions of an earlier run removed and the published crates' kept, the caller's registry index, downloads and configuration linked and the caller's home unchanged, a real directory Cargo downloaded kept unless the caller has one, nothing linked when the caller's `CARGO_HOME` is the private home however spelled (a link to it, a trailing slash, a `..`), and that no run touches this checkout's `target/`. `the_documented_package_sets_are_the_built_ones` parses the "Engine features" table of this document with `pulldown-cmark` and requires its host and `thumbv7em-none-eabi` sets to be the file's, in order. Version parsing, the three judgements and the table reading have tests on constructed inputs. On Unix, `lint_features_lints_every_ci_set` runs `make lint-features` (it needs GNU `make` and `sed`) with `CARGO=echo` and requires that it run exactly one Clippy command and nothing else, warnings denied, for the engine under each host set of `scripts/package-features.txt` and `verify` and for the application under each of `crl-fetch`, `system-roots` and `cli`, and that the target fails, running nothing, when it reads no host set (`LINT_SET_FILE=/dev/null`), that the dry run of `make lint` holds that of `make lint-features` and its `lint` rule runs it on a line that ignores no error, and that a stand-in Cargo failing one set (`msi` in the engine's loop, `system-roots` in the application's) fails the target with nothing run after that set (BUILD-T016). `lint_release_lints_every_test_only_feature_without_debug_assertions` (Unix) does the same for `make lint-release` (BUILD-T018): exactly the release Clippy commands of its sets and the workspace run, each test-only feature of the engine (read from the "Testing only" and "Fuzzing only" comments of `engine/Cargo.toml`) alone and in a combination, the features each of the application's dev-dependency, `fuzz/`, `limbo/` and `pkits/` enables for the engine (less `verify`) run as one set, every command passing `--config profile.release.debug-assertions=false` (so a `[profile.release]` in a Cargo configuration file and `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS` cannot turn them on; a package override or `RUSTFLAGS=-Cdebug-assertions` in the caller's own environment still can, and CI has neither), no mention of debug assertions in the workspace manifest or a `.cargo/config` file, the dry run of `make lint` holding that of `make lint-release` on a line that ignores no error, and a stand-in Cargo failing one set or the workspace run stopping it there. |
 | Development commands | `tests/repository/cycle.rs` (BUILD-T022; see [Development cycle](#development-cycle)). `every_listed_target_has_a_help_line` requires every phony target of the Makefile to have a `## ` help text on its rule line, unless the test lists it as a helper of another target with a reason, requires each help text to belong to a phony target, and requires `make help` to print exactly those targets, `help` and `quick` first (with `MAKEFILES` set, which must not displace the Makefile). `quick_runs_only_what_lint_runs_besides_the_repository_tests` compares dry runs (Cargo as `echo`): every command of `make quick` is one of `make lint` but the repository tests and the toolchain note, `quick` keeps its formatting (all four crates), drift, repository-test and Clippy commands, and it ends with the note. `bare_make_runs_the_tests` requires bare `make` to run `cargo test --locked`, not list the targets. The help and `quick` comparisons each have a test that feeds a broken input and requires the problem (`a_target_without_help_or_with_stray_help_is_reported`, `a_help_listing_that_differs_from_the_help_texts_is_reported`, a planted extra command and a dropped command for `quick`). `lint_checks_the_documentation_without_warnings` (Unix) requires the dry run of `make lint` to run `cargo doc --no-deps --locked --workspace --all-features` with `RUSTDOCFLAGS="-D warnings"`, with and without `--document-private-items`, `make lint-doc`, run with a stand-in Cargo, to document exactly the engine's host sets of `scripts/package-features.txt` and `verify` and the application's three, each with `-D warnings` although the caller sets `RUSTDOCFLAGS` and `CARGO_ENCODED_RUSTDOCFLAGS`, to fail running nothing but the two workspace runs when it reads no host set, and to fail, running nothing after, when a set in either loop fails, the `lint` rule to run `lint-doc` on a line that ignores no error and the Makefile to unexport `CARGO_ENCODED_RUSTDOCFLAGS` (BUILD-T023), and then `scripts/lint-doc-tests.sh` to check the workspace with every feature and each package under the same reduced sets, a failure of which fails the target too (BUILD-T028). |
 | Toolchain note | `tests/repository/toolchain.rs` (BUILD-T060; see [Development cycle](#development-cycle)). Runs `scripts/toolchain-check.sh`, which `make quick` ends with, with stand-ins for Cargo and rustup: a toolchain older than the newest stable is named, part by part as numbers (`a_toolchain_older_than_the_newest_stable_is_named`), and so is an older Clippy under a newer Cargo (`a_clippy_older_than_the_newest_stable_is_named_under_a_newer_cargo`); one as new or newer gets no note (`a_toolchain_as_new_as_the_newest_stable_gets_no_note`); with no stable named or no version of Cargo or Clippy the script says it compared nothing (`a_toolchain_that_cannot_be_compared_is_said_so`); it calls only `cargo --version`, `cargo clippy --version` and `rustup check`, the last with rustup's download limit and no retry (`the_toolchain_is_only_asked_about_and_the_download_is_limited`); every case exits 0. |
+| Mutation run | `tests/repository/mutants.rs` and `mutants_selects_the_run` in `tests/repository/cycle.rs` (BUILD-T035; see [Mutants of the changed functions](#mutants-of-the-changed-functions)). The run itself is ignored. The others hold which functions a diff touches (`the_mutants_of_a_touched_function_are_chosen`), that the branch is read from where it left main to the working tree (`a_branch_is_read_from_where_it_left_main_to_the_working_tree`, Unix), what cargo-mutants is given (`cargo_mutants_is_given_the_changed_functions_and_every_test`, Unix), when no run is made (`a_run_with_nothing_to_try_is_not_made` and `a_base_git_does_not_know_stops_the_run`, Unix), that a new test target runs on each mutant (`the_tests_of_both_packages_run_on_a_mutant`), which statuses of cargo-mutants pass (`only_a_run_that_was_made_passes`), that the run ends as they say (`the_run_ends_as_cargo_mutants_does`, Unix) and that the target selects the run, passes it the three variables and says how to install the tool. |
 | Conditions of a check | `tests/repository/break_conditions.rs` (BUILD-T054, Unix): the run of `make break-conditions` ([below](#breaking-each-condition-of-a-check)), and its unit tests; `a_run_lists_what_no_test_fails_without` makes the run on a small package with an entry in each list of the report. `break_conditions_selects_the_run` in `cycle.rs` requires the target to select the run. |
 | Test-code documentation | `tests/repository/lint_doc.rs` (BUILD-T028, Unix). `lint_doc_tests_reports_the_docs_of_test_code` runs `scripts/lint-doc-tests.sh` on a workspace it writes, with real Cargo and rustdoc, and requires a broken link to be reported on a `#[test]` function (indented, with other attributes, in a binary, in an integration test), in a test target without a harness, on a `cfg(test)` helper and on a `#[doc(hidden)]` item, a link to a dev-dependency to resolve, the workspace's files to be unchanged, one without the broken links to pass (a `#[test]` outside a test module that uses a dev-dependency included), and a link on a `fn` in a function body or a `thread_local!` static to stay unreported. It runs the script with a `CDPATH`, `-g`, `-O` and `-l` in `RUSTFLAGS`, a compiler cache that is not there and relative paths to Cargo, rustc and rustdoc, and requires a held lock, a failing `find`, and a module or a member outside the copied directories to fail the run, and a second workspace sharing the target directory to get a copy of its own. The script does not apply the levels of a `[lints.rustdoc]` table, so `no_manifest_sets_rustdoc_lints` fails on a manifest that mentions rustdoc. |
 | Task tracking | `tests/repository/tasks.rs` checks that `TODO.md` holds open tasks only (a top-level checkbox item is an open entry `- [ ] **<ID>** …`, and a checked item is reported unless it is a nested step that does not start with a task ID, however marked up), that its "Next task numbers" table has one row per scope in `scopes.yml`, that every open entry and `docs/tasks/` document names a listed scope (a document is a regular file named exactly for its ID in lowercase), that the table repeats no scope, that each row's last taken is the ID just below its next one with a title (so two PRs taking one number conflict in git), that no two open entries share an ID and each heading is exactly its ID, that every task ID named in any tracked text of the tree (untracked files, `docs/tasks/` entries included, other checkouts, build output and by-products are not read; where the tree is not its own git checkout, or git is missing or fails, every text source is read instead, so the check needs no git; a symbolic link the scan would walk or read is reported, not followed, and one that leads nowhere is ignored) is below its scope's next number, so the table counts past every number in use (it cannot see a new task take an old, lower number), that each `docs/tasks/` document is of an open task and says so ("Task detail for"); and that `CHANGELOG.md` merges by union and has one form throughout (`the_changelog_is_one_line_a_pull_request_in_three_groups`, DOC-T057): the sections "## Unreleased", `## <version> — <date>` and, last, "## Baseline"; in each the groups Features, Fixes and Others in that order, all three under "Unreleased" and none empty in the others; and in a group only lines `- **<scope>:** <text> (#<number>)` of at most 120 characters, the scope one of `scopes.yml` or left out, no task ID and no title's type in front, one number at the end, and no number twice in the file; above the sections one line shows the form. A commit of no pull request stands as its first eight digits, never under "Unreleased". `each_other_form_of_a_changelog_line_is_named` breaks each rule. |

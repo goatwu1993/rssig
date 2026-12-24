@@ -81,9 +81,9 @@ before a change to AGENTS.md or a skill that is more than
   `listed_points/tests.rs` fail on a child that does not exit 0 and read no
   filter.
 - **Mutants before round 1.** A line to add to the `review-loop` skill's
-  "Before round 1": a mutation run over the changed production lines.
-  BUILD-T035, open, adds the run and documents it in docs/testing.md; the
-  skill's line is what it does not name. The report's one test gap was found by
+  "Before round 1": `make mutants`, over the functions the branch changes
+  (docs/testing.md, "Mutants of the changed functions"), which no skill
+  names yet. The report's one test gap was found by
   mutating by hand.
 - **A bound quoted in several documents.** A repository test to add: the
   sentence between two markers is identical wherever it is quoted. Today

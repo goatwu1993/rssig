@@ -95,7 +95,7 @@ that.
 | `TEST` | `TEST-T065` | TEST-T064 test: Compare main, the head and OpenSSL on generated inputs for a change to CRL or path handling |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T060` | DOC-T059 docs: Keep a low-risk pull request's changelog line out of a release that main made since |
-| `BUILD` | `BUILD-T063` | BUILD-T062 build: Take the changelog line out of each pull request, and have the release write its section |
+| `BUILD` | `BUILD-T065` | BUILD-T064 test: Write the stand-in programs of every repository test from a process of its own |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1094,12 +1094,6 @@ that.
   program, run `rssig --version >&-` and expect exit 2: no job builds the release `rssig` program, so losing the probe's link section
   (`src/startup.rs`, one for Linux and one for macOS) would go unseen. `output-stream` in docs/cli.md names only the unit test: add this check.
   Its cost, as the option stated: about 2 to 3 runner minutes a job (an estimate).
-- [ ] **BUILD-T035** build: Add `make mutants`, a mutation run over the functions a branch changes.
-  Reviewers and authors made mutants by hand (PRs #282, #303, #306, #329); 176 of the 248
-  rounds with a code or test finding had test findings only (DOC-T026). Run
-  cargo-mutants over the functions the diff changes before round 1 and list the survivors; document it in
-  docs/testing.md. It is a tool to install, not a dependency of either package, and does not reach the
-  repository checks' own parsers. TEST-T002 is about mutated fixtures, not this.
 - [ ] **BUILD-T037** build: Push the tags `v0.2.0` and `v0.3.0`, or correct the texts that name them (owner decision).
   `git ls-remote --tags origin` prints nothing, while [docs/release.md](docs/release.md#versioning-before-10) says 0.2.0 and
   0.3.0 "are tagged on GitHub only" and gives an install line with `--tag v<version>`. The release
@@ -1110,7 +1104,7 @@ that.
   It prints only those whose title names a task, so PR #257, open since 2026-12-12 and in conflict with main, is
   invisible to a coordinator. Print the others in a list of their own.
 - [ ] **BUILD-T039** build: Run a break-each-rule check of `scripts/pr-check.sh` before review.
-  BUILD-T035's cargo-mutants mutates Rust only. Before round 1 of a change to that script, break each documented
+  `make mutants` mutates the Rust of the two packages only. Before round 1 of a change to that script, break each documented
   rule in turn, run `tests/repository/pr_check.rs` and list the rules no test fails without; document the run in
   docs/testing.md.
 - [ ] **BUILD-T044** build: Check that the first daily run on main tests on macOS and a push's run does not.
@@ -1151,6 +1145,14 @@ that.
 - [ ] **BUILD-T062** build: Take the changelog line out of each pull request, and have the release write its section (owner decision: it changes AGENTS.md).
   Owner decision (PR #433): "lets hand written when release" (2026-12-24), typed. The owner sees the words it changes in
   AGENTS.md and the skills before they merge. The places, and what must be on main before it starts, are in [build-t062.md](docs/tasks/build-t062.md).
+- [ ] **BUILD-T063** build: Try the conditions inside `ensure!` and `matches!` in `make mutants`.
+  cargo-mutants 27.1.0 changes nothing inside a macro call, and product code has 339 `ensure!` and 67 `matches!` (2026-12-24), among
+  them most checks of the parsers: `engine/src/parse/cab.rs` has 23 `ensure!` and no mutant of a condition in one. The session finds out whether the
+  copy that is mutated can have them written as `if`, or whether another tool or a script does it. Found by the review of BUILD-T035 (PR #425).
+- [ ] **BUILD-T064** test: Write the stand-in programs of every repository test from a process of its own.
+  A test that writes a program and runs it can fail with "Text file busy" when another test starts a program while the first still has the
+  file open. PR #425's own tests did, in CI and in 4 of 600 runs here, until `stand_in` in `tests/repository.rs` wrote theirs. The other modules
+  that call `set_permissions` under `tests/repository/` still write their own.
 
 ### CRL
 

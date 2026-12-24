@@ -32,9 +32,6 @@ not make; the last section is from a later audit.
   `make pr-check` wants a lower-case start.
 - Neither the take-task nor the review-loop skill says what to do where a
   subagent cannot start or takes no `effort`.
-- BUILD-T035 does not say whether a surviving mutant is fixed, tracked or
-  dismissed, or whether the run becomes a step of the review-loop skill;
-  DOC-T048 weighs such a step too, over changed lines and not whole functions.
 - BUILD-T009's question does not name `actions/download-artifact`, or whether
   the archives go to a draft release.
 - LIMIT-T032's entry does not say which of its figures go, nor its bound under
