@@ -124,7 +124,8 @@ skill the commit, the title and the description. What they leave open:
   does) has no fixture or case to add; each test it adds is shown to fail
   once against a deliberately broken copy of what it guards.
 - A change to what a result carries (a field, a detail, how many entries a
-  report lists) is one users can see, and `changelog` holds its line.
+  report lists) is a contract change: it gets its migration note (AGENTS.md,
+  "Release status"), since the changelog's one line cannot hold it.
 - Something `must_not_change` names that the work would move: stop, rewrite
   the scope, and ask where AGENTS.md says to. What the pull request adds or
   changes is inside the task, whatever `changes` lists. A real defect or

@@ -993,6 +993,22 @@ Authentication or has no extKeyUsage, gain `required_eku` beside the
 would do. A `chain_carries_eku` failure had both already. Both members are
 additions; no verification result changes.
 
+#### A partition CRL's scope is matched as RFC 5280 section 6.3.3 matches it
+
+The listing of a partition now counts when the partition is named by a
+directoryName, an issuer-relative name, a dNSName or another name form, by a
+URI the certificate lists in a point with reasons or with a cRLIssuer naming
+the CRL's issuer, or by the issuer's name or an issuerAltName entry. A
+certificate it lists is `certificate_revoked` where it verified beside a full
+CRL that does not list it. Matched through a point with neither reasons nor a
+cRLIssuer or, when no point matches, by the issuer's name or an issuerAltName
+entry, such a partition also decides alone: a certificate that was
+`revocation_unknown`, or `invalid_crl` (`distribution_point_scope`) where it
+lists no points, now verifies when the partition does not list it (CRL-009,
+CRL-010, CRL-021, CRL-T126). For a certificate whose issuerAltName is
+malformed or repeated, every named partition's listing counts and none decides
+on that name. No API changes.
+
 #### A certificate of more than 16 issuer-relative distribution points is refused for a partitioned CRL
 
 A certificate on the path whose cRLDistributionPoints lists more than 16
@@ -1569,7 +1585,7 @@ as another OID; the dotted string holds the valid ones exactly (an arc past
 TSA-005, ALG-T007, TSA-T011, INSPECT-T004). Compare the string, or parse it
 yourself. A TSTInfo whose policy is such a valid OID
 now verifies where it failed, and one with a padded arc fails where it
-verified ([Changelog](../CHANGELOG.md), 0.3.0).
+verified.
 
 #### A UniversalString name value is held under a private tag
 
@@ -1900,9 +1916,9 @@ text of `std::io::ErrorKind` (`"NotFound"`, `"PermissionDenied"`,
 `"Uncategorized"`); it is now one snake-case name of the vocabulary under
 [`read_failed`](problems.md#read_failed) (`not_found`, `permission_denied`),
 or `other` for a kind outside it. Compare the JSON string exactly against
-those names; the CHANGELOG gives the old and new spelling of every listed
-kind, and every other `Debug` name, such as `FilesystemLoop` or `WouldBlock`,
-is now `other`. No verification result changes (LIB-T020).
+those names. Each listed name is the kind's `Debug` name in snake case
+(`StaleNetworkFileHandle` is `stale_network_file_handle`), and every other
+`Debug` name, such as `FilesystemLoop` or `WouldBlock`, is now `other`. No verification result changes (LIB-T020).
 
 #### Error messages are words, and path failures have `details.failure`
 
@@ -1936,8 +1952,13 @@ and `Display` for the same names. Match the variant, or compare the JSON
 string exactly against those lowercase names. `NameAttribute.asn1_tag` stays a `String`, now one of the
 snake-case names [ASN.1 tags](compatibility.md#asn1-tags) defines
 (`utf8_string`, `printable_string`, `context_specific_0_constructed`) instead
-of `der`'s `Debug` text (`Tag(0x0c: UTF8String)`); the CHANGELOG gives
-examples of old and new spellings, and the section defines every name. No verification result changes (LIB-T015).
+of `der`'s `Debug` text: `Tag(0x0c: UTF8String)` is `utf8_string`,
+`Tag(0x12: NumericString)` `numeric_string`, `Tag(0x13: PrintableString)`
+`printable_string`, `Tag(0x14: TeletexString)` `teletex_string`,
+`Tag(0x16: IA5String)` `ia5_string`, `Tag(0x1a: VisibleString)`
+`visible_string`, `Tag(0x1e: BMPString)` `bmp_string` and
+`Tag(0xa0: CONTEXT-SPECIFIC [0] (constructed))`
+`context_specific_0_constructed`. No verification result changes (LIB-T015).
 
 #### The closed string vocabularies are enums
 

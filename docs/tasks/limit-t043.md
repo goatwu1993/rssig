@@ -604,8 +604,8 @@ Step 4 changes `docs/cli.md` ("Output contract"), `docs/library.md` (with the
 migration note), `docs/compatibility.md` ("Schema versions", "Supplied
 artifacts and selected evidence" and the states table), `docs/glossary.md`
 ("signature outcome", "selected evidence", "verification state" and
-"discounted listing" name members that go), `docs/boundaries.md`, the format
-pages that describe members that move, and the changelog; each other step documents what it adds or removes. CRL-T002
+"discounted listing" name members that go), `docs/boundaries.md` and the format
+pages that describe members that move; each other step documents what it adds or removes. CRL-T002
 follows step 4, where the CRL a path used has a place (`Path::revocation`).
 CRL-T070 reads `signature_outcomes`, which step 4 moves.
 

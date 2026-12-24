@@ -3,8 +3,8 @@
 # union merge can leave; a line is changed to `out <ID>`, never deleted, so
 # that an old line the merge brings back is such a second listing.
 milestones/*.txt merge=union
-# Each branch adds its entry at the top of "Unreleased", so both are kept.
-# What the merge can leave wrong is checked: a repository test reads for an
-# entry repeated, cut off or put together from two, and `make pr-check` for one
-# left under a release or brought back (docs/testing.md).
+# Each branch adds its one line at the top of a group of "Unreleased", so both
+# are kept. What the merge can leave wrong is checked: a repository test reads
+# for a pull request with two lines, and `make pr-check` for a line left under
+# a release or brought back (docs/testing.md).
 CHANGELOG.md merge=union

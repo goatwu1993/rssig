@@ -401,6 +401,27 @@ A change since, which raises no version:
   only a record held and a live text rests on moved to where its rule lives; the
   records are in git history, in `docs/tasks/` at commit `019386d`.
 
+### 15: one changelog line for each pull request (2026-12-24)
+
+- `CHANGELOG.md` has one line for each merged pull request, under Features,
+  Fixes or Others, where it had long entries for changes users can see
+  (DOC-T057, PR #421). The owner's words are below; the older releases were
+  converted from the commits' titles.
+- What a session does differently: every pull request adds its line, one with
+  no task included, in the first push after it is opened. `make pr-check` then
+  fails without it, and a repository test refuses any other form. What a user
+  must know goes in a migration note.
+- Owner, 2026-12-24: "for the changelog. only allow conventional changelog
+  style, with #pr nimber at the end", then "feature:", "fix:" and "others: ( non
+  fix and feat come here)", and "can check release please". To "Who writes the
+  lines?": "Each pull request writes a line". Not chosen: "A script, from titles
+  (Recommended)", "The release-please action". To "What happens to the old
+  text?": "Convert every release". Not chosen: "Replace Unreleased only
+  (Recommended)", "Keep the old, new from now".
+- The owner saw the new words of AGENTS.md and the skills before they merged and
+  chose "Use this wording (Recommended)" (2026-12-24). Not chosen: "Skip PRs
+  with no scope", by which a `docs: ...` pull request would add no line.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

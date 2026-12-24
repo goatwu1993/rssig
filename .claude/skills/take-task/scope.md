@@ -13,7 +13,7 @@ which goes when the scope has been checked.
 ```yaml
 outcome: >-
   One sentence: what is true after the task that is not true before.
-changelog: none          # or the line for "Unreleased", if users can see it
+changelog: "**crl:** what the pull request changes"   # its line, without the number
 changes:                 # every site: a file and what in it, or an entry ID
   - "`path/to/file.rs`, `function_name`: what changes"
   - "`path/to/new_test.rs` (new): what it holds"

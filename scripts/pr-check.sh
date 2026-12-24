@@ -26,7 +26,8 @@
 # (BUILD-T034): no section main has as released gains an entry, and a commit
 # that adds a release leaves none under "Unreleased"; an entry main took out or
 # reworded is named, and what the commit changes there printed, and neither
-# fails anything.
+# fails anything. Once a pull request is open, one line there ends with its
+# number, under the group of its title's type and with its scope (DOC-T057).
 #
 # The title and the description are those of the branch's open pull request.
 # PR_CHECK_DESCRIPTION names a file to read as the description in its place,
@@ -467,6 +468,29 @@ if [ -n "$pull" ]; then
   body="$(sed -n '3,$p' <<<"$pull" | tr -d '\r')"
   [ "$title" = "$subject" ] ||
     fail "the pull request's title is not the commit's subject: $title"
+  # Its line in the changelog, which ends with its number. The form of every
+  # line is the repository test's (tests/repository/tasks.rs).
+  number="$(head -n 1 <<<"$pull")"
+  case $subject in
+  feat[\(:]*) group="### Features" ;;
+  fix[\(:]*) group="### Fixes" ;;
+  *) group="### Others" ;;
+  esac
+  if ! lacks HEAD CHANGELOG.md; then
+    # The group of each line of its own, and "another scope" for one whose
+    # scope is not the title's.
+    own="$(changelog_of HEAD | awk -v end="(#$number)" -v named="${scope:+- **$scope:** }" '
+      /^#/ { group = $0 }
+      substr($0, length($0) - length(end) + 1) == end {
+        right = named == "" ? !/^- \*\*/ : index($0, named) == 1
+        print group (right ? "" : " with another scope")
+      }')"
+    if [ -z "$own" ]; then
+      fail "CHANGELOG.md has no line that ends with (#$number), the pull request's: add it under \"$group\" of \"## Unreleased\" or, for the pull request that makes a release, of that release"
+    elif [ "$own" != "$group" ]; then
+      fail "CHANGELOG.md does not have one line that ends with (#$number) under \"$group\" with the title's scope, or none where it has none, but under: $(paste -sd , - <<<"$own")"
+    fi
+  fi
 fi
 if [ -n "${PR_CHECK_DESCRIPTION:-}" ]; then
   if [ -f "$PR_CHECK_DESCRIPTION" ]; then

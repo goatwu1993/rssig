@@ -7,14 +7,13 @@ scope is right where the two differ ([docs/harness.md](docs/harness.md#the-task-
 an entry opened before DOC-T027 is not held to this. A finished
 task is removed by the PR that finishes it: its record is that PR and its
 squash commit, whose subject, or body when it finishes several, names the
-task ID (`git log --grep CRL-T078`),
-and a change users can see gets a line in [CHANGELOG.md](CHANGELOG.md).
+task ID (`git log --grep CRL-T078`). Every pull request has a line in
+[CHANGELOG.md](CHANGELOG.md).
 An owner's answer to an open task is a line in its entry until the PR that
 finishes the task moves it to where its rule lives; an answer that keeps
 today's behavior finishes the task at once (the owner-question skill). Tasks
 finished before 2026-12-02 are in git history, some under no commit that
-names them (`git show 1116b09:TODO.md` lists them), and what users could see
-of them is in the changelog.
+names them (`git show 1116b09:TODO.md` lists them).
 Within each priority, tasks are grouped by scope under a `### <SCOPE>` heading,
 in the order of the scope's first task. Confirmed correctness regressions come
 before planned refactoring. Unchecked
@@ -95,7 +94,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T063` | TEST-T062 test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T059` | DOC-T058 docs: Add what the sessions of 2026-12-24 reported about review rounds and the merge turn |
+| `DOC` | `DOC-T060` | DOC-T059 docs: Keep a low-risk pull request's changelog line out of a release that main made since |
 | `BUILD` | `BUILD-T060` | BUILD-T059 build: Name two types in module comments without a link |
 
 ## P0 — Verification correctness and bounded work
@@ -1067,7 +1066,7 @@ that.
   repository checks' own parsers. TEST-T002 is about mutated fixtures, not this.
 - [ ] **BUILD-T037** build: Push the tags `v0.2.0` and `v0.3.0`, or correct the texts that name them (owner decision).
   `git ls-remote --tags origin` prints nothing, while [docs/release.md](docs/release.md#versioning-before-10) says 0.2.0 and
-  0.3.0 "are tagged on GitHub only" and CHANGELOG.md's install lines use `--tag v0.3.0` and `--tag v0.2.0`. The release
+  0.3.0 "are tagged on GitHub only" and gives an install line with `--tag v<version>`. The release
   commits are `dc49015` (0.2.0, PR #164) and `f2cab79` (0.3.0, PR #259); a tag is the owner's to push.
 - [ ] **BUILD-T038** build: List in `make status` the open pull requests that name no task.
   It prints only those whose title names a task, so PR #257, open since 2026-12-12 and in conflict with main, is
@@ -1560,15 +1559,12 @@ that.
 - [ ] **DOC-T055** docs: Shorten AGENTS.md and the skills without changing a rule (owner decision: it changes AGENTS.md).
   Owner (2026-12-24): "not onlu tasks, can shrink all prose, keep only the facts and  essentials". The owner sees the text before it
   merges. Waits for DOC-T034.
-- [ ] **DOC-T056** docs: Move the changelog's LIB-T031 entry from 0.3.0 to "Unreleased".
-  PR #276 added it under 0.3.0 after the release commit `f2cab79`, which lacks the change. It is the only entry of 0.2.0 or 0.3.0
-  that its release commit does not have.
-- [ ] **DOC-T057** docs: Write the changelog as one line a pull request under Features, Fixes and Others, and refuse any other form.
-  Owner decision (PR #419): "Each pull request writes a line"; "Convert every release" (2026-12-24). The owner's words, the
-  form and the order of the work are in [doc-t057.md](docs/tasks/doc-t057.md). It takes in DOC-T056.
 - [ ] **DOC-T058** docs: Add what the sessions of 2026-12-24 reported about review rounds and the merge turn (owner decision: three items change the review rounds or the description's form).
   The last check before a merge does not look at CI; what a rule-text or workflow change does before round 1; what a
   reviewer subagent needs. The items are in [doc-t058.md](docs/tasks/doc-t058.md).
+- [ ] **DOC-T059** docs: Keep a low-risk pull request's changelog line out of a release that main made since.
+  Such a line merges with no conflict into the section the release renamed, and nothing fails.
+  What was tried and one way to do it are in [doc-t059.md](docs/tasks/doc-t059.md).
 
 ### BUILD
 
@@ -1786,7 +1782,7 @@ that.
   CRL-002 makes such a CRL current however old it is (owner, CRL-T098), so a
   replayed old one never goes stale. An opt-in `VerifyOptions` field and CLI
   flag would make it unusable instead, for users who prefer failing closed;
-  default unchanged. It changes the CLI and library contract (CHANGELOG). Files
+  default unchanged. It changes the CLI and library contract (a migration note). Files
   timestamped under Microsoft's Time-Stamp PCA 2010 (`MicTimStaPCA_2010-07-01.crl`,
   no nextUpdate) then fail revocation, so the docs say so. The owner declined a
   general maximum CRL age (2026-12-10). After 0.3.0.

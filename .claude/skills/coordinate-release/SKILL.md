@@ -118,10 +118,10 @@ one. For each merge:
 should decide if task should be in 0.4.0"), in a pull request of your own
 with no task scope: titled `docs: <what moves>`, with no task ID in the
 title, which would hold that task, changing only files under
-`milestones/`, its description giving each ID and the reason for its
-line. A line changes its class and is never deleted: a task taken out
-becomes `out <ID>` (the file's first lines say why). A task an exit
-criterion names leaves `required` only on the owner's word.
+`milestones/` and adding its changelog line, its description giving each ID
+and the reason for its line there. A milestone's line changes its class and is
+never deleted: a task taken out becomes `out <ID>` (the file's first lines say
+why). A task an exit criterion names leaves `required` only on the owner's word.
 
 **A session that stopped.** An open pull request whose head commit is more
 than a day old and whose session (the one the commit's `Claude-Session` line names)
