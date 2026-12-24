@@ -2,7 +2,7 @@
 
 Task detail for **DOC-T036** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. The coordinator's prompt of the cold-start audit
-([BUILD-T033](build-t033.md), 2026-12-23) found these in text that change did
+(BUILD-T033, 2026-12-23) found these in text that change did
 not make. What DOC-T029 (PR #347) and DOC-T030 (PR #404) landed, and what TEST-T053 and
 BUILD-T037 hold, is not repeated.
 

@@ -1,7 +1,7 @@
 # BUILD-T055 build: Upload the crashing inputs of a fuzz run that is cancelled or times out
 
 Task detail for **BUILD-T055** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Found while [BUILD-T047](build-t047.md)'s question was
+title and checkbox. Found while BUILD-T047's question was
 prepared.
 
 - **Today.** The step "Upload crashing inputs" of

@@ -1,7 +1,7 @@
 # DOC-T034 docs: Give AGENTS.md the shape the owner chose: where to start, what always holds, what to read when
 
 Task detail for **DOC-T034** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. From [DOC-T027](doc-t027.md).
+title and checkbox. From DOC-T027 (PR #344).
 
 The owner, in the Claude conversation on 2026-12-22: "i think agent md
 should only kept very meta wordings( like code start readyness, tdd, must

@@ -167,9 +167,9 @@ those runs; a larger manual `seconds` input is refused.
 A push to `main` starts no fuzz run (owner, 2026-12-23, BUILD-T043), and neither
 does a pull request (owner, 2026-12-23, BUILD-T048). So no check of a pull
 request finds a crash that only fuzzing finds. The next run on `main` after the
-merge is the first that can: one is due every six hours, GitHub has started every
-scheduled run of this workflow so far hours late
-([the runs](tasks/build-t043.md#when-github-started-the-weekly-run)), and it may
+merge is the first that can: one is due every six hours, GitHub starts scheduled
+runs of this workflow hours late (the five weekly ones of 2026-11-23 to
+2026-12-21 by 7 to 16 hours, the first six-hourly one by 4), and it may
 drop one. The run that shows the crash covers every merge since the last.
 
 A session starts the workflow by hand for no pull request and no push, and never
@@ -203,10 +203,11 @@ uploaded as a workflow artifact, `fuzz-artifacts-<attempt>`, kept 14 days.
 
 A run in which a target fails is red and still shrinks and saves the corpus,
 unless it is cancelled (owner, 2026-12-24, "Shrink and save (Recommended)",
-[BUILD-T047](tasks/build-t047.md)). It first deletes each input that failed (each
+BUILD-T047, PR #406). It first deletes each input that failed (each
 file of `fuzz/artifacts/<target>/` but a `slow-unit-` one, which failed nothing)
 from that target's corpus, by its bytes, since the shrink alone keeps an input
-that leaks and can keep one a few seconds over the timeout. It then shrinks the
+that leaks and can keep one a few seconds over the timeout (it kept a planted one
+of each, 2026-12-24, cargo-fuzz 0.13.2). It then shrinks the
 corpus and saves it as a passing run does. The shrink drops every other input
 that crashes, runs out of memory or is seen to hang in it, unless that target's
 merge fails (BUILD-T056), so a bug that many inputs reach can take most of that
@@ -255,7 +256,7 @@ pull request's Lint without nightly. No check of a pull request builds the
 targets as `cargo fuzz` does, on nightly with the sanitizer and linked, so a
 break that only that build shows appears in a run on `main`. No build-only check
 is added (owner, 2026-12-24, "No, drop it (Recommended)";
-[BUILD-T049](tasks/build-t049.md)): no such break was seen in 580 finished runs
+BUILD-T049, PR #402): no such break was seen in 580 finished runs
 since 2026-12-01 (503 on pull requests, 77 on main), and the one build break at
 any date, among finished runs, is run 44273409751 of 2026-11-18; cancelled runs
 were not read.

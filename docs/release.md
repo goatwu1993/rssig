@@ -93,7 +93,9 @@ feature requests do not unify into it:
 Every test target enables the engine's test-only `revocation-crosscheck`,
 `path-differential` and `crl-differential` through a dev-dependency, and the
 engine's test targets its test-only `chain-harness` too; no product build
-does. `path-differential` (PATH-T028) runs webpki beside rssig's own path
+does. Build a product binary without `--all-targets`: with it Cargo unifies
+those features into the binary it builds, a release one too.
+`path-differential` (PATH-T028) runs webpki beside rssig's own path
 builder, the one production uses (PATH-T029), on every search and every root
 loaded, and `crl-differential` (CRL-T093) beside rssig's own CRL reader on
 every CRL it reads; each panics on a difference
@@ -304,7 +306,7 @@ on every release.
 
 Which change to `.github/workflows/` is asked first is in
 [AGENTS.md](../AGENTS.md#pre-10-flow), "Pre-1.0 flow", item 1 (owner,
-2026-12-23 and 2026-12-24, [the record](tasks/doc-t030.md); from 2026-12-01 until DOC-T030
+2026-12-23 and 2026-12-24, DOC-T030; from 2026-12-01 until that task
 merged every one was). A check there includes a scheduled run, such as the
 daily macOS and the fuzz runs; a new third-party action is one no workflow
 uses yet; added run time alone is not asked.

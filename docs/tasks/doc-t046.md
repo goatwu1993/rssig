@@ -1,7 +1,7 @@
 # DOC-T046 docs: Say in a skill when a change raises the harness's version
 
 Task detail for **DOC-T046** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Opened by [DOC-T043](doc-t043.md).
+title and checkbox. Opened by DOC-T043 (PR #383).
 
 ## Why
 

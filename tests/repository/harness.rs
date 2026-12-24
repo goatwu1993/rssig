@@ -2,9 +2,9 @@
 //! carries under "## Task scope", and the words a skill or a document quotes
 //! from AGENTS.md and docs/testing.md.
 //!
-//! A task scope is checked in each task document that has one, and required
-//! in the record of a task finished after the rule began
-//! ([`SCOPE_REQUIRED_AFTER_PR`]). The checks are of form and of references
+//! A task scope is checked in each task document that has one, and in the
+//! description of the pull request that finishes a task
+//! (`scripts/pr-check.sh`). The checks are of form and of references
 //! (a file an open task names is in the tree, a named milestone has its
 //! file, an entry an open task reads is in an index, an ID has a task's
 //! shape): whether a scope says the right thing is the review's question.
@@ -22,12 +22,6 @@ use crate::{
 /// The heading a task scope sits under, written exactly but for blanks at
 /// its end.
 const HEADING: &str = "## Task scope";
-
-/// The record of a task finished in a pull request numbered above this one
-/// must carry a task scope. It is the last pull request opened before the
-/// rule landed: a task finished in it or in an earlier one was taken before
-/// the rule held.
-const SCOPE_REQUIRED_AFTER_PR: u32 = 346;
 
 /// The fields every task scope has, and those it may have.
 const REQUIRED: [&str; 14] = [
@@ -57,7 +51,7 @@ const RISK: &str = "risk";
 /// The field a session writes first, alone, with the date: the task is held
 /// and its scope is being written (the take-task skill, section 2). It is
 /// the first commit of the task's draft pull request, so it is all an open
-/// task's scope has to hold; a record never has it.
+/// task's scope has to hold; a finished task's never has it.
 const CLAIMED: &str = "claimed";
 
 /// How `ask_first` begins when the task has a question for the owner: with
@@ -172,8 +166,8 @@ fn named_files(item: &str) -> Vec<&str> {
 /// `depends_on` or `touches` may have finished since: its ID has a listed
 /// scope here, and the task-tracking check finds its number below that
 /// scope's next one. `depends_on` is one line, as `scripts/status.sh` reads
-/// it. A record's scope is whole: it is not a claim and its question, if it
-/// had one, is answered.
+/// it. A finished task's scope, which a description holds, is whole: it is not
+/// a claim and its question, if it had one, is answered.
 fn scope_problems(
     id: &str,
     yaml: &str,
@@ -389,56 +383,22 @@ fn scope_problems(
     problems
 }
 
-/// The pull request a record's header names ("finished in PR #55", the PR
-/// possibly a link), read from the header's first lines.
-fn record_pr(text: &str) -> Option<u32> {
-    let header = text.lines().take(6).collect::<Vec<_>>().join(" ");
-    let (_, rest) = header.split_once("**, finished in ")?;
-    let digits: String = rest
-        .trim_start_matches('[')
-        .strip_prefix("PR #")?
-        .chars()
-        .take_while(char::is_ascii_digit)
-        .collect();
-    digits.parse().ok()
-}
-
-/// What is wrong with the task document `name`, and whether it holds a
-/// task scope that `scope` was given: a heading that only reads as the
-/// scope's, a block that is not fenced or does not close, what `scope`
-/// finds in the block, and no block in the record of a task finished after
-/// the rule.
-fn document_problems(
-    name: &str,
-    text: &str,
-    scope: &dyn Fn(&str) -> Vec<String>,
-) -> (Vec<String>, bool) {
+/// What is wrong with the task document `name`: a heading that only reads as
+/// the scope's, a block that is not fenced or does not close, and what `scope`
+/// finds in the block.
+fn document_problems(name: &str, text: &str, scope: &dyn Fn(&str) -> Vec<String>) -> Vec<String> {
     let mut problems = Vec::new();
     if let Some(heading) = near_heading(text) {
         problems.push(format!(
             "docs/tasks/{name}: {heading:?} is not \"{HEADING}\", so no check reads its block"
         ));
     }
-    let has_scope = match scope_block(text) {
-        Some(Ok(yaml)) => {
-            problems.extend(scope(&yaml));
-            true
-        }
-        Some(Err(problem)) => {
-            problems.push(format!("docs/tasks/{name}: {problem}"));
-            false
-        }
-        None => {
-            if record_pr(text).is_some_and(|pr| pr > SCOPE_REQUIRED_AFTER_PR) {
-                problems.push(format!(
-                    "docs/tasks/{name} is the record of a task finished after PR \
-                     #{SCOPE_REQUIRED_AFTER_PR} and has no \"{HEADING}\""
-                ));
-            }
-            false
-        }
-    };
-    (problems, has_scope)
+    match scope_block(text) {
+        Some(Ok(yaml)) => problems.extend(scope(&yaml)),
+        Some(Err(problem)) => problems.push(format!("docs/tasks/{name}: {problem}")),
+        None => {}
+    }
+    problems
 }
 
 /// What is wrong with the task scope that the description of a pull request
@@ -611,20 +571,19 @@ fn every_task_scope_has_its_fields_and_names_what_exists() {
         exists("AGENTS.md") && !exists("docs") && !exists("docs/no-such.md"),
         "a named file is looked for in the tree"
     );
-    let (mut problems, mut checked) = (Vec::new(), 0);
-    for (name, text) in task_documents() {
+    let mut problems = Vec::new();
+    let documents = task_documents();
+    assert!(!documents.is_empty(), "the scan finds the task documents");
+    for (name, text) in documents {
         let (Some(text), Some((scope, number))) = (text, document_id(&name)) else {
             continue;
         };
         let id = format!("{scope}-T{number:03}");
-        let (found, has_scope) = document_problems(&name, &text, &|yaml| {
+        problems.extend(document_problems(&name, &text, &|yaml| {
             scope_problems(&id, yaml, &open, &scopes, &milestones, &entries, &exists)
-        });
-        problems.extend(found);
-        checked += usize::from(has_scope);
+        }));
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    assert!(checked >= 3, "the scan finds the task scopes: {checked}");
     // The template a session copies is a scope the check passes, and shows
     // every field but the claim. Its files are examples.
     let template = scope_block(&read(".claude/skills/take-task/scope.md"))
@@ -809,7 +768,8 @@ checked_against: 30c69b1 2026-12-22
         problems(&good.replace("[TIME-T014]", "[TIME-T015]"), true),
         Vec::<String>::new()
     );
-    // A record's files and entries are not looked for: they may have gone.
+    // A finished task's files and entries are not looked for: they may have
+    // gone.
     let gone = good
         .replace("docs/problems.md", "docs/gone.md")
         .replace("[PATH-006]", "[PATH-007]")
@@ -1153,7 +1113,8 @@ checked_against: 30c69b1 2026-12-22
         "{unanswered:?}"
     );
     // The claim alone is an open task's whole scope while it is written; it
-    // may stay beside the fields until they are checked; a record has none.
+    // may stay beside the fields until they are checked; a finished task's
+    // scope has none.
     assert_eq!(
         problems("claimed: 2026-12-22\n", true),
         Vec::<String>::new()
@@ -1162,11 +1123,11 @@ checked_against: 30c69b1 2026-12-22
         problems(&format!("{good}claimed: 2026-12-22\n"), true),
         Vec::<String>::new()
     );
-    for record in [
+    for claimed in [
         "claimed: 2026-12-22\n".to_owned(),
         format!("{good}claimed: 2026-12-22\n"),
     ] {
-        let found = problems(&record, false);
+        let found = problems(&claimed, false);
         assert!(
             found.len() == 1 && found[0].contains("still says `claimed`"),
             "{found:?}"
@@ -1208,70 +1169,36 @@ checked_against: 30c69b1 2026-12-22
             "k/l.md"
         ]
     );
-    // Words after the task's ID that hold "finished in" name no pull request.
-    assert_eq!(
-        record_pr("# T\n\nTask detail for **X-T001**; X-T002 was finished in PR #999.\n"),
-        None
-    );
-    assert_eq!(
-        record_pr("# T\n\nRecord of **X-T001**, finished in PR #340.\n"),
-        Some(340)
-    );
-    assert_eq!(
-        record_pr("# T\n\nRecord of **X-T001**, finished in [PR #55](u)."),
-        Some(55)
-    );
-    assert_eq!(record_pr("# T\n\nTask detail for **X-T001**.\n"), None);
-    // Only the header's first lines are read.
-    assert_eq!(
-        record_pr(
-            "# T\n\nTask detail for **X-T001**.\n\nA\n\nB\n\nRecord of **X-T002**, finished in PR #999.\n"
-        ),
-        None
-    );
     // A document whole. An open task's scope is read and what it names is
-    // looked for; a record needs a scope only after the rule.
+    // looked for; one with none is no problem.
     let document =
         |text: &str| document_problems("path-t053.md", text, &|yaml| problems(yaml, true));
     let fenced = |yaml: &str| {
         format!("# T\n\nTask detail for **PATH-T053**.\n\n{HEADING}\n\n```yaml\n{yaml}```\n")
     };
-    assert_eq!(document(&fenced(good)), (Vec::new(), true));
+    assert_eq!(document(&fenced(good)), Vec::<String>::new());
     assert_eq!(
         document("# T\n\nTask detail for **PATH-T053**.\n"),
-        (Vec::new(), false)
+        Vec::<String>::new()
     );
-    let record = |pr: u32| format!("# T\n\nRecord of **PATH-T053**, finished in PR #{pr}.\n");
-    assert_eq!(
-        document(&record(SCOPE_REQUIRED_AFTER_PR)),
-        (Vec::new(), false)
-    );
-    for (text, has_scope, problem) in [
-        (
-            record(SCOPE_REQUIRED_AFTER_PR + 1),
-            false,
-            "is the record of a task finished after PR",
-        ),
+    for (text, problem) in [
         (
             fenced(good).replace(HEADING, "### Task scope"),
-            false,
             "\"### Task scope\" is not \"## Task scope\"",
         ),
-        (fenced(good).replace("```\n", ""), false, "does not close"),
+        (fenced(good).replace("```\n", ""), "does not close"),
         (
             fenced(good).replace("```yaml\n", ""),
-            false,
             "is not followed by a ```yaml block",
         ),
         (
             fenced(&good.replace("docs/problems.md", "docs/gone.md")),
-            true,
             "`docs/gone.md`, which is not in the tree",
         ),
     ] {
-        let (found, scope) = document(&text);
+        let found = document(&text);
         assert!(
-            found.len() == 1 && found[0].contains(problem) && scope == has_scope,
+            found.len() == 1 && found[0].contains(problem),
             "{text:?}: {found:?}"
         );
     }
@@ -1297,9 +1224,9 @@ fn flat(text: &str) -> String {
 /// The words `text` (already [`flat`]) quotes right after naming `name`:
 /// `name "words"`, `name, "words"`, `name: "words"`, `name section "words"`,
 /// `name ("words")`, `name's "words"`, the name possibly in backticks or the
-/// text of a link. With `whole`, each further quotation joined to that one by
-/// a comma, "and" or "or" is read too.
-fn quoted_after<'a>(text: &'a str, name: &str, whole: bool) -> Vec<&'a str> {
+/// text of a link; and each further quotation joined to that one by a comma,
+/// "and" or "or".
+fn quoted_after<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
     let quotation = |rest: &'a str| rest.strip_prefix('"').and_then(|r| r.split_once('"'));
     let mut quoted = Vec::new();
     for (at, _) in text.match_indices(name) {
@@ -1318,9 +1245,6 @@ fn quoted_after<'a>(text: &'a str, name: &str, whole: bool) -> Vec<&'a str> {
             continue;
         };
         quoted.push(words);
-        if !whole {
-            continue;
-        }
         // One that goes on "in" or "of" is taken for another document's and
         // not read here; `quoted_before` reads it where that document is
         // AGENTS.md or testing.md.
@@ -1421,25 +1345,20 @@ fn openings(source: &str) -> Vec<String> {
 /// document, does not hold as quoted, and how many quotations were read.
 ///
 /// Quoted words are in the document in any case (a heading's words are among
-/// its words). With `whole`, for a document that says how things are now, a
-/// quotation of one or two words also starts a heading, paragraph, item or
-/// cell, since a word or two of a section that moved are often left in the
-/// text; and the quotations [`quoted_before`] and the further ones of
-/// [`quoted_after`] are read. A finished task's record is held to the words
-/// that directly follow the name, as they were when it was written.
-fn quotations_not_in(text: &str, name: &str, source: &str, whole: bool) -> (Vec<String>, usize) {
+/// its words). A quotation of one or two words also starts a heading,
+/// paragraph, item or cell, since a word or two of a section that moved are
+/// often left in the text.
+fn quotations_not_in(text: &str, name: &str, source: &str) -> (Vec<String>, usize) {
     let body = flat(source).to_lowercase();
     let starts = openings(source);
     let text = flat(&without_quoting_code(text));
-    let mut quoted = quoted_after(&text, name, whole);
-    if whole {
-        quoted.extend(quoted_before(&text, name));
-    }
+    let mut quoted = quoted_after(&text, name);
+    quoted.extend(quoted_before(&text, name));
     let missing = quoted
         .iter()
         .filter(|words| {
             let words = words.to_lowercase();
-            let short = whole && words.split(' ').count() <= 2;
+            let short = words.split(' ').count() <= 2;
             let opens = || {
                 starts.iter().any(|block| {
                     block
@@ -1486,8 +1405,7 @@ fn words_quoted_from_agents_md_and_testing_md_are_in_them() {
         // Quotations read in the documents, and in the skills.
         let mut checked = [0, 0];
         for (path, text) in texts.iter().filter(|(path, _)| path != document) {
-            let whole = record_pr(text).is_none();
-            let (missing, quoted) = quotations_not_in(text, name, &source, whole);
+            let (missing, quoted) = quotations_not_in(text, name, &source);
             checked[usize::from(path.starts_with(".claude/skills/"))] += quoted;
             problems.extend(missing.iter().map(|words| {
                 format!(
@@ -1518,7 +1436,7 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
          ``AGENTS.md``, \"Commands\"",
     );
     assert_eq!(
-        quoted_after(&text, "AGENTS.md", false),
+        quoted_after(&text, "AGENTS.md"),
         [
             "Pre-1.0 flow",
             "Task tracking",
@@ -1534,7 +1452,7 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
         ]
     );
     assert_eq!(
-        quoted_after("docs/testing.md \"Development cycle\"", "testing.md", true),
+        quoted_after("docs/testing.md \"Development cycle\"", "testing.md"),
         ["Development cycle"]
     );
     // Quoted words are words the document holds, a heading's among them,
@@ -1547,8 +1465,7 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
             "AGENTS.md \"Task tracking\", AGENTS.md \"one task, one\n  PR\" and \
              AGENTS.md's \"Rules\"",
             "AGENTS.md",
-            source,
-            true
+            source
         ),
         (Vec::new(), 3)
     );
@@ -1557,14 +1474,12 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
             "AGENTS.md \"Task tracking\" and AGENTS.md, \"Two tasks\"; \
              AGENTS.md \"tracking tasks\"",
             "AGENTS.md",
-            source,
-            true
+            source
         ),
         (vec!["Two tasks".to_owned(), "tracking tasks".to_owned()], 3)
     );
     // One or two words start a heading, paragraph, item or cell: words left
-    // in a section that moved are no citation of it. A record keeps the
-    // looser check.
+    // in a section that moved are no citation of it.
     for (cited, holds) in [
         ("AGENTS.md \"Task tracking\"", true),
         ("AGENTS.md \"Fail closed\"", true),
@@ -1574,13 +1489,9 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
         ("AGENTS.md \"one commit\"", false),
         ("AGENTS.md \"Fail clo\"", false),
     ] {
-        let found = quotations_not_in(cited, "AGENTS.md", source, true).0;
+        let found = quotations_not_in(cited, "AGENTS.md", source).0;
         assert_eq!(found.is_empty(), holds, "{cited}: {found:?}");
     }
-    assert_eq!(
-        quotations_not_in("AGENTS.md \"moved away\"", "AGENTS.md", source, false),
-        (Vec::new(), 1)
-    );
     // Each further quotation and the one before the name are read.
     for cited in [
         "AGENTS.md \"Task tracking\" and \"No such section\"",
@@ -1592,13 +1503,8 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
         "\"No such section\" bullet in docs/AGENTS.md",
     ] {
         assert_eq!(
-            quotations_not_in(cited, "AGENTS.md", source, true).0,
+            quotations_not_in(cited, "AGENTS.md", source).0,
             ["No such section"],
-            "{cited}"
-        );
-        assert_eq!(
-            quotations_not_in(cited, "AGENTS.md", source, false).0,
-            Vec::<String>::new(),
             "{cited}"
         );
     }
@@ -1608,7 +1514,7 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
         "AGENTS.md \"Task tracking\" and \"Elsewhere\" section of x.md",
     ] {
         assert_eq!(
-            quotations_not_in(cited, "AGENTS.md", source, true),
+            quotations_not_in(cited, "AGENTS.md", source),
             (Vec::new(), 1),
             "{cited}"
         );
@@ -1621,7 +1527,7 @@ fn a_quotation_is_read_after_the_name_of_its_document() {
         "AGENTS.md: ``it says \"no\"``, `the \"Nor this\" rule of AGENTS.md`",
     ] {
         assert_eq!(
-            quotations_not_in(shown, "AGENTS.md", source, true),
+            quotations_not_in(shown, "AGENTS.md", source),
             (Vec::new(), 0),
             "{shown}"
         );

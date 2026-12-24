@@ -115,9 +115,9 @@ page links to them instead of restating them.
    alone or beside an expired one: BoringSSL drops it when decoding and
    OpenSSL still consults its store
    (`crl-020-malformed-aki-local-refreshed-by-provider`,
-   `crl-020-malformed-aki-beside-expired-local-refreshed-by-provider`). The reasons are in
-   [CRL-T001](tasks/crl-t001.md) ("Case reasons (refresh of an
-   unusable supplied CRL)"). A path that passes every check but lacks CRLs is reported
+   `crl-020-malformed-aki-beside-expired-local-refreshed-by-provider`). The reasons are
+   the sources of CRL-018, CRL-020, CRL-021 and CRL-035
+   ([CRL decisions](crl.md)). A path that passes every check but lacks CRLs is reported
    ahead of another path's error that the path builder ranks higher (PATH-025), such as an
    expired cross certificate
    (`crl-027-cross-expired-path-beside-path-without-crl-names-the-gap`,

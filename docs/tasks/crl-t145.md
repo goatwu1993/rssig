@@ -1,7 +1,7 @@
 # CRL-T145 fix: Keep using a CRL whose authorityKeyIdentifier has a field the decoder drops, and pin it
 
 Task detail for **CRL-T145** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Opened by [PATH-T071](path-t071.md).
+title and checkbox. Opened by PATH-T071 (PR #380).
 
 ## Owner decision
 

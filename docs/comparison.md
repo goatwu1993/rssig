@@ -294,6 +294,34 @@ detached-content handling that rssig lacks. Its Go `Certificate.Verify` call
 also means platform verifier behavior must be examined before assuming all
 verification on macOS is independent of native trust APIs.
 
+## certval: a path validator not taken
+
+PATH-T026 (PR #123) read and ran certval 0.2.0-rc.4 and certval-cms
+0.1.0-rc.2, pure-Rust RFC 5280 path validation and CMS, as a replacement for
+webpki. The owner answered "1 A" on 2026-12-01: stay on webpki, then build
+rssig's own path builder (done, PATH-T028 and PATH-T029). certval stays out of
+both packages, as a test-only cross-check too. Why:
+
+- Over rssig's own path and CRL fixtures, with the settings closest to rssig's
+  rules, certval accepted 24 cases rssig then rejected: a certificate whose
+  subjectAltName, key identifier or cRLDistributionPoints does not decode (11,
+  PATH-013), a repeated noncritical extension (8, PATH-014), ambiguous issuer
+  keys (2, CRL-008), a CA as the signer (PATH-003), a signer without an
+  extKeyUsage (PATH-007) and a revocation in the second of two equal CRLs.
+- It rejected an intermediate without keyUsage (PATH-008) and a root for its
+  own extensions (PATH-011), which rssig accepts; no settings gave PATH-005,
+  PATH-007 and PATH-011 together. So a wrapper could not give rssig's rules.
+- Without `std`, an unset time skips every validity check.
+- certval-cms reads no Authenticode signature: it takes the signed content for
+  an OCTET STRING.
+- Both need a later RustCrypto generation (`der` 0.8, `x509-cert` 0.3) than the
+  engine's, and certval's default features bring in aws-lc and a network stack.
+- Both were release candidates, the first published on 2026-10-29.
+
+A final release that closes the first two, once the engine is on `der` 0.8,
+would be a reason to look again. Each case, the source lines and the harness
+are in `docs/tasks/path-t026.md` at commit `019386d`.
+
 ## Where rssig is stronger, and where confidence is still limited
 
 rssig offers a more complete verification than the four inspected Rust

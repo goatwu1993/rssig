@@ -542,7 +542,7 @@ fn profile_problems(text: &str) -> Vec<&'static str> {
     // On `dev` the same table slows CI's lint job and `make package-check`: in
     // one run the packaged build of `rssig` took 122 s and not 39 s and, on a
     // slower runner, the tests of `make lint-decoders` 191 s and not 87 s (run
-    // 51411569343, docs/tasks/build-t051.md). Clippy and `cargo doc` compile
+    // 51411569343, BUILD-T051). Clippy and `cargo doc` compile
     // build scripts and procedural macros optimised then, and `cargo
     // package`'s build of `rssig` and the builds of `make lint-decoders` every
     // dependency, for no gain. A `[profile.test]` could optimise the two

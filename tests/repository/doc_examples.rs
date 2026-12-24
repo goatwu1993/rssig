@@ -42,16 +42,10 @@ const HOSTS: [(&str, &str, &str, &str); 2] = [
 
 /// Documents whose Rust blocks are no rssig example, and why: they are not
 /// run, and each must still have such a block.
-const NOT_RSSIG: [(&str, &str); 2] = [
-    (
-        "docs/tasks/path-t026.md",
-        "the certval harness of the evaluation, built outside the repository",
-    ),
-    (
-        ".claude/skills/owner-question/SKILL.md",
-        "an untagged block, the template of a question, not Rust",
-    ),
-];
+const NOT_RSSIG: [(&str, &str); 1] = [(
+    ".claude/skills/owner-question/SKILL.md",
+    "an untagged block, the template of a question, not Rust",
+)];
 
 /// A code block rustdoc runs as a doc test.
 #[derive(Debug, PartialEq)]

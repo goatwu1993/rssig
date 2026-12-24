@@ -66,7 +66,7 @@ fails that one ([appx.md](appx.md#bundles)).
     with the file, and up to 63 packages each bring a part. With only the 64
     reports of LIMIT-003 to hold it, a bundle of 501 KiB gave 5 GB of JSON and
     one of 925 KiB took over a minute and 7.9 GB of memory, on main at c191409
-    ([LIMIT-T050](tasks/limit-t050.md)). What one part may hold bounds them
+    (LIMIT-T050, `bundle_report_figures`). What one part may hold bounds them
     all instead, as one ZIP's 256 MiB bounds a bundle's packages (APPX-T013),
     so a bundle costs what one package can. It leaves 64 KiB for each of 64
     signatures, or 128 KiB for each of 32 with a timestamp, where a signature

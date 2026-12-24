@@ -1199,12 +1199,19 @@ fn issuers_under(long: &[u8], count: u8, extension: &Extension) -> Vec<DecodedCe
         .collect()
 }
 
-/// The figures of `docs/tasks/limit-t018.md`: what the searches cost for
+/// Prints, and compares with no figure, what the searches cost for
 /// the most points, beside the same certificates with as many octets and
 /// no point, with the counters of today and with none: 64 searches for one
 /// signer; one search of 30 CA certificates that list them; and one for
 /// each of 64 signers that do. Each line is of a process of its own; its
 /// peak is that process's, the input included.
+///
+/// The bounds a run is judged by (LIMIT-T018, PR #345): the points of one
+/// signer add at most 5 s and 50 MB with no counter; those on many
+/// certificates, with today's counters and with none, at most 3 s and 8 times
+/// the octets of the certificates that list them (16 MB for the 30, 34 MB for
+/// 64 signers). The most measured, on 2026-12-22: 2.6 s and 1 MB, and 0.8 s
+/// and 1 MB.
 ///
 /// `cargo test --release --locked -p rssig-engine --lib certificate_point_figures -- --ignored --nocapture`
 #[cfg(feature = "path-differential")]
@@ -1552,7 +1559,7 @@ fn what_is_kept_of_a_path_certificate_is_what_a_fresh_reading_gives() {
     );
 }
 
-/// The figures of `docs/tasks/limit-t048.md`: what 64 searches of 49
+/// Prints, and compares with no figure, what 64 searches of 49
 /// paths cost for the costliest signers found: under the longest issuer
 /// name, of CRLs that spell it so and otherwise, and that name the
 /// issuer's certificate under another key; and, as the rest of the cost,
@@ -1563,6 +1570,19 @@ fn what_is_kept_of_a_path_certificate_is_what_a_fresh_reading_gives() {
 /// long names; 192 searches of the most candidates an RDP file holds; and one search for each of 64 and of 192
 /// signers under issuers of their own, which stand among the candidates of
 /// each.
+///
+/// The bounds a run is judged by with no counter (LIMIT-T048, PR #346), each
+/// with the most measured on a shared machine on 2026-12-23. "Own" leaves out
+/// the differential's time, which each line prints, as it prepares every name
+/// again itself:
+///
+/// - the costliest signers: 30 s and 512 MB; 10.0 s and 252 MB;
+/// - 500 candidates: 30 s own and 1,250 MB; 4.0 s and 992 MB; and beside CRLs
+///   of names as long at most 1.5 times what they take without; 1.1 times;
+/// - bodies that did not load: 30 s and 512 MB; 17.4 s and 135 MB;
+/// - 400 roots: 30 s own; 5.3 s, and 790 MB;
+/// - 192 searches of 12 MB: 30 s own; 12.3 s;
+/// - 64 and 192 signers: 10 s and 30 s own; 3.9 s and 14.6 s.
 ///
 /// `cargo test --release --locked -p rssig-engine --lib path_name_figures -- --ignored --nocapture`
 #[cfg(feature = "path-differential")]

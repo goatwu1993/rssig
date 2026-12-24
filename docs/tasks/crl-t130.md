@@ -42,8 +42,8 @@ unread.
 Either changes Decided entries that pin acceptance. Today a listing in a CRL whose
 issuingDistributionPoint does not decode does not revoke: that is CRL-013's
 rule, decided by the owner in PR #60 to follow
-OpenSSL, which scores such a point invalid, and Bouncy Castle, which skips
-the CRL ([crl-t001.md](crl-t001.md)). `Coverage::of`
+OpenSSL, which does not load such a CRL, and Bouncy Castle, which skips
+it (CRL-013's sources). `Coverage::of`
 (`engine/src/trust/listed_points.rs`) implements it.
 
 - **Failing closed** counts such a partition's listing with no name

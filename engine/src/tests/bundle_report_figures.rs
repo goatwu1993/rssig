@@ -70,8 +70,8 @@ enum Holds {
     /// Revocation is not checked.
     Trusted(Fill),
     /// 77 certificates no path uses, each with one RDN of 3,157 attributes in
-    /// reverse DER order, which take time quadratic in them to decode
-    /// (LIMIT-T051).
+    /// reverse DER order, which `der` alone would take time quadratic in them
+    /// to decode (LIMIT-T051).
     Reversed,
     /// Three signatures of 16,000 of the smallest certificates each.
     Minimal,
@@ -853,7 +853,11 @@ fn print_row(input: Input, today: bool) {
     );
 }
 
-/// The figures of `docs/tasks/limit-t050.md`. Each line is of a process of
+/// What each input costs, with today's budget and with only `reports` left.
+/// LIMIT-T050's bound for the second: at most 10 s of processor time, 3 GiB
+/// (set before LIMIT-T053 lowered what a failure holds) and 320 MiB of JSON, but
+/// for `ConstraintSearches` and `SignatureSearches`, whose path searches are
+/// LIMIT-T027's and LIMIT-T030's to bound. Each line is of a process of
 /// its own; its peak is that process's while it verifies, the input included. The heaviest
 /// takes more memory than the machine may have, so run it under a limit: a
 /// process that passes it is printed as one that did not finish.

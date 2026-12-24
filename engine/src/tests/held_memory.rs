@@ -1,6 +1,7 @@
 //! What a whole verification holds, on the costliest files and stores found
-//! (LIMIT-T049): the figures of `docs/tasks/limit-t049.md`, and the inputs
-//! that make them.
+//! (LIMIT-T049): the inputs, `held_memory_figures`, which prints what each
+//! holds and fails for one over the memory bound of
+//! `docs/verification-budgets.md`, and the tests of what keeps them under it.
 use super::*;
 use crate::trust::path_forge::{self as forge, Cert, tlv};
 use rdp_fixtures::{frame, signer as rdp_signer};
@@ -1154,7 +1155,7 @@ fn format_of(file: &[u8]) -> crate::format::Format {
 /// the process while it verified, less what it held before it read the file
 /// and the store, so with both; that as a multiple of their octets, with those
 /// a package's signature and XML parts expand to; what the bound of
-/// `docs/tasks/limit-t056.md` allows, and for a package what its structure may
+/// `docs/verification-budgets.md` allows, and for a package what its structure may
 /// hold too; and what refused it. A file that verifies
 /// and is no exception to the bound fails the test if it holds more, and so does a row that,
 /// with none but the reports, neither verifies nor is refused as its input says it
@@ -1348,7 +1349,7 @@ fn held_memory_figures() {
             Box::new(move || chains(36, 6, shape)),
         ));
     }
-    // Under the 1 MB from which a file is held to the bound, and over it.
+    // Files far smaller than the rows above, held to the same bound.
     for signatures in [1, 3] {
         inputs.push((
             format!("(b) {signatures} chains of 7, Cns"),

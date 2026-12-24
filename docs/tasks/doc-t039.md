@@ -1,7 +1,7 @@
 # DOC-T039 docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills
 
 Task detail for **DOC-T039** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. From [DOC-T038](doc-t038.md): its work, its review and
+title and checkbox. From DOC-T038 (PR #352): its work, its review and
 the cold-start audit of its pull request, run in both roles; and, where a
 gap says so, from PR #348 and from the cold-start audit of PR #367.
 

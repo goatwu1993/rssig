@@ -1,7 +1,7 @@
 # DOC-T044 docs: Hold each open task in a file of its own
 
 Task detail for **DOC-T044** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Opened by [DOC-T043](doc-t043.md).
+title and checkbox. Opened by DOC-T043 (PR #383).
 
 ## The answer
 
@@ -35,8 +35,10 @@ Every pull request edits `TODO.md`: each of the 49 commits on `main` from
 
 ## What it touches
 
-[DOC-T027](doc-t027.md#a-staged-starting-point) stage 1 sketches it, and
-"Migration risk" there says what moving costs. Read at least:
+The move rewrites the file every session edits, so it needs a moment when no other
+pull request is open, or each open one rebases over it; and the checks of today's
+form are replaced in the same change, with tests that fail on the old mistakes
+(DOC-T027). Read at least:
 
 - AGENTS.md "Task tracking" and the "Next task numbers" table;
 - `scripts/status.sh`, `tests/repository/tasks.rs` and

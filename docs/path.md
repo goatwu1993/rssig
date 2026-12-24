@@ -2044,8 +2044,8 @@ caps every name: rssig is narrower. What the cap is for, the memory of a name
 held decoded and reported, a certificate's names take; and a CRL that did not
 load, or a compared name that did not decode, would be gone on without. A
 CRL's issuer or distribution point padded with white space is the same name
-(CRL-041), so a CRL that revokes would stop revoking
-([limit-t056.md](tasks/limit-t056.md#where-the-cap-does-not-apply-and-why)).
+(CRL-041), so a CRL that revokes would stop revoking: run with the cap on every
+name, two files that such a CRL revokes verified (2026-12-23, LIMIT-T056).
 
 A configured or system root over either limit was refused before this entry too:
 the path builder reads none over 65,534 octets (PATH-011, PATH-016) and none with
@@ -2107,7 +2107,7 @@ PATH-024 and PATH-029 do, not the work of a verification
   `tests/cli/certificate_paths.rs`.
 - **Note:** The 1 MiB holds what one certificate takes, decoded and reported, to
   a fixed amount whatever the file's size
-  ([the bound](tasks/limit-t056.md#the-bound)). The cases' long name is one title
+  ([the bound](verification-budgets.md#what-a-verification-holds-and-takes)). The cases' long name is one title
   (2.5.4.12) and their packages are a few KB, as an MSIX signature is compressed.
 
 ## Tier 2: availability

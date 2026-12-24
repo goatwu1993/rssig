@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-use crate::tasks::{open_entry_heading, read, root, scopes, task_ids};
+use crate::tasks::{document_id, open_entry_heading, read, root, scopes, task_documents, task_ids};
 
 /// The one task ID `value` is, written whole.
 pub(crate) fn as_task(value: &str) -> Option<(String, u32)> {
@@ -358,15 +358,15 @@ fn an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists() {
     );
     let scopes = scopes();
     let todo = read("TODO.md");
-    // A task's document is `docs/tasks/<its ID in lower case>.md`: this
-    // task's own record is found, and its scope read.
+    // A task's document is `docs/tasks/<its ID in lower case>.md`: each one
+    // in the tree is found by its ID.
     let document = |id: &str| {
         std::fs::read_to_string(root().join(format!("docs/tasks/{}.md", id.to_lowercase()))).ok()
     };
-    assert_eq!(
-        document("DOC-T027").and_then(|text| scope_waits_for(&text)),
-        Some(vec!["BUILD-T036".to_owned()])
-    );
+    for (name, text) in task_documents() {
+        let (scope, number) = document_id(&name).expect("a document is named for its task");
+        assert_eq!(document(&format!("{scope}-T{number:03}")), text, "{name}");
+    }
     assert_eq!(document("DOC-T000"), None);
     for (version, text) in milestone_files() {
         let read = milestone(&version, &text, &scopes);

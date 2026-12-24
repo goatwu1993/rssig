@@ -3,7 +3,7 @@
 Task detail for **DOC-T049** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. Both prompts of the
 [cold-start audit](../../.claude/skills/coordinate-release/cold-start.md) ran
-on 2026-12-23 for [DOC-T042](doc-t042.md); these gaps are in text that change
+on 2026-12-23 for DOC-T042; these gaps are in text that change
 did not make.
 
 "What the check of a list-only rebase does not see" is from its review: that

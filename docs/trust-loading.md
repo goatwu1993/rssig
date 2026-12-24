@@ -107,8 +107,8 @@ or unrelated CRL may load; required revocation validation must still authenticat
 and apply evidence and fails closed. A loaded forged-CRL fixture fails with
 `invalid_crl_signature` at `revocation`. Disabling revocation remains explicit
 and reports `not_checked`. Successful reports retain `CrlReport.role = "supplied"`,
-not an individually verified label. Selection/applicability rules and reporting
-the CRLs actually used remain CRL-T001/CRL-T002. No verification JSON schema changes
+not an individually verified label. Selection and applicability rules are
+[CRL decisions](crl.md); reporting the CRLs actually used remains CRL-T002. No verification JSON schema changes
 are introduced by these loading rules.
 
 ## Compatibility and evidence

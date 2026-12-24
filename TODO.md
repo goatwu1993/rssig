@@ -93,7 +93,7 @@ that.
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T062` | TEST-T061 test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names |
+| `TEST` | `TEST-T063` | TEST-T062 test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T058` | DOC-T057 docs: Write the changelog as one line a pull request under Features, Fixes and Others, and refuse any other form |
 | `BUILD` | `BUILD-T059` | BUILD-T058 build: Hold the pinned commit of each outside action by a test |
@@ -110,7 +110,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T058 and LIMIT-T061.
+  counter goes. Waits for LIMIT-T058, LIMIT-T061 and TEST-T062.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -127,7 +127,7 @@ that.
   `IssuingPoint::of` (`engine/src/trust/loaded_crl.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
   803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
-  8 MB of empty URIs takes 44.5 times, just under LIMIT-T049's 45, and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
+  8 MB of empty URIs takes 44.5 times, within the 50 of [verification-budgets.md](docs/verification-budgets.md), and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
 - [ ] **LIMIT-T061** fix: Read a certificate's GeneralNames without holding every name decoded.
   `certificate_extension_defect` (`engine/src/trust/extensions.rs`) decodes a subjectAltName, nameConstraints, cRLDistributionPoints or authorityKeyIdentifier whole, and `check_signer`
   runs it before the path builder refuses a certificate over its size (PATH-016). So a signer certificate filled with empty names holds many times its octets while it is read, and only
@@ -139,7 +139,8 @@ that.
   `limit-007-failure-over-the-reserve` depends on a long `tsa_name`. Detail in [limit-t062.md](docs/tasks/limit-t062.md).
 - [ ] **LIMIT-T057** fix: Restate the time bound of LIMIT-T049's rows (a) on what a product build does.
   The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
-  row since LIMIT-T049, or restate the bound without that part. Detail in [limit-t056.md](docs/tasks/limit-t056.md#with-the-cap).
+  row since LIMIT-T049, or restate the bound without that part. Detail in
+  [verification-budgets.md](docs/verification-budgets.md#what-a-verification-holds-and-takes).
 - [ ] **LIMIT-T058** fix: Bound what the namespaces and attributes of a package's or WSF's XML cost to read.
   The XML parser copies every namespace in scope into each element that declares one, and compares each attribute of an element with those
   before it, so a small file takes time, and with namespaces memory, by the product. Detail in [limit-t058.md](docs/tasks/limit-t058.md).
@@ -341,8 +342,9 @@ that.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
   PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
 - [ ] **PATH-T075** test: Read the roots of a macOS store for extensions that do not decode.
-  A path that ends at such a root fails (PATH-013, PATH-T016). None of the 449 distinct roots of a Linux store and Microsoft's code signing
-  and timestamping lists has one ([path-t016.md](docs/tasks/path-t016.md#real-stores)); no macOS list was reachable.
+  A path that ends at such a root fails (PATH-013, PATH-T016). Of Ubuntu 24.04's `ca-certificates.crt` and Microsoft's code signing
+  and timestamping lists (`codesignctl.pem`, `timestampctl.pem` in Ubuntu's `dotnet-sdk-8.0`), 449 roots in all, none has one, each read
+  alone through `TrustStore::add_roots` for `undecodable_extension` (2026-12-23). No macOS list was reachable.
 - [ ] **PATH-T076** fix: Let a source complete a path beside a revoked one to a root whose reported extension does not decode (owner decision: it accepts more).
   With `--fetch-crls`, when the first path ends at a root whose basicConstraints, keyUsage or extKeyUsage does not decode, the check before
   the first request ends the run (PATH-013), though the same file verifies when the other path's CRL is supplied and the first path is revoked or lacks one (CRL-017). For the other
@@ -595,7 +597,7 @@ that.
 - [ ] **CRL-T146** refactor: Classify the built-in CRL source's failures by typed values, not by what `details` holds.
   `HttpCrlSource` (`src/crl.rs`) reads `source_spent` and `io_error`, which it writes itself, and `resource`, `limit`, `used` and `requested`,
   which the engine's public `retrieval::limit` writes, back out of `details` to choose an error's kind and what it keeps. No output changes.
-  Detail in [limit-t055.md](docs/tasks/limit-t055.md).
+  The readers are `cacheable`, `seen_size`, `source_error_kind`, `crls`, `answer` and `classify`.
 - [ ] **CRL-T085** feat: Report a certificate released by removeFromCRL in the revocation report.
   A certificate the only usable CRL lists only with reasonCode removeFromCRL verifies (CRL-016) with revocation status
   `good`; the release is visible only in a warn log line and in the CRL entry's raw extension bytes. Add a typed field
@@ -783,8 +785,8 @@ that.
 - [ ] **CMS-T018** fix: Refuse an embedded certificate with a stray field after its subjectPublicKeyInfo.
   x509-cert skips a `[0]` there, or a second `[1]` (PATH-T071), and OpenSSL's
   template does not read such a certificate. rssig's path builder refuses it
-  on a path; whether integrity-only verification or a report reads one is to
-  be measured.
+  on a path; integrity-only verification accepts one that no signature uses
+  (run in LIMIT-T056); whether it accepts a signer's is to be measured.
 - [ ] **CMS-T019** test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does.
   rssig reads neither among the unsigned attributes of an RFC 3161 token's signer or a legacy countersignature, and no
   case or entry pins that (CMS-020 covers the signed set). Honouring one there is ask-first. Found in CMS-T014.
@@ -974,10 +976,12 @@ that.
 - [ ] **TEST-T060** test: Find, or record as accepted, what the scan of `details` cannot see.
   `product_code_reads_nothing_out_of_details` misses a read that never writes the word (an error serialized and walked), a name a macro
   builds, and what a listed use does with a copy or a result; the compiled-code check of TEST-T057 (`make lint-decoders`) may reach them.
-  Detail in [limit-t055.md](docs/tasks/limit-t055.md).
 - [ ] **TEST-T061** test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names.
   `tests/repository/fuzz_seed_exclude.rs` names it `rssig-seed-exclude`, so two runs in one checkout collide. Two more names are fixed: `rssig-msi-test-signing`
   (`engine/src/tests/msi_fixtures.rs`, in the system's temporary directory) and `builds` in `tests/repository/name_decoders.rs`, kept on purpose so a later run compiles nothing again.
+- [ ] **TEST-T062** test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take.
+  PATH-041 refuses the certificates of the largest `OneLarge` names in `bundle_report_figures` (run on 2026-12-24) and, by reading, of the
+  widest spare issuers in `set_order_figures`, so those rows measure a refusal. LIMIT-T027 measures with the first. Found in DOC-T052.
 
 ### BUILD
 
@@ -1043,7 +1047,7 @@ that.
   Its cost, as the option stated: about 2 to 3 runner minutes a job (an estimate).
 - [ ] **BUILD-T035** build: Add `make mutants`, a mutation run over the functions a branch changes.
   Reviewers and authors made mutants by hand (PRs #282, #303, #306, #329); 176 of the 248
-  rounds with a code or test finding had test findings only ([DOC-T026](docs/tasks/doc-t026.md)). Run
+  rounds with a code or test finding had test findings only (DOC-T026). Run
   cargo-mutants over the functions the diff changes before round 1 and list the survivors; document it in
   docs/testing.md. It is a tool to install, not a dependency of either package, and does not reach the
   repository checks' own parsers. TEST-T002 is about mutated fixtures, not this.
@@ -1540,9 +1544,6 @@ that.
 - [ ] **DOC-T051** docs: Try whether the eight tasks after the numbering may run beside it (owner decision: it changes a skill).
   CRL-T080 to CMS-T012 run one at a time: no trial covered them, and the `coordinate-release` skill excepts only the numbering tasks. Try their
   renames as [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together) did; where they do not conflict, ask the owner.
-- [ ] **DOC-T052** docs: Delete the records of finished tasks, after moving what only they hold.
-  They are `RECORDS` in `tests/repository/tasks.rs`. What is known to be only there, and the tests that need a record today, are in
-  [doc-t052.md](docs/tasks/doc-t052.md).
 - [ ] **DOC-T053** docs: Trim each decision entry to its rule, who decided it, its reason with the source, and its tests.
   A repository test holds the shape and a word limit. One task an index: the session that takes this splits it. What a trial on PATH-013
   found, and what comes first, is in [doc-t053.md](docs/tasks/doc-t053.md).

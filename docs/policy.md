@@ -67,8 +67,8 @@ on the command line, until presets bundle them** (POLICY-T011).
 ## Sources
 
 - [library.md](library.md)
-- [POLICY-T001](tasks/policy-t001.md): the owner's decision (PR #72), with
-  Microsoft's documentation and the references.
+- POLICY-T001: the owner's decision (PR #72). POLICY-001 cites Microsoft's
+  documentation and the references.
 - The verification modes (POLICY-007 to POLICY-011) are no Windows-format
   rule: they choose which of the checks of CMS, certificate paths and
   revocation run, so their Sources compare OpenSSL 3a3f1356 and bc-java
@@ -150,9 +150,10 @@ must verify. Timestamps are not alternatives (TSA-004).
   holds one entry, PE-008, so several primaries come only from RDP signers)
 - **Pins:** acceptance
 - **Sources:**
-  - No RFC defines nested Authenticode signatures, and OpenSSL and Bouncy
-    Castle verify only the primary SignerInfo
-    ([POLICY-T001](tasks/policy-t001.md)).
+  - No RFC defines nested Authenticode signatures, and OpenSSL 3a3f1356 and
+    Bouncy Castle e03fee0b verify only the primary SignerInfo: neither knows
+    the attribute (`crypto/cms/cms_att.c:39-53` lists those OpenSSL checks;
+    `cms/SignerInformation.java:293-300` reads only countersignatures).
   - Microsoft,
     [SignTool](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)
     (page dated 2026-10-28, read 2026-12-01; source
@@ -614,7 +615,6 @@ never masks an earlier cryptographic one.
 - **Sources:**
   - Microsoft `WINTRUST_SIGNATURE_SETTINGS`: `dwVerifiedSigIndex` reports the
     signature used; `signature_outcomes` reports every signature instead.
-  - [POLICY-T001](tasks/policy-t001.md): the owner's decision on the report.
 - **Unit tests:** those of `engine/src/tests/failure_certificates.rs`: which
   certificates the failures of a file name and whose octets they hold, by reason, for signatures that
   share nothing or everything, a result, many paths, a store of large roots, a

@@ -2,7 +2,7 @@
 
 Task detail for **DOC-T037** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. The task session's prompt of the cold-start audit
-([BUILD-T033](build-t033.md), 2026-12-23) found these in text that change did
+(BUILD-T033, 2026-12-23) found these in text that change did
 not make; the last section is from a later audit.
 
 ## The skills

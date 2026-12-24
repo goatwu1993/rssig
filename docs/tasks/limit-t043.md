@@ -446,8 +446,8 @@ check which Rust tests must take over. Where those checks go:
 | CRL header fields, a root's name forms (PATH-034) | Rust tests on `Crl` and `Certificate` |
 | decoded fields on MSI, script, RDP, MSIX | Rust tests |
 
-INSPECT-T006 counted them again, by the rule
-[its record](inspect-t006.md#the-rule-that-counts) states: 330 checks of a
+INSPECT-T006 counted them again, by the rule of `counted` in
+`tests/repository/decoded_field_homes.rs`: 330 checks of a
 decoded field in a certificate's or a CRL's report, in 72 `verify` cases, where a
 script had found 24 cases for `parse` and the owner was told of about 49 for
 Rust tests. Each now has a home, which `tests/decoded-field-homes.tsv` names: 137 checks, of 52
@@ -529,7 +529,7 @@ Rules for every step:
 - LIMIT-T043: the answer no longer grows with certificates times signers.
 - LIMIT-007's limits are 8 MiB a successful file, 32 MiB a command's
   successes, and a reserve of 64 KiB for a failing result.
-- LIMIT-T027 keeps its order (it waits for LIMIT-T058 and LIMIT-T061, LIMIT-T053 being done), and
+- LIMIT-T027 keeps its order (what its entry in `TODO.md` waits for), and
   the owner's count of 64 reports stays.
 - The budget's charges stay as they are until LIMIT-T027, those made for
   reports included (`reports`, `report_certificates`): dropping one with the
@@ -977,8 +977,7 @@ Step 1 (LIB-T037) settled its three, in PR #385
   with the `UndecodedReason`. The object holds the decoding, so no other
   reader can fail.
 
-Step 2 (INSPECT-T006) settled its two, in PR #394
-([its record](inspect-t006.md)):
+Step 2 (INSPECT-T006) settled its two, in PR #394:
 
 - Case by case, 52 cases have decoded-field checks that a `parse` case makes:
   `parse` prints every member they assert of a certificate a PE file

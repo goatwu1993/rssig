@@ -9,7 +9,7 @@ flow indefinitely long"; "yes go ahead"). It touches BUILD-T020: step 4 runs
 `package-check` with a private `CARGO_HOME`, which finishes that task too.
 
 Part of this design is read as superseded by the owner's answer of
-2026-12-23 (DOC-T040, in [doc-t040.md](doc-t040.md); the agent's reading,
+2026-12-23 (DOC-T040; the agent's reading,
 which the answer does not state): CI runs the heavy checks, so no command picks pre-push
 checks from the files a branch changes, `make pr-check` checks the commit
 and its pull request (BUILD-T033) and runs no step of "The cycle", and the
@@ -233,7 +233,7 @@ engine/NOTICE : package`, since otherwise a test-only change ran every step
   tests did not change (about 28 s). The first build after a lockfile change
   costs about a minute and a half more. BUILD-T051 set it for
   the `test` profile alone, since `dev` slowed CI's lint job, and measured again
-  ([record](build-t051.md#measured)): the engine's unit tests gain too.
+  (2026-12-23): the two packages' unit tests gain too (208 s to 119 s).
 - `scripts/verdict-report.sh` ran four specification runs one after another;
   its base and head sides share nothing and run side by side (281 s to 139 s
   in the lane run).

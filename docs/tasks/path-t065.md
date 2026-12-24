@@ -23,3 +23,7 @@ an authorityKeyIdentifier; the decision covers it too. So does it cover
 PATH-013's rule for a configured root (PATH-T016): the copies of a root are
 found by the same comparison (`Anchor::same_key`), so a copy whose extension
 does not decode and whose key is written another way does not fail the path.
+And CRL-008 (`same_name_different_keys` in `engine/src/trust/revocation.rs`):
+two issuers of one name on a path whose one key is written two ways count as
+two keys, so when different CRLs decide under them and one names no key the
+path is `ambiguous_issuer_keys`. That fails closed; no fixture has such a path.
