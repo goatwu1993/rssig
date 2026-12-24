@@ -22,8 +22,7 @@ AppX container), as before PATH-T054.
   "A valid signing certificate", with a link to the page above; it states no
   EKU requirement.
 
-Accepting such a signer accepts more, so it is ask-first (AGENTS.md "Pre-1.0
-flow" item 1). The case `path-007-appx-bad-signer-no-eku` (PATH-T066) and the
+Accepting such a signer accepts more, so it is ask-first (AGENTS.md, "Ask the owner first"). The case `path-007-appx-bad-signer-no-eku` (PATH-T066) and the
 unit test `a_pe_takes_the_eku_free_chain_and_an_msix_package_does_not` pin the
 rejection: an answer that accepts moves that case, and this task then pins the
 acceptance and the chain that carries an EKU. Found in PATH-T054's review

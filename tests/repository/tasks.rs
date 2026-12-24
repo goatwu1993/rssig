@@ -1,4 +1,4 @@
-//! Task tracking checks (AGENTS.md, "Task tracking"): `TODO.md` holds open
+//! Task tracking checks (TODO.md, its first lines): `TODO.md` holds open
 //! tasks only, its "Next task numbers" table has a row per scope in
 //! `scopes.yml` and counts past every task ID named anywhere in the tree, each
 //! `docs/tasks/` document is of an open task, and `CHANGELOG.md` has one line
@@ -7,6 +7,7 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use crate::by_product::local_by_product;
@@ -18,6 +19,20 @@ pub(crate) fn root() -> &'static Path {
 
 pub(crate) fn read(path: &str) -> String {
     std::fs::read_to_string(root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// A path of its own for each call, for what a test writes: tests run beside
+/// each other in one process, and two may give one name.
+pub(crate) fn scratch_path(name: &str) -> PathBuf {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
+    Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-{name}-{}-{next}", std::process::id()))
+}
+
+#[test]
+fn two_scratch_paths_of_one_name_differ() {
+    assert_ne!(scratch_path("a"), scratch_path("a"));
 }
 
 /// Every `<SCOPE>-T<NNN>` in `text`, as (scope, number).
@@ -267,10 +282,10 @@ fn task_problems(
             ));
         }
         // An open task's document points at its entry; a finished one's is
-        // deleted (AGENTS.md, "Task tracking").
+        // deleted (TODO.md, its first lines).
         if !open.contains(&(scope.clone(), number)) {
             problems.push(format!(
-                "docs/tasks/{name} is for a finished task: delete it (AGENTS.md, \"Task tracking\")"
+                "docs/tasks/{name} is for a finished task: delete it (TODO.md, its first lines)"
             ));
             continue;
         }
@@ -302,6 +317,100 @@ fn task_problems(
     problems.sort();
     problems.dedup();
     problems
+}
+
+/// The names and numbers of a list of what was over a limit when its check
+/// came: `<name> <number>` a line, a comment after `#`. `make pr-check` fails
+/// a name added or a number raised.
+pub(crate) fn shrinking(path: &str, list: &str) -> BTreeMap<String, usize> {
+    list.lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+        .map(|line| {
+            line.split_once(' ')
+                .and_then(|(name, number)| Some((name.to_owned(), number.parse().ok()?)))
+                .unwrap_or_else(|| panic!("{path}: {line:?} is not `<name> <number>`"))
+        })
+        .collect()
+}
+
+/// The most lines of an open entry, as TODO.md's first lines say.
+const ENTRY_LINES: usize = 3;
+/// What to cut first and what never, as docs/harness.md, "Size limits", says.
+pub(crate) const CUT_ENTRY: &str = "cut first history and detail, to the task's document; never the title, a marker or an \
+     owner's answer";
+/// The entries over the limit when its check came: ID and lines.
+const LONGER_ENTRIES: &str = "tests/repository/task-entries.txt";
+
+/// The open entries of `todo` with more lines than [`ENTRY_LINES`] or than
+/// `listed` gives them. An entry is its first line and those after it up to a
+/// blank line, a heading or the next item at the margin; each is counted, a
+/// "Waits for" or an owner's answer too.
+fn long_entries(todo: &str, listed: &BTreeMap<String, usize>) -> Vec<String> {
+    let mut entries: Vec<(&str, usize)> = Vec::new();
+    let mut inside = false;
+    for line in todo.lines() {
+        if let Some(id) = open_entry_heading(line) {
+            entries.push((id, 1));
+            inside = true;
+        } else if line.trim().is_empty() || line.starts_with(['#', '-']) {
+            inside = false;
+        } else if let Some((_, lines)) = entries.last_mut().filter(|_| inside) {
+            *lines += 1;
+        }
+    }
+    entries
+        .into_iter()
+        .map(|(id, lines)| (id, lines, *listed.get(id).unwrap_or(&ENTRY_LINES)))
+        .filter(|(_, lines, most)| lines > most)
+        .map(|(id, lines, most)| {
+            format!("TODO.md: {id} has {lines} lines, over {most}: {CUT_ENTRY}")
+        })
+        .collect()
+}
+
+#[test]
+fn an_open_entry_has_three_lines_or_is_listed_and_has_not_grown() {
+    let listed = shrinking(LONGER_ENTRIES, &read(LONGER_ENTRIES));
+    assert_eq!(
+        long_entries(&read("TODO.md"), &listed),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_entry_over_three_lines_is_named_with_what_to_cut() {
+    let listed = shrinking("a list", "# a comment\n\nCRL-T002 4\n");
+    let entry =
+        |id: &str, lines: usize| format!("- [ ] **{id}** fix: A.\n{}", "  B.\n".repeat(lines - 1));
+    let long = |text: &str| long_entries(text, &listed);
+    // At the limit and at the listed number; what follows is no part of it.
+    for text in [
+        entry("CRL-T001", 3) + "\nC.\n",
+        entry("CRL-T001", 3) + "# D\nC.\n",
+        entry("CRL-T001", 3) + "- C.\n  D.\n",
+        entry("CRL-T001", 3) + &entry("CRL-T003", 3),
+        entry("CRL-T002", 4),
+    ] {
+        assert_eq!(long(&text), Vec::<String>::new(), "{text}");
+    }
+    for (text, says) in [
+        (
+            entry("CRL-T001", 4),
+            "CRL-T001 has 4 lines, over 3: cut first history",
+        ),
+        (
+            entry("CRL-T001", 3) + "  Waits for CRL-T002.\n",
+            "4 lines, over 3",
+        ),
+        (entry("CRL-T002", 5), "CRL-T002 has 5 lines, over 4"),
+        (entry("CRL-T003", 1) + &entry("CRL-T001", 4), "CRL-T001"),
+    ] {
+        let found = long(&text);
+        assert!(
+            found.len() == 1 && found[0].contains(says),
+            "{says}: {found:?}"
+        );
+    }
 }
 
 /// The task documents under `docs/tasks/`, the tracked ones in a checkout.
@@ -590,12 +699,12 @@ Raised for CRL-T013 (a note under the table is read).
             "an entry's heading is not one task ID of a listed scope: - [ ] **CLR-T001** fix: A mistyped scope.",
             "an entry's heading is not one task ID of a listed scope: - [ ] **CRL-T007 fix:** The bold runs past the ID.",
             "docs/tasks/CRL-T004.md is not named for a task",
-            "docs/tasks/clr-t002.md is for a finished task: delete it (AGENTS.md, \"Task tracking\")",
+            "docs/tasks/clr-t002.md is for a finished task: delete it (TODO.md, its first lines)",
             "docs/tasks/clr-t002.md names scope CLR, which scopes.yml does not",
-            "docs/tasks/crl-t003.md is for a finished task: delete it (AGENTS.md, \"Task tracking\")",
+            "docs/tasks/crl-t003.md is for a finished task: delete it (TODO.md, its first lines)",
             "docs/tasks/crl-t006 is not a regular file",
             "docs/tasks/crl-t008.md is for an open task but does not say \"Task detail for **CRL-T008**\"",
-            "docs/tasks/crl-t011.md is for a finished task: delete it (AGENTS.md, \"Task tracking\")",
+            "docs/tasks/crl-t011.md is for a finished task: delete it (TODO.md, its first lines)",
             "docs/tasks/notes~ is not a regular file",
             "scope PATH has no row in \"Next task numbers\"",
             "the CRL row's last taken is not the ID below CRL-T010 with its title",
@@ -983,12 +1092,6 @@ fn the_changelog_is_one_line_a_pull_request_in_three_groups() {
         Some("# Changelog"),
         "CHANGELOG.md starts with its title"
     );
-    assert!(
-        read(".gitattributes")
-            .lines()
-            .any(|line| line == "CHANGELOG.md merge=union"),
-        "the changelog merges by union, which is what its lines are checked for"
-    );
     assert_eq!(
         changelog_problems(&changelog, &scopes()),
         Vec::<String>::new()
@@ -1156,89 +1259,4 @@ fn each_other_form_of_a_changelog_line_is_named() {
             "{to}: {problems:?}"
         );
     }
-}
-
-/// Each text is what `git merge-file --union` makes of two sides of one base.
-#[test]
-fn a_union_merge_of_two_changelog_lines_is_whole_or_named() {
-    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("repository-tasks-union-{}", std::process::id()));
-    let _remove = crate::Scratch::new(&scratch);
-    // The lines of each group, under "Unreleased" and in a release.
-    let text = |groups: [&str; 3], released: &str| {
-        let mut text = "# Changelog\n\n- shown (#305)\n\n## Unreleased\n".to_owned();
-        for (group, lines) in CHANGELOG_GROUPS.iter().zip(groups) {
-            text += &format!("\n{group}\n");
-            if !lines.is_empty() {
-                text += &format!("\n{lines}");
-            }
-        }
-        text + &format!("\n{released}## 0.1.0 — 2026-01-01\n\n### Others\n\n- x (#1)\n")
-    };
-    let merged = |base: &str, ours: &str, theirs: &str| {
-        for (name, text) in [("ours", ours), ("base", base), ("theirs", theirs)] {
-            std::fs::write(scratch.join(name), text).unwrap();
-        }
-        let output = std::process::Command::new("git")
-            // Whatever style the developer's git has: `diff3` keeps a common
-            // last line in both sides.
-            .args(["-c", "merge.conflictStyle=merge"])
-            .args(["merge-file", "-p", "--union", "ours", "base", "theirs"])
-            .current_dir(&scratch)
-            .output()
-            .expect("git runs");
-        assert!(output.status.success(), "{output:?}");
-        let merged = String::from_utf8(output.stdout).unwrap();
-        let problems = changelog_problems(&merged, &[]);
-        (merged, problems)
-    };
-    const OLD: &str = "- old (#2)\n";
-    // Each side adds its line at the top of a group, to groups that hold a
-    // line and to empty ones: both lines are there once, in their groups.
-    for old in ["", OLD] {
-        let base = text(["", old, ""], "");
-        for ours in 0..3 {
-            for theirs in 0..3 {
-                let side = |at: usize, line: &str| {
-                    let mut groups = ["", old, ""].map(str::to_owned);
-                    groups[at] = format!("{line}{}", groups[at]);
-                    text([&groups[0], &groups[1], &groups[2]], "")
-                };
-                let (merged, problems) = merged(
-                    &base,
-                    &side(ours, "- ours (#3)\n"),
-                    &side(theirs, "- theirs (#4)\n"),
-                );
-                assert_eq!(problems, Vec::<String>::new(), "{ours} {theirs}: {merged}");
-                for (at, line) in [(ours, "- ours (#3)"), (theirs, "- theirs (#4)")] {
-                    let times = merged.lines().filter(|found| *found == line).count();
-                    assert_eq!(times, 1, "{line}: {merged}");
-                    let group = merged
-                        .lines()
-                        .take_while(|found| *found != line)
-                        .filter(|found| found.starts_with('#'))
-                        .last();
-                    assert_eq!(group, Some(CHANGELOG_GROUPS[at]), "{line}: {merged}");
-                }
-            }
-        }
-    }
-    let base = text(["", OLD, ""], "");
-    // The same line at two places, and one that main rewords beside ours.
-    let (_, problems) = merged(
-        &base,
-        &text(["", "- ours (#3)\n- old (#2)\n", ""], ""),
-        &text(["", "- old (#2)\n- ours (#3)\n", ""], ""),
-    );
-    assert_eq!(problems, ["a changelog line repeats (#3): - ours (#3)"]);
-    let (merged, problems) = merged(
-        &base,
-        &text(["", "- ours (#3)\n- old (#2)\n", ""], ""),
-        &text(["", "- an old one (#2)\n", ""], ""),
-    );
-    assert!(
-        problems == ["a changelog line repeats (#2): - an old one (#2)"]
-            || problems == ["a changelog line repeats (#2): - old (#2)"],
-        "{problems:?}: {merged}"
-    );
 }

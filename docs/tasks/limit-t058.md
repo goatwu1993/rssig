@@ -89,7 +89,6 @@ Every reader that uses the parser:
    and have every row (h) assert.
 
 The fix is not chosen. A limit rejects more than today and reading without the
-copies rejects nothing; either is the agent's call (AGENTS.md, "Pre-1.0 flow",
-item 2), told to the owner at the merge. LIMIT-T027 waits for this: `decoded_bytes` holds
+copies rejects nothing; either is the agent's call (AGENTS.md, "Ask the owner first"), told to the owner at the merge. LIMIT-T027 waits for this: `decoded_bytes` holds
 down today what a bundle's members expand to together, and without it one bundle
 multiplies the cost by its members.

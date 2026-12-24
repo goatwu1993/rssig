@@ -25,7 +25,7 @@ server may:
   The source reads to EOF, so this costs a 5-second read timeout and fails.
 
 Each change accepts a response refused today, so each is an ask-first change
-(AGENTS.md, "Pre-1.0 flow"). Bounded chunked decoding has to keep the existing
+(AGENTS.md, "Ask the owner first"). Bounded chunked decoding has to keep the existing
 byte, header and time limits. www.microsoft.com, the server CRL-T086 was
 fixed for, does none of these: on 2026-12-02 it answered the request with
 `HTTP/1.1 200`, `content-length` and `connection: close`, and closed the

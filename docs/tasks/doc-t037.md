@@ -7,12 +7,8 @@ not make; the last section is from a later audit.
 
 ## The skills
 
-- The take-task skill, section 3, does not say when the description's "the
-  task scope follows" is replaced.
 - It asks for a gap in the harness to be fixed or tracked "in your report",
   which comes after the merge.
-- The review-loop skill, "Who reviews", fixes the reviewer's effort and not
-  the level of `/code-review`.
 - The wait for CI in
   [commands.md](../../.claude/skills/pr-maintenance/commands.md) can run an
   hour, past what one foreground shell call may, and its merge line needs
@@ -28,7 +24,7 @@ not make; the last section is from a later audit.
 ## From the cold-start audit of PR #416
 
 - The take-task skill, section 2, makes the claim's title from the entry's
-  type and title; the pr-maintenance skill says not to copy the title, and
+  type and title; the pr-maintenance skill says "what the change does", and
   `make pr-check` wants a lower-case start.
 - Neither the take-task nor the review-loop skill says what to do where a
   subagent cannot start or takes no `effort`.

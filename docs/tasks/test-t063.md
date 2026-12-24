@@ -57,8 +57,6 @@ For each file, read the lists with
 - "only a test that reads the checkout fails without" is read last, and only
   where the committed file could lose the case.
 
-Each fix changes a repository check, so the pull request is high risk.
-
 ## What it is not
 
 - `make mutants` is for the product's code, and BUILD-T039, open, for

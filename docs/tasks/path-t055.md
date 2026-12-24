@@ -8,7 +8,7 @@ title and checkbox. The owner asked for an audit of every decision entry on
 ## How the audit was done
 
 Five read-only auditors checked each entry against its stated authority, under
-AGENTS.md's citation rules: Microsoft's documents first for a Windows-format
+[the rules for sources](../decisions.md#sources): Microsoft's documents first for a Windows-format
 rule; the RFCs, OpenSSL 3a3f1356 and Bouncy Castle bc-java e03fee0b for a
 crypto rule, never osslsigncode, jsign or relic. Each entry was checked for
 (1) a rule that contradicts its authority, (2) sources that do not say what
@@ -86,7 +86,7 @@ Nothing was built or run.
 - **Fix:** Cite the Microsoft rule and record the departure and why (no Windows equivalence
   is claimed; OpenSSL's codesign purpose agrees). Then the case pins a recorded departure.
   Recording it is decide-and-tell. Accepting a chain with no EKU anywhere would accept more,
-  so that is ask-first (Pre-1.0 flow item 1).
+  so that is ask-first (AGENTS.md, "Ask the owner first").
 
 ### F2. PATH-007: references exist and differ, but the entry says there is no equivalent
 
@@ -135,7 +135,7 @@ Nothing was built or run.
   (absent keyUsage, criticality not required) and agrees with both for intermediates.
   Recording is decide-and-tell. Requiring keyUsage would reject more, which is the agent's
   call, but the entry is Decided and pins acceptance, so changing its rule is ask-first
-  (AGENTS.md "Pre-1.0 flow" item 1).
+  (AGENTS.md, "Ask the owner first").
 
 ### F4. PATH-003: "a CA cannot sign" rejects more than both references and the RFC step it cites
 

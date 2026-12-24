@@ -8,7 +8,7 @@ title and checkbox. The owner asked for an audit of every decision entry on
 ## How the audit was done
 
 Five read-only auditors checked each entry against its stated authority, under
-AGENTS.md's citation rules: Microsoft's documents first for a Windows-format
+[the rules for sources](../decisions.md#sources): Microsoft's documents first for a Windows-format
 rule; the RFCs, OpenSSL 3a3f1356 and Bouncy Castle bc-java e03fee0b for a
 crypto rule, never osslsigncode, jsign or relic. Each entry was checked for
 (1) a rule that contradicts its authority, (2) sources that do not say what
@@ -70,7 +70,7 @@ extracts:
 - **Checks:** 1 (authority conflict), 5 (unrecorded departure).
 - **What is wrong:** rssig checks revocation at the validation time and ignores the
   revocationDate relative to the signing time. TIME-007 says only "Historical
-  (signing-time) revocation status is not modeled". Its sources are AGENTS.md "fail closed" and
+  (signing-time) revocation status is not modeled". Its sources are docs/architecture.md, "Fail closed", and
   CRL-001, and its Decided by is "written choice". For a signer without the lifetime EKU, no
   entry states the rule at all. TIME-003 moves only *validity* to the signing time. The
   behavior appears only in `docs/validation-time.md` (CRLs row) and `docs/boundaries.md:207-208`

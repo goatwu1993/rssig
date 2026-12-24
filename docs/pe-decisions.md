@@ -50,11 +50,11 @@ defined in [Decision indexes](decisions.md); what each format key covers is in
   Bulletin
   [MS13-098](https://learn.microsoft.com/en-us/security-updates/securitybulletins/2013/ms13-098)
   (v1.6, 2014-07-29).
-- Windows-format references, as AGENTS.md describes: osslsigncode 2.16
+- Windows-format references ([Sources](decisions.md#sources)): osslsigncode 2.16
   (04c9aa7e) `pe.c`, jsign 7.6 (cf5d2ce)
   `jsign-core/src/main/java/net/jsign/pe/PEFile.java` and `DataDirectory.java`,
   relic 02c54d58 `lib/authenticode/pedigest.go` and `peverify.go`.
-- Tiebreakers where those three disagree (AGENTS.md):
+- Tiebreakers where those three disagree:
   [signify](https://github.com/ralphje/signify) v0.9.3 (60fa494) and
   [AuthHashCalc](https://github.com/hfiref0x/AuthHashCalc) (69ffce7), for the
   PE-002 page size.

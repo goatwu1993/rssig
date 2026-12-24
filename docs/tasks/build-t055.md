@@ -14,7 +14,7 @@ prepared.
 - **Not verified either.** Whether a step can still upload once the job has
   reached its timeout.
 - **The agent's to decide**: it uploads more, with an action the workflow has
-  ([AGENTS.md](../../AGENTS.md#pre-10-flow), items 1 and 2).
+  ([AGENTS.md](../../AGENTS.md#ask-the-owner-first), "Ask the owner first").
 - **The test.** `tests/repository/fuzz_workflow.rs` pins the step's
   `if: failure()`, so it changes with it.
 - **The proof is open.** That test shows no upload, no pull request runs

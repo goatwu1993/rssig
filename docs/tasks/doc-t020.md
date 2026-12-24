@@ -41,12 +41,12 @@ the owner's answers in the conversation, where a later agent cannot find them.
    - nothing ends as a note (PR #220);
    - the rule of thumb for defaults and legacy options (docs/policy.md,
      POLICY-T011).
-3. Audit each against every index (AGENTS.md "Pinned expectations" item 7): a
+3. Audit each against every index (docs/decisions.md, "Pinned expectations"): a
    rule that is already a behavior entry stays there and the `ARCH-` entry
    links it rather than restating it.
-4. Link the entries from the AGENTS.md lines they explain (for example
-   "webpki is a test-only dependency (ARCH-001)"). This edits AGENTS.md, so
-   it is ask-first: put the exact lines to the owner before the PR merges.
+4. Link the entries from the lines of docs/architecture.md they explain (for example
+   "webpki is a test-only dependency (ARCH-001)"). AGENTS.md
+   holds no such line any more.
 
 ## Not in scope
 

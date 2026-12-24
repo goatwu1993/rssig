@@ -30,10 +30,7 @@ if ! base_commit="$(git -C "$root" merge-base "$base_ref" HEAD 2>/dev/null)"; th
   exit 1
 fi
 echo "base: merge-base of $base_ref and HEAD, $(git -C "$root" rev-parse --short "$base_commit")"
-# What this run is made from, the working tree as it is now: `make pr-check`
-# tells by it whether a pasted report is current.
-inputs="$("$root/scripts/verdict-inputs.sh" "$root")"
-echo "head: $(git -C "$root" rev-parse --short HEAD), inputs $inputs"
+echo "head: $(git -C "$root" rev-parse --short HEAD)"
 work="$root/target/verdict"
 base_tree="$work/base"
 mkdir -p "$work"

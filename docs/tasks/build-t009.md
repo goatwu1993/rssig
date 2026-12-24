@@ -4,7 +4,7 @@ Task detail for **BUILD-T009** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. From PR #147 (BUILD-T005).
 
 The proposed job needs `contents: write`, so it is asked first
-([AGENTS.md](../../AGENTS.md#pre-10-flow), item 1). 0.2.0 (BUILD-T007) shipped as a tag with source and no binaries;
+([AGENTS.md](../../AGENTS.md#ask-the-owner-first), "Ask the owner first"). 0.2.0 (BUILD-T007) shipped as a tag with source and no binaries;
 whether a later release ships them is this decision. The job builds only the
 targets tested at runtime ([targets](../release.md#targets)), follows
 [Reproducible artifacts](../release.md#reproducible-artifacts), builds each

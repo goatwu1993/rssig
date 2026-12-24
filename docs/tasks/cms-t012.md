@@ -8,7 +8,7 @@ title and checkbox. The owner asked for an audit of every decision entry on
 ## How the audit was done
 
 Five read-only auditors checked each entry against its stated authority, under
-AGENTS.md's citation rules: Microsoft's documents first for a Windows-format
+[the rules for sources](../decisions.md#sources): Microsoft's documents first for a Windows-format
 rule; the RFCs, OpenSSL 3a3f1356 and Bouncy Castle bc-java e03fee0b for a
 crypto rule, never osslsigncode, jsign or relic. Each entry was checked for
 (1) a rule that contradicts its authority, (2) sources that do not say what
@@ -318,7 +318,7 @@ audit wrote it.
 - **Check:** 5.
 - **What is wrong:**
   - Microsoft: "The follow signed attribute is always present in an Authenticode signature: SPC_SP_OPUS_INFO_OBJID" (authpe.txt:164-165). rssig does not require it.
-  - Microsoft says unauthenticatedAttributes "contains only one Attribute object" (authpe.txt:173). rssig accepts several. That is right in practice for nested signatures and RFC 3161 timestamps, but no entry records it, as AGENTS.md asks for any rule that departs from what Microsoft documents.
+  - Microsoft says unauthenticatedAttributes "contains only one Attribute object" (authpe.txt:173). rssig accepts several. That is right in practice for nested signatures and RFC 3161 timestamps, but no entry records it, as docs/decisions.md, "Sources", asks for any rule that departs from what Microsoft documents.
 - **Severity:** low (descriptive "always present" text; nothing bound by the signature changes).
 - **Fix:** record both departures, for example in a CMS entry for the Authenticode profile. Decide and tell.
 

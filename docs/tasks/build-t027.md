@@ -85,17 +85,16 @@ free. 0.4.0 adds no format, algorithm or network capability, and no option but
 
 ## Workstreams
 
-Every task keeps its own PR, title and checks (AGENTS.md, "Pre-1.0 flow"
-item 3), except that CLI-T001's PR also finishes CLI-T018 and names it in its
-commit body (AGENTS.md, "Task tracking"). A PR that may move a verdict carries `make verdict-report`; a PR of
+Every task keeps its own PR, title and checks (the `pr-maintenance`
+skill, "One commit"), except that CLI-T001's PR also finishes CLI-T018 and names it in its
+commit body. A PR lists each verdict it moves in `verdict_moves`; a PR of
 workstream A that only names, numbers or moves entries must move no verdict,
 and one that does is wrong.
 
 Workstreams A to D are the plan as this milestone was written, and they are
 not kept current as their tasks finish. A task still open has its entry in
 [TODO.md](../../TODO.md), whose "Waits for" lines carry the order `make status`
-reads, and a finished one's record is its PR and squash commit (AGENTS.md,
-"Task tracking").
+reads, and a finished one's record is its PR and squash commit.
 
 ### A. Every case names a decision
 
@@ -113,32 +112,27 @@ Gates exit criteria 1 and 2.
    LIMIT and POLICY, which have some, take their remaining claimed cases. One
    PR each: ALG-T002, TRUST-T002, LIMIT-T005, POLICY-T002, CLI-T001,
    INSPECT-T001, MSI-T001, CAB-T001, NAVX-T001, PS-T001, WSH-T001, RDP-T002,
-   APPX-T001. The last nine run [up to three at
-   once](#which-renaming-tasks-may-run-together). CLI-T001's PR also finishes
+   APPX-T001. CLI-T001's PR also finishes
    CLI-T018, renaming the misnamed `rfc9457-invalid-arguments` cases once, to
    their `cli-` IDs, rather than twice. Each new entry is Observed unless
-   Microsoft or the references settle it (AGENTS.md, "Pre-1.0 flow" item 2),
-   and is audited against every index first ("Pinned expectations", rule 7).
+   Microsoft or the references settle it, and is audited against every index
+   first ([decisions.md](../decisions.md#pinned-expectations)).
 3. **Attach the claimed cases** of the numbered indexes: CRL-T027, TIME-T004,
-   PATH-T004, TSA-T003, which run up to three at once with those nine. The two
+   PATH-T004, TSA-T003. The two
    cases claimed under the PATH candidate rule `unparsed-candidate` are
    PATH-T019's (workstream C), which decides their rule and gives them an
    entry.
 4. **Settle the known reindexes**, each as its own PR: CRL-T080, CRL-T053,
    CMS-T007, CRL-T095 with CRL-T097, CRL-T099, POLICY-T009 and POLICY-T010.
-   A reindex is the agent's call (AGENTS.md, "Pre-1.0 flow" item 2, which
-   wins over "Pinned expectations" rule 8), unless it changes the rule of a
-   Decided entry that pins acceptance, which is asked first (item 1).
+   A reindex is the agent's call unless it changes the rule of a Decided
+   entry that pins acceptance ([decisions.md](../decisions.md#ids)).
 5. **Correct the records**: CRL-T128, TIME-T013, PATH-T055 and CMS-T012,
    from the decision audit, and ALG-T011, which cites OpenSSL and Bouncy
    Castle in the `ALG-` entries. Each corrects Sources, "Decided by" and the
    departures an entry leaves unstated, and moves no verdict; a finding that
-   would move one is a task of its own in workstream B. Each runs after the
-   numbering, attaching and step 4 reindex PRs that rewrite its index, so that
-   it edits the entries in their final place.
+   would move one is a task of its own in workstream B.
 6. **DOC-T020**, after the numbering, so that its audit against every index
-   (its step 3) sees the numbered entries and it does not edit the index
-   table of `docs/decisions.md` beside them: an `ARCH-` index for the
+   (its step 3) sees the numbered entries: an `ARCH-` index for the
    architecture and process decisions (the own path builder, the
    engine/application split, no OpenSSL, absent values omitted, one OID
    reader), so that the 1.0 gate has an entry to review for each. Its step
@@ -148,100 +142,33 @@ Gates exit criteria 1 and 2.
    finishes DOC-T020 without it.
 7. **TEST-T046** last, after every task that numbers or attaches a claimed
    case, PATH-T019 included: delete `tests/decision-claims.json`, its check in
-   `tests/spec.rs` and every mention of it, AGENTS.md's "Pinned expectations"
-   rule 1 included, which makes it an owner decision.
+   `tests/spec.rs` and every mention of it.
 
-#### Which renaming tasks may run together
+#### Numbering and attaching
 
-Asked on 2026-12-24 whether these tasks may run side by side, the owner chose
-"Yes, up to three (Recommended)", whose text adds that "merging stays one at a
-time, with the same reviews". The `coordinate-release` skill, section 3, calls
-all of them numbering tasks and has the exception for them.
-
-**These nine numbering and four attaching tasks may, at most three at once.**
-The figure is the cases `tests/decision-claims.json` claims for the index at
-`89ffdc43`:
-
-| Wave | Lane 1 | Lane 2 | Lane 3 |
-|---|---|---|---|
-| 1 | CAB-T001 (38) | RDP-T002 (51) | TSA-T003 (25) |
-| 2 | MSI-T001 (48) | PS-T001 (69) | TIME-T004 (27) |
-| 3 | CRL-T027 (86) | NAVX-T001 (20) | |
-| 4 | INSPECT-T001 (45) | WSH-T001 (117) | |
-| 5 | | APPX-T001 (99) | PATH-T004 (22, two of them PATH-T019's) |
-| last | CLI-T001 (57) | | |
-
-- A task starts when those its "Waits for" line names have merged, not when
-  the whole wave before it has. Each one open counts against the working
-  sessions that the skill or the owner sets.
-- The owner was asked about these tasks, so the skill's clause "two tasks that
-  name the same file under `changes`" (section 3, "How many") does not keep
-  them apart. Each changes `tests/cases.json`, `tests/decision-claims.json` and
-  `tests/fixtures/manifest.json`, and each numbering one `docs/decisions.md`.
-  Some also change `tests/coverage-inventory.json`,
-  `tests/decoded-field-homes.tsv` (until LIMIT-T043 deletes it),
-  `tests/moved-assertions.tsv` (which stays, and names cases in two columns),
-  `tests/spec.rs` and the Note of POLICY-009 in `docs/policy.md`, which lists
-  the format indexes. On a conflict, keep both edits.
-- Numbering a format index can add cases: that Note asks an integrity-only case
-  of each acceptance entry, and every format index numbered here but `MSI-` has
-  candidate rules with no `--integrity-only` case today. RDP-T002 also takes `("RDP", "eku")` out of `FORMAT_PATH_CLAIMS` in
+- Any of these tasks may run beside any other: git and the tests show a
+  conflict (owner, 2026-12-24). On one in a list, keep both edits.
+- When another PR has merged first, a numbering PR also renames each case of
+  its own index that the merged one added, and each of its own old IDs that the
+  merged one wrote into a file.
+- Numbering a format index can add cases: the Note of POLICY-009 asks an
+  integrity-only case of each acceptance entry, and every format index numbered
+  here but `MSI-` has candidate rules with no `--integrity-only` case today.
+  RDP-T002 also takes `("RDP", "eku")` out of `FORMAT_PATH_CLAIMS` in
   `tests/spec.rs` and puts the entry of those cases in `PATH_ENTRIES`.
-- MSI-T001 waits for RDP-T002 because both have cases under
-  `embedded-signature`, whose rule may move to `CMS-`, and two sessions could
-  write that entry twice.
-- WSH-T001 and APPX-T001 wait for LIMIT-T058, whose scope (PR #397) writes the
-  first `WSH-` entry and an `APPX-` one.
-- CLI-T001 waits for LIMIT-T043, which waited for CLI-T021. CLI-T021 added the
-  candidate rules `include` and `path-list` (PR #401), which CLI-T001 must
-  number; LIMIT-T043 and LIMIT-T053 replace members that its other rules state
+- MSI-T001 waits for RDP-T002, which decides whether the rule of their
+  `embedded-signature` cases moves to `CMS-`.
+- CLI-T001 waits for LIMIT-T043, which replaces members that its rules state
   ([limit-t043.md](limit-t043.md#order-of-work)).
-- The other waits among these tasks only cap the count at three and keep apart
-  pairs that conflicted in the trial below.
-- A task that renames cases and is not listed here, such as PATH-T019, runs
-  beside none of them.
-
-**What the trial showed** (2026-12-24, at `751f223`; its script is not kept).
-The script made each task's mechanical edits in a throwaway clone: cases
-renamed, `decision` added, claims dropped, the lists changed. `git merge-tree`
-then put each over each other one.
-
-- No pair conflicted in `tests/cases.json`.
-- The most conflicts were in `tests/fixtures/manifest.json`: TIME-T004 with
-  TSA-T003 10, CRL-T027 with PATH-T004 8.
-- Four pairs that may be open together conflicted once each: PS-T001 with
-  PATH-T004, NAVX-T001 with PATH-T004 and WSH-T001 with TSA-T003 in
-  `tests/decision-claims.json`, and CLI-T001 with PATH-T004 in the manifest.
-  The second of such a pair to merge resolves that list by hand.
-- Not tried: new cases that two PRs add at the same place, which are expected
-  to conflict; prose that two tasks share; and `tests/spec.rs`.
-
-No two tasks of a lane are open together. Each PR adds its changelog line like
-any other, since the file merges by union, and the release's migration section
-names the renamed cases ([release checklist](../release.md#release-checklist)).
-Its follow-ups' lines in the milestone file go beside its index's own lines,
-not at the end. When
-another PR has merged first, a numbering PR also renames each case of its own
-index that the merged one added, and each of its own old IDs that the merged
-one wrote into a file: PR #401 names `cab-trusted` and `rdp-trusted` in its
-`tests/moved-assertions.tsv`.
-
-**The eight later tasks stay one after another:** CRL-T080, CRL-T053,
-CMS-T007, CRL-T095 (with CRL-T097), CRL-T099, POLICY-T009, POLICY-T010 and
-CMS-T012. The trial did not cover them, so CRL-T080 waits for the last of
-waves 1 to 5, and the longest chain of "Waits for" is 13 tasks: those five
-waves and these eight. It would be 11 if they could start beside wave 4.
-DOC-T051 tries them. CLI-T001 is not in that line and never runs beside one of
-them.
 
 ### B. rssig's builder and CRL reader decide for themselves
 
 Gates exit criteria 3 and 7. Each task but LIB-T032, a guard test, decides
 its rule (CRL-T035 and PATH-T016 only implement an answer). A certificate, CRL or algorithm rule is
-compared with OpenSSL and Bouncy Castle ("Pinned expectations", rule 6);
+compared with OpenSSL and Bouncy Castle ([decisions.md](../decisions.md#disputed-results));
 POLICY-T007, CMS-T008, CMS-T009, CMS-T010, PE-T005, PATH-T054 and
 TIME-T012, Windows-format rules, follow Microsoft's documents first and then
-osslsigncode, jsign and relic (AGENTS.md); the decision audit's crypto rules
+osslsigncode, jsign and relic ([decisions.md](../decisions.md#sources)); the decision audit's crypto rules
 (CRL-T126, CRL-T127, CMS-T011 and TSA-T012) follow the RFCs, OpenSSL and
 Bouncy Castle. A task with triage rows runs
 `make limbo` and `make pkits` and moves them.
@@ -311,7 +238,7 @@ an error names, which is not additive by
 than after 1.0. The others change nothing 1.0 freezes (prose, log lines and
 stderr never are), but they settle what consumers read beside the contract
 before it is frozen, or check the contract itself. Diagnostics are the
-agent's call (AGENTS.md, "Pre-1.0 flow" item 2).
+agent's call (AGENTS.md, "Ask the owner first").
 
 - JSON result and errors: ALG-T010 (`weak_algorithm` for a SHA-1
   SignerInfo digest and timestamp imprint), APPX-T003 (`AppxReport.kind` required), LIB-T031
@@ -354,8 +281,8 @@ Gates exit criterion 6, with LIB-T032.
 Its `required` follow-ups gate exit criterion 7, and an `if-ready` one gates
 nothing. They are those found while working on this milestone, and the owner's
 requests BUILD-T030 and LIMIT-T027; the milestone file names them, and each
-keeps its own PR. A task whose answer may need a change that AGENTS.md
-"Pre-1.0 flow" item 1 lists is asked first, by the session that takes it.
+keeps its own PR. A task whose answer may need a change that AGENTS.md,
+"Ask the owner first" lists is asked first, by the session that takes it.
 For exit criterion 7 the
 answer of an asked-first task is what counts, as in workstream B: a "no"
 finishes the task, and a "yes" is implemented in 0.4.0 when its change is
@@ -400,22 +327,18 @@ their class ("Keep all 86").
 
 ## Order
 
-The order of the open tasks is in their entries' "Waits for" lines. One
-session holds the LIMIT chain (owner, 2026-12-22, "One worker session"), so no
-other session takes a LIMIT task while it runs; the limits redesign's order is in
-[limit-t027.md](limit-t027.md#order-of-work).
+The order of the open tasks is in their entries' "Waits for" lines. A task waits only
+for one whose result it needs.
 
 1. Guards: TEST-T044, LIB-T032, BUILD-T023, DOC-T018; then TEST-T014,
    TEST-T047, PATH-T009 and TIME-T008 (workstream A, step 1).
 2. The owner's questions, each asked by the session that takes its task.
    Dispatching those tasks early keeps an answer off the critical path.
-3. Workstream A: its nine open numbering and four attaching tasks [up to three
-   at once](#which-renaming-tasks-may-run-together), then its reindexes and record
-   corrections in the order of their "Waits for" lines. B, C and E run beside
+3. Workstream A: its nine open numbering and four attaching tasks, its reindexes and its
+   record corrections. B, C and E run beside
    it; their verdict and diagnostics changes add and change cases in
-   `tests/cases.json` too (the TDD workflow), so each of their PRs rebases over
-   every renaming PR of A that merges first (`pr-maintenance`) and takes the
-   new case IDs.
+   `tests/cases.json` too (the TDD workflow), and take
+   the new case IDs of a renaming PR of A that merged first.
    TEST-T046 waits for PATH-T019 in C as well as for A, and in B CMS-T008
    waits for POLICY-T007, and CMS-T010, PE-T005 and the first half of
    CMS-T009 for CMS-T008.

@@ -1835,7 +1835,7 @@ whose error the caller handles. The domain types convert to the JSON
 `serde_json` converts without error; should one ever fail, the detail is
 `{"serialization_error": "<serde_json's message>"}` rather than a panic.
 
-Why this shape (decided without asking, pre-1.0 item 2): a `Value` bound makes
+Why this shape (decided without asking): a `Value` bound makes
 the panic impossible by type and puts a conversion failure where the caller
 can see it, where recording a failure marker for any `impl Serialize` would
 keep a run-time failure path for every caller. The domain types keep the
@@ -1865,7 +1865,7 @@ cannot see into (LIB-T031 below strips its `null`s).
 No caller in the repository
 passed an `Option`, a float or an array, and no JSON output changes.
 
-Why a sealed trait (decided without asking, pre-1.0 item 2): it makes
+Why a sealed trait (decided without asking): it makes
 `null` impossible by type for every caller, reached by a case or not, where a
 source scan would only find the spelling it looks for.
 
@@ -1895,7 +1895,7 @@ whose conversion can fail is one of those domain types, so
 public `details` map of either error is still writable directly, as it was,
 and `Value::Null` is still a `Value` (LIB-T031 below drops the `null`s).
 
-Why the same trait (decided without asking, pre-1.0 item 2): a source then
+Why the same trait (decided without asking): a source then
 cannot write `null` by type, as a verifier cannot, and one conversion
 failure path is not kept for every source; LIB-T025's reason for keeping a
 source's arbitrary `Serialize` values (no panic to remove) lost to a `null`
@@ -1926,7 +1926,7 @@ own public `details` is still writable directly, and a `null` written there is
 yours (the spec runner's null check, TEST-T039, sees it where a case reaches
 it).
 
-Why strip and not refuse (decided without asking, pre-1.0 item 2): `detail` is
+Why strip and not refuse (decided without asking): `detail` is
 infallible and returns `Self`, so a refusal at run time would be a panic or a
 new error path for a diagnostic; a type refusal would drop `Value`, which a
 caller with nested JSON needs. Dropping a `null` is what the
@@ -1952,7 +1952,7 @@ LIB-T030 above, which supersedes the reasoning below for that method.) Nothing c
 Why the marker and not LIB-T023's `Into<Value>` bound (superseded for
 `CrlSourceError::detail` by LIB-T030; the `crl` detail's marker is kept for
 the first paragraph's reason, a consumer sees a lost detail; decided without
-asking, pre-1.0 item 2): the bound there removed a panic by type. This method
+asking): the bound there removed a panic by type. This method
 never panicked, so the failure only needed to stop being silent, and a source
 may then keep passing any serializable value as a detail, with the failure
 visible in the report it produces rather than a type error it must work

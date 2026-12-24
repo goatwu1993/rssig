@@ -8,8 +8,7 @@ gap says so, from PR #348 and from the cold-start audit of PR #367.
 ## The markers
 
 Two rules land close together: DOC-T038's, which change to a skill is the
-agent's (AGENTS.md, "Pre-1.0 flow", items 1 and 2, and "skill upkeep" in the
-[glossary](../glossary.md)), and TEST-T052's, when a task gets the "(owner
+agent's (the `owner-question` skill, "What is asked first"), and TEST-T052's, when a task gets the "(owner
 decision)" marker. TEST-T054 marks the entries by TEST-T052's rule, so this
 task waits for it and judges only what it left of:
 
@@ -35,35 +34,21 @@ own for when its session asks.
 - Section 5 says a test of what the code already does has no fixture or
   case to add. A task that adds a missing acceptance pin (TIME-T018) adds a
   case for behavior the code already has: say which holds.
-- Section 6 never names the cold-start audit (the coordinate-release
-  skill, section 6), which the pr-maintenance skill has a pull request that
-  changes AGENTS.md or a skill list under "Checks": name it. Whether skill
-  upkeep needs the whole audit is a change to a check, asked first, and no
-  part of this task.
 
 ## The scope template
 
-- Two questions share one `ask_first` string: number them, and say that
-  the field is not answered until each is.
-
-## The pr-maintenance skill
-
-- The wait for CI in its commands can pass before every workflow has
-  registered a run.
+- Two questions share one item under `ask`: number them, and say that the
+  item is not answered until each is.
 
 ## The coordinate-release skill
 
 - Section 5 tells the owner of a task that waits for a decision and has
   no session yet by ID alone: add what its entry asks in a line.
 - Section 3 allows three questions open to the owner at once, and one
-  session's prompt may hold four (the owner-question skill, section 2):
+  session's prompt may hold four (the owner-question skill, section 3):
   say whether the limit counts questions or sessions, and whether a
   question from a session whose task is not marked counts. Changing the
   limit is asked first.
-- Section 3 and `make status` do not say what
-  [build-t027.md](build-t027.md), "Order", does: one session holds the
-  LIMIT chain and no other takes a LIMIT task while it runs. `make status`
-  lists LIMIT tasks as ready (#367's audit).
 - "Which next" names the order the release task's document gives, and that
   document's "Order" starts with a step whose tasks are all finished and
   gives its serial workstream no share of the working places (#367's

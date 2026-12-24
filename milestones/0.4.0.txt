@@ -91,7 +91,7 @@ required DOC-T018
 required DOC-T020
 required DOC-T023
 required DOC-T024
-required DOC-T025
+out DOC-T025
 required DOC-T027
 required DOC-T029
 required DOC-T030
@@ -265,7 +265,7 @@ if-ready PATH-T075
 if-ready PATH-T076
 if-ready TEST-T053
 if-ready TEST-T055
-if-ready TEST-T056
+out TEST-T056
 if-ready TIME-T010
 if-ready CMS-T015
 if-ready TIME-T019
@@ -282,7 +282,7 @@ if-ready CRL-T149
 required CRL-T151
 if-ready TEST-T060
 if-ready DOC-T044
-if-ready DOC-T045
+out DOC-T045
 if-ready DOC-T046
 if-ready DOC-T047
 if-ready DOC-T048
@@ -294,7 +294,7 @@ if-ready BUILD-T055
 required PATH-T077
 if-ready TEST-T061
 required TEST-T062
-if-ready DOC-T051
+out DOC-T051
 if-ready LIMIT-T063
 if-ready LIMIT-T065
 if-ready BUILD-T056
@@ -307,10 +307,11 @@ if-ready BUILD-T057
 if-ready DOC-T057
 if-ready DOC-T058
 if-ready BUILD-T058
-if-ready DOC-T059
+out DOC-T059
 if-ready BUILD-T060
 if-ready BUILD-T063
 if-ready BUILD-T064
+if-ready BUILD-T065
 if-ready PATH-T078
 if-ready PATH-T079
 if-ready PATH-T080
@@ -329,6 +330,8 @@ if-ready TEST-T063
 if-ready BUILD-T061
 if-ready BUILD-T062
 if-ready TEST-T064
+if-ready TEST-T065
+if-ready TEST-T066
 if-ready LIMIT-T067
 required PATH-T081
 if-ready LIMIT-T068

@@ -2,7 +2,8 @@
 //! that a malformed one fails `cargo test --locked` instead of passing
 //! unnoticed, source conventions the compiler cannot check (`typed_text`,
 //! `compatibility`), the Markdown links (`links`), the release claims Cargo can check (`release`: the
-//! MSRV and the packaged files), the task-tracking files (`tasks`) and the
+//! MSRV and the packaged files), the task-tracking files (`tasks`), the forms of a description and of a
+//! task document (`forms`) and the
 //! development commands (`cycle`: `make help`, `make quick`, bare `make`;
 //! `pr_check`: `make pr-check`; `toolchain`: the note on an old toolchain), when
 //! CI tests macOS (`ci`) and what its build cache holds (`build_cache`). See
@@ -20,6 +21,8 @@ mod build_cache;
 mod by_product;
 #[path = "repository/ci.rs"]
 mod ci;
+#[path = "repository/ci_state.rs"]
+mod ci_state;
 #[path = "repository/compatibility.rs"]
 mod compatibility;
 #[path = "common/crosscheck.rs"]
@@ -30,6 +33,8 @@ mod cycle;
 mod decoded_field_homes;
 #[path = "repository/doc_examples.rs"]
 mod doc_examples;
+#[path = "repository/forms.rs"]
+mod forms;
 #[path = "repository/fuzz_seed_exclude.rs"]
 mod fuzz_seed_exclude;
 #[path = "repository/fuzz_workflow.rs"]

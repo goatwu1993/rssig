@@ -1,7 +1,8 @@
 # Current boundaries
 
 What rssig verifies today and what it does not. Format details and limits are
-in each format's document under `docs/`.
+in each format's document under `docs/`. A change to what is supported changes
+this page too. Passing fixtures are never described as Windows policy parity.
 
 rssig builds with Rust 1.89 or later and is tested at runtime on x86_64 Linux
 and Apple-silicon macOS only; other targets are compiled only or untested, and

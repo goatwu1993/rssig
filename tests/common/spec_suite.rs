@@ -134,7 +134,7 @@ pub struct Case {
     /// request no URL and are not screened.
     pub crl_public_http_only: Option<bool>,
     /// The decision entry this case pins, such as `CRL-001`, defined in a
-    /// decision index under `docs/` (AGENTS.md, "Pinned expectations"). Not
+    /// decision index under `docs/` (docs/decisions.md, "Pinned expectations"). Not
     /// used to run the case.
     pub decision: Option<String>,
     pub inputs: Option<Vec<String>>,

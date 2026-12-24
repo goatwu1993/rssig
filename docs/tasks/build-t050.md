@@ -7,9 +7,8 @@ title and checkbox.
   word. make sure task add fuzz target. and also make sure a agent do not run it
   unnecessary". The second sentence is this task. The rest is done: the first
   and the third are in [harness-history.md](../harness-history.md), version 8.
-- **What holds today.** AGENTS.md, "Fuzzing", asks for a target in the same change
-  as a new parser or public parse or verify entry point, and
-  [fuzzing.md](../fuzzing.md#maintenance) says it again. These
+- **What holds today.** [fuzzing.md](../fuzzing.md) asks for a target in the same change
+  as a new parser or public parse or verify entry point. These
   checks read `fuzz/targets.txt`:
   - `fuzz/check.sh`, in `make lint`: the file, `fuzz/fuzz_targets/` and the
     `[[bin]]` entries name the same targets;
@@ -22,16 +21,16 @@ title and checkbox.
   None compares them with the engine's entry points, so a new one without a
   target passes every check. No scheduled run shows it either: it fuzzes only
   the targets listed.
-- **What it may change.** To a skill it only adds a check, which is skill upkeep
-  (docs/glossary.md) and is not asked first.
+- **What it may change.** To a skill it only adds a check, which is not asked
+  first (`owner-question`, "What is asked first").
 
 ## Open points
 
 Candidates for the task's session to weigh, none of them decided:
 
-- a question in the task scope (`.claude/skills/take-task/scope.md`): a task that
+- a line in the `take-task` skill, "The form, before any code": a task that
   adds such an entry point names its target under `changes`;
-- a line in the `review-loop` skill, "Before round 1": the reviewer is told to
+- a line in the `review-loop` skill, "Before a review": the reviewer is told to
   look for the target;
 - a repository test that compares the engine's public parse and verify entry
   points with the "Entry points" column of the table in

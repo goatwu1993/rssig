@@ -14,6 +14,21 @@ application re-exports the engine as `rssig::engine` so an embedder of the CLI
 can name the types it injects. A library that brings its own roots, CRLs and
 clock depends on `rssig-engine` alone.
 
+## Constraints
+
+| Subject | Rule |
+|---|---|
+| parsing, hashing, CMS, signatures, paths, timestamps, revocation | pure Rust, with RustCrypto primitives behind our adapter. Never OpenSSL (system or vendored), ring, aws-lc, WinVerifyTrust, native validation or a subprocess crypto tool, in either package |
+| path building and CRLs | rssig's own builder (`engine/src/trust/rssig_path/`) and reader (`engine/src/trust/rssig_crl.rs`). rssig alone decides revocation, in the path callback |
+| webpki | test-only: the test features run it beside both, and fail on a difference that is not a [predicted difference](glossary.md). No product build compiles it |
+| the OS | may supply root certificates only: `rustls-native-certs`, in `src/roots.rs`. The engine gets roots and errors through `TrustStore::from_system_roots`, rejects a partial enumeration and validates each root |
+| trust anchors | Trust anchors must come from the configured root store. Embedded certificates are untrusted candidates. A mathematically valid signature alone is not a trusted signature |
+| doubt | Fail closed for malformed/unsupported data and unknown revocation status. Any integrity-only or revocation-disabled mode must be explicit and reflected in JSON. An unsupported policy is documented |
+| `anyhow` | internal only: a public boundary returns rssig's error types, or `std` and `core` ones |
+| CRL fetching | a new request, URL, time or transport limit goes in `HttpCrlSource`, never in `Retrieval` ([crl-retrieval.md](crl-retrieval.md#where-the-engine-ends-and-the-application-begins), CRL-039) |
+| a default | goes in the application, with an interface in the engine |
+| a dependency change | review the resolved graph of both packages |
+
 ## Engine modules (`engine/src/`)
 
 | Module | Responsibility |

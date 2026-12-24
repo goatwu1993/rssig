@@ -56,5 +56,5 @@ the budget holds it down today, so LIMIT-T027 does not wait for this.
    ([docs/testing.md](../testing.md#measured-figures)).
 3. Choose the fix. A cap on the depth, or on what the paths take together,
    rejects more than today; reading the entries without their whole paths rejects
-   nothing. Either is the agent's call (AGENTS.md, "Pre-1.0 flow", item 2).
+   nothing. Either is the agent's call (AGENTS.md, "Ask the owner first").
 4. State the result in [parser-bounds.md](../parser-bounds.md#what-reading-a-structure-holds).

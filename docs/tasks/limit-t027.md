@@ -573,8 +573,8 @@ LIMIT-T030 then changes what one search may spend.
 
 ## Order of work
 
-Each step is one task and one PR, with the output of `make verdict-report`
-in its description.
+Each step is one task and one PR, with each verdict it
+moves in `verdict_moves`. A step after 5 waits only for the tasks its entry names.
 
 | Step | Task | Moves verdicts |
 |---|---|---|
@@ -616,7 +616,7 @@ keys its 100 signature checks can reach (fewer than 100; 7 keys, 448
 checks, as measured). What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
 
-A step that accepts more is asked first (AGENTS.md, "Pre-1.0 flow"). The
+A step that accepts more is asked first (AGENTS.md, "Ask the owner first"). The
 owner's answer of 2026-12-16, "some existing limitation/crl decision flip is
 acceptable if that make things easier for the future", covers steps 2 and 5
 and is quoted in their entries; step 5 put its measured cost to the owner
@@ -628,9 +628,8 @@ behavior for the key identifier of PATH-T068, which is no step.
 ## What LIMIT-T027 changes
 
 LIMIT-003 and LIMIT-001 pin acceptance and are Observed. Removing the budget
-accepts files refused today, so it is asked first (AGENTS.md, "Pre-1.0
-flow"); the owner answered on 2026-12-16 ("some existing limitation/crl
-decision flip is acceptable", "ok go").
+accepts files refused today, so it is asked first (AGENTS.md, "Ask the owner first"; the owner answered on 2026-12-16 ("some existing limitation/crl
+decision flip is acceptable", "ok go")).
 
 - LIMIT-003's rule keeps one count, 64 reports, and loses the rest. Of its
   ten cases at an allowance, the files of 64 reports, 64 CMS objects, 256
@@ -694,7 +693,7 @@ The owner has allowed this effect one rule at a time:
 
 There is no standing permission. A task that meets the effect, before this one
 merges or after it, either asks the owner for its own rule, with the
-owner-question skill (AGENTS.md, "Pre-1.0 flow", item 1), or judges its rule
+owner-question skill (AGENTS.md, "Ask the owner first"), or judges its rule
 after the work the rule would spare, so that nothing new is accepted.
 
 After this task, one count is left: the 64 reports. It can still be spared, by
@@ -728,8 +727,7 @@ LIMIT-T032, LIMIT-T033, LIMIT-T035's figures other than the path length and
 CRL-T141 are the owner's still:
 the session that takes each puts it with the `owner-question` skill, and
 what is written here is its starting point. LIMIT-T031 rejects more and
-accepts nothing new, so it was the agent's to decide (AGENTS.md, "Pre-1.0
-flow", item 2); the owner confirmed its recommended option.
+accepts nothing new, so it was the agent's to decide (AGENTS.md, "Ask the owner first"); the owner confirmed its recommended option.
 
 Answered by the owner on 2026-12-16, in the Claude conversation: one path
 search, C; choosing an issuer, A; nested signatures, B; the path length,

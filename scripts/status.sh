@@ -4,7 +4,7 @@
 # Usage: bash scripts/status.sh [VERSION]      (bash, not sh; `make status`)
 #
 # With no VERSION, every milestone under milestones/ whose release task is
-# still open. It reads milestones/<VERSION>.txt, TODO.md and the "Task scope"
+# still open. It reads milestones/<VERSION>.txt, TODO.md and the "Task form"
 # block of docs/tasks/<id>.md, and prints done / total of the required tasks
 # and the open ones by what holds each. The release task counts as required,
 # and an `out` line counts nowhere. A task is done when TODO.md holds no open
@@ -12,7 +12,7 @@
 #
 # What holds an open task, first that applies:
 #   - it is the release task, which is taken when the rest is done;
-#   - an open task: the `depends_on` of its task scope when it has one, else
+#   - an open task: the `waits_for` of its task form when it has one, else
 #     each "Waits for <ID>" its entry says, the IDs up to the first colon or
 #     semicolon, or the full stop that ends the sentence;
 #   - the owner: "(owner decision" anywhere in its entry, however it goes on;
@@ -23,9 +23,6 @@
 # with the pull request, `ID(#n)`, in the list of what holds it. An `if-ready`
 # task that only a pull request holds is printed so among the ready ones. An
 # entry is read as one line, so a marker may wrap.
-#
-# "Merge turn", under the first milestone's line, names each open pull request
-# out of draft with the label `merge-turn` (the pr-maintenance skill, "Merge").
 #
 # The pull requests need `gh` and a network. When they are not read the
 # script says so and why, never nothing: the ready list may then hold tasks
@@ -76,7 +73,7 @@ entry_waits="$(awk -v id="$awk_id" '
   }
 ' <<<"$entries")"
 
-# The open pull requests, `#<number>[ (draft)][ (merge-turn)]  <title>` a line.
+# The open pull requests, `#<number>[ (draft)]  <title>` a line.
 pulls="" pulls_unread=""
 if [ -n "${STATUS_PULLS:-}" ]; then
   pulls="$(cat "$STATUS_PULLS")"
@@ -88,16 +85,9 @@ else
   slug="$({ git -C "$root" remote get-url origin 2>/dev/null || true; } |
     sed -E 's#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')"
   pulls="$("${STATUS_GH:-gh}" api "repos/$slug/pulls?state=open&per_page=100" \
-    --jq '.[] | "#\(.number)\(if .draft then " (draft)" else "" end)\(
-      if any(.labels[]; .name == "merge-turn") then " (merge-turn)" else "" end)  \(.title)"' 2>/dev/null)" ||
+    --jq '.[] | "#\(.number)\(if .draft then " (draft)" else "" end)  \(.title)"' 2>/dev/null)" ||
     pulls_unread="gh could not read the pull requests of ${slug:-the repository}"
 fi
-# Who has the merge turn, said once.
-turn="$(awk '{ sub(/  .*/, "") } !/ \(draft\)/ && / \(merge-turn\)$/ { print $1 }' <<<"$pulls" |
-  paste -sd ' ' -)"
-# A full page may leave a holder out.
-if [ -n "$pulls_unread" ] || [ "$(grep -c '' <<<"$pulls")" -ge 100 ]; then turn="not read"; fi
-turn_line="Merge turn: ${turn:-none}"
 # Which pull request names each task, `ID #n` a line. An ID is a whole word:
 # neither `CRL-T1300` nor `xCRL-T130` names CRL-T130.
 held="$(while read -r number rest; do
@@ -120,14 +110,14 @@ waits_for() {
   doc="$root/docs/tasks/$(tr '[:upper:]' '[:lower:]' <<<"$1").md"
   line=""
   if [ -f "$doc" ]; then
-    # The block as `tests/repository/harness.rs` reads it: the ```yaml
+    # The block as `tests/repository/forms.rs` reads it: the ```yaml
     # fence that follows the heading, up to the fence that closes it.
     line="$(text "$doc" | awk '
-      !s && /^## Task scope[ \t]*$/ { s = 1; next }
+      !s && /^## Task form[ \t]*$/ { s = 1; next }
       s == 1 && /^[ \t]*$/ { next }
       s == 1 { if ($0 ~ /^```yaml[ \t]*$/) { s = 2; next } exit }
       s == 2 && /^```[ \t]*$/ { exit }
-      s == 2 && /^depends_on:/ { print; exit }')"
+      s == 2 && /^waits_for:/ { print; exit }')"
   fi
   if [ -z "$line" ]; then
     line="$(awk -v task="$1" '$1 == task { print $2 }' <<<"$entry_waits")"
@@ -197,7 +187,6 @@ report() {
   done
   printf '%s  [%s]  %d / %d  %d%%   (release task %s)\n' \
     "$version" "$bar" "$done" "$total" "$percent" "$release"
-  if [ -n "$turn_line" ]; then printf '%s\n' "$turn_line"; turn_line=""; fi
   printf 'Required and open: %d\n' "$((total - done))"
   if [ -n "$pulls_unread" ]; then
     list "ready, unless a pull request holds it (pull requests not read)" "${ready[@]+"${ready[@]}"}"

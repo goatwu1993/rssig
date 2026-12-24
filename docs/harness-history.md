@@ -19,7 +19,7 @@ measured, and what was offered and not taken.
 4. Before proposing a change, read [Offered and not
    taken](#offered-and-not-taken) and the last version below. The list is there
    so that an option comes back with new evidence, not by accident.
-5. AGENTS.md "Pre-1.0 flow" says which changes are asked first.
+5. AGENTS.md, "Ask the owner first", says which changes are asked first.
 
 ## Where a figure comes from
 
@@ -36,7 +36,7 @@ it names, and not every edit of AGENTS.md or a skill.
 
 ### 1: a task list and a verdict report (2026-12-02)
 
-AGENTS.md with its "Pre-1.0 flow" and three skills already existed.
+AGENTS.md with a flow for the time before 1.0 and three skills already existed.
 
 - `make verdict-report` lists each case whose verdict a change moves. A pull
   request that may change acceptance carries it, and the review keeps a ledger
@@ -95,7 +95,7 @@ smoothly".
   stands (BUILD-T036, PR #343).
 - A written scope for each task and the `take-task` and `coordinate-release`
   skills (DOC-T027, PR #344). The owner's answers, but the one on
-  PR #296 ([harness.md](harness.md#milestones)):
+  PR #296 (the milestone files):
   - "Write less, check by machine" (its check of an entry's form is open:
     TEST-T054);
   - "Every push, as today" (version 7 changed this for a low-risk pull
@@ -144,7 +144,7 @@ before, on a different mix of changes.
   (Recommended)", and typed "why still runni g locl check. remote check at ci
   is enough" and "tell worker sessions to skip local check too".
 - The costs the owner accepted are in
-  [harness.md](harness.md#risk-decides-the-review-and-ci-runs-the-heavy-checks).
+  docs/harness.md, since replaced by [version 18](#18-short-lists-forms-with-limits-and-a-session-merges-on-its-own-judgement-2026-12-24).
 - Its own six rounds found 10, 3, 6, 2, 3 and 0 real points in the commit.
 
 Measured the same day on two pull requests of documents, most of whose rounds
@@ -234,7 +234,7 @@ version. They are written here, as what `main` held when the rule began.
   rebase and the tasks renumbered, reads the lists the check prints, and judges;
   the ledger says what it put together by hand. A reason the check gives always
   means a round, and no reason is never enough by itself
-  ([testing](testing.md#the-check-of-a-list-only-rebase)).
+  (replaced by [version 18](#18-short-lists-forms-with-limits-and-a-session-merges-on-its-own-judgement-2026-12-24)).
 - Owner, 2026-12-23: "Skip list-only conflicts (Recommended)", to the prompt
   "Rebase round". Why: in 75 past pull requests of all risks, 12 rounds ran only
   because of a rebase, and 11 of them found no defect.
@@ -261,12 +261,12 @@ version. They are written here, as what `main` held when the rule began.
 - 0.4.0's numbering tasks that its release task's document lists may run
   together, at most three at once (PR #412). Before, no two tasks that rename
   cases could. The `coordinate-release` skill, section 3, has the rule, and
-  [build-t027.md](tasks/build-t027.md#which-renaming-tasks-may-run-together)
-  lists the 13 tasks and their order.
+  build-t027.md listed the 13 tasks and their order
+  (replaced by [version 18](#18-short-lists-forms-with-limits-and-a-session-merges-on-its-own-judgement-2026-12-24)).
 - Owner, 2026-12-24, to the prompt "Numbering": "Yes, up to three
   (Recommended)". Why: these tasks and eight later ones were 0.4.0's longest
   chain, 21 tasks; it is 13 now. The option's text gave 11, "if the 8 later
-  tasks also run beside these (not tried)"; DOC-T051 tries them.
+  tasks also run beside these (not tried)".
 - To watch: the extra review rounds that a rebase over another of the 13 costs.
   The estimate shown with the question was "7 or more"; count them in the
   "Review ledger" of the 13 pull requests.
@@ -324,7 +324,7 @@ A CI change since, which raises no version:
 - A rebase keeps the entries both sides added to `CHANGELOG.md` and reports no
   conflict there (BUILD-T034, PR #416). Before, a session put them together by
   hand. A repository test and `make pr-check` read for what such a merge can
-  leave wrong ([testing](testing.md#the-changelogs-union-merge)).
+  leave wrong.
 - What a session does differently: when main took the number of its new task, it
   runs `scripts/rename-task.sh` before the rebase, where it renamed the task by
   hand in the middle of one
@@ -363,7 +363,7 @@ A CI change since, which raises no version:
   minutes, so about 1 to 2 high-risk merges an hour. It also said "Changes the
   coordinating skill only"; the wait is in `pr-maintenance` too, where a session
   looks before it merges.
-- AGENTS.md's "Pre-1.0 flow" says that a pull request merges once that skill's
+- AGENTS.md said that a pull request merges once that skill's
   "Merge" conditions hold too. Owner, asked on 2026-12-24 whether it should:
   "Point to the skill (Recommended)". Not chosen: to name the turn there, or to
   change nothing.
@@ -451,6 +451,37 @@ A change since, which raises no version:
   newest stable rather than the version read from CI's log, which needs `gh`
   and three calls. Pinning CI's toolchain was not taken up; it is asked first.
 
+### 18: short lists, forms with limits, and a session merges on its own judgement (2026-12-24)
+
+DOC-T034, with DOC-T055, BUILD-T061 and BUILD-T062.
+
+| What changed | Owner, 2026-12-24 |
+|---|---|
+| AGENTS.md, the skills and [harness.md](harness.md) are lists and tables | typed "agent md it self also should not be a prose"; "Yes, build it (Recommended)" |
+| no risk class, no fixed number of reviews, no merge turn | typed "no more risk. agent decide itself if merable." |
+| the review also stops after two reviews in a row with document nits alone | typed "review loop also stops when teo rounds find only document nits . code nits is not included" |
+| two tasks may change the same file | typed "this is bad. tests should be enough. two tasks same file is allowed and this rule should be removed" |
+| any session takes a LIMIT task | typed "this also shouldbe removed" |
+| the latest main is not needed | "Newest-main rule loosened" |
+| a rebase gets no review | "Self-check only" |
+| a description and a task's document are forms | typed "and facts, pr description should use forms/schema/fields ( less freedom)" |
+| word limits | typed "pr desription word count, task word count" |
+| a test before a fact row before prose | typed "and facts/test cases over proses" |
+| the cold-start audit runs only before a milestone starts | chose "Memory test each change", of the steps to remove |
+| no verdict report in the description: `scripts/ci-state.sh verdicts` compares `verdict_moves` with CI's | chose "No pasted verdict report" |
+| no list of checks in the description | chose "No list of checks" |
+| the release writes the changelog | typed "lets hand written when release" |
+
+Why: the owner found the rules too long and reviews and merges too slow.
+
+What to watch:
+
+- fewer reviews: a defect found on main that a second review would have seen;
+- two pull requests that each pass and clash on main: main goes red, and the
+  session that merged repairs it;
+- a wrong hand-merge in code that no case reaches. One was found in the 22
+  reviews after a rebase that were counted (PR #392, round 12).
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -464,13 +495,11 @@ changed in its version's section, or in the last one where it raises none.
 
 | Answer | What it settles | Task | Recorded by |
 |---|---|---|---|
-| "Review it once (Recommended)" | an owner's answer pushed after the twelfth review round gets one round | DOC-T025 | PR #375 |
 | typed "say what change but keep task id in title" | a pull request's title says what changed and keeps the task ID | DOC-T033 | PR #375 |
 | "One file per task (Recommended)" | each open task in a file of its own; the list and the next number are derived from the files, and the milestone file goes | DOC-T044 | PR #383, [its document](tasks/doc-t044.md) |
 | "Build only, every PR (Recommended)" | CI compiles both packages, their tests and the no_std builds on the MSRV, on every pull request | BUILD-T008 | PR #375 |
 | "Run the real binary (Recommended)" | CI runs the release program with its standard output closed | BUILD-T029 | PR #375 |
 | typed "keep the word. make sure task add fuzz target. and also make sure a agent do not run it unnecessary" | a check that a task adding a parser or a public parse or verify entry point adds its fuzz target; the rest of the answer is in version 8 | BUILD-T050 | PR #388 |
-| "Short always-on list (Recommended)" (2026-12-22) | AGENTS.md takes the shape shown with the question: where to start, what always holds, what to read when | DOC-T034 | PR #344 |
 | "Write less, check by machine" (2026-12-22) | shorter text of a fixed form, and checks in CI; the check of an entry's form is open | TEST-T054 | PR #344 |
 | decisions on the development cycle, relayed by a parent session (2026-12-09) | a runner for the checks, with `make check-all`, `make doctor`, a summary and a log for each step; what picks steps from the changed files is read as superseded | BUILD-T022 | PR #233, [its document](tasks/build-t022.md) |
 | on architecture decision records, chose to make them a task (2026-12-10) | an `ARCH-` index of architecture and process decisions; the task's steps change the repository tests and AGENTS.md | DOC-T020 | PR #237, [its document](tasks/doc-t020.md) |
@@ -504,6 +533,8 @@ as files, after 0.4.0", and the merge-order options are recorded here and in
 | a finished task's file: "Keep only the scope (Recommended)", "Keep files as today"; the review step for "is not stated": "Only for error reports", "No, leave review as is" | 2026-12-24 | "Delete at once"; "Yes, add it (Recommended)" (version 12) |
 | a high-risk pull request merging without a rebase when GitHub shows no conflict and main changed none of its files since its last rebase (the changelog, `TODO.md` and the release's task list aside), or whenever there is no conflict; with either, "While main is red only the fix merges" | 2026-12-23 | "Never: keep one at a time" ([version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)) |
 | whether a low-risk pull request must wait while a turn is open: "Yes, wait for the turn (Recommended)", "No, never wait", "Wait only on shared files" | 2026-12-24 | none; typed "what do you think? or maybe no need? since test protect those? the turn is for avoid other merge in and have to rebasing not becase i force so.", "but anyway a low can ignore rebase and ignore merge window." and "but then a high will be difficult to merge?" ([version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)) |
+| what replaces the round after a high-risk pull request's rebase: "Clean free, hand-solved checked (Recommended)", "Lists only, as decided"; the new words of its item 3: "High risk only"; the self-check before it is on main: "Only if no product file", "No, once on main" | 2026-12-24 | "Self-check only"; "Yes, these words (Recommended)"; "Yes, from now (Recommended)" ([version 18](#18-short-lists-forms-with-limits-and-a-session-merges-on-its-own-judgement-2026-12-24)) |
+| who writes the changelog: "Own script, at release (Recommended)" (chosen first), "release-please as an Action", "release-please by hand", "Keep typing the line" | 2026-12-24 | typed "lets hand written when release" (version 18) |
 
 What the design of version 5 left out is in [harness.md](harness.md#not-taken).
 

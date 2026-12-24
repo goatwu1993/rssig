@@ -1,7 +1,7 @@
 # Release support
 
 What a release of rssig supports and ships, and how one is made. rssig is
-pre-release (0.x) and unpublished ([AGENTS.md, "Release status"](../AGENTS.md#release-status)):
+pre-release (0.x) and unpublished:
 nothing is on crates.io, and the tagged releases, 0.2.0 (BUILD-T007) and
 0.3.0, are tagged on GitHub only, with source and no binaries. Nothing here claims Windows
 policy parity ([boundaries](boundaries.md)).
@@ -70,7 +70,7 @@ Fuzzing (`fuzz/`) needs nightly and is outside the MSRV ([fuzzing](fuzzing.md)).
 | `aarch64-apple-darwin` | **tested at runtime** | CI `verify` (macos-latest, Apple silicon), daily and when started by hand: `cargo test --locked` with default features only. Every push to main and pull request: CI `lint` runs Clippy for this target on both packages with all targets, from Linux (no linking or running) |
 | `thumbv7em-none-eabi` | **compiled only** | CI `library-features`: Clippy type-checks the engine library without std, with no features, `xml` and `verify-core` (no code generation or linking; the proposed MSRV job would build it). `make package-check` builds the packaged engine for it with its no_std sets (code generation, no linking; [packaged crates](testing.md#packaged-crates)) where the target is installed; CI's `package` job does not install it and skips them. Nothing runs there; it shows the no_std build has no `std` or host dependency |
 | `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `*-linux-musl` and any other Unix | **untested** | Expected to build (pure Rust; the only target-specific code is OS-root enumeration through `rustls-native-certs`, the CLI's Unix `O_NONBLOCK` input open, and the binary's startup probe of stdout, `src/startup.rs`, compiled for Linux and macOS only, so that on another Unix a closed stdout is not found, CLI-T020 in [TODO](../TODO.md)), never built or run in CI |
-| Windows | **untested, not a goal** | rssig verifies Windows formats on macOS and Linux ([AGENTS.md](../AGENTS.md)); a Windows build is not attempted |
+| Windows | **untested, not a goal** | rssig verifies Windows formats on macOS and Linux; a Windows build is not attempted |
 
 ## Feature combinations
 
@@ -164,8 +164,7 @@ included, like any clone; it is not an rssig release artifact.
 
 ## Versioning before 1.0
 
-rssig follows Cargo's semver rules for 0.x versions and nothing more
-([AGENTS.md, "Release status"](../AGENTS.md#release-status)):
+rssig follows Cargo's semver rules for 0.x versions and nothing more:
 
 - Any public interface may change incompatibly in any release, without a
   deprecation period or compatibility shim: the library API of both crates,
@@ -189,6 +188,11 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more
   (BUILD-T009) and publishing to crates.io are later decisions. Install one with
   `cargo install --locked --git https://github.com/goatwu1993/rssig --tag v<version> rssig`.
 
+## Before 1.0.0
+
+The owner reviews every Observed entry and every call made without asking, and
+AGENTS.md's rule that contracts change directly ends (DOC-T012).
+
 ## Release checklist
 
 For each release (0.2.0 was the first, BUILD-T007), on the latest `main` with every
@@ -205,10 +209,12 @@ check green, every required task of its milestone but the release task done
    ([fuzzing](fuzzing.md)), `limbo/Cargo.lock` and `pkits/Cargo.lock` (`cargo update -w` in each).
 2. **Changelog and migration.** Rename `CHANGELOG.md`'s "## Unreleased"
    section to `## <version> — <date>`, take out a group with no line, and start
-   a new "## Unreleased" above it with its three groups empty. Each PR added
-   its own line (AGENTS.md, "Task tracking"), and the release's PR adds its own
-   under the release; add one that a commit of
-   `git log --first-parent --format=%s <previous-tag>..HEAD` lacks. Then write
+   a new "## Unreleased" above it with its three groups empty. Write its lines
+   by hand (owner, 2026-12-24: "lets hand written when release"), one for each
+   commit of `git log --first-parent --format=%s <previous-tag>..HEAD` that has
+   none, and one for the release's own pull request: the title's description
+   without its task ID, in the form at the head of `CHANGELOG.md`. The remote
+   may lack the tag (BUILD-T037): use the previous release's commit. Then write
    the release's section in
    [From one version to the next](compatibility.md#from-one-version-to-the-next):
    every incompatible change (not additive by
@@ -326,12 +332,9 @@ proprietary) with `--fetch-crls`.
 
 ## Proposed CI jobs
 
-Which change to `.github/workflows/` is asked first is in
-[AGENTS.md](../AGENTS.md#pre-10-flow), "Pre-1.0 flow", item 1 (owner,
-2026-12-23 and 2026-12-24, DOC-T030; from 2026-12-01 until that task
-merged every one was). A check there includes a scheduled run, such as the
-daily macOS and the fuzz runs; a new third-party action is one no workflow
-uses yet; added run time alone is not asked.
+Which change to `.github/workflows/` is asked first is in the
+[owner-question](../.claude/skills/owner-question/SKILL.md) skill, "What is
+asked first" (owner, 2026-12-23 and 2026-12-24, DOC-T030).
 
 These jobs would keep the claims above true. The owner chose the MSRV job on
 2026-12-23 (BUILD-T008 in [TODO.md](../TODO.md)); the release job (BUILD-T009)

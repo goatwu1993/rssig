@@ -180,7 +180,7 @@ A verify function returns `Result<Verification, Rejection>` (new).
 - Step 1 adds `from_der`, so that `inspect::certificate(&Certificate)` and
   step 2's Rust tests can be written before `Verification` exists. It fails
   closed on DER that does not decode, and as a new public parse entry point it
-  gets a fuzz target in the same pull request (AGENTS.md, "Fuzzing").
+  gets a fuzz target in the same pull request ([fuzzing.md](../fuzzing.md)).
 - One decoded certificate report remains, `CertificateReport`, for `rssig
   parse` and for a caller who wants a printout:
   `inspect::certificate(&Certificate)`. It is never part of a verdict.
@@ -275,7 +275,7 @@ warnings is an unqualified yes under the printed policy.
 | `nested_signatures_not_examined` (new) | signature, a failed one | | a log record only (`unread_nested`, `engine/src/verify/authenticode.rs`) |
 
 The four facts that are log records only today get their cases before the
-members exist, as every new member does (AGENTS.md, "Required TDD workflow"),
+members exist, as every new member does (AGENTS.md, "Code"),
 and their records stay. With them, what each `warn` record of the engine says
 (`grep -rn 'log.warn' engine/src`) is in a warning, a failed entry, the error
 or `policy`; `revoked_after_signing` covers the record of further discounted
@@ -324,7 +324,7 @@ Beside what [What a result holds](#what-a-result-holds) lists, a result keeps
 `appx` whole, as today, but for the shape of a bundle member's nested result.
 
 No rule for judging a signature changes, so rewording the entries below is the
-agent's, Decided acceptance entries included (AGENTS.md "Pre-1.0 flow" item 2);
+agent's, Decided acceptance entries included (AGENTS.md, "Ask the owner first");
 the owner was told of nine. The step that changes what an entry names rewords
 or rewrites it.
 

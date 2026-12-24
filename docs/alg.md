@@ -460,7 +460,7 @@ and `CRL-` entries'.
     2052-bit key's signature, which rssig rejects; it rejects the 258-octet
     form as rssig does. The references disagree, so the entry is Observed;
     rejecting more than Bouncy Castle follows the RFC and OpenSSL, and was
-    decided without asking (AGENTS.md "Pre-1.0 flow" item 2, PR #285 and
+    decided without asking (AGENTS.md, "Ask the owner first", PR #285 and
     ALG-T013), as rssig already did.
   - rssig has no check of its own: both decoders (`engine/src/crypto.rs`)
     hand the octets to the `rsa` crate, whose `Signature::try_from` keeps

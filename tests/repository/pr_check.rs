@@ -1,10 +1,12 @@
 //! BUILD-T033: `scripts/pr-check.sh` (`make pr-check`) fails a branch for
 //! each thing it checks, and passes one that breaks none. Each test builds a
 //! repository of its own, with a bare `origin`, and stands a script in for
-//! `gh`. DOC-T040 added the risk class and the report CI makes.
+//! `gh`. The form of a description has its own tests (`forms.rs`).
 
 use std::path::Path;
 
+#[cfg(unix)]
+use crate::tasks::scratch_path;
 use crate::tasks::{read, root};
 
 /// `make pr-check` runs the script.
@@ -27,21 +29,12 @@ fn the_target_runs_the_script() {
     );
 }
 
-/// The report's script names the inputs in the form `pr-check.sh` reads.
-#[test]
-fn the_verdict_report_names_its_head_and_inputs() {
-    let script = read("scripts/verdict-report.sh");
-    assert!(script.contains(r#"scripts/verdict-inputs.sh" "$root")""#));
-    assert!(script.contains("echo \"head: "), "no head line");
-    assert!(script.contains(", inputs $inputs\""), "no inputs digest");
-}
-
 /// DOC-T040: CI makes the report of a pull request's head itself, against
-/// the pull request's base, and ends it with the line up to which the
-/// command of the pr-maintenance skill reads the job's log. It has no run
+/// the pull request's base, and ends it with the line up to which
+/// `scripts/ci-state.sh` reads the job's log. It has no run
 /// on main, where the wait for a merge commit's checks would read one.
 #[test]
-fn the_workflow_makes_the_report_the_command_reads() {
+fn the_workflow_makes_the_report_the_script_reads() {
     let workflow = read(".github/workflows/verdict.yml");
     for needed in [
         "\non:\n  pull_request:\n\npermissions:\n  contents: read\n\nconcurrency:",
@@ -62,16 +55,6 @@ fn the_workflow_makes_the_report_the_command_reads() {
         read("scripts/verdict-report.sh").contains("echo \"base: merge-base of "),
         "the report's first line"
     );
-    let commands = read(".claude/skills/pr-maintenance/commands.md");
-    for needed in [
-        r#"select(.name == "Verdict report")"#,
-        "sed -E 's/^[0-9-]+T[0-9:.]+Z //'",
-        "awk '/^base: merge-base of / { on = 1 }",
-        "/^verdict report: end$/ { printf \"%s\", text; ended = 1; exit }",
-        "END { exit !ended }",
-    ] {
-        assert!(commands.contains(needed), "the commands lack {needed:?}");
-    }
 }
 
 #[cfg(unix)]
@@ -82,7 +65,7 @@ mod on_a_branch {
         process::{Command, Output},
     };
 
-    use super::{Path, read, root};
+    use super::{Path, read, root, scratch_path};
 
     const SUBJECT: &str = "fix(crl): CRL-T001 read the list once";
 
@@ -117,98 +100,39 @@ mod on_a_branch {
         std::fs::write(path, text).unwrap();
     }
 
-    /// A task document whose scope gives this `risk`, or none. The block
-    /// above the scope's and the line under it are not the scope's.
-    fn scope_document(risk: Option<&str>) -> String {
-        let risk = risk.map_or_else(String::new, |risk| format!("risk: \"{risk}\"\n"));
+    /// The form of a description whose commit changes this path, with this
+    /// outcome and what follows its fields.
+    fn form(path: &str, outcome: &str, rest: &str) -> String {
         format!(
-            "# CRL-T001\n\n## An example\n\n```yaml\nrisk: \"low: another block\"\n```\n\n\
-             ## Task scope\n\n```yaml\noutcome: One read.\n{risk}\
-             milestone: none\n```\n\nrisk: \"low: a line outside the block\"\n"
+            "```yaml\ntask: CRL-T001\noutcome: {outcome}\nchanges:\n  - path: {path}\n    \
+             what: the read\nmust_not_change: [any verdict]\nverdict_moves: none\n\
+             owner_answers: []\ndecided_without_asking: []\nfollow_ups: []\n\
+             not_checked: []\ndone_when:\n  \
+             - item: it reads once\n    shown: a_test_in_the_tree\n```\n\n\
+             ## Review ledger\n\n| Round | Head | Reviewer | Found | Fixed or tracked |\n\
+             |---|---|---|---|---|\n{rest}"
         )
     }
 
-    /// A description that holds a finished task's whole scope, of this class.
-    fn scope_description(class: &str) -> String {
-        format!(
-            "## Outcome\nOne read.\n\n## Task scope\n\n```yaml\noutcome: One read.\n\
-             changelog: none\nchanges: [\"the read\"]\nmust_not_change: [any verdict]\n\
-             entries_read: []\nentries_changed: []\ncases: []\ndone_when: [it reads once]\n\
-             ask_first: none\ndepends_on: []\ntouches: []\nreview: \"sonnet: a note\"\n\
-             risk: \"{class}: a note\"\nmilestone: none\nchecked_against: 0123abc 2026-01-01\n\
-             ```\n\nScope checked on 2026-01-01.\n"
-        )
+    /// The description of the branch of `Branch::new`.
+    fn body(outcome: &str) -> String {
+        form("engine/src/lib.rs", outcome, "")
     }
 
     impl Branch {
-        /// The commit changes product code, so it is high risk.
+        /// The commit changes product code.
         fn new(name: &str) -> Self {
             let branch = Branch::based(name);
             branch.file("engine/src/lib.rs", "fn a_test_in_the_tree() { }\n");
-            branch.file("docs/tasks/crl-t001.md", &scope_document(None));
             branch.git(&["add", "-A"]);
             branch.commit_message(&format!("{SUBJECT}\n\nOne read, not two.\n"));
-            branch
-        }
-
-        /// The commit changes documents alone: a note, and its task's
-        /// document, whose scope gives this `risk`.
-        fn of_documents(name: &str, risk: Option<&str>) -> Self {
-            Branch::of_documents_on(Branch::based(name), risk)
-        }
-
-        fn of_documents_on(branch: Branch, risk: Option<&str>) -> Self {
-            branch.file("notes.md", "A note.\n");
-            branch.file("docs/tasks/crl-t001.md", &scope_document(risk));
-            branch.git(&["add", "-A"]);
-            branch.commit_message(&format!("{SUBJECT}\n\nOne read, not two.\n"));
-            branch
-        }
-
-        /// The commit that finishes the task: its document is deleted, and
-        /// its message ends with these lines.
-        fn finishing(name: &str, lines: &str) -> Self {
-            let branch = Branch::of_documents(name, None);
-            branch.amend_without("docs/tasks/crl-t001.md");
-            branch.commit_message(&format!("{SUBJECT}\n\nOne read, not two.\n{lines}"));
-            branch
-        }
-
-        /// A commit with this message that deletes these documents, which
-        /// main holds with these texts. It changes nothing else.
-        fn deleting(name: &str, documents: &[(&str, &String)], message: &str) -> Self {
-            let branch = Branch::based(name);
-            branch.git(&["checkout", "-q", "main"]);
-            for (document, text) in documents {
-                branch.file(document, text);
-            }
-            branch.git(&["add", "-A"]);
-            branch.git(&["commit", "-q", "-m", "a document"]);
-            branch.git(&["push", "-q", "origin", "main"]);
-            branch.git(&["checkout", "-q", "-B", "a-task"]);
-            for (document, _) in documents {
-                branch.git(&["rm", "-q", "--", document]);
-            }
-            branch.commit_message(message);
             branch
         }
 
         /// A repository with `main` pushed and the task's branch checked
         /// out, nothing committed on it yet.
         fn based(name: &str) -> Self {
-            Branch::based_with(
-                name,
-                "| Prefix | Index | Covers |\n|---|---|---|\n\
-                 | `CRL-` | [crl.md](crl.md) | Revocation |\n\
-                 | `APPX-` | [appx-decisions.md](appx-decisions.md) (skeleton) | Packages |\n",
-            )
-        }
-
-        /// The same, main holding this text as `docs/decisions.md`.
-        fn based_with(name: &str, decisions: &str) -> Self {
-            let top = Path::new(env!("CARGO_TARGET_TMPDIR"))
-                .join(format!("repository-pr-check-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&top);
+            let top = scratch_path(&format!("pr-check-{name}"));
             let work = top.join("work");
             std::fs::create_dir_all(&work).unwrap();
             let branch = Branch { top, work };
@@ -225,9 +149,8 @@ mod on_a_branch {
             );
             branch.file("engine/src/lib.rs", "fn a_test_in_the_tree() {}\n");
             branch.file("notes.md", "`a_name_only_documents_write`\n");
-            branch.file("docs/decisions.md", decisions);
+            branch.file("docs/decisions.md", "# Decision indexes\n");
             branch.file("docs/crl.md", "### CRL-001: a rule\n");
-            std::os::unix::fs::symlink("crl.md", branch.work.join("docs/a-link.md")).unwrap();
             branch.git(&["add", "-A"]);
             branch.git(&["commit", "-q", "-m", "base"]);
             branch.git(&["push", "-q", "origin", "main"]);
@@ -239,20 +162,6 @@ mod on_a_branch {
         fn amend_with(&self, path: &str, text: &str) {
             self.file(path, text);
             self.git(&["add", "-A"]);
-            self.git(&["commit", "-q", "--amend", "--no-edit"]);
-        }
-
-        /// The branch's commit, amended to leave this file as main has it.
-        fn amend_without(&self, path: &str) {
-            let base = self.git(&["merge-base", "origin/main", "HEAD"]);
-            if self
-                .git(&["ls-tree", "--name-only", &base, "--", path])
-                .is_empty()
-            {
-                self.git(&["rm", "-q", "-f", "--", path]);
-            } else {
-                self.git(&["checkout", "-q", &base, "--", path]);
-            }
             self.git(&["commit", "-q", "--amend", "--no-edit"]);
         }
 
@@ -330,8 +239,9 @@ mod on_a_branch {
                 .env("PR_CHECK_ROOT", &self.work)
                 .env("PR_CHECK_GH", &path)
                 // This program, so that no test of it builds another.
-                .env("PR_CHECK_SCOPE", std::env::current_exe().unwrap())
+                .env("PR_CHECK_FORM", std::env::current_exe().unwrap())
                 .env_remove("PR_CHECK_DESCRIPTION")
+                .env_remove("PR_CHECK_NUMBER")
                 .env_remove("PR_CHECK_REBASED_FROM")
                 .env_remove("PR_CHECK_RENUMBERED")
                 .envs(variables.iter().copied());
@@ -366,15 +276,25 @@ mod on_a_branch {
             body: &str,
             variables: &[(&str, &Path)],
         ) -> (Option<i32>, String) {
+            self.check_pull_in(false, title, body, variables)
+        }
+
+        fn check_pull_in(
+            &self,
+            draft: bool,
+            title: &str,
+            body: &str,
+            variables: &[(&str, &Path)],
+        ) -> (Option<i32>, String) {
             let json = format!(
-                r#"[{{"number": 7, "title": {}, "body": {}}}]"#,
+                r#"[{{"number": 7, "draft": {draft}, "title": {}, "body": {}}}]"#,
                 serde_json::to_string(title).unwrap(),
                 serde_json::to_string(body).unwrap()
             );
             write(&self.top.join("pulls.json"), &json);
             write(
                 &self.top.join("pulls.txt"),
-                &format!("7\n{title}\n{body}\n"),
+                &format!("{draft}\n{title}\n{body}\n"),
             );
             self.check_with(
                 "#!/bin/sh\n\
@@ -388,21 +308,6 @@ mod on_a_branch {
                  else cat \"$here/pulls.txt\"; fi\n",
                 variables,
             )
-        }
-
-        fn inputs(&self, commit: Option<&str>) -> String {
-            let mut command = Command::new("bash");
-            command
-                .arg(root().join("scripts/verdict-inputs.sh"))
-                .arg(&self.work)
-                .args(commit);
-            let output = isolate(&mut command).output().expect("bash runs");
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            String::from_utf8(output.stdout).unwrap().trim().to_owned()
         }
     }
 
@@ -430,7 +335,9 @@ mod on_a_branch {
         let (code, printed) = branch.check();
         assert!(printed.contains("no open pull request"), "{printed}");
         passes((code, printed));
-        passes(branch.check_pull(SUBJECT, "## Outcome\nOne read, not two.\n"));
+        let (code, printed) = branch.check_pull(SUBJECT, &body("One read."));
+        assert!(printed.contains("description: words: "), "{printed}");
+        passes((code, printed));
     }
 
     #[test]
@@ -447,707 +354,172 @@ mod on_a_branch {
         fails(branch.check(), "0 commits");
     }
 
-    /// A high-risk commit is rebased: this one changes product code.
+    /// Main may move past a branch: the script says so, and whether git
+    /// merges the two.
     #[test]
-    fn a_branch_main_has_moved_past_fails() {
+    fn a_branch_main_has_moved_past_passes_and_is_told() {
         let branch = Branch::new("behind");
         branch.main_moves("moved.md", "moved\n");
         let (code, printed) = branch.check();
-        assert!(
-            printed.contains("risk class: high (it changes engine/src/lib.rs)"),
-            "{printed}"
-        );
-        fails(
-            (code, printed),
-            "main has moved: origin/main is no ancestor",
-        );
-    }
-
-    /// DOC-T040: a commit whose scope says low is not rebased while git
-    /// merges it with main. One whose scope says high, or gives no class,
-    /// is high.
-    #[test]
-    fn a_low_risk_commit_main_has_moved_past_passes() {
-        let branch = Branch::of_documents("behind-low", Some("low: a note"));
-        // Main moves in product code: what it changed is not the commit's.
-        branch.main_moves("engine/src/moved.rs", "fn moved() {}\n");
-        let (code, printed) = branch.check();
-        assert!(printed.contains("risk class: low"), "{printed}");
-        assert!(printed.contains("main has moved; a low-risk"), "{printed}");
+        assert!(printed.contains("no rebase is needed"), "{printed}");
         passes((code, printed));
-        for risk in [Some("high: a rule"), Some("lower: a note"), None] {
-            branch.amend_with("docs/tasks/crl-t001.md", &scope_document(risk));
-            let (code, printed) = branch.check();
-            assert!(printed.contains("risk class: high"), "{printed}");
-            fails(
-                (code, printed),
-                "main has moved: origin/main is no ancestor",
-            );
-        }
-        // The scope is the head's: one not committed says nothing.
-        branch.file(
-            "docs/tasks/crl-t001.md",
-            &scope_document(Some("low: a note")),
-        );
-        fails(branch.check(), "main has moved: origin/main is no ancestor");
-    }
-
-    /// The commit that finishes a task deletes its document (AGENTS.md, "Task
-    /// tracking"): its message gives the risk class, which the scope in the
-    /// description must give too.
-    #[test]
-    fn the_class_of_a_deleted_document_is_the_messages() {
-        let (low, high) = (scope_description("low"), scope_description("high"));
-        let branch = Branch::finishing("finished-low", "\nRisk: low\n");
-        branch.main_moves("moved.md", "moved\n");
-        let (code, printed) = branch.check_pull(SUBJECT, &low);
+        let branch = Branch::new("behind-conflict");
+        branch.main_moves("engine/src/lib.rs", "fn mains() {}\n");
+        let (code, printed) = branch.check();
         assert!(
-            printed.contains("risk class: low (its message"),
+            printed.contains("git does not merge the commit"),
             "{printed}"
         );
         passes((code, printed));
-        fails(
-            branch.check_pull(SUBJECT, &high),
-            "says `Risk: low` and the scope in the description says high",
-        );
-        let branch = Branch::finishing("finished-high", "\nRisk: high\n");
-        passes(branch.check_pull(SUBJECT, &high));
-        let (code, printed) = branch.check_pull(SUBJECT, &low);
-        assert!(printed.contains("risk class: high"), "{printed}");
-        fails((code, printed), "says `Risk: high` and the scope");
-        // The attribution lines may follow, and nothing else.
-        let attribution = "\nCo-Authored-By: a <a@example.invalid>\nA-Session: b\n";
-        let branch = Branch::finishing("finished-place", &format!("\nRisk: low\n{attribution}"));
-        passes(branch.check_pull(SUBJECT, &low));
-        // No line, two, one that names no class and one in the body's text:
-        // high, and a failure.
-        for lines in [
-            "",
-            "\nRisk: low\nRisk: low\n",
-            "\nRisk: lower\n",
-            "\nRisk: low\nis what the rule says.\n",
-        ] {
-            let branch = Branch::finishing("finished-none", lines);
-            let (code, printed) = branch.check_pull(SUBJECT, &low);
-            assert!(printed.contains("risk class: high"), "{lines}: {printed}");
-            fails((code, printed), "the message has no one line");
-        }
-        // A path that is high fails it, and the failure names the message.
-        let branch = Branch::finishing("finished-path", "\nRisk: low\n");
-        branch.amend_with("scripts/a.sh", "true\n");
-        fails(
-            branch.check_pull(SUBJECT, &low),
-            "the message says `Risk: low`, and the commit changes scripts/a.sh, which",
-        );
-        // A document the head holds decides, whatever the message says.
-        let branch = Branch::of_documents("held-high", Some("high: a rule"));
-        branch.commit_message(&format!("{SUBJECT}\n\nRisk: low\n"));
-        let (_, printed) = branch.check_pull(SUBJECT, &low);
-        assert!(printed.contains("risk class: high"), "{printed}");
     }
 
-    /// A document main holds keeps the class of its scope there when the
-    /// commit deletes it, the subject's task's or another's, and that class is
-    /// high when the scope gives none: a message that says low fails.
     #[test]
-    fn a_deleted_document_keeps_the_class_main_gave_it() {
-        let message = |class: &str| format!("{SUBJECT}\n\nOne read, not two.\n\nRisk: {class}\n");
-        let of = |risk| scope_document(risk);
-        let (own, others) = ("docs/tasks/crl-t001.md", "docs/tasks/crl-t005.md");
-        let says_low = of(Some("low: a note"));
-        let says_high = of(Some("high: a rule"));
-        let crlf = says_high.replace('\n', "\r\n");
-        let nbsp = says_high.replace("## Task scope", "## Task scope\u{a0}");
-        let no_scope = "# An open task\n".to_owned();
-        for (documents, high) in [
-            (vec![(own, &says_low)], None),
-            (vec![(own, &no_scope)], None),
-            (vec![(others, &says_low)], None),
-            (vec![(others, &no_scope)], None),
-            (vec![(own, &says_high)], Some((own, "high"))),
-            (vec![(own, &crlf)], Some((own, "high"))),
-            // A heading the script does not read as the scope's.
-            (
-                vec![(own, &nbsp)],
-                Some((own, "high, as it gives no class")),
-            ),
-            (
-                vec![(own, &of(None))],
-                Some((own, "high, as it gives no class")),
-            ),
-            (vec![(others, &says_high)], Some((others, "high"))),
-            (
-                vec![(others, &of(None))],
-                Some((others, "high, as it gives no class")),
-            ),
-            // Each document it deletes counts, not the first alone.
-            (
-                vec![(own, &says_low), (others, &says_high)],
-                Some((others, "high")),
-            ),
-        ] {
-            let branch = Branch::deleting("deleted", &documents, &message("low"));
-            let (code, printed) = branch.check_pull(SUBJECT, &scope_description("low"));
-            let Some((document, class)) = high else {
-                assert!(
-                    printed.contains("risk class: low (its message"),
-                    "{printed}"
-                );
-                passes((code, printed));
-                continue;
-            };
-            let why =
-                format!("risk class: high (the scope of {document}, which it deletes, is {class})");
-            assert!(printed.contains(&why), "{printed}");
-            fails(
-                (code, printed),
-                &format!(
-                    "the message says `Risk: low`, and the commit deletes {document}, whose scope on main is {class}, which"
-                ),
-            );
-            branch.commit_message(&message("high"));
-            let (code, printed) = branch.check_pull(SUBJECT, &scope_description("high"));
-            assert!(printed.contains(&why), "{printed}");
-            passes((code, printed));
-        }
-        // A commit of no task says no class: it is high and nothing fails.
-        let branch = Branch::deleting("deleted", &[(others, &says_high)], "docs: drop a note\n");
-        let (code, printed) = branch.check();
-        assert!(printed.contains("risk class: high (the scope"), "{printed}");
-        passes((code, printed));
-    }
-
-    /// A file named like a line of git's list of changes hides no deletion.
-    #[test]
-    fn a_file_named_like_a_line_of_the_list_hides_no_deletion() {
-        let high = scope_document(Some("high: a rule"));
-        let message = format!("{SUBJECT}\n\nOne read, not two.\n\nRisk: low\n");
-        let document = "docs/tasks/crl-t001.md";
-        let branch = Branch::deleting("named", &[(document, &high)], &message);
-        // git lists it right before the document.
-        branch.amend_with("docs/tasks/a\n:100644 000000 abc 000 D", "x\n");
-        fails(
-            branch.check_pull(SUBJECT, &scope_description("low")),
-            &format!("the commit deletes {document}, whose scope on main is high"),
+    fn a_branch_that_shares_no_commit_with_main_fails() {
+        let branch = Branch::new("orphan");
+        branch.git(&["checkout", "-q", "--orphan", "another-history"]);
+        branch.git(&["commit", "-q", "-m", SUBJECT]);
+        fails(branch.check(), "HEAD shares no commit with origin/main");
+        // There is no main to read a rebase or a renumbering against.
+        branch.file("TODO.md", "| `CRL` | `CRL-T007` | CRL-T006 fix: Ours |\n");
+        branch.git(&["add", "-A"]);
+        let (_, printed) = branch.check_with(
+            "#!/bin/sh\nexit 0\n",
+            &[
+                ("PR_CHECK_REBASED_FROM", Path::new("a-task")),
+                ("PR_CHECK_RENUMBERED", Path::new("CRL-T005=CRL-T006")),
+            ],
         );
+        assert!(!printed.contains("takes a number"), "{printed}");
+        assert!(!printed.contains("the rebase from"), "{printed}");
     }
 
-    /// Where the deleted document cannot be read, or a tool that decides the
-    /// class fails, the commit is high and the check is no pass.
+    /// The release alone writes changelog lines (BUILD-T062).
     #[test]
-    fn a_class_that_cannot_be_read_is_high_and_no_pass() {
-        let low = scope_document(Some("low: a note"));
-        let message = format!("{SUBJECT}\n\nOne read, not two.\n\nRisk: low\n");
-        let document = "docs/tasks/crl-t001.md";
-        let branch = Branch::deleting("unread-class", &[(document, &low)], &message);
-        let description = scope_description("low");
-        passes(branch.check_pull(SUBJECT, &description));
-        let no_task = "docs: drop a note";
-        let no_pass = |title: &str, variables: &[(&str, &Path)], says: &str| {
-            let (code, printed) = branch.check_pull_with(title, &description, variables);
-            assert_eq!(code, Some(3), "{says}: {printed}");
-            assert!(printed.contains("risk class: high ("), "{printed}");
-            assert!(printed.contains(says), "{says}: {printed}");
-        };
-        for (at, (title, tool, pattern, says)) in [
-            (
-                no_task,
-                "grep",
-                "*decision-claims*",
-                "changes a decision index",
-            ),
-            (SUBJECT, "git", "*diff-filter=D*", "could not be listed"),
-            (SUBJECT, "grep", "-vE*'[A-Z]$'", "could not be listed"),
-            (SUBJECT, "grep", "*engine/src*", "could not be listed"),
-            (
-                SUBJECT,
-                "grep",
-                "*task*scope",
-                "could not be read as it was",
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let bin = branch.top.join(format!("bin-{at}"));
-            let script = format!(
-                "#!/bin/sh\ncase \"$*\" in {pattern}) exit 2 ;; esac\n\
-                 PATH=\"${{PATH#*:}}\" exec {tool} \"$@\"\n"
-            );
-            write(&bin.join(tool), &script);
-            let mode = std::fs::Permissions::from_mode(0o755);
-            std::fs::set_permissions(bin.join(tool), mode).unwrap();
-            let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
-            branch.commit_message(&message.replace(SUBJECT, title));
-            no_pass(title, &[("PATH", Path::new(&path))], says);
-        }
-        // The document's blob, taken out of the repository.
-        let blob = branch.git(&["rev-parse", &format!("origin/main:{document}")]);
-        let (directory, file) = blob.split_at(2);
-        let objects = branch.work.join(".git/objects");
-        std::fs::remove_file(objects.join(directory).join(file)).unwrap();
-        no_pass(SUBJECT, &[], "could not be read as it was");
+    fn a_changelog_line_without_a_release_fails() {
+        let branch = Branch::based("changelog");
+        branch.git(&["checkout", "-q", "main"]);
+        let head = "# Changelog\n\n## Unreleased\n\n";
+        branch.amend_with("CHANGELOG.md", &format!("{head}- Old.\n"));
+        branch.git(&["push", "-q", "-f", "origin", "main"]);
+        branch.git(&["checkout", "-q", "-B", "a-task", "main"]);
+        branch.file("notes.md", "A note.\n");
+        branch.git(&["add", "-A"]);
+        branch.commit_message(&format!("{SUBJECT}\n"));
+        passes(branch.check());
+        branch.amend_with("CHANGELOG.md", &format!("{head}- Old, reworded.\n"));
+        passes(branch.check());
+        branch.amend_with("CHANGELOG.md", &format!("{head}- New.\n- Old.\n"));
+        fails(branch.check(), "CHANGELOG.md gains a line and no release");
+        let release = format!("{head}## 0.2.0 \u{2014} 2026-12-24\n\n- New.\n- Old.\n");
+        branch.amend_with("CHANGELOG.md", &release);
+        passes(branch.check());
     }
 
-    /// Another task's document that main has claimed or not answered, or
-    /// whose scope there cannot be read, goes only when the description holds
-    /// that task's whole scope.
+    /// The lists of what was over a limit when its check came lose lines and
+    /// words, and gain neither.
     #[test]
-    fn an_unfinished_scope_of_another_task_is_in_the_description() {
-        let own = scope_description("low");
-        let others = |class: &str| {
-            let scope = scope_description(class);
-            let (_, block) = scope.split_once("## Task scope\n").unwrap();
-            format!("{own}\n## Task scope: CRL-T005\n{block}")
-        };
-        let message = format!("{SUBJECT}\n\nOne read, not two.\n\nRisk: low\n");
-        // YAML folds a string at any of its blanks. The document before it,
-        // which needs no block, does not hide it.
-        let first = scope_document(Some("low: a note"));
-        for line in [
-            "claimed: 2026-01-01",
-            "ask_first: \"not answered: which\"",
-            "ask_first: >-\n  not answered:\n  which",
-            "ask_first: >-\n  not\n  answered: which",
-            "ask_first: \"not\n  answered: which\"",
-        ] {
-            let text = format!(
-                "# CRL-T005\n\n## Task scope\n\n```yaml\n{line}\nrisk: \"low: a note\"\n```\n"
-            );
-            let documents = [
-                ("docs/tasks/crl-t004.md", &first),
-                ("docs/tasks/crl-t005.md", &text),
-            ];
-            let branch = Branch::deleting("other", &documents, &message);
-            passes(branch.check_pull(SUBJECT, &others("low")));
-            fails(
-                branch.check_pull(SUBJECT, &own),
-                "the description: CRL-T005: there is no \"## Task scope: CRL-T005\"",
-            );
-            fails(
-                branch.check_pull(SUBJECT, &others("high")),
-                "the scope of CRL-T005 in the description says high",
-            );
-            let (code, printed) =
-                branch.check_pull(SUBJECT, &others("low").replace("ask_first: none", line));
-            assert_eq!(code, Some(1), "{printed}");
-            assert!(
-                printed.contains("FAIL: the description: CRL-T005: a finished"),
-                "{printed}"
-            );
-            let (code, printed) = branch.check();
-            assert_eq!(code, Some(3), "{printed}");
-            assert!(printed.contains("the scope of CRL-T005: "), "{printed}");
+    fn a_list_that_only_shrinks_has_not_grown() {
+        for list in ["task-documents.txt", "task-entries.txt"] {
+            let path = format!("tests/repository/{list}");
+            let branch = Branch::based("shrinks");
+            branch.file(&path, "# a comment\n");
+            branch.git(&["add", "-A"]);
+            branch.commit_message(&format!("{SUBJECT}\n"));
+            // Main has no such list: this commit brings it.
+            branch.amend_with(&path, "# a comment\nold 9\nother 5\n");
+            passes(branch.check());
+            branch.git(&["push", "-q", "origin", "a-task:main"]);
+            branch.git(&["commit", "-q", "--allow-empty", "-m", SUBJECT]);
+            for same_or_less in ["# more\nold 9\nother 4\n", "\nold 9\n", ""] {
+                branch.amend_with(&path, same_or_less);
+                passes(branch.check());
+            }
+            for (more, name) in [
+                ("old 10\nother 5\n", "old"),
+                ("old 9\nnew 1\nother 5\n", "new"),
+            ] {
+                branch.amend_with(&path, more);
+                let says = format!("{path} only shrinks, and has {name} added or raised");
+                fails(branch.check(), &says);
+            }
         }
-        // A no-break space after the heading: a scope that is not read, so
-        // the commit is high too.
-        let unread = first.replace("## Task scope", "## Task scope\u{a0}");
-        let documents = [
-            ("docs/tasks/crl-t004.md", &first),
-            ("docs/tasks/crl-t005.md", &unread),
-        ];
-        let message = message.replace("Risk: low", "Risk: high");
-        let branch = Branch::deleting("other", &documents, &message);
-        let own = scope_description("high");
-        fails(
-            branch.check_pull(SUBJECT, &own),
-            "there is no \"## Task scope: CRL-T005\" (the scope of docs/tasks/crl-t005.md on main could not be read)",
-        );
-        let both = others("low").replacen("risk: \"low", "risk: \"high", 1);
-        passes(branch.check_pull(SUBJECT, &both));
     }
 
-    /// The scope a description holds for a deleted document is held to the
-    /// rules for a finished task's document (`harness.rs`).
+    /// Each problem that `forms.rs` finds is a failure, and a build of it
+    /// that does not run is no pass.
     #[test]
-    fn the_scope_of_a_deleted_document_is_checked_in_the_description() {
-        let branch = Branch::finishing("finished-scope", "\nRisk: low\n");
-        let good = scope_description("low");
-        passes(branch.check_pull(SUBJECT, &good));
-        for (from, to, says) in [
-            ("ask_first: none\n", "", "has no `ask_first`"),
-            (
-                "ask_first: none\n",
-                "ask_first: \"not answered: which\"\n",
-                "is still \"not answered\"",
-            ),
-            (
-                "ask_first: none\n",
-                "ask_first: none\nclaimed: 2026-01-01\n",
-                "still says `claimed`",
-            ),
-            ("```yaml", "```", "is not followed by a ```yaml block"),
-            (
-                "## Task scope",
-                "### Task scope",
-                "\"### Task scope\" is not",
-            ),
-            (
-                "## Task scope",
-                "## Task scope: it",
-                "\"## Task scope: it\" is not",
-            ),
-        ] {
-            assert!(good.contains(from), "{from}");
-            let (code, printed) = branch.check_pull(SUBJECT, &good.replacen(from, to, 1));
-            assert_eq!(code, Some(1), "{printed}");
-            assert!(
-                printed
-                    .lines()
-                    .any(|line| line.starts_with("FAIL: the description: CRL-T001: ")
-                        && line.contains(says)),
-                "{says}: {printed}"
-            );
-        }
-        let (code, printed) = branch.check_pull(SUBJECT, "## Outcome\nOne read.\n");
-        assert_eq!(code, Some(1), "{printed}");
-        assert!(
-            printed.contains("there is no \"## Task scope\""),
-            "{printed}"
-        );
-        // Neither no description nor a check that does not run is a pass.
-        let (code, printed) = branch.check();
-        assert_eq!(code, Some(3), "{printed}");
-        assert!(printed.contains("no description to read"), "{printed}");
-        let nothing = Path::new("true");
-        let (code, printed) =
-            branch.check_pull_with(SUBJECT, &good, &[("PR_CHECK_SCOPE", nothing)]);
+    fn a_description_that_is_not_the_form_fails() {
+        let branch = Branch::new("form");
+        let good = body("One read.");
+        let without = good.replace("not_checked: []\n", "");
+        let says = "the description: the form has no `not_checked`";
+        fails(branch.check_pull(SUBJECT, &without), says);
+        let other = good.replace("CRL-T001", "CRL-T002");
+        let says = "`task` is CRL-T002, and the subject's is CRL-T001";
+        fails(branch.check_pull(SUBJECT, &other), says);
+        fails(branch.check_pull(SUBJECT, ""), "has no description");
+        let nothing = [("PR_CHECK_FORM", Path::new("true"))];
+        let (code, printed) = branch.check_pull_with(SUBJECT, &good, &nothing);
         assert_eq!(code, Some(3), "{printed}");
         assert!(printed.contains("did not run"), "{printed}");
     }
 
-    /// A branch that shares no commit with main has no commit to compare
-    /// with: it is high, and main is not its ancestor.
+    /// What is open keeps a pull request a draft.
     #[test]
-    fn a_branch_that_shares_no_commit_with_main_fails() {
-        let branch = Branch::of_documents("orphan", Some("low: a note"));
-        branch.git(&["checkout", "-q", "--orphan", "another-history"]);
-        branch.git(&["commit", "-q", "-m", SUBJECT]);
-        let (code, printed) = branch.check();
-        assert!(
-            printed.contains("risk class: high (it shares no commit"),
-            "{printed}"
-        );
-        fails(
-            (code, printed),
-            "main has moved: origin/main is no ancestor",
-        );
-    }
-
-    #[test]
-    fn a_low_risk_commit_that_conflicts_with_main_fails() {
-        let branch = Branch::of_documents("conflict", Some("low: a note"));
-        branch.main_moves("notes.md", "Another note.\n");
-        fails(branch.check(), "git does not merge the commit with it");
-    }
-
-    /// A commit of no task has no scope: it is low unless it changes a
-    /// decision index, the claims file or a path that is high for every
-    /// commit.
-    #[test]
-    fn a_commit_of_no_task_is_low_unless_it_changes_an_index() {
-        let branch = Branch::of_documents("no-task", None);
-        branch.commit_message("docs: add a note\n");
-        branch.main_moves("engine/src/moved.rs", "fn moved() {}\n");
-        let (code, printed) = branch.check();
-        assert!(printed.contains("risk class: low"), "{printed}");
+    fn a_pull_request_out_of_draft_has_nothing_open() {
+        let branch = Branch::new("open");
+        let open = body("One read.").replace("shown: a_test_in_the_tree", "shown: not yet");
+        let says = "`done_when` has `shown: not yet`";
+        fails(branch.check_pull(SUBJECT, &open), says);
+        let (code, printed) = branch.check_pull_in(true, SUBJECT, &open, &[]);
+        let told = format!("not ready for review: {says}");
+        assert!(printed.contains(&told), "{printed}");
         passes((code, printed));
-        for path in [
-            "docs/crl.md",
-            "docs/appx-decisions.md",
-            "tests/decision-claims.json",
-            "scripts/a.sh",
-        ] {
-            branch.amend_with(path, "x\n");
-            let (code, printed) = branch.check();
-            assert!(
-                printed.contains(&format!("changes {path})")),
-                "{path}: {printed}"
-            );
-            fails(
-                (code, printed),
-                "main has moved: origin/main is no ancestor",
-            );
-            branch.amend_without(path);
-        }
-        // An index taken away with its row was one before the commit.
-        branch.git(&["rm", "-q", "docs/crl.md"]);
-        branch.amend_with("docs/decisions.md", "| Prefix | Index | Covers |\n");
-        let (code, printed) = branch.check();
-        assert!(printed.contains("changes docs/crl.md)"), "{printed}");
-        fails(
-            (code, printed),
-            "main has moved: origin/main is no ancestor",
-        );
-        branch.amend_without("docs/crl.md");
-        branch.amend_without("docs/decisions.md");
-        // So is one the commit adds with its row.
-        let table = std::fs::read_to_string(branch.work.join("docs/decisions.md")).unwrap();
-        branch.file("docs/new-decisions.md", "### NEW-001: a rule\n");
-        branch.amend_with(
-            "docs/decisions.md",
-            &format!("{table}| `NEW-` | [new-decisions.md](new-decisions.md) | New |\n"),
-        );
-        let (code, printed) = branch.check();
-        assert!(
-            printed.contains("changes docs/new-decisions.md)"),
-            "{printed}"
-        );
-        fails(
-            (code, printed),
-            "main has moved: origin/main is no ancestor",
-        );
-        branch.amend_without("docs/new-decisions.md");
-        branch.amend_without("docs/decisions.md");
-        // A document that is no index.
-        branch.amend_with("docs/crl-retrieval.md", "x\n");
-        passes(branch.check());
     }
 
-    /// Where no index is listed, before the commit or by it, nothing says
-    /// the commit changes none.
+    /// `changes` names what the commit changes: a file or a directory.
     #[test]
-    fn a_commit_of_no_task_is_high_where_no_index_is_listed() {
-        let branch = Branch::of_documents_on(
-            Branch::based_with("no-list", "A table the check cannot read.\n"),
-            None,
-        );
-        branch.commit_message("docs: add a note\n");
-        branch.main_moves("moved.md", "moved\n");
-        let (code, printed) = branch.check();
-        assert!(printed.contains("lists no index)"), "{printed}");
-        fails(
-            (code, printed),
-            "main has moved: origin/main is no ancestor",
-        );
-    }
-
-    /// Each path that makes a commit high by itself, under a scope that
-    /// says low: what the verdict report is made from, as its script lists
-    /// it, AGENTS.md, a skill and each kind of checking script.
-    #[test]
-    fn a_scope_that_says_low_fails_over_a_path_that_is_high() {
-        let branch = Branch::of_documents("floor", Some("low: a note"));
-        let (code, printed) = branch.check();
-        assert!(printed.contains("risk class: low"), "{printed}");
-        passes((code, printed));
-        let script = super::read("scripts/verdict-inputs.sh");
-        let listed = script.split_once("paths=(").expect("the list").1;
-        let listed = listed.split_once(')').expect("its end").0;
-        let mut paths: Vec<String> = listed
-            .split_whitespace()
-            .map(|path| {
-                let file = path.rsplit('/').next().unwrap();
-                if file.contains('.') {
-                    path.to_owned()
-                } else {
-                    format!("{path}/a.rs")
-                }
-            })
-            .collect();
-        assert!(
-            paths.len() >= 10 && paths.contains(&"tests/cases.json".to_owned()),
-            "the scan finds the inputs: {paths:?}"
-        );
-        paths.extend(
-            [
-                "engine/src/tests.rs",
-                "src/cli/tests/a.rs",
-                "AGENTS.md",
-                "engine/AGENTS.md",
-                "CLAUDE.md",
-                "CLAUDE.local.md",
-                "docs/CLAUDE.md",
-                "docs/CLAUDE.local.md",
-                "docs/.claude/a.md",
-                "engine/.claude/skills/a-skill/SKILL.md",
-                ".claude/skills/a-skill/SKILL.md",
-                ".claude/settings.json",
-                ".claude/hooks/a.sh",
-                "scripts/a.sh",
-                "tests/repository/a.rs",
-                "tests/repository.rs",
-                "tests/manifest.rs",
-                "Makefile",
-                "GNUmakefile",
-                "makefile",
-                ".github/workflows/a.yml",
-                ".github/actions/an-action/action.yml",
-                ".github/dependabot.yml",
-                ".cargo/config.toml",
-                "build.rs",
-                "engine/build.rs",
-                "rust-toolchain.toml",
-                "rust-toolchain",
-                "fuzz-like/rust-toolchain.toml",
-                "clippy.toml",
-                ".clippy.toml",
-                "engine/clippy.toml",
-                "rustfmt.toml",
-                ".rustfmt.toml",
-                "tests/rustfmt.toml",
-                "fuzz/check.sh",
-                "fuzz/targets.txt",
-                "limbo/run.sh",
-                "limbo/src/a.rs",
-                "pkits/triaged.txt",
-                // A name outside ASCII, which git quotes unless asked not to.
-                "tests/fixtures/\u{e9}.ps1",
-                "engine/src/\u{fc}.rs",
-            ]
-            .map(str::to_owned),
-        );
-        for path in &paths {
-            branch.amend_with(path, "x\n");
-            // The paths are the commit's: the working tree has lost the file.
-            std::fs::remove_file(branch.work.join(path)).unwrap();
-            let (code, printed) = branch.check();
-            assert!(
-                printed.contains(&format!("the commit changes {path},")),
-                "{path}: {printed}"
-            );
-            fails((code, printed), "which makes it high risk");
-            branch.amend_without(path);
+    fn a_path_of_changes_is_one_the_commit_changes() {
+        let branch = Branch::new("paths");
+        for path in ["engine/src/lib.rs", "engine/", "engine/src/"] {
+            passes(branch.check_pull(SUBJECT, &form(path, "One read.", "")));
         }
-        // Tests and documents beside those paths stay low.
-        for path in [
-            "engine/tests/a.rs",
-            "tests/cli/a.rs",
-            "docs/src/a.md",
-            "docs/Makefile",
-            "docs/build.rs.md",
-            "docs/rust-toolchain.md",
-            "docs/CLAUDE.md.txt",
-            "docs/NOT-CLAUDE.md",
-            "docs/NOT-AGENTS.md",
-            "docs/claude/a.md",
-            "docs/a.claude/a.md",
-            "docs/.github/a.md",
-            "docs/a-clippy.toml",
-            "docs/rustfmt.toml.md",
-            "docs/fuzz/a.md",
-            "docs/crl.md",
-        ] {
-            branch.amend_with(path, "x\n");
-            passes(branch.check());
-        }
-    }
-
-    /// Where git cannot list the paths a commit changes, no path is known
-    /// to be low: the commit is high, whatever its scope says, and the
-    /// check is no pass. So for a commit of no task.
-    #[test]
-    fn a_commit_whose_paths_cannot_be_listed_is_high_and_no_pass() {
-        let branch = Branch::of_documents("unlisted", Some("low: a note"));
-        for message in [None, Some("docs: add a note\n")] {
-            if let Some(message) = message {
-                branch.commit_message(message);
-            }
-            let (code, printed) = branch.check();
-            assert!(printed.contains("risk class: low"), "{printed}");
+        for path in ["notes.md", "engine", "engine/src/lib", "src/"] {
+            let says = format!("`changes` names {path}, which the commit leaves alone");
+            let text = form(path, "One read.", "");
+            fails(branch.check_pull(SUBJECT, &text), &says);
+            // A draft may name what is still to be changed.
+            let (code, printed) = branch.check_pull_in(true, SUBJECT, &text, &[]);
+            let told = format!("not ready for review: {says}");
+            assert!(printed.contains(&told), "{printed}");
             passes((code, printed));
-            // `git diff` fails over an order file that is not there.
-            branch.git(&["config", "diff.orderFile", "no-such-file"]);
-            let (code, printed) = branch.check();
-            assert_eq!(code, Some(3), "{printed}");
-            assert!(
-                printed.contains("NOT CHECKED: the risk class: the paths"),
-                "{printed}"
-            );
-            assert!(
-                printed.contains("risk class: high (the paths it changes could not be listed)"),
-                "{printed}"
-            );
-            assert!(!printed.contains("pr-check: passed"), "{printed}");
-            branch.git(&["config", "--unset", "diff.orderFile"]);
         }
-        // High, so a main that has moved fails it where low would pass.
-        branch.main_moves("engine/src/moved.rs", "fn moved() {}\n");
-        passes(branch.check());
-        branch.git(&["config", "diff.orderFile", "no-such-file"]);
-        fails(branch.check(), "main has moved: origin/main is no ancestor");
+        // A moved file changes both of its paths.
+        branch.git(&["mv", "docs/crl.md", "docs/moved.md"]);
+        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
+        for path in ["docs/crl.md", "docs/moved.md"] {
+            passes(branch.check_pull(SUBJECT, &form(path, "One read.", "")));
+        }
     }
 
-    /// A symbolic link can stand for a high path under another name, so
-    /// one the commit adds, points elsewhere or removes makes it high,
-    /// wherever it is and whatever it points to.
+    /// The first commit of a pull request changes no file, and its form may
+    /// name the task alone.
     #[test]
-    fn a_symbolic_link_the_commit_touches_makes_it_high() {
-        use std::os::unix::fs::symlink;
-        let branch = Branch::of_documents("link", Some("low: a note"));
-        passes(branch.check());
-        // Added: a name under `docs/` for product code.
-        symlink("../engine/src", branch.work.join("docs/product")).unwrap();
-        branch.git(&["add", "-A"]);
-        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
-        fails(
-            branch.check(),
-            "the commit changes the symbolic link docs/product,",
-        );
-        branch.amend_without("docs/product");
-        passes(branch.check());
-        // Moved: git would report one renamed file, with no mode of its own.
-        branch.git(&["mv", "docs/a-link.md", "docs/b-link.md"]);
-        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
-        fails(
-            branch.check(),
-            "the commit changes the symbolic link docs/a-link.md,",
-        );
-        branch.git(&["mv", "docs/b-link.md", "docs/a-link.md"]);
-        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
-        passes(branch.check());
-        // Pointed elsewhere.
-        std::fs::remove_file(branch.work.join("docs/a-link.md")).unwrap();
-        symlink("decisions.md", branch.work.join("docs/a-link.md")).unwrap();
-        branch.git(&["add", "-A"]);
-        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
-        fails(
-            branch.check(),
-            "the commit changes the symbolic link docs/a-link.md,",
-        );
-        // Removed.
-        branch.git(&["rm", "-q", "docs/a-link.md"]);
-        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
-        fails(
-            branch.check(),
-            "the commit changes the symbolic link docs/a-link.md,",
-        );
-        // A file put in its place.
-        branch.amend_with("docs/a-link.md", "A file.\n");
-        fails(
-            branch.check(),
-            "the commit changes the symbolic link docs/a-link.md,",
-        );
-        // A commit of no task has no scope to contradict: it is high.
-        branch.commit_message("docs: add a note\n");
-        branch.main_moves("moved.md", "moved\n");
-        let (code, printed) = branch.check();
-        assert!(
-            printed.contains("risk class: high (it changes the symbolic link docs/a-link.md)"),
-            "{printed}"
-        );
-        fails(
-            (code, printed),
-            "main has moved: origin/main is no ancestor",
-        );
-    }
-
-    /// A file moved out of such a path is changed under its old name too.
-    #[test]
-    fn a_file_moved_out_of_a_high_path_still_makes_the_commit_high() {
-        let branch = Branch::of_documents("moved-out", Some("low: a note"));
-        branch.git(&["mv", "engine/src/lib.rs", "docs/lib.rs"]);
-        branch.git(&["commit", "-q", "--amend", "--no-edit"]);
-        fails(branch.check(), "the commit changes engine/src/lib.rs,");
+    fn a_claim_passes_with_its_task_alone() {
+        let branch = Branch::based("claim");
+        branch.git(&["commit", "-q", "--allow-empty", "-m", SUBJECT]);
+        let claim = "```yaml\ntask: CRL-T001\n```\n";
+        passes(branch.check_pull_in(true, SUBJECT, claim, &[]));
+        // A whole form names paths the task will change.
+        passes(branch.check_pull(SUBJECT, &body("One read.")));
+        branch.amend_with("notes.md", "A note.\n");
+        let (code, printed) = branch.check_pull(SUBJECT, claim);
+        assert_eq!(code, Some(1), "{printed}");
     }
 
     #[test]
     fn the_subject_has_the_form_of_a_title() {
         let branch = Branch::new("subject");
-        for task in ["p7s-t001", "nope-t001"] {
-            branch.file(&format!("docs/tasks/{task}.md"), "# An open task\n");
-        }
-        branch.git(&["add", "-A"]);
         for subject in [
             "docs: group TODO tasks by scope",
             "feat(p7s): P7S-T001 read a detached file",
@@ -1291,11 +663,6 @@ mod on_a_branch {
         let branch = Branch::new("fence");
         branch.commit_message(&format!("{SUBJECT}\n\n```text\nIt adds 3 tests.\n"));
         fails(branch.check(), "a code block that is not closed");
-        branch.commit_message(&format!("{SUBJECT}\n"));
-        fails(
-            branch.check_pull(SUBJECT, "## Outcome\n```text\nIt adds 3 tests.\n"),
-            "a code block that is not closed",
-        );
     }
 
     #[test]
@@ -1327,23 +694,28 @@ mod on_a_branch {
     #[test]
     fn a_count_in_the_description_needs_its_command() {
         let branch = Branch::new("description-counts");
-        passes(branch.check_pull(
-            SUBJECT,
-            "## Owner’s answers\n- 2026-12-22: \"keep the 3 cases\"\n\n\
-             ## Review ledger\n- round 1: says 3 cases where there are 4\n\n\
-             ## Checks\n- `cargo test --locked`: 900 tests pass\n",
-        ));
-        // A blank line ends what a wrapped count is read over.
-        passes(branch.check_pull(SUBJECT, "## Outcome\nIt keeps 3\n\ntests stay.\n"));
-        fails(
-            branch.check_pull(SUBJECT, "## Outcome\nIt adds 3 tests.\n"),
-            "a count with no command",
+        // The owner's words and the ledger are not read.
+        let quoted = "| 1 | 0123abc | Opus | says 3 cases where there are 4 | fixed |\n";
+        let quoted = form("engine/src/lib.rs", "One read.", quoted).replace(
+            "owner_answers: []",
+            "owner_answers:\n  - date: 2026-12-22\n    question: which\n    \
+                 answer: keep the 3 cases",
         );
-        // Text before the first heading is read too.
-        fails(
-            branch.check_pull(SUBJECT, "It adds 3 tests.\n"),
-            "a count with no command",
-        );
+        passes(branch.check_pull(SUBJECT, &quoted));
+        // An item ends what a wrapped count is read over.
+        let two = body("One read.").replace("[any verdict]", "[it keeps 3, tests stay]");
+        passes(branch.check_pull(SUBJECT, &two));
+        passes(branch.check_pull(SUBJECT, &body("\"`make quick` runs 3 tests.\"")));
+        for counted in [
+            body("It adds 3 tests."),
+            body("One read.").replace("what: the read", "what: 3 new tests"),
+            body("One read.").replace("[any verdict]", "[the 3 cases]"),
+        ] {
+            fails(
+                branch.check_pull(SUBJECT, &counted),
+                "a count with no command",
+            );
+        }
     }
 
     #[test]
@@ -1361,6 +733,10 @@ mod on_a_branch {
             "one\ntwo\nthree\nfour\nfive".to_owned(),
             "one\ntwo\nthree\nEntries: d\ne\nf".to_owned(),
             "one\ntwo\nthree\nAlso finishes: d\ne\nf".to_owned(),
+            format!(
+                "Cases: one\nRenamed:\n{}",
+                items.replace("- ", "- CRL-001 -> ")
+            ),
             "one\ntwo\nthree\nFollow-ups: d\ne\nf".to_owned(),
             "one\ntwo\nthree\n\nfour\nfive\nsix".to_owned(),
             "one\ntwo\nthree\nfour\nfive\n---".to_owned(),
@@ -1382,138 +758,14 @@ mod on_a_branch {
             branch.commit_message(&format!("{SUBJECT}\n\n{body}\n"));
             fails(branch.check(), "over five lines");
         }
-        branch.commit_message(&format!("{SUBJECT}\n"));
-        // The footer a host puts under a description in place of ours.
-        passes(branch.check_pull(
-            SUBJECT,
-            "## Checks\n- a\n- b\n- c\n- d\n\nhttps://claude.ai/code/session_1\n\n\
-             ---\n_Generated by [Claude Code](https://claude.ai/code)_\n",
-        ));
-        // Each section is a field of its own.
-        passes(branch.check_pull(
-            SUBJECT,
-            "## Outcome\none\ntwo\nthree\n## Checks\nfour\nfive\nsix\n",
-        ));
-        // A heading that says more names the same section.
-        passes(branch.check_pull(
-            SUBJECT,
-            &format!(
-                "## Verdict report (`make verdict-report`)\nhead: a, inputs {}\n{prose}\n\
-                 ## Review ledger of the rounds\n{prose}\n",
-                branch.inputs(Some("HEAD"))
-            ),
-        ));
-        passes(branch.check_pull(
-            SUBJECT,
-            &format!(
-                "## Follow-ups\n{items}\n\n## Verdict report\nbase: x\nhead: a, inputs {}\n\
-                 {prose}\n\n## Outcome\n```text\n{prose}\n```\n",
-                branch.inputs(Some("HEAD"))
-            ),
-        ));
-        fails(
-            branch.check_pull(SUBJECT, &format!("## Outcome\n{prose}\n")),
-            "over five lines",
-        );
-        // A blank line does not split a description's field.
-        fails(
-            branch.check_pull(SUBJECT, "## Outcome\none\ntwo\nthree\n\nfour\nfive\nsix\n"),
-            "over five lines",
-        );
     }
 
     #[test]
     fn the_title_is_the_subject() {
         let branch = Branch::new("title");
         fails(
-            branch.check_pull("fix(crl): CRL-T001 read it", ""),
+            branch.check_pull("fix(crl): CRL-T001 read it", &body("One read.")),
             "the pull request's title",
-        );
-    }
-
-    #[test]
-    fn a_verdict_report_of_other_inputs_fails() {
-        let branch = Branch::new("report");
-        let report = |inputs: &str| {
-            format!(
-                "## Verdict report\r\n```text\r\nbase: merge-base of origin/main and HEAD, abc\r\n\
-                 head: abc, inputs {inputs}\r\nverdict changes: 0\r\n```\r\n"
-            )
-        };
-        let inputs = branch.inputs(None);
-        assert_eq!(inputs, branch.inputs(Some("HEAD")));
-        passes(branch.check_pull(SUBJECT, &report(&inputs)));
-        // A change to a document or to a test leaves the report current.
-        for path in [
-            "docs/a.md",
-            "engine/tests/a.rs",
-            "engine/src/tests.rs",
-            "engine/src/tests/a.rs",
-            "engine/src/trust/a/tests.rs",
-            "src/tests/a.rs",
-        ] {
-            branch.file(path, "changed\n");
-            assert_eq!(branch.inputs(None), inputs, "{path}");
-            branch.git(&["add", "-A"]);
-            branch.commit_message(&format!("{SUBJECT}\n"));
-            passes(branch.check_pull(SUBJECT, &report(&inputs)));
-        }
-        // A change to the verifier, a case or a fixture does not.
-        for path in [
-            "engine/src/lib.rs",
-            "engine/Cargo.toml",
-            "src/main.rs",
-            "Cargo.toml",
-            "Cargo.lock",
-            "tests/cases.json",
-            "tests/cases.schema.json",
-            "tests/fixtures/a",
-            "tests/spec.rs",
-            "tests/common/a.rs",
-        ] {
-            let before = branch.inputs(Some("HEAD"));
-            branch.file(path, "changed\n");
-            // Seen before it is committed, a new file included.
-            assert_ne!(branch.inputs(None), before, "{path}");
-            branch.git(&["add", "-A"]);
-            branch.commit_message(&format!("{SUBJECT}\n"));
-            fails(
-                branch.check_pull(SUBJECT, &report(&before)),
-                "the verdict report",
-            );
-        }
-        // What is not committed is in the report's digest, and is said so.
-        branch.file("tests/fixtures/stray", "a\n");
-        let (_, printed) = branch.check_pull(SUBJECT, &report(&branch.inputs(None)));
-        assert!(printed.contains("uncommitted"), "{printed}");
-        std::fs::remove_file(branch.work.join("tests/fixtures/stray")).unwrap();
-        // The caller's index is not touched, and an ignored file is none.
-        branch.file("src/staged.rs", "a\n");
-        branch.git(&["add", "src/staged.rs"]);
-        branch.file("src/staged.rs", "b\n");
-        branch.inputs(None);
-        assert_eq!(branch.git(&["show", ":src/staged.rs"]), "a");
-        branch.git(&["rm", "-q", "-f", "src/staged.rs"]);
-        branch.file(".gitignore", "*.ignored\n");
-        let before_ignored = branch.inputs(None);
-        branch.file("tests/fixtures/a.ignored", "a\n");
-        assert_eq!(branch.inputs(None), before_ignored);
-        // So does a file taken away.
-        let before = branch.inputs(None);
-        std::fs::remove_file(branch.work.join("tests/spec.rs")).unwrap();
-        assert_ne!(branch.inputs(None), before);
-        // Another checkout beside the inputs is not read.
-        branch.git(&["init", "-q", "a-reference-clone"]);
-        branch.inputs(None);
-        // A report pasted without its heading is read too.
-        fails(
-            branch.check_pull(SUBJECT, "base: merge-base of origin/main and HEAD, abc\n"),
-            "the verdict report",
-        );
-        // One that names no inputs cannot be told to be current.
-        fails(
-            branch.check_pull(SUBJECT, "## Verdict report\nbase: abc\n"),
-            "the verdict report",
         );
     }
 
@@ -1523,15 +775,51 @@ mod on_a_branch {
         branch.git(&["push", "-q", "-u", "origin", "a-task"]);
         branch.git(&["branch", "-m", "another-name"]);
         fails(
-            branch.check_pull("fix(crl): CRL-T001 read it", ""),
+            branch.check_pull("fix(crl): CRL-T001 read it", &body("One read.")),
             "the pull request's title",
         );
         // So it is once amended, as before a push.
         branch.commit_message(&format!("{SUBJECT}\n\nAmended.\n"));
         fails(
-            branch.check_pull("fix(crl): CRL-T001 read it", ""),
+            branch.check_pull("fix(crl): CRL-T001 read it", &body("One read.")),
             "the pull request's title",
         );
+    }
+
+    /// As before a merge: a branch of another name finds no pull request by
+    /// itself, and then nothing says what is open.
+    #[test]
+    fn a_pull_request_given_by_number_is_read_or_it_fails() {
+        let branch = Branch::new("number");
+        branch.git(&["branch", "-m", "another-name"]);
+        let gh = |body: &str| {
+            format!(
+                "#!/bin/sh\n[ \"$2\" = repos/an-owner/a-name/pulls/7 ] || exit 1\n\
+                 case \"$4\" in '\"\\(.draft)'*) ;; *) exit 1 ;; esac\n\
+                 cat <<'E'\nfalse\n{SUBJECT}\n{body}\nE\n"
+            )
+        };
+        let check =
+            |gh: &str, number| branch.check_with(gh, &[("PR_CHECK_NUMBER", Path::new(number))]);
+        let good = body("One read.");
+        let (code, printed) = check(&gh(&good), "7");
+        assert!(printed.contains("description: words: "), "{printed}");
+        passes((code, printed));
+        fails(
+            check(&gh(&good.replace("a_test_in_the_tree", "not yet")), "7"),
+            "`done_when` has `shown: not yet`, and the pull request is out of draft",
+        );
+        fails(
+            check(&gh(&good), "8"),
+            "the pull request 8 could not be read",
+        );
+        fails(
+            check("#!/bin/sh\nexit 0\n", "7"),
+            "the pull request 7 could not",
+        );
+        // On no branch too, as in a worktree of the head.
+        branch.git(&["checkout", "-q", "--detach"]);
+        passes(check(&gh(&good), "7"));
     }
 
     #[test]
@@ -1549,7 +837,7 @@ mod on_a_branch {
         branch.git(&["commit", "-q", "--allow-empty", "-m", SUBJECT]);
         // The parent's pull request is there to be taken, were it asked for.
         let (_, printed) = branch.check_with(
-            "#!/bin/sh\ncase \"$2\" in *:a-task) printf '7\\nanother title\\n' ;; esac\n",
+            "#!/bin/sh\ncase \"$2\" in *:a-task) printf 'true\\nanother title\\n' ;; esac\n",
             &[],
         );
         assert!(
@@ -1576,8 +864,8 @@ mod on_a_branch {
         // would pass, were it asked first.
         let gh = format!(
             "#!/bin/sh\ncase \"$2\" in\n\
-             *:a-child) printf '8\\nanother title\\n' ;;\n\
-             *:a-task) printf '7\\n{SUBJECT}\\n' ;;\n\
+             *:a-child) printf 'true\\nanother title\\n' ;;\n\
+             *:a-task) printf 'true\\n{SUBJECT}\\n' ;;\n\
              esac\n"
         );
         let (code, printed) = branch.check_with(&gh, &[]);
@@ -1594,39 +882,36 @@ mod on_a_branch {
         branch.git(&["checkout", "-q", "a-task"]);
         // Main has moved, so the head has not only gone past it.
         branch.git(&["branch", "-q", "--set-upstream-to=origin/main"]);
-        fails(
-            branch.check_with(
-                "#!/bin/sh\ncase \"$2\" in *:main) printf '7\\nanother title\\n' ;; esac\n",
-                &[],
-            ),
-            "main has moved",
-        );
+        passes(branch.check_with(
+            "#!/bin/sh\ncase \"$2\" in *:main) printf 'true\\nanother title\\n' ;; esac\n",
+            &[],
+        ));
     }
 
     #[test]
     fn a_description_file_is_read_in_place_of_the_pull_requests() {
         let branch = Branch::new("file");
         let file = branch.top.join("description.md");
-        std::fs::write(&file, "It adds 3 tests.\n").unwrap();
+        let (good, bad) = (body("One read."), body("It adds 3 tests."));
+        std::fs::write(&file, &bad).unwrap();
         let variables = [("PR_CHECK_DESCRIPTION", file.as_path())];
         fails(
             branch.check_with("#!/bin/sh\nexit 0\n", &variables),
             "a count with no command",
         );
-        std::fs::write(&file, "## Outcome\nOne read.\n").unwrap();
+        std::fs::write(&file, &good).unwrap();
         passes(branch.check_with("#!/bin/sh\nexit 0\n", &variables));
         // With a pull request open, as at every push after the claim: the
         // file is read for its body, and its title is still compared.
-        passes(branch.check_pull_with(SUBJECT, "It adds 3 tests.\n", &variables));
-        std::fs::write(&file, "It adds 3 tests.\n").unwrap();
-        fails(
-            branch.check_pull_with(SUBJECT, "## Outcome\nOne read.\n", &variables),
-            "a count with no command",
-        );
-        std::fs::write(&file, "## Outcome\nOne read.\n").unwrap();
+        passes(branch.check_pull_with(SUBJECT, &bad, &variables));
         fails(
             branch.check_pull_with("fix(crl): CRL-T001 read it", "", &variables),
             "the pull request's title",
+        );
+        std::fs::write(&file, &bad).unwrap();
+        fails(
+            branch.check_pull_with(SUBJECT, &good, &variables),
+            "a count with no command",
         );
         let missing = branch.top.join("no-such-file");
         fails(
@@ -1636,11 +921,6 @@ mod on_a_branch {
             ),
             "no description file",
         );
-    }
-
-    /// The changelog, with these entries unreleased and one released.
-    fn changelog(unreleased: &str) -> String {
-        format!("# Changelog\n\n## Unreleased\n\n{unreleased}\n## 0.1.0\n\n- Old.\n")
     }
 
     /// The task list, with these rows of the number table and these entries,
@@ -1655,47 +935,36 @@ mod on_a_branch {
         )
     }
 
-    /// A NUL byte further from what comes after it than git shows lines
-    /// around a change.
-    const PICTURE: &str = "  A picture\0 is\n  more\n  than\n  three\n  lines\n  long.\n";
     const LATER: &str = "\n## P1\n\n- Later.\n";
     const TSA_ROW: &str = "| `TSA` | `TSA-T002` | TSA-T001 fix: An old task |\n";
     const CRL_ROW: &str = "| `CRL` | `CRL-T005` | CRL-T004 fix: An old task |\n";
-    const LOW: Option<&str> = Some("low: a note");
 
-    /// A low-risk branch that writes each list, and the head it had before
-    /// main moved.
+    /// A branch that adds a task, and the head it had before main
+    /// moved.
     struct Rebase {
         branch: Branch,
         old: String,
     }
 
     impl Rebase {
-        /// The commit adds a changelog entry of two lines, takes this
-        /// number for a new task with a document, and lists it in the
-        /// milestone. Main then writes these files.
+        /// The commit takes this number for a new task with a document, and
+        /// lists it in the milestone. Main then writes these files.
         fn new(name: &str, main: &[(&str, &str)]) -> Self {
             let branch = Branch::based(name);
             branch.git(&["checkout", "-q", "main"]);
             branch.file(".gitattributes", &read(".gitattributes"));
-            branch.file("CHANGELOG.md", &changelog("- First, in\n  two lines.\n"));
             branch.file(
                 "TODO.md",
                 &todo(&format!("{CRL_ROW}{TSA_ROW}"), "- One.\n- Two.\n- Three.\n"),
             );
             branch.file("milestones/0.1.0.txt", "required CRL-T002\n");
-            branch.file("docs/picture", &format!("{PICTURE}  Its end.\n"));
             branch.file("milestones/0.2.0.txt", "required CRL-T001\n");
             branch.git(&["add", "-A"]);
             branch.git(&["commit", "-q", "-m", "lists"]);
             branch.git(&["push", "-q", "origin", "main"]);
             branch.git(&["checkout", "-q", "-B", "a-task", "main"]);
-            let branch = Branch::of_documents_on(branch, LOW);
-            let old = Rebase::write(
-                &branch,
-                "CRL-T005",
-                "- First, in\n  two lines.\n- Ours, which\n  goes on.\n",
-            );
+            branch.file("notes.md", "A note.\n");
+            let old = Rebase::write(&branch, "CRL-T005");
             branch.main_moves_in(main);
             branch.git(&["fetch", "-q", "origin", "main"]);
             Rebase { branch, old }
@@ -1703,11 +972,10 @@ mod on_a_branch {
 
         /// The branch's commit, amended to hold its lines of each list with
         /// the new task under this ID, on what main holds in the table.
-        fn write(branch: &Branch, id: &str, unreleased: &str) -> String {
+        fn write(branch: &Branch, id: &str) -> String {
             let next = format!("CRL-T{:03}", id[5..].parse::<u32>().unwrap() + 1);
             let row = format!("| `CRL` | `{next}` | {id} fix: Ours |\n");
             let lower = id.to_lowercase();
-            branch.file("CHANGELOG.md", &changelog(unreleased));
             branch.file(
                 "TODO.md",
                 &todo(
@@ -1771,7 +1039,6 @@ mod on_a_branch {
                 &[
                     ("TODO.md", list),
                     ("docs/tasks/crl-t005.md", "# CRL-T005 Main's\n"),
-                    ("CHANGELOG.md", &changelog(&format!("{FIRST}{MAINS}"))),
                 ],
             );
             rebase.amend_old("notes.md", note);
@@ -1791,9 +1058,8 @@ mod on_a_branch {
         fn renumber(&self, edit: &dyn Fn()) {
             let branch = &self.branch;
             branch.git(&["checkout", "-q", "-B", "a-task", "origin/main"]);
-            let kept = ["notes.md", "docs/tasks/crl-t001.md"];
-            branch.git(&["checkout", "-q", &self.old, "--", kept[0], kept[1]]);
-            Rebase::write(branch, "CRL-T006", &format!("{FIRST}{MAINS}{OURS}"));
+            branch.git(&["checkout", "-q", &self.old, "--", "notes.md"]);
+            Rebase::write(branch, "CRL-T006");
             self.entries(&format!(
                 "{MAINS_TASK}- [ ] **CRL-T006** fix: Ours, in docs/tasks/crl-t006.md,\n  \
                  which goes on.\n"
@@ -1823,1060 +1089,338 @@ mod on_a_branch {
             self.branch.check_with("#!/bin/sh\nexit 0\n", &all)
         }
 
-        /// What the script says of the rebase, the description being this.
-        fn says(&self, renumbered: &str, description: &str) -> String {
-            let file = self.branch.top.join("description.md");
-            std::fs::write(&file, description).unwrap();
-            let (code, printed) = self.branch.check_with(
-                "#!/bin/sh\nexit 0\n",
-                &[
-                    ("PR_CHECK_REBASED_FROM", Path::new(&self.old)),
-                    ("PR_CHECK_RENUMBERED", Path::new(renumbered)),
-                    ("PR_CHECK_DESCRIPTION", &file),
-                ],
-            );
-            // Which it is fails nothing.
+        /// The files the script says were in conflict, those it says are by
+        /// hand, and all it printed.
+        #[track_caller]
+        fn facts(&self) -> (Vec<String>, Vec<String>, String) {
+            let (code, printed) = self.run(&[]);
             passes((code, printed.clone()));
-            printed
-        }
-
-        #[track_caller]
-        fn needs_a_round(&self, renumbered: &str, because: &str) {
-            let printed = self.says(renumbered, "## Outcome\nOne read.\n");
-            assert!(!printed.contains("found no reason"), "{printed}");
-            assert!(
-                printed.lines().any(|line| line
-                    .strip_prefix("rebase: a review round is due: ")
-                    .is_some_and(|reason| reason.contains(because))),
-                "{because}: {printed}"
-            );
-        }
-
-        #[track_caller]
-        fn gives_no_reason(&self, conflict: &str) {
-            let printed = self.says("", "## Outcome\nOne read.\n");
-            assert!(
-                printed.contains(&format!("{FOUND_NONE}{} onto ", self.old))
-                    && printed.contains(&format!("; in conflict: {conflict}; renumbered: nothing")),
-                "{printed}"
-            );
-            assert!(!printed.contains("round is due"), "{printed}");
-            // What the session has to read, and only the lists of it.
-            for path in conflict.split(' ') {
-                let shown = format!("diff --git a/{path} b/{path}\n");
-                assert!(printed.contains(&shown), "{path}: {printed}");
-            }
-            assert!(!printed.contains("diff --git a/docs"), "{printed}");
+            let base = self.branch.git(&["merge-base", "origin/main", "HEAD"]);
+            let from = format!("rebase: from {} onto {base}\n", self.old);
+            assert!(printed.contains(&from), "{printed}");
+            let named = |fact: &str| {
+                printed
+                    .lines()
+                    .filter_map(|line| line.strip_prefix(fact).map(str::to_owned))
+                    .collect()
+            };
+            let conflict = named("rebase: in conflict: ");
+            (conflict, named("rebase: by hand: "), printed.clone())
         }
     }
 
     const MAINS_TASK: &str = "- [ ] **CRL-T005** fix: Main's,\n  which goes on too.\n";
-    const FIRST: &str = "- First, in\n  two lines.\n";
-    const OURS: &str = "- Ours, which\n  goes on.\n";
-    const MAINS: &str = "- Main's, which\n  goes on too.\n";
-    const MILESTONE: &str = "required CRL-T001\nrequired TSA-T002\n";
     const PAIR: &str = "CRL-T005=CRL-T006";
-    const FOUND_NONE: &str = "rebase: this check found no reason for a round: from ";
+    const WHOLE: &str = "rebase: read this whole, from git's own merge to the head:\n";
 
-    /// DOC-T042: while each side keeps its changelog entries the check has no
-    /// reason for a round, and it has one for a commit changed anywhere else.
+    /// DOC-T060: a rebase git makes by itself has nothing in conflict and
+    /// nothing by hand, and there is nothing to read. Not asked, the script
+    /// says nothing of a rebase.
     #[test]
-    fn a_changelog_conflict_alone_gives_no_reason() {
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let rebase = Rebase::new("list-changelog", &[("CHANGELOG.md", &main)]);
-        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
-        rebase.resolve(&[("CHANGELOG.md", &good)]);
-        rebase.gives_no_reason("CHANGELOG.md");
-        rebase.resolve(&[("CHANGELOG.md", &good), ("notes.md", "Another.\n")]);
-        rebase.needs_a_round("", "notes.md was in conflict or is not as git merges it");
-        rebase.resolve(&[("CHANGELOG.md", &good), ("docs/new.md", "")]);
-        rebase.needs_a_round("", "docs/new.md was in conflict or is not as git merges it");
-        rebase.resolve(&[("CHANGELOG.md", &good)]);
-        let message = Rebase::message("CRL-T005").replace("not two", "not 2");
-        rebase.branch.commit_message(&message);
-        rebase.needs_a_round("", "the message changed");
+    fn a_clean_rebase_has_nothing_by_hand() {
+        let rebase = Rebase::new("rebase-clean", &[("moved.md", "moved\n")]);
+        rebase.resolve(&[]);
+        let (conflict, by_hand, printed) = rebase.facts();
+        assert_eq!(conflict, ["nothing"], "{printed}");
+        assert_eq!(by_hand, ["nothing"], "{printed}");
+        for other in [WHOLE, "diff --git", "the message"] {
+            assert!(!printed.contains(other), "{other}: {printed}");
+        }
+        let (code, printed) = rebase.branch.check();
+        assert!(!printed.contains("rebase:"), "{printed}");
+        passes((code, printed));
+        // Another check that could not run takes no fact away.
+        let from = [("PR_CHECK_REBASED_FROM", Path::new(&rebase.old))];
+        let (code, printed) = rebase.branch.check_with("#!/bin/sh\nexit 1\n", &from);
+        assert_eq!(code, Some(3), "{printed}");
+        assert!(printed.contains("rebase: by hand: nothing\n"), "{printed}");
     }
 
-    /// An entry is compared whole: one lost, edited, split, extended or put
-    /// together from two is a reason, and the order is none.
+    /// Each file git could not merge is named, and what the head holds in its
+    /// place is shown against both sides as git left them.
     #[test]
-    fn an_entry_of_the_changelog_is_compared_whole() {
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let mut rebase = Rebase::new(
-            "list-entries",
-            &[("CHANGELOG.md", &main), ("milestones/0.2.0.txt", MILESTONE)],
-        );
-        rebase.resolve(&[("CHANGELOG.md", &changelog(&format!("{FIRST}{OURS}{MAINS}")))]);
-        rebase.gives_no_reason("CHANGELOG.md milestones/0.2.0.txt");
-        let reason = "does not change the items of CHANGELOG.md it changed before";
-        for lines in [
-            format!("{FIRST}{MAINS}"),
-            format!("{FIRST}{OURS}"),
-            format!("{FIRST}{MAINS}- Ours, which\n"),
-            format!("{FIRST}{MAINS}- Ours, which\n  went on.\n"),
-            format!("{FIRST}{MAINS}- Ours, which  goes on.\n"),
-            format!("{FIRST}{MAINS}{OURS}{OURS}"),
-            format!("{FIRST}- Ours, which\n{MAINS}  goes on.\n"),
-            format!("{FIRST}- Main's, which\n{OURS}  goes on too.\n"),
-            format!("- First, in\n{OURS}  two lines.\n{MAINS}"),
-            format!("{FIRST}{MAINS}\n  goes on.\n- Ours, which\n"),
+    fn a_conflict_solved_by_hand_is_printed_with_its_diff() {
+        let row = "| `CRL` | `CRL-T005` | CRL-T004 fix: Main's |\n";
+        let list = todo(row, "- One.\n");
+        let main = [("notes.md", "Main's note.\n"), ("TODO.md", &list)];
+        let rebase = Rebase::new("rebase-conflict", &main);
+        rebase.resolve(&[("notes.md", "Both notes.\n"), ("TODO.md", &list)]);
+        let (conflict, by_hand, printed) = rebase.facts();
+        assert_eq!(conflict, ["TODO.md", "notes.md"], "{printed}");
+        assert_eq!(by_hand, ["TODO.md", "notes.md"], "{printed}");
+        let shown = printed.split(WHOLE).nth(1).unwrap();
+        for line in ["\n-Main's note.\n", "\n-A note.\n", "\n+Both notes.\n"] {
+            assert!(shown.contains(line), "{line}: {printed}");
+        }
+    }
+
+    /// A setting that has git join two sides hides no conflict: neither the
+    /// repository's nor the environment's.
+    #[test]
+    fn the_callers_git_settings_do_not_decide_the_merge() {
+        let rebase = Rebase::new("rebase-caller", &[("notes.md", "Main's note.\n")]);
+        rebase.resolve(&[("notes.md", "Both notes.\n")]);
+        let own = rebase.branch.top.join("attributes");
+        write(&own, "notes.md merge=union\n");
+        for (key, value) in [
+            ("merge.default", "union"),
+            ("core.attributesFile", own.to_str().unwrap()),
         ] {
-            rebase.resolve(&[("CHANGELOG.md", &changelog(&lines))]);
-            rebase.needs_a_round("", reason);
-        }
-        // A heading that ours adds is an item, and no part of main's entry.
-        let plain = rebase.old.clone();
-        let fixed = |entries: &str| changelog(&format!("{entries}\n### Fixed\n\n{OURS}"));
-        rebase.amend_old("CHANGELOG.md", &fixed(FIRST));
-        rebase.resolve(&[("CHANGELOG.md", &fixed(&format!("{FIRST}{MAINS}")))]);
-        rebase.gives_no_reason("milestones/0.2.0.txt");
-        rebase.old = plain;
-        // An entry with a blank line in it, ours and then main's.
-        let more = format!("{FIRST}\n  A further paragraph.\n");
-        rebase.amend_old("CHANGELOG.md", &changelog(&format!("{more}{OURS}")));
-        rebase.resolve(&[("CHANGELOG.md", &changelog(&format!("{more}{MAINS}{OURS}")))]);
-        rebase.gives_no_reason("milestones/0.2.0.txt");
-        for lines in [
-            format!("{FIRST}{MAINS}\n  A further paragraph.\n{OURS}"),
-            format!("{FIRST}  A further paragraph.\n{MAINS}{OURS}"),
-        ] {
-            rebase.resolve(&[("CHANGELOG.md", &changelog(&lines))]);
-            rebase.needs_a_round("", reason);
-        }
-    }
-
-    /// Main released what was unreleased: its first entry since and ours
-    /// stand under "Unreleased", and one under the release is a reason.
-    #[test]
-    fn an_entry_under_a_release_gives_a_reason() {
-        let released = |entries: &str, under: &str| {
-            format!(
-                "# Changelog\n\n## Unreleased\n\n{entries}## 0.2.0\n\n{FIRST}{under}\n## 0.1.0\n\n- Old.\n"
-            )
-        };
-        let main = released(&format!("{MAINS}\n"), "");
-        let rebase = Rebase::new(
-            "list-released",
-            &[("CHANGELOG.md", &main), ("milestones/0.2.0.txt", MILESTONE)],
-        );
-        rebase.resolve(&[("CHANGELOG.md", &released(&format!("{MAINS}{OURS}\n"), ""))]);
-        rebase.gives_no_reason("milestones/0.2.0.txt");
-        // Reworded there, and added there, which another check fails.
-        let ours = released(&format!("{MAINS}{OURS}\n"), "");
-        rebase.resolve(&[("CHANGELOG.md", &ours.replace("- First", "- 1st"))]);
-        rebase.needs_a_round(
-            "",
-            "CHANGELOG.md was in conflict or is not as git merges it",
-        );
-        rebase.resolve(&[("CHANGELOG.md", &released(&format!("{MAINS}\n"), OURS))]);
-        let (code, printed) = rebase.run(&[]);
-        assert!(printed.contains("round is due"), "{printed}");
-        fails((code, printed), "CHANGELOG.md has more entries under");
-    }
-
-    /// A conflict in any other text, beside a list's or alone, is no list's.
-    #[test]
-    fn a_conflict_outside_a_list_gives_a_reason() {
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let rebase = Rebase::new(
-            "list-and-note",
-            &[("CHANGELOG.md", &main), ("notes.md", "Main's note.\n")],
-        );
-        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
-        rebase.resolve(&[("CHANGELOG.md", &good), ("notes.md", "A note.\n")]);
-        rebase.needs_a_round("", "notes.md was in conflict or is not as git merges it");
-        // The task list's entries are no such list, with no task renumbered:
-        // its number table is, and no other table.
-        let entries = "- One.\n- Two.\n- Three.\n- Main's.\n";
-        let list = todo(&format!("{CRL_ROW}{TSA_ROW}"), entries);
-        let rebase = Rebase::new("list-tasks", &[("TODO.md", &list)]);
-        let ours = std::fs::read_to_string(rebase.branch.work.join("TODO.md")).unwrap();
-        let both = ours.replace("- Three.\n", "- Three.\n- Main's.\n");
-        rebase.resolve(&[("TODO.md", &both)]);
-        rebase.needs_a_round("", "TODO.md was in conflict or is not as git merges it");
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let rebase = Rebase::new("list-other-table", &[("CHANGELOG.md", &main)]);
-        rebase.resolve(&[
-            ("CHANGELOG.md", &good),
-            ("TODO.md", &ours.replace("| two |", "| 2 |")),
-        ]);
-        rebase.needs_a_round("", "TODO.md was in conflict or is not as git merges it");
-        // A file beside the milestones that is none.
-        let rebase = Rebase::new(
-            "list-beside",
-            &[
-                ("CHANGELOG.md", &main),
-                ("milestones/notes.md", "Main's.\n"),
-            ],
-        );
-        rebase.resolve(&[
-            ("CHANGELOG.md", &good),
-            ("milestones/notes.md", "Another.\n"),
-        ]);
-        rebase.needs_a_round("", "milestones/notes.md was in conflict or is not");
-        // A file main removed and the commit changed: git leaves it as the
-        // commit has it, and says it is in conflict.
-        let rebase = Rebase::new("list-gone", &[("notes.md", "")]);
-        rebase.resolve(&[("notes.md", "A note.\n")]);
-        rebase.needs_a_round("", "notes.md was in conflict or is not as git merges it");
-    }
-
-    /// A row of another scope beside ours is in conflict too, with no task
-    /// renumbered; and a milestone's lines are its items.
-    #[test]
-    fn the_number_table_and_the_milestone_are_lists() {
-        let tsa = "| `TSA` | `TSA-T003` | TSA-T002 fix: Main's |\n";
-        let list = todo(&format!("{CRL_ROW}{tsa}"), "- One.\n- Two.\n- Three.\n");
-        let rebase = Rebase::new(
-            "list-table",
-            &[("TODO.md", &list), ("milestones/0.2.0.txt", MILESTONE)],
-        );
-        let ours = std::fs::read_to_string(rebase.branch.work.join("TODO.md")).unwrap();
-        let good = ours.replace(TSA_ROW, tsa);
-        rebase.resolve(&[("TODO.md", &good)]);
-        rebase.gives_no_reason("TODO.md milestones/0.2.0.txt");
-        for bad in [ours, good.replace(tsa, ""), good.replace("T006", "T007")] {
-            rebase.resolve(&[("TODO.md", &bad)]);
-            rebase.needs_a_round("", "does not change the items of TODO.md");
-        }
-        // A list the commit did not change before.
-        let more = "required CRL-T002\nrequired CRL-T003\n";
-        rebase.resolve(&[("TODO.md", &good), ("milestones/0.1.0.txt", more)]);
-        rebase.needs_a_round("", "does not change the items of milestones/0.1.0.txt");
-        for lost in ["if-ready CRL-T005\n", "required TSA-T002\n"] {
-            let kept = "required CRL-T001\nif-ready CRL-T005\nrequired TSA-T002\n";
-            rebase.resolve(&[
-                ("TODO.md", &good),
-                ("milestones/0.2.0.txt", &kept.replace(lost, "")),
+            rebase.branch.git(&["config", key, value]);
+            let (conflict, _, printed) = rebase.facts();
+            assert_eq!(conflict, ["notes.md"], "{key}: {printed}");
+            rebase.branch.git(&["config", "--unset", key]);
+            let (_, printed) = rebase.run(&[
+                ("GIT_CONFIG_COUNT", "1"),
+                ("GIT_CONFIG_KEY_0", key),
+                ("GIT_CONFIG_VALUE_0", value),
             ]);
-            rebase.needs_a_round("", "does not change the items of milestones/0.2.0.txt");
+            let told = "rebase: in conflict: notes.md\n";
+            assert!(printed.contains(told), "{key}: {printed}");
         }
     }
 
-    /// With no reason, what was put together by hand in the three lists is
-    /// printed for the session to read: both sides as git left them, and what
-    /// the head has. With a reason nothing is.
+    /// The self-check rests on this one: whatever the head holds that git's
+    /// own merge does not is by hand, with a conflict elsewhere or none, and
+    /// no diff setting of the caller's takes it out.
     #[test]
-    fn what_was_put_together_by_hand_is_printed() {
-        let tsa = "| `TSA` | `TSA-T003` | TSA-T002 fix: Main's |\n";
-        let list = todo(&format!("{CRL_ROW}{tsa}"), "- One.\n- Two.\n- Three.\n");
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let rebase = Rebase::new(
-            "list-printed",
-            &[
-                ("CHANGELOG.md", &main),
-                ("TODO.md", &list),
-                ("milestones/0.2.0.txt", MILESTONE),
-            ],
-        );
-        let ours = std::fs::read_to_string(rebase.branch.work.join("TODO.md")).unwrap();
-        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
-        rebase.resolve(&[
-            ("CHANGELOG.md", &good),
-            ("TODO.md", &ours.replace(TSA_ROW, tsa)),
-        ]);
-        rebase.gives_no_reason("CHANGELOG.md TODO.md milestones/0.2.0.txt");
-        let printed = rebase.says("", "");
-        assert!(printed.contains(&format!("\n-{TSA_ROW}")), "{printed}");
-        assert!(printed.contains(&format!("\n+{tsa}")), "{printed}");
-        rebase.resolve(&[("CHANGELOG.md", &good), ("TODO.md", &ours)]);
-        let printed = rebase.says("", "");
-        assert!(!printed.contains("diff --git"), "{printed}");
-    }
-
-    /// What no line shows: a list's mode, and a list with no line.
-    #[test]
-    fn a_change_to_a_list_that_shows_no_line_gives_a_reason() {
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let rebase = Rebase::new("list-modes", &[("CHANGELOG.md", &main)]);
-        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+    fn a_change_slipped_into_a_file_git_merged_is_by_hand() {
+        let main = [("notes.md", "Main's note.\n"), ("docs/mains.md", "One.\n")];
+        let rebase = Rebase::new("rebase-slipped", &main);
         let branch = &rebase.branch;
-        for path in ["CHANGELOG.md", "TODO.md", "milestones/0.2.0.txt"] {
-            rebase.resolve(&[("CHANGELOG.md", &good)]);
-            let file = branch.work.join(path);
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
-            branch.git(&["commit", "-qa", "--amend", "--no-edit"]);
-            rebase.needs_a_round("", &format!("{path} was in conflict or is not"));
-        }
-        rebase.resolve(&[("CHANGELOG.md", &good), ("milestones/9.9.9.txt", "")]);
-        let (_, printed) = rebase.run(&[]);
-        let because = "round is due: milestones/9.9.9.txt was in conflict or is not";
-        assert!(printed.contains(because), "{printed}");
-        // The base has no such file to compare its lines with.
-        gives_no_answer(&printed);
-    }
-
-    /// Main took the new task's number, and its entry stands where ours does:
-    /// there is no reason when nothing but the number changed, and one for an
-    /// old number left or an entry that is not whole.
-    #[test]
-    fn a_renumbered_task_gives_no_reason() {
-        let rebase = Rebase::taken("list-renumbered", "A note.\n");
-        let branch = &rebase.branch;
-        rebase.renumber(&|| {});
-        let printed = rebase.says(PAIR, "## Follow-ups\n- CRL-T006, not CRL-T0051\n");
-        assert!(
-            printed.contains("; in conflict: CHANGELOG.md TODO.md; renumbered: CRL-T005=CRL-T006"),
-            "{printed}"
-        );
-        // Not said to be renumbered, it is another change.
-        rebase.needs_a_round("", "docs/tasks/crl-t006.md was in conflict or is not");
-        // The old name left in each place that held it, a file's name too.
-        let other = |path: &str| format!("{path} was in conflict or is not as git merges it");
-        rebase.renumber(&|| branch.file("docs/tasks/crl-t006.md", "# CRL-T005 Ours\n"));
-        rebase.needs_a_round(PAIR, &other("docs/tasks/crl-t006.md"));
-        rebase.renumber(&|| branch.file("docs/links.md", "[Ours](tasks/crl-t005.md)\n"));
-        rebase.needs_a_round(PAIR, &other("docs/links.md"));
-        rebase.renumber(&|| {
-            branch.git(&["mv", "docs/crl-t006-notes.md", "docs/crl-t005-notes.md"]);
-        });
-        rebase.needs_a_round(PAIR, &other("docs/crl-t005-notes.md"));
-        let milestone = "required CRL-T001\nif-ready CRL-T005\n";
-        rebase.renumber(&|| branch.file("milestones/0.2.0.txt", milestone));
-        rebase.needs_a_round(PAIR, "does not change the items of milestones/0.2.0.txt");
-        rebase.renumber(&|| {});
-        branch.commit_message(&Rebase::message("CRL-T005"));
-        rebase.needs_a_round(PAIR, "the message changed");
-        // Another line of the task list: an old task's of the scope, another
-        // scope's or one after the new ones.
-        for (from, to) in [
-            ("An old task.", "An older task."),
-            ("Another scope's.", "Some scope's."),
-            ("- Later.", "- Late."),
+        let good = ("notes.md", "Both notes.\n");
+        // The commit's own file, one that main alone changed, a new one, and
+        // white space in one that neither did.
+        for (path, text) in [
+            ("docs/links.md", "[Ours](tasks/slipped.md)\n"),
+            ("docs/mains.md", "Two.\n"),
+            ("docs/new.md", "Slipped.\n"),
+            ("docs/crl.md", "### CRL-001:  a rule\n"),
         ] {
-            rebase.renumber(&|| {
-                let todo = std::fs::read_to_string(branch.work.join("TODO.md")).unwrap();
-                branch.file("TODO.md", &todo.replace(from, to));
-            });
-            rebase.needs_a_round(PAIR, &other("TODO.md"));
+            rebase.resolve(&[good, (path, text)]);
+            let (conflict, by_hand, printed) = rebase.facts();
+            assert_eq!(conflict, ["notes.md"], "{printed}");
+            assert_eq!(by_hand, [path, "notes.md"], "{printed}");
+            let shown = printed.split(WHOLE).nth(1).unwrap();
+            assert!(shown.contains(&format!("\n+{text}")), "{path}: {printed}");
         }
-        // The two entries: ours lost, cut, or inside main's, and main's cut.
-        let ours = "- [ ] **CRL-T006** fix: Ours, in docs/tasks/crl-t006.md,\n  which goes on.\n";
-        let (start, rest) = MAINS_TASK.split_at(MAINS_TASK.find("\n").unwrap() + 1);
-        for entries in [
-            MAINS_TASK.to_owned(),
-            format!("{MAINS_TASK}{}", ours.replace("  which goes on.\n", "")),
-            format!("{start}{ours}{rest}"),
-            format!("{start}{ours}"),
+        let own = branch.top.join("attributes");
+        write(&own, "*.md diff=own\n");
+        branch.git(&["config", "core.attributesFile", own.to_str().unwrap()]);
+        for (key, value) in [
+            ("diff.external", "true"),
+            ("diff.own.command", "true"),
+            ("diff.own.textconv", "true"),
+            ("diff.renames", "true"),
+            ("color.ui", "always"),
         ] {
-            rebase.renumber(&|| rebase.entries(&entries));
-            rebase.needs_a_round(PAIR, "does not change the items of TODO.md");
+            branch.git(&["config", key, value]);
+            let (_, by_hand, printed) = rebase.facts();
+            assert_eq!(by_hand, ["docs/crl.md", "notes.md"], "{key}: {printed}");
+            let line = "\n+### CRL-001:  a rule\n";
+            assert!(printed.contains(line), "{key}: {printed}");
+            branch.git(&["config", "--unset", key]);
         }
-        rebase.renumber(&|| rebase.entries(&format!("{ours}{MAINS_TASK}")));
-        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
-        assert!(printed.contains(FOUND_NONE), "{printed}");
-    }
-
-    /// A commit that removes a file, which has nothing to be renumbered in.
-    #[test]
-    fn a_file_the_commit_removes_gives_no_reason() {
-        let mut rebase = Rebase::taken("list-removed", "A note.\n");
-        let branch = &rebase.branch;
-        branch.git(&["rm", "-q", "docs/crl.md"]);
+        let (_, printed) = rebase.run(&[("GIT_EXTERNAL_DIFF", "true")]);
+        assert!(printed.contains("\n+### CRL-001:  a rule\n"), "{printed}");
+        // A file taken out, one moved, and a mode.
+        rebase.resolve(&[good]);
+        branch.git(&["rm", "-q", "docs/links.md"]);
+        branch.git(&["mv", "docs/crl.md", "docs/moved.md"]);
+        branch.git(&["update-index", "--chmod=+x", "docs/decisions.md"]);
         branch.git(&["commit", "-q", "--amend", "--no-edit"]);
-        rebase.old = branch.git(&["rev-parse", "HEAD"]);
-        rebase.renumber(&|| {
-            rebase.branch.git(&["rm", "-q", "docs/crl.md"]);
-        });
-        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
-        assert!(printed.contains(FOUND_NONE), "{printed}");
+        let (_, by_hand, printed) = rebase.facts();
+        let expected = [
+            "docs/crl.md",
+            "docs/decisions.md",
+            "docs/links.md",
+            "docs/moved.md",
+            "notes.md",
+        ];
+        assert_eq!(by_hand, expected, "{printed}");
+        assert!(printed.contains("\nnew mode 100755\n"), "{printed}");
+        // No conflict at all, in a file that both sides changed.
+        let entries = "- One.\n- Two.\n- Three.\n";
+        let list = todo(&format!("{CRL_ROW}{TSA_ROW}"), entries);
+        let list = list.replace("# Tasks\n", "# Main's tasks\n");
+        let rebase = Rebase::new("rebase-slipped-clean", &[("TODO.md", &list)]);
+        rebase.resolve(&[]);
+        let (_, by_hand, printed) = rebase.facts();
+        assert_eq!(by_hand, ["nothing"], "{printed}");
+        let slipped = rebase.branch.text("TODO.md");
+        rebase.resolve(&[("TODO.md", &slipped.replace("- Two.", "- Slipped."))]);
+        let (conflict, by_hand, printed) = rebase.facts();
+        assert_eq!(conflict, ["nothing"], "{printed}");
+        assert_eq!(by_hand, ["TODO.md"], "{printed}");
+        assert!(printed.contains("\n+- Slipped.\n"), "{printed}");
     }
 
-    /// The description is read for the old ID, and a pair, of this
-    /// renumbering or an earlier one, is none.
+    /// A task renumbered in the rebase: its files, under the old name and the
+    /// new one, are among what the session reads, and so is the message.
+    #[test]
+    fn a_renumbered_tasks_files_are_by_hand() {
+        let rebase = Rebase::taken("rebase-renumbered", "A note.\n");
+        rebase.renumber(&|| {});
+        let (_, by_hand, printed) = rebase.facts();
+        for path in [
+            "TODO.md",
+            "docs/crl-t005-notes.md",
+            "docs/crl-t006-notes.md",
+            "docs/tasks/crl-t005.md",
+            "docs/tasks/crl-t006.md",
+        ] {
+            assert!(by_hand.iter().any(|hand| hand == path), "{path}: {printed}");
+        }
+        let message = "rebase: the message changed:\n";
+        let lines = "\n< Follow-ups: CRL-T005\n---\n> Follow-ups: CRL-T006\n";
+        assert!(printed.contains(message), "{printed}");
+        assert!(printed.contains(lines), "{printed}");
+    }
+
+    /// The description names a renumbered task by its new number: the old one
+    /// stands in a pair alone, of this renumbering or an earlier one.
     #[test]
     fn the_description_of_a_renumbered_task_is_read() {
-        let rebase = Rebase::taken("list-description", "A note.\n");
+        let rebase = Rebase::taken("rebase-description", "A note.\n");
         rebase.renumber(&|| {});
+        let file = rebase.branch.top.join("description.md");
+        let run = |pairs: &str, text: &str| {
+            std::fs::write(&file, form("notes.md", text, "")).unwrap();
+            rebase.run(&[
+                ("PR_CHECK_RENUMBERED", pairs),
+                ("PR_CHECK_DESCRIPTION", file.to_str().unwrap()),
+            ])
+        };
+        let because = "the description holds the old number";
         for (text, free) in [
             ("CRL-T006, once CRL-T005=CRL-T006", true),
-            ("renumbered: CRL-T004=CRL-T005", true),
+            ("renumbered, CRL-T004=CRL-T005", true),
             ("CRL-T005", false),
             ("docs/tasks/crl-t005.md", false),
             ("CRL-T0051", true),
         ] {
-            let printed = rebase.says(PAIR, &format!("## Follow-ups\n- {text}\n"));
-            let holds = "the description holds the number of a renumbered task";
-            assert_eq!(printed.contains(FOUND_NONE), free, "{text}: {printed}");
-            assert_eq!(printed.contains(holds), !free, "{text}: {printed}");
+            if free {
+                passes(run(PAIR, text));
+            } else {
+                fails(run(PAIR, text), because);
+            }
         }
+        // Each pair is read.
+        let other = "CRL-T007=CRL-T008";
+        fails(run(&format!("{PAIR} {other}"), "CRL-T005"), because);
+        fails(run(&format!("{other} {PAIR}"), "CRL-T005"), because);
+        let (code, printed) = rebase.run(&[("PR_CHECK_RENUMBERED", PAIR)]);
+        assert_eq!(code, Some(3), "{printed}");
+        let unread = "NOT CHECKED: the description";
+        assert!(printed.contains(unread), "{printed}");
     }
 
-    /// A pair that is not what the head did, and one whose new number main
+    /// A pair has the form of one, and its new number is not one that main
     /// took too, whose entry may already have left the task list.
     #[test]
-    fn a_wrong_pair_gives_a_reason() {
-        let rebase = Rebase::taken("list-pairs", "A note.\n");
-        rebase.renumber(&|| {});
-        for pairs in [
-            "CRL-T004=CRL-T006",
-            "CRL-T050=CRL-T051",
-            "CRL-T005=CRL-T007",
-            "TSA-T001=TSA-T002",
-        ] {
-            rebase.needs_a_round(pairs, "docs/tasks/crl-t006.md was in conflict or is not");
-        }
+    fn a_wrong_pair_fails() {
         let row = "| `CRL` | `CRL-T007` | CRL-T006 fix: Main's too |\n";
         let list = todo(&format!("{row}{TSA_ROW}"), "- One.\n- Two.\n- Three.\n");
-        let rebase = Rebase::taken_by("list-taken-too", "A note.\n", &list);
+        let rebase = Rebase::taken_by("rebase-pairs", "A note.\n", &list);
         rebase.renumber(&|| {});
-        rebase.needs_a_round(PAIR, "CRL-T005=CRL-T006 takes a number that main has");
-    }
-
-    /// Two new tasks of which main took the first number: that one takes the
-    /// number after the second. One not said to be renumbered is a reason.
-    #[test]
-    fn the_first_of_two_new_tasks_goes_past_the_second() {
-        let rebase = Rebase::taken("list-two", "A note.\n");
-        let branch = &rebase.branch;
-        let commit = |ids: [&str; 2], next: &str, last: &str, mains: &str| {
-            let row = format!("| `CRL` | `{next}` | {last} fix: Ours |\n");
-            let tasks = ids.map(|id| format!("- [ ] **{id}** fix: Ours,\n  for {id}.\n"));
-            let entries = format!("- One.\n- Two.\n- Three.\n{mains}{}", tasks.concat());
-            branch.file("docs/tasks/crl-t001.md", &scope_document(LOW));
-            branch.file("TODO.md", &todo(&format!("{row}{TSA_ROW}"), &entries));
-            for id in ids {
-                let path = format!("docs/tasks/{}.md", id.to_lowercase());
-                branch.file(&path, &format!("{id} ours\n"));
-            }
-            branch.git(&["add", "-A"]);
-            branch.commit_message(&format!("{SUBJECT}\n\nFollow-ups: {}\n", ids.join(", ")));
-            branch.git(&["rev-parse", "HEAD"])
-        };
-        branch.git(&["checkout", "-q", "-B", "a-task", "origin/main~1"]);
-        let old = commit(["CRL-T005", "CRL-T006"], "CRL-T007", "CRL-T006", "");
-        let both = |ids, next, last| {
-            branch.git(&["checkout", "-q", "-B", "a-task", "origin/main"]);
-            commit(ids, next, last, MAINS_TASK);
-        };
-        let run = |pairs: &str| {
-            let old = Path::new(&old);
-            let file = branch.top.join("description.md");
-            write(&file, "## Outcome\nOne read.\n");
-            let variables = [
-                ("PR_CHECK_REBASED_FROM", old),
-                ("PR_CHECK_RENUMBERED", Path::new(pairs)),
-                ("PR_CHECK_DESCRIPTION", &file),
-            ];
-            branch.check_with("#!/bin/sh\nexit 0\n", &variables).1
-        };
-        both(["CRL-T007", "CRL-T006"], "CRL-T008", "CRL-T007");
-        let printed = run("CRL-T005=CRL-T007");
-        assert!(printed.contains(FOUND_NONE), "{printed}");
-        both(["CRL-T007", "CRL-T008"], "CRL-T009", "CRL-T008");
-        let printed = run("CRL-T006=CRL-T008 CRL-T005=CRL-T007");
-        assert!(printed.contains(FOUND_NONE), "{printed}");
-        let printed = run("CRL-T005=CRL-T007");
-        assert!(
-            printed.contains("round is due: docs/tasks/crl-t008.md was in conflict"),
-            "{printed}"
-        );
-    }
-
-    /// The number is renamed where the ID stands whole, in capitals or in
-    /// lower case; a longer number and another scope's task are other things.
-    #[test]
-    fn only_a_whole_id_is_renumbered() {
-        let note = "CRL-T005,CRL-T005 (crl-t005), CRL-T0051, crl-t0051, TSA-T005.\n";
-        let rebase = Rebase::taken("list-whole", note);
-        let renamed = note.replace(
-            "CRL-T005,CRL-T005 (crl-t005)",
-            "CRL-T006,CRL-T006 (crl-t006)",
-        );
-        rebase.renumber(&|| rebase.branch.file("notes.md", &renamed));
-        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
-        assert!(printed.contains(FOUND_NONE), "{printed}");
-        for (from, to) in [("CRL-T0051", "CRL-T0061"), ("crl-t0051", "crl-t0061")] {
-            let other = renamed.replace(from, to);
-            rebase.renumber(&|| rebase.branch.file("notes.md", &other));
-            rebase.needs_a_round(PAIR, "notes.md was in conflict or is not");
-        }
-    }
-
-    /// A NUL byte ends what some tools read, and a shell drops it.
-    #[test]
-    fn a_file_with_a_nul_byte_gives_a_reason() {
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let mut rebase = Rebase::new("list-nul", &[("CHANGELOG.md", &main)]);
-        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
-        let because = "a file the commit changes holds a NUL byte";
-        rebase.resolve(&[("CHANGELOG.md", &good.replace("goes on.", "goes\0 on."))]);
-        rebase.needs_a_round("", because);
-        // In a line far from what the commit changes, and in a file it only
-        // moves.
-        let picture = format!("{PICTURE}  Our end.\n");
-        let mut other = Rebase::new("list-picture", &[("CHANGELOG.md", &main)]);
-        let plain = other.old.clone();
-        other.amend_old("docs/picture", &picture);
-        other.resolve(&[("CHANGELOG.md", &good)]);
-        other.needs_a_round("", because);
-        other
-            .branch
-            .git(&["checkout", "-q", "-B", "a-task", &plain]);
-        other.branch.git(&["mv", "docs/picture", "docs/moved"]);
-        other.branch.git(&["commit", "-q", "--amend", "--no-edit"]);
-        other.old = other.branch.git(&["rev-parse", "HEAD"]);
-        other.resolve(&[("CHANGELOG.md", &good)]);
-        other.needs_a_round("", because);
-        // In the old commit alone.
-        let old = changelog(&format!("{FIRST}{OURS}"));
-        rebase.amend_old("CHANGELOG.md", &old.replace("goes on.", "goes\0 on."));
-        rebase.resolve(&[("CHANGELOG.md", &good)]);
-        rebase.needs_a_round("", because);
-        // Far from the change, in the old commit's file alone, as main took
-        // the byte out, and in the head's alone, as main put it in.
-        let plain = |text: &str| text.replace('\0', "");
-        let mains = plain(&format!("{PICTURE}  Its end.\n"));
-        let files = [("CHANGELOG.md", main.as_str()), ("docs/picture", &mains)];
-        let mut gone = Rebase::new("list-nul-gone", &files);
-        gone.amend_old("docs/picture", &picture);
-        gone.resolve(&[("CHANGELOG.md", &good), ("docs/picture", &plain(&picture))]);
-        gone.needs_a_round("", because);
-        let first = "- First\0, in\n  two lines.\n";
-        let long = "- Main's,\n  which\n  goes\n  on\n  too.\n";
-        let main = changelog(&format!("{first}{long}"));
-        let come = Rebase::new("list-nul-come", &[("CHANGELOG.md", &main)]);
-        let good = changelog(&format!("{first}{long}{OURS}"));
-        come.resolve(&[("CHANGELOG.md", &good)]);
-        come.needs_a_round("", because);
-    }
-
-    /// A pull request that is high risk, or was when main had not yet taken
-    /// what made it so, by a path or by its scope.
-    #[test]
-    fn a_commit_that_is_or_was_high_risk_gives_a_reason() {
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
-        let mains = [("CHANGELOG.md", main.as_str()), ("scripts/a.sh", "true\n")];
-        let mut rebase = Rebase::new("list-high", &mains);
-        let high = scope_document(None);
-        rebase.resolve(&[("CHANGELOG.md", &good), ("docs/tasks/crl-t001.md", &high)]);
-        rebase.needs_a_round("", "the commit is high risk");
-        let plain = rebase.old.clone();
-        rebase.amend_old("docs/tasks/crl-t001.md", &high);
-        let low = scope_document(LOW);
-        rebase.resolve(&[("CHANGELOG.md", &good), ("docs/tasks/crl-t001.md", &low)]);
-        rebase.needs_a_round("", &format!("{} was high risk", rebase.old));
-        rebase.old = plain;
-        rebase.amend_old("scripts/a.sh", "true\n");
-        rebase.resolve(&[("CHANGELOG.md", &good)]);
-        rebase.needs_a_round("", &format!("{} was high risk", rebase.old));
-    }
-
-    /// The same once the commit deletes the task's document: what the old head
-    /// was, its own message says, and none is high. The description, edited to
-    /// say low with the new message, does not change it.
-    #[test]
-    fn an_old_heads_class_is_not_read_from_the_description() {
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
-        let mut rebase = Rebase::new("list-edited", &[("CHANGELOG.md", &main)]);
-        let plain = rebase.old.clone();
-        let message = |risk: &str| format!("{}{risk}", Rebase::message("CRL-T005"));
-        let low = scope_description("low");
-        for (was, due) in [("Risk: high\n", true), ("", true), ("Risk: low\n", false)] {
-            let branch = &rebase.branch;
-            branch.git(&["checkout", "-q", "-B", "a-task", &plain]);
-            branch.amend_without("docs/tasks/crl-t001.md");
-            branch.commit_message(&message(was));
-            rebase.old = rebase.branch.git(&["rev-parse", "HEAD"]);
-            rebase.resolve(&[("CHANGELOG.md", &good)]);
-            rebase.branch.commit_message(&message("Risk: low\n"));
-            let printed = rebase.says("", &low);
-            assert_eq!(
-                printed.contains(&format!("{} was high risk", rebase.old)),
-                due,
-                "{was}: {printed}"
-            );
-            assert_eq!(printed.contains("round is due"), due, "{was}: {printed}");
-        }
-    }
-
-    /// No setting, attribute or variable of the caller's has git merge a text
-    /// that the rebase stopped at, nor an attribute the commit adds.
-    #[test]
-    fn the_callers_git_does_not_decide_the_merge() {
-        let mut rebase = Rebase::new("list-caller", &[("notes.md", "Main's note.\n")]);
-        let union = "notes.md merge=union\n";
-        let merged = ("notes.md", "Main's note.\nA note.\n");
-        let because = "notes.md was in conflict or is not as git merges it";
-        rebase.resolve(&[merged]);
-        rebase.needs_a_round("", because);
-        let own = rebase.branch.top.join("attributes");
-        write(&own, union);
-        for (name, value) in [
-            ("merge.default", "union"),
-            ("core.attributesFile", own.to_str().unwrap()),
-        ] {
-            rebase.branch.git(&["config", name, value]);
-            rebase.needs_a_round("", because);
-            rebase.branch.git(&["config", "--unset", name]);
-        }
-        for variables in [
-            &[
-                ("GIT_CONFIG_COUNT", "1"),
-                ("GIT_CONFIG_KEY_0", "merge.default"),
-                ("GIT_CONFIG_VALUE_0", "union"),
-            ][..],
-            &[("GIT_LITERAL_PATHSPECS", "1")],
-        ] {
-            let (_, printed) = rebase.run(variables);
-            assert!(printed.contains(because), "{printed}");
-        }
-        for path in [".git/info/attributes", ".gitattributes"] {
-            let file = rebase.branch.work.join(path);
-            let kept = std::fs::read(&file).ok();
-            write(&file, union);
-            rebase.needs_a_round("", because);
-            match kept {
-                Some(text) => std::fs::write(&file, text).unwrap(),
-                None => std::fs::remove_file(&file).unwrap(),
-            }
-        }
-        rebase.amend_old(".gitattributes", union);
-        rebase.resolve(&[merged]);
-        rebase.needs_a_round("", because);
-    }
-
-    /// What git makes for the check stays outside the repository.
-    #[test]
-    fn the_repository_gets_no_object() {
-        let rebase = Rebase::taken("list-objects", "A note.\n");
-        rebase.renumber(&|| {});
-        let state = || {
-            let git = |arguments: &[&str]| rebase.branch.git(arguments);
-            [
-                git(&["count-objects", "-v"]),
-                git(&["for-each-ref"]),
-                git(&["status", "--porcelain"]),
-            ]
-        };
-        let before = state();
-        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
-        assert!(printed.contains(FOUND_NONE), "{printed}");
-        assert_eq!(state(), before);
-    }
-
-    /// Where git or a tool gives no answer to any question of the check, or
-    /// its directory takes no file, that is a reason and no pass.
-    #[test]
-    fn a_tool_that_fails_gives_a_reason() {
-        let rebase = Rebase::taken("list-tools", "A note.\n");
-        rebase.renumber(&|| {});
-        let branch = &rebase.branch;
-        let file = branch.top.join("description.md");
-        std::fs::write(&file, "## Outcome\nOne read.\n").unwrap();
-        let description = file.to_str().unwrap();
-        // Puts a tool that is this script before the others.
-        let stand_in = |tool: &str, name: &str, script: &str| {
-            let bin = branch.top.join(name);
-            write(&bin.join(tool), script);
-            let mode = std::fs::Permissions::from_mode(0o755);
-            std::fs::set_permissions(bin.join(tool), mode).unwrap();
-            format!("{}:{}", bin.display(), std::env::var("PATH").unwrap())
-        };
-        let run = |path: &str| {
+        let file = rebase.branch.top.join("description.md");
+        std::fs::write(&file, form("notes.md", "One read.", "")).unwrap();
+        let run = |pair: &str| {
             rebase.run(&[
-                ("PR_CHECK_RENUMBERED", PAIR),
-                ("PR_CHECK_DESCRIPTION", description),
-                ("PATH", path),
+                ("PR_CHECK_RENUMBERED", pair),
+                ("PR_CHECK_DESCRIPTION", file.to_str().unwrap()),
             ])
         };
-        // Each call, by what stands in its arguments, gives no answer. The
-        // first stops none, and shows that each has the system's settings and
-        // attributes off.
-        let cases = [
-            ("git", "no-such-command"),
-            ("git", "*'init '*"),
-            ("git", "*'merge-tree '*"),
-            ("git", "*pr-check*'diff --name-only '*"),
-            ("git", "*pr-check*'diff --text '*-U99*"),
-            ("git", "*pr-check*'--no-renames '[0-9a-f]*"),
-            ("git", "*pr-check*'ls-tree --name-only'*"),
-            ("git", "*pr-check*'ls-tree '*literal*"),
-            ("git", "*'cat-file '*"),
-            ("git", "*pr-check*'log '*"),
-            ("git", "*'read-tree '*"),
-            ("git", "*'update-index '*"),
-            ("git", "*'hash-object '*"),
-            ("git", "*'write-tree'*"),
-            ("git", "*'commit-tree '*"),
-            ("awk", "*want=items*"),
-            ("awk", "*want=rest*"),
-            ("comm", "*"),
-            ("sort", "*"),
-            ("sed", "*CRL-T005*"),
-            ("sed", "1d"),
-            ("sed", "'-nE '*"),
-            ("sed", "*'{3}//g'"),
-            ("grep", "*CHANGELOG*"),
-            ("grep", "'-oiE '*"),
-        ];
-        let mut paths = Vec::new();
-        for (at, (tool, pattern)) in cases.into_iter().enumerate() {
-            let script = format!(
-                "#!/bin/sh\ncase \"$*\" in {pattern}) exit 129 ;; esac\n\
-                 [ -z \"$GIT_DIR\" ] || [ \"$GIT_CONFIG_NOSYSTEM$GIT_ATTR_NOSYSTEM\" = 11 ] || exit 129\n\
-                 PATH=\"${{PATH#*:}}\" exec {tool} \"$@\"\n"
-            );
-            paths.push(stand_in(tool, &format!("bin-{at}"), &script));
-        }
-        // A clone with no tree of the old commit, which git's merge takes for
-        // an empty one and calls no conflict.
-        let bare = branch.top.join("an-owner/a-name.git");
-        branch.git_in(&bare, &["config", "uploadpack.allowFilter", "true"]);
-        branch.git(&["push", "-q", "origin", "a-task"]);
-        branch.git(&[
-            "push",
-            "-q",
-            "origin",
-            &format!("{}:refs/heads/old", rebase.old),
-        ]);
-        let from = format!("file://{}", bare.display());
-        let clone = [
-            "clone",
-            "-q",
-            "--filter=tree:0",
-            "-b",
-            "a-task",
-            &from,
-            "partial",
-        ];
-        branch.git_in(&branch.top, &clone);
-        let partial = Rebase {
-            branch: Branch {
-                top: branch.top.clone(),
-                work: branch.top.join("partial"),
-            },
-            old: rebase.old.clone(),
-        };
-        let given = [
-            ("PR_CHECK_RENUMBERED", ""),
-            ("PR_CHECK_DESCRIPTION", description),
-        ];
-        gives_no_answer(&partial.run(&given).1);
-        // The directory that no file can be written in.
-        let none = stand_in("mktemp", "no-directory", "#!/bin/sh\necho /dev/null/none\n");
-        gives_no_answer(&run(&none).1);
-        std::thread::scope(|scope| {
-            for ((tool, pattern), path) in cases.into_iter().zip(&paths) {
-                let run = &run;
-                scope.spawn(move || {
-                    let (code, printed) = run(path);
-                    if pattern == "no-such-command" {
-                        assert!(printed.contains(FOUND_NONE), "{printed}");
-                        passes((code, printed));
-                    } else {
-                        assert_eq!(code, Some(3), "{tool} {pattern}: {printed}");
-                        gives_no_answer(&printed);
-                    }
-                });
-            }
-        });
-    }
-
-    #[track_caller]
-    fn gives_no_answer(printed: &str) {
-        assert!(
-            printed.contains("NOT CHECKED: the rebase from")
-                && printed.contains("round is due: a check above failed or could not run")
-                && !printed.contains("found no reason"),
-            "{printed}"
-        );
-    }
-
-    /// A failure of any other check, or one that could not run, is a reason.
-    #[test]
-    fn a_rebase_beside_a_failure_gives_a_reason() {
-        let main = changelog(&format!("{FIRST}{MAINS}"));
-        let rebase = Rebase::new("list-failure", &[("CHANGELOG.md", &main)]);
-        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
-        rebase.resolve(&[("CHANGELOG.md", &good)]);
-        // Not asked, nothing is said of a rebase.
-        let (code, printed) = rebase.branch.check();
-        assert!(!printed.contains("rebase:"), "{printed}");
-        passes((code, printed));
-        // The pull request that gh cannot read.
-        let from = [("PR_CHECK_REBASED_FROM", Path::new(&rebase.old))];
-        let (code, printed) = rebase.branch.check_with("#!/bin/sh\nexit 1\n", &from);
-        assert_eq!(code, Some(3), "{printed}");
-        let because = "round is due: a check above failed or could not run";
-        assert!(printed.contains(because), "{printed}");
-        rebase
-            .branch
-            .git(&["commit", "-q", "--allow-empty", "-m", SUBJECT]);
-        let (code, printed) = rebase.run(&[]);
-        assert!(printed.contains(because), "{printed}");
-        fails((code, printed), "2 commits");
-    }
-
-    /// The head named must be here and one commit on an older main, a pair
-    /// must be one, and a description not read is no pass. A rebase with no
-    /// conflict is not what the check is for, and it says so.
-    #[test]
-    fn a_rebase_the_check_is_not_for_gives_no_verdict() {
-        let rebase = Rebase::new("list-unread", &[("moved.md", "moved\n")]);
-        let branch = &rebase.branch;
-        rebase.needs_a_round("", "it is no rebase onto a later main");
-        rebase.resolve(&[]);
-        let printed = rebase.says("", "");
-        assert!(
-            printed.contains("rebase: git reports no conflict between ")
-                && !printed.contains("found no reason")
-                && !printed.contains("round is due"),
-            "{printed}"
-        );
-        // Nor does it look at what else changed then.
-        rebase.resolve(&[("notes.md", "Another.\n")]);
-        let printed = rebase.says("", "");
-        assert!(printed.contains("reports no conflict"), "{printed}");
-        assert!(!printed.contains("round is due"), "{printed}");
-        rebase.resolve(&[]);
-        // Put back on the older main.
-        let rebased = branch.git(&["rev-parse", "HEAD"]);
-        branch.git(&["checkout", "-q", "-B", "a-task", &rebase.old]);
-        let from = [("PR_CHECK_REBASED_FROM", Path::new(&rebased))];
-        let (_, back) = branch.check_with("#!/bin/sh\nexit 0\n", &from);
-        assert!(back.contains("it is no rebase onto a later"), "{back}");
-        rebase.resolve(&[]);
-        let unknown = "0123456789012345678901234567890123456789";
-        let from = [("PR_CHECK_REBASED_FROM", Path::new(unknown))];
-        fails(
-            branch.check_with("#!/bin/sh\nexit 0\n", &from),
-            "PR_CHECK_REBASED_FROM names no commit here",
-        );
+        fails(run(PAIR), "CRL-T005=CRL-T006 takes a number that main has");
+        passes(run("CRL-T005=CRL-T007"));
         for pair in [
             "CRL-T005",
             "CRL-T005=TSA-T006",
-            "crl-t005=crl-t006",
-            "CRL-T005=CRL-T006,",
-            "CRL-T005=CRL-T006 CRL-T004=CRL-T006",
-            "CRL-T005=CRL-T006 CRL-T005=CRL-T007",
-            ".CRL-T005=CRL-T006",
+            "crl-t005=crl-t007",
+            "CRL-T005=CRL-T007,",
+            ".CRL-T005=CRL-T007",
         ] {
-            let (code, printed) = rebase.run(&[("PR_CHECK_RENUMBERED", pair)]);
-            assert!(printed.contains("round is due"), "{printed}");
-            fails((code, printed), "PR_CHECK_RENUMBERED holds");
+            fails(run(pair), "PR_CHECK_RENUMBERED holds");
         }
-        // Two commits before the rebase.
-        branch.git(&["checkout", "-q", "--detach", &rebase.old]);
-        branch.git(&["commit", "-q", "--allow-empty", "-m", "a second"]);
-        let two = branch.git(&["rev-parse", "HEAD"]);
-        branch.git(&["checkout", "-q", "a-task"]);
-        let from = [("PR_CHECK_REBASED_FROM", Path::new(&two))];
-        let (code, printed) = branch.check_with("#!/bin/sh\nexit 0\n", &from);
-        assert!(printed.contains("was not one commit on main"), "{printed}");
-        passes((code, printed));
-        // No description, with a renumbering.
-        let rebase = Rebase::taken("list-undescribed", "A note.\n");
-        rebase.renumber(&|| {});
-        let (code, printed) = rebase.run(&[("PR_CHECK_RENUMBERED", PAIR)]);
-        assert_eq!(code, Some(3), "{printed}");
-        assert!(
-            printed.contains("NOT CHECKED: the description") && printed.contains("round is due"),
-            "{printed}"
-        );
     }
 
-    /// DOC-T057: once a pull request is open, one line in the changelog ends
-    /// with its number, under the group of its title's type, with its scope.
+    /// The commit named is here, and stands on another main than the head: of
+    /// the head itself, or of one amended after the rebase, nothing or too
+    /// little would be by hand.
     #[test]
-    fn the_pull_request_has_one_changelog_line_in_its_group() {
-        let groups = |features: &str, fixes: &str, others: &str| {
-            changelog(&format!(
-                "### Features\n\n{features}\n### Fixes\n\n{fixes}\n### Others\n\n{others}"
-            ))
-        };
-        let own = "- **crl:** read the list once (#7)\n";
-        let bare = "- read the list once (#7)\n";
-        let other = "- another (#17)\n- of (#7) in it (#8)\n";
-        let branch = Branch::based("own-line");
-        branch.git(&["checkout", "-q", "main"]);
-        branch.file("CHANGELOG.md", &groups("", other, ""));
+    fn the_head_before_the_rebase_is_one() {
+        let mut rebase = Rebase::new("rebase-old", &[("moved.md", "moved\n")]);
+        rebase.resolve(&[]);
+        let before = rebase.old.clone();
+        rebase.old = rebase.branch.git(&["rev-parse", "HEAD"]);
+        fails(rebase.run(&[]), "already: name the head before the rebase");
+        rebase.branch.amend_with("notes.md", "Another.\n");
+        fails(rebase.run(&[]), "already: name the head before the rebase");
+        rebase.old = "0123456789012345678901234567890123456789".to_owned();
+        let because = "PR_CHECK_REBASED_FROM names no commit here";
+        fails(rebase.run(&[]), because);
+        // The second of two commits: what either changed is compared.
+        let branch = &rebase.branch;
+        branch.git(&["checkout", "-q", "--detach", &before]);
+        branch.file("docs/new.md", "Two.\n");
         branch.git(&["add", "-A"]);
-        branch.git(&["commit", "-q", "-m", "a changelog"]);
-        branch.git(&["push", "-q", "origin", "main"]);
-        branch.git(&["checkout", "-q", "-B", "a-task", "main"]);
-        let branch = Branch::of_documents_on(branch, LOW);
-        let body = "## Outcome\nOne read, not two.\n";
-        let missing = "CHANGELOG.md has no line that ends with (#7)";
-        fails(branch.check_pull(SUBJECT, body), missing);
-        // A branch with no pull request has no number yet.
-        passes(branch.check());
-        branch.amend_with("CHANGELOG.md", &groups("", &format!("{own}{other}"), ""));
-        passes(branch.check_pull(SUBJECT, body));
-        let elsewhere = "does not have one line that ends with (#7) under";
-        // Each place is named, joined by a command that macOS runs otherwise.
-        for (text, places) in [
-            (groups(own, other, ""), "### Features"),
-            (groups("", other, own), "### Others"),
-            (
-                groups("", &format!("{own}{own}"), ""),
-                "### Fixes,### Fixes",
-            ),
-            (groups(own, own, ""), "### Features,### Fixes"),
-            (
-                groups("", "- **tsa:** read the list once (#7)\n", ""),
-                "### Fixes with another scope",
-            ),
-            (
-                groups("", "- read the list once (#7)\n", ""),
-                "### Fixes with another scope",
-            ),
-        ] {
-            branch.amend_with("CHANGELOG.md", &text);
-            let (status, printed) = branch.check_pull(SUBJECT, body);
-            assert!(
-                printed.contains(&format!("but under: {places}\n")),
-                "{printed}"
-            );
-            fails((status, printed), elsewhere);
-        }
-        // The group of each other type, and of a title with no scope.
-        for (subject, text) in [
-            (
-                "feat(crl): CRL-T001 read the list once",
-                groups(own, other, ""),
-            ),
-            (
-                "docs(crl): CRL-T001 read the list once",
-                groups("", other, own),
-            ),
-            ("build: read the list once", groups("", other, bare)),
-            ("fix: read the list once", groups("", bare, other)),
-            ("feat: read the list once", groups(bare, "", other)),
-        ] {
-            branch.amend_with("CHANGELOG.md", &text);
-            branch.commit_message(&format!("{subject}\n\nOne read, not two.\n"));
-            passes(branch.check_pull(subject, body));
-        }
-        // The last title has no scope, and the line may not give one.
-        branch.amend_with("CHANGELOG.md", &groups(own, "", other));
-        fails(
-            branch.check_pull("feat: read the list once", body),
-            elsewhere,
-        );
-    }
-
-    /// BUILD-T034: `CHANGELOG.md` merges by union, so a rebase past a release
-    /// leaves the commit's entry under it with no conflict.
-    #[test]
-    fn an_entry_a_rebase_leaves_under_a_release_fails() {
-        let released = |unreleased: &str, entries: &str| {
-            changelog(&format!("{unreleased}\n## 0.2.0\n\n{entries}"))
-        };
-        let main = released("", FIRST);
-        let mut rebase = Rebase::new("union-release", &[("CHANGELOG.md", &main)]);
-        rebase.amend_old("CHANGELOG.md", &changelog(&format!("{OURS}{FIRST}")));
-        rebase.resolve(&[]);
-        let merged = std::fs::read_to_string(rebase.branch.work.join("CHANGELOG.md")).unwrap();
-        assert_eq!(merged, released("", &format!("{OURS}{FIRST}")));
-        fails(
-            rebase.branch.check(),
-            "CHANGELOG.md has more entries under \"## 0.2.0\" than main",
-        );
-        rebase.resolve(&[("CHANGELOG.md", &released(OURS, FIRST))]);
-        passes(rebase.branch.check());
-        // An entry of a release may be corrected, and a commit may release.
-        rebase.resolve(&[("CHANGELOG.md", &released(OURS, "- First.\n"))]);
-        passes(rebase.branch.check());
-        let dated = released(OURS, FIRST).replace("## 0.2.0", "## 0.2.0 (dated)");
-        rebase.resolve(&[("CHANGELOG.md", &dated)]);
-        passes(rebase.branch.check());
-        let next = released(&format!("\n## 0.3.0\n\n{OURS}"), FIRST);
-        rebase.resolve(&[("CHANGELOG.md", &next)]);
-        passes(rebase.branch.check());
-    }
-
-    /// The other way round: the commit releases, and the rebase leaves the
-    /// entry main added since under "Unreleased", though the release holds it.
-    #[test]
-    fn a_release_that_leaves_out_an_entry_of_main_fails() {
-        let main = changelog(&format!("{MAINS}{FIRST}"));
-        let mut rebase = Rebase::new("union-releases", &[("CHANGELOG.md", &main)]);
-        let release = |entries: &str| changelog(&format!("\n## 0.2.0\n\n{entries}"));
-        rebase.amend_old("CHANGELOG.md", &release(FIRST));
-        rebase.resolve(&[]);
-        fails(
-            rebase.branch.check(),
-            "CHANGELOG.md gains a release and has entries under \"## Unreleased\"",
-        );
-        rebase.resolve(&[("CHANGELOG.md", &release(&format!("{MAINS}{FIRST}")))]);
-        passes(rebase.branch.check());
-        // More entries than a pipe holds, so that a reader that stops at the
-        // first one would end the writer, and with it the check.
-        let many: String = (0..10_000).map(|n| format!("- Entry {n}.\n")).collect();
-        let main = changelog(&format!("{many}{FIRST}"));
-        let rebase = Rebase::new("union-long", &[("CHANGELOG.md", &main)]);
-        let left = changelog(&format!("{many}\n## 0.2.0\n\n{FIRST}"));
-        rebase.resolve(&[("CHANGELOG.md", &left)]);
-        fails(rebase.branch.check(), "CHANGELOG.md gains a release");
-    }
-
-    /// The commit rewords an entry beside one main adds, and the rebase brings
-    /// its old line back. No check can tell; what the commit changes is
-    /// printed, and the old line is not among what it takes out.
-    #[test]
-    fn what_the_commit_changes_in_the_changelog_is_printed() {
-        let one = "- A line.\n";
-        let mut rebase = Rebase::new("union-own", &[("CHANGELOG.md", &changelog(one))]);
-        let branch = &rebase.branch;
-        branch.git(&["checkout", "-q", "-B", "a-task", "origin/main"]);
-        branch.git(&["commit", "-q", "--allow-empty", "-m", SUBJECT]);
+        branch.git(&["commit", "-q", "-m", "a second"]);
         rebase.old = branch.git(&["rev-parse", "HEAD"]);
-        rebase.amend_old("CHANGELOG.md", &changelog("- A better line.\n"));
-        let says = "read what the commit changes in CHANGELOG.md, which merges by union:\n";
-        let (_, printed) = rebase.branch.check();
-        let both = format!("{says}-- A line.\n+- A better line.\n");
-        assert!(printed.contains(&both), "{printed}");
-        // Whatever the caller's git prints.
-        for (key, value) in [("color.ui", "always"), ("diff.external", "true")] {
-            rebase.branch.git(&["config", key, value]);
-            let (_, printed) = rebase.branch.check();
-            assert!(printed.contains(&both), "{key}: {printed}");
-            rebase.branch.git(&["config", "--unset", key]);
-        }
-        let branch = &rebase.branch;
-        branch.git(&["branch", "-q", "-f", "main", "origin/main"]);
-        branch.main_moves("CHANGELOG.md", &changelog(&format!("{MAINS}{one}")));
-        branch.git(&["fetch", "-q", "origin", "main"]);
-        rebase.resolve(&[]);
-        let (_, printed) = rebase.branch.check();
-        let changelog = rebase.branch.text("CHANGELOG.md");
-        assert!(changelog.contains(one), "{changelog}");
-        assert!(printed.contains(says), "{printed}");
-        assert!(printed.contains("\n+- A better line.\n"), "{printed}");
-        assert!(!printed.contains("\n-- A line.\n"), "{printed}");
+        branch.git(&["checkout", "-q", "a-task"]);
+        let (_, by_hand, printed) = rebase.facts();
+        assert_eq!(by_hand, ["docs/new.md", "notes.md"], "{printed}");
     }
 
-    /// The same merge keeps an entry beside the commit's that main took out or
-    /// reworded. A commit may bring one back, so it is said and fails nothing.
+    /// Where git or a tool gives no answer to a question of the check, that is
+    /// said and is no pass.
     #[test]
-    fn an_entry_main_took_out_is_named() {
-        let named = "main had this changelog entry and took it out or reworded it: ";
-        // More than one argument of a command holds (128 KiB on Linux).
-        let many: String = (0..10_000).map(|n| format!("- Entry {n}.\n")).collect();
-        assert!(many.len() > 128 * 1024);
-        for (name, now) in [
-            ("union-out", ""),
-            ("union-reworded", MAINS),
-            ("union-out-long", &many),
-        ] {
-            let main = changelog(now);
-            let mut rebase = Rebase::new(name, &[("CHANGELOG.md", &main)]);
-            rebase.amend_old("CHANGELOG.md", &changelog(&format!("{OURS}{FIRST}")));
-            rebase.resolve(&[]);
-            let (code, printed) = rebase.branch.check();
-            assert!(
-                printed.contains(&format!("{named}- First, in\n")),
-                "{printed}"
+    fn a_tool_that_fails_is_no_pass() {
+        let rebase = Rebase::taken("rebase-tools", "A note.\n");
+        rebase.renumber(&|| {});
+        let branch = &rebase.branch;
+        let file = branch.top.join("description.md");
+        std::fs::write(&file, form("notes.md", "One read.", "")).unwrap();
+        let old = &rebase.old;
+        let (facts, next, description) = ("the rebase from", "main's next", "the description");
+        // Each call, by what stands in its arguments, gives no answer. The
+        // first stops none.
+        let cases = [
+            ("git", "no-such-command".to_owned(), ""),
+            ("git", format!("'merge-base '*{old}"), facts),
+            ("git", "*'merge-tree '*".to_owned(), facts),
+            ("git", "'diff-tree '*--name-only*".to_owned(), facts),
+            ("git", "'diff-tree '*' -p '*".to_owned(), facts),
+            ("git", "*' diff --name-only '*".to_owned(), "the paths in"),
+            ("git", format!("'log '*%B' {old}'"), facts),
+            ("diff", "*".to_owned(), facts),
+            ("git", "'show '*:TODO.md".to_owned(), next),
+            ("sed", "'-nE '*'| `CRL`'*".to_owned(), next),
+            ("sed", "*'{3}//g'".to_owned(), description),
+            ("grep", "'-oiE '*".to_owned(), description),
+            ("tr", "'\\n  '".to_owned(), description),
+        ];
+        for (at, (tool, pattern, unread)) in cases.into_iter().enumerate() {
+            let bin = branch.top.join(format!("bin-{at}"));
+            let script = format!(
+                "#!/bin/sh\ncase \"$*\" in {pattern}) exit 129 ;; esac\n\
+                 PATH=\"${{PATH#*:}}\" exec {tool} \"$@\"\n"
             );
-            assert_eq!(printed.matches(named).count(), 1, "{printed}");
-            passes((code, printed));
-            rebase.resolve(&[("CHANGELOG.md", &changelog(&format!("{now}{OURS}")))]);
-            let (code, printed) = rebase.branch.check();
-            assert!(!printed.contains(named), "{printed}");
-            passes((code, printed));
+            write(&bin.join(tool), &script);
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(bin.join(tool), mode).unwrap();
+            let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+            let (code, printed) = rebase.run(&[
+                ("PR_CHECK_RENUMBERED", PAIR),
+                ("PR_CHECK_DESCRIPTION", file.to_str().unwrap()),
+                ("PATH", &path),
+            ]);
+            if unread.is_empty() {
+                passes((code, printed));
+            } else {
+                assert_eq!(code, Some(3), "{tool} {pattern}: {printed}");
+                let said = format!("NOT CHECKED: {unread}");
+                assert!(printed.contains(&said), "{tool} {pattern}: {printed}");
+            }
         }
     }
 
@@ -2903,10 +1447,10 @@ mod on_a_branch {
     }
 
     /// BUILD-T034: the script renames the new task before the rebase, which
-    /// then has no conflict but the lists', and the check of a list-only
-    /// rebase finds no reason for a round. Main's task stays main's.
+    /// then has no conflict but the task list's, and the commit holds no old
+    /// number. Main's task stays main's.
     #[test]
-    fn a_task_the_script_renames_gives_no_reason() {
+    fn a_task_the_script_renames_leaves_no_old_number() {
         let rebase = Rebase::taken("rename", "CRL-T005, crl-t005 and CRL-T0051.\n");
         let branch = &rebase.branch;
         branch.git(&["checkout", "-q", "-B", "a-task", &rebase.old]);
@@ -2966,10 +1510,12 @@ mod on_a_branch {
         ));
         branch.git(&["add", "-A"]);
         branch.git(&["-c", "core.editor=true", "rebase", "--continue"]);
-        let printed = rebase.says(PAIR, "## Outcome\nOne read.\n");
-        assert!(printed.contains(FOUND_NONE), "{printed}");
-        assert!(!printed.contains("round is due"), "{printed}");
         assert_eq!(branch.text("docs/tasks/crl-t005.md"), "# CRL-T005 Main's\n");
+        let shown = branch.git(&["show", "--format=", "HEAD"]);
+        for line in shown.lines().filter(|line| line.starts_with('+')) {
+            let line = line.replace("CRL-T0051", "").to_uppercase();
+            assert!(!line.contains("CRL-T005"), "{line}");
+        }
     }
 
     /// Of two new tasks, the first goes past the second, and its row takes the

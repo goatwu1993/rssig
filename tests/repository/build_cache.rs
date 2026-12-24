@@ -496,7 +496,7 @@ fn a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone() {
 
 /// The outside actions that save no cache, each at the one commit the workflows
 /// use it at, and read there for that (2026-12-24). One that is added or moved
-/// here is read first, and asked first (AGENTS.md, "Pre-1.0 flow", item 1).
+/// here is read first, and asked first (AGENTS.md, "Ask the owner first").
 const NO_CACHE: [(&str, &str); 4] = [
     (
         "actions/checkout",
@@ -746,15 +746,12 @@ mod the_script {
     };
 
     use super::{BTreeSet, read, root};
+    use crate::tasks::scratch_path;
 
     /// A copy of what the script reads, in a repository of its own, with
     /// stand-ins for the compiler and Cargo.
     fn copy(name: &str) -> PathBuf {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
-            "repository-build-cache-{name}-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = scratch_path(&format!("build-cache-{name}"));
         for file in [
             "scripts/build-cache.sh",
             "scripts/lint-doc-tests.sh",

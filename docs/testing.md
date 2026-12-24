@@ -96,6 +96,23 @@ The check can still miss some decoders; TEST-T059 lists them. The scan
 `a_name_or_its_extension_is_decoded_only_in_order` stays, for what a
 `cargo test` run sees.
 
+## The order of work
+
+AGENTS.md, "Code", has the order. The detail of each step:
+
+| Step | Detail |
+|---|---|
+| fixture | the smallest that shows the behavior, under `tests/fixtures/`, with provenance in the manifest ([Fixtures](#fixtures)); pair a good file with a narrowly changed bad one. Never run a PE, MSI, CAB or script fixture, open an RDP one in a client, or install an MSIX or AppX one |
+| case | in `tests/cases.json`, first. Pin `--time`, use `--no-system-roots` with explicit roots, and local CRLs, so that no clock, network, OS root or path is read |
+| named test | under `tests/cli/`, for the fixture, argv, exit code and result: it calls `rssig::cli::run` with arguments and a captured writer, and never starts the binary. A check of the library alone goes under `engine/tests/` |
+| failure | the intended one. A parser or setup failure is no evidence of a cryptographic one |
+| change | the smallest that passes. A pinned expectation changes only by [its entry](decisions.md#pinned-expectations) |
+| result | a field of the JSON gets its case and its Rust assertion before the schema grows |
+| unit tests | for parser bounds and cryptographic invariants that no case can isolate |
+| assumption | a case, fixture or validator rule that rests on one (a size cap, a point a request lists) has a test that fails when it stops holding |
+
+No test command goes into the product CLI.
+
 ## Development cycle
 
 Which checks a session runs should not depend on its prompt (BUILD-T022).
@@ -118,10 +135,8 @@ It fails nothing and installs nothing. The newest stable stands for the one
 CI's Lint job ran: it is what that job installs on its next run, so a release
 made since the last run is named before CI has run it. Before a
 push a session runs `make quick`, the tests of what it changed and `make
-pr-check` (the commit and pull request:
-[Checks before a push](#checks-before-a-push)), and none of the heavy
-checks below (owner,
-2026-12-23; AGENTS.md, "Commands").
+pr-check` ([Checks before a push](#checks-before-a-push)), and none of the
+heavy checks below (owner, 2026-12-23).
 The release checklist is the exception: its session runs `cargo test
 --locked` and `make lint` itself
 ([release.md](release.md#release-checklist)).
@@ -130,10 +145,8 @@ test), `make lint` (formatting, Clippy also in
 the release profile and under the reduced feature sets, the detached crates'
 lockfile drift and unit tests), `make package-check` (each package built from
 its packaged copy) and, for a pull request, `make verdict-report` (what a
-change moves in what rssig accepts or rejects: AGENTS.md, "Pre-1.0 flow"). A
-review round starts at the push, beside CI: its reviewer reads their
-results before it reports, and the session before it judges the round and
-before the merge. Running one in a session is for finding why it failed.
+change moves in what rssig accepts or rejects). A review starts at the push,
+beside CI. Running one of these in a session is for finding why it failed.
 `make limbo` and `make pkits` (the path validation against two corpora) are
 not among them: CI runs the first only for the paths its workflow lists
 and never the second ([CI](#ci); BUILD-T019 holds running it there). CI
@@ -141,92 +154,55 @@ also runs what has no local command: the
 reduced-feature test runs of the `library-features` and
 `verification-features` jobs, the first one's Clippy runs for
 `thumbv7em-none-eabi` and Clippy for `aarch64-apple-darwin`
-(BUILD-T024; `make lint` does not check the macOS target, whatever
-AGENTS.md's "Commands" line says), and a pull request merges once its checks
-are green (AGENTS.md, "Pre-1.0 flow").
+(BUILD-T024; `make lint` does not check the macOS target).
 
 ## Checks before a push
 
 `make pr-check` (BUILD-T033; `scripts/pr-check.sh`) checks what a script can
-read of a branch's commit and pull request, so that a review round does not
-have to. It runs on the committed head, after the amend.
+read of a branch's commit and pull request, so that a review does not have to.
+It runs on the committed head, after the amend. Its tests are in
+`tests/repository/pr_check.rs` and `tests/repository/forms.rs`.
 
 | Read | It fails when |
 |---|---|
-| the branch | it holds other than one commit on `origin/main`, fetched; `origin/main` is no ancestor of a high-risk head; git does not merge a low-risk head with `origin/main` |
-| the risk class | the scope says `risk: "low: ..."`, or the message `Risk: low`, and the commit changes a path that is high whatever a scope says, or deletes a task's document whose scope makes it high |
+| the branch | it holds other than one commit on `origin/main`, fetched, or shares no commit with it |
 | the subject | it is not `<type>(<scope>): <TASK-ID> <description>` with a scope of `scopes.yml` and an ID of that scope, or `<type>: <description>`; the description starts in lower case |
 | the message | a line starts with `#`; a backticked `snake_case` name is written by no tracked file but Markdown (a removed name goes without backticks) |
-| the message and the description | a code block is not closed; a count of tests, cases or fixtures (one word may stand between, and a singular noun counts only after `1`; numbers in digits only) has no command in backticks on its line (`make`, `cargo`, `git`, `gh`, `bash`, `sh`, `grep`, `rg`, `python3` or a script's path); a field over five lines is not a list |
-| the scope of a task whose document the commit does not hold | the description's block breaks a rule that `tests/repository/harness.rs` has for a finished task's (missing, a field missing, `claimed`, `not answered`): the subject's task under "## Task scope", and under "## Task scope: <ID>" each other task whose document the commit deletes while main's copy is `claimed` or `not answered`, or has a task-scope heading with no scope the script can read; the message has no one line `Risk: low` or `Risk: high`, the last before the attribution lines, or it differs from the subject's block; another task's block says high and the commit is low. The rules are run through `cargo test` |
-| the changelog | a released section of `CHANGELOG.md` has more entries than on main; the commit adds a release and leaves an entry under "Unreleased" ([union merge](#the-changelogs-union-merge)); the pull request is open and not exactly one line ends with its number, or that line is not under the group of the title's type or has not its scope (`the_pull_request_has_one_changelog_line_in_its_group`) |
-| the pull request | its title is not the subject; its verdict report names no inputs, or not those of the head (`scripts/verdict-inputs.sh`) |
+| the message and the description | a code block is not closed; a count of tests, cases or fixtures (one word may stand between, and a singular noun counts only after `1`; numbers in digits only) has no command in backticks on its line (`make`, `cargo`, `git`, `gh`, `bash`, `sh`, `grep`, `rg`, `python3` or a script's path); a field of the message over five lines is not a list |
+| the changelog | the commit adds a line and no release (`a_changelog_line_without_a_release_fails`) |
+| the lists that only shrink | `tests/repository/task-documents.txt` or `task-entries.txt` has a line added or raised (`a_list_that_only_shrinks_has_not_grown`) |
+| the description | it is missing, is not [the form](../.claude/skills/pr-maintenance/SKILL.md), or is over [a limit](harness.md#size-limits); once out of draft, it has an open question, an item not shown, or a path the commit leaves alone (`shown: after merge, <task ID or check>` passes) |
+| the pull request | its title is not the subject |
 
-The risk class ([glossary](glossary.md); DOC-T040) is high unless the scope
-in the task's document, as the head holds it, says `risk: "low: <reason>"` or,
-where the commit holds no document of its task, its message has the one line
-`Risk: low`. A task's document that the commit deletes makes it high by a scope
-on main that says high, or gives no class; one with no scope there does not.
-A commit of no task has no scope: it is low unless it changes a decision
-index (a file the table of `docs/decisions.md` links) or
-`tests/decision-claims.json`, the indexes being those linked before the
-commit or by it, and high where none is linked. Whatever a scope says, a
-commit is high when
-it changes `engine/src`, `src` or what else `scripts/verdict-inputs.sh`
-lists, an `AGENTS.md`, `CLAUDE.md` or `CLAUDE.local.md` or anything
-under a `.claude/`, in any directory (the skills among it), or a checking
-script ([glossary](glossary.md)), a
-file moved out of one of these included, or when it adds, changes or
-removes a symbolic link anywhere. A branch that shares no commit
-with `origin/main` is high and fails. Where git cannot list the paths the
-commit changes, the commit is high and the check is not a pass (exit 3).
-The script prints the class and the
-reason. A low-risk head
-that main has moved past passes while `git merge-tree --write-tree` merges
-the two, which needs git 2.38.
+It prints, and does not fail, that main has moved, and whether `git merge-tree
+--write-tree` (git 2.38) merges the two
+(`a_branch_main_has_moved_past_passes_and_is_told`).
 
-A field is a `##` section of the description, or a paragraph or labelled line
-(`Cases:`) of the message. The subject, code blocks, the attribution lines and
-the description's verdict report and review ledger are read for neither counts
-nor fields; not for counts are inline code, the owner's answers (the message's
-`Owner:` field included) and a number after `RFC`, `PR`, `exit`, `code`,
-`version`, `step`, `round`, `item`, `section`, `rule`, `stage` or `line`.
+Before a merge, `scripts/ci-state.sh` answers three questions. Its tests are in
+`tests/repository/ci_state.rs`:
+
+| Command | Test |
+|---|---|
+| `wait`: the commit's `ci.yml` run and its checks are over and green | `the_state_of_a_commit_is_that_of_its_run_and_newest_checks` |
+| `main`: the newest run of a push to main that was not cancelled passed | `the_state_of_main_is_that_of_its_newest_finished_push` |
+| `verdicts <n>`: the description's `verdict_moves` names each move of CI's [verdict report](#verdict-report) and no other, a `covers` each newly accepted case, and nothing is open | `the_description_is_compared_with_the_report_of_its_head`, `a_description_is_compared_with_the_report_move_by_move` |
+
+A field of the message is a paragraph or a labelled line (`Cases:`). Not read
+for counts: the subject, code, the attribution lines, the owner's answers, a
+description's ledger, and a number after `RFC`,
+`PR`, `exit`, `code`, `version`, `step`, `round`, `item`, `section`, `rule`,
+`stage` or `line`.
 
 The title and description are those of the branch's open pull request, or,
 when its name has none, of the one under the name of its upstream; an upstream
 that is `origin/main`, or that the head has only gone past, is not asked for.
 `PR_CHECK_DESCRIPTION=<file>` reads the description from a file instead,
-before it is sent. With no pull request yet, the title is not checked. The script exits 1 when a check fails and 3 when none does but one could not
+before it is sent. `PR_CHECK_NUMBER=<n>` names the pull request, which must then be
+read (`a_pull_request_given_by_number_is_read_or_it_fails`). With no pull request yet, the title is not checked. The script exits 1 when a check fails and 3 when none does but one could not
 run, which it names; `make` reports either as an error.
 
-CI runs none of this script, so a scope in the description is checked when a
-session runs it, and an edit after that by nothing until the next run. The script
-does not see a second task whose document was made and deleted inside the pull
-request, and asks for no block of one whose copy on main has a finished scope or
-none.
-
-### The changelog's union merge
-
-`CHANGELOG.md` merges by union (`.gitattributes`; BUILD-T034), so a rebase
-keeps the lines both sides added and reports no conflict. Its form (DOC-T057)
-makes that whole: a line stands alone, and "Unreleased" always holds its three
-headings, so two branches never both add one
-(`a_union_merge_of_two_changelog_lines_is_whole_or_named` in
-`tests/repository/tasks.rs`). These of the things it can leave wrong fail:
-
-- a pull request with two lines, as when main rewords a line beside the one a
-  branch adds (the same test);
-- in `make pr-check`, the commit's line under a release that main made since
-  (`an_entry_a_rebase_leaves_under_a_release_fails`), and main's line left out
-  of a release the commit makes
-  (`a_release_that_leaves_out_an_entry_of_main_fails`).
-
-The rest is for the session to read. `make pr-check` names a line the commit
-adds that main had and has no more, since a commit may bring one
-back (`an_entry_main_took_out_is_named`), and prints each line the commit adds to
-the changelog or takes out: when the commit takes out a line beside
-one main adds, the merge keeps it, and it is then missing from
-those taken out (`what_the_commit_changes_in_the_changelog_is_printed`).
+CI runs none of this script: an edit of the description is checked by nothing
+until the next run.
 
 ### A task whose number main took
 
@@ -237,72 +213,50 @@ and amends (`the_script_gives_the_next_number_neither_side_has`). It runs before
 the tree, and refuses, changing nothing, a number main has not taken (`the_script_gives_the_next_number_neither_side_has`), a task
 main had before the commit, a number the commit does not take, a second commit,
 uncommitted changes, and a new file name that is taken (`the_script_changes_nothing_where_the_id_may_be_mains`).
-The rebase then has the lists alone to put together, and the check below finds
-no reason for a round (`a_task_the_script_renames_gives_no_reason`). What it does not see is in
+The commit then holds no old number, and the rebase has the task list to put
+together (`a_task_the_script_renames_leaves_no_old_number`). What it does not see is in
 its header.
 
-### The check of a list-only rebase
+### After a rebase
 
-Whether a low-risk pull request's rebase for a conflict is list-only
-([glossary](glossary.md)) is the session's judgement. With
-`PR_CHECK_REBASED_FROM=<head before the rebase>` the script looks for reasons
-against it (DOC-T042): it can add a review round and free none.
-`PR_CHECK_RENUMBERED="CRL-T012=CRL-T013"` holds the new tasks renumbered in the
-rebase. git, 2.40 or later, merges the old commit, with those tasks renumbered,
-with the new main once more, in a temporary repository that no setting,
-attribute or variable of the caller's reaches. These are reasons, each with
-its test in `tests/repository/pr_check.rs`:
+With `PR_CHECK_REBASED_FROM=<head before the rebase>` the script prints what
+the session needs to check its rebase (the `pr-maintenance` skill, "Rebase";
+DOC-T060). git, 2.38 or later, merges that head with the new main
+once more; the script compares the result with the head and judges nothing.
+The tests are in `tests/repository/pr_check.rs`:
 
-| Reason | Test |
+| Line | Test |
 |---|---|
-| the old head was not one commit on main, or the head stands on no later main | `a_rebase_the_check_is_not_for_gives_no_verdict` |
-| the commit is high risk, or the old one was | `a_commit_that_is_or_was_high_risk_gives_a_reason` |
-| the message is not the old one with the tasks renumbered | `a_changelog_conflict_alone_gives_no_reason`, `a_renumbered_task_gives_no_reason` |
-| a file the commit changes, moves or removes holds a NUL byte, as any image does | `a_file_with_a_nul_byte_gives_a_reason` |
-| a file, the lists aside, was in conflict or is not as git merges it, a list's mode included | `a_conflict_outside_a_list_gives_a_reason`, `a_change_to_a_list_that_shows_no_line_gives_a_reason`, `an_entry_under_a_release_gives_a_reason`, `the_callers_git_does_not_decide_the_merge` |
-| the commit does not add and remove the items of a list that the old one did: whole entries under "Unreleased", rows of the number table, lines of a milestone and, for the scope of a renumbered task, the task entries in `TODO.md` from its old number on | `an_entry_of_the_changelog_is_compared_whole`, `the_number_table_and_the_milestone_are_lists`, `a_renumbered_task_gives_no_reason` |
-| a renumbered task's new number is below main's next one | `a_wrong_pair_gives_a_reason` |
-| the description holds the old ID of a renumbered task, the pair `CRL-T012=CRL-T013` aside | `the_description_of_a_renumbered_task_is_read` |
-| any other check of the script failed or could not run | `a_rebase_beside_a_failure_gives_a_reason` |
-| git or a tool gave no answer, as for a changed milestone file that one of the commits does not have, or the temporary directory takes no file | `a_tool_that_fails_gives_a_reason`, `a_change_to_a_list_that_shows_no_line_gives_a_reason` |
+| `rebase: from <old> onto <main>` | each test of a fact below |
+| `rebase: in conflict: <file>`, one line for each file git could not merge by itself, or `nothing` | `a_conflict_solved_by_hand_is_printed_with_its_diff` |
+| `rebase: by hand: <file>`, one line for each file that is not as git's merge has it, or `nothing` | `a_change_slipped_into_a_file_git_merged_is_by_hand`, `a_clean_rebase_has_nothing_by_hand`, `a_renumbered_tasks_files_are_by_hand` |
+| `rebase: the message changed:` and what `diff` prints, where it did | `a_renumbered_tasks_files_are_by_hand` |
+| `rebase: read this whole, from git's own merge to the head:` and the diff of the files by hand | `a_conflict_solved_by_hand_is_printed_with_its_diff` |
 
-It prints `rebase: a review round is due` with each reason, or `rebase: this
-check found no reason for a round` with both commits, the files that were in
-conflict and the tasks renumbered, and below it, for the session to read, the
-diff of the three lists from git's own merge, conflict marks included, to the
-head (`what_was_put_together_by_hand_is_printed`). A pair that is wrong or
-missing has no other rule than main's next number: the merge then differs
-from the head where the ID stands (`a_wrong_pair_gives_a_reason`,
-`the_first_of_two_new_tasks_goes_past_the_second`). When git reports no
-conflict, it compares nothing further, says so, and says that this rule does
-not apply, unless the first or the last two rows gave a reason. A reason is
-itself no failure and changes no exit code. The check writes nothing to the
-repository (`the_repository_gets_no_object`).
+None of these changes the exit code. These do:
 
-It does not see:
+| It fails, or is no pass, when | Test |
+|---|---|
+| `PR_CHECK_REBASED_FROM` names no commit, or one that stands on the head's main already | `the_head_before_the_rebase_is_one` |
+| git or a tool gives no answer | `a_tool_that_fails_is_no_pass` |
+| `PR_CHECK_RENUMBERED="CRL-T012=CRL-T013"`, the new tasks renumbered, holds what is no pair, or a new number that main has | `a_wrong_pair_fails` |
+| the description holds the old number of such a task outside a pair, or none was read | `the_description_of_a_renumbered_task_is_read` |
 
-- the caller's environment past git's settings (which `git` and which tools
-  `PATH` gives), or an old head that was never pushed;
-- where in a list an item stands (but the pull request's own changelog line
-  under another group is a failure above): a changelog entry, a table row, a
-  milestone line or, in a renumbering, a task entry of that scope that moved
-  gives no reason;
-- blank lines added between two entries under "Unreleased", or a list's
-  file without its last newline;
-- the number table's row of a renumbered task's scope;
-- the number of a renumbered task in another form than the whole ID (`T012`,
-  `CRL-T011/012`), or one that the commit writes, without a task of that
-  number, and main has taken since.
+It does not see (DOC-T049):
 
-The session's reading stands behind those, and so do the repository tests CI
-runs: `tests/repository/tasks.rs` for the form of the number table and the
-task IDs, `tests/repository/milestones.rs` for the task lists (DOC-T049).
+- an old head that was never pushed;
+- a place that a task renumbered without `scripts/rename-task.sh` left under
+  its old number, in a file that git merged by itself;
+- a merge attribute in the tree's `.gitattributes` or in
+  `.git/info/attributes`, `merge=union` for one: the check takes that merge for
+  git's own. The caller's settings are left out
+  (`the_callers_git_settings_do_not_decide_the_merge`).
 
 ## Mutants of the changed functions
 
 `make mutants` (BUILD-T035; `tests/repository/mutants.rs`) runs
 [cargo-mutants](https://mutants.rs) over the functions a branch changes and
-lists each change to them that no test catches. It is for before round 1 of a
+lists each change to them that no test catches. It is for before a
 review, when it takes the place of mutants made by hand, but for what it does
 not see (the list that ends this section): above all a condition inside a macro
 call, such as `ensure!`. The tool is one to install, and nothing else needs it;
@@ -360,7 +314,7 @@ nothing changed. Each line `MISSED` is one of these:
   test under the build that compiles it; with none, it is a test gap.
 
 A gap in a function the branch touches but in a line it does not is a task
-when it is not fixed (AGENTS.md, "Review findings"). A `TIMEOUT` is a mutant
+when it is not fixed (the `review-loop` skill). A `TIMEOUT` is a mutant
 that made the tests run five times as long as they do, most often a loop
 without an end, and counts as caught.
 
@@ -393,34 +347,29 @@ can cost, or whose task says a figure of time, memory or work must be met,
 follows four rules. Its figures are at least the time and the memory of the
 costliest input rssig accepts with the change.
 
-- **Its figures can be produced again from the tree.** The inputs they were
-  measured on, the worst cases among them, are committed as fixtures or
-  built by a test, and a test or a documented command gives each figure.
-  One measured only with scratch files is not evidence. Two trees measured
-  side by side, as main and a head are, are each built in a target
-  directory of their own (`CARGO_TARGET_DIR`): with one shared, cargo can
-  run one tree's test binary for the other, and a row that only one tree
-  has shows which ran.
-- **The task states the bound.** Its task text states the bound each figure
-  must meet, before the figure is measured.
-- **A subagent that did not write the change judges it.** Before the merge,
-  a fresh subagent produces each figure at the head that merges, or at the
-  same commit by the review-loop skill's "Stop" test. It says whether each
-  meets the task's bound, and whether the bound itself is one to accept,
-  against what main spends on the costliest input it accepts and what the
-  references do, with its reason. It also says whether anything that
-  only removed code held down is left without a bound. Its judgement goes
-  in the PR description and the merge report, and is one of the PR's
-  checks: until it passes, the checks are not green, so fix what it does
-  not pass. A task's bound changed after the figure is known is listed as
-  decided without asking, with its reason, and the figure is judged again.
-  The judgement is the agent's (AGENTS.md, "Pre-1.0 flow", item 2), not an
-  ask-first point (owner, 2026-12-22).
-- **What a removal exposes is fixed first.** When a change removes a check
-  or a limit, what only that check or limit held down is fixed before the
-  removal merges, each fix its own task and PR. One left for later is a
-  task in `TODO.md`, named in the removal's PR with the reason it is safe
-  to leave.
+1. **The task states the bound** before the figure is measured.
+2. **The figures can be produced again from the tree.** The inputs, the worst
+   cases among them, are fixtures or built by a test, and a test or a
+   documented command gives each figure. Scratch files are no evidence. Two
+   trees measured side by side each have a target directory
+   (`CARGO_TARGET_DIR`): with one shared, cargo can run one tree's binary for
+   the other.
+3. **A fresh subagent that did not write the change judges it**, before the
+   merge, at the head that merges or one that differs by wording or a rebase
+   alone:
+   - does each figure, produced again, meet the bound;
+   - is the bound one to accept, against main's costliest accepted input and
+     the references;
+   - is anything that only removed code held down left without a bound.
+
+   Its judgement is the `shown` of a `done_when` item in the description and part of the merge
+   report. What it does not pass is fixed first. A bound changed after the
+   figure is known goes in `decided_without_asking`, and is judged again. The
+   judgement is the agent's, and is not asked first (owner, 2026-12-22).
+4. **What a removal exposes is fixed first.** What only the removed check or
+   limit held down is fixed before the removal merges, each its own task. One
+   left for later is a task that the removal's pull request names, with the
+   reason it is safe to leave.
 
 ## Running tests
 
@@ -697,14 +646,8 @@ once with `--signatures any` added after `verify` (a case that already sets
 any input's error code or stage moves, REJECT-TO-ACCEPT first, per input
 (`scripts/verdict-report.sh`, TEST-T031). It is offline and never
 part of `cargo test --locked`. CI makes it for the head of every pull request
-([CI](#ci)), and a PR that may change what rssig accepts pastes that
-output in the description before review (AGENTS.md, "Pre-1.0 flow"; the
-pr-maintenance skill's "Title and description" gives the order).
-
-Under the base the report names the head and a digest of what the run is made
-from, the uncommitted included (`scripts/verdict-inputs.sh`, which leaves out
-documents and test-only sources): `make pr-check`
-fails a description whose report names another digest than the head's.
+([CI](#ci)), and the job's log holds it: `scripts/ci-state.sh verdicts`
+compares a description with it ([Checks before a push](#checks-before-a-push)).
 
 The base is the merge-base of `VERDICT_BASE` and `HEAD`. A case that panics
 is recorded as its verdict, with its message. If the head's runner does not
@@ -1225,8 +1168,7 @@ token.
 The `Verdict report` workflow (`.github/workflows/verdict.yml`, DOC-T040)
 runs `make verdict-report` for the head of every pull request against the
 pull request's base branch. It checks out the head itself with its history,
-not GitHub's merge of it with the base, so the report names the head and
-the digest of its inputs. It fails when the report cannot be made, never for
+not GitHub's merge of it with the base, so the report names the head. It fails when the report cannot be made, never for
 a move the report lists, and it has no run on main.
 
 Every job of these two workflows starts from [the build
@@ -1538,7 +1480,7 @@ with a pattern.
 
 | Check | Requirement |
 | --- | --- |
-| Project skills | Every entry of `.claude/skills/` is a directory holding a `SKILL.md` whose first line is `---` and whose frontmatter, up to the next `---` line, is one valid YAML document (no duplicate keys): a mapping with a string `name` equal to the directory's name and a nonblank string `description`. The `name` and `description` also meet the [documented skill limits](#skill-field-limits): a `name` of at most 64 characters, made only of `a`-`z`, `0`-`9` and `-`, and containing neither `anthropic` nor `claude`; a `description` of at most 1,024 characters. Both are counted in characters (Unicode scalar values) of the parsed YAML value, so a folded description is counted after folding; a skill that passes has a directory name that meets the same `name` requirements, since the two must be equal; and an empty or whitespace-only quoted `name` is blank, as a `description` is. The closing line may end the file and a CRLF line ending (a Windows checkout) is read as LF; a byte order mark is no `---` line, and a delimiter with trailing whitespace or a stray `\r` is reported as such. By-product regular files are skipped by the same rule as in [Manifest consistency](#manifest-consistency) (`tests/common/by_product.rs`: `.DS_Store`, `._name`, `.name.swp`, `name~`); a directory is always checked. `SKILL.md` is found by its exact name, even on a case-insensitive file system. A symbolic link, as `.claude`, `.claude/skills`, an entry or `SKILL.md`, is never followed and is reported as one, and so is a name that is not UTF-8. Every skill AGENTS.md names, as a backticked word (or a list of them joined by `,`, `and` or `or`) followed by the word `skill` or `skills` in any case, or as `/name` with any arguments (which AGENTS.md uses only for project skills), must be among those checked, and so must the three it names today; a code fence, double or escaped backtick, or unbalanced backtick in AGENTS.md fails the check. |
+| Project skills | Every entry of `.claude/skills/` is a directory holding a `SKILL.md` whose first line is `---` and whose frontmatter, up to the next `---` line, is one valid YAML document (no duplicate keys): a mapping with a string `name` equal to the directory's name and a nonblank string `description`. The `name` and `description` also meet the [documented skill limits](#skill-field-limits): a `name` of at most 64 characters, made only of `a`-`z`, `0`-`9` and `-`, and containing neither `anthropic` nor `claude`; a `description` of at most 1,024 characters. Both are counted in characters (Unicode scalar values) of the parsed YAML value, so a folded description is counted after folding; a skill that passes has a directory name that meets the same `name` requirements, since the two must be equal; and an empty or whitespace-only quoted `name` is blank, as a `description` is. The closing line may end the file and a CRLF line ending (a Windows checkout) is read as LF; a byte order mark is no `---` line, and a delimiter with trailing whitespace or a stray `\r` is reported as such. By-product regular files are skipped by the same rule as in [Manifest consistency](#manifest-consistency) (`tests/common/by_product.rs`: `.DS_Store`, `._name`, `.name.swp`, `name~`); a directory is always checked. `SKILL.md` is found by its exact name, even on a case-insensitive file system. A symbolic link, as `.claude`, `.claude/skills`, an entry or `SKILL.md`, is never followed and is reported as one, and so is a name that is not UTF-8. Every skill AGENTS.md names, as a backticked word (or a list of them joined by `,`, `and` or `or`) followed by the word `skill` or `skills` in any case, or as `/name` with any arguments, must be among those checked, and so must the five it names today; a code fence, double or escaped backtick, or unbalanced backtick in AGENTS.md fails the check. |
 | Report compatibility | `tests/repository/compatibility.rs` parses `engine/src/domain.rs` with `syn` (its top-level items: structs of any visibility and public enums, not the unit tests' module) and checks three conventions of [compatibility.md](compatibility.md); the two `Domain` checks fail on an item that would hide report types or an `Option` from the scan or that serde writes otherwise than its derive says (`Domain::unread` lists the kinds: an inline module other than the `#[cfg(test)]` one, a type alias, a renaming or glob `use`, a field naming a type that is neither declared in `domain.rs`, a generic parameter nor one of a short `KNOWN` list (so an `Option` alias from another module is not missed), a hand-written `Serialize`, `serde(transparent)` and others), only types that derive `Serialize` (directly or in a `cfg_attr`) are read, a hand-written `Serialize` at any depth of any engine source counts, as does an item macro there whose tokens name `Serialize`, the null check fails on a field listed twice, and serde's list forms (`rename(serialize = ..)`) are read, not rejected. `every_report_vocabulary_enum_is_non_exhaustive_and_listed`: every public enum whose variants are all units carries a bare `#[non_exhaustive]`, the set of such enums equals the first column of the document's "Vocabularies" table, and every public enum with a data variant is `#[serde(untagged)]`. `every_null_report_field_is_listed_with_an_open_task`: the `Option` fields of structs of any visibility, private fields included, that serde writes as `null` (no `skip_serializing_if = "Option::is_none"`, `flatten`, `skip` or `skip_serializing`; another predicate still writes `null`) equal the first column of the "Serialized as null today" table, and each row's task is an unchecked entry in `TODO.md`. `every_public_report_struct_is_non_exhaustive`: every public struct of `domain.rs`, of any kind, carries a bare `#[non_exhaustive]` (a `cfg_attr` form is reported), so a new top-level struct is caught with no list to update; a struct it cannot see (in an inline module or an item macro) fails the two `Domain` checks through `Domain::unread`. Attributes are read as attributes, so a comment naming one is not one; five tests feed sample sources and documents and require each disagreement, unreadable item and malformed row to be reported, and one requires a hand-written `Serialize` to be found at any depth. |
 | Release support | `tests/repository/release.rs` runs the Cargo that runs the tests (the `CARGO` variable, or `cargo` on `PATH` without it; never the `rssig` binary). `no_product_build_compiles_pem_rfc7468` (BUILD-T031) reads `cargo tree --locked --workspace --all-features --target all --edges normal,build` and requires no pem-rfc7468 in it, since product code reads PEM with its own reader (TRUST-009); so that a check that read too little does not pass, it requires that tree to hold `schannel` (a Windows dependency, listed only when every target is read) and the same tree with `dev` edges to hold pem-rfc7468. `no_locked_dependency_requires_a_newer_rust_than_the_declared_msrv` reads `cargo metadata --locked --all-features --filter-platform <host> --filter-platform thumbv7em-none-eabi` and requires both workspace members to declare the root package's `rust-version` (the [MSRV](release.md#supported-toolchain); both inherit it from the workspace, which the check does not itself read) and no locked dependency of the host or `thumbv7em-none-eabi`, with every feature of both packages and every dev-dependency, to declare a newer one (other targets' own dependencies and `fuzz/Cargo.lock`, which needs nightly, are outside it); it fails if no dependency declares one, so a misread graph does not pass. Each Cargo command runs `--offline` first and online only if that fails (a failure reports both errors), so a run without network passes once Cargo's cache holds every manifest; on a cold cache Cargo downloads those of dependencies the build left out, other platforms' included for the `cargo tree` check. `packaged_crates_ship_only_sources_and_licence_files` runs `cargo package --list --locked --allow-dirty` for each package and allows only Rust sources under `src/` outside a `tests.rs` file or `tests/` directory at any depth or a by-product there (a path segment starting with `.` or ending in `~`), as both `include` lists exclude them (they take only `src/**/*.rs`), `LICENSE`, `NOTICE`, the application's `README.md`, and Cargo's `Cargo.toml`, `Cargo.toml.orig`, `Cargo.lock` and `.cargo_vcs_info.json`; it fails if `src/lib.rs` is missing. `every_engine_feature_has_a_packaged_build` reads the engine's features with `cargo metadata --locked --no-deps` and requires each to be in a host set of `scripts/package-features.txt` or `covered` there, every name there to be an engine feature, no set listed twice in any order, and every set of CI's two library jobs kept, host and `thumbv7em-none-eabi` (BUILD-T010). `the_package_check_script_builds_each_set_with_cargos_toolchain` (Unix) runs `scripts/package-check.sh` with stand-ins for Cargo and rustc that log their arguments, from a directory other than the root by its absolute path and from the root by its relative path with a `CDPATH` set, and requires every set's build from the root with the flags passed through and logged as run, a failing build to fail the script with no build after it, a signal to end it with that signal's status and its temporary directory removed (a signal ignored when the tests started, as under `nohup`, cannot be delivered and its case is skipped with a message), relative paths in `CARGO` and `RUSTC` to be the caller's, a `CARGO` path with blanks, a multi-word `CARGO` (split on blanks, tabs included), the rustc of Cargo's toolchain asked with its `+toolchain` as `RUSTUP_TOOLCHAIN`, and the no_std builds skipped with a message where it lacks the target. `the_package_check_runs_cargo_with_a_private_cargo_home` (Unix) runs the script with stand-ins and requires its private `CARGO_HOME` (under the target directory, absolute or relative, or the checkout's `target/` for a copy of the script) to be the same every run, the `rssig-*` extractions of an earlier run removed and the published crates' kept, the caller's registry index, downloads and configuration linked and the caller's home unchanged, a real directory Cargo downloaded kept unless the caller has one, nothing linked when the caller's `CARGO_HOME` is the private home however spelled (a link to it, a trailing slash, a `..`), and that no run touches this checkout's `target/`. `the_documented_package_sets_are_the_built_ones` parses the "Engine features" table of this document with `pulldown-cmark` and requires its host and `thumbv7em-none-eabi` sets to be the file's, in order. Version parsing, the three judgements and the table reading have tests on constructed inputs. On Unix, `lint_features_lints_every_ci_set` runs `make lint-features` (it needs GNU `make` and `sed`) with `CARGO=echo` and requires that it run exactly one Clippy command and nothing else, warnings denied, for the engine under each host set of `scripts/package-features.txt` and `verify` and for the application under each of `crl-fetch`, `system-roots` and `cli`, and that the target fails, running nothing, when it reads no host set (`LINT_SET_FILE=/dev/null`), that the dry run of `make lint` holds that of `make lint-features` and its `lint` rule runs it on a line that ignores no error, and that a stand-in Cargo failing one set (`msi` in the engine's loop, `system-roots` in the application's) fails the target with nothing run after that set (BUILD-T016). `lint_release_lints_every_test_only_feature_without_debug_assertions` (Unix) does the same for `make lint-release` (BUILD-T018): exactly the release Clippy commands of its sets and the workspace run, each test-only feature of the engine (read from the "Testing only" and "Fuzzing only" comments of `engine/Cargo.toml`) alone and in a combination, the features each of the application's dev-dependency, `fuzz/`, `limbo/` and `pkits/` enables for the engine (less `verify`) run as one set, every command passing `--config profile.release.debug-assertions=false` (so a `[profile.release]` in a Cargo configuration file and `CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS` cannot turn them on; a package override or `RUSTFLAGS=-Cdebug-assertions` in the caller's own environment still can, and CI has neither), no mention of debug assertions in the workspace manifest or a `.cargo/config` file, the dry run of `make lint` holding that of `make lint-release` on a line that ignores no error, and a stand-in Cargo failing one set or the workspace run stopping it there. |
 | Development commands | `tests/repository/cycle.rs` (BUILD-T022; see [Development cycle](#development-cycle)). `every_listed_target_has_a_help_line` requires every phony target of the Makefile to have a `## ` help text on its rule line, unless the test lists it as a helper of another target with a reason, requires each help text to belong to a phony target, and requires `make help` to print exactly those targets, `help` and `quick` first (with `MAKEFILES` set, which must not displace the Makefile). `quick_runs_only_what_lint_runs_besides_the_repository_tests` compares dry runs (Cargo as `echo`): every command of `make quick` is one of `make lint` but the repository tests and the toolchain note, `quick` keeps its formatting (all four crates), drift, repository-test and Clippy commands, and it ends with the note. `bare_make_runs_the_tests` requires bare `make` to run `cargo test --locked`, not list the targets. The help and `quick` comparisons each have a test that feeds a broken input and requires the problem (`a_target_without_help_or_with_stray_help_is_reported`, `a_help_listing_that_differs_from_the_help_texts_is_reported`, a planted extra command and a dropped command for `quick`). `lint_checks_the_documentation_without_warnings` (Unix) requires the dry run of `make lint` to run `cargo doc --no-deps --locked --workspace --all-features` with `RUSTDOCFLAGS="-D warnings"`, with and without `--document-private-items`, `make lint-doc`, run with a stand-in Cargo, to document exactly the engine's host sets of `scripts/package-features.txt` and `verify` and the application's three, each with `-D warnings` although the caller sets `RUSTDOCFLAGS` and `CARGO_ENCODED_RUSTDOCFLAGS`, to fail running nothing but the two workspace runs when it reads no host set, and to fail, running nothing after, when a set in either loop fails, the `lint` rule to run `lint-doc` on a line that ignores no error and the Makefile to unexport `CARGO_ENCODED_RUSTDOCFLAGS` (BUILD-T023), and then `scripts/lint-doc-tests.sh` to check the workspace with every feature and each package under the same reduced sets, a failure of which fails the target too (BUILD-T028). |
@@ -1546,19 +1488,20 @@ with a pattern.
 | Mutation run | `tests/repository/mutants.rs` and `mutants_selects_the_run` in `tests/repository/cycle.rs` (BUILD-T035; see [Mutants of the changed functions](#mutants-of-the-changed-functions)). The run itself is ignored. The others hold which functions a diff touches (`the_mutants_of_a_touched_function_are_chosen`), that the branch is read from where it left main to the working tree (`a_branch_is_read_from_where_it_left_main_to_the_working_tree`, Unix), what cargo-mutants is given (`cargo_mutants_is_given_the_changed_functions_and_every_test`, Unix), when no run is made (`a_run_with_nothing_to_try_is_not_made` and `a_base_git_does_not_know_stops_the_run`, Unix), that a new test target runs on each mutant (`the_tests_of_both_packages_run_on_a_mutant`), which statuses of cargo-mutants pass (`only_a_run_that_was_made_passes`), that the run ends as they say (`the_run_ends_as_cargo_mutants_does`, Unix) and that the target selects the run, passes it the three variables and says how to install the tool. |
 | Conditions of a check | `tests/repository/break_conditions.rs` (BUILD-T054, Unix): the run of `make break-conditions` ([below](#breaking-each-condition-of-a-check)), and its unit tests; `a_run_lists_what_no_test_fails_without` makes the run on a small package with an entry in each list of the report. `break_conditions_selects_the_run` in `cycle.rs` requires the target to select the run. |
 | Test-code documentation | `tests/repository/lint_doc.rs` (BUILD-T028, Unix). `lint_doc_tests_reports_the_docs_of_test_code` runs `scripts/lint-doc-tests.sh` on a workspace it writes, with real Cargo and rustdoc, and requires a broken link to be reported on a `#[test]` function (indented, with other attributes, in a binary, in an integration test), in a test target without a harness, on a `cfg(test)` helper and on a `#[doc(hidden)]` item, a link to a dev-dependency to resolve, the workspace's files to be unchanged, one without the broken links to pass (a `#[test]` outside a test module that uses a dev-dependency included), and a link on a `fn` in a function body or a `thread_local!` static to stay unreported. It runs the script with a `CDPATH`, `-g`, `-O` and `-l` in `RUSTFLAGS`, a compiler cache that is not there and relative paths to Cargo, rustc and rustdoc, and requires a held lock, a failing `find`, and a module or a member outside the copied directories to fail the run, and a second workspace sharing the target directory to get a copy of its own. The script does not apply the levels of a `[lints.rustdoc]` table, so `no_manifest_sets_rustdoc_lints` fails on a manifest that mentions rustdoc. |
-| Task tracking | `tests/repository/tasks.rs` checks that `TODO.md` holds open tasks only (a top-level checkbox item is an open entry `- [ ] **<ID>** …`, and a checked item is reported unless it is a nested step that does not start with a task ID, however marked up), that its "Next task numbers" table has one row per scope in `scopes.yml`, that every open entry and `docs/tasks/` document names a listed scope (a document is a regular file named exactly for its ID in lowercase), that the table repeats no scope, that each row's last taken is the ID just below its next one with a title (so two PRs taking one number conflict in git), that no two open entries share an ID and each heading is exactly its ID, that every task ID named in any tracked text of the tree (untracked files, `docs/tasks/` entries included, other checkouts, build output and by-products are not read; where the tree is not its own git checkout, or git is missing or fails, every text source is read instead, so the check needs no git; a symbolic link the scan would walk or read is reported, not followed, and one that leads nowhere is ignored) is below its scope's next number, so the table counts past every number in use (it cannot see a new task take an old, lower number), that each `docs/tasks/` document is of an open task and says so ("Task detail for"); and that `CHANGELOG.md` merges by union and has one form throughout (`the_changelog_is_one_line_a_pull_request_in_three_groups`, DOC-T057): the sections "## Unreleased", `## <version> — <date>` and, last, "## Baseline"; in each the groups Features, Fixes and Others in that order, all three under "Unreleased" and none empty in the others; and in a group only lines `- **<scope>:** <text> (#<number>)` of at most 120 characters, the scope one of `scopes.yml` or left out, no task ID and no title's type in front, one number at the end, and no number twice in the file; above the sections one line shows the form. A commit of no pull request stands as its first eight digits, never under "Unreleased". `each_other_form_of_a_changelog_line_is_named` breaks each rule. |
-| Milestones | `tests/repository/milestones.rs` (BUILD-T036). `every_milestone_file_lists_each_task_once_and_names_its_release_task`: each `milestones/*.txt` holds, besides `#` comments and empty lines, only `release`, `required`, `if-ready` and `out` lines of one task ID of a listed scope, one release task, at least one required task, no task twice and no carriage return, and `.gitattributes` merges those files by union; the task-tracking check above reads them too, so a listed ID is below its scope's next number. `every_open_entry_is_written_as_the_status_script_reads_it`: each open entry of `TODO.md` starts `- [ ] **`, the one spelling the script reads. `an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists`: where an open `release` or `required` task of a milestone file waits for an open task (its scope's `depends_on`, or with no scope its entry's "Waits for"), that task is `release` or `required` in the same file, so that no counted task waits for one outside the count; an `if-ready` task may also wait for an `if-ready` one, and `out` serves neither. `the_status_script_counts_a_milestone_from_the_tree` (Unix) runs `scripts/status.sh` under bash on a scratch tree: with no version it prints every milestone whose release task is open and with one that milestone alone, a task with no open entry is done, an `out` line is not counted, and an open task is printed by what holds it (first the release task, then an open task that its scope's `depends_on` names or, with no scope, its entry says it waits for, the owner, an open pull request, or nothing), whether or not the marker wraps or the files hold carriage returns; a pull request's title names a task only as a whole word, a long list wraps between IDs, and "Merge turn", printed once, names each open pull request out of draft with the label `merge-turn`, one that names no task included. The pull requests are read from a file the test gives or from a stand-in for `gh`; with no `gh`, a failing one or `STATUS_OFFLINE` they are said to be not read, and a full page is said to be perhaps not all. The stand-in runs the script's filter, which prints "(draft)" and "(merge-turn)", with `jq` where that is installed, as on CI's runner. |
+| Task tracking | `tests/repository/tasks.rs`. `TODO.md`: open entries only, each ID once, each number below its scope's row, each row's last taken just below its next one, each document of an open task; `an_open_entry_has_three_lines_or_is_listed_and_has_not_grown`. `CHANGELOG.md`: `the_changelog_is_one_line_a_pull_request_in_three_groups` has its form, and `each_other_form_of_a_changelog_line_is_named` breaks each rule. It cannot see a new task that takes an old, lower number. |
+| Milestones | `tests/repository/milestones.rs` (BUILD-T036). `every_milestone_file_lists_each_task_once_and_names_its_release_task` has the form of `milestones/*.txt`; `every_open_entry_is_written_as_the_status_script_reads_it`; `an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists`, so that no counted task waits for one outside the count; `the_status_script_counts_a_milestone_from_the_tree` (Unix) runs `scripts/status.sh` on a scratch tree, its `gh` filter with `jq` where that is installed, as on CI's runner. |
 | Homes of decoded-field checks | `tests/repository/decoded_field_homes.rs` (INSPECT-T006). `tests/decoded-field-homes.tsv` names, for each check a `verify` case makes of a decoded field in a certificate's or a CRL's report, the `parse` case or the Rust test that makes the same check, until the redesigned result ([limit-t043.md](tasks/limit-t043.md#tests)) removes the member; its last step deletes the table and this test. `every_row_names_a_check_a_verify_case_makes_and_a_home_that_makes_it`: each row names a `verify` case and an assertion of it that the rule in the file counts; a `case:<id>:<pointer>` home is a `parse` case on the same file that makes, at that pointer, an assertion of the same kind, of the same member of a certificate and with the same value, and of the same certificate where both cases assert its `sha256` (where one does not, the cases' whole output, which the case runner writes to the file `RSSIG_SPEC_REPORT` names, gives the `sha256` of both; the script that compared every row is in `docs/tasks/inspect-t006.md` at commit `019386d`); a `test:<file>::<function>` home is a function in the tree; and a case the table names has a row for each of its counted checks. So a change that removes or renames a listed assertion, case or test changes the table with it. A `verify` case the table does not name may assert a decoded field without a row: `cargo test --locked --test repository every_counted_check_has_a_row -- --ignored` is the recount, run on demand. A step that takes such an assertion out of its case moves its row to `tests/moved-assertions.tsv` (the next row), as CLI-T021 did for the checks under `trust/chain`. |
 | Assertions that left a case | `tests/repository/moved_assertions.rs` (CLI-T021). `tests/moved-assertions.tsv` holds one row for each assertion a step of the redesigned result ([limit-t043.md](tasks/limit-t043.md#tests), "The guard for assertions") took out of a `verify` case: the case, the kind (`json`, `json_absent`, `contains`, or `length` for the length a list was asserted at), the pointer, and the home that makes the assertion now, written as the row above writes one. `every_row_names_an_assertion_that_left_its_case_and_a_home_that_is_there`: the case is a `verify` case that asserts nothing at the pointer any more; a `case:<id>:<pointer>` home is a case that holds an assertion of the row's kind there, and a `test:<file>::<function>` home a function in the tree; and an assertion of what `path` gives of a `trust.chain` (the list, an element, a `sha256`, a subject) has its home at the same place of `path` in the same case. So a change that renames such a case or test, or moves the assertion again, changes the row. `no_verify_case_asserts_under_a_chain`: no `verify` case asserts at or under a `trust/chain`, by `json`, `json_absent` or `contains`, so one added after the move is written against `path`. The table cannot show that no assertion left without a row: the step's pull request gives the script that compares the cases before and after it in its description (CLI-T021: PR #401), and its reviewer runs it again. Neither the script nor this test compares the value a decoded field was asserted at with its home's: the recount of the table above does while the assertion is in its case, and is run before a row moves here. The rows of LIMIT-T053, which merged before the table was there, were copied from the description of PR #408. |
-| Task scopes and citations | `tests/repository/harness.rs`. `every_task_scope_has_its_fields_and_names_what_exists`: the YAML block under "## Task scope" in a `docs/tasks/` document holds the fields of [the template](../.claude/skills/take-task/scope.md) and no other, each of its shape: a date is one of the calendar, `depends_on` is one line `depends_on: [<ID>, <ID>]` as `scripts/status.sh` reads it, and a task under `depends_on` or `touches` has a task ID's shape and a listed scope (it may have finished since). A `#` heading that differs from "## Task scope" in level, case, spacing or indent, or by words or punctuation after it, fails. For an open task each `dir/file.ext` in single backticks under `changes`, `must_not_change` and `done_when` is in the tree unless marked "(new)", each entry under `entries_read` is a heading of an index, and the block may be the claim (`claimed: <date>`) alone. The block of the task a pull request finishes, which its description holds, has no `claimed` and no `not answered`. `words_quoted_from_agents_md_and_testing_md_are_in_them`: where a Markdown file under `docs/` or `.claude/skills/` names AGENTS.md or testing.md and then quotes it (after a backtick, a space, a comma, a colon, "section", a bracket or "'s"), that document holds the quoted words, a heading's among them, in any case and however they wrap. A quotation of one or two words also starts a heading, paragraph, list item or table cell, and two more forms are read: a further quotation joined to the first by a comma, "and" or "or", and one before the name (`"words" in` or `of` it, "rule", "section" or "bullet" allowed between). A further quotation that itself goes on "in" or "of" is not read with the first. A code span that holds a quotation mark cites nothing, so a command's words go in one. |
+| Forms | `tests/repository/forms.rs` (DOC-T034). `every_task_document_has_the_form_or_is_listed_and_has_not_grown`; `the_description_given_has_the_form`, which `make pr-check` runs on a description; `the_templates_and_the_table_of_limits_are_those_checked`. A test named for each fault breaks the form in that way. |
+| Citations | `tests/repository/harness.rs`. `words_quoted_from_agents_md_and_testing_md_are_in_them`: words that a file under `docs/` or `.claude/skills/` quotes right after it names AGENTS.md or testing.md, or before the name with "in" or "of", are in that document. One or two quoted words also start a heading, a paragraph, an item or a cell. A code span cites nothing, so a command's words go in one. |
 | Harness version | `tests/repository/harness.rs`. `the_harness_version_is_the_history_pages_last`: the first line under the title of `docs/harness.md` begins "Version <number> " and links `docs/harness-history.md`, and the headings under that page's "Versions" are `### <number>: ...`, numbered from 1 with none left out or repeated, the last being that number. A later line of `docs/harness.md` that begins "Version <number>", and a `### <number>` heading of the page outside "Versions", fail too. It cannot tell a change that should have raised the number and did not (DOC-T046). |
 | Names documents give | `tests/repository/names.rs` reads every Markdown file that says how things are now: not CHANGELOG.md or `docs/rfc/`. A code span, in the text or in the YAML block of a task scope under `docs/tasks/`, shaped as a Rust name (`snake_case`, `SCREAMING_CASE`, a `CamelCase` of two words or more, alone or as parts of an `a::b` path) is a word of the tree's code (every file but Markdown and the fixtures in the code directories, `Makefile` and `Cargo.toml`, though of `names.rs` only what follows `fn` or `mod`; and file names), is marked "(new)" right after, or is in `tests/repository/foreign-names.txt`, which holds no line that no document gives and no `*` line that takes a name rssig defines. A name of one word or in another language's casing is not read, and, as in the security review, a word in a comment or string counts. No line of rssig's own Rust source is cited (`path.rs:N`, `#LN`, `~N`, "line N", with a comma or "at" between, or a parenthesis, save before `~N`, the number also at the start of the next line; a path that does not start `engine/` is another project's when a name in `names.rs`'s list of references, such as webpki, stands before it on the line with no "rssig" after it; a project the documents come to cite is added to that list). An entry's test field is labelled "Unit tests:", each `snake_case` span outside parentheses in it is a `fn` or `mod` of a `.rs` file the field names, and a field that names a file names such a test or takes them all as "those of" the file. Each variant of a `PredictedDifference` enum under `engine/src/` is named in the glossary and in this document. |
 | Reads of `details` | `product_code_reads_nothing_out_of_details` in `engine/src/trust/tests/boundary_tests.rs` (LIMIT-T055): the engine reads no value back out of an error's `details`, which are for a caller; what it needs of an error the error carries as typed values. The scan counts, in each source file, each form in which product code uses the word (`.details.insert(`, `.details,`), wherever a line breaks, and fails on a form or a count that is not listed there with its reason, and when one of the three names of `Gap::key` stands anywhere else. `every_use_of_details_is_found_in_its_form` holds a sample of each spelling. What it cannot find is in its comment. |
 | Forms of decisions and the manifest | `tests/spec.rs`: an entry's "Decided by" has a form the [entry format](decisions.md#entry-format) lists, and each owner's answer in it its PR; the entry has the [length and shape](decisions.md#length-and-shape) given there. `tests/manifest.rs` (`the_manifest_is_in_its_canonical_print`): `tests/fixtures/manifest.json` is written two spaces a level with every character outside printable ASCII escaped, so a tool that rewrites its escapes fails. |
-| Checks before a push | `tests/repository/pr_check.rs` (BUILD-T033; see [Checks before a push](#checks-before-a-push)). Runs `scripts/pr-check.sh` on repositories of its own, with a stand-in for `gh`: each check passes a good branch and fails one broken in that way; `the_verdict_report_names_its_head_and_inputs` reads `scripts/verdict-report.sh` for the line the check reads, and `the_workflow_makes_the_report_the_command_reads` the workflow and the pr-maintenance skill's commands for the report CI makes (DOC-T040). A rebase for a conflict is made on such a repository for each reason the check gives for a round (DOC-T042). |
+| Checks before a push | `tests/repository/pr_check.rs` (BUILD-T033; see [Checks before a push](#checks-before-a-push)). Runs `scripts/pr-check.sh` on repositories of its own, with a stand-in for `gh`: each check passes a good branch and fails one broken in that way; `the_workflow_makes_the_report_the_script_reads` reads the workflow for the report CI makes (DOC-T040), which `scripts/ci-state.sh` reads. A rebase is made on such a repository for each fact the script prints of one (DOC-T060). |
 | Library jobs | `tests/repository/ci.rs` (`the_library_jobs_run_every_command_once_between_them`, BUILD-T051) reads the jobs `library-features` and `verification-features` of `.github/workflows/ci.yml` and requires both to exist, their `run` lines together to be the commands the check lists, each once and nothing beside them, and no key on either job or its steps that could skip a command or hide its failure. A feature set the jobs gain or lose is changed in that list too. |
 | Lint jobs | `tests/repository/ci.rs` (`the_lint_jobs_run_every_pass_of_make_lint_once_between_them`, BUILD-T052, Unix) reads the jobs `lint` and `lint-sets` of `.github/workflows/ci.yml` and requires both to exist, each of their `run` steps to be `make` with one target, or Clippy for macOS once, the commands those targets print in a dry run to be those `make lint` prints, each as often, and no key on either job or its steps, nor a variable, that could skip a command or hide its failure. A pass `make lint` gains is a step of one of the two. |
-| Build cache | `tests/repository/build_cache.rs` (BUILD-T052, BUILD-T058; see [The build cache](#the-build-cache)). `every_job_restores_its_cache_and_a_push_to_main_alone_saves_it`: each job of `ci.yml` restores its own cache right after the toolchain is installed and ends with the save, whose condition is compared as text, and has no other cache step. `the_verdict_report_restores_what_verify_saved_and_saves_nothing` reads `verdict.yml`. `no_workflow_but_ci_saves_a_build_cache` reads every workflow: each use of the two actions is compared whole, and so is each step that keeps the fuzz or the limbo corpus; any other action must be on the test's list of those that save no cache, at the commit the list gives, and no job may call another workflow. `every_outside_action_is_used_at_its_pinned_commit` moves each use of an outside action in each workflow, the cache action's included, to another commit, a tag, a short commit and none, and requires each to be reported; a pin that moves is changed in the test too (`NO_CACHE`, or `PIN` for the cache action), and asked first (AGENTS.md, "Pre-1.0 flow"). `a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone` compares each of the two actions whole, but for its name, description and comments, with a text in the test, so a change to an action is made there too; it requires the build folders to be those `scripts/build-cache.sh` strips, and the cache action's commit and the restore of the corpus to be those of `fuzz.yml`. On Unix the script is run: `a_changed_input_names_another_cache` changes each input in turn, `nothing_built_from_our_own_code_is_kept` strips a copy of each folder the jobs build in, `cargo_compiles_our_own_code_after_a_strip_and_no_dependency` strips what the Cargo running the tests built and requires that it then finds an error in a changed source older than the build, and that it compiles no dependency again (an older Cargo than 1.100 builds in other folders, so there it compiles them again; a later one that does fails the test), `a_miss_or_half_a_restore_starts_from_nothing` and `both_sides_of_the_verdict_report_get_the_dependencies` cover the rest. That GitHub evaluates the condition, that a cache is found and saves time, and that the corpus is not evicted, no test here can show (BUILD-T057). |
+| Build cache | `tests/repository/build_cache.rs` (BUILD-T052, BUILD-T058; see [The build cache](#the-build-cache)). `every_job_restores_its_cache_and_a_push_to_main_alone_saves_it`: each job of `ci.yml` restores its own cache right after the toolchain is installed and ends with the save, whose condition is compared as text, and has no other cache step. `the_verdict_report_restores_what_verify_saved_and_saves_nothing` reads `verdict.yml`. `no_workflow_but_ci_saves_a_build_cache` reads every workflow: each use of the two actions is compared whole, and so is each step that keeps the fuzz or the limbo corpus; any other action must be on the test's list of those that save no cache, at the commit the list gives, and no job may call another workflow. `every_outside_action_is_used_at_its_pinned_commit` moves each use of an outside action in each workflow, the cache action's included, to another commit, a tag, a short commit and none, and requires each to be reported; a pin that moves is changed in the test too (`NO_CACHE`, or `PIN` for the cache action), and asked first (AGENTS.md, "Ask the owner first"). `a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone` compares each of the two actions whole, but for its name, description and comments, with a text in the test, so a change to an action is made there too; it requires the build folders to be those `scripts/build-cache.sh` strips, and the cache action's commit and the restore of the corpus to be those of `fuzz.yml`. On Unix the script is run: `a_changed_input_names_another_cache` changes each input in turn, `nothing_built_from_our_own_code_is_kept` strips a copy of each folder the jobs build in, `cargo_compiles_our_own_code_after_a_strip_and_no_dependency` strips what the Cargo running the tests built and requires that it then finds an error in a changed source older than the build, and that it compiles no dependency again (an older Cargo than 1.100 builds in other folders, so there it compiles them again; a later one that does fails the test), `a_miss_or_half_a_restore_starts_from_nothing` and `both_sides_of_the_verdict_report_get_the_dependencies` cover the rest. That GitHub evaluates the condition, that a cache is found and saves time, and that the corpus is not evicted, no test here can show (BUILD-T057). |
 | Optimised test dependencies | `tests/repository/ci.rs` (`only_cargo_test_compiles_the_dependencies_optimised`, BUILD-T051) requires the workspace `Cargo.toml` to hold `[profile.test.package."*"]` with `opt-level = 2` and nothing else, and no other profile but `[profile.release]`, whose settings it does not read: on `dev` the table slows `make lint` and `make package-check`, and a `[profile.test]` could optimise the two packages' own code. That `make lint-decoders` takes the setting back is checked in `tests/repository/cycle.rs`. |
 | macOS runs | `tests/repository/ci.rs` (`macos_is_tested_daily_and_by_hand_and_on_no_push`, BUILD-T040) reads `.github/workflows/ci.yml` and requires a run on every push to main, on every pull request, on one daily schedule off the hour and when started by hand, and on nothing else, no job with an `if`, a `needs`, a `continue-on-error`, a `concurrency` or `permissions` of its own, a `verify` job that runs on its matrix, whose only key `os` has `macos-latest` for those two events alone, `ubuntu-latest` for every other job, the concurrency group and the condition under which a newer run cancels an older, each whole, and read permission alone. The expressions are compared as text, not evaluated; steps and timeouts are not read. |
 | Fuzz seed exclusions | `tests/repository/fuzz_seed_exclude.rs` (`every_excluded_seed_fixture_exists_and_has_a_reason`) requires every line of `fuzz/seed-exclude.txt` to name an existing fixture in `tests/fixtures/` and give a reason, and no name twice; `every_seed_fixture_over_the_fuzz_input_limit_is_excluded` requires every fixture that would seed a target of `fuzz/targets.txt` and is longer than the `-max_len` of the Makefile's `FUZZ_FLAGS` to be listed, and fails if it finds no such fixture, so it cannot pass on nothing; `the_seed_script_skips_and_purges_an_excluded_fixture` (Unix) runs the script in a scratch tree and requires it to skip an excluded fixture, delete a hash-named byte copy, keep other files, and fail when the list is missing (BUILD-T025). |
@@ -1582,8 +1525,8 @@ cases run on Unix and the non-UTF-8 name case on Linux.
 
 `make break-conditions` (`tests/repository/break_conditions.rs`, BUILD-T054)
 finds the conditions of a repository check that no test of the check holds. A
-session runs it before round 1 of a pull request that adds or changes one
-(the `review-loop` skill, "Before round 1"). It is on demand: `cargo test`,
+session runs it before the review of a pull request that adds or changes one
+(the `review-loop` skill, "Before a review"). It is on demand: `cargo test`,
 `make quick` and CI do not run it. cargo-mutants (27.1.0) cannot do this: it
 changes libraries, binaries and procedural macros alone, never a test target,
 and takes no operand out of a chain and no alternative out of a pattern.
@@ -2013,8 +1956,7 @@ checks its fields, and checks that each case's `decision` names an entry and
 that no entry names a case (`no_entry_names_a_case`), and that each entry
 keeps to its length and has its Sources and a test or a case, but for three
 lists of exceptions that only shrink (`every_entry_keeps_to_its_shape`,
-[Length and shape](decisions.md#length-and-shape)). See AGENTS.md, "Pinned
-expectations".
+[Length and shape](decisions.md#length-and-shape)). See docs/decisions.md, "Pinned expectations".
 
 No two cases may repeat each other: `tests/spec.rs` fails on two cases equal
 in every field but `id` (TEST-T014), reading `input` as a one-element

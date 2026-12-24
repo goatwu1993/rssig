@@ -8,7 +8,7 @@ title and checkbox. The owner asked for an audit of every decision entry on
 ## How the audit was done
 
 Five read-only auditors checked each entry against its stated authority, under
-AGENTS.md's citation rules: Microsoft's documents first for a Windows-format
+[the rules for sources](../decisions.md#sources): Microsoft's documents first for a Windows-format
 rule; the RFCs, OpenSSL 3a3f1356 and Bouncy Castle bc-java e03fee0b for a
 crypto rule, never osslsigncode, jsign or relic. Each entry was checked for
 (1) a rule that contradicts its authority, (2) sources that do not say what
@@ -186,7 +186,7 @@ citation appears in CRL-001 to CRL-031 (check 3: clean).
 #### F9. BoringSSL tiebreakers have no commit (CRL-008, 018, 020, 028)
 
 - **Severity: low.** Citation, Decided entries.
-- **What is wrong.** Where OpenSSL and Bouncy Castle differ, these entries rest the owner's choice on BoringSSL `main` "(commit not captured)". The choice is written down, so the brief's rule is met. The evidence cannot be checked, though, and AGENTS.md requires a tiebreaker to be "named with its commit". CRL-015 already pins BoringSSL 289645a4.
+- **What is wrong.** Where OpenSSL and Bouncy Castle differ, these entries rest the owner's choice on BoringSSL `main` "(commit not captured)". The choice is written down, so the brief's rule is met. The evidence cannot be checked, though, and docs/decisions.md, "Sources", requires a tiebreaker to name its commit. CRL-015 already pins BoringSSL 289645a4.
 - **Suggested fix.** Pin a commit and recheck the cited lines.
 - **Ask-first:** no.
 
@@ -246,7 +246,7 @@ Pinned sources: OpenSSL 3a3f1356, bc-java e03fee0b. Where an entry cites OpenSSL
   2. Record the RDN-order difference.
   3. Re-cite at the pinned commits.
   4. The owner's Decided choice (PR #79/#82) rested on the claimed Bouncy Castle agreement, so re-confirm it with the owner.
-- **Ask-first?** Correcting the record alone is not ask-first. Any change to the rule, including narrowing it to ASCII folding, changes a Decided acceptance entry, so it is ask-first under Pre-1.0 item 1.
+- **Ask-first?** Correcting the record alone is not ask-first. Any change to the rule, including narrowing it to ASCII folding, changes a Decided acceptance entry, so it is ask-first (AGENTS.md, "Ask the owner first").
 - **Done in CRL-T127 (PR #293):** the owner answered "1 A" (2026-12-15): CRL-041 folds ASCII only, as both references do; fixes 1 to 4 are in its entry, which also records that the JDK's `X509CRLSelector` folds Unicode for selection and Bouncy Castle then sets such a CRL aside (`processCRLB1`). Nothing of F10 is left for this task.
 
 #### F11. CRL-053 (and CRL-015, outside this scope): Bouncy Castle's default is described the wrong way round
@@ -271,7 +271,7 @@ Pinned sources: OpenSSL 3a3f1356, bc-java e03fee0b. Where an entry cites OpenSSL
 - **Checks:** 4 (status mismatch), 2 (drift)
 - **Severity:** low
 - **What is wrong:**
-  1. The body records owner answers ("A: yes, covered", 2026-12-10, and "Keep", 2026-12-15) approving an accept-more consequence. But "Decided by" is "—" and the Status is Observed. AGENTS.md "Pinned expectations" 3 asks for a Decided reason before acceptance is loosened. The reason exists (CRL-017 and CRL-061 are Decided, and the owner approved), but the fields do not show it.
+  1. The body records owner answers ("A: yes, covered", 2026-12-10, and "Keep", 2026-12-15) approving an accept-more consequence. But "Decided by" is "—" and the Status is Observed. docs/decisions.md, "Pinned expectations", asks for a Decided reason before acceptance is loosened. The reason exists (CRL-017 and CRL-061 are Decided, and the owner approved), but the fields do not show it.
   2. The Sources cite "OpenSSL 3.3 (7f736187) ... crypto/x509/x509_vfy.c:1592-1610 (`get_crl_sk`)". Those are the numbers at 3a3f1356. At 7f736187, `get_crl_sk` is at :1134. The http_client.c:507-512 line is correct at 7f736187; at 3a3f1356 it is :541.
 - **Fix:** Name the owner approvals in "Decided by", or point to CRL-061 as the Decided reason. Fix the commit label.
 - **Ask-first?** No.
