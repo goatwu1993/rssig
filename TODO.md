@@ -95,8 +95,8 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T062` | TEST-T061 test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T057` | DOC-T056 docs: Move the changelog's LIB-T031 entry from 0.3.0 to "Unreleased" |
-| `BUILD` | `BUILD-T058` | BUILD-T057 build: Measure the build cache from runs on main and after, and tell the owner the result |
+| `DOC` | `DOC-T058` | DOC-T057 docs: Write the changelog as one line a pull request under Features, Fixes and Others, and refuse any other form |
+| `BUILD` | `BUILD-T059` | BUILD-T058 build: Hold the pinned commit of each outside action by a test |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1097,6 +1097,9 @@ that.
 - [ ] **BUILD-T057** build: Measure the build cache from runs on main and after, and tell the owner the result.
   BUILD-T052's runs could not: a cache is saved only from main. The load time, the size against GitHub's 10 GB and the time from
   a push to its last check stand beside the estimate the owner chose by. Detail in [build-t057.md](docs/tasks/build-t057.md).
+- [ ] **BUILD-T058** build: Hold the pinned commit of each outside action by a test.
+  `no_workflow_but_ci_saves_a_build_cache` knows its listed actions by name: one moved off its pin in `ci.yml`, `limbo.yml` or
+  `verdict.yml` passes every test, though AGENTS.md makes that move ask-first. Found by the review of BUILD-T052 (PR #403).
 
 ### CRL
 
@@ -1555,6 +1558,9 @@ that.
 - [ ] **DOC-T056** docs: Move the changelog's LIB-T031 entry from 0.3.0 to "Unreleased".
   PR #276 added it under 0.3.0 after the release commit `f2cab79`, which lacks the change. It is the only entry of 0.2.0 or 0.3.0
   that its release commit does not have.
+- [ ] **DOC-T057** docs: Write the changelog as one line a pull request under Features, Fixes and Others, and refuse any other form.
+  Owner decision (PR #419): "Each pull request writes a line"; "Convert every release" (2026-12-24). The owner's words, the
+  form and the order of the work are in [doc-t057.md](docs/tasks/doc-t057.md). It takes in DOC-T056.
 
 ### BUILD
 
