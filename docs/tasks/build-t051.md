@@ -203,7 +203,7 @@ before it: Packaged crates (100, 98 and 94 s against at most 92 s), whose builds
 are the same (`cargo package --workspace --locked -v` runs no rustc with
 `opt-level=2`), and Lint, in the group "first" (665 s against at most 573 s).
 Lint is the longest job in all but one of the tabled runs of the change as it
-is, and Library features and no_std in that one ([BUILD-T052](build-t052.md)).
+is, and Library features and no_std in that one.
 
 ### Against the estimates
 

@@ -1,0 +1,59 @@
+name: Restore a job's build cache
+description: >-
+  The dependencies a push to main compiled for this job, if it had the same
+  inputs (docs/testing.md, "The build cache"). A miss or a failure leaves the
+  job to compile everything, as it would without this step.
+
+inputs:
+  job:
+    description: The job of ci.yml whose cache is restored
+    required: true
+
+outputs:
+  key:
+    description: The cache's name, for the save
+    value: ${{ steps.key.outputs.key }}
+  hit:
+    description: "`true` when the cache was restored whole"
+    value: ${{ steps.restore.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Name the cache
+      id: key
+      shell: bash
+      env:
+        JOB: ${{ inputs.job }}
+      run: |
+        key=$(scripts/build-cache.sh key "$JOB")
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+    # No `restore-keys`: a cache made from other inputs is never restored.
+    - name: Restore the dependencies
+      id: restore
+      continue-on-error: true
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      env:
+        # A download that hangs is given up after two minutes, not ten.
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
+      with:
+        # The same list as in ../save-build, or GitHub finds no cache. No
+        # dependency comes from git today: that folder is not there, and is
+        # left out.
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+          fuzz/target
+          limbo/target
+          pkits/target
+        key: ${{ steps.key.outputs.key }}
+    # A restore that broke off is removed. A whole one is stripped again, so
+    # that this job compiles the repository's own code whatever was saved.
+    - name: Keep nothing but whole dependencies
+      if: always()
+      shell: bash
+      env:
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: scripts/build-cache.sh restored "$HIT"

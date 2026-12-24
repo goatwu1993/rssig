@@ -3,7 +3,7 @@
 //!
 //! 1. every target the Makefile lists has a help text on its rule line, and
 //!    `make help` prints them, `help` and `quick` first;
-//! 2. `make quick` runs only commands `make lint` (most of CI's lint job) runs, besides
+//! 2. `make quick` runs only commands `make lint` (most of CI's lint jobs) runs, besides
 //!    the repository tests, so a check that passes it cannot fail CI's lint
 //!    for a reason it checks;
 //! 3. bare `make` runs the tests, not the listing.
@@ -151,7 +151,7 @@ fn a_target_without_help_or_with_stray_help_is_reported() {
 
 /// The commands of `make <target>` (a dry run with Cargo as `echo`), in order.
 #[cfg(unix)]
-fn dry_run(target: &str) -> Vec<String> {
+pub(crate) fn dry_run(target: &str) -> Vec<String> {
     let output = Command::new("make")
         .args(["-n", "-s", "--no-print-directory", "CARGO=echo", target])
         .current_dir(root())
@@ -291,7 +291,7 @@ fn a_help_listing_that_differs_from_the_help_texts_is_reported() {
 }
 
 /// `make quick` runs the repository tests and otherwise only what `make lint`
-/// runs, so the fast check and CI's lint job do not drift apart.
+/// runs, so the fast check and CI's lint jobs do not drift apart.
 #[cfg(unix)]
 #[test]
 fn quick_runs_only_what_lint_runs_besides_the_repository_tests() {

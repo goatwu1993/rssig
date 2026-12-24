@@ -325,6 +325,18 @@ A CI change since, which raises no version:
   this page, where two versions would keep one number. A milestone file merges
   so already.
 
+A CI change since, which raises no version:
+
+- `make lint`'s passes run in two CI jobs side by side, `lint` and `lint-sets`,
+  and CI's jobs start from the dependencies a run on main compiled for the same
+  inputs (BUILD-T052, PR #403; owner, 2026-12-24, to the prompt "CI speed":
+  "Split Lint, add cache", not the recommended "Split Lint"). [How it works and
+  what was measured](testing.md#the-build-cache). No rule asks anything new of a
+  session: `make lint` runs what it ran. A pull request has two lint checks, "Lint"
+  and "Lint feature sets and documentation", and a script that comes to decide what
+  a CI job compiles joins the cache's inputs. Opened BUILD-T057, which measures what
+  the cache saves.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

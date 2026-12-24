@@ -248,7 +248,7 @@ The step "Fuzz every target in fuzz/targets.txt" ends with the names of the
 targets that failed; then follow [Handling a finding](#handling-a-finding),
 whatever the runs after it show.
 
-`make lint` (and therefore the stable Lint job) runs `make fuzz-lint`:
+`make lint`, and CI's stable Lint job, run `make fuzz-lint`:
 `fuzz/check.sh`, then rustfmt and Clippy on the fuzz crate. Clippy type-checks
 every target, so an `rssig-engine` or `rssig` API change that breaks one fails a
 pull request's Lint without nightly. No check of a pull request builds the

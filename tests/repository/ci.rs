@@ -4,10 +4,12 @@
 //! BUILD-T051: the two jobs that share the library's reduced feature sets
 //! run, between them, every command of `LIBRARY_COMMANDS` once, and
 //! `cargo test` alone compiles the dependencies optimised.
+//! BUILD-T052: the two lint jobs run, between them, every command of
+//! `make lint` once.
 
 use yaml_rust2::{Yaml, YamlLoader};
 
-use crate::tasks::read;
+use crate::{build_cache::is_cache_step, tasks::read};
 
 /// The runners of the `verify` job. It is compared as text: GitHub alone
 /// evaluates it.
@@ -294,6 +296,13 @@ fn macos_is_tested_daily_and_by_hand_and_on_no_push() {
     }
 }
 
+/// The steps of the job `name` but the two of its build cache, which
+/// `build_cache.rs` reads.
+fn own_steps<'a>(name: &'a str, job: &'a Yaml) -> impl Iterator<Item = &'a Yaml> {
+    let steps = job["steps"].as_vec().map_or(&[][..], Vec::as_slice);
+    steps.iter().filter(move |step| !is_cache_step(name, step))
+}
+
 /// What is wrong with the two library jobs of the workflow `text`.
 fn library_problems(text: &str) -> Vec<&'static str> {
     let workflow = &YamlLoader::load_from_str(text).unwrap()[0];
@@ -303,8 +312,10 @@ fn library_problems(text: &str) -> Vec<&'static str> {
         return vec!["the library's feature sets are not in their two jobs"];
     }
     let steps = || {
-        jobs.iter()
-            .flat_map(|job| job["steps"].as_vec().map_or(&[][..], Vec::as_slice))
+        LIBRARY_JOBS
+            .iter()
+            .zip(jobs)
+            .flat_map(|(name, job)| own_steps(name, job))
     };
     let mut problems = Vec::new();
     let mut commands: Vec<&str> = steps()
@@ -365,6 +376,138 @@ fn the_library_jobs_run_every_command_once_between_them() {
         assert_eq!(text.matches(from).count(), 1, "not once in ci.yml: {from}");
         assert_eq!(
             library_problems(&text.replacen(from, to, 1)),
+            [problem],
+            "{to}"
+        );
+    }
+}
+
+/// The jobs that share the passes of `make lint` and run side by side.
+#[cfg(unix)]
+const LINT_JOBS: [&str; 2] = ["lint", "lint-sets"];
+
+/// The one command a lint job runs that is no part of `make lint`: Clippy for
+/// macOS, whose target only CI installs.
+#[cfg(unix)]
+const MACOS_CLIPPY: &str =
+    "cargo clippy --locked --target aarch64-apple-darwin --all-targets -- -D warnings";
+
+/// The commands `make <targets>` runs, in order of their text. A dry run
+/// prints the recursive `make` lines too, which the target's own does not.
+#[cfg(unix)]
+fn make_commands(targets: &[&str]) -> Vec<String> {
+    let mut commands: Vec<String> = targets
+        .iter()
+        .flat_map(|target| crate::cycle::dry_run(target))
+        .filter(|line| !line.contains("--no-print-directory"))
+        .collect();
+    commands.sort_unstable();
+    commands
+}
+
+/// What is wrong with the two lint jobs of the workflow `text`.
+#[cfg(unix)]
+fn lint_problems(text: &str) -> Vec<&'static str> {
+    let workflow = &YamlLoader::load_from_str(text).unwrap()[0];
+    let jobs = LINT_JOBS.map(|name| &workflow["jobs"][name]);
+    if jobs.iter().any(|job| job.is_badvalue()) {
+        return vec!["the passes of `make lint` are not in their two jobs"];
+    }
+    let steps = || {
+        LINT_JOBS
+            .iter()
+            .zip(jobs)
+            .flat_map(|(name, job)| own_steps(name, job))
+    };
+    let mut problems = Vec::new();
+    let (made, others): (Vec<&str>, Vec<&str>) = steps()
+        .filter_map(|step| step["run"].as_str())
+        .partition(|run| run.starts_with("make "));
+    if others != [MACOS_CLIPPY] {
+        problems.push("a lint job runs something else than a pass or Clippy for macOS");
+    }
+    // One target a step, so that a pass is a step with its own time, and a
+    // name alone, so that nothing after it hides a failure.
+    let targets: Vec<&str> = made.iter().map(|run| &run["make ".len()..]).collect();
+    let name = |target: &&str| target.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+    if !targets.iter().all(name) {
+        problems.push("a step of a lint job is not `make` with one target");
+    } else if make_commands(&targets) != make_commands(&["lint"]) {
+        problems.push("the lint jobs do not run each command of `make lint` once between them");
+    }
+    let color = YamlLoader::load_from_str("CARGO_TERM_COLOR: always").unwrap();
+    // As in the library jobs; and the Makefile takes `CARGO`, and more, from
+    // the environment.
+    let plain = workflow["env"].is_badvalue()
+        && jobs.iter().all(|job| {
+            only_keys(job, &["name", "runs-on", "timeout-minutes", "env", "steps"])
+                && job["env"] == color[0]
+        })
+        && steps().all(|step| {
+            only_keys(step, &["name", "run"]) || only_keys(step, &["name", "uses", "with"])
+        });
+    if !plain {
+        problems.push("a lint job or one of its steps has another key");
+    }
+    problems
+}
+
+#[test]
+#[cfg(unix)]
+fn the_lint_jobs_run_every_pass_of_make_lint_once_between_them() {
+    let text = read(".github/workflows/ci.yml");
+    assert_eq!(lint_problems(&text), Vec::<&str>::new());
+    // Each pass is found missing, and found in both jobs or twice in one.
+    let once = "the lint jobs do not run each command of `make lint` once between them";
+    let passes: Vec<&str> = text
+        .lines()
+        .filter(|line| line.starts_with("        run: make ") && line.contains("lint"))
+        .collect();
+    assert!(passes.len() > 2, "{passes:?}");
+    let first = "        run: make fuzz-lint\n";
+    let last = "        run: make lint-doc\n";
+    for pass in &passes {
+        let pass = format!("{pass}\n");
+        assert_eq!(text.matches(&pass).count(), 1, "not once in ci.yml: {pass}");
+        // Left out, by a target that runs nothing of `make lint`.
+        let gone = text.replacen(&pass, "        run: make build\n", 1);
+        assert_eq!(lint_problems(&gone), [once], "{pass}");
+        for beside in [first, last] {
+            let twice = format!("{beside}      - name: Again\n{pass}");
+            let broken = text.replacen(beside, &twice, 1);
+            assert_eq!(lint_problems(&broken), [once], "{pass}");
+        }
+    }
+    // Each other rule finds a copy broken in that way, and nothing else in it.
+    let key = "a lint job or one of its steps has another key";
+    let target = "a step of a lint job is not `make` with one target";
+    let macos = format!("        run: {MACOS_CLIPPY}\n");
+    let forgiven = last.replace('\n', " || true\n");
+    let skipped = format!("{last}        if: github.event_name == 'push'\n");
+    let unseen = format!("{last}        continue-on-error: true\n");
+    let name = "    name: Lint\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    env:\n";
+    let stubbed = format!("{name}      CARGO: \"true\"\n");
+    for (from, to, problem) in [
+        (
+            "  lint-sets:\n",
+            "  sets:\n",
+            "the passes of `make lint` are not in their two jobs",
+        ),
+        (last, forgiven.as_str(), target),
+        (last, "        run: make lint-doc CARGO=true\n", target),
+        (last, &skipped, key),
+        (last, &unseen, key),
+        (name, &stubbed, key),
+        ("\njobs:\n", "\nenv: {CARGO: \"true\"}\njobs:\n", key),
+        (
+            &macos,
+            "        run: cargo fmt --check\n",
+            "a lint job runs something else than a pass or Clippy for macOS",
+        ),
+    ] {
+        assert_eq!(text.matches(from).count(), 1, "not once in ci.yml: {from}");
+        assert_eq!(
+            lint_problems(&text.replacen(from, to, 1)),
             [problem],
             "{to}"
         );

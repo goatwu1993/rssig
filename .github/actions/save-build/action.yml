@@ -1,0 +1,41 @@
+name: Save a job's build cache
+description: >-
+  The dependencies this job compiled, for later runs with the same inputs
+  (docs/testing.md, "The build cache"). A step that uses this runs on a push
+  to main alone: a repository test requires it.
+
+inputs:
+  key:
+    description: The name restore-build gave the cache
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Prints the size of each build folder that is left.
+    - name: Strip what the repository's own code left
+      shell: bash
+      run: scripts/build-cache.sh strip
+    # When the repository's caches exceed its limit, GitHub deletes those used
+    # longest ago. What fuzzing added to the corpus would be lost with it, so
+    # the corpus is used here, by the step of fuzz.yml, right before a save that
+    # may exceed the limit. What it restores is not saved below.
+    - name: Restore the fuzz corpus, so that GitHub does not evict it
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: fuzz/corpus
+        key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: fuzz-corpus-
+    - name: Save the dependencies
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        # The same list as in ../restore-build.
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+          fuzz/target
+          limbo/target
+          pkits/target
+        key: ${{ inputs.key }}

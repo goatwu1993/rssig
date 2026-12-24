@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T062` | TEST-T061 test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T057` | DOC-T056 docs: Move the changelog's LIB-T031 entry from 0.3.0 to "Unreleased" |
-| `BUILD` | `BUILD-T057` | BUILD-T056 build: Show when a fuzz corpus could not be shrunk |
+| `BUILD` | `BUILD-T058` | BUILD-T057 build: Measure the build cache from runs on main and after, and tell the owner the result |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1082,9 +1082,6 @@ that.
 - [ ] **BUILD-T050** docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target.
   Owner decision (PR #388): "make sure task add fuzz target" (2026-12-23). AGENTS.md, "Fuzzing", asks for the target,
   and nothing checks it. Detail in [build-t050.md](docs/tasks/build-t050.md).
-- [ ] **BUILD-T052** build: Measure a build cache and a split Lint job now that dependencies are optimised.
-  A build cache was estimated to save too little to be offered, before BUILD-T051 made compiling take longer; a split of the Lint
-  job, whose Clippy and documentation passes run one after another, was not offered. Neither was measured. Detail in [build-t052.md](docs/tasks/build-t052.md).
 - [ ] **BUILD-T053** build: Keep two sessions' builds out of one target directory.
   Two checkouts that name one `CARGO_TARGET_DIR` can run each other's test binaries. Make the sharing fail, or
   the name unique. Detail in [build-t053.md](docs/tasks/build-t053.md).
@@ -1097,6 +1094,9 @@ that.
 - [ ] **BUILD-T056** build: Show when a fuzz corpus could not be shrunk.
   `cargo fuzz cmin` exits 0 when its merge fails, so `make fuzz-cmin` passes and the corpus is saved unshrunk.
   Detail in [build-t056.md](docs/tasks/build-t056.md).
+- [ ] **BUILD-T057** build: Measure the build cache from runs on main and after, and tell the owner the result.
+  BUILD-T052's runs could not: a cache is saved only from main. The load time, the size against GitHub's 10 GB and the time from
+  a push to its last check stand beside the estimate the owner chose by. Detail in [build-t057.md](docs/tasks/build-t057.md).
 
 ### CRL
 
