@@ -95,7 +95,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T061` | TEST-T060 test: Find, or record as accepted, what the scan of `details` cannot see |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T050` | DOC-T049 docs: Close the gaps the cold-start audit of PR #382 found outside its change |
+| `DOC` | `DOC-T051` | DOC-T050 docs: Check a change's new sentences against the code before round 1 |
 | `BUILD` | `BUILD-T054` | BUILD-T053 build: Keep two sessions' builds out of one target directory |
 
 ## P0 — Verification correctness and bounded work
@@ -1524,6 +1524,9 @@ that.
 - [ ] **DOC-T049** docs: Close the gaps the cold-start audit of PR #382 found outside its change (owner decision: some items change AGENTS.md or what a skill asks).
   How tasks are ordered and a claim is given up, what a scope and a report must hold, and rules two texts give differently; the list is in
   [doc-t049.md](docs/tasks/doc-t049.md), which says which items are asked first.
+- [ ] **DOC-T050** docs: Check a change's new sentences against the code before round 1.
+  A round that finds wording alone costs a whole review; one read of the sentences before round 1 may spare
+  several. Detail in [doc-t050.md](docs/tasks/doc-t050.md).
 
 ### BUILD
 

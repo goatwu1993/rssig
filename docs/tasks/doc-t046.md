@@ -31,3 +31,13 @@ Whether a change to a rule that a document holds, one AGENTS.md or a skill
 sends a session to (testing.md "Measured figures", the checklist of
 [release.md](../release.md#release-checklist)), raises the version. It raises
 none today.
+
+Whether a new repository check of one task's own data raises the version. The
+case: PR #394 (INSPECT-T006) adds `tests/repository/decoded_field_homes.rs`,
+which fails when a change removes or renames an assertion, a case or a test
+that `tests/decoded-field-homes.tsv` lists and leaves the row as it was.
+[harness.md](../harness.md) has the version rise when a change to a checking
+script changes what a session does, which can be read to cover it. It was
+left unraised (coordinating session, 2026-12-24), on the precedent of PR #391,
+whose two new repository checks of CI's jobs bind a session that edits
+`ci.yml` or a profile and raised none.
