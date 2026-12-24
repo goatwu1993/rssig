@@ -47503,6 +47503,623 @@
       }
     },
     {
+      "id": "path-022-good-email-subject",
+      "input": "good-path-email-subject.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "2f37abfb5debd0e95911908cdb2442ea2fc7090f83785c2a1306a221fc6407d9"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-email-subject-not-permitted",
+      "input": "good-path-email-subject.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-email-permitted.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-email-subject-excluded",
+      "input": "good-path-email-subject.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-email-excluded.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
+      "id": "path-022-good-email-subject-beside-dns-name",
+      "input": "good-path-email-subject-dns-name.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-constrained.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "e2be6f69e1af70f0fb51c201727cf234b4e2dc672c9355acc9bcca51cd40b6d6"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "89978bd8d1aacb06c9f4b202859d5eea4d8c3c5b78622dbfeaf7ec465848cfdd"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-email-subject-beside-dns-name-excluded",
+      "input": "good-path-email-subject-dns-name.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-email-excluded.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
+      "id": "path-022-good-smtp-utf8-mailbox",
+      "input": "good-path-smtp-utf8-mailbox.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "57c4106c9e21a7a9125970e402b7a0ab84bdf88b3239d930418e2c84c9cc3190"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-smtp-utf8-mailbox-not-permitted",
+      "input": "good-path-smtp-utf8-mailbox.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-email-permitted.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-smtp-utf8-mailbox-excluded",
+      "input": "good-path-smtp-utf8-mailbox.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-email-excluded.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
+      "id": "path-022-good-no-email-under-email-constraint",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-email-permitted.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "chain": [
+                      {
+                        "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                      },
+                      {
+                        "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                      },
+                      {
+                        "sha256": "89034909333af77235c4abb9fed2b73c524c04651bbe6020d60e9327078f5db9"
+                      }
+                    ],
+                    "validation_time": 1800000000,
+                    "required_eku": {
+                      "oid": "1.3.6.1.5.5.7.3.3"
+                    },
+                    "revocation": {
+                      "status": "good",
+                      "method": "crl"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-good-rollover-beside-a-root-with-an-email-constraint",
+      "input": "good-path-rollover-email-subject.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-email-excluded.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-rollover.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-good-second-root-beside-an-undecodable-root-with-an-email-constraint",
+      "input": "good-path-rollover-email-subject.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-email-excluded-eku-not-oids.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-good-second-root-beside-a-constrained-root-with-a-malformed-ski",
+      "input": "good-path-rollover-email-subject.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-email-excluded-undecodable-ski.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
+      "input": "good-path-rollover-email-subject.exe",
+      "decision": "CRL-008",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-rollover.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "ambiguous_issuer_keys"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for",
+      "input": "good-path-rollover-email-subject.exe",
+      "decision": "CRL-048",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "bc92f83d83089995bf7861d15bfa24faba305e3942547cdb1bba0a0463217c49": "path-rollover-akid-revoked-signer.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-other-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-rollover-akid.crl",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "crl_requests": [],
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-023-bad-root-empty-permitted",
       "input": "good-path-root-name.exe",
       "decision": "PATH-023",

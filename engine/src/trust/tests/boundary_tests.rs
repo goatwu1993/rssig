@@ -1953,6 +1953,9 @@ const UNITS: [Unit; 3] = [
             "domain::hex",
             // A path error names an OID from its octets.
             "oid::exact_oid",
+            // A type that is no DER OID cannot be told from an email name's
+            // (PATH-022).
+            "oid::is_oid_content",
         ],
         // An issuer is found by OpenSSL's name comparison, `names`
         // (PATH-037).

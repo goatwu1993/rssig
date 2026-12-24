@@ -1189,6 +1189,24 @@ does not decode or at a work limit. `crl_distribution_points` returns
 `ErrorCode::InvalidCertificate` for such a cRLDistributionPoints.
 Integrity-only verification builds no path and does not change.
 
+#### An email name under an rfc822Name constraint fails the path
+
+A signer, timestamp signer, RDP signer or intermediate with an emailAddress in
+its subject, or a SmtpUTF8Mailbox in its subjectAltName, could verify under a
+root or intermediate whose rfc822Name name constraint it broke. Under any such
+constraint, one that permits the address included, it now fails with
+`ErrorCode::CertificateChainInvalid` at `Stage::CertificateChain`, its
+`details` `failure` `name_constraint_violation`, as a certificate with an
+rfc822Name does
+([PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed);
+PATH-T073). A signature whose first path fails so can now verify by a later
+path that is valid on its own, where that first path failed as
+`ambiguous_issuer_keys`, at a root whose extension does not decode or at a work
+limit. The `CrlSource` is not asked about a certificate only on that path, so an abort,
+a CRL that revokes another certificate, a body that does not load or a full
+store that only such a request would have caused no longer rejects the file.
+Integrity-only verification builds no path and does not change.
+
 #### A certificate with a name over 1 MiB or over 16,384 fields is refused
 
 A certificate whose issuer or subject takes more than 1,048,576 octets, or

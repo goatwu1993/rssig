@@ -167,6 +167,40 @@ pub(crate) mod forge {
         extension(&id_ce(30), true, &seq(&fields))
     }
 
+    /// An RDN of one emailAddress attribute (1.2.840.113549.1.9.1).
+    pub(crate) fn email_rdn(address: &str) -> Vec<u8> {
+        tlv(0x31, &email_attribute(address))
+    }
+
+    pub(crate) fn email_attribute(address: &str) -> Vec<u8> {
+        seq(&[
+            tlv(0x06, &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 9, 1]),
+            tlv(0x16, address.as_bytes()),
+        ])
+    }
+
+    /// `CN=<cn>, emailAddress=<address>`.
+    pub(crate) fn name_with_email(cn: &str, address: &str) -> Vec<u8> {
+        let mut rdns = name(cn)[2..].to_vec();
+        rdns.extend(email_rdn(address));
+        tlv(0x30, &rdns)
+    }
+
+    /// An otherName of the type `id` (an OID's content octets) whose value is
+    /// `value` as a UTF8String.
+    pub(crate) fn other_name(id: &[u8], value: &str) -> Vec<u8> {
+        let value = tlv(0xa0, &tlv(0x0c, value.as_bytes()));
+        tlv(0xa0, &[tlv(0x06, id), value].concat())
+    }
+
+    /// id-on-SmtpUTF8Mailbox (1.3.6.1.5.5.7.8.9, RFC 9598).
+    pub(crate) const SMTP_UTF8_MAILBOX: &[u8] = &[0x2b, 6, 1, 5, 5, 7, 8, 9];
+
+    /// An rfc822Name, or a constraint on one.
+    pub(crate) fn email(value: &str) -> Vec<u8> {
+        tlv(0x81, value.as_bytes())
+    }
+
     /// A certificate, field by field. Each field is its whole encoding, so a
     /// test can replace any one of them.
     #[derive(Clone)]
@@ -1888,6 +1922,45 @@ fn a_path_failed_for_forbidden_constraints_does_not_stop_the_search() {
         .fails(PathError::MaximumNameConstraintComparisonsExceeded);
 }
 
+/// PATH-022: a path that fails for an email name does not stop the search:
+/// the next candidate is tried, as after any rejected candidate (PATH-009),
+/// and the comparisons the rest of its names would have cost are not spent,
+/// nor what rssig's check, which it is never offered to, would have charged.
+/// Before PATH-T073 a SmtpUTF8Mailbox was compared with no rfc822Name
+/// constraint, so this search went on to the other names and stopped at the
+/// limit, as it still does for an otherName of another type.
+#[test]
+fn a_path_failed_for_an_email_name_does_not_stop_the_search() {
+    let mut bases = vec![forge::email("example.com")];
+    bases.extend((0..500).map(|i| forge::dns(&alloc::format!("d{i}.example"))));
+    let (root, plain, leaf) = basic();
+    let mut costly = plain
+        .clone()
+        .with(forge::name_constraints(None, Some(&bases)));
+    costly.serial = tlv(0x02, &[77]);
+    let signer = |id: &[u8]| {
+        let mut names = vec![forge::other_name(id, "\u{51fa}@example.com")];
+        names.extend((0..500).map(|i| forge::dns(&alloc::format!("n{i}.test"))));
+        leaf.clone().with(forge::san(&names))
+    };
+    let budget = Budget::default();
+    let mailbox = signer(forge::SMTP_UTF8_MAILBOX);
+    let offered = Cell::new(0);
+    let counting = |_| {
+        offered.set(offered.get() + 1);
+        Ok(())
+    };
+    match Chain::new(&mailbox, &[&costly, &plain], &root).run_in(&budget, &counting) {
+        Outcome::Accepted(path, _) => assert_eq!(path, [1]),
+        other => panic!("expected the path through `plain`, got {other:?}"),
+    }
+    assert_eq!(budget.name_constraint_comparisons.used(), 1);
+    assert_eq!(offered.get(), 1, "only the path through `plain`");
+    let other = signer(&[0x2b, 6, 1, 4, 1, 0x82, 0x37, 0x14, 2, 3]);
+    Chain::new(&other, &[&costly, &plain], &root)
+        .fails(PathError::MaximumNameConstraintComparisonsExceeded);
+}
+
 /// A root with 500 DNS subtrees, an issuer, and a signer with `names` names.
 fn named(names: usize) -> (Forged, Forged, Forged) {
     let bases: Vec<Vec<u8>> = (0..500)
@@ -2357,6 +2430,162 @@ fn directory_names_uris_and_other_forms_are_not_processed() {
         ]),
     );
     Chain::new(&leaf, &[&ca], &root.with(trailing)).fails(PathError::BadDer);
+}
+
+/// PATH-022 (PATH-T073): an emailAddress in a subject and a SmtpUTF8Mailbox in
+/// a subjectAltName fail under any rfc822Name constraint, permitted or
+/// excluded, whether the address is inside the subtree or not, as an
+/// rfc822Name does; webpki 0.103.16 compares neither with one. A constraint
+/// of another form is not compared with them.
+#[test]
+fn an_email_name_fails_under_any_email_constraint() {
+    let (root, ca, leaf) = basic();
+    let mailbox = forge::other_name(forge::SMTP_UTF8_MAILBOX, "\u{51fa}@example.com");
+    let mut subject = leaf.clone();
+    subject.subject = forge::name_with_email("publisher", "a@example.com");
+    let beside = subject
+        .clone()
+        .with(forge::san(&[forge::dns("a.example.com")]));
+    // The attribute after another in one RDN, and one whose value is no
+    // IA5String, count alike.
+    let mut multi_valued = leaf.clone();
+    let cn = forge::name("publisher")[4..].to_vec();
+    multi_valued.subject = forge::seq(&[tlv(
+        0x31,
+        &[cn, forge::email_attribute("a@example.com")].concat(),
+    )]);
+    let mut utf8 = leaf.clone();
+    let mut attribute = forge::email_attribute("a@example.com");
+    attribute[13] = 0x0c;
+    utf8.subject = forge::seq(&[tlv(0x31, &attribute)]);
+    let signers = [
+        subject,
+        beside.clone(),
+        multi_valued,
+        utf8,
+        leaf.clone()
+            .with(forge::san(std::slice::from_ref(&mailbox))),
+        leaf.clone()
+            .with(forge::san(&[forge::dns("a.example.com"), mailbox.clone()])),
+        // An otherName whose type is no DER OID (a padded arc), or that holds
+        // no type, cannot be told from a mailbox.
+        leaf.clone().with(forge::san(&[forge::other_name(
+            &[0x2b, 6, 1, 5, 5, 7, 8, 0x80, 9],
+            "a@example.com",
+        )])),
+        leaf.clone().with(forge::san(&[tlv(0xa0, &[])])),
+    ];
+    let constraints = |bases: &[Vec<u8>]| {
+        [
+            forge::name_constraints(Some(bases), None),
+            forge::name_constraints(None, Some(bases)),
+        ]
+    };
+    for signer in &signers {
+        Chain::new(signer, &[&ca], &root).accepts(&[0]);
+        for host in ["example.com", "example.org"] {
+            for constraint in constraints(&[forge::email(host)]) {
+                // At the root and at an intermediate.
+                Chain::new(signer, &[&ca], &root.clone().with(constraint.clone()))
+                    .fails(PathError::NameConstraintViolation);
+                Chain::new(signer, &[&ca.clone().with(constraint)], &root)
+                    .fails(PathError::NameConstraintViolation);
+            }
+        }
+        // A constraint of another form beside them is not one on them.
+        let ip = tlv(0x87, &[10, 0, 0, 0, 255, 0, 0, 0]);
+        for bases in [vec![ip], vec![tlv(0x86, b"example.org")]] {
+            for constraint in constraints(&bases) {
+                Chain::new(signer, &[&ca], &root.clone().with(constraint)).accepts(&[0]);
+            }
+        }
+    }
+    // An intermediate's own subject.
+    let mut named_ca = ca.clone();
+    named_ca.subject = forge::name_with_email("issuer", "ca@example.com");
+    let mut under = leaf.clone();
+    under.issuer = named_ca.subject.clone();
+    Chain::new(&under, &[&named_ca], &root).accepts(&[0]);
+    for constraint in constraints(&[forge::email("example.com")]) {
+        Chain::new(&under, &[&named_ca], &root.clone().with(constraint))
+            .fails(PathError::NameConstraintViolation);
+    }
+    // A self-issued intermediate, a CA's new key under its own name, is not
+    // exempt until PATH-T036, though the signer holds no email name. What is
+    // reported is the shorter path's failure, which skips the new key.
+    let mut new_key = Forged::ca("issuer", 5, "issuer", 2);
+    new_key.subject = named_ca.subject.clone();
+    new_key.issuer = named_ca.subject.clone();
+    let mut below = Forged::leaf("publisher", 3, "issuer", 5);
+    below.issuer = named_ca.subject.clone();
+    Chain::new(&below, &[&new_key, &named_ca], &root).accepts(&[0, 1]);
+    for constraint in constraints(&[forge::email("example.com")]) {
+        let above = named_ca.clone().with(constraint);
+        Chain::new(&below, &[&new_key, &above], &root)
+            .fails(PathError::InvalidSignatureForPublicKey);
+    }
+    // No email name: another otherName, one whose type has an arc past 128
+    // bits among them, and an emailAddress in a directoryName of the
+    // subjectAltName, which RFC 5280 does not name.
+    let upn = forge::other_name(&[0x2b, 6, 1, 4, 1, 0x82, 0x37, 0x14, 2, 3], "a@example.com");
+    let directory = tlv(0xa4, &forge::name_with_email("x", "a@example.com"));
+    let long = forge::other_name(
+        &[&[0x2a][..], &[0xff; 20], &[0x7f]].concat(),
+        "a@example.com",
+    );
+    for name in [upn, long, directory] {
+        for constraint in constraints(&[forge::email("example.com")]) {
+            let signer = leaf.clone().with(forge::san(std::slice::from_ref(&name)));
+            Chain::new(&signer, &[&ca], &root.clone().with(constraint)).accepts(&[0]);
+        }
+    }
+    // An otherName, a mailbox among them, still fails any otherName
+    // constraint.
+    for constraint in constraints(std::slice::from_ref(&mailbox)) {
+        let signer = leaf
+            .clone()
+            .with(forge::san(std::slice::from_ref(&mailbox)));
+        Chain::new(&signer, &[&ca], &root.clone().with(constraint))
+            .fails(PathError::NameConstraintViolation);
+    }
+}
+
+/// A subject that does not read as far as each attribute's type, or that holds
+/// an attribute whose type is no DER OID, counts as holding an emailAddress: `certificate_from_der` refuses such
+/// a certificate before a verification builds a path (PATH-033), but the
+/// builder does not rest on it.
+#[test]
+fn a_subject_that_does_not_read_counts_as_an_email_name() {
+    use super::names::holds_email_address;
+    let content = |name: Vec<u8>| name[2..].to_vec();
+    let typed = |id: &[u8]| {
+        let attribute = forge::seq(&[tlv(0x06, id), tlv(0x0c, b"x")]);
+        tlv(0x31, &attribute)
+    };
+    assert!(!holds_email_address(&[]));
+    assert!(!holds_email_address(&content(forge::name("x"))));
+    assert!(holds_email_address(&content(forge::name_with_email(
+        "x", "a@b"
+    ))));
+    for unread in [
+        vec![0x31],
+        tlv(0x30, &[]),
+        tlv(0x31, &[0x05, 0x00]),
+        tlv(0x31, &forge::seq(&[vec![0x05, 0x00]])),
+        // An empty type, and emailAddress with a padded arc, with a leading
+        // 0x80 and with its last arc left open.
+        typed(&[]),
+        typed(&[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x80, 0x01]),
+        typed(&[0x80, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x01]),
+        typed(&[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x81]),
+    ] {
+        assert!(holds_email_address(&unread), "{unread:02x?}");
+    }
+    // A DER OID of another type is not one, however long its arc.
+    let long = [&[0x2a][..], &[0xff; 20], &[0x7f]].concat();
+    for other in [&[0x2a, 0x03, 0x04][..], &long] {
+        assert!(!holds_email_address(&typed(other)), "{other:02x?}");
+    }
 }
 
 /// PATH-023 (PATH-T033): a nameConstraints with neither subtree list, or

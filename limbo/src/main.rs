@@ -971,7 +971,7 @@ fn with_differential(
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
          | Searches skipped: a budget refused a charge | {} |\n\
-         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-027, PATH-023, PATH-036, PATH-037, PATH-039) | {} |\n\
+         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers with a predicted difference, read as predicted (PATH-027) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
@@ -1405,7 +1405,7 @@ mod tests {
         assert!(
             totals.contains(
                 "| Searches compared with the prediction where a certificate, a root \
-                 or the search's names have a predicted difference (PATH-027, PATH-023, PATH-036, PATH-037, PATH-039) | 7 |"
+                 or the search's names have a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039) | 7 |"
             ),
             "{text}"
         );

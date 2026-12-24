@@ -345,15 +345,17 @@ reason.)
 | Total | 249 | 206 | 165 | 0 | 17 | 24 | 9 | 34 | 0 |
 
 **The two builders never differ but where they must.** The path
-differential compared 272 accepted and 290 rejected searches and 743 signer
-readings over the 249 rows (the run of 2026-12-24, CRL-T132), judged or not, and skipped none. 174 searches
+differential compared 272 accepted and 287 rejected searches and 743 signer
+readings over the 249 rows (the run of 2026-12-24, PATH-T073), judged or not, and skipped none. 177 searches
 were compared with a prediction (a predicted difference): those that read a
 certificate with a critical policy extension, which rssig processes
-(PATH-027) and webpki 0.103.16 rejects, and since PATH-037 (2026-12-15) the
+(PATH-027) and webpki 0.103.16 rejects; since PATH-037 (2026-12-15) the
 15 of 4.3.3, 4.3.4, 4.3.5, 4.3.10 and 4.3.11, whose names are the same as
-OpenSSL compares names and not the same bytes, which webpki tells apart; in
-each, webpki did exactly what rssig's builder with that reading undone
-predicts. On every other search,
+OpenSSL compares names and not the same bytes, which webpki tells apart; and
+since PATH-T073 the 3 of 4.13.29, whose signer has an emailAddress in its
+subject under an rfc822Name constraint, which webpki does not compare with it
+(PATH-022); in each, webpki did exactly what rssig's builder with that reading or rule
+undone predicts. On every other search,
 of every file of the suite, as given and re-encoded, with and without
 rssig's check and its revocation verdicts, rssig's builder reads, searches,
 accepts and reports as webpki does.

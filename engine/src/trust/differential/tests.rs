@@ -1016,7 +1016,7 @@ fn an_unpredicted_difference_beside_a_predicted_one_panics() {
             &Budget::default(),
         ),
         "it charges 3 signature check(s) and 472 hashed octet(s), rssig's builder with its \
-         predicted differences undone (PATH-023, PATH-027, PATH-036, PATH-037, PATH-039) 2 \
+         predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039) 2 \
          and 472",
     );
 }
@@ -1468,4 +1468,75 @@ fn a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction() {
         PredictedDifference::of_search(&inputs.signer, &candidates, &roots)[0].1,
         PredictedDifference::LeadingPeriodDnsConstraint
     );
+}
+
+/// PATH-022 (PATH-T073): a search in which a root or a candidate has an
+/// rfc822Name constraint and the signer or a candidate an email name webpki
+/// 0.103.16 compares with none is compared with the prediction, which
+/// compares neither, and counted as predicted: webpki as it is matches it, and
+/// rssig's own builder in webpki's place does not. Without either half there
+/// is no predicted difference.
+#[test]
+fn an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_prediction() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let mut subject = leaf.clone();
+    subject.subject = forge::name_with_email("publisher", "a@example.com");
+    let mailbox = leaf.clone().with(forge::san(&[forge::other_name(
+        forge::SMTP_UTF8_MAILBOX,
+        "\u{51fa}@example.com",
+    )]));
+    let mut named_ca = ca.clone();
+    named_ca.subject = forge::name_with_email("issuer", "ca@example.com");
+    let mut under = leaf.clone();
+    under.issuer = named_ca.subject.clone();
+    // The rfc822Name second, after a leading-period dNSName no name is
+    // compared with, is still found.
+    let bases = [forge::dns(".example.com"), forge::email("example.com")];
+    let permitted = forge::name_constraints(Some(&bases[1..]), None);
+    let excluded = forge::name_constraints(None, Some(&bases));
+    let inputs = |signer: &Forged, candidate: &Forged, root: &Forged| Inputs {
+        signer: signer.der(),
+        candidates: vec![candidate.der()],
+        roots: vec![root.der()],
+    };
+    let found = |inputs: &Inputs| {
+        let candidates = [CertificateDer::from(inputs.candidates[0].clone())];
+        let roots = [CertificateDer::from(inputs.roots[0].clone())];
+        PredictedDifference::of_search(&inputs.signer, &candidates, &roots)
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect::<Vec<_>>()
+    };
+    for constraint in [permitted, excluded] {
+        let constrained = root.clone().with(constraint.clone());
+        for inputs in [
+            inputs(&subject, &ca, &constrained),
+            inputs(&mailbox, &ca, &constrained),
+            inputs(&subject, &ca.clone().with(constraint.clone()), &root),
+            inputs(&under, &named_ca, &constrained),
+        ] {
+            assert_eq!(found(&inputs), [PredictedDifference::EmailNameConstraint]);
+            assert_eq!(
+                compared::<Webpki>(&inputs, &|_| Ok(()), &Budget::default()),
+                (None, Some(Compared::Predicted))
+            );
+            // The prediction is webpki's acceptance, not rssig's rejection.
+            assert!(compare::<Rssig>(&inputs, &|_| Ok(()), &Budget::default()).is_some());
+        }
+        // The constraint with no email name, and an email name with no such
+        // constraint: rssig's builder is compared itself.
+        for inputs in [
+            inputs(&leaf, &ca, &constrained),
+            inputs(&subject, &ca, &root),
+            inputs(&mailbox, &ca, &root),
+        ] {
+            assert!(found(&inputs).is_empty());
+            assert_eq!(
+                compared::<Webpki>(&inputs, &|_| Ok(()), &Budget::default()),
+                (None, Some(Compared::Accepted))
+            );
+        }
+    }
 }

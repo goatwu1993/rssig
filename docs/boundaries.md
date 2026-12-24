@@ -196,9 +196,9 @@ full CRL alone still clears it
 ([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
-decided otherwise on purpose (the predicted differences: PATH-027, PATH-023,
-PATH-036, PATH-039); its rules, and the entries that own them, are in
-[path builder](path-builder.md). A root's or intermediate's nameConstraints
+decided otherwise on purpose (the predicted differences: PATH-022, PATH-023,
+PATH-027, PATH-036, PATH-037, PATH-039); its rules, and the entries that own
+them, are in [path builder](path-builder.md). A root's or intermediate's nameConstraints
 with neither subtree list, or a list with no subtree, fails every path it
 is on, and a dNSName constraint with a leading period fails a path where a
 dNSName is compared with it
@@ -248,11 +248,11 @@ algorithms, names or extension ids is no DER OID (a padded arc:
 nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than three or
 more than 39 content octets, a first sub-identifier of 120 or more, an arc of five
 octets whose last is 0x10 or more or of six or more). A name is rejected under any directoryName,
-rfc822Name or URI name constraint, inside the subtree or not, and a
+rfc822Name or URI name constraint, inside the subtree or not, an emailAddress
+in the subject and a SmtpUTF8Mailbox counting as rfc822Names
+([PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed)), and a
 self-issued intermediate counts against pathLenConstraint (PATH-T036,
-PATH-T074); but an emailAddress in the subject and a SmtpUTF8Mailbox are not
-compared with an rfc822Name constraint, so one that breaks it is accepted
-(PATH-T073). A CRL
+PATH-T074). A CRL
 signed by another certified key of the certificate's issuer, such as a
 separate CRL-signing certificate, is not used (CRL-T092). The
 [NIST PKITS run](pkits.md) shows each.

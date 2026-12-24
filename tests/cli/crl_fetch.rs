@@ -1309,6 +1309,115 @@ fn crl_fetch_abort_beside_a_revoked_path_is_reported() {
     );
 }
 
+/// PATH-022 (PATH-T073, the owner questions of PR #390): a path that fails for
+/// an email name has no CRL asked for, so nothing such a request brings or
+/// uses up reaches the other path, which verifies the file. Under the same
+/// root without the constraint the first path's CRL is asked for, and the
+/// file is rejected: the source aborts (CRL-047), or returns a newer CRL that
+/// lists the signer, a body that does not load (CRL-061), or so many CRLs
+/// that the store is full and the other path's is not asked for (LIMIT-002).
+#[test]
+fn crl_fetch_asks_nothing_for_a_path_that_breaks_an_email_constraint() {
+    /// Answers with `other` for the certificate `other root` issued, and for
+    /// any other with `first`, or an abort when that is `None`; counts each.
+    struct Source {
+        first: Option<Vec<Vec<u8>>>,
+        other: Vec<u8>,
+        asked_first: usize,
+        asked_other: usize,
+    }
+    impl rssig_engine::retrieval::CrlSource for Source {
+        fn crls(
+            &mut self,
+            request: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            use rssig_engine::retrieval::{CrlResponse, CrlSourceError, SourcedCrl};
+            if request.issuer.windows(10).any(|w| w == b"other root") {
+                self.asked_other += 1;
+                return Ok(CrlResponse::new().with_crl(SourcedCrl::new(self.other.clone())));
+            }
+            self.asked_first += 1;
+            let first = self.first.iter().flatten().cloned();
+            match self.first {
+                Some(_) => Ok(first.fold(CrlResponse::new(), |response, crl| {
+                    response.with_crl(SourcedCrl::new(crl))
+                })),
+                None => Err(CrlSourceError::new(
+                    rssig_engine::domain::CrlSourceErrorKind::Abort,
+                    "deadline",
+                )),
+            }
+        }
+    }
+    let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let path = |name: &str| base.join(name).to_str().unwrap().to_owned();
+    let read = |name: &str| std::fs::read(base.join(name)).unwrap();
+    // 63 CRLs of another issuer, beside the one supplied: each differs in its
+    // signature's last octet, which loading does not verify.
+    let fill = (0..63)
+        .map(|n| {
+            let mut crl = read("path-upper.crl");
+            *crl.last_mut().unwrap() ^= n;
+            crl
+        })
+        .collect();
+    let other = read("path-other-root.crl");
+    for (first, code, asked) in [
+        (None, "crl_fetch_aborted", (1, 0)),
+        (
+            Some(vec![read("path-rollover-akid-revoked-signer.crl")]),
+            "certificate_revoked",
+            (1, 0),
+        ),
+        (
+            Some(vec![read(
+                "crl-path-root-revoked-issuer-extension-oid-padded.crl",
+            )]),
+            "revocation_unknown",
+            // The signer too, whose status the body makes unknown.
+            (2, 1),
+        ),
+        (Some(fill), "revocation_unknown", (1, 0)),
+    ] {
+        for (root, code, asked) in [
+            ("path-root-email-excluded.der", None, (0, 1)),
+            ("path-root.der", Some(code), asked),
+        ] {
+            let args = [
+                "rssig".to_owned(),
+                "verify".to_owned(),
+                "--no-system-roots".to_owned(),
+                "--roots".to_owned(),
+                path(root),
+                "--roots".to_owned(),
+                path("path-other-root.der"),
+                "--time".to_owned(),
+                "1800000000".to_owned(),
+                "--crl".to_owned(),
+                path("path-rollover-akid.crl"),
+                "--fetch-crls".to_owned(),
+                path("good-path-rollover-email-subject.exe"),
+            ];
+            let mut source = Source {
+                first: first.clone(),
+                other: other.clone(),
+                asked_first: 0,
+                asked_other: 0,
+            };
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let exit =
+                rssig::cli::run_with_crl_source(args, &mut out, &mut err, &mut source).unwrap();
+            let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+            let error = &report["results"][0]["error"];
+            assert_eq!(error["code"].as_str(), code, "{root}: {error}");
+            assert_eq!(exit, u8::from(code.is_some()), "{root}: {error}");
+            let counted = (source.asked_first, source.asked_other);
+            assert_eq!(counted, asked, "{root}, {code:?}");
+        }
+    }
+}
+
 /// CRL-T001: the only path's intermediate lacks keyCertSign, and its root CRL
 /// is unusable or revokes it. That is definite evidence, so with retrieval
 /// it keeps its code, as without it, and no source is asked. (Only an

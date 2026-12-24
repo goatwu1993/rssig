@@ -31,14 +31,16 @@
 //! `PredictedDifference::of`; a later one (PATH-T034 to PATH-T037,
 //! PATH-T041) adds its variant there and its reading in
 //! `rssig_path` (`cert::Reading`), and plugs into the same prediction.
-//! Three more are rules of rssig's search, not readings (PATH-023,
+//! Four more are rules of rssig's search, not readings (PATH-022, PATH-023,
 //! PATH-036): a nameConstraints with an empty subtree list or none, a
-//! dNSName constraint with a leading period, and a signer that carries
-//! nameConstraints, each of which webpki reads as no constraint, as names
-//! below it or not at all. `PredictedDifference::of_constraints` tells
+//! dNSName constraint with a leading period, a signer that carries
+//! nameConstraints, and an rfc822Name constraint over an emailAddress in a
+//! subject or a SmtpUTF8Mailbox, each of which webpki reads as no
+//! constraint, as names below it or not at all. `PredictedDifference::of_constraints` tells
 //! which the signer, a candidate or a root meets
 //! (`rssig_path::constraint_rules`; a leading period only where the signer or
-//! a candidate has a dNSName that could be compared with it), and a search
+//! a candidate has a dNSName that could be compared with it, and an
+//! rfc822Name constraint only where one has such an email name), and a search
 //! with one is compared with
 //! the same prediction, whose search takes none of them. PATH-039's is a
 //! rule of the search as well: a signer or candidate that has no
@@ -92,7 +94,7 @@ pub struct Counts {
     pub skipped: usize,
     /// Searches with a predicted difference (`PredictedDifference`): a
     /// candidate read otherwise (PATH-027), or a signer, candidate or root
-    /// that meets a name-constraint rule of rssig's search (PATH-023,
+    /// that meets a name-constraint rule of rssig's search (PATH-022, PATH-023,
     /// PATH-036) or its key-identifier rule (PATH-039), or two names spelled
     /// otherwise (PATH-037), where webpki searched exactly as rssig's builder does with
     /// its predicted differences undone. A signer read otherwise has no
@@ -126,7 +128,7 @@ pub enum Compared {
     Rejected,
     /// The caller's budget refused a charge during rssig's builder's search.
     Skipped,
-    /// A certificate or root had a predicted difference (PATH-027, PATH-023,
+    /// A certificate or root had a predicted difference (PATH-027, PATH-022, PATH-023,
     /// PATH-036, PATH-037, PATH-039), and webpki did as predicted.
     Predicted,
 }
@@ -210,7 +212,7 @@ const FIRST: &str = "rssig's builder";
 
 /// The prediction of webpki where a certificate has a predicted difference,
 /// as each message names it.
-const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-023, PATH-027, PATH-036, \
+const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, \
      PATH-037, PATH-039)";
 
 /// A reading rssig's builder gives a certificate on purpose that webpki
@@ -259,6 +261,13 @@ pub(super) enum PredictedDifference {
     /// which rssig's search fails (`EndEntityNameConstraints`) and webpki
     /// ignores. Predicted as above; the signer reads alike in both.
     SignerNameConstraints,
+    /// PATH-022 (keyed on a search): a candidate's or configured root's
+    /// rfc822Name constraint, where the signer or a candidate holds an
+    /// emailAddress in its subject or a SmtpUTF8Mailbox in its
+    /// subjectAltName, which rssig's search fails under it
+    /// (`NameConstraintViolation`) and webpki compares with none. Predicted
+    /// as above.
+    EmailNameConstraint,
     /// PATH-039 (keyed on a search): a signer or candidate that has no
     /// authorityKeyIdentifier, or one that names nothing, which rssig's search fails (`MissingAuthorityKeyIdentifier`)
     /// and webpki does not read. Predicted as above; the certificate reads
@@ -373,7 +382,7 @@ impl PredictedDifference {
 
     /// Each certificate of a search, the signer's, a candidate's or a
     /// configured root's, that meets a name-constraint rule of rssig's search
-    /// webpki 0.103.16 does not have (PATH-023, PATH-036), with the rule
+    /// webpki 0.103.16 does not have (PATH-022, PATH-023, PATH-036), with the rule
     /// (`rssig_path::constraint_rules`). Panics on a failure of no known
     /// kind.
     fn of_constraints(
@@ -391,6 +400,7 @@ impl PredictedDifference {
                     PathError::EmptyNameConstraints => Self::EmptyNameConstraints,
                     PathError::MalformedNameConstraint => Self::LeadingPeriodDnsConstraint,
                     PathError::EndEntityNameConstraints => Self::SignerNameConstraints,
+                    PathError::NameConstraintViolation => Self::EmailNameConstraint,
                     other => panic!(
                         "{DIFFERENCE}: rssig's search fails {} under a name-constraint rule with \
                          {other:?}: a predicted difference of no known kind",
@@ -835,7 +845,7 @@ pub(super) fn compare_search<B: PathBuilder>(
     compared
 }
 
-/// A predicted difference (PATH-027, PATH-023, PATH-036, PATH-037,
+/// A predicted difference (PATH-027, PATH-022, PATH-023, PATH-036, PATH-037,
 /// PATH-039): `B` must do exactly what rssig's builder does with its
 /// predicted differences undone. A signer read otherwise (PATH-027) reads in
 /// neither (`compare_signer` compared that), so there is no search; one that

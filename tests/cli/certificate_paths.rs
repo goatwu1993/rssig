@@ -2075,6 +2075,110 @@ fn bad_path_ca_empty_subtrees() {
     );
 }
 
+/// PATH-022 (PATH-T073): an emailAddress in the signer's subject, with a
+/// subjectAltName or without one, and a SmtpUTF8Mailbox in its subjectAltName
+/// fail under a root that permits another host's email names or excludes
+/// theirs, as an rfc822Name does.
+#[test]
+fn bad_path_email_name_under_an_email_constraint() {
+    for (input, root) in [
+        ("good-path-email-subject.exe", "permitted"),
+        ("good-path-email-subject.exe", "excluded"),
+        ("good-path-email-subject-dns-name.exe", "excluded"),
+        ("good-path-smtp-utf8-mailbox.exe", "permitted"),
+        ("good-path-smtp-utf8-mailbox.exe", "excluded"),
+    ] {
+        builder_failure(
+            input,
+            &format!("fixtures/path-root-email-{root}.der"),
+            "a certificate's name violates a name constraint",
+            "name_constraint_violation",
+        );
+    }
+}
+
+/// PATH-022 (PATH-T073): the same signers verify under a root with no name
+/// constraint, or with one of another form, and a signer with no email name
+/// verifies under an rfc822Name constraint.
+#[test]
+fn good_path_email_name_without_an_email_constraint() {
+    for (input, root) in [
+        ("good-path-email-subject.exe", "path-root.der"),
+        (
+            "good-path-email-subject-dns-name.exe",
+            "path-root-constrained.der",
+        ),
+        ("good-path-smtp-utf8-mailbox.exe", "path-root.der"),
+        ("good-path-basic.exe", "path-root-email-permitted.der"),
+    ] {
+        let output = run(input, &format!("fixtures/{root}"));
+        assert_eq!(output.exit_code, 0, "{input} {root}: {}", output.json);
+        expect_success(&output);
+        let signature = &output.json["results"][0]["signatures"][0];
+        assert_eq!(signature["chain_trusted"], true, "{input} {root}");
+        assert_eq!(signature["trust"]["revocation"]["status"], "good");
+    }
+}
+
+/// PATH-022 (PATH-T073, the owner questions of PR #390): the signer has an
+/// email name and its CA two certificates. The path through the first, to a
+/// root whose rfc822Name constraint the name breaks, fails before a check
+/// that rejects the whole file (CRL-008, or a root whose extKeyUsage or
+/// subjectKeyIdentifier does not decode), so the path through the second verifies the file. Without the
+/// constraint the first path is chosen and the file is rejected.
+#[test]
+fn good_path_beside_one_that_breaks_an_email_constraint() {
+    let verify = |root: &str, revocation: &[&str]| {
+        let mut args = vec![
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            root,
+            "--roots",
+            "fixtures/path-other-root.der",
+            "--time",
+            "1800000000",
+        ];
+        args.extend(revocation);
+        run_fixture("good-path-rollover-email-subject.exe", &args)
+    };
+    let crls = [
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-rollover.crl",
+        "--crl",
+        "fixtures/path-other-root.crl",
+    ];
+    for (constrained, plain, revocation, message) in [
+        (
+            "fixtures/path-root-email-excluded.der",
+            "fixtures/path-root.der",
+            &crls[..],
+            "CRLs of two issuers with one name and different keys cannot be told apart: each \
+             must name its issuer's key in an authorityKeyIdentifier",
+        ),
+        (
+            "fixtures/path-root-email-excluded-eku-not-oids.der",
+            "fixtures/path-root-eku-not-oids.der",
+            &["--no-revocation"],
+            "configured root extension 2.5.29.37 does not decode",
+        ),
+        (
+            "fixtures/path-root-email-excluded-undecodable-ski.der",
+            "fixtures/path-root-undecodable-ski.der",
+            &["--no-revocation"],
+            "configured root extension 2.5.29.14 does not decode",
+        ),
+    ] {
+        let output = verify(constrained, revocation);
+        assert_eq!(output.exit_code, 0, "{constrained}: {}", output.json);
+        let output = verify(plain, revocation);
+        assert_eq!(output.exit_code, 1, "{plain}: {}", output.json);
+        assert_eq!(output.json["results"][0]["error"]["message"], message);
+    }
+}
+
 /// PATH-036 (PATH-T033): a signer that carries nameConstraints fails, though
 /// they constrain no certificate and the root's permit it
 /// (`good_path_root_name`).
