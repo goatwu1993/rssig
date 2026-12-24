@@ -6,7 +6,7 @@ use super::counts;
 use super::policy;
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::report::DecodedCertificate;
-use crate::set_order::{certificate_extension_value, extension_value};
+use crate::set_order;
 use crate::verify::budget::Budget;
 use ::der::oid::AssociatedOid;
 use alloc::{format, vec, vec::Vec};
@@ -171,63 +171,98 @@ fn certificate_extension_defect(
                 .then_some(policy::DOES_NOT_DECODE),
         )
     }
+    let judged = |decodes: bool| Some((!decodes).then_some(policy::DOES_NOT_DECODE));
     match oid {
         BasicConstraints::OID => as_type::<BasicConstraints>(value),
         KeyUsage::OID => as_type::<KeyUsage>(value),
         ExtendedKeyUsage::OID => as_type::<ExtendedKeyUsage>(value),
-        SubjectAltName::OID => {
-            Some((!subject_alt_name_decodes(value)).then_some(policy::DOES_NOT_DECODE))
-        }
-        NameConstraints::OID => {
-            let decoded = certificate_extension_value::<NameConstraints>(value);
-            Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
-        }
+        SubjectAltName::OID => judged(subject_alt_name_decodes(value)),
+        NameConstraints::OID => judged(set_order::judge::<NameConstraints>(value).is_ok()),
         CrlDistributionPoints::OID => {
             #[cfg(test)]
             counts::add(&counts::CERT_POINTS_READ, 1);
-            Some(
-                match certificate_extension_value::<CrlDistributionPoints>(value) {
-                    Err(_) => Some(policy::DOES_NOT_DECODE),
-                    Ok(points) => points
-                        .0
-                        .iter()
-                        .any(names_no_crl)
-                        .then_some(NAMELESS_DISTRIBUTION_POINT),
-                },
-            )
+            // A value that does not decode is that, whatever its points name.
+            Some(match set_order::judge::<CrlDistributionPoints>(value) {
+                Err(_) => Some(policy::DOES_NOT_DECODE),
+                Ok(nameless) => nameless.then_some(NAMELESS_DISTRIBUTION_POINT),
+            })
         }
         SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
         AuthorityKeyIdentifier::OID => {
-            let decoded = certificate_extension_value::<AuthorityKeyIdentifier>(value);
-            Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
+            judged(set_order::judge::<AuthorityKeyIdentifier>(value).is_ok())
         }
         _ => None,
     }
 }
 
 /// PATH-038: the words of the message for a cRLDistributionPoints that holds
-/// a point [`names_no_crl`] finds.
+/// a point that has neither (`crate::set_order::Point`).
 const NAMELESS_DISTRIBUTION_POINT: &str =
     "has a distribution point with neither a distributionPoint nor a cRLIssuer name";
-
-/// PATH-038: whether `point` has no distributionPoint and no cRLIssuer that
-/// holds a name, which RFC 5280 section 4.2.1.13 forbids ("either
-/// distributionPoint or cRLIssuer MUST be present") and OpenSSL's `setup_dp`
-/// rejects (`dp->distpoint == NULL && sk_GENERAL_NAME_num(dp->CRLissuer) <=
-/// 0`), marking the certificate invalid.
-fn names_no_crl(point: &x509_cert::ext::pkix::crl::dp::DistributionPoint) -> bool {
-    point.distribution_point.is_none()
-        && point
-            .crl_issuer
-            .as_ref()
-            .is_none_or(|names| names.is_empty())
-}
 
 /// Whether a subjectAltName extension value decodes as GeneralNames: the one
 /// decoder PATH-013 applies to a path certificate's subjectAltName and
 /// TSA-006 to the TSA certificate's when it matches a timestamp's `tsa` name.
 pub(crate) fn subject_alt_name_decodes(value: &[u8]) -> bool {
-    extension_value::<x509_cert::ext::pkix::SubjectAltName>(value).is_ok()
+    set_order::judge::<x509_cert::ext::pkix::SubjectAltName>(value).is_ok()
+}
+
+/// Fuzzing and tests only (LIMIT-T061): how `value` fails as the extension
+/// 2.5.29.`id`, one of the five judged without being decoded whole, by
+/// decoding it whole. Panics unless judging it says the same and, but for a
+/// policyMappings, which has one error, fails with the same one at the same
+/// octet. `None` for any other extension.
+#[cfg(any(test, feature = "fuzzing"))]
+pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>> {
+    use crate::set_order::certificate_extension_value;
+    use ::der::Error;
+    use x509_cert::ext::pkix::{CrlDistributionPoints, NameConstraints, SubjectAltName};
+    // What the value decoded whole is, if judging it fails as decoding it does.
+    fn alike<T>(
+        judged: core::result::Result<bool, Error>,
+        whole: core::result::Result<T, Error>,
+    ) -> core::result::Result<T, &'static str> {
+        assert_eq!(judged.err().as_ref(), whole.as_ref().err());
+        whole.map_err(|_| policy::DOES_NOT_DECODE)
+    }
+    /// Whether `point` has no distributionPoint and no cRLIssuer that holds
+    /// a name (PATH-038).
+    fn names_no_crl(point: &x509_cert::ext::pkix::crl::dp::DistributionPoint) -> bool {
+        let issuers = point.crl_issuer.iter().flatten();
+        point.distribution_point.is_none() && issuers.count() == 0
+    }
+    let whole = match id {
+        17 => alike(
+            set_order::judge::<SubjectAltName>(value),
+            certificate_extension_value::<SubjectAltName>(value),
+        )
+        .err(),
+        30 => alike(
+            set_order::judge::<NameConstraints>(value),
+            certificate_extension_value::<NameConstraints>(value),
+        )
+        .err(),
+        35 => alike(
+            set_order::judge::<AuthorityKeyIdentifier>(value),
+            certificate_extension_value::<AuthorityKeyIdentifier>(value),
+        )
+        .err(),
+        31 => match alike(
+            set_order::judge::<CrlDistributionPoints>(value),
+            certificate_extension_value::<CrlDistributionPoints>(value),
+        ) {
+            Err(words) => Some(words),
+            Ok(points) if points.0.iter().any(names_no_crl) => Some(NAMELESS_DISTRIBUTION_POINT),
+            Ok(_) => None,
+        },
+        33 => (!policy::mappings_decode(value)).then_some(policy::DOES_NOT_DECODE),
+        _ => return None,
+    };
+    let oid = ::der::asn1::ObjectIdentifier::from_bytes(&[0x55, 0x1d, id]).ok()?;
+    let judged = certificate_extension_defect(oid, value)
+        .or_else(|| policy::defect(oid.as_bytes(), value))?;
+    assert_eq!(judged, whole, "2.5.29.{id}: {value:02x?}");
+    Some(whole)
 }
 
 /// Charge the decode of `cert`'s extension values to the decode budget.

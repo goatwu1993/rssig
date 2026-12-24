@@ -79,6 +79,7 @@ tree_prune
 ts_find_name
 ts_verify_cert
 x509_name_canon
+x509_name_ex_d2i
 x509_store_add_obj
 
 # Authenticode's object identifiers, as osslsigncode and Microsoft name them

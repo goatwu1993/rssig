@@ -647,3 +647,249 @@ fn only_the_eight_extensions_that_do_not_decode_count_for_a_root() {
     }
     assert_eq!(excluded(&[0x82, 0x01, b'a']), None);
 }
+
+/// A certificate with one extension more, `2.5.29.id`.
+fn holding(id: u8, value: &[u8]) -> Certificate {
+    let issuer = include_bytes!("../../../../tests/fixtures/path-issuer.der");
+    let mut cert = Certificate::from_der(issuer).unwrap();
+    let oid = ::der::asn1::ObjectIdentifier::from_bytes(&[0x55, 0x1d, id]).unwrap();
+    let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+    extensions.retain(|held| held.extn_id != oid);
+    extensions.push(x509_cert::ext::Extension {
+        extn_id: oid,
+        critical: false,
+        extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+    });
+    cert
+}
+
+/// LIMIT-T061: an extension that lists names, points or subtrees is judged one
+/// element at a time. The most held at once is the depth of its lists, however
+/// many there are, and each is read once, so one read any other way fails here
+/// too. What an element's own reading keeps in another form (slices, a joined
+/// text) is not counted: `a_certificate_filled_with_names_holds_a_few_times_its_octets`
+/// (`tests/held_memory/names.rs`) measures the process.
+#[test]
+fn judging_an_extension_holds_one_name_at_a_time() {
+    use crate::{set_order::elements, trust::path_forge::tlv};
+    const N: usize = 1_000;
+    let many = |one: &[u8]| one.repeat(N);
+    let rdn = tlv(0x31, &tlv(0x30, &[6, 3, 0x55, 4, 3, 0x0c, 1, b'a']));
+    let directory = tlv(0xa4, &tlv(0x30, &rdn));
+    let point = |field: u8, names: &[u8]| tlv(0x30, &tlv(field, names));
+    let full_name = |names: &[u8]| point(0xa0, &tlv(0xa0, names));
+    let subtrees = |tag, base: &[u8]| tlv(tag, &many(&tlv(0x30, base)));
+    // The extension, its content, the depth of its lists and their elements.
+    let mut values: Vec<(u8, Vec<u8>, usize, usize)> = Vec::new();
+    for (name, depth, read) in [
+        (&[0x81, 0][..], 1, N),
+        (&[0x82, 0], 1, N),
+        (&[0x86, 0], 1, N),
+        (&[0x86, 1, b'a'], 1, N),
+        (&[0x87, 0], 1, N),
+        (&[0x88, 3, 0x2a, 3, 4], 1, N),
+        (&[0xa5, 4, 0xa1, 2, 0x0c, 0], 1, N),
+        (&[0xa0, 9, 6, 3, 0x2a, 3, 4, 0xa0, 2, 5, 0], 1, N),
+        (&[0xa4, 2, 0x30, 0], 1, N),
+        (&directory, 2, 2 * N),
+    ] {
+        let names = many(name);
+        values.push((17, names.clone(), depth, read));
+        values.push((35, tlv(0xa1, &names), depth, read));
+        values.push((31, full_name(&names), depth + 1, read + 1));
+        values.push((31, point(0xa2, &names), depth + 1, read + 1));
+        values.push((30, subtrees(0xa0, name), depth, read));
+        values.push((30, subtrees(0xa1, name), depth, read));
+    }
+    let one_name = tlv(0xa4, &tlv(0x30, &many(&rdn)));
+    values.push((17, one_name.clone(), 2, N + 1));
+    values.push((31, full_name(&one_name), 3, N + 2));
+    values.push((31, many(&full_name(&[0x86, 0])), 2, 2 * N));
+    values.push((31, many(&point(0xa2, &[0x86, 0])), 2, 2 * N));
+    values.push((31, many(&point(0xa0, &tlv(0xa1, &[]))), 1, N));
+    for (id, content, depth, read) in values {
+        let cert = holding(id, &tlv(0x30, &content));
+        elements::take();
+        assert_eq!(
+            extension_defect(&cert),
+            None,
+            "{id} {:02x?}",
+            &content[..16]
+        );
+        assert_eq!(
+            elements::take(),
+            (depth, read),
+            "{id} {:02x?}",
+            &content[..16]
+        );
+    }
+    // PATH-038's refusal reads every point too.
+    let cert = holding(31, &tlv(0x30, &many(&[0x30, 0])));
+    let nameless = Some((cert_oid(31), NAMELESS_DISTRIBUTION_POINT));
+    elements::take();
+    assert_eq!(malformed_extension(&cert), nameless);
+    assert_eq!(elements::take(), (1, N));
+}
+
+fn cert_oid(id: u8) -> ::der::asn1::ObjectIdentifier {
+    ::der::asn1::ObjectIdentifier::from_bytes(&[0x55, 0x1d, id]).unwrap()
+}
+
+/// LIMIT-T061: a policyMappings is judged by reading each mapping, and none is
+/// put in the map that policy processing reads them into.
+#[test]
+fn judging_policy_mappings_makes_no_map() {
+    use crate::trust::{counts::mapping_work, path_forge::tlv};
+    const N: usize = 1_000;
+    let mappings: Vec<u8> = (0..N)
+        .flat_map(|n| {
+            [
+                0x30,
+                8,
+                6,
+                3,
+                0x2a,
+                (n / 128) as u8,
+                (n % 128) as u8,
+                6,
+                1,
+                1,
+            ]
+        })
+        .collect();
+    let cert = holding(33, &tlv(0x30, &mappings));
+    mapping_work();
+    assert_eq!(extension_defect(&cert), None);
+    assert_eq!(mapping_work(), [N, 0]);
+}
+
+/// LIMIT-T061: judging a value one element at a time answers as decoding it
+/// whole does ([`check_judged`]), and so does a configured root that carries
+/// it, for each change of one octet of small values of each extension, and for
+/// each value of the committed certificates.
+#[test]
+fn a_value_judged_one_element_at_a_time_is_judged_as_when_decoded_whole() {
+    use crate::trust::path_forge::{name, tlv};
+    let text = |tag: u8| tlv(tag, b"a");
+    let directory = tlv(0xa4, &name("a"));
+    let two = tlv(
+        0xa4,
+        &tlv(0x30, &[&name("a")[2..], &name("b")[2..]].concat()),
+    );
+    let other = tlv(
+        0xa0,
+        &[&[6, 3, 0x2a, 3, 4][..], &tlv(0xa0, &text(0x0c))].concat(),
+    );
+    let party = tlv(
+        0xa5,
+        &[tlv(0xa0, &text(0x0c)), tlv(0xa1, &text(0x13))].concat(),
+    );
+    let names = [
+        text(0x81),
+        text(0x82),
+        directory.clone(),
+        text(0x86),
+        text(0x87),
+        tlv(0x88, &[0x2a, 3, 4]),
+    ]
+    .concat();
+    let subtree = |rest: &[u8]| tlv(0x30, &[&text(0x82), rest].concat());
+    let full_name = |names: &[u8]| tlv(0xa0, &tlv(0xa0, names));
+    let relative = tlv(
+        0xa0,
+        &tlv(0xa1, &tlv(0x30, &[6, 3, 0x55, 4, 3, 0x0c, 1, b'a'])),
+    );
+    let point = |fields: &[&[u8]]| tlv(0x30, &fields.concat());
+    let reasons = tlv(0x81, &[6, 0x40]);
+    let values: Vec<(u8, Vec<u8>)> = vec![
+        (17, names.clone()),
+        (17, [two.clone(), other, party].concat()),
+        (
+            35,
+            [tlv(0x80, &[7]), tlv(0xa1, &names), tlv(0x82, &[1])].concat(),
+        ),
+        (
+            30,
+            [
+                tlv(
+                    0xa0,
+                    &[subtree(&[0x80, 1, 1, 0x81, 1, 2]), subtree(&[])].concat(),
+                ),
+                tlv(0xa1, &tlv(0x30, &two)),
+            ]
+            .concat(),
+        ),
+        (
+            31,
+            [
+                point(&[&full_name(&[text(0x86), directory].concat()), &reasons]),
+                point(&[&relative, &tlv(0xa2, &two)]),
+            ]
+            .concat(),
+        ),
+        // A point that names no CRL first, in the middle and last.
+        (31, [point(&[]), point(&[&full_name(&text(0x86))])].concat()),
+        (
+            31,
+            [
+                point(&[&full_name(&text(0x86))]),
+                point(&[&tlv(0xa2, &[])]),
+                point(&[&reasons, &tlv(0xa2, &text(0x86))]),
+                point(&[&reasons]),
+            ]
+            .concat(),
+        ),
+        (
+            33,
+            [
+                0x30, 6, 6, 1, 0x2a, 6, 1, 0x2b, 0x30, 7, 6, 2, 0x2a, 3, 6, 1, 1,
+            ]
+            .to_vec(),
+        ),
+        // Of no mapping, which is refused.
+        (33, vec![]),
+    ];
+    // How often each answer was given: holds, does not decode, names no CRL.
+    let mut answers = [0; 3];
+    let mut judged = |id: u8, value: &[u8]| {
+        let answer = check_judged(id, value).expect("one of the five");
+        answers[match answer {
+            None => 0,
+            Some(policy::DOES_NOT_DECODE) => 1,
+            Some(_) => 2,
+        }] += 1;
+        // A root fails for what does not decode alone, and for no policy
+        // extension.
+        let root = undecodable_extension(&holding(id, value));
+        let expected = id != 33 && answer == Some(policy::DOES_NOT_DECODE);
+        assert_eq!(root.is_some(), expected, "{id} {value:02x?}");
+    };
+    for (id, content) in &values {
+        let value = tlv(0x30, content);
+        judged(*id, &value);
+        for at in 0..value.len() {
+            for change in 1..=255 {
+                let mut changed = value.clone();
+                changed[at] ^= change;
+                judged(*id, &changed);
+            }
+        }
+    }
+    for entry in
+        std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures")).unwrap()
+    {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|kind| kind != "der") {
+            continue;
+        }
+        let Ok(cert) = crate::oid::certificate_from_der(&std::fs::read(&path).unwrap()) else {
+            continue;
+        };
+        for held in cert.tbs_certificate.extensions.iter().flatten() {
+            if let [0x55, 0x1d, id @ (17 | 30 | 31 | 33 | 35)] = held.extn_id.as_bytes() {
+                judged(*id, held.extn_value.as_bytes());
+            }
+        }
+    }
+    assert!(answers.iter().all(|given| *given > 500), "{answers:?}");
+}

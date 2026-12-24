@@ -22,6 +22,7 @@ entries this file had until 2026-12-24 are in git: `git show 7a5aca1:CHANGELOG.m
 
 ### Fixes
 
+- **limit:** read a certificate's generalnames without holding every name decoded (#414)
 - **crl:** read a distribution point name that x509-cert cannot decode when matching a partition's scope (#409)
 - **limit:** name a certificate in an error's details by its subject and sha-256 (#408)
 - **path:** fail a subject's emailaddress and a smtputf8mailbox under an rfc822name constraint (#390)

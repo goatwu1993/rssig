@@ -56,6 +56,8 @@ std::thread_local! {
     pub(super) static CRLS_LOOKED_UP: Cell<usize> = const { Cell::new(0) };
     /// Certificates compared whole with one on a path (LIMIT-T048).
     pub(super) static CERTIFICATES_COMPARED: Cell<usize> = const { Cell::new(0) };
+    /// Mappings of policyMappings read, and those put in a map (LIMIT-T061).
+    static MAPPINGS: Cell<[usize; 2]> = const { Cell::new([0; 2]) };
     /// Certificates whose key was read as an issuer's (LIMIT-T048).
     pub(super) static CERT_KEYS: Cell<usize> = const { Cell::new(0) };
     /// CRL issuers compared with a certificate's (LIMIT-T048).
@@ -138,6 +140,16 @@ pub(super) fn certificate_scope_work() -> (usize, usize) {
         CERT_POINTS_READ.with(Cell::take),
         CERT_NAMES_READ.with(Cell::take),
     )
+}
+/// Counts a policyMappings' mapping as read, or as put in a map.
+pub(super) fn mapping(kept: bool) {
+    let mut mappings = MAPPINGS.get();
+    mappings[usize::from(kept)] += 1;
+    MAPPINGS.set(mappings);
+}
+/// The mappings read, and those put in a map, since the last call.
+pub(super) fn mapping_work() -> [usize; 2] {
+    MAPPINGS.take()
 }
 pub(super) fn take() -> Work {
     Work {

@@ -4700,6 +4700,47 @@ fn a_path_to_a_root_with_an_extension_that_does_not_decode_fails() {
     }
 }
 
+/// PATH-038, PATH-013: a cRLDistributionPoints of a point that names no CRL and
+/// one that does not decode, in either order, does not decode. A signer's is
+/// reported so, and a configured root's fails the path, where a point that names
+/// no CRL alone fails none: were the first answered as it is read, a root
+/// refused today would be trusted (LIMIT-T061).
+#[test]
+fn a_point_that_does_not_decode_outranks_one_that_names_no_crl() {
+    // An empty point; one whose fullName holds a NULL.
+    let (nameless, broken) = (seq(&[]), seq(&[tlv(0xa0, &tlv(0xa0, &[5, 0]))]));
+    let root_key = key(40);
+    let root = certificate("root", 100, &root_key, "root", &root_key, true);
+    let judged = |points: &[&Vec<u8>]| {
+        let value = seq(&points.iter().map(|p| p.to_vec()).collect::<Vec<_>>());
+        let damaged = with_root_extension(&root, "2.5.29.31", false, &value);
+        let as_root = basic_verified_under(&[&damaged]).map(drop);
+        let mut store = crate::TrustStore::default();
+        store.add_roots(&root.to_der().unwrap()).unwrap();
+        let leaf = crate::report::DecodedCertificate::from_certificate(damaged);
+        let as_signer = store.check_signer(&leaf, &crate::verify::budget::Budget::default());
+        let as_signer = as_signer.unwrap_err();
+        let as_signer = as_signer.downcast_ref::<VerificationError>().unwrap();
+        assert_eq!(as_signer.details["reason"], "malformed_extension");
+        assert_eq!(as_signer.details["extension"], "2.5.29.31");
+        (as_root.map_err(|e| e.message), as_signer.message.clone())
+    };
+    let (as_root, as_signer) = judged(&[&nameless]);
+    assert_eq!(as_root, Ok(()));
+    assert!(as_signer.contains("neither a distributionPoint nor a cRLIssuer name"));
+    for points in [
+        &[&broken][..],
+        &[&nameless, &broken],
+        &[&broken, &nameless],
+        &[&nameless, &nameless, &broken],
+    ] {
+        let (as_root, as_signer) = judged(points);
+        let said = "extension 2.5.29.31 does not decode";
+        assert_eq!(as_root, Err(format!("configured root {said}")));
+        assert_eq!(as_signer, format!("certificate {said}"));
+    }
+}
+
 /// PATH-013, PATH-011: the copies of a root are the configured roots of its
 /// subject, compared as CRL-053 compares it, and key, whatever their name
 /// constraints; a root of another key or another subject is none, one of an

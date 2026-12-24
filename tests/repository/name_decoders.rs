@@ -17,7 +17,7 @@ use crate::tasks::{read, root};
 /// The types `der` may decode anywhere, as they hold no RDN and no name, by the
 /// last segment of their path. A decoder of any other type, a type parameter
 /// included, is reported.
-const NO_NAME: [&str; 13] = [
+const NO_NAME: [&str; 16] = [
     "AttributeTypeAndValue",
     "BasicConstraints",
     "BitStringRef",
@@ -26,11 +26,14 @@ const NO_NAME: [&str; 13] = [
     "Header",
     "KeyUsage",
     "ObjectIdentifier",
+    "OctetString",
+    "SerialNumber",
     "String",
     "SubjectKeyIdentifier",
     "Time",
     "UintRef",
     "UtcTime",
+    "u32",
 ];
 
 /// The types that building from members or text sorts, or that hold such a set.
@@ -70,7 +73,7 @@ const GENERIC: [&str; 2] = ["as_type", "decoded"];
 /// path stands for each of its ends (`is`): a second function of a listed name
 /// is written with more path, which is not an end of it. The paths in a call
 /// are listed without their modules (`short`).
-const LISTED: [(&str, &str); 9] = [
+const LISTED: [(&str, &str); 21] = [
     // `universal_string`: a certificate, a CRL, a GeneralName and a Name, each
     // from a copy with its RDNs in order.
     (
@@ -93,6 +96,50 @@ const LISTED: [(&str, &str); 9] = [
     // target asserts, which reads each as it was written too.
     ("set_order::extension_value", "<T as Decode<'_>>::from_der"),
     ("set_order::check::same", "<T as Decode<'_>>::from_der"),
+    // `set_order::judge`, by `judged_as`: the same of a certificate's, its names
+    // dropped as they are read, and what it reads them by, from the copy it puts in order.
+    ("set_order::judged_as", "<R as Decode<'_>>::from_der"),
+    ("set_order::read_each", "<T as Decode<'_>>::decode::<R>"),
+    (
+        "set_order::read_name",
+        "<ContextSpecific<Each<RelativeDistinguishedName>> as Decode<'_>>::decode::<R>",
+    ),
+    (
+        "set_order::read_name",
+        "<GeneralName as Decode<'_>>::decode::<R>",
+    ),
+    (
+        "set_order::read_subtree",
+        "<R as Reader<'_>>::decode::<OneName>",
+    ),
+    (
+        "set_order::read_constraints",
+        "ContextSpecific::<Each<Subtree>>::decode_implicit::<'_, R>",
+    ),
+    (
+        "set_order::read_key_identifier",
+        "ContextSpecific::<Each<OneName>>::decode_implicit::<'_, R>",
+    ),
+    (
+        "set_order::read_point",
+        "ContextSpecific::<PointName>::decode_explicit::<'_, R>",
+    ),
+    (
+        "set_order::read_point",
+        "ContextSpecific::<FlagSet<Reasons>>::decode_implicit::<'_, R>",
+    ),
+    (
+        "set_order::read_point",
+        "ContextSpecific::<Each<OneName>>::decode_implicit::<'_, R>",
+    ),
+    (
+        "set_order::read_point_name",
+        "ContextSpecific::<Each<OneName>>::decode_implicit::<'_, R>",
+    ),
+    (
+        "set_order::read_point_name",
+        "ContextSpecific::<RelativeDistinguishedName>::decode_implicit::<'_, R>",
+    ),
     // `GENERIC`.
     ("report::decoded", "<T as Decode<'_>>::from_der"),
     (

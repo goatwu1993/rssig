@@ -4,7 +4,9 @@
 //! x509-cert reads the input, taken for each kind of encoding that holds a
 //! name, and each extension of a certificate or CRL it decodes as, the same
 //! put in order as it was written, one value or one error at one octet, and
-//! is given each RDN in the order of its attributes' octets.
+//! is given each RDN in the order of its attributes' octets. It panics too
+//! unless each extension judged one element at a time is judged as when it is
+//! decoded whole (LIMIT-T061).
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

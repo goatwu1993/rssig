@@ -500,8 +500,13 @@ one and its timestamp another. What that leaves, on these figures:
   reading it takes about 100 times its octets, today too (LIMIT-T054). What reading the file's own structure holds is not in it either; it is each
   format's own ([parser-bounds.md](../parser-bounds.md#what-reading-a-structure-holds)). A name inside a
   certificate's extension has no limit of length, as its issuer and subject have, but
-  takes about 7 times its octets. A certificate filled with empty GeneralNames is not in the bound while
-  it is read (LIMIT-T061). What signatures that fail hold is in it since LIMIT-T053
+  a file filled with such names holds about 9 times its octets at 127 MiB (an MSI that verifies for integrity only, 1,145 MB; a PE of 48 MiB about 7 times), and one filled with one
+  RDN about 16 times (an MSI of 127 MiB, 2,073 MB), unless TSA-006 compares the name: a directoryName of a TSA's subjectAltName is decoded whole to be compared with a token's
+  `tsa` field, whether it matches or not. An MSI of 127 MiB with one of an RDN of two attributes out of order and then RDNs of one-letter CNs holds 4,669 MB, 36.8 times the file, once `cms_bytes`, which holds such a token to 32 MiB,
+  goes: the most memory found, within the bound's 5,104 MB. A PE of 127 MiB whose next name matches, so that it verifies, holds 4,448 MB, 35.0 times, and so does one that fails for its name;
+  one whose long name is itself the match verifies and holds about 19 times, 21 in an MSI (the rows (l) of `held_memory_figures`, release build, 2026-12-24). LIMIT-T068 is to bound what such a
+  name holds ([its two ways](limit-t068.md#two-ways)): the question to the owner names it, and this task does not wait for it.
+  What signatures that fail hold is in it since LIMIT-T053
   ([its bound](../verification-budgets.md#what-a-verification-whose-signatures-fail-holds)).
 - **Signatures `any` sets aside whole.** The certificates of one that holds
   several SignerInfos are decoded, though none is reported, and with
@@ -593,7 +598,7 @@ in its description.
 | 4n | LIMIT-T052: charge a report for each nested signature set aside whole, one that does not parse or holds several SignerInfos (done; added on 2026-12-23, when LIMIT-T050 found it) | rejects more: a file with such a signature and a PKCS#9 countersignature, whose signatures and timestamps are more than 64 together |
 | 4o | LIMIT-T056: refuse a certificate whose issuer or subject is over 1 MiB, or of more than 16,384 fields, so that no file's signatures, certificates and CRLs hold more than the bound (done; added on 2026-12-23, when the judge of LIMIT-T052 found it) | rejects more: a file whose signature or timestamp token carries such a certificate (PATH-041) |
 | 4p | LIMIT-T058: bound what the namespaces and attributes of a package's or WSF's XML cost to read (added on 2026-12-23, when the restated bound of LIMIT-T056 was checked against the code). Before step 5, as `decoded_bytes` holds down today what a bundle's members expand to together, and without it one bundle multiplies that cost by its members, up to the 64 reports and the 256 MiB a bundle may declare. LIMIT-T027 does not wait for LIMIT-T059 (an MSI's directory) or LIMIT-T060 (the formats not measured): a file has one directory, and no counter holds its cost down today | not known until its fix is chosen |
-| 4q | LIMIT-T061: read a certificate's GeneralNames without holding every name decoded (added on 2026-12-24, when the scope check of LIMIT-T053 found it). Before step 5, as a signer certificate is decoded before the path builder refuses one over its size, and only the budget's counters of octets bound how large it can be | not known until its fix is chosen |
+| 4q | LIMIT-T061: judge a certificate's extensions without holding a list of their names, points, subtrees or mappings (done; added on 2026-12-24, when the scope check of LIMIT-T053 found it). Before step 5, as a signer certificate is judged before the path builder refuses one over its size, and only the budget's counters of octets bound how large it can be | no |
 | 4r | TEST-T062: fit the rows of the figure tests to the 1 MiB a certificate's name may take (added on 2026-12-24 by DOC-T052). Before step 5, which measures with `bundle_report_figures`: two kinds of its rows measure a refusal since PATH-041 | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
