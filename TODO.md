@@ -95,7 +95,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T063` | TEST-T062 test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T058` | DOC-T057 docs: Write the changelog as one line a pull request under Features, Fixes and Others, and refuse any other form |
+| `DOC` | `DOC-T059` | DOC-T058 docs: Add what the sessions of 2026-12-24 reported about review rounds and the merge turn |
 | `BUILD` | `BUILD-T059` | BUILD-T058 build: Hold the pinned commit of each outside action by a test |
 
 ## P0 — Verification correctness and bounded work
@@ -1558,6 +1558,9 @@ that.
 - [ ] **DOC-T057** docs: Write the changelog as one line a pull request under Features, Fixes and Others, and refuse any other form.
   Owner decision (PR #419): "Each pull request writes a line"; "Convert every release" (2026-12-24). The owner's words, the
   form and the order of the work are in [doc-t057.md](docs/tasks/doc-t057.md). It takes in DOC-T056.
+- [ ] **DOC-T058** docs: Add what the sessions of 2026-12-24 reported about review rounds and the merge turn (owner decision: three items change the review rounds or the description's form).
+  The last check before a merge does not look at CI; what a rule-text or workflow change does before round 1; what a
+  reviewer subagent needs. The items are in [doc-t058.md](docs/tasks/doc-t058.md).
 
 ### BUILD
 
