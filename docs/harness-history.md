@@ -277,6 +277,37 @@ A CI change since, which raises no version:
   nothing. A green run after a red one does not show that the finding is fixed
   ([fuzzing](fuzzing.md#continuous-integration)).
 
+### 12: facts, not task records (2026-12-24)
+
+- The pull request that finishes a task deletes the task's document, after
+  moving any fact only it holds to where its rule lives and any open gap to a
+  task (PR #411). Before, the document stayed as a record; this page stays, as the one
+  deliberate record.
+- What a session does differently: once the document is deleted, the description
+  holds the scope and says where each fact went, and the message gives the risk
+  class ([testing](testing.md#checks-before-a-push)). A finding that something
+  "is not stated" ends as a case or a test, not as a sentence in an entry.
+- Owner, 2026-12-24: "yup maybe some docs can be removed if there are test cases
+  protecting?"; "ok keep track of facts, not tasks. given a test already cover
+  what the task done and have a fact? is that what you are suggesting?"; "ok do
+  it, keep facts not tasks"; "not onlu tasks, can shrink all prose, keep only
+  the facts and  essentials".
+- Owner, to the prompt "Task files": "Delete at once". The costs shown: tests no longer
+  check the finished scope, an edit of the description can lower the risk level,
+  and a file made and deleted in one pull request never reaches git history; the
+  first two are repaired in part. To the prompt "Not stated": "Yes, add it
+  (Recommended)", with an exception for what rssig newly accepts and no test
+  shows.
+- Why, measured at `751f223f`: 69 records held 104,340 of the 476,309 words of
+  Markdown. Task documents were 64% of the lines added in the last 100 commits
+  that changed Markdown. PATH-013, an entry of 2,493 words, makes 109 claims; a
+  case shows 41, and nothing shows 13.
+- What to watch: whether a session starting cold misses a deleted record. Of
+  five compared with their pull request, commit, entries and tests, three lost
+  next to nothing, TEST-T052's lost its table of repeated review findings and
+  PATH-T026's its evaluation of certval.
+- Opened DOC-T052 to DOC-T055, which cut what exists.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -327,6 +358,7 @@ as files, after 0.4.0", and the merge-order options are recorded here and in
 | what 0.4.0 waits for: "Safety plus the rules (Recommended)", "Safety and redesign only" | 2026-12-24 | "Keep all 86" |
 | the class of new follow-ups: "Required only for real risk (Recommended)", "Real risk or workflow", "Keep required by default" | 2026-12-24 | typed "i need the follow up tracked, but not necesaary in 0.4.0" |
 | which new follow-ups block 0.4.0: "Only wrong accepts and crashes", "Nothing new blocks" | 2026-12-24 | "Real risk blocks (Recommended)" (version 11) |
+| a finished task's file: "Keep only the scope (Recommended)", "Keep files as today"; the review step for "is not stated": "Only for error reports", "No, leave review as is" | 2026-12-24 | "Delete at once"; "Yes, add it (Recommended)" (version 12) |
 | a high-risk pull request merging without a rebase when GitHub shows no conflict and main changed none of its files since its last rebase (the changelog, `TODO.md` and the release's task list aside), or whenever there is no conflict; with either, "While main is red only the fix merges" ([DOC-T047](tasks/doc-t047.md)) | 2026-12-23 | "Never: keep one at a time" |
 
 What the design of version 5 left out is in [harness.md](harness.md#not-taken).

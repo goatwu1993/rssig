@@ -52,8 +52,8 @@ The task's session decides these, and tells
 - what `TODO.md` becomes: a generated file or none. A committed list that
   every pull request changes would conflict as today, against the option's
   "removes the file every PR conflicts in";
-- what happens to a finished task's file. Today a task's document stays as its
-  record, and a task with none leaves no file. A number derived from the files
+- what happens to a finished task's file. Today a finished task's document is
+  deleted (AGENTS.md, "Task tracking"), and a task with none leaves no file. A number derived from the files
   must not give a finished task's number again;
 - how two pull requests that take one number are caught. Today a row of "Next
   task numbers" conflicts in git;

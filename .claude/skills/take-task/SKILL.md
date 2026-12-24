@@ -37,8 +37,10 @@ Before the scope and before any question to the owner:
 2. In `docs/tasks/<id>.md`, under "## Task scope", write a YAML block of one
    line, `claimed: <today's date>`, or add the line to a scope already
    there. A document created for it has the header "Task detail for
-   **<ID>**" (AGENTS.md, "Task tracking"), which a repository test
-   requires.
+   **<ID>**", which a repository test requires. A task document holds the
+   scope and what the entry cannot: the question, the evidence with its
+   sources, the plan and what is not yet verified. It is deleted when the
+   task finishes (AGENTS.md, "Task tracking").
 3. Commit that, with the one line "Claimed; the task scope follows" as
    the body above the attribution lines (the `Claude-Session` line names
    the session that holds the task), run the claim's checks (section 5),
@@ -162,7 +164,7 @@ request, say so and start at section 1.
 
 1. Open no second pull request: fetch the open one's branch, rebase it
    where the `pr-maintenance` skill's "Branch" says, and check its scope
-   again as section 3 says.
+   (once its document is deleted, the description's) again as section 3 says.
 2. Write "Taken over on <date>" in the description and go on from where it
    stands: a claim alone, section 3; a checked scope, section 5; already
    ready, the review, whose rounds go on from the ledger.

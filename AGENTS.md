@@ -154,8 +154,9 @@ record is that PR and its squash commit, whose subject names the task ID (a
 PR that finishes other tasks too, as one recording an owner's answers does,
 names each in the commit body). The
 same PR records any owner answer where its rule lives (a decision entry), and
-changes the header of the task's document, if it has one, from "Task detail
-for" to "Record of **<ID>**, finished in PR #<n>"; the document stays. If
+deletes the task's document, if it has one, after moving any fact only it
+holds to where its rule lives (a decision entry, or the document a user or
+agent reads for it) and any open gap to a task. If
 the change is one users can see (what is accepted or rejected, the CLI, the
 JSON result, the library API, the supported toolchain), the same commit adds a
 line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md). A task is the scope of one PR: work found along the

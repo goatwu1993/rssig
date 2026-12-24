@@ -1,15 +1,100 @@
 //! Task tracking checks (AGENTS.md, "Task tracking"): `TODO.md` holds open
 //! tasks only, its "Next task numbers" table has a row per scope in
 //! `scopes.yml` and counts past every task ID named anywhere in the tree, each
-//! `docs/tasks/` document says whether its task is open, and `CHANGELOG.md`
-//! has the "Unreleased" section user-visible changes go to.
+//! `docs/tasks/` document is of an open task or one of [`RECORDS`], and
+//! `CHANGELOG.md` has the "Unreleased" section user-visible changes go to.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
+use sha2::{Digest, Sha256};
+
 use crate::by_product::local_by_product;
+
+/// The documents of tasks finished before a finished task's document was
+/// deleted (AGENTS.md, "Task tracking"). They are deleted without a change
+/// here, and none joins them: the list is sealed by [`RECORDS_SHA256`] and
+/// goes whole with the last of them (DOC-T052).
+const RECORDS: [&str; 72] = [
+    "alg-t006.md",
+    "alg-t010.md",
+    "alg-t013.md",
+    "appx-t006.md",
+    "build-t028.md",
+    "build-t032.md",
+    "build-t033.md",
+    "build-t040.md",
+    "build-t043.md",
+    "build-t046.md",
+    "build-t047.md",
+    "build-t048.md",
+    "build-t049.md",
+    "build-t051.md",
+    "cms-t008.md",
+    "cms-t014.md",
+    "cms-t017.md",
+    "crl-t001.md",
+    "crl-t010.md",
+    "crl-t011.md",
+    "crl-t035.md",
+    "crl-t061.md",
+    "crl-t129.md",
+    "crl-t131.md",
+    "crl-t132.md",
+    "crl-t134.md",
+    "crl-t135.md",
+    "crl-t136.md",
+    "crl-t143.md",
+    "doc-t026.md",
+    "doc-t027.md",
+    "doc-t029.md",
+    "doc-t030.md",
+    "doc-t032.md",
+    "doc-t038.md",
+    "doc-t040.md",
+    "doc-t042.md",
+    "doc-t043.md",
+    "inspect-t006.md",
+    "lib-t032.md",
+    "lib-t036.md",
+    "lib-t037.md",
+    "limit-t018.md",
+    "limit-t047.md",
+    "limit-t048.md",
+    "limit-t049.md",
+    "limit-t050.md",
+    "limit-t051.md",
+    "limit-t052.md",
+    "limit-t055.md",
+    "limit-t056.md",
+    "path-t016.md",
+    "path-t026.md",
+    "path-t028.md",
+    "path-t029.md",
+    "path-t038.md",
+    "path-t039.md",
+    "path-t053.md",
+    "path-t057.md",
+    "path-t058.md",
+    "path-t060.md",
+    "path-t062.md",
+    "path-t071.md",
+    "path-t073.md",
+    "policy-t001.md",
+    "test-t031.md",
+    "test-t052.md",
+    "test-t057.md",
+    "time-t015.md",
+    "time-t018.md",
+    "tsa-t012.md",
+    "tsa-t013.md",
+];
+
+/// The SHA-256 of [`RECORDS`], a name a line. A name added, changed or taken
+/// out fails `the_list_of_records_is_sealed`: delete the document instead.
+const RECORDS_SHA256: &str = "dc9f7567e44721ee0242c732c9c244a433b7a01b763d44988cd9ec7aedd7ebfa";
 
 /// The repository root, which is the root package's directory.
 pub(crate) fn root() -> &'static Path {
@@ -210,11 +295,13 @@ fn split_table(todo: &str) -> (Option<Vec<&str>>, String) {
 /// What is wrong with a TODO.md text, the task documents and the other texts
 /// of the tree, against the scopes: a finished entry, a scope with no row or a
 /// row for no scope, an entry or document for no scope, an ID anywhere at or
-/// past its scope's next number, and a document whose header does not say
-/// whether its task is open.
+/// past its scope's next number, a document whose header does not say whether
+/// its task is open, and a finished task's document that is not one of
+/// `records`.
 fn task_problems(
     todo: &str,
     documents: &[Document],
+    records: &[&str],
     texts: &[(PathBuf, String)],
     scopes: &[String],
 ) -> Vec<String> {
@@ -266,11 +353,19 @@ fn task_problems(
                 "docs/tasks/{name} names scope {scope}, which scopes.yml does not"
             ));
         }
-        // An open task's document points at its entry; a finished one's says
-        // it is the record (AGENTS.md, "Task tracking").
+        // An open task's document points at its entry; a finished one's is
+        // deleted (AGENTS.md, "Task tracking"), and one of `records` says it
+        // is the record.
+        let is_open = open.contains(&(scope.clone(), number));
+        if !is_open && !records.contains(&name.as_str()) {
+            problems.push(format!(
+                "docs/tasks/{name} is for a finished task: delete it (AGENTS.md, \"Task tracking\")"
+            ));
+            continue;
+        }
         let header = text.lines().take(6).collect::<Vec<_>>().join(" ");
         let id = format!("{scope}-T{number:03}");
-        let (wanted, state) = if open.contains(&(scope.clone(), number)) {
+        let (wanted, state) = if is_open {
             (format!("Task detail for **{id}**"), "open")
         } else {
             (
@@ -493,7 +588,7 @@ fn todo_holds_open_tasks_numbered_below_each_scopes_next_number() {
             "the scan reads {read}"
         );
     }
-    for skipped in ["TODO.md", "docs/tasks/crl-t001.md", "target", "jsign"] {
+    for skipped in ["TODO.md", "docs/tasks", "target", "jsign"] {
         assert!(
             !texts
                 .iter()
@@ -502,7 +597,7 @@ fn todo_holds_open_tasks_numbered_below_each_scopes_next_number() {
         );
     }
     assert_eq!(
-        task_problems(&todo, &task_documents(), &texts, &scopes()),
+        task_problems(&todo, &task_documents(), &RECORDS, &texts, &scopes()),
         Vec::<String>::new()
     );
 }
@@ -583,8 +678,10 @@ Raised for CRL-T013 (a note under the table is read).
         "As decided in “CRL-T012”.".to_owned(),
     )];
     let scopes = vec!["CRL".to_owned(), "PATH".to_owned()];
+    // `crl-t003.md` is not listed, and `crl-t001.md` is deleted.
+    let records = ["clr-t002.md", "crl-t001.md", "crl-t005.md", "crl-t011.md"];
     assert_eq!(
-        task_problems(todo, &documents, &texts, &scopes),
+        task_problems(todo, &documents, &records, &texts, &scopes),
         [
             "\"Next task numbers\" names OLD, which scopes.yml does not",
             "\"Next task numbers\" repeats CRL",
@@ -606,7 +703,7 @@ Raised for CRL-T013 (a note under the table is read).
             "an entry's heading is not one task ID of a listed scope: - [ ] **CRL-T007 fix:** The bold runs past the ID.",
             "docs/tasks/CRL-T004.md is not named for a task",
             "docs/tasks/clr-t002.md names scope CLR, which scopes.yml does not",
-            "docs/tasks/crl-t003.md is for a finished task but does not say \"Record of **CRL-T003**, finished in PR #<n>\"",
+            "docs/tasks/crl-t003.md is for a finished task: delete it (AGENTS.md, \"Task tracking\")",
             "docs/tasks/crl-t005.md is for a finished task but does not say \"Record of **CRL-T005**, finished in PR #<n>\"",
             "docs/tasks/crl-t006 is not a regular file",
             "docs/tasks/notes~ is not a regular file",
@@ -615,6 +712,19 @@ Raised for CRL-T013 (a note under the table is read).
             "the OLD row's last taken is not the ID below OLD-T002 with its title",
         ]
     );
+}
+
+/// Fails for a list with one more record, or another in the place of one.
+#[test]
+fn the_list_of_records_is_sealed() {
+    let sealed = |names: &[&str]| {
+        let digest = Sha256::digest(names.join("\n"));
+        let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+        digest == RECORDS_SHA256
+    };
+    assert!(sealed(&RECORDS), "no document joins RECORDS: delete it");
+    let more: Vec<&str> = RECORDS.into_iter().chain(["crl-t999.md"]).collect();
+    assert!(!sealed(&more) && !sealed(&more[1..]));
 }
 
 #[test]
@@ -629,7 +739,7 @@ fn a_changed_table_heading_is_named_not_read_as_reused_numbers() {
 - [ ] **CRL-T009** fix: Nine.
 ";
     assert_eq!(
-        task_problems(todo, &[], &[], &["CRL".to_owned()]),
+        task_problems(todo, &[], &[], &[], &["CRL".to_owned()]),
         [
             "TODO.md has no \"### Next task numbers\" heading",
             "scope CRL has no row in \"Next task numbers\"",
@@ -638,7 +748,7 @@ fn a_changed_table_heading_is_named_not_read_as_reused_numbers() {
     // A trailing blank is still the heading.
     let todo = todo.replace(" (per scope)", " ");
     assert_eq!(
-        task_problems(&todo, &[], &[], &["CRL".to_owned()]),
+        task_problems(&todo, &[], &[], &[], &["CRL".to_owned()]),
         Vec::<String>::new()
     );
 }
@@ -656,7 +766,7 @@ fn a_repeated_row_keeps_the_higher_number_whichever_comes_first() {
 - [ ] **CRL-T010** fix: Below the higher row.
 ";
     assert_eq!(
-        task_problems(todo, &[], &[], &["CRL".to_owned()]),
+        task_problems(todo, &[], &[], &[], &["CRL".to_owned()]),
         ["\"Next task numbers\" repeats CRL"]
     );
 }

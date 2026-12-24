@@ -66,8 +66,9 @@ revoked-to-good path) were all in PRs of the first kind.
    words with its judgement (fixed, tracked as which task, dropped and why,
    or invalid and why).
 3. **Have the task scope.** The task text the reviewer is given ("Each
-   round" step 1) is the task scope in `docs/tasks/<id>.md` as the PR's head
-   has it. Tell the reviewer to try `must_not_change` first. A finding in
+   round" step 1) is the task scope: in `docs/tasks/<id>.md` as the PR's head
+   has it or, once the commit deletes that, in the description. Tell the
+   reviewer to try `must_not_change` first. A finding in
    a line this PR adds or changes is inside, whatever `changes` lists. A
    valid finding in text the PR did not touch, outside `changes` and
    `done_when`, a wrong sentence included, is "not in this PR's scope" for
@@ -75,7 +76,7 @@ revoked-to-good path) were all in PRs of the first kind.
    is wrong (a site it misses, a line already done) is fixed in the scope.
    What every PR carries is always inside:
    `TODO.md`, `CHANGELOG.md`, the milestone file, the task document's
-   header and the commit message.
+   deletion and the commit message.
 
 ## Each round
 
@@ -110,8 +111,10 @@ revoked-to-good path) were all in PRs of the first kind.
    - The description's prose and its ledger are context for the round, not
      its subject. What AGENTS.md or docs/testing.md "Measured figures"
      requires in the description stays under review, among it the verdict
-     report, the owner's answers, what was decided without asking and the
-     judgement of the figures. The commit message stays under review.
+     report, the owner's answers, what was decided without asking, the
+     judgement of the figures, the task scope and whether each place under
+     "Moved from the task's document" holds its fact. The commit message
+     stays under review.
    - The attribution lines that end a commit message or a description are
      the host's.
    - Line width and wrapping are a finding only where a stated rule is
@@ -131,6 +134,12 @@ revoked-to-good path) were all in PRs of the first kind.
    offers a structural fix and a narrower patch, take the structural one or
    say in the ledger why not. Every fix comes with a test that fails without
    it, unless it only fixes wording (AGENTS.md, "Review findings").
+   A finding that a consequence or a diagnostic "is not stated" is closed by
+   naming in the ledger the case or test that shows it, or by adding one, not
+   by adding a sentence to a decision entry; only something rssig newly
+   accepts that no test shows keeps its sentence there, and it still ends as
+   a case or a task (AGENTS.md, "Review findings") and is asked first where
+   "Pre-1.0 flow" item 1 says so.
    A wording fix removes the false clause or replaces it with what the
    code, a measurement or the cited source shows. A fix that has to state
    something new, a new predicted difference included, has that statement
