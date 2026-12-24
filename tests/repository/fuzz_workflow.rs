@@ -2,7 +2,9 @@
 //! week, never on a push (BUILD-T043) or a pull request (BUILD-T048). No schedule
 //! starts before the file is on main, and a mistake in these facts is silent
 //! there: a weekly run whose `cron` line `FUZZ_SECONDS` no longer names is as
-//! short as a six-hourly one, and a run that a newer one cancels saves nothing.
+//! short as a six-hourly one, a run that a newer one cancels saves nothing, and
+//! one whose target failed drops what the others found unless its later steps run
+//! after a failure (BUILD-T047).
 //! The Clippy run on the fuzz crate in CI's Lint job, which a pull request
 //! still gets, is held here too, on Linux alone, where that job runs. `make`
 //! gets no variable but `PATH`.
@@ -21,12 +23,24 @@ const GROUP: &str = "fuzz-${{ github.workflow }}-${{ github.ref }}-${{ github.ev
 /// nothing to leave out.
 const JOB: &str = "Fuzz all targets";
 
-/// The step whose script is not compared.
+/// A step whose script is not compared.
 const DURATION_CHECK: &str = "Check the requested duration";
 
+/// The other, whose script
+/// `the_inputs_that_failed_leave_the_corpus_of_their_target` runs.
+const DROP: &str = "Drop the inputs that failed";
+
 /// Every step of the job as the file has it, but for the commit each action is
-/// pinned to and the script of [`DURATION_CHECK`]. Only `actions/cache/save`
-/// writes a cache; `actions/cache` also saves, when the job ends.
+/// pinned to and the scripts of [`DURATION_CHECK`] and [`DROP`]. The crashing
+/// inputs are uploaded right after the fuzzing, before a later step in which a
+/// cancel would lose them. Then, unless the run is cancelled, "Add a corpus saved
+/// meanwhile" runs whenever the targets were fuzzed and that upload did not fail,
+/// the drop and the shrink each only when the step before it succeeded, the second
+/// upload whenever the shrink ran, and the save only when both of those succeeded.
+/// So nothing is saved when the shrink stops or reaches its own timeout, nor before
+/// the inputs that failed, in the shrink too, are uploaded. The key and the
+/// artifacts' names hold the attempt, since a second attempt can take neither
+/// again.
 const STEPS: &str = r"
 - uses: actions/checkout
 - name: Check the requested duration
@@ -43,31 +57,52 @@ const STEPS: &str = r"
   uses: actions/cache/restore
   with:
     path: fuzz/corpus
-    key: fuzz-corpus-${{ github.run_id }}
+    key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
     restore-keys: fuzz-corpus-
 - name: Fuzz every target in fuzz/targets.txt
+  id: fuzz
   run: make fuzz
-- name: Add a corpus saved meanwhile
-  uses: actions/cache/restore
-  with:
-    path: fuzz/corpus
-    key: fuzz-corpus-${{ github.run_id }}
-    restore-keys: fuzz-corpus-
-- name: Minimize the corpus
-  run: make fuzz-cmin
-- name: Save the corpus
-  uses: actions/cache/save
-  with:
-    path: fuzz/corpus
-    key: fuzz-corpus-${{ github.run_id }}
 - name: Upload crashing inputs
+  id: upload
   if: failure()
   uses: actions/upload-artifact
   with:
-    name: fuzz-artifacts
+    name: fuzz-artifacts-${{ github.run_attempt }}
     path: fuzz/artifacts/
     if-no-files-found: ignore
     retention-days: 14
+- name: Add a corpus saved meanwhile
+  id: meanwhile
+  if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' && steps.upload.outcome != 'failure' }}
+  uses: actions/cache/restore
+  with:
+    path: fuzz/corpus
+    key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
+    restore-keys: fuzz-corpus-
+- name: Drop the inputs that failed
+  id: drop
+  if: ${{ !cancelled() && steps.meanwhile.outcome == 'success' }}
+  run: not compared
+- name: Minimize the corpus
+  id: minimize
+  if: ${{ !cancelled() && steps.drop.outcome == 'success' }}
+  timeout-minutes: 60
+  run: make fuzz-cmin
+- name: Upload the inputs the shrink dropped
+  id: dropped
+  if: ${{ !cancelled() && steps.minimize.outcome != 'skipped' }}
+  uses: actions/upload-artifact
+  with:
+    name: fuzz-artifacts-${{ github.run_attempt }}-shrink
+    path: fuzz/artifacts/
+    if-no-files-found: ignore
+    retention-days: 14
+- name: Save the corpus
+  if: ${{ !cancelled() && steps.minimize.outcome == 'success' && steps.dropped.outcome == 'success' }}
+  uses: actions/cache/save
+  with:
+    path: fuzz/corpus
+    key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
 ";
 
 /// The keys of a mapping, sorted; none for anything else.
@@ -251,8 +286,8 @@ fn problems(workflow: &str, document: &str) -> Vec<String> {
     let mut steps = job["steps"].as_vec().cloned().unwrap_or_default();
     for step in &mut steps {
         let Yaml::Hash(step) = step else { continue };
-        let is_check = step.get(&Yaml::String("name".to_owned()))
-            == Some(&Yaml::String(DURATION_CHECK.to_owned()));
+        let name = step.get(&Yaml::String("name".to_owned()));
+        let uncompared = matches!(name.and_then(Yaml::as_str), Some(DURATION_CHECK | DROP));
         if let Some(Yaml::String(action)) = step.get_mut(&Yaml::String("uses".to_owned())) {
             let (name, commit) = action.split_once('@').unwrap_or((action, ""));
             if commit.len() != 40 || !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -261,7 +296,7 @@ fn problems(workflow: &str, document: &str) -> Vec<String> {
             *action = name.to_owned();
         }
         if let Some(Yaml::String(script)) = step.get_mut(&Yaml::String("run".to_owned()))
-            && is_check
+            && uncompared
         {
             *script = "not compared".to_owned();
         }
@@ -358,7 +393,40 @@ fn a_broken_fuzz_workflow_is_reported() {
         ("-${{ github.event.schedule }}", "", "concurrency group is"),
         (
             "      - name: Minimize the corpus\n",
-            "      - name: Minimize the corpus\n        if: github.event_name == 'schedule'\n",
+            "      - name: Minimize the corpus\n        continue-on-error: true\n",
+            "the steps are",
+        ),
+        // A failed target would end the run's save.
+        (
+            "        if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' && steps.upload.outcome != 'failure' }}\n",
+            "",
+            "the steps are",
+        ),
+        // The steps up to the save would run after a failed upload.
+        (" && steps.upload.outcome != 'failure'", "", "the steps are"),
+        // A second attempt's upload would fail, as the name is taken.
+        (
+            "name: fuzz-artifacts-${{ github.run_attempt }}\n",
+            "name: fuzz-artifacts\n",
+            "the steps are",
+        ),
+        // At the job's timeout GitHub cancels the job; a step's is a failure.
+        ("        timeout-minutes: 60\n", "", "the steps are"),
+        // A failed shrink would save a corpus that was not wholly shrunk.
+        (
+            "steps.minimize.outcome == 'success' && ",
+            "",
+            "the steps are",
+        ),
+        // An input the shrink dropped would leave the corpus with no copy.
+        (
+            " && steps.dropped.outcome == 'success'",
+            "",
+            "the steps are",
+        ),
+        (
+            "      - name: Drop the inputs that failed\n",
+            "      - name: Drop nothing\n",
             "the steps are",
         ),
         ("-${{ github.ref }}", "", "concurrency group is"),
@@ -508,6 +576,75 @@ fn a_broken_fuzz_workflow_is_reported() {
             "{from:?} -> {to:?}: {found:?}"
         );
     }
+}
+
+/// The script of the step [`DROP`], run with `bash -e` in a scratch tree:
+/// each corpus file with the bytes of an input that failed goes, whatever its
+/// name, from the corpus of the target that failed alone, and an input that was
+/// slow and did not fail stays. The shrink that follows would keep an input that
+/// leaks, and can keep one that takes little more than the timeout, which libFuzzer reads
+/// off a timer every six seconds.
+#[cfg(unix)]
+#[test]
+fn the_inputs_that_failed_leave_the_corpus_of_their_target() {
+    use std::{fs, process::Command};
+
+    let (workflow, _) = committed();
+    let workflow = &YamlLoader::load_from_str(&workflow).unwrap()[0];
+    let mut steps = workflow["jobs"]["fuzz"]["steps"].as_vec().unwrap().iter();
+    let step = steps.find(|step| step["name"].as_str() == Some(DROP));
+    let script = step.expect(DROP)["run"].as_str().unwrap();
+
+    let tree = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-fuzz-drop-{}", std::process::id()));
+    let _remove = crate::Scratch::new(&tree);
+    let run = || {
+        let output = Command::new("bash")
+            .args(["-e", "-c"])
+            .arg(script)
+            .current_dir(&tree)
+            .output()
+            .expect("bash runs");
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success() && errors.is_empty(), "{errors}");
+    };
+    // With no artifacts at all it does nothing.
+    run();
+
+    for (path, bytes) in [
+        ("artifacts/a/crash-1", "crash"),
+        ("artifacts/a/leak-2", "leak"),
+        ("artifacts/a/oom-3", "oom"),
+        ("artifacts/a/timeout-4", "timeout"),
+        ("artifacts/a/slow-unit-5", "slow"),
+        ("corpus/a/1", "crash"),
+        ("corpus/a/seed.der", "crash"),
+        ("corpus/a/2", "leak"),
+        ("corpus/a/3", "oom"),
+        ("corpus/a/4", "timeout"),
+        ("corpus/a/5", "slow"),
+        // As long as an input that failed, but another.
+        ("corpus/a/6", "crisp"),
+        ("corpus/b/1", "crash"),
+        // An input a target failed on before it had a corpus.
+        ("artifacts/c/crash-1", "crash"),
+    ] {
+        let path = tree.join("fuzz").join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, bytes).unwrap();
+    }
+    fs::create_dir_all(tree.join("fuzz/artifacts/b")).unwrap();
+    run();
+    let left = |target: &str| {
+        let files = fs::read_dir(tree.join("fuzz/corpus").join(target)).unwrap();
+        let mut names: Vec<_> = files
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(left("a"), ["5", "6"]);
+    assert_eq!(left("b"), ["1"]);
 }
 
 /// Cargo's arguments for the Clippy run that type-checks every fuzz target.

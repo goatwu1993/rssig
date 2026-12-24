@@ -85,38 +85,90 @@ jobs:
         with:
           tool: cargo-fuzz@0.13.2
       # Reuse inputs discovered by earlier runs. A run saves its own below, unless
-      # a step before that fails.
+      # it is cancelled or a step the save waits for fails. A cache is never
+      # overwritten, so the key names the attempt: a run started again after a
+      # failed attempt, which saved, could not save otherwise.
       - name: Restore the accumulated corpus
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: fuzz/corpus
-          key: fuzz-corpus-${{ github.run_id }}
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: fuzz-corpus-
+      # A target that fails fails the run, and the run still shrinks and saves the
+      # corpus (owner, 2026-12-24, BUILD-T047): "Add a corpus saved meanwhile" runs
+      # whether or not a target failed, unless the upload fails or the run is
+      # cancelled. Nothing is saved when a step from the upload to the save fails.
       - name: Fuzz every target in fuzz/targets.txt
+        id: fuzz
         run: make fuzz
+      # Before the steps below, in which a cancel would lose them, and which take
+      # them out of the corpus: they do not run when this fails. The name holds the
+      # attempt for the reason the cache's key does.
+      - name: Upload crashing inputs
+        id: upload
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: fuzz-artifacts-${{ github.run_attempt }}
+          path: fuzz/artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
       # On main another run may have saved a corpus while this one fuzzed, and a
       # later run restores the newest save alone. Its files, named by hash, are
       # added to this run's, so this run's save holds both. One saved while this
       # run minimizes is missed, and this run's later save then hides it. On
       # another branch, GitHub finds the branch's own newest save before main's.
       - name: Add a corpus saved meanwhile
+        id: meanwhile
+        if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' && steps.upload.outcome != 'failure' }}
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: fuzz/corpus
-          key: fuzz-corpus-${{ github.run_id }}
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: fuzz-corpus-
+      # `make fuzz-cmin` below drops an input that crashes or hangs. But it keeps
+      # one that leaks, and can keep one that takes a few seconds more than the
+      # timeout, which libFuzzer reads off a timer. So each input that failed goes
+      # here, after the step above, which can bring it back from an earlier save.
+      # A `slow-unit-` input failed nothing.
+      - name: Drop the inputs that failed
+        id: drop
+        if: ${{ !cancelled() && steps.meanwhile.outcome == 'success' }}
+        run: |
+          for failed in fuzz/artifacts/*/*; do
+            corpus="fuzz/corpus/$(basename "$(dirname "$failed")")"
+            case "${failed##*/}" in slow-unit-*) continue ;; esac
+            if [ -d "$corpus" ]; then
+              find "$corpus" -type f -exec cmp -s {} "$failed" \; -print -delete
+            fi
+          done
+      # A target that does not build stops this step, and nothing is saved. Each
+      # input that hangs costs ten seconds or more here, so a bug many inputs reach
+      # could take the job to its timeout, at which GitHub cancels it. This step's
+      # own is a failure, so the run is red, and it comes first while the steps
+      # before it take under 285 minutes. The longest shrink of a weekly run so far
+      # took 25 minutes, after 276 of fuzzing.
       - name: Minimize the corpus
+        id: minimize
+        if: ${{ !cancelled() && steps.drop.outcome == 'success' }}
+        timeout-minutes: 60
         run: make fuzz-cmin
-      - name: Save the corpus
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        with:
-          path: fuzz/corpus
-          key: fuzz-corpus-${{ github.run_id }}
-      - name: Upload crashing inputs
-        if: failure()
+      # The shrink writes each input that crashes, hangs or runs out of memory in
+      # it to fuzz/artifacts/, beside those the targets stopped on. A run that
+      # passed can have such an input too, from the corpus saved meanwhile. This
+      # runs after a shrink that stopped as well.
+      - name: Upload the inputs the shrink dropped
+        id: dropped
+        if: ${{ !cancelled() && steps.minimize.outcome != 'skipped' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: fuzz-artifacts
+          name: fuzz-artifacts-${{ github.run_attempt }}-shrink
           path: fuzz/artifacts/
           if-no-files-found: ignore
           retention-days: 14
+      - name: Save the corpus
+        if: ${{ !cancelled() && steps.minimize.outcome == 'success' && steps.dropped.outcome == 'success' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: fuzz/corpus
+          key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}

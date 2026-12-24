@@ -268,6 +268,15 @@ version. They are written here, as what `main` held when the rule began.
   87 to 84, with 38 finished and 35 added, leaving out 5 that entered the list
   already finished.
 
+A CI change since, which raises no version:
+
+- A fuzz run in which a target fails still shrinks and saves the corpus, without
+  the inputs that failed and any other that crashes or hangs in the shrink
+  (BUILD-T047, PR #406; owner, 2026-12-24: "Shrink and save (Recommended)").
+  Why: the save was skipped, and in December 9 failed runs on `main` saved
+  nothing. A green run after a red one does not show that the finding is fixed
+  ([fuzzing](fuzzing.md#continuous-integration)).
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

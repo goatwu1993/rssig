@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T062` | TEST-T061 test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T052` | DOC-T051 docs: Try whether the eight tasks after the numbering may run beside it |
-| `BUILD` | `BUILD-T056` | BUILD-T055 build: Upload the crashing inputs of a fuzz run that is cancelled or times out |
+| `BUILD` | `BUILD-T057` | BUILD-T056 build: Show when a fuzz corpus could not be shrunk |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1084,10 +1084,6 @@ that.
   Required for 0.4.0: no pull request is fuzzed (BUILD-T048), so only the scheduled runs start by themselves, and nothing
   in the repository reports one that fails; GitHub notifies only the user who last changed a `cron` line.
   Detail in [build-t045.md](docs/tasks/build-t045.md).
-- [ ] **BUILD-T047** build: Save what the other fuzz targets found when one fails.
-  Owner decision (PR #402): "Shrink and save (Recommended)" (2026-12-24): a failed run also shrinks the saved set as a passing run
-  does, then saves it. The input that failed must not enter the saved set, or stop `make fuzz-cmin`. Detail, with notes for its
-  builder, in [build-t047.md](docs/tasks/build-t047.md).
 - [ ] **BUILD-T050** docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target.
   Owner decision (PR #388): "make sure task add fuzz target" (2026-12-23). AGENTS.md, "Fuzzing", asks for the target,
   and nothing checks it. Detail in [build-t050.md](docs/tasks/build-t050.md).
@@ -1101,8 +1097,11 @@ that.
   BUILD-T035's entry leaves the repository checks' own parsers out, and BUILD-T039 is for `scripts/pr-check.sh` alone.
   Detail in [build-t054.md](docs/tasks/build-t054.md).
 - [ ] **BUILD-T055** build: Upload the crashing inputs of a fuzz run that is cancelled or times out.
-  `fuzz.yml` uploads them only on `failure()`, so such a run uploads none.
+  `fuzz.yml` uploads them on `failure()`, after the fuzzing, so a run cancelled or timed out while it fuzzes uploads none.
   Detail in [build-t055.md](docs/tasks/build-t055.md).
+- [ ] **BUILD-T056** build: Show when a fuzz corpus could not be shrunk.
+  `cargo fuzz cmin` exits 0 when its merge fails, so `make fuzz-cmin` passes and the corpus is saved unshrunk.
+  Detail in [build-t056.md](docs/tasks/build-t056.md).
 
 ### CRL
 
