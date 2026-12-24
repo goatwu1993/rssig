@@ -13,6 +13,13 @@ prepared.
   no artifact.
 - **Not verified either.** Whether a step can still upload once the job has
   reached its timeout.
-- **A CI change**, so the owner's to decide
-  ([release.md](../release.md#proposed-ci-jobs)). BUILD-T047's session may take it
-  in the same change if the owner agrees then.
+- **The agent's to decide**: it uploads more, with an action the workflow has
+  ([AGENTS.md](../../AGENTS.md#pre-10-flow), items 1 and 2).
+- **The test.** `tests/repository/fuzz_workflow.rs` pins the step's
+  `if: failure()`, so it changes with it. BUILD-T047 edits the same job and
+  test.
+- **The proof is open.** That test shows no upload, no pull request runs
+  `fuzz.yml`, and a session starts it by hand for none; a
+  run on `main` that a task needs is named in its scope
+  ([fuzzing.md](../fuzzing.md#continuous-integration)). A run that found nothing uploads nothing (`if-no-files-found: ignore`),
+  so cancelling one shows nothing unless `fuzz/artifacts/` holds a file.

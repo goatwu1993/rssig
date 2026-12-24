@@ -476,7 +476,7 @@ decides it.
 
 ## A CI job
 
-The harness is not in CI: the owner decides CI changes. A job would be the
+The harness is not in CI (BUILD-T019 would add it). A job would be the
 `x509-limbo` workflow with `pkits` for `limbo`: on a pull request or a push
 to `main` that touches `engine/`, `pkits/`, the root `Cargo.toml` or
 `Cargo.lock`, the `Makefile` or the workflow itself, weekly, and by manual

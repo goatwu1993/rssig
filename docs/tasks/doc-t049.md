@@ -19,7 +19,7 @@ others are skill upkeep unless the wording chosen makes them more.
 ## Coordinating
 
 - **The order of tasks that edit AGENTS.md.** The coordinate-release skill,
-  section 3. DOC-T025, DOC-T030, DOC-T033 and DOC-T034 are all ready and all
+  section 3. DOC-T025, DOC-T033 and DOC-T034 are all ready and all
   edit it: one session starts them together, another one by one. Say that
   they run one at a time, DOC-T034 last, since its proposed file is replaced
   whole.
@@ -105,6 +105,15 @@ others are skill upkeep unless the wording chosen makes them more.
   reads "(the session judges, as the review-loop skill's "Stop" says;
   docs/glossary.md, "list-only rebase"; owner, 2026-12-23)", the form item 3
   already uses for the unchanged-commit test.
+- **A check dropped outside the workflows.** AGENTS.md, "Pre-1.0 flow", item 1,
+  asks first about a change to `.github/workflows/` that makes a check do less.
+  CI runs many checks through the Makefile and `scripts/`, where dropping a
+  pass of `make lint` has the same effect and is the agent's. Ask whether the
+  rule covers them too, and other code a job runs: a local action, a download
+  in a `run:` step, or another version of a tool that `taiki-e/install-action` installs; and
+  whether it covers a trigger other than `pull_request_target` that an outsider
+  can cause, such as a finished run of another workflow or an issue comment.
+  **Ask.** Found in the review of PR #404.
 
 ## The glossary's tables
 

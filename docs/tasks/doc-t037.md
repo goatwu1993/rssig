@@ -17,13 +17,11 @@ not make.
   [commands.md](../../.claude/skills/pr-maintenance/commands.md) can run an
   hour, past what one foreground shell call may, and its merge line needs
   variables a new shell has lost.
-- Nothing says whether a session may push a file under `.github/workflows/`.
 
 ## BUILD-T008
 
 - Its job has no run on 1.89.0 against current main: a red job makes it a
   code change or an MSRV raise, so run the commands before asking.
-- Who writes and merges the CI change after a yes is not said.
 
 ## BUILD-T034
 

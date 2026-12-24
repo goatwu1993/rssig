@@ -265,9 +265,8 @@ Its `required` follow-ups gate exit criterion 7, and an `if-ready` one gates
 nothing. They are those found while working on this milestone, and the owner's
 requests BUILD-T030 and LIMIT-T027; the milestone file names them, and each
 keeps its own PR. A task whose answer may need a change that AGENTS.md
-"Pre-1.0 flow" item 1 lists is asked first, by the session that takes it,
-and so is a CI change, which the owner reserved
-([release.md](../release.md#proposed-ci-jobs)). For exit criterion 7 the
+"Pre-1.0 flow" item 1 lists is asked first, by the session that takes it.
+For exit criterion 7 the
 answer of an asked-first task is what counts, as in workstream B: a "no"
 finishes the task, and a "yes" is implemented in 0.4.0 when its change is
 bounded and may otherwise be tracked for after 0.4.0.
