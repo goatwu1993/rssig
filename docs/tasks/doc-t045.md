@@ -45,5 +45,5 @@ On 2026-12-23 `main` had no protection
 The first needs no setting, so the task is not marked for the owner.
 
 On 2026-12-23 the owner kept the rule that every high-risk pull request merges
-from the latest main. [DOC-T047](doc-t047.md) orders those merges; this task
+from the latest main. [Turns](../harness-history.md#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24) order those merges; this task
 notices one that missed the latest main.

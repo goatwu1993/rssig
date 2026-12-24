@@ -10,8 +10,10 @@ description: >-
 
 A coordinating session takes none of the milestone's tasks itself: it
 starts sessions, reads what they merge, and tells the owner. Everything it
-knows is in the tree or on GitHub, so a coordinator with no memory goes on
-where the last one stopped. A list you find yourself keeping in a scratch
+knows is in the tree or on GitHub, but for who waits for a merge turn, which
+it asks the session of each open high-risk pull request (its commit's
+`Claude-Session` line). So a coordinator with no memory goes on where the last
+one stopped. A list you find yourself keeping in a scratch
 file is a gap in the harness: fix it or track it as a task.
 
 ## 1. Where things are
@@ -20,7 +22,7 @@ file is a gap in the harness: fix it or track it as a task.
 |---|---|
 | The release's goal and exit criteria | the release task's document, `docs/tasks/<release task>.md` |
 | Its tasks | `milestones/<version>.txt` |
-| Done / total, what holds each open task, what is in flight, what waits for the owner | `make status`; `ID(#n)` marks a task a pull request names |
+| Done / total, what holds each open task, what is in flight, which pull request has the merge turn, what waits for the owner | `make status`; `ID(#n)` marks a task a pull request names |
 | What merged and what each merge decided | `git log --first-parent origin/main`; each squash commit's body and its pull request's description |
 | How a release is cut | [the release checklist](../../../docs/release.md#release-checklist) |
 
@@ -97,6 +99,20 @@ one. For each merge:
    (owner, during 0.4.0: "collect all followup, never drop").
 3. **Tell the owner** (section 5), and start the next session if a place is
    free.
+
+**High-risk pull requests merge in turns**, by the label `merge-turn` (the
+`pr-maintenance` skill, "Merge"), which you hand out:
+
+- **Give it.** When no open pull request has it (after a merge, at once), give
+  it to one with only its rebase and checks left and tell its session. Of
+  several, first one for the harness, documents, CI or the development flow
+  before a product one (owner, 2026-12-24: "just make sure the
+  harness/docs/dev workflow is the priority"), then the first whose session
+  told you, else the lowest number. Your own stand in the same line.
+- **Take it off** all but the lowest number of several, and any low-risk one.
+  When the holder's head and checks are as you saw them at a check-in sixty
+  minutes ago or more, ask its session; with no answer by the next check-in,
+  take it off and tell it.
 
 **The milestone's lines are yours to move** (owner, during 0.4.0: "you
 should decide if task should be in 0.4.0"), in a pull request of your own

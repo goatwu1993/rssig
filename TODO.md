@@ -1528,9 +1528,6 @@ that.
 - [ ] **DOC-T046** docs: Say in a skill when a change raises the harness's version.
   No skill or check makes a session read the rules of `docs/harness.md` for the version and for the history's
   answered rows. Detail in [doc-t046.md](docs/tasks/doc-t046.md).
-- [ ] **DOC-T047** docs: Write the merge window into the coordinate-release skill.
-  Owner decision (PR #383): "Never: keep one at a time" (2026-12-23): each high-risk pull request still merges
-  from the latest main, one turn at a time. Detail in [doc-t047.md](docs/tasks/doc-t047.md).
 - [ ] **DOC-T048** docs: Add the checks the LIMIT-T052 review named.
   Candidates for its session to weigh, some held in part by other tasks and some asked first. Detail in
   [doc-t048.md](docs/tasks/doc-t048.md).

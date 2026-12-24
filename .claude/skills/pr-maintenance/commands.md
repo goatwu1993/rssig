@@ -21,7 +21,7 @@ gh api "repos/$slug/pulls?state=open&per_page=100" \
 gh api "repos/$slug/pulls/<n>/files?per_page=100" --jq '.[].filename'
 
 # The head is on the latest main: exit 0. For a high-risk pull request,
-# before each push and the merge.
+# before each push and, only on its turn (SKILL.md, "Merge"), the merge.
 git fetch origin main && git merge-base --is-ancestor origin/main HEAD
 
 # Whether GitHub reports a conflict with the base: `true` is none, `false`
@@ -156,13 +156,55 @@ gh api "repos/$slug/actions/jobs/$job/logs" | sed -E 's/^[0-9-]+T[0-9:.]+Z //' |
     on { text = text $0 "\n" }
     END { exit !ended }'
 
+# The merge turn (SKILL.md, "Merge"): the open pull requests that have it, by
+# number (a draft's label counts for none), the label put on and taken off.
+# One page is read, and a full one, which may not be all, is a failed read.
+turn_holders() {
+  gh api "repos/$slug/pulls?state=open&per_page=100" --jq '
+    if length >= 100 then error("100 pull requests read, maybe not all") else .[] end
+    | select((.draft | not) and any(.labels[]; .name == "merge-turn")) | .number'
+}
+gh api -X POST "repos/$slug/issues/<n>/labels" -f 'labels[]=merge-turn' --jq '.[].name'
+gh api -X DELETE "repos/$slug/issues/<n>/labels/merge-turn" --jq '.[].name'
+
+# Wait for the turn: the number, then the minutes with no holder after which
+# to put the label on yourself, 10, or 0 when no session started yours.
+# Status 0 when the pull request has the label, 1 when it is yours to put on,
+# 2 after an hour with neither: tell the owner, and wait again. A failed read
+# is not "no holder". Once it has the label, run `turn_holders`: when a lower
+# number is there too, take yours off and wait again.
+wait_for_turn() {
+  local minute holders free=0
+  for minute in $(seq 0 60); do
+    if ! holders="$(turn_holders)" || { [ -n "$holders" ] && ! grep -qx "$1" <<<"$holders"; }; then
+      free=0
+    elif [ -n "$holders" ]; then return 0
+    elif [ "$free" -ge "$2" ]; then return 1
+    else free=$((free + 1)); fi
+    sleep 60
+  done
+  return 2
+}
+wait_for_turn <n> 10
+
 # Merge by squash with the head pinned: `sha` is the head you checked,
 # and the merge is refused if the branch has moved. The subject is the title
 # with the number; the body is the commit's own.
-git log -1 --format=%b > "$work/message.txt"
-gh api -X PUT "repos/$slug/pulls/<n>/merge" -f merge_method=squash \
-  -f sha="$(git rev-parse HEAD)" -f commit_title="$title (#<n>)" \
-  -F commit_message=@"$work/message.txt" --jq '.sha'
+merge_by_squash() {
+  git log -1 --format=%b > "$work/message.txt" &&
+    gh api -X PUT "repos/$slug/pulls/<n>/merge" -f merge_method=squash \
+      -f sha="$(git rev-parse HEAD)" -f commit_title="$title (#<n>)" \
+      -F commit_message=@"$work/message.txt" --jq '.sha'
+}
+# A low-risk pull request runs the call alone:
+#   merge_by_squash
+# A high-risk one: the last check, that it alone has the turn, its head is
+# this one and main has not moved, and the merge call as one command, never
+# the call alone. Each new try runs all of it.
+[ "$(turn_holders)" = "<n>" ] &&
+  [ "$(gh api "repos/$slug/pulls/<n>" --jq '.head.sha')" = "$(git rev-parse HEAD)" ] &&
+  git fetch origin main && git merge-base --is-ancestor origin/main HEAD &&
+  merge_by_squash
 
 # After a merge without a rebase: main's checks of the merge commit, `<sha>`
 # being what the merge printed. The pull request's "Verdict report" job does

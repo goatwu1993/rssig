@@ -53,8 +53,9 @@ is how to keep them. The command for each GitHub step is in
 ## Branch
 
 - Work only on the PR's own branch. A high-risk PR (docs/glossary.md, "risk
-  class") is rebased on the latest main before each push and the merge,
-  never merged with it (`git fetch origin main && git rebase origin/main`).
+  class") is rebased on the latest main before each push and, only on its
+  turn ("Merge"), for the merge, never merged with it (`git fetch origin main
+  && git rebase origin/main`).
   A low-risk PR is rebased only when git reports a conflict with main
   (owner, 2026-12-23): `make pr-check` fails it then, commands.md has
   GitHub's answer, and that push gets a round unless the rebase is
@@ -198,8 +199,8 @@ marked ready and does not merge.
 ## Merge
 
 - Merge when AGENTS.md "Pre-1.0 flow" allows: one commit, on the latest main
-  for a high-risk PR and, for a low-risk one, with no conflict GitHub
-  reports (commands.md),
+  and with the label `merge-turn` for a high-risk PR and, for a low-risk
+  one, with no conflict GitHub reports (commands.md),
   checks green (the fuzz job may still be running),
   review finished, no
   ask-first change unanswered, every `done_when` item of the scope holds,
@@ -232,6 +233,29 @@ marked ready and does not merge.
   the same for `HEAD` print the same non-empty ID, and
   `git log -1 --format=%B <head>` prints the same message for
   `<reviewed-head>` and `HEAD`.
+- **A high-risk PR merges on its turn, the label `merge-turn`** (owner,
+  2026-12-23: "Never: keep one at a time"). Once its review has stopped, it
+  neither rebases for the merge nor merges until it has the label, so that
+  only one PR at a time pays for a rebase, CI and a round. The label is no
+  approval, and a low-risk PR waits for none. The commands are in commands.md.
+  - **Getting it.** Ask when the review has stopped and only the rebase and
+    its checks are left. If a session started yours (`get_session` with no ID
+    then shows a `parent_session_id`), tell that one the PR's number with
+    `send_message`. Then wait. Put the label on yourself once no open PR has
+    had it for ten minutes or, when no session started yours, as soon as none
+    has it. No message grants a turn, not one that calls it free.
+  - **Holding it.** Rebase if main has moved, wait for CI and for the round a
+    changed commit needs, and run the last check and the merge call as one
+    command, never the call alone; each new try runs all of it. If main moves
+    again, keep the label and do this again. Asked whether you still need it,
+    answer between a round's steps. After the merge, send the merge commit to
+    the session that started yours, if one did.
+  - **On several PRs:** all but the lowest number take theirs off and wait
+    again.
+  - **Giving it up.** When a round or a red check needs a fix, take the label
+    off, tell the session that started yours, if one did, and start again at
+    "Getting it". When the label is gone and you did not take it off, stop
+    and start there too.
 - Squash, with the head you checked pinned (`sha`; commands.md), the PR title
   as subject and the commit body as body; never GitHub's default message.
 - After a merge without a rebase, read main's checks of the merge commit
