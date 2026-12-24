@@ -2,7 +2,8 @@
 
 The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page, LIMIT-001, LIMIT-011 and LIMIT-012 for the path search); this page describes the budget.
 
-Every public verification call creates one consumable budget. All CMS signers,
+Every public verification call creates one consumable budget, and a second of the same limits for an accepted file
+that is verified once more because a CRL has a name only OpenSSL finds equal ([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)). All CMS signers,
 nested signatures, RFC 3161 tokens, PKCS#9 countersigners, RDP signers, and embedded AppX bundle children share it. Parsed-container entry
 points use the same limits. Each CLI input receives its own budget. Limits are
 fixed engine limits; there is no implicit bypass in integrity-only mode.
@@ -63,11 +64,13 @@ at most 8 KiB of JSON for each time one is named, a CA's purposes at most 16 ([t
 [POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)).
 A certificate's own cRLDistributionPoints and issuerAltName are read once with the certificate, and each CRL with an
 issuingDistributionPoint is matched with it once, however many paths and searches judge the two; no more than 16 points named relative
-to the CRL issuer are matched, each kept as what it adds to the issuer's name (LIMIT-T018, [CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
+to the CRL issuer are matched, each kept as what it adds to the issuer's name, and once more where OpenSSL reads that otherwise (LIMIT-T018, [CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
 What a path's check asks of a certificate is read once with it too: its names encoded and prepared, whether it is self-issued,
 its hash, its key as an issuer's, and whether a CRL's issuer is its own. The names the path searches compare are each prepared
 once for them all, and so is the issuer each body that did not load claims. Whether a CRL may apply to a search is looked up
-by a digest of its issuer's name among those of the search's certificates and roots, each made once (LIMIT-T048).
+by a digest of its issuer's name, as OpenSSL compares it, among those of the search's certificates and roots, each made once
+(LIMIT-T048). In that second verification the accepted path alone is judged a second time, from what the first judgement
+kept, its signature checks included ([CRL-041](crl.md#crl-041-a-crls-issuer-name-matches-by-openssls-name-comparison)).
 What is decoded and reported is kept in lists with the room they need, and the certificates of a signature are dropped
 decoded once it is judged, before those nested in it are read.
 [What a verification holds and takes](#what-a-verification-holds-and-takes) states the bound.

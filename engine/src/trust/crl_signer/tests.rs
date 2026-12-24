@@ -248,17 +248,22 @@ fn a_listing_after_the_signing_time_is_discounted_whichever_key_signed_it() {
     let superseded = || listing(SIGNER, AT - 50, AT - 100, 4);
     let report = verified(&[superseded()], SIGNED).unwrap();
     assert_eq!(report.revocation.revoked_after_signing.len(), 1);
+    // Beside the issuer's own CRL that decides, one older than it is read once
+    // every newer listing is known, whatever the order.
+    let clean = || crl("X", CA, |tbs| tbs.this_update = at(AT - 60));
+    let older = |code: u8| listing(SIGNER, AT - 80, AT - 100, code);
+    assert!(verified(&[clean(), older(4), superseded()], SIGNED).is_ok());
+    let compromised = || older(1);
     for (crls, signed_at) in [
+        (vec![clean(), superseded(), compromised()], SIGNED),
+        (vec![clean(), compromised(), superseded()], SIGNED),
         (vec![superseded()], None),
         (vec![listing(SIGNER, AT - 50, AT - 100, 1)], SIGNED),
         (
             vec![superseded(), listing(CA, AT - 80, AT - 100, 1)],
             SIGNED,
         ),
-        (
-            vec![superseded(), listing(SIGNER, AT - 80, AT - 100, 1)],
-            SIGNED,
-        ),
+        (vec![superseded(), compromised()], SIGNED),
     ] {
         let error = verified(&crls, signed_at).unwrap_err();
         assert_eq!(error.code, ErrorCode::CertificateRevoked);
@@ -1396,6 +1401,7 @@ fn the_crls_checked_under_a_key_hold_none_of_it() {
         fractional_at: None,
         policy_inputs: &PolicyInputs::RSSIG,
         policy_steps: Default::default(),
+        reads_otherwise: Default::default(),
         budget: &budget,
         state: Default::default(),
     };

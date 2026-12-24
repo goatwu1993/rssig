@@ -162,6 +162,7 @@ fn an_anchor_without_roots_fails_the_eku_free_rule() {
         fractional_at: None,
         policy_inputs: &PolicyInputs::RSSIG,
         policy_steps: Default::default(),
+        reads_otherwise: Default::default(),
         budget: &budget,
         state: Default::default(),
     };
@@ -202,6 +203,7 @@ fn a_candidate_paths_certificates_keep_the_bytes_they_were_decoded_from() {
         fractional_at: None,
         policy_inputs: &PolicyInputs::RSSIG,
         policy_steps: Default::default(),
+        reads_otherwise: Default::default(),
         budget: &budget,
         state: Default::default(),
     };

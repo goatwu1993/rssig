@@ -1122,6 +1122,24 @@ revocation; one named by none no longer revokes it, unless OpenSSL may find a
 match that rssig does not (CRL-010's note). A malformed
 issuingDistributionPoint is still not read. No API changes.
 
+#### A CRL that names a certificate's issuer or point only as OpenSSL compares names revokes
+
+OpenSSL reads a PrintableString that holds `_`, `@` or `&` as text, where rssig
+compares its bytes, so `Acme_CA` of that type and of a UTF8String are one name
+to OpenSSL and two to rssig; so are a name and the same one with an RDN without
+attributes. A CRL whose issuer, or whose distribution point,
+is the certificate's only so was ignored beside a CRL that clears the
+certificate. Now what it lists counts (`certificate_revoked`); it is still no
+evidence of good status, and a partition that such a name of a point with
+reasons limits is none either (`revocation_unknown`). A certificate of more
+than 16 issuer-relative points whose cRLIssuer is the CRL's issuer only so is
+`invalid_crl` (`details.reason` `certificate_distribution_points`). A signer so
+rejected is not tried by another path, but for an RDP signer's next extended key
+usage. Such a file is verified a second time after it is accepted, with a work
+budget of its own and no CRL source, so a logger sees its messages twice.
+No file or signature rejected before is accepted (CRL-010, CRL-041, CRL-T147).
+No API changes.
+
 #### A signature's certificate reports are shared
 
 `SignatureReport.embedded_certificates` is an

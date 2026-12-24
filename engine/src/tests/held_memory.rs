@@ -252,6 +252,17 @@ fn rdp_points(signers: u16) -> Input {
 /// which the issuer allows the last, beside `crls` CRLs of that issuer; and
 /// `others` more certificates no signer uses.
 fn rdp_signers(signers: u16, crls: usize, others: usize, shape: Shape) -> Input {
+    rdp_signers_below(None, signers, crls, others, shape)
+}
+
+/// [`rdp_signers`] whose issuer has the extension `points` too.
+fn rdp_signers_below(
+    points: Option<Vec<u8>>,
+    signers: u16,
+    crls: usize,
+    others: usize,
+    shape: Shape,
+) -> Input {
     let long = long_name(shape, "issuer", ROOM);
     let usages: [&[u8]; 3] = [
         &[43, 6, 1, 5, 5, 7, 3, 3],
@@ -260,6 +271,9 @@ fn rdp_signers(signers: u16, crls: usize, others: usize, shape: Shape) -> Input 
     ];
     let mut ca = Cert::ca("X", 2, "R", 3).with(forge::eku(&usages[2..]));
     ca.subject = long.clone();
+    if let Some(points) = points {
+        ca = ca.with(points);
+    }
     let mut certificates = vec![ca.der()];
     let mut infos = Vec::new();
     for n in 0..signers {
@@ -288,6 +302,28 @@ fn rdp_signers(signers: u16, crls: usize, others: usize, shape: Shape) -> Input 
         crls: held,
         ..Input::default()
     }
+}
+
+/// (d) [`rdp_signers`] of one signer and 62 CRLs, verified once more as only
+/// OpenSSL finds the issuer's point in a partition of the root (CRL-010).
+#[cfg(feature = "path-differential")]
+fn verified_twice(shape: Shape) -> Input {
+    let point = |tag: u8| {
+        let name = seq(&[vec![6, 3, 0x55, 4, 3], tlv(tag, b"Acme_CA")]);
+        let name = tlv(0xa4, &seq(&[tlv(0x31, &name)]));
+        seq(&[tlv(0xa0, &tlv(0xa0, &name))])
+    };
+    let points = forge::extension(&[0x55, 0x1d, 31], false, &seq(&[point(0x13)]));
+    let mut input = rdp_signers_below(Some(points), 1, 62, 0, shape);
+    let scope = Extension {
+        extn_id: ::der::asn1::ObjectIdentifier::new_unwrap("2.5.29.28"),
+        critical: true,
+        extn_value: ::der::asn1::OctetString::new(point(0x0c)).unwrap(),
+    };
+    let r = forge::name("R");
+    let partition = crate::trust::crl_under(&r, 3, vec![scope], |_| {});
+    input.crls.push(partition);
+    input
 }
 
 /// A signature of (b): of a signer whose chain is of `cas` CAs under the root,
@@ -1733,8 +1769,15 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     let loaded = status("VmHWM") - empty;
     crate::trust::time_compared();
     let start = std::time::Instant::now();
-    let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
+    let result =
+        crate::verify::verify_inner_budget(&file, &options, format, &budget).and_then(|verified| {
+            crate::verify::judged_last(verified, &file, &options, format, &budget)
+        });
     let took = start.elapsed();
+    assert_eq!(
+        budget.trust.reads_otherwise(),
+        what.contains("verified twice")
+    );
     // What the options hold, and what writing it takes, is in the peak.
     let included = read("included").is_ok();
     let mut listed = 0;
@@ -1902,6 +1945,10 @@ fn held_memory_figures() {
         inputs.push((
             format!("(d) 62 CRLs of the signer's issuer, {shape:?}"),
             Box::new(move || rdp_signers(1, 62, 0, shape)),
+        ));
+        inputs.push((
+            format!("(d) the same verified twice, {shape:?}"),
+            Box::new(move || verified_twice(shape)),
         ));
     }
     for (count, octets, filling) in [

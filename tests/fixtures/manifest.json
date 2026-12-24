@@ -12399,7 +12399,9 @@
         "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
         "path-013-bad-fetch-names-the-damaged-root-of-the-first-of-two-paths",
         "path-013-bad-fetch-reports-the-damaged-root-beside-a-path-the-builder-refuses",
-        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc",
+        "crl-010-partition-for-a-point-only-openssl-finds-equal-listing-beside-full-crl-revokes",
+        "crl-010-full-crl-decides-beside-a-partition-only-openssl-limits"
       ]
     },
     {
@@ -13323,7 +13325,14 @@
         "crl-010-listing-by-an-issuer-alt-name-openssl-finds-equal-counts",
         "crl-010-issuer-alt-name-does-not-decide-past-a-point-openssl-finds-equal",
         "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable",
-        "crl-013-malformed-universal-string-partition-listing-does-not-count"
+        "crl-013-malformed-universal-string-partition-listing-does-not-count",
+        "crl-010-partition-for-a-point-only-openssl-finds-equal-listing-beside-full-crl-revokes",
+        "crl-010-partition-naming-a-malformed-point-byte-for-byte-decides",
+        "crl-010-issuer-name-does-not-decide-past-a-point-only-openssl-finds-equal",
+        "crl-010-full-crl-decides-beside-a-partition-only-openssl-limits",
+        "crl-010-seventeen-relative-points-of-a-crl-issuer-only-openssl-finds-equal-unusable",
+        "crl-041-revoking-crl-whose-issuer-only-openssl-finds-equal-revokes",
+        "crl-041-clean-crl-whose-issuer-only-openssl-finds-equal-decides-nothing"
       ]
     },
     {
@@ -13551,7 +13560,14 @@
         "crl-010-issuer-alt-name-does-not-decide-past-a-point-openssl-finds-equal",
         "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable",
         "crl-013-malformed-universal-string-partition-listing-does-not-count",
-        "crl-007-good-crl-of-the-other-key-higher-on-the-path"
+        "crl-007-good-crl-of-the-other-key-higher-on-the-path",
+        "crl-010-partition-for-a-point-only-openssl-finds-equal-listing-beside-full-crl-revokes",
+        "crl-010-partition-naming-a-malformed-point-byte-for-byte-decides",
+        "crl-010-issuer-name-does-not-decide-past-a-point-only-openssl-finds-equal",
+        "crl-010-full-crl-decides-beside-a-partition-only-openssl-limits",
+        "crl-010-seventeen-relative-points-of-a-crl-issuer-only-openssl-finds-equal-unusable",
+        "crl-041-revoking-crl-whose-issuer-only-openssl-finds-equal-revokes",
+        "crl-041-clean-crl-whose-issuer-only-openssl-finds-equal-decides-nothing"
       ]
     },
     {
@@ -23606,6 +23622,186 @@
       "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: names of two colons or of none on a side, white space that is none to XML, and a repeated xmlns. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: refused by the parser. Inert XML text.",
       "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
       "license": "Apache-2.0"
+    },
+    {
+      "file": "crl-leaf-crl-dp-underscore.exe",
+      "sha256": "ada35e7b85ab233a678a46aecbc9440d9c0ccef2cd64cd18dc6efadd7a570910",
+      "bytes": 2240,
+      "description": "CRL-T147: As crl-leaf-crl-dp.exe, serial 148, listing one point: the directoryName CN=Acme_CA, a PrintableString, which has no underscore. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-partition-for-a-point-only-openssl-finds-equal-listing-beside-full-crl-revokes",
+        "crl-010-partition-naming-a-malformed-point-byte-for-byte-decides"
+      ]
+    },
+    {
+      "file": "crl-leaf-crl-dp-underscore-reasons-alone.exe",
+      "sha256": "750c7fb9f91d120f5cd9bfe0556941a20132900dc22e091bb0ee194544ab2fa3",
+      "bytes": 2248,
+      "description": "CRL-T147: As crl-leaf-crl-dp-underscore.exe, serial 149, its point with the reason keyCompromise; it has no issuerAltName. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-issuer-name-does-not-decide-past-a-point-only-openssl-finds-equal",
+        "crl-010-full-crl-decides-beside-a-partition-only-openssl-limits"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-underscore-point-revoked.crl",
+      "sha256": "2ebe32d79229bd4edf850035b923e0781b528491e01137ffd83e9476ee30d07f",
+      "bytes": 248,
+      "description": "CRL-T147: As path-issuer.crl, with a critical issuingDistributionPoint whose fullName is the directoryName CN=Acme_CA, a UTF8String, revoking serial 148, the crl-leaf-crl-dp-underscore signer: OpenSSL finds it equal to that signer's point, and CRL-041 does not. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-partition-for-a-point-only-openssl-finds-equal-listing-beside-full-crl-revokes"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-underscore-printable.crl",
+      "sha256": "63332697ecc57bfb54a5d303d87e933ad4bddc0cf1d4ff00709b6fcaf23f89f3",
+      "bytes": 223,
+      "description": "CRL-T147: As path-issuer.crl, with a critical issuingDistributionPoint whose fullName is the directoryName CN=Acme_CA, a PrintableString, the octets of the crl-leaf-crl-dp-underscore signer's point. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-partition-naming-a-malformed-point-byte-for-byte-decides"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-underscore-and-issuer-name.crl",
+      "sha256": "7cc071cbf3d4bc20af6435a19fd6d2b6e3741b11656ad6e85957c7f7fd8aaed1",
+      "bytes": 251,
+      "description": "CRL-T147: As path-issuer.crl, with a critical issuingDistributionPoint whose fullName is the directoryName CN=Acme_CA, a UTF8String, which OpenSSL finds equal to the crl-leaf-crl-dp-underscore-reasons-alone signer's point and CRL-041 does not, and then the issuer's name. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-issuer-name-does-not-decide-past-a-point-only-openssl-finds-equal",
+        "crl-010-full-crl-decides-beside-a-partition-only-openssl-limits"
+      ]
+    },
+    {
+      "file": "crl-underscore-issuer-leaf.exe",
+      "sha256": "f1a313f54e50ecf21168886f8b8af05367db68d8c107c24576a6a120850353a8",
+      "bytes": 2200,
+      "description": "CRL-T147: As good-path-basic.exe, with the intermediate CN=SEC-06 Acme_CA, a UTF8String, serial 151, and a signer it issued, serial 152, which lists no distribution point. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-041-revoking-crl-whose-issuer-only-openssl-finds-equal-revokes",
+        "crl-041-clean-crl-whose-issuer-only-openssl-finds-equal-decides-nothing"
+      ]
+    },
+    {
+      "file": "crl-underscore-issuer-leaf-relative-17.exe",
+      "sha256": "0a1485a243d2114f4a13d47da46dfd03c30e3d4345760c596f38c8b8d1b28f5c",
+      "bytes": 3168,
+      "description": "CRL-T147: As crl-underscore-issuer-leaf.exe, the signer of serial 153 listing 17 issuer-relative points, CN=sec10-1 to CN=sec10-17, each with the intermediate's name as a PrintableString for its cRLIssuer, and then the URI of crl-leaf-crl-dp.exe. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-seventeen-relative-points-of-a-crl-issuer-only-openssl-finds-equal-unusable"
+      ]
+    },
+    {
+      "file": "crl-underscore-issuer.crl",
+      "sha256": "65802158bdadc41a8477e10983452b94bc403eff2d1b6ee38260d417cb80584a",
+      "bytes": 184,
+      "description": "CRL-T147: A CRL of the crl-underscore-issuer-leaf intermediate that revokes nothing, its issuer the intermediate's name byte for byte. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-041-revoking-crl-whose-issuer-only-openssl-finds-equal-revokes"
+      ]
+    },
+    {
+      "file": "crl-underscore-issuer-idp-match.crl",
+      "sha256": "d69c6d6fa5739f2ee728731cec41b446103cc373d81330c5d12393a434cdbc78",
+      "bytes": 234,
+      "description": "CRL-T147: As crl-underscore-issuer.crl, with a critical issuingDistributionPoint whose fullName is the URI of crl-leaf-crl-dp.exe. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-seventeen-relative-points-of-a-crl-issuer-only-openssl-finds-equal-unusable"
+      ]
+    },
+    {
+      "file": "crl-underscore-issuer-printable.crl",
+      "sha256": "40d75a1c5a53b47906f6efd639abc3b65556b67c9f5afbace9ff5effc3a3e128",
+      "bytes": 183,
+      "description": "CRL-T147: As crl-underscore-issuer.crl, its issuer the same text as a PrintableString, which has no underscore: OpenSSL finds it equal to the intermediate's name, and CRL-041 does not. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-041-clean-crl-whose-issuer-only-openssl-finds-equal-decides-nothing"
+      ]
+    },
+    {
+      "file": "crl-underscore-issuer-printable-revoked.crl",
+      "sha256": "a0e7ddabfa90b25c2039d69e8f05e47c01ae2bee3b0b2113831fe9f4b7cd3863",
+      "bytes": 209,
+      "description": "CRL-T147: As crl-underscore-issuer-printable.crl, revoking serial 152, the crl-underscore-issuer-leaf signer. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-041-revoking-crl-whose-issuer-only-openssl-finds-equal-revokes"
+      ]
     }
   ]
 }

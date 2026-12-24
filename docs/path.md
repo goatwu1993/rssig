@@ -3097,9 +3097,11 @@ UTF8String) are now accepted, as PKITS expects
     VideotexString matches a PrintableString of the same text, or one that
     differs in ASCII case or spacing, where OpenSSL and rssig compare those
     types by their exact bytes.
-  - Where rssig departs from OpenSSL. A PrintableString, VisibleString or
-    IA5String outside its character set compares by its exact bytes, where
-    OpenSSL reads it as Latin-1 and folds it as text: rssig rejects more. A
+  - Where rssig departs from OpenSSL. A PrintableString or IA5String
+    outside its character set compares by its exact bytes, where OpenSSL reads
+    it as Latin-1 and folds it as text: rssig rejects more (on a path; what a
+    CRL so named lists counts all the same, CRL-041). So does a VisibleString
+    outside its own, but OpenSSL refuses a name that holds one. A
     BMPString of odd length or with a surrogate unit, or a UTF8String that is
     not UTF-8, refuses its certificate as OpenSSL refuses it (PATH-040);
     until PATH-T057 rssig compared such a name by its exact bytes and so
@@ -3108,7 +3110,8 @@ UTF8String) are now accepted, as PKITS expects
     RDN (`SET {}`, which RFC 5280's `SIZE (1..MAX)` forbids) is dropped from
     OpenSSL's canonical form (`crypto/x509/x_name.c:316-372`), so to OpenSSL a
     name holding one is the name without it; to rssig it is an RDN, so such a
-    name matches only a name with the same empty RDNs: rssig rejects more.
+    name matches only a name with the same empty RDNs: rssig rejects more, on a
+    path as above.
 - **Unit tests:** `names_that_do_not_encode_are_not_the_same`,
   `a_certificate_whose_names_differ_only_in_ascii_case_is_self_issued` and
   `crl_008_compares_issuer_names_as_crl_041_matches_them`

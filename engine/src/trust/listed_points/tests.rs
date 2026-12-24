@@ -214,14 +214,10 @@ fn assert_as_fresh(crl: &LoadedCrl, cert: &DecodedCertificate, named: &str) -> C
     for _ in 0..2 {
         for end_entity in [true, false] {
             let kept = cert.scope().coverage(cert, crl, end_entity);
-            let fresh = Coverage {
-                authority: fresh::authority_for(&crl.tbs, cert, end_entity),
-                covers: fresh::listing_in_scope(&crl.tbs, cert, end_entity),
-                too_many: false,
-            };
+            let fresh = fresh::coverages(&crl.tbs, cert, end_entity);
             assert_eq!(kept, fresh, "{named} {end_entity}");
             if end_entity {
-                said = Some(kept);
+                said = Some(kept.own);
             }
         }
     }
@@ -440,7 +436,11 @@ fn every_committed_signer_is_judged_as_a_fresh_reading_judges_it() {
             assert_as_fresh(crl, &cert, &format!("{name} {crl_name}"));
         }
     }
-    assert_eq!(over, ["crl-leaf-crl-dp-relative-17.exe"]);
+    let expected = [
+        "crl-leaf-crl-dp-relative-17.exe",
+        "crl-underscore-issuer-leaf-relative-17.exe",
+    ];
+    assert_eq!(over, expected);
 }
 
 /// CRL-010 (owner, LIMIT-T018): which certificates of 17 issuer-relative
@@ -480,7 +480,7 @@ fn a_name_of_too_many_relative_points_is_asked_for_as_openssl_asks() {
         let der = crl_under(&x, 2, extensions, |_| {});
         let crl = LoadedCrl::load(&der).unwrap();
         for _ in 0..2 {
-            let coverage = cert.scope().coverage(cert, &crl, end_entity);
+            let coverage = cert.scope().coverage(cert, &crl, end_entity).own;
             assert_eq!(coverage.too_many, refused, "{what}");
             if refused {
                 assert_eq!(
@@ -491,12 +491,10 @@ fn a_name_of_too_many_relative_points_is_asked_for_as_openssl_asks() {
             }
         }
         if !refused {
-            let coverage = cert.scope().coverage(cert, &crl, end_entity);
-            let authority = fresh::authority_for(&crl.tbs, cert, end_entity);
-            let covers = fresh::listing_in_scope(&crl.tbs, cert, end_entity);
+            let coverages = cert.scope().coverage(cert, &crl, end_entity);
             assert_eq!(
-                (coverage.authority, coverage.covers),
-                (authority, covers),
+                coverages,
+                fresh::coverages(&crl.tbs, cert, end_entity),
                 "{what}"
             );
         }
@@ -603,7 +601,7 @@ fn one_of_too_many_relative_points_never_decides() {
             too_many: false,
         };
         assert_eq!(
-            cert.scope().coverage(&cert, &crl, true),
+            cert.scope().coverage(&cert, &crl, true).own,
             coverage,
             "{count}"
         );
@@ -992,7 +990,7 @@ fn a_shared_name_is_found_at_every_place_of_both_lists() {
                 ),
             ] {
                 let (_, cert, _) = chain_under(&x, 1, &[extension]);
-                let coverage = cert.scope().coverage(&cert, &crl, true);
+                let coverage = cert.scope().coverage(&cert, &crl, true).own;
                 assert_eq!(
                     (coverage.authority, coverage.covers),
                     (Some(shares), shares),
@@ -1014,11 +1012,15 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
     const CRLS: usize = 7;
     // A name of one TeletexString as long as `octets`, which prepares to
     // two octets for each of its own.
-    let latin = |octets: usize| {
-        let value = tlv(0x14, &vec![0xe9; octets]);
-        let attribute = [&[6, 3, 0x55, 4, 3][..], &value].concat();
+    let named = |tag: u8, value: &[u8]| {
+        let attribute = [&[6, 3, 0x55, 4, 3][..], &tlv(tag, value)].concat();
         tlv(0x30, &tlv(0x31, &tlv(0x30, &attribute)))
     };
+    let latin = |octets: usize| named(0x14, &vec![0xe9; octets]);
+    // One of a PrintableString no such string may hold, which is kept as it is
+    // and as OpenSSL reads it (CRL-T147).
+    let broken = |octets: usize| named(0x13, &vec![0xe9; octets]);
+    let short_broken = |n: usize| tlv(0xa4, &named(0x13, &[0xe9, (n >> 8) as u8, n as u8]));
     let short = |n: usize| tlv(0x86, &[(n >> 7) as u8 & 0x7f, n as u8 & 0x7f]);
     let relative_to =
         |n: usize, base: Vec<u8>| listed(&[relative(&n.to_string()), tlv(0xa2, &tlv(0xa4, &base))]);
@@ -1077,6 +1079,30 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
             latin(64_000),
             relatives(16),
         ),
+        (
+            "an issuer OpenSSL reads otherwise",
+            broken(64_000),
+            relatives(16),
+        ),
+        (
+            "relative points under cRLIssuers it reads otherwise",
+            x.clone(),
+            (0..16).map(|n| relative_to(n, broken(3_950))).collect(),
+        ),
+        (
+            "short names it reads otherwise",
+            x.clone(),
+            vec![listed(&[full_name(
+                &(0..3_540).map(short_broken).collect::<Vec<_>>(),
+            )])],
+        ),
+        (
+            "short cRLIssuers it reads otherwise",
+            x.clone(),
+            (0..2_880)
+                .map(|n| listed(&[tlv(0xa2, &short_broken(n))]))
+                .collect(),
+        ),
     ]);
     for (form, issuer, points) in inputs {
         let alternatives = tlv(0x30, &[uri("http://a/"), directory("alt")].concat());
@@ -1109,17 +1135,27 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
     // Two names as long as they can be, on one that does not encode to its
     // bytes, as it writes `critical FALSE` out.
     let mut cert = forge::Cert::leaf("signer", 1, "X", 2);
-    (cert.subject, cert.issuer) = (latin(31_999), latin(32_001));
     let written = [&[6, 3, 0x55, 0x1d, 0x23, 1, 1, 0][..], &tlv(4, &[0x30, 0])];
     cert.extensions.as_mut().unwrap()[1] = tlv(0x30, &written.concat());
-    let cert = DecodedCertificate::decode(&cert.der()).unwrap();
-    read_whole(&cert, &[]);
-    let octets = cert.der().len();
-    let names = rssig_path::Names::kept_for(cert.der());
-    let kept = cert.scope().kept().0 + names;
-    std::println!("two long names: {kept} octets kept of {octets}, {names} by the path builder");
-    assert!(names > 2 * octets, "{names} of {octets}");
-    assert!(kept <= 6 * octets + 1_024, "{kept} of {octets}");
+    for (what, subject, issuer, most) in [
+        ("two long names", latin(31_999), latin(32_001), 6),
+        (
+            "two OpenSSL reads otherwise",
+            broken(31_999),
+            broken(32_001),
+            8,
+        ),
+    ] {
+        (cert.subject, cert.issuer) = (subject, issuer);
+        let cert = DecodedCertificate::decode(&cert.der()).unwrap();
+        read_whole(&cert, &[]);
+        let octets = cert.der().len();
+        let names = rssig_path::Names::kept_for(cert.der());
+        let kept = cert.scope().kept().0 + names;
+        std::println!("{what}: {kept} octets kept of {octets}, {names} by the path builder");
+        assert!(names > 2 * octets || most > 6, "{names} of {octets}");
+        assert!(kept <= most * octets + 1_024, "{what}: {kept} of {octets}");
+    }
     const { assert!(CertificateScope::PER_CRL <= 64) };
 }
 

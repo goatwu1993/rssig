@@ -62,6 +62,11 @@ pub(crate) struct TrustCache {
     own_keys_only: Cell<bool>,
     /// Whether the last verification set one aside so.
     set_aside: Cell<bool>,
+    /// Whether this is the last verification ([`TrustCache::judge_last`]).
+    judges_last: Cell<bool>,
+    /// Whether an accepted path met a name that only OpenSSL finds equal
+    /// ([`TrustCache::met_otherwise`]).
+    reads_otherwise: Cell<bool>,
 }
 
 impl core::fmt::Debug for TrustCache {
@@ -147,11 +152,54 @@ impl TrustCache {
         !self.awaited.take().is_empty() || set_aside
     }
 
+    /// This is the verification made last, of an input that rssig's own reading
+    /// of the names accepts: each accepted path is judged with the names equal
+    /// too that OpenSSL alone finds equal (CRL-010, CRL-041).
+    pub(crate) fn judge_last(&self) {
+        self.judges_last.set(true);
+    }
+
+    /// The cache of the verification made last after this one. A CRL of another
+    /// key that still waited for a source's answer waits there too, so that by
+    /// rssig's own reading each signature verifies there only if it did here.
+    /// What this one read is let go: two hold twice as much.
+    pub(crate) fn for_the_last(&self) -> Self {
+        self.roots.take();
+        self.crls.take();
+        self.claimed.take();
+        self.names.take();
+        let last = Self {
+            asked: self.asked.clone(),
+            own_keys_only: self.own_keys_only.clone(),
+            ..Self::default()
+        };
+        last.judge_last();
+        last
+    }
+
+    /// Whether [`TrustCache::judge_last`] was called.
+    pub(super) fn judges_last(&self) -> bool {
+        self.judges_last.get()
+    }
+
+    /// On an accepted path a name was met that only OpenSSL finds equal, so
+    /// that the input is to be verified last ([`TrustCache::judge_last`]).
+    pub(super) fn met_otherwise(&self) {
+        self.reads_otherwise.set(true);
+    }
+
+    /// Whether [`TrustCache::met_otherwise`] was called in the last
+    /// verification.
+    pub(crate) fn reads_otherwise(&self) -> bool {
+        self.reads_otherwise.get()
+    }
+
     /// Another verification of the input starts.
     #[cfg(feature = "retrieval")]
     pub(crate) fn verifies_again(&self) {
         self.awaited.borrow_mut().clear();
         self.set_aside.set(false);
+        self.reads_otherwise.set(false);
     }
 
     /// Whether the source is still to be asked about `certificate`.
@@ -215,6 +263,15 @@ impl TrustCache {
         let read = held.get(&address)?;
         let loaded = read.loaded.get()?;
         Arc::ptr_eq(&read.key, crl).then(|| loaded.clone())
+    }
+
+    /// Whether it holds roots and CRLs, for tests.
+    #[cfg(all(test, feature = "retrieval"))]
+    pub(crate) fn holds(&self) -> [bool; 2] {
+        [
+            self.roots.borrow().is_some(),
+            !self.crls.borrow().is_empty(),
+        ]
     }
 
     /// How many CRL signature outcomes the CRLs loaded so far keep

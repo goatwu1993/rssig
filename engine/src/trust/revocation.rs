@@ -4,7 +4,7 @@ use super::crl_reading::CrlDefect;
 use super::error::RevocationFailure;
 use super::extensions::with_extension_defect;
 use super::issuer_key::{IssuerKey, Spki};
-use super::listed_points::{self, Coverage};
+use super::listed_points::{self, Coverage, Reading};
 use super::loaded_crl::{
     AuthorityCert, DiscountedEntry, LoadedCrl, Rejection, listed_after_signing, lists_releasing,
     lists_revoking,
@@ -38,14 +38,22 @@ pub(super) trait CrlKeys {
     /// key, so that no other key's clears `cert`, the certificate judged, yet
     /// (CRL-007).
     fn awaits_own(&self, cert: &DecodedCertificate) -> bool;
+    /// Which names are equal.
+    fn reading(&self) -> Reading {
+        Reading::Own
+    }
 }
 
 /// What is known of the certificate a CRL names as its signer, when it is not
 /// the path's issuer (`crl_signer.rs`).
 #[derive(Clone)]
 pub(super) enum AnotherKey {
-    /// It signed the CRL and may sign for the issuer.
-    Certified(Rc<IssuerKey>),
+    /// It signed the CRL and may sign for the issuer; `openssl_only`: only
+    /// OpenSSL finds it named so.
+    Certified {
+        key: Rc<IssuerKey>,
+        openssl_only: bool,
+    },
     /// It signed the CRL, but no path certifies it: on one, it or a
     /// certificate above it is revoked (CRL-068), or passes every other check
     /// and has no status.
@@ -170,6 +178,9 @@ pub(super) struct CertificateEvidence {
     pub(super) sha256: String,
     pub(super) certificate: DecodedCertificate,
     pub(super) outcome: Outcome,
+    /// Whether a CRL says otherwise of the certificate where names are read as
+    /// OpenSSL reads them ([`Reading::OpenSsl`]).
+    pub(super) reads_otherwise: bool,
     /// The CRL the outcome's error is about, if it has one. Its report is
     /// made once, for the error returned ([`reported`]).
     pub(super) named: Option<NamedCrl>,
@@ -272,6 +283,10 @@ pub(super) enum Position {
 /// signature algorithm is unsupported, and a body that did not load keep the
 /// certificate from being cleared there. So no other key clears a certificate
 /// its issuer lists.
+///
+/// By OpenSSL's reading of the names ([`CrlKeys::reading`]) a CRL that names
+/// the certificate's issuer, or its point, only so counts what it lists and
+/// never decides (CRL-010, CRL-041).
 pub(super) fn evaluate_crls(
     cert: &DecodedCertificate,
     position: Position,
@@ -281,6 +296,7 @@ pub(super) fn evaluate_crls(
     now: u64,
     keys: &mut dyn CrlKeys,
 ) -> Option<CertificateEvidence> {
+    let reading = keys.reading();
     // The bytes the certificate was decoded from, not its re-encoding: they
     // are what `chain` names, what a source is asked about and what the
     // reports below hold, for a certificate that does not re-encode to itself
@@ -347,6 +363,7 @@ pub(super) fn evaluate_crls(
     // Authenticated CRLs that list the serial, whether or not they count:
     // one that does not is logged, never dropped silently.
     let mut listings: Vec<usize> = Vec::new();
+    let mut reads_otherwise = false;
     let mut failure: Option<(u8, VerificationError)> = None;
     // The CRL the kept failure names: of equally ranked failures the CRL with
     // the smallest encoding is kept, not the first loaded (CRL-059, CRL-T102).
@@ -371,7 +388,11 @@ pub(super) fn evaluate_crls(
             continue;
         }
         let names = cert.scope().issuer_names(cert, crl);
-        if !names.same {
+        // A CRL whose issuer, or below whose signer, only OpenSSL finds to be
+        // this one's.
+        let mut openssl_only = names.openssl && !names.same;
+        reads_otherwise |= openssl_only;
+        if !names.same && !(openssl_only && reading == Reading::OpenSsl) {
             continue;
         }
         // Authenticate under this path's issuer key first: what an
@@ -388,7 +409,12 @@ pub(super) fn evaluate_crls(
         // one of an unsupported algorithm keeps another key's CRL from
         // clearing (CRL-007). One that claims this issuer's key or certificate
         // is judged like an exactly named CRL.
-        let loose = !names.alike && !claims_issuer(named_key, crl.authority_cert.as_ref(), issuer);
+        let named_cert = crl.authority_cert.as_ref();
+        let claims = |reading| claims_issuer(named_key, named_cert, issuer, reading);
+        let own = names.alike || claims(Reading::Own);
+        let claims_otherwise = !own && claims(Reading::OpenSsl);
+        reads_otherwise |= claims_otherwise;
+        let loose = !(own || claims_otherwise && reading == Reading::OpenSsl);
         let this_update = crl.tbs.this_update.to_unix_duration().as_secs();
         let current = this_update <= now
             && crl
@@ -433,7 +459,11 @@ pub(super) fn evaluate_crls(
                 AnotherKey::Unknown
             };
             match signer {
-                AnotherKey::Certified(key) => {
+                AnotherKey::Certified {
+                    key,
+                    openssl_only: signer,
+                } => {
+                    openssl_only |= signer;
                     by_another_key.push((index, key));
                     Ok(Some(true))
                 }
@@ -442,10 +472,10 @@ pub(super) fn evaluate_crls(
                     // Not for a CRL that is set aside for its scope whoever
                     // signed it, as below (CRL-013).
                     let for_others = || {
-                        let scope = cert.scope().coverage(cert, crl, end_entity);
+                        let scope = cert.scope().coverage(cert, crl, end_entity).own;
                         lists_points && crl.scope_trusted() && scope.authority == Some(false)
                     };
-                    if revoked && !for_others() {
+                    if revoked && !openssl_only && !for_others() {
                         fail(index, REPLACEABLE, &|| {
                             revocation_error(
                                 &sha256,
@@ -491,6 +521,13 @@ pub(super) fn evaluate_crls(
         }
         match signed {
             Ok(Some(true)) => {}
+            // It fails nothing of its own, but what it lists of the serial
+            // cannot be read here either.
+            Ok(verified) if openssl_only => {
+                unjudged_listing |= !loose && crl.lists(serial);
+                own_unread |= verified.is_none() && crl.lists(serial);
+                continue;
+            }
             Ok(Some(false))
                 if loose || names_certificate || names_another_key(named_key, issuer) =>
             {
@@ -546,11 +583,13 @@ pub(super) fn evaluate_crls(
         // partition for another point or role): OpenSSL gives it no scope
         // score and Bouncy Castle's processCRLB2 rejects it, so neither reads
         // its entries.
+        let coverages = cert.scope().coverage(cert, crl, end_entity);
+        reads_otherwise |= coverages.own != coverages.openssl;
         let Coverage {
             authority,
             covers,
             too_many,
-        } = cert.scope().coverage(cert, crl, end_entity);
+        } = coverages.by(reading);
         if too_many && too_many_names.is_none_or(|held| crl.order(&crls[held]).is_lt()) {
             too_many_names = Some(index);
         }
@@ -586,6 +625,10 @@ pub(super) fn evaluate_crls(
                 && cert.scope().known_apart(cert, crl, end_entity)
         };
         own_unread |= !another_key && lists && !(current && covers) && !for_others();
+        // What it lists counts, and nothing else of it.
+        if openssl_only {
+            continue;
+        }
         // An issuer without cRLSign signs no usable CRL, whatever else is
         // wrong with this one: recorded first, so that the certificate is
         // not offered to a source for it. Another key signs only with cRLSign
@@ -1025,6 +1068,7 @@ pub(super) fn evaluate_crls(
         sha256,
         certificate: cert.clone(),
         outcome,
+        reads_otherwise,
         named,
         by_another_key,
         unused,
@@ -1032,13 +1076,14 @@ pub(super) fn evaluate_crls(
 }
 
 /// Whether a CRL's authorityKeyIdentifier names the certificate `key` is of,
-/// by key identifier or, with none, by issuer and serial number.
-pub(super) fn names_signer(crl: &LoadedCrl, key: &IssuerKey) -> bool {
+/// by key identifier or, with none, by issuer and serial number, the issuer
+/// compared by `reading`.
+pub(super) fn names_signer(crl: &LoadedCrl, key: &IssuerKey, reading: Reading) -> bool {
     match &crl.authority_key {
         Ok(Some(named)) => key.names(named),
         Ok(None) => {
             let named = crl.authority_cert.as_ref();
-            named.and_then(|named| names_issuer_certificate(named, key)) == Some(true)
+            named.and_then(|named| names_issuer_certificate(named, key, reading)) == Some(true)
         }
         Err(_) => false,
     }
@@ -1060,34 +1105,49 @@ fn names_another_certificate(
     issuer: &IssuerKey,
 ) -> bool {
     crl_key.is_none()
-        && named.and_then(|named| names_issuer_certificate(named, issuer)) == Some(false)
+        && named.and_then(|named| names_issuer_certificate(named, issuer, Reading::Own))
+            == Some(false)
 }
 
 /// Whether an authorityKeyIdentifier claims this issuer: it names a key
 /// identifier the issuer cannot disprove (one of its own, or any when it has
-/// none, as CRL-042 holds), or one of its certificates by issuer and serial.
-/// The test-only cross-check reads it too.
+/// none, as CRL-042 holds), or one of its certificates by issuer and serial,
+/// the issuer compared by `reading`. The test-only cross-check reads it too.
 pub(super) fn claims_issuer(
     crl_key: Option<&Vec<u8>>,
     named: Option<&AuthorityCert>,
     issuer: &IssuerKey,
+    reading: Reading,
 ) -> bool {
     match crl_key {
         Some(key) => !names_another_key(Some(key), issuer),
-        None => named.and_then(|named| names_issuer_certificate(named, issuer)) == Some(true),
+        None => {
+            named.and_then(|named| names_issuer_certificate(named, issuer, reading)) == Some(true)
+        }
     }
 }
 
 /// Whether an authorityKeyIdentifier's issuer and serial name one of this
 /// issuer's certificates; `None` when it does not carry both, which RFC 5280
-/// requires together, or holds no directoryName to compare.
-fn names_issuer_certificate(named: &AuthorityCert, issuer: &IssuerKey) -> Option<bool> {
+/// requires together, or holds no directoryName to compare. By
+/// [`Reading::OpenSsl`] it is asked where rssig's own finds none. OpenSSL compares
+/// the first directoryName alone (`X509_check_akid`, `v3_purp.c:1367-1383`).
+fn names_issuer_certificate(
+    named: &AuthorityCert,
+    issuer: &IssuerKey,
+    reading: Reading,
+) -> Option<bool> {
     let serial = named
         .serial
         .as_ref()
-        .filter(|_| !named.issuers.is_empty())?;
+        .filter(|_| !named.issuers.directories.is_empty())?;
     Some(issuer.certificates.iter().any(|certificate| {
-        *serial == certificate.serial && named.issuers.holds(&certificate.issuer)
+        let (names, issuer) = (&named.issuers, &certificate.issuer);
+        *serial == certificate.serial
+            && match reading {
+                Reading::Own => names.names(issuer),
+                Reading::OpenSsl => names.openssl_names(issuer),
+            }
     }))
 }
 

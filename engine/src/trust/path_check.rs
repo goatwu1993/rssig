@@ -8,9 +8,10 @@ use super::extensions::{
     ExtensionDefect, carries_eku, charge_extensions, extension_defect_error, with_extension_defect,
 };
 use super::issuer_key::{CertificateName, IssuerKey, RootCrlSign};
+use super::listed_points::Reading;
 use super::loaded_crl::LoadedCrl;
 use super::names::CanonicalName;
-use super::path::{CandidatePath, Decisive, PathRejection, SearchFailure};
+use super::path::{AcceptedPath, CandidatePath, Decisive, PathRejection, SearchFailure};
 use super::policy::{PolicyCert, PolicyFailure, PolicyInputs};
 use super::revocation::{
     CertificateEvidence, ChosenCrl, Outcome, Position, SignatureCheck, SignedAt,
@@ -52,7 +53,31 @@ pub(super) struct PathState {
     pub(super) accepted_path: Option<usize>,
 }
 
+/// What the CRLs say of a path's certificates, in path order, and those chosen
+/// for them ([`PathEvaluator::judge_crls`]).
+pub(super) type JudgedCrls = (Vec<CertificateEvidence>, Vec<ChosenCrl>);
+
 impl PathState {
+    /// Takes what [`PathEvaluator::read_as_openssl`] found of the accepted
+    /// path, in place of what rssig's own reading said, and returns the
+    /// failure of a certificate that is revoked, or unknown, only so (CRL-010,
+    /// CRL-041). Asked once the search has ended, and final: were the path
+    /// failed in the search, it would go on, and a file rejected after it
+    /// (CRL-008, PATH-013) could verify by another path.
+    pub(super) fn reread(
+        &mut self,
+        (mut evidence, chosen): JudgedCrls,
+        crls: &[LoadedCrl],
+    ) -> Option<VerificationError> {
+        for certificate in &mut evidence {
+            certificate.path = self.accepted_path.unwrap_or_default();
+        }
+        let rejected = revocation_rejection(&evidence).is_some();
+        // Another path's status is no longer asked about.
+        (self.outcomes, self.chosen) = (evidence, chosen);
+        rejected.then(|| revocation_failure(&self.outcomes, crls))?
+    }
+
     /// Each certificate on the accepted path whose status a CRL without
     /// nextUpdate decided, in path order, with that CRL (CRL-002, CRL-T098):
     /// such a CRL is current however old it is, so the report says where the
@@ -266,6 +291,10 @@ pub(super) struct PathEvaluator<'a, 'b> {
     /// it), every later path whose policy processing takes a step fails
     /// (PATH-029).
     pub(super) policy_steps: core::cell::Cell<usize>,
+    /// Whether a CRL, or a CRL signer, has a name that only OpenSSL finds equal
+    /// to one it was compared with: the accepted path is then judged by that
+    /// too ([`Self::read_as_openssl`]).
+    pub(super) reads_otherwise: core::cell::Cell<bool>,
     pub(super) budget: &'a Budget<'b>,
     pub(super) state: core::cell::RefCell<PathState>,
 }
@@ -298,6 +327,7 @@ pub(crate) fn path_checks_hold_no_usage() {
             fractional_at: _,
             policy_inputs: _,
             policy_steps: _,
+            reads_otherwise: _,
             budget: _,
             state: _,
         } = evaluator;
@@ -312,6 +342,50 @@ pub(crate) fn path_checks_hold_no_usage() {
 }
 
 impl PathEvaluator<'_, '_> {
+    /// What the CRLs say of the accepted path's certificates with the names
+    /// equal too that only OpenSSL finds equal (CRL-010, CRL-041; CRL-T147,
+    /// owner, 2026-12-24); `None` where no such name was met.
+    pub(super) fn read_as_openssl(
+        &self,
+        path: &AcceptedPath,
+    ) -> Option<core::result::Result<JudgedCrls, PathRejection>> {
+        if !self.reads_otherwise.get() {
+            return None;
+        }
+        let first = Position::Signer {
+            signed_at: self.signer_signed_at,
+        };
+        // Already charged when its candidate was checked.
+        let issuers = path.intermediates.iter();
+        let issuers = issuers.map(|der| embedded_certificate(self.embedded, der.as_ref()));
+        let certificates: Option<Vec<_>> = core::iter::once(Some(self.signer))
+            .chain(issuers)
+            .map(|certificate| certificate.cloned())
+            .collect();
+        Some(
+            certificates
+                .ok_or(PathRejection::Unreadable)
+                .and_then(|certificates| {
+                    self.judge_crls(
+                        &certificates,
+                        &path.anchor_roots,
+                        first,
+                        true,
+                        Reading::OpenSsl,
+                    )
+                }),
+        )
+    }
+
+    /// Whether two names are one by `reading`.
+    pub(super) fn same_name(&self, a: &CanonicalName, b: &CanonicalName, reading: Reading) -> bool {
+        a.matches(b)
+            || a.openssl_matches(b) && {
+                self.reads_otherwise.set(true);
+                reading == Reading::OpenSsl
+            }
+    }
+
     pub(super) fn check(
         &self,
         path: &CandidatePath<'_>,
@@ -599,8 +673,13 @@ impl PathEvaluator<'_, '_> {
         let signer = Position::Signer {
             signed_at: self.signer_signed_at,
         };
-        let (mut evidence, chosen) =
-            self.judge_crls(path_certificates, &path.anchor_roots, signer, true)?;
+        let (mut evidence, chosen) = self.judge_crls(
+            path_certificates,
+            &path.anchor_roots,
+            signer,
+            true,
+            Reading::Own,
+        )?;
         let mut state = self.state.borrow_mut();
         let path_index = state.paths_evaluated;
         state.paths_evaluated += 1;
@@ -634,14 +713,15 @@ impl PathEvaluator<'_, '_> {
     /// What the CRLs say of each of `path_certificates`, a path that ends at
     /// `anchor_roots`, its first at `first`, and the CRL chosen for each that
     /// is good, or was before CRL-008 was asked. `embedded_signers` says whether an embedded certificate off
-    /// the path may have signed one (CRL-007).
+    /// the path may have signed one (CRL-007), `reading` which names are equal.
     pub(super) fn judge_crls(
         &self,
         path_certificates: &[DecodedCertificate],
         anchor_roots: &[usize],
         first: Position,
         embedded_signers: bool,
-    ) -> core::result::Result<(Vec<CertificateEvidence>, Vec<ChosenCrl>), PathRejection> {
+        reading: Reading,
+    ) -> core::result::Result<JudgedCrls, PathRejection> {
         // Each certificate's issuer on this path: the next certificate, or
         // the configured root behind the anchor.
         let anchor_key = self.anchor_key(anchor_roots)?;
@@ -672,9 +752,13 @@ impl PathEvaluator<'_, '_> {
                     evaluator: self,
                     path: &path,
                     depth,
+                    reading,
                 },
             )
             .ok_or(PathRejection::Unreadable)?;
+            if evidence.reads_otherwise {
+                self.reads_otherwise.set(true);
+            }
             if let Outcome::Good(index) = evidence.outcome {
                 let crl = &self.crls[index];
                 let by_another = evidence.by_another_key.iter().any(|(by, _)| *by == index);

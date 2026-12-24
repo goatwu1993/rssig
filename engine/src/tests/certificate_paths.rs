@@ -35,6 +35,14 @@ const ISSUER_ALT_UNDERSCORE_SERIAL: u32 = 146;
 /// CRL-T130: the serial of the `crl-leaf-crl-dp-underscore-reasons` signer,
 /// whose point has reasons and is that PrintableString name.
 const POINT_UNDERSCORE_SERIAL: u32 = 147;
+/// CRL-T147: the serial of the `crl-leaf-crl-dp-underscore` signer, whose point
+/// is that PrintableString name alone.
+const PLAIN_UNDERSCORE_SERIAL: u32 = 148;
+/// CRL-T147: the serials of the intermediate `CN=SEC-06 Acme_CA`, a UTF8String,
+/// and of its two signers ([`underscore_issuer_signers`]).
+const UNDERSCORE_ISSUER_SERIAL: u32 = 151;
+const UNDERSCORE_ISSUED_SERIAL: u32 = 152;
+const UNDERSCORE_POINTS_SERIAL: u32 = 153;
 /// The PATH-T001 issuer certificate's serial, revoked by
 /// `crl-path-root-revoked-issuer.crl`.
 const ISSUER_SERIAL: u32 = 110;
@@ -243,6 +251,86 @@ fn point_forms() -> Vec<(&'static str, u32, Vec<u8>)> {
                 seq(&[full_name(&[uri(LISTED_POINT)])]),
             ]),
         ),
+        // CRL-T147: `CN=Acme_CA` as a PrintableString, which has no
+        // underscore: a point, and one with the reason keyCompromise.
+        (
+            "underscore",
+            PLAIN_UNDERSCORE_SERIAL,
+            seq(&[seq(&[full_name(&[underscore_name(0x13)])])]),
+        ),
+        (
+            "underscore-reasons-alone",
+            149,
+            seq(&[seq(&[
+                full_name(&[underscore_name(0x13)]),
+                tlv(0x81, &[6, 0x40]),
+            ])]),
+        ),
+    ]
+}
+
+/// CRL-T147: the directoryName `CN=Acme_CA`, its value of the string type
+/// `tag`.
+fn underscore_name(tag: u8) -> Vec<u8> {
+    common_name_general_name(tag, b"Acme_CA")
+}
+
+/// CRL-T147: the name of the intermediate `SEC-06 Acme_CA` as a
+/// PrintableString, which OpenSSL finds equal to its UTF8String and rssig does
+/// not.
+fn underscore_issuer_printable() -> Name {
+    printable_name(&name("Acme_CA"))
+}
+
+/// CRL-T147: the signers the intermediate `SEC-06 Acme_CA` issued, as (file,
+/// serial, cRLDistributionPoints): one that lists no point, and one of 17
+/// issuer-relative points whose cRLIssuer is the intermediate's name as a
+/// PrintableString, then the listed URI.
+fn underscore_issuer_signers() -> [(&'static str, u32, Option<Vec<u8>>); 2] {
+    let printable = tlv(0xa4, &underscore_issuer_printable().to_der().unwrap());
+    let points: Vec<Vec<u8>> = (1..=17)
+        .map(|n| {
+            let name = relative_name_of(&format!("sec10-{n}"));
+            seq(&[name, tlv(0xa2, &printable)])
+        })
+        .chain([seq(&[full_name(&[uri(LISTED_POINT)])])])
+        .collect();
+    [
+        ("crl-underscore-issuer-leaf", UNDERSCORE_ISSUED_SERIAL, None),
+        (
+            "crl-underscore-issuer-leaf-relative-17",
+            UNDERSCORE_POINTS_SERIAL,
+            Some(seq(&points)),
+        ),
+    ]
+}
+
+/// A CRL as (file, issuer, issuingDistributionPoint, revoked serials).
+type IssuedCrl = (&'static str, Name, Option<Vec<u8>>, &'static [u32]);
+
+/// CRL-T147: the CRLs of the intermediate `SEC-06 Acme_CA`.
+fn underscore_issuer_crls() -> [IssuedCrl; 4] {
+    let listed = seq(&[full_name(&[uri(LISTED_POINT)])]);
+    [
+        ("crl-underscore-issuer.crl", name("Acme_CA"), None, &[]),
+        (
+            "crl-underscore-issuer-idp-match.crl",
+            name("Acme_CA"),
+            Some(listed),
+            &[],
+        ),
+        (
+            "crl-underscore-issuer-printable.crl",
+            underscore_issuer_printable(),
+            None,
+            &[],
+        ),
+        (
+            "crl-underscore-issuer-printable-revoked.crl",
+            underscore_issuer_printable(),
+            None,
+            &[UNDERSCORE_ISSUED_SERIAL],
+        ),
     ]
 }
 
@@ -306,6 +394,16 @@ fn scope_forms() -> Vec<(&'static str, Vec<u8>)> {
                 common_name_general_name(0x0c, b"Acme_CA"),
                 uri(ISSUER_ALT_POINT),
             ])]),
+        ),
+        // CRL-T147: the point of the `underscore` signers, the octets of theirs;
+        // and a UTF8String of the same text, then the issuer's name.
+        (
+            "underscore-printable",
+            seq(&[full_name(&[underscore_name(0x13)])]),
+        ),
+        (
+            "underscore-and-issuer-name",
+            seq(&[full_name(&[underscore_name(0x0c), issuer_directory_name()])]),
         ),
     ]
 }
@@ -408,6 +506,12 @@ fn revoking_scope_forms() -> Vec<(&'static str, Vec<u8>, &'static [u32])> {
             "underscore-revoked",
             seq(&[full_name(&[common_name_general_name(0x0c, b"Acme_CA")])]),
             &[ISSUER_ALT_UNDERSCORE_SERIAL],
+        ),
+        // CRL-T147: the `underscore` signer, its point a UTF8String here.
+        (
+            "underscore-point-revoked",
+            seq(&[full_name(&[underscore_name(0x0c)])]),
+            &[PLAIN_UNDERSCORE_SERIAL],
         ),
     ]
 }
@@ -1806,6 +1910,45 @@ fn generate(out: &mut Files) {
     sign(&mut odd, &ca_key);
     let chain = core::slice::from_ref(&ca);
     write_pe(out, "crl-leaf-crl-dp-underscore-reasons", &odd, chain);
+    // CRL-T147: an intermediate whose name holds an underscore, its signers and
+    // its CRLs, some of which name it as a PrintableString.
+    let underscore = certificate(
+        "Acme_CA",
+        UNDERSCORE_ISSUER_SERIAL,
+        &ca_key,
+        "root",
+        &root_key,
+        true,
+    );
+    for (file, serial, points) in underscore_issuer_signers() {
+        let mut signer = certificate("publisher", serial, &leaf_key, "Acme_CA", &ca_key, false);
+        extension(&mut signer, "2.5.29.31", false, points);
+        sign(&mut signer, &ca_key);
+        write_pe(out, file, &signer, core::slice::from_ref(&underscore));
+    }
+    for (file, issuer, scope, revoked) in underscore_issuer_crls() {
+        let scope = scope.map(|value| Extension {
+            extn_id: "2.5.29.28".parse().unwrap(),
+            critical: true,
+            extn_value: OctetString::new(value).unwrap(),
+        });
+        let revoked = revoked.iter().map(|serial| x509_cert::crl::RevokedCert {
+            serial_number: SerialNumber::from(*serial),
+            revocation_date: tm(NOW - 50),
+            crl_entry_extensions: None,
+        });
+        let revoked: Vec<_> = revoked.collect();
+        let crl = crl_applicability::crl_full_named(
+            issuer,
+            &ca_key,
+            NOW - 100,
+            Some(NOW + 1000),
+            None,
+            scope.into_iter().collect(),
+            (!revoked.is_empty()).then_some(revoked),
+        );
+        put(out, file, crl);
+    }
     // CRL-T001: an intermediate that lists a distribution point, and PATH-T001 root
     // CRLs naming it with a CA-only or user-only scope.
     let mut pointed = ca.clone();
@@ -4355,6 +4498,28 @@ fn crl_distribution_point_forms_are_signed_and_encoded() {
         odd.tbs_certificate.serial_number,
         SerialNumber::from(POINT_UNDERSCORE_SERIAL)
     );
+    // CRL-T147: the signers and CRLs of the intermediate named with an
+    // underscore, whose CRLs `assert_crl` finds by the name they have.
+    for (file, serial, points) in underscore_issuer_signers() {
+        let signed = format!("{file}.exe");
+        let intermediate = embedded(&signed, &root);
+        assert_eq!(intermediate.tbs_certificate.subject, name("Acme_CA"));
+        let leaf = embedded(&signed, &intermediate);
+        let points_of = |e: &&Extension| e.extn_id.to_string() == "2.5.29.31";
+        let listed = leaf.tbs_certificate.extensions.iter().flatten();
+        let listed = listed.clone().find(points_of);
+        let listed = listed.map(|e| e.extn_value.as_bytes().to_vec());
+        assert_eq!(listed, points, "{file}");
+        assert_eq!(
+            leaf.tbs_certificate.serial_number,
+            SerialNumber::from(serial)
+        );
+        for (crl, issuer, scope, revoked) in underscore_issuer_crls() {
+            let mut named = intermediate.clone();
+            named.tbs_certificate.subject = issuer;
+            assert_crl(crl, &named, scope.as_deref(), revoked);
+        }
+    }
     // CRL-T126: the issuerAltName signer lists no point.
     for (file, serial, names) in [
         (

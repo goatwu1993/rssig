@@ -32,6 +32,7 @@ pub(in crate::trust) fn on_path(path: usize, sha: &str, outcome: Outcome) -> Cer
         sha256: sha.into(),
         certificate,
         outcome,
+        reads_otherwise: false,
         named: None,
         by_another_key: Vec::new(),
         unused: None,
@@ -823,11 +824,13 @@ pub(in crate::trust) fn signer(pe: &[u8]) -> Certificate {
     let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
     sd.certificate_choices()[0].x509().unwrap().clone()
 }
-/// [`Coverage::of`] a certificate by a CRL's fields.
+/// What a CRL of these fields says of a certificate where a name only OpenSSL
+/// finds equal is one too: what is asked last ([`Reading::OpenSsl`]).
 fn coverage(tbs: &x509_cert::crl::TbsCertList, cert: &Certificate, end_entity: bool) -> Coverage {
     let issuer = read_name(&tbs.issuer);
     let cert = DecodedCertificate::from_certificate(cert.clone());
-    let coverage = Coverage::of(&CrlScope::of(tbs, &issuer), &issuer, &cert, end_entity);
+    let scope = CrlScope::of(tbs, &issuer);
+    let coverage = listed_points::Coverages::of(&scope, &issuer, &cert, end_entity).openssl;
     assert!(!coverage.too_many);
     coverage
 }
@@ -1598,6 +1601,7 @@ fn a_name_that_does_not_encode_fails_every_caller_closed() {
             fractional_at: None,
             policy_inputs: &PolicyInputs::RSSIG,
             policy_steps: Default::default(),
+            reads_otherwise: Default::default(),
             budget: &budget,
             state: Default::default(),
         };
@@ -3339,6 +3343,9 @@ fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
     let by_issuer = scope_of(&[&x400, &exact, &tlv(0xa4, &ca)]);
     let for_issuer = |name: &[u8]| tlv(0xa2, name);
     let elsewhere_for = |name: &[u8]| [elsewhere.clone(), for_issuer(name)].concat();
+    let first = [(0x13, &b"Acme_CA"[..]), (0x0c, b"x")];
+    let first = first.map(|(tag, value)| tlv(0x31, &attribute(tag, value)));
+    let first = tlv(0xa4, &tlv(0x30, &first.concat()));
     for (at, (alternative, point, scope, decides)) in [
         (&b[..], reasons(&full(&loose)), &by_alternative, false),
         (&[], reasons(&full(&loose)), &by_issuer, false),
@@ -3355,25 +3362,27 @@ fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
         (&[], full(&b), &scope_of(&[&x400, &b]), true),
         (&[], full(&b), &scope_of(&[&x400, &loose, &b]), false),
         (&b, full(&b), &scope_of(&[&loose, &b]), true),
-        // So did the issuer's name in one x509-cert decodes, and an entry of an
-        // issuerAltName it decodes (CRL-T147).
+        // A name only whose first RDN is no text to rssig.
+        (&[], reasons(&full(&first)), &by_issuer, false),
+        // Nor does the issuer's name in one x509-cert decodes, or an entry of
+        // an issuerAltName it decodes (CRL-T147).
         (
             &tlv(0x30, &b),
             reasons(&full(&loose)),
             &by_alternative,
-            true,
+            false,
         ),
         (
             &b,
             reasons(&full(&loose)),
             &scope_of(&[&exact, &tlv(0xa4, &ca)]),
-            true,
+            false,
         ),
         (
             &[],
             reasons(&full(&loose)),
             &scope_of(&[&exact, &tlv(0xa4, &ca)]),
-            true,
+            false,
         ),
     ]
     .into_iter()
@@ -3463,7 +3472,10 @@ fn a_universal_string_issuer_matches_its_scope_names() {
         universal.tbs_certificate.issuer.to_der().unwrap()
     );
     let scope = ScopeNames::from_iter([PointName::Directory(read_name(&crl.issuer))]);
-    assert_eq!(listed_points::names_issuer(&scope, &universal), Some(true));
+    assert_eq!(
+        listed_points::names_issuer(&scope, &universal, Reading::Own),
+        Some(true)
+    );
     assert!(read_name(&crl.issuer).matches(&read_name(&universal.tbs_certificate.issuer)));
     // The same name in an extension, its value tagged as the placeholder
     // (0xdc, PRIVATE 28), was never read as a UniversalString: it is not
@@ -3475,7 +3487,10 @@ fn a_universal_string_issuer_matches_its_scope_names() {
     let as_extension_name =
         <x509_cert::name::Name as ::der::Decode>::from_der(&placeholder).unwrap();
     let scope = ScopeNames::from_iter([PointName::Directory(comparable(&as_extension_name))]);
-    assert_eq!(listed_points::names_issuer(&scope, &universal), Some(false));
+    assert_eq!(
+        listed_points::names_issuer(&scope, &universal, Reading::Own),
+        Some(false)
+    );
     placeholder.clear();
 }
 
@@ -3724,7 +3739,7 @@ fn a_failed_crl_naming_another_certificate_by_issuer_and_serial_is_set_aside() {
         key_usage_omits: false,
     };
     let names = |issuer: Option<CanonicalName>, serial: Option<Vec<u8>>| AuthorityCert {
-        issuers: issuer.into_iter().collect(),
+        issuers: issuer.into_iter().map(PointName::Directory).collect(),
         serial,
     };
     let another = |named: &AuthorityCert, key: Option<&Vec<u8>>| {
@@ -3738,7 +3753,10 @@ fn a_failed_crl_naming_another_certificate_by_issuer_and_serial_is_set_aside() {
     assert!(another(&names(Some(name("CN=Other")), Some(vec![1])), None));
     // With several issuer names, any one may be the issuer's.
     let several = AuthorityCert {
-        issuers: [name("CN=Other"), name("CN=Root")].into_iter().collect(),
+        issuers: [name("CN=Other"), name("CN=Root")]
+            .into_iter()
+            .map(PointName::Directory)
+            .collect(),
         serial: Some(vec![1]),
     };
     assert!(!another(&several, None));
@@ -3800,9 +3818,10 @@ fn key_named(key_id: &[u8]) -> IssuerKey {
     }
 }
 fn certified() -> Result<(), AnotherKey> {
-    Err(AnotherKey::Certified(alloc::rc::Rc::new(key_named(
-        OTHER_KEY,
-    ))))
+    Err(AnotherKey::Certified {
+        key: alloc::rc::Rc::new(key_named(OTHER_KEY)),
+        openssl_only: false,
+    })
 }
 /// The evidence for the `REVOKING` signer from CRLs and who signed each, and
 /// which of them the other keys were asked about.

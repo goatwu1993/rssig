@@ -36,6 +36,7 @@
 //! are not charged, and nothing is logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::issuer_key::{IssuerKey, Spki};
+use super::listed_points::Reading;
 use super::loaded_crl::{LoadedCrl, PointName, listed_after_signing, lists_releasing};
 use super::loading::RefusedCrls;
 use super::path::AcceptedPath;
@@ -954,7 +955,7 @@ fn confirm_discount(
         let next_update = crl.tbs.next_update;
         issued(crl) <= now && next_update.is_none_or(|next| next.to_unix_duration().as_secs() > now)
     };
-    let coverage = |crl: &LoadedCrl| certificate.scope().coverage(&certificate, crl, true);
+    let coverage = |crl: &LoadedCrl| certificate.scope().coverage(&certificate, crl, true).own;
     let released = lists_releasing(chosen, serial);
     let discounted = listing.iter().any(|crl| {
         authenticated(crl)
@@ -972,7 +973,8 @@ fn confirm_discount(
     for crl in listing {
         if !authenticated(crl) {
             let key = crl.authority_key.as_ref().ok().and_then(Option::as_ref);
-            let claims = |issuer| claims_issuer(key, crl.authority_cert.as_ref(), issuer);
+            let claims =
+                |issuer| claims_issuer(key, crl.authority_cert.as_ref(), issuer, Reading::Own);
             if crl.issuer.der() == issuer_name.der() || issuers.iter().any(claims) {
                 refuse("a CRL of its issuer that cannot be authenticated lists it");
             }

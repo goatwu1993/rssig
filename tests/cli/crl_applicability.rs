@@ -1111,6 +1111,62 @@ fn crl_scoped_by_a_name_x509_cert_does_not_decode_is_matched_by_it() {
     revocation_failure(&output, "invalid_crl", "Invalid CRL");
 }
 
+/// CRL-010, CRL-041 (owner, CRL-T147): `Acme_CA` of a PrintableString and of a
+/// UTF8String are one name to OpenSSL and two to CRL-041. A CRL that names the
+/// signer's point or issuer so revokes what it lists, beside a clean CRL in
+/// either order, and decides nothing; one of the same octets decides.
+#[test]
+fn crl_that_only_openssl_matches_by_name_revokes_and_never_decides() {
+    let point = "crl-leaf-crl-dp-underscore.exe";
+    let issued = "crl-underscore-issuer-leaf.exe";
+    for (signer, clean, revokes) in [
+        (
+            point,
+            "path-issuer.crl",
+            "crl-issuer-idp-underscore-point-revoked.crl",
+        ),
+        (
+            issued,
+            "crl-underscore-issuer.crl",
+            "crl-underscore-issuer-printable-revoked.crl",
+        ),
+    ] {
+        revocation_good(&run_path_crls(signer, &[clean]));
+        for crls in [[clean, revokes], [revokes, clean]] {
+            let output = run_path_crls(signer, &crls);
+            revocation_failure(&output, "certificate_revoked", "Certificate revoked");
+            let named = &output.json["results"][0]["error"]["details"]["crl"]["sha256"];
+            assert_eq!(*named, partition_sha256(revokes), "{signer}");
+        }
+        unknown(&run_path_crls(signer, &[revokes]));
+    }
+    unknown(&run_path_crls(
+        issued,
+        &["crl-underscore-issuer-printable.crl"],
+    ));
+    revocation_good(&run_path_crls(
+        point,
+        &["crl-issuer-idp-underscore-printable.crl"],
+    ));
+    // A point of some reasons that only OpenSSL matches limits the partition,
+    // which names the issuer too, and no other CRL.
+    let some = "crl-leaf-crl-dp-underscore-reasons-alone.exe";
+    let partition = "crl-issuer-idp-underscore-and-issuer-name.crl";
+    unknown(&run_path_crls(some, &[partition]));
+    revocation_good(&run_path_crls(some, &[partition, "path-issuer.crl"]));
+    // Too many points of a cRLIssuer that is the CRL's to OpenSSL alone.
+    let output = run_path_crls(
+        "crl-underscore-issuer-leaf-relative-17.exe",
+        &[
+            "crl-underscore-issuer-idp-match.crl",
+            "crl-underscore-issuer.crl",
+        ],
+    );
+    revocation_failure(&output, "invalid_crl", "Invalid CRL");
+    let details = &output.json["results"][0]["error"]["details"];
+    assert_eq!(details["reason"], "certificate_distribution_points");
+}
+
 #[test]
 fn crl_certificate_point_with_reasons_or_crl_issuer_never_decides() {
     // A partition matched only through such a point covers some reasons, or
