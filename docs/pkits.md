@@ -140,9 +140,9 @@ constraint of the directoryName, rfc822Name or uniformResourceIdentifier form, n
 and no reason-partitioned,
 indirect, role-only (standing alone) or attribute certificate CRL. It matches
 every distribution point name RFC 5280 matches (CRL-T126, and CRL-T132 for an
-issuingDistributionPoint that names its point relative to the issuer), so a
-name x509-cert cannot decode (CRL-T130) would be counted as a disagreement, not
-as a missing capability. The result
+issuingDistributionPoint that names its point relative to the issuer, and
+CRL-T130 for a name x509-cert does not decode), so one it did not match would be
+counted as a disagreement, not as a missing capability. The result
 that applies to it is the one PKITS gives an application without each of
 those and with policy processing (`CAPABILITIES` in `pkits/src/main.rs`; the
 table writes both results, `<with>|<without>:<capability>`), or, where neither

@@ -36,7 +36,7 @@
 //! are not charged, and nothing is logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::issuer_key::IssuerKey;
-use super::loaded_crl::{LoadedCrl, listed_after_signing, lists_releasing};
+use super::loaded_crl::{LoadedCrl, PointName, listed_after_signing, lists_releasing};
 use super::loading::RefusedCrls;
 use super::path::AcceptedPath;
 use super::revocation::{ChosenCrl, SignedAt, claims_issuer};
@@ -232,15 +232,40 @@ fn webpki_authoritative(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Cer
             _ => Vec::new(),
         }
     };
-    let scope = extension_value::<IssuingDistributionPoint>(idp.extn_value.as_bytes())
-        .map(|idp| uris(&idp.distribution_point))
-        .unwrap_or_default();
+    let value = idp.extn_value.as_bytes();
+    let scope = match extension_value::<IssuingDistributionPoint>(value) {
+        Ok(idp) => uris(&idp.distribution_point),
+        // webpki compares a URI beside a name x509-cert does not decode.
+        Err(_) => written_scope(tbs, value)
+            .into_iter()
+            .flat_map(|(_, names)| names)
+            .filter_map(|name| match name {
+                PointName::Other(name) => Some(crate::der::one(&name, 0x86).ok()?.body.to_vec()),
+                PointName::Directory(_) => None,
+            })
+            .collect(),
+    };
     points
         .0
         .iter()
         .filter(|point| point.reasons.is_none() && point.crl_issuer.is_none())
         .flat_map(|point| uris(&point.distribution_point))
         .any(|uri| scope.contains(&uri))
+}
+
+/// The issuingDistributionPoint `value` of `tbs`, which x509-cert does not
+/// decode, as rssig reads it: the reading of it, not the matching, is rssig's
+/// own here (`written_names`), so a wrong one hides from this check (TEST-T041);
+/// its tests hold it to OpenSSL's reading.
+fn written_scope(
+    tbs: &x509_cert::crl::TbsCertList,
+    value: &[u8],
+) -> Option<(
+    x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint,
+    Vec<PointName>,
+)> {
+    let issuer = crate::universal_string::name_der(&tbs.issuer).ok()?;
+    super::written_names::issuing_point(value, &issuer)
 }
 
 /// Whether `tbs`'s issuingDistributionPoint covers `cert` as webpki 0.103.16
@@ -298,7 +323,9 @@ fn webpki_scope_holds(
 ///
 /// The certificate's and the CRL's issuer are compared with their
 /// UniversalString values restored (PATH-034), as rssig's `read_name`
-/// compares them; names from extensions as written.
+/// compares them; names from extensions as written. The names of an
+/// issuingDistributionPoint or issuerAltName x509-cert does not decode are
+/// read as rssig reads them ([`written_scope`]) and compared here.
 fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certificate) -> bool {
     use ::der::Encode;
     use x509_cert::ext::pkix::{
@@ -314,14 +341,14 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
     else {
         return false;
     };
-    let Ok(IssuingDistributionPoint {
-        distribution_point: Some(scope),
-        only_contains_user_certs,
-        only_contains_ca_certs,
-        ..
-    }) = extension_value::<IssuingDistributionPoint>(idp.extn_value.as_bytes())
-    else {
-        return false;
+    let value = idp.extn_value.as_bytes();
+    let (point, written) = match extension_value::<IssuingDistributionPoint>(value) {
+        Ok(point) if point.distribution_point.is_none() => return false,
+        Ok(point) => (point, Vec::new()),
+        Err(_) => match written_scope(tbs, value) {
+            Some(read) => read,
+            None => return false,
+        },
     };
     // A partition whose role flags leave the certificate out covers it by no
     // name (webpki rejects it on its role too, with the same error, so the
@@ -334,7 +361,7 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
         .ok()
         .flatten()
         .is_some_and(|(_, constraints)| constraints.ca);
-    if only_contains_ca_certs && !ca || only_contains_user_certs && ca {
+    if point.only_contains_ca_certs && !ca || point.only_contains_user_certs && ca {
         return false;
     }
     /// A GeneralName as this proof compares it.
@@ -348,6 +375,10 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
     let compared = |name: &GeneralName| match name {
         GeneralName::DirectoryName(name) => name.to_der().ok().map(directory),
         other => other.to_der().ok().map(Compared::Other),
+    };
+    let as_written = |name: PointName| match name {
+        PointName::Directory(name) => Compared::Directory(name.key()),
+        PointName::Other(name) => Compared::Other(name),
     };
     let (Ok(issuer), Ok(crl_issuer)) = (
         crate::universal_string::name_der(&cert.tbs_certificate.issuer),
@@ -372,7 +403,11 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
             }
         }
     };
-    let scope = names(&scope, &crl_issuer);
+    let decoded = point.distribution_point.iter();
+    let scope: Vec<Compared> = decoded
+        .flat_map(|name| names(name, &crl_issuer))
+        .chain(written.into_iter().map(as_written))
+        .collect();
     let of_crl_issuer = directory(crl_issuer);
     // Points that do not decode are not "no points": rssig never lets a
     // partition decide for such a certificate, by any name.
@@ -420,11 +455,18 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
     if points.iter().any(named) {
         return false;
     }
-    let alternatives: Vec<Compared> = extension::<IssuerAltName>(&cert.tbs_certificate)
-        .ok()
-        .flatten()
-        .map(|(_, names)| names.0.iter().filter_map(compared).collect())
-        .unwrap_or_default();
+    let alternatives: Vec<Compared> = match extension::<IssuerAltName>(&cert.tbs_certificate) {
+        Ok(names) => names
+            .iter()
+            .flat_map(|(_, names)| &names.0)
+            .filter_map(compared)
+            .collect(),
+        Err(_) => super::written_names::issuer_alt_names(&cert.tbs_certificate)
+            .into_iter()
+            .flatten()
+            .map(as_written)
+            .collect(),
+    };
     [directory(issuer)]
         .into_iter()
         .chain(alternatives)

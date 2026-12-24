@@ -11572,7 +11572,10 @@
         "path-013-bad-root-malformed-aki-with-revocation",
         "path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation",
         "path-013-good-damaged-root-of-another-key",
-        "path-022-good-no-email-under-email-constraint"
+        "path-022-good-no-email-under-email-constraint",
+        "crl-010-universal-string-issuer-partition-alone-decides",
+        "crl-010-universal-string-issuer-partition-listing-beside-full-crl-revokes",
+        "crl-013-malformed-universal-string-partition-listing-does-not-count"
       ]
     },
     {
@@ -12167,6 +12170,12 @@
         "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
         "crl-010-seventeen-relative-points-partition-before-full-crl-unusable",
         "crl-010-seventeen-relative-points-full-crl",
+        "crl-010-universal-string-issuer-partition-listing-beside-full-crl-revokes",
+        "crl-010-x400-address-partition-listing-beside-full-crl-revokes",
+        "crl-010-other-partition-listing-with-an-x400-address-issuer-alt-name-does-not-count",
+        "crl-010-listing-by-an-issuer-alt-name-openssl-finds-equal-counts",
+        "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable",
+        "crl-013-malformed-universal-string-partition-listing-does-not-count",
         "path-013-bad-root-malformed-aki-with-revocation",
         "path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation",
         "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
@@ -13086,7 +13095,20 @@
         "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
         "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root",
         "path-022-good-rollover-beside-a-root-with-an-email-constraint",
-        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected"
+        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
+        "crl-010-universal-string-issuer-partition-alone-decides",
+        "crl-010-universal-string-issuer-partition-listing-beside-full-crl-revokes",
+        "crl-010-relative-universal-string-partition-alone-decides",
+        "crl-010-x400-address-partition-alone-decides",
+        "crl-010-x400-address-partition-listing-beside-full-crl-revokes",
+        "crl-010-x400-address-partition-for-another-point-decides-nothing",
+        "crl-010-partition-naming-the-point-beside-an-x400-address-decides",
+        "crl-010-partition-naming-an-issuer-alt-name-beside-an-x400-address-decides",
+        "crl-010-other-partition-listing-with-an-x400-address-issuer-alt-name-does-not-count",
+        "crl-010-listing-by-an-issuer-alt-name-openssl-finds-equal-counts",
+        "crl-010-issuer-alt-name-does-not-decide-past-a-point-openssl-finds-equal",
+        "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable",
+        "crl-013-malformed-universal-string-partition-listing-does-not-count"
       ]
     },
     {
@@ -13300,7 +13322,20 @@
         "path-022-good-email-subject",
         "path-022-good-smtp-utf8-mailbox",
         "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
-        "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for"
+        "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for",
+        "crl-010-universal-string-issuer-partition-alone-decides",
+        "crl-010-universal-string-issuer-partition-listing-beside-full-crl-revokes",
+        "crl-010-relative-universal-string-partition-alone-decides",
+        "crl-010-x400-address-partition-alone-decides",
+        "crl-010-x400-address-partition-listing-beside-full-crl-revokes",
+        "crl-010-x400-address-partition-for-another-point-decides-nothing",
+        "crl-010-partition-naming-the-point-beside-an-x400-address-decides",
+        "crl-010-partition-naming-an-issuer-alt-name-beside-an-x400-address-decides",
+        "crl-010-other-partition-listing-with-an-x400-address-issuer-alt-name-does-not-count",
+        "crl-010-listing-by-an-issuer-alt-name-openssl-finds-equal-counts",
+        "crl-010-issuer-alt-name-does-not-decide-past-a-point-openssl-finds-equal",
+        "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable",
+        "crl-013-malformed-universal-string-partition-listing-does-not-count"
       ]
     },
     {
@@ -18098,6 +18133,8 @@
         "crl-034-fetch-by-certificate-answer-requests-no-listed-point",
         "crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer",
         "crl-010-issuer-named-partition-alone-decides-for-a-certificate-with-points",
+        "crl-010-x400-address-partition-for-another-point-decides-nothing",
+        "crl-010-partition-naming-the-point-beside-an-x400-address-decides",
         "crl-067-partition-with-a-repeated-role-is-rejected",
         "crl-067-source-replaces-such-a-partition-that-lists-the-signer"
       ]
@@ -18575,7 +18612,8 @@
         "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
         "crl-010-seventeen-relative-points-partition-before-full-crl-unusable",
         "crl-010-seventeen-relative-points-full-crl",
-        "crl-010-seventeen-relative-points-no-revocation"
+        "crl-010-seventeen-relative-points-no-revocation",
+        "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable"
       ]
     },
     {
@@ -21425,6 +21463,7 @@
         "crl-010-directory-name-partition-listing-listed-first-revokes",
         "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
         "crl-010-directory-name-partition-alone-decides",
+        "crl-010-relative-universal-string-partition-alone-decides",
         "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope"
       ]
     },
@@ -21459,6 +21498,57 @@
       "cases": [
         "crl-010-issuer-alt-name-partition-listing-revokes",
         "crl-009-issuer-alt-named-partition-alone-decides"
+      ]
+    },
+    {
+      "file": "crl-leaf-issuer-alt-x400.exe",
+      "sha256": "51b453c1e53951d214f19806b55c002fb046804123aa3364a08a6fcebc5483d3",
+      "bytes": 2264,
+      "description": "CRL-T130: As crl-leaf-issuer-alt.exe, serial 145, with an x400Address (country name XX) before the URI in the signer's issuerAltName, which x509-cert does not decode; it lists no distribution point. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-x400-address-partition-alone-decides",
+        "crl-010-x400-address-partition-listing-beside-full-crl-revokes",
+        "crl-010-partition-naming-an-issuer-alt-name-beside-an-x400-address-decides",
+        "crl-010-other-partition-listing-with-an-x400-address-issuer-alt-name-does-not-count"
+      ]
+    },
+    {
+      "file": "crl-leaf-issuer-alt-underscore.exe",
+      "sha256": "9b3cd3cf0353fb7ce79a704db4de4a1eb8ada9d365c07af7d0d66200248eb720",
+      "bytes": 2248,
+      "description": "CRL-T130: As crl-leaf-issuer-alt-x400.exe, serial 146, with the directoryName CN=Acme_CA, a PrintableString, which has no underscore, in place of the URI after the x400Address. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-listing-by-an-issuer-alt-name-openssl-finds-equal-counts"
+      ]
+    },
+    {
+      "file": "crl-leaf-crl-dp-underscore-reasons.exe",
+      "sha256": "2883039d10b8cde7b9bd4074a1f3d01eeb7562de96e3ee1cfd576bc9fb241ad7",
+      "bytes": 2312,
+      "description": "CRL-T130: As crl-leaf-issuer-alt-x400.exe, serial 147, listing one point: the directoryName CN=Acme_CA, a PrintableString, which has no underscore, with the reason keyCompromise. Never execute. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-issuer-alt-name-does-not-decide-past-a-point-openssl-finds-equal"
       ]
     },
     {
@@ -21582,6 +21672,168 @@
       ]
     },
     {
+      "file": "crl-issuer-idp-issuer-name-universal.crl",
+      "sha256": "abba694ae86d800c8875aa6385eb89f9afe4744663fd457f6dd626164c61c892",
+      "bytes": 268,
+      "description": "CRL-T130: As path-issuer.crl, with a critical issuingDistributionPoint whose fullName is the issuer's own name with its commonName a UniversalString, a directoryName x509-cert does not decode. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-universal-string-issuer-partition-alone-decides"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-issuer-name-universal-revoked.crl",
+      "sha256": "b9df219456e181890eef5e2c34be4b1476a91f10eb22951754563a044be340d4",
+      "bytes": 294,
+      "description": "CRL-T130: As crl-issuer-idp-issuer-name-universal.crl, revoking serial 120, the good-path-basic signer, which lists no point. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-universal-string-issuer-partition-listing-beside-full-crl-revokes"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-issuer-name-universal-malformed-revoked.crl",
+      "sha256": "518d34d0b1f3e3805b95f2afc13d9e4da44c71e5c33e59398e8e51c890493d6d",
+      "bytes": 293,
+      "description": "CRL-T130: As crl-issuer-idp-issuer-name-universal-revoked.crl, the UniversalString one octet too long to be one: malformed, so the scope is not read (CRL-013). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-013-malformed-universal-string-partition-listing-does-not-count"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-relative-universal.crl",
+      "sha256": "68f5a657c85918f2897e0ebbf8589f1a8834d6d41607245e75d799691fd6aa19",
+      "bytes": 229,
+      "description": "CRL-T130: As path-issuer.crl, with a critical issuingDistributionPoint that names its point relative to the issuer by CN=sec10 as a UniversalString, a name x509-cert does not decode; expanded, it is the crl-leaf-crl-dp-dirname signer's point. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-relative-universal-string-partition-alone-decides"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-x400.crl",
+      "sha256": "b6f83f590c22b1eeaf60667752105c30ed8f9ddc0e5489651ebbf11ecae29d74",
+      "bytes": 209,
+      "description": "CRL-T130: As path-issuer.crl, with a critical issuingDistributionPoint whose one name is an x400Address (country name XX), a form x509-cert does not decode: the crl-leaf-issuer-alt-x400 signer's issuerAltName entry. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-x400-address-partition-alone-decides",
+        "crl-010-x400-address-partition-for-another-point-decides-nothing",
+        "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-x400-and-listed.crl",
+      "sha256": "609b81b68207644c67856f949150b79a7e3e955eb32ac8098f1fb9838ece7607",
+      "bytes": 244,
+      "description": "CRL-T130: As crl-issuer-idp-x400.crl, with the URI the crl-leaf-crl-dp signer lists after the x400Address. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-partition-naming-the-point-beside-an-x400-address-decides"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-x400-revoked.crl",
+      "sha256": "518206d7370c452136e1df69cb636c565107d492fb0ed5b2d6315ff6179ef156",
+      "bytes": 236,
+      "description": "CRL-T130: As crl-issuer-idp-x400.crl, revoking serial 145, the crl-leaf-issuer-alt-x400 signer. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-x400-address-partition-listing-beside-full-crl-revokes"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-other-revoked-issuer-alt-x400.crl",
+      "sha256": "df1960029af99238b88426f76796cd82f953eac6357925cb4c6865607e493d81",
+      "bytes": 260,
+      "description": "CRL-T130: As crl-issuer-idp-other.crl, a partition of another URI, revoking serial 145, the crl-leaf-issuer-alt-x400 signer, which it does not cover. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-other-partition-listing-with-an-x400-address-issuer-alt-name-does-not-count"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-underscore-revoked.crl",
+      "sha256": "0bb38e5a7eb2d5352a27cc2a4388f5ce78b03375b600c4db9b15dc483b4616ca",
+      "bytes": 248,
+      "description": "CRL-T130: As path-issuer.crl, with a critical issuingDistributionPoint whose fullName is the directoryName CN=Acme_CA, a UTF8String, revoking serial 146, the crl-leaf-issuer-alt-underscore signer: OpenSSL finds it equal to that signer's issuerAltName entry, and CRL-041 does not. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-listing-by-an-issuer-alt-name-openssl-finds-equal-counts"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-underscore-and-issuer-alt.crl",
+      "sha256": "740b16e8247703d6e740f61b2454c220ada5395f83e27245a0d2ada5f0421142",
+      "bytes": 266,
+      "description": "CRL-T130: As path-issuer.crl, with a critical issuingDistributionPoint whose fullName is the directoryName CN=Acme_CA, a UTF8String, which OpenSSL finds equal to the crl-leaf-crl-dp-underscore-reasons signer's point and CRL-041 does not, and then the URI of that signer's issuerAltName. Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-issuer-alt-name-does-not-decide-past-a-point-openssl-finds-equal"
+      ]
+    },
+    {
       "file": "crl-issuer-idp-issuer-alt.crl",
       "sha256": "caa3c0d3304c5c7ade3c9e885958820639dae7f1c2929a61047d67ee937e3480",
       "bytes": 243,
@@ -21594,7 +21846,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-009-issuer-alt-named-partition-alone-decides"
+        "crl-009-issuer-alt-named-partition-alone-decides",
+        "crl-010-partition-naming-an-issuer-alt-name-beside-an-x400-address-decides"
       ]
     },
     {

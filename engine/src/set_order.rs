@@ -271,15 +271,19 @@ pub(crate) fn certificate_extension_value<T: HoldsNames>(value: &[u8]) -> Result
     Ok(read)
 }
 
+/// Whether the tagged fields of a SEQUENCE of these contents stand once each and
+/// in the order of their numbers.
+#[cfg(feature = "verify-core")]
+pub(crate) fn ascend(fields: &[u8]) -> bool {
+    let mut last = None;
+    elements(fields).all(|field| last.replace(number(&field)) < Some(number(&field)))
+}
+
 /// Whether the optional tagged fields of each SEQUENCE in `value`, which
 /// decodes as `shape`, stand once each and in the order of their numbers. The
 /// names in a GeneralNames are no such fields: they stand in any order.
 #[cfg(feature = "verify-core")]
 fn fields_ascend(value: &[u8], shape: Shape) -> bool {
-    let ascend = |fields: &[u8]| {
-        let mut last = None;
-        elements(fields).all(|field| last.replace(number(&field)) < Some(number(&field)))
-    };
     let Some(top) = elements(value).next() else {
         return true;
     };
@@ -313,16 +317,27 @@ fn fields_ascend(value: &[u8], shape: Shape) -> bool {
 pub(crate) fn extension<T: HoldsNames>(
     tbs: &x509_cert::TbsCertificate,
 ) -> Result<Option<(bool, T)>, ::der::Error> {
-    let mut found = tbs.extensions.iter().flatten();
-    let mut next = || found.find(|extension| extension.extn_id == T::OID);
-    let Some(first) = next() else {
+    let Some(first) = only(tbs, T::OID)? else {
         return Ok(None);
     };
+    let value = certificate_extension_value(first.extn_value.as_bytes())?;
+    Ok(Some((first.critical, value)))
+}
+
+/// The extension `id` of `tbs` as it is written, if it has it; a repeated one
+/// fails.
+#[cfg(feature = "verify-core")]
+pub(crate) fn only(
+    tbs: &x509_cert::TbsCertificate,
+    id: ::der::asn1::ObjectIdentifier,
+) -> Result<Option<&x509_cert::ext::Extension>, ::der::Error> {
+    let mut found = tbs.extensions.iter().flatten();
+    let mut next = || found.find(|extension| extension.extn_id == id);
+    let first = next();
     if next().is_some() {
         return Err(::der::ErrorKind::Failed.into());
     }
-    let value = certificate_extension_value(first.extn_value.as_bytes())?;
-    Ok(Some((first.critical, value)))
+    Ok(first)
 }
 
 /// Fuzzing and tests only: panics unless x509-cert reads `der`, taken for each

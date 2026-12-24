@@ -16,12 +16,27 @@ fn points(tbs: &TbsCertList) -> impl Iterator<Item = &Extension> {
         .filter(|e| crate::oid::dotted(&e.extn_id) == "2.5.29.28")
 }
 
-/// The first point: `None` when the CRL has none, `Err` when it does
-/// not decode.
-fn point(tbs: &TbsCertList) -> Option<Result<IssuingDistributionPoint, ()>> {
-    points(tbs)
-        .next()
-        .map(|e| IssuingDistributionPoint::from_der(e.extn_value.as_bytes()).map_err(|_| ()))
+/// A point and its names, if it has any.
+type FreshPoint = (IssuingDistributionPoint, Option<Vec<PointName>>);
+
+/// The first point and its names, if it has any: `None` when the CRL has
+/// none, `Err` when it is malformed. The names x509-cert does not decode are
+/// read by the reader the rules use, which its own tests check.
+fn point(tbs: &TbsCertList) -> Option<Result<FreshPoint, ()>> {
+    let crl_issuer = read_name(&tbs.issuer);
+    points(tbs).next().map(|e| {
+        let value = e.extn_value.as_bytes();
+        match IssuingDistributionPoint::from_der(value) {
+            Ok(idp) => {
+                let name = idp.distribution_point.as_ref();
+                let names = name.map(|name| point_names(name, crl_issuer.der()));
+                Ok((idp, names))
+            }
+            Err(_) => written_names::issuing_point(value, crl_issuer.der())
+                .map(|(idp, names)| (idp, Some(names)))
+                .ok_or(()),
+        }
+    })
 }
 
 /// Whether any of `names` is one of `scope`.
@@ -66,17 +81,40 @@ fn matches(
         .is_none_or(|name| any_of(scope, &point_names(name, base.der())))
 }
 
+/// Whether each name of the issuer and of the points is plain.
+fn plain_certificate(cert: &Certificate) -> bool {
+    let points = certificate_points(cert).ok().flatten();
+    let points = points.map(|(_, points)| points.0).unwrap_or_default();
+    let mut listed = points.iter().flat_map(|point| {
+        let named = point.distribution_point.iter();
+        let issuers = point.crl_issuer.iter().flatten();
+        named
+            .flat_map(|name| point_names(name, &[0x30, 0]))
+            .chain(issuers.filter_map(PointName::of))
+    });
+    read_name(&cert.tbs_certificate.issuer).plain() && listed.all(|name| name.plain())
+}
+
 fn names_issuer(scope: &[PointName], cert: &Certificate) -> Option<bool> {
     let issuer = PointName::Directory(read_name(&cert.tbs_certificate.issuer));
     if any_of(scope, &[issuer]) {
         return Some(true);
     }
-    let alternatives = cert.tbs_certificate.get::<IssuerAltName>().ok()?;
-    let alternatives: Vec<PointName> = alternatives
-        .iter()
-        .flat_map(|(_, names)| &names.0)
-        .filter_map(PointName::of)
-        .collect();
+    let alternatives: Vec<PointName> = match cert.tbs_certificate.get::<IssuerAltName>() {
+        Ok(alternatives) => alternatives
+            .iter()
+            .flat_map(|(_, names)| &names.0)
+            .filter_map(PointName::of)
+            .collect(),
+        Err(_) => {
+            let names = written_names::issuer_alt_names(&cert.tbs_certificate)?;
+            let plain = names.iter().chain(scope).all(PointName::plain);
+            if !any_of(scope, &names) && !(plain && plain_certificate(cert)) {
+                return None;
+            }
+            names
+        }
+    };
     Some(any_of(scope, &alternatives))
 }
 
@@ -85,15 +123,15 @@ pub(in crate::trust) fn listing_in_scope(
     cert: &Certificate,
     end_entity: bool,
 ) -> bool {
-    let idp = match point(tbs) {
+    let (idp, scope) = match point(tbs) {
         None => return true,
         Some(Err(())) => return false,
-        Some(Ok(idp)) => idp,
+        Some(Ok(read)) => read,
     };
     if idp.only_contains_ca_certs && end_entity || idp.only_contains_user_certs && !end_entity {
         return false;
     }
-    let Some(name) = &idp.distribution_point else {
+    let Some(scope) = scope else {
         return true;
     };
     let points = match certificate_points(cert) {
@@ -101,7 +139,6 @@ pub(in crate::trust) fn listing_in_scope(
         Err(_) => return true,
     };
     let crl_issuer = read_name(&tbs.issuer);
-    let scope = point_names(name, crl_issuer.der());
     points
         .iter()
         .any(|point| matches(point, &scope, cert, &crl_issuer))
@@ -113,23 +150,27 @@ pub(in crate::trust) fn authority_for(
     cert: &Certificate,
     end_entity: bool,
 ) -> Option<bool> {
-    let idp = match point(tbs) {
+    let (idp, scope) = match point(tbs) {
         None => return Some(true),
-        Some(idp) => idp.ok()?,
+        Some(read) => read.ok()?,
     };
     if idp.only_contains_ca_certs && end_entity || idp.only_contains_user_certs && !end_entity {
         return Some(false);
     }
-    let points = certificate_points(cert).ok()?;
-    let points = points.map(|(_, points)| points.0);
-    let name = match (&idp.distribution_point, &points) {
-        (Some(name), _) => name,
+    let listed = certificate_points(cert).ok()?;
+    let listed = listed.map(|(_, points)| points.0);
+    let scope = match (scope, &listed) {
+        (Some(scope), _) => scope,
         (None, None) => return Some(true),
         _ => return None,
     };
     let crl_issuer = read_name(&tbs.issuer);
-    let scope = point_names(name, crl_issuer.der());
-    let matched: Vec<DistributionPoint> = points
+    let all_plain = scope.iter().all(PointName::plain) && plain_certificate(cert);
+    let value = points(tbs).next()?.extn_value.as_bytes();
+    if IssuingDistributionPoint::from_der(value).is_err() && !all_plain {
+        return Some(false);
+    }
+    let matched: Vec<DistributionPoint> = listed
         .into_iter()
         .flatten()
         .filter(|point| matches(point, &scope, cert, &crl_issuer))
@@ -139,6 +180,12 @@ pub(in crate::trust) fn authority_for(
     };
     if !matched.is_empty() {
         return Some(matched.iter().any(plain));
+    }
+    let issuer = PointName::Directory(read_name(&cert.tbs_certificate.issuer));
+    // An entry x509-cert does not decode.
+    let undecoded = cert.tbs_certificate.get::<IssuerAltName>().is_err();
+    if undecoded && !all_plain && !any_of(&scope, &[issuer]) {
+        return Some(false);
     }
     Some(names_issuer(&scope, cert).unwrap_or(false))
 }

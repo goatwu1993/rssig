@@ -284,7 +284,7 @@ pub(super) struct CrlScope {
 pub(super) enum IssuingPoint {
     /// The CRL has none.
     Absent,
-    /// It does not decode.
+    /// It is malformed (`super::written_names`).
     Unreadable,
     Read {
         only_user_certs: bool,
@@ -326,16 +326,22 @@ impl IssuingPoint {
         use x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint;
         #[cfg(test)]
         counts::add(&counts::CRL_POINTS_READ, 1);
-        let Ok(point) = extension_value::<IssuingDistributionPoint>(value) else {
-            return Self::Unreadable;
+        let (point, named) = match extension_value::<IssuingDistributionPoint>(value) {
+            Ok(point) => {
+                let name = point.distribution_point.as_ref();
+                let names = name.map(|name| point_names(name, issuer.der()));
+                (point, names.map(|names| names.into_iter().collect()))
+            }
+            // A name x509-cert does not decode, or a malformed point.
+            Err(_) => match super::written_names::issuing_point(value, issuer.der()) {
+                Some((point, names)) => (point, Some(ScopeNames::written(names))),
+                None => return Self::Unreadable,
+            },
         };
-        let named: Option<ScopeNames> = point
-            .distribution_point
-            .map(|name| point_names(&name, issuer.der()).into_iter().collect());
         #[cfg(test)]
         counts::add(
             &counts::CRL_NAMES_READ,
-            named.as_ref().map_or(0, ScopeNames::len),
+            named.as_ref().map_or(0, |names: &ScopeNames| names.len()),
         );
         Self::Read {
             only_user_certs: point.only_contains_user_certs,
@@ -744,6 +750,23 @@ impl PointName {
         }
     }
 
+    /// Whether OpenSSL finds this name equal to another only when they match
+    /// here (CRL-010): a directoryName that is [`CanonicalName::plain`], and
+    /// any other name but an otherName whose value is a BIT STRING, compared
+    /// there without its count of unused bits, or an EXTERNAL, EMBEDDED PDV or
+    /// CHARACTER STRING, without the tags in it (`GENERAL_NAME_cmp`).
+    pub(super) fn plain(&self) -> bool {
+        let Self::Other(name) = self else {
+            return matches!(self, Self::Directory(name) if name.plain());
+        };
+        let value = || {
+            let mut fields = crate::der::one(name, 0xa0).ok()?.body;
+            crate::der::take(&mut fields).ok()?;
+            crate::der::one(fields, 0xa0).ok()?.body.first().copied()
+        };
+        !matches!(value(), Some(0x03 | 0x28 | 0x2b | 0x3d))
+    }
+
     /// A name that could not be encoded (`comparable`, `read_name`, an
     /// expansion that failed) is held as no bytes and matches nothing, not
     /// even another such name. [`ScopeNames`] looks a name up by this rule,
@@ -767,13 +790,19 @@ pub(super) struct ScopeNames {
     pub(super) directories: NameIndex,
     /// The encodings of the other names, sorted.
     pub(super) others: Sorted,
+    /// Whether each name is [`PointName::plain`].
+    pub(super) plain: bool,
+    /// Whether `super::written_names` read them, since x509-cert does not
+    /// decode one of them.
+    pub(super) written: bool,
 }
 
 impl FromIterator<PointName> for ScopeNames {
     fn from_iter<T: IntoIterator<Item = PointName>>(names: T) -> Self {
-        let mut others = Vec::new();
+        let (mut others, mut plain) = (Vec::new(), true);
         let directories = names
             .into_iter()
+            .inspect(|name| plain &= name.plain())
             .filter_map(|name| match name {
                 // One that could not be encoded, which matches nothing.
                 PointName::Directory(name) if name.der().is_empty() => None,
@@ -787,11 +816,21 @@ impl FromIterator<PointName> for ScopeNames {
         Self {
             directories,
             others: Sorted::once(others),
+            plain,
+            written: false,
         }
     }
 }
 
 impl ScopeNames {
+    /// Of names that `super::written_names` read.
+    pub(super) fn written(names: Vec<PointName>) -> Self {
+        Self {
+            written: true,
+            ..names.into_iter().collect()
+        }
+    }
+
     /// Whether the directoryName `name` is one of them.
     pub(super) fn names(&self, name: &CanonicalName) -> bool {
         self.directories.holds(name)
@@ -833,7 +872,7 @@ pub(super) fn read_name(name: &x509_cert::name::Name) -> CanonicalName {
 /// `dpname`; Bouncy Castle `checkDistributionPointName`). The RDN is appended
 /// to `base` as given, so an issuer's restored UniversalString (`read_name`)
 /// stays restored and nothing of the extension is.
-fn point_names(
+pub(super) fn point_names(
     name: &x509_cert::ext::pkix::name::DistributionPointName,
     base: &[u8],
 ) -> Vec<PointName> {

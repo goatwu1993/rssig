@@ -72,7 +72,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T147` | CRL-T146 refactor: Classify the built-in CRL source's failures by typed values, not by what `details` holds |
+| `CRL` | `CRL-T148` | CRL-T147 fix: Fail closed where OpenSSL finds a partition's name equal and rssig keeps it apart |
 | `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
 | `PATH` | `PATH-T078` | PATH-T077 fix: Say, and ask the owner about, what PATH-023 and PATH-039 newly accept other than at a work limit |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
@@ -367,9 +367,9 @@ that.
   (`crypto/x509/v3_purp.c`, not yet read for this); find what OpenSSL and Bouncy Castle do there.
   Refusing rejects more. A fix that changes the rule of a Decided entry that pins acceptance is asked
   first. Among them, PATH-040 and CRL-041 compare such a name by its bytes, PATH-013 fails a certificate
-  whose extension does not decode, CRL-013 never reads a CRL whose issuingDistributionPoint does not,
-  CRL-044 uses a CRL that verifies whatever its authorityKeyIdentifier names by issuer and serial, and
-  CRL-005 counts a listing in a CRL whose authorityKeyIdentifier is malformed beside a usable CRL. A fix
+  whose extension does not decode, CRL-013 never reads a CRL whose issuingDistributionPoint is malformed
+  (such a name beside one x509-cert does not decode makes it so), CRL-044 uses a CRL that verifies
+  whatever its authorityKeyIdentifier names by issuer and serial, and CRL-005 counts a listing in a CRL whose authorityKeyIdentifier is malformed beside a usable CRL. A fix
   that changes no such rule is the agent's call. Found in PATH-T057.
 - [ ] **PATH-T059** fix: Charge the path builder's name preparation to the budget.
   The search decodes each distinct name once (`Names::class`, PATH-037) and charges nothing,
@@ -681,9 +681,17 @@ that.
 - [ ] **CRL-T145** fix: Keep using a CRL whose authorityKeyIdentifier has a field the decoder drops, and pin it.
   Owner decision (PR #402): "Keep using it (Recommended)" (2026-12-24). Record it in CRL-005 (Decided), pin which forms are used and
   which are refused, and complete CRL-067's `tasn_dec.c` citation. Detail in [crl-t145.md](docs/tasks/crl-t145.md).
-- [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope.
-  Owner decision (PR #375): "Read the names (Recommended)" (2026-12-23); it changes CRL-013 and CRL-010 (both Decided).
-  Detail in [crl-t130.md](docs/tasks/crl-t130.md).
+- [ ] **CRL-T147** fix: Fail closed where OpenSSL finds a partition's name equal and rssig keeps it apart.
+  OpenSSL finds a PrintableString `Acme_CA` and a UTF8String of that text equal, and the other pairs CRL-010's note
+  names; rssig does not, and accepts more in three ways. Beside a clean full CRL, a partition that lists the signer is set
+  aside when only OpenSSL matches its name. A partition decides by the issuer's name or an issuerAltName entry
+  though a point with reasons, which only OpenSSL matches, keeps it from deciding there. And one decides, or is set
+  aside, where only OpenSSL matches a point's cRLIssuer and so asks for more than 16 relative names. CRL-T130 fails closed
+  only for names x509-cert does not decode (`names_issuer`, `authority_for` and `PointName::plain`; CRL-010's note says
+  which). CRL-041 calls its stricter comparison one that rejects more, which is wrong for all three. Owner decision: it
+  changes the rule of Decided CRL-010, or of CRL-041 if the comparison follows OpenSSL instead. Also add to
+  `a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside` a name whose first RDN alone is such a one: no
+  test fails when only the last RDN says whether a name is plain (`Prepared::of`). Found in CRL-T130.
 - [ ] **CRL-T133** fix: Reverify the certificates a fetched partition named after their issuer covers.
   Since CRL-T126 such a partition decides for every certificate of its issuer
   that no point matches, but retrieval reverifies only after a full CRL
@@ -901,7 +909,8 @@ that.
   point relative to its issuer, CRL-T132) go unchecked. And `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
   predicted with rssig's own helpers (`lists_releasing`, `CanonicalName::matches`, `names_issuer`), so a regression in
   one of those rules hides itself. `ScopeName`, and the same proof under `IssuerNameSpelling`, compares names with
-  `CanonicalName` too, as does that of a certificate that lists no points (CRL-T136), and
+  `CanonicalName` too, as does that of a certificate that lists no points (CRL-T136), and reads names x509-cert does not
+  decode with `written_names`, as the rules do (CRL-T130); and
   none of `ScopeName`, `IssuerNameSpelling` and `IssuerRelativePoint` applies CRL-010's cap of 16 relative points. Verify the signature with the adapter's algorithms, check expiry, and derive each
   prediction from webpki's parse (`find_serial`, the entry's reason code) and the CRL's authorityKeyIdentifier. Also
   check the scope (issuingDistributionPoint) of such a CRL for a certificate that lists a point, and that a run's `Accepted` or `Stopped` proves webpki

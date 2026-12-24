@@ -48,6 +48,7 @@ mod webpki_crl;
 /// A production build cannot name it (PATH-T029, `boundary_tests`).
 #[cfg(any(test, feature = "path-differential"))]
 mod webpki_path;
+pub(crate) mod written_names;
 /// The webpki boundary (CRL-T083, PATH-T029, CRL-T093): no production
 /// module names webpki, which is an optional dependency only the test-only
 /// features enable. This module's own code outside tests names no webpki

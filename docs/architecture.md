@@ -98,7 +98,7 @@ Engine (`rssig-engine`) features:
 | `verify-core` | The shared verifier, inspection reports and domain types on `core + alloc`. |
 | `verify` (default) | All supported format verifiers, domain reports, rssig's path builder and CRL reader, RustCrypto, explicit roots/CRLs; enables `msi` and `appx`. |
 | `retrieval` | CRL retrieval through an injected `CrlSource`; enables `verify`. No transport. |
-| `fuzzing` | Fuzzing only, never in a product build: exports the hidden `fuzz_appx_publisher` for the `parse_appx_publisher` fuzz target and, with `verify-core`, the hidden `fuzz_detect_markers` for `detect_markers` and the hidden `fuzz_tsa_name`, TSA-006's tsa name matcher, for `match_tsa_name`, and the hidden `fuzz_order_names`, the walk that puts a name's attributes in order, for `order_names`; enables `appx`. |
+| `fuzzing` | Fuzzing only, never in a product build: exports the hidden `fuzz_appx_publisher` for the `parse_appx_publisher` fuzz target and, with `verify-core`, the hidden `fuzz_detect_markers` for `detect_markers` and the hidden `fuzz_tsa_name`, TSA-006's tsa name matcher, for `match_tsa_name`, the hidden `fuzz_order_names`, the walk that puts a name's attributes in order, for `order_names`, and the hidden `fuzz_written_names`, rssig's own reader of a scope's names, for `written_names`; enables `appx`. |
 
 Application (`rssig`) features; the application always uses the engine's `verify`:
 

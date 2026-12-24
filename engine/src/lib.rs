@@ -342,6 +342,17 @@ pub fn fuzz_order_names(der: &[u8]) {
     let _ = set_order::check(der);
 }
 
+/// Panics unless rssig's own reader of an issuingDistributionPoint's and an
+/// issuerAltName's names gives what x509-cert gives, for a value both read:
+/// `der` taken as each, and each such extension of the certificate or CRL it
+/// decodes as. Exists only with the fuzzing-only `fuzzing` feature, for the
+/// `written_names` fuzz target (CRL-T130). Not a supported interface.
+#[cfg(all(feature = "fuzzing", feature = "verify-core"))]
+#[doc(hidden)]
+pub fn fuzz_written_names(der: &[u8]) {
+    let _ = trust::written_names::check(der);
+}
+
 #[cfg(all(feature = "verify-core", feature = "appx"))]
 pub use verify::{verify_appx, verify_parsed_appx};
 #[cfg(all(feature = "verify-core", feature = "msi"))]
