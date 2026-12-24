@@ -50,11 +50,13 @@ use cert::{Cert, Reading, Remembered};
 use core::cell::RefCell;
 use core::time::Duration;
 pub(crate) use error::PathError;
-use error::{RequiredEkuNotFoundContext, Structure};
 /// The OID and algorithm reading `webpki_error` (test-only) shares, as the
 /// octets are the same on both sides (LIB-T021).
 #[cfg(any(test, feature = "path-differential"))]
-pub(crate) use error::{algorithm_oid, purpose_text, required_eku_message};
+pub(crate) use error::{
+    LISTED_PURPOSES, algorithm_oid, long_purpose_text, purpose_text, required_eku_message,
+};
+use error::{RequiredEkuNotFoundContext, Structure};
 use reader::{
     GENERALIZED_TIME, OID, Reader, SEQUENCE, UTC_TIME, nested, optional_boolean, read_all,
     read_all_optional, small_unsigned, whole_octets,

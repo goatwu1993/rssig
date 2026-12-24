@@ -131,12 +131,13 @@ impl DecodedCertificate {
         )
     }
 
-    /// Its subject as its report writes it, shared as the report is.
+    /// Its subject as its report writes it, shared as the report is, and made
+    /// without it: an error that names the certificate builds no report.
     pub(crate) fn subject(&self) -> Arc<str> {
         Arc::clone(
             self.0
                 .subject
-                .get_or_init(|| self.report().subject.display.as_str().into()),
+                .get_or_init(|| name_display(&self.0.certificate.tbs_certificate.subject).into()),
         )
     }
 

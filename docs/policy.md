@@ -615,26 +615,29 @@ never masks an earlier cryptographic one.
   - Microsoft `WINTRUST_SIGNATURE_SETTINGS`: `dwVerifiedSigIndex` reports the
     signature used; `signature_outcomes` reports every signature instead.
   - [POLICY-T001](tasks/policy-t001.md): the owner's decision on the report.
-- **Unit tests:** those of `engine/src/tests/failure_certificates.rs`: what
-  the failures of a file hold of certificates, by reason, for signatures that
+- **Unit tests:** those of `engine/src/tests/failure_certificates.rs`: which
+  certificates the failures of a file name and whose octets they hold, by reason, for signatures that
   share nothing or everything, a result, many paths, a store of large roots, a
   root the signature holds, a timestamp, a countersignature, a signing time,
   CRL retrieval, RDP signers and their timestamps, a bundle's member and a
   compressed MSIX signature.
-- **Note:** A failure reports certificates whole, and only those its own
+- **Note:** A failure names certificates by subject and SHA-256
+  ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)), and only those its own
   signature holds, its timestamp token's included: never one that only the
   signature around it holds, nor a configured root the signature does not
-  hold, which it can only name by SHA-256. A root the signature holds is
-  reported as any other. A failure reports one certificate at most twice: as
+  hold, which it names by SHA-256 alone. A root the signature holds is
+  named as any other. A failure names one certificate at most twice: as
   `certificate`, and in one of `certificates_without_crl`,
   `certificates_with_expired_crl` and `certificates_with_replaceable_crl`,
   never in two, as a certificate's CRLs are judged alike on every path a
-  source could complete. The file's error repeats one failure. So the failures
-  of a file together report at most four times the octets its signatures hold,
-  however many signatures there are, and the failures a result keeps, which it
-  does not repeat, twice. A report is at most 20 bytes of JSON for each octet
-  of its certificate (measured on the contents that write the most, a name of
-  control characters the longest). An RDP file has one failure, the first
+  source could complete. The file's error repeats one failure. The octets of
+  each certificate a failure names stay in memory beside it, once for the
+  signature however often it is named, and the file's error shares them; they are not in the JSON
+  (`VerificationError::certificate_der`). So what the failures of a file hold
+  of certificates is at most the octets its signatures hold, however many
+  signatures there are, and at most 8 KiB of JSON for each name (measured on
+  the contents that write the most, a name of control characters the longest).
+  An RDP file has one failure, the first
   (POLICY-002). The octets are those rssig reads: an MSIX/AppX signature may
   be compressed in the file, and is at most 4 MiB expanded, a bundle's and
   its packages' together

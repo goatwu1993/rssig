@@ -6,10 +6,12 @@ use crate::trust::path_forge::{self as forge, Cert, tlv};
 use rdp_fixtures::{frame, signer as rdp_signer};
 use x509_cert::ext::Extension;
 
+mod failures;
+
 /// The least octets one element of a report's lists takes in a certificate,
 /// by kind: what makes a report longest for its certificate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Shape {
+pub(super) enum Shape {
     /// RDNs of one attribute, whose type is three octets, the fewest one
     /// has, and value a NULL: 11 octets.
     Rdns,
@@ -31,7 +33,7 @@ enum Shape {
     /// octets.
     Uris,
 }
-const SHAPES: [Shape; 8] = [
+pub(super) const SHAPES: [Shape; 8] = [
     Shape::Rdns,
     Shape::EmptyCns,
     Shape::Cns,
@@ -79,7 +81,7 @@ const OVER: &str = "ResourceLimitExceeded \"certificate_name_bytes\"";
 const ROOM: usize = 64_800;
 
 /// `cert`, which no path goes through, filled to about `octets` in `shape`.
-fn filled(shape: Shape, mark: &str, octets: usize) -> Vec<u8> {
+pub(super) fn filled(shape: Shape, mark: &str, octets: usize) -> Vec<u8> {
     let mut cert = Cert::ca(mark, 5, "another", 5);
     match shape {
         Shape::Extensions => {
@@ -151,10 +153,13 @@ fn full_crl(issuer: &[u8], key: u8) -> Vec<u8> {
     crate::trust::crl_under(issuer, key, vec![], |_| {})
 }
 
-/// A file and the CRLs of its store.
+/// A file and the roots and CRLs of its store.
+#[derive(Default)]
 struct Input {
     file: Vec<u8>,
     crls: Vec<Vec<u8>>,
+    /// The roots of its store, or [`root`] alone when there are none here.
+    roots: Vec<Vec<u8>>,
     /// Whether it is verified under `SignaturePolicy::Any`.
     any: bool,
     /// Whether only its integrity is verified, with no trust store.
@@ -165,6 +170,9 @@ struct Input {
     /// What refuses it with only `reports` left, as [`print_held`] says it, for
     /// a file that must not verify there.
     refused: Option<&'static str>,
+    /// For a file whose signatures fail, how its verification ends, as
+    /// [`failures::ended`] says it: under today's counters and with only `reports`.
+    ends: Option<[String; 2]>,
 }
 
 /// The SignerInfo of an RDP file by the certificate `der`, of key 1.
@@ -219,10 +227,7 @@ fn rdp_points(signers: u16) -> Input {
             crate::trust::crl_under(&r, 3, vec![point], |_| {}),
             full_crl(&r, 3),
         ],
-        any: false,
-        integrity_only: false,
-        excepted: None,
-        refused: None,
+        ..Input::default()
     }
 }
 
@@ -265,19 +270,21 @@ fn rdp_signers(signers: u16, crls: usize, others: usize, shape: Shape) -> Input 
     Input {
         file: rdp_of(&certificates, infos),
         crls: held,
-        any: false,
-        integrity_only: false,
-        excepted: None,
-        refused: None,
+        ..Input::default()
     }
 }
 
 /// A signature of (b): of a signer whose chain is of `cas` CAs under the root,
 /// each certificate of two names in `shape` that `n` tells from another's.
 fn chain(n: usize, cas: usize, shape: Shape, nested: &[Vec<u8>]) -> Vec<u8> {
+    chain_of(ROOM, n, cas, shape, nested)
+}
+
+/// [`chain`], each certificate's names of `octets` octets together.
+fn chain_of(octets: usize, n: usize, cas: usize, shape: Shape, nested: &[Vec<u8>]) -> Vec<u8> {
     let name = |level: usize| match level {
         0 => forge::name("R"),
-        level => long_name(shape, &format!("{n} {level}"), ROOM / 2),
+        level => long_name(shape, &format!("{n} {level}"), octets / 2),
     };
     let mut certificates: Vec<_> = (1..=cas)
         .map(|level| {
@@ -302,35 +309,7 @@ fn chains(signatures: usize, cas: usize, shape: Shape) -> Input {
     let nested: Vec<_> = (1..signatures).map(|n| chain(n, cas, shape, &[])).collect();
     Input {
         file: pe_of(&chain(0, cas, shape, &nested)),
-        crls: vec![],
-        any: false,
-        integrity_only: false,
-        excepted: None,
-        refused: None,
-    }
-}
-
-/// (e) A PE of one short signature that verifies and `failing` nested in it,
-/// each with a chain as (b)'s that fails for want of a CRL, which
-/// `SignaturePolicy::Any` sets aside with its failure.
-fn failures_set_aside(failing: usize) -> Input {
-    let der = Cert::leaf("signer", 1, "R", 3).der();
-    let nested: Vec<_> = (0..failing).map(|n| chain(n, 6, Shape::Cns, &[])).collect();
-    let primary = authenticode(
-        &Signs {
-            der: der.clone(),
-            key: 1,
-        },
-        &[der],
-        &nested,
-    );
-    Input {
-        file: pe_of(&primary),
-        crls: vec![full_crl(&forge::name("R"), 3)],
-        any: true,
-        integrity_only: false,
-        excepted: Some("LIMIT-T053"),
-        refused: None,
+        ..Input::default()
     }
 }
 
@@ -344,11 +323,9 @@ fn unused(count: usize, octets: usize, shape: Shape) -> Input {
     Input {
         file: pe_of(&authenticode(&Signs { der, key: 1 }, &certificates, &[])),
         crls: vec![full_crl(&forge::name("R"), 3)],
-        any: false,
-        integrity_only: false,
-        excepted: None,
         // Half in each name.
         refused: (octets / 2 > 1 << 20).then_some(OVER),
+        ..Input::default()
     }
 }
 
@@ -371,11 +348,9 @@ fn long_signer(octets: usize, shape: Shape) -> Input {
     };
     Input {
         file: pe_of(&authenticode(&signer, &[der], &[])),
-        crls: vec![],
-        any: false,
         integrity_only: true,
-        excepted: None,
         refused: (octets > 1 << 20).then_some(OVER),
+        ..Input::default()
     }
 }
 
@@ -396,11 +371,8 @@ fn long_signers(count: usize, shape: Shape) -> Input {
     let nested: Vec<_> = (1..count).map(|n| one(n, &[])).collect();
     Input {
         file: pe_of(&one(0, &nested)),
-        crls: vec![],
-        any: false,
         integrity_only: true,
-        excepted: None,
-        refused: None,
+        ..Input::default()
     }
 }
 
@@ -423,11 +395,8 @@ fn long_names_in_a_package(shape: Shape) -> Input {
     let (file, _) = bundle_report_figures::finish(parts, false, &sign);
     Input {
         file,
-        crls: vec![],
-        any: false,
         integrity_only: true,
-        excepted: None,
-        refused: None,
+        ..Input::default()
     }
 }
 
@@ -438,11 +407,8 @@ fn long_names_in_a_package(shape: Shape) -> Input {
 fn expanding(xml: bool, members: Option<usize>) -> Input {
     Input {
         file: bundle_report_figures::expanding(xml, members),
-        crls: vec![],
-        any: false,
         integrity_only: true,
-        excepted: None,
-        refused: None,
+        ..Input::default()
     }
 }
 
@@ -467,11 +433,8 @@ fn manifest_of(declared: &str, elements: &str) -> Input {
     };
     Input {
         file: bundle_report_figures::finish(parts, false, &sign).0,
-        crls: vec![],
-        any: false,
         integrity_only: true,
-        excepted: None,
-        refused: None,
+        ..Input::default()
     }
 }
 
@@ -524,11 +487,10 @@ fn namespaces_in_a_wsf(signed: bool) -> Input {
     };
     Input {
         file: wsh_fixtures::wsf_signed_by(&body, &sign),
-        crls: vec![],
-        any: false,
         integrity_only: true,
         excepted: Some("LIMIT-T058"),
         refused: (!signed).then_some("MalformedCms \"expected 2 DER fields, got 0\""),
+        ..Input::default()
     }
 }
 
@@ -544,11 +506,9 @@ fn deep_streams(streams: usize, depth: usize) -> Input {
     };
     Input {
         file: msi_fixtures::deep(streams, depth, &sign),
-        crls: vec![],
-        any: false,
         integrity_only: true,
         excepted: (depth > 0).then_some("LIMIT-T059"),
-        refused: None,
+        ..Input::default()
     }
 }
 
@@ -565,10 +525,7 @@ fn long_names_in_an_msi(shape: Shape) -> Input {
             failure_certificates::signed_over(&id, content.to_vec(), &held, vec![])
         }),
         crls: vec![full_crl(&forge::name("R"), 3)],
-        any: false,
-        integrity_only: false,
-        excepted: None,
-        refused: None,
+        ..Input::default()
     }
 }
 
@@ -608,11 +565,8 @@ fn long_countersigner_in_an_msi(shape: Shape) -> Input {
     };
     Input {
         file: msi_fixtures::signed_by(&sign),
-        crls: vec![],
-        any: false,
         integrity_only: true,
-        excepted: None,
-        refused: None,
+        ..Input::default()
     }
 }
 
@@ -988,11 +942,7 @@ fn a_carried_root_has_its_own_report_and_the_signer_never_has() {
     let certificates = [der.clone(), root()];
     let input = Input {
         file: pe_of(&authenticode(&Signs { der, key: 1 }, &certificates, &[])),
-        crls: vec![],
-        any: false,
-        integrity_only: false,
-        excepted: None,
-        refused: None,
+        ..Input::default()
     };
     let (bundle, built, _) = verified(&input, Format::Pe);
     let signature = &bundle.signatures[0];
@@ -1036,6 +986,72 @@ fn a_verified_signature_drops_its_decoded_certificates() {
     let one = held(1);
     assert!(one >= 3, "{one} decoded certificates were counted");
     assert_eq!(held(4), one);
+}
+
+/// A failed signature's decoded certificates are dropped before the
+/// signatures nested in it are read too, whether its path fails or its content
+/// does not bind: six, each nested in the one before, hold no more of them at
+/// once than one (LIMIT-T053). No case can show it.
+#[test]
+fn a_failed_signature_drops_its_decoded_certificates() {
+    use crate::{format::Format, report::DECODED_HELD, verify::budget::Budget};
+    // A signature of three certificates over another image's digest, or over
+    // this one's, which fails for want of a CRL.
+    let signature = |n: usize, bound: bool, nested: &[Vec<u8>]| {
+        let whole = chain(n, 2, Shape::Cns, nested);
+        if bound {
+            return whole;
+        }
+        let digest = image_content(&base_pe(true), true, None);
+        let digest = &digest[digest.len() - 32..];
+        let at = whole.windows(32).position(|w| w == digest).unwrap();
+        let mut other = whole;
+        other[at] ^= 1;
+        other
+    };
+    let most = |depth: usize, bound: bool| {
+        let mut nested = vec![];
+        for n in 0..depth {
+            nested = vec![signature(n, bound, &nested)];
+        }
+        let mut store = TrustStore::default();
+        store.add_roots(&root()).unwrap();
+        let options = VerifyOptions {
+            signatures: crate::domain::SignaturePolicy::Any,
+            ..opts(Some(&store), true)
+        };
+        DECODED_HELD.with(|held| held.set((0, 0)));
+        let file = pe_of(&nested[0]);
+        let budget = Budget::default();
+        let error = crate::verify::verify_inner_budget(&file, &options, Format::Pe, &budget);
+        if !bound {
+            // Each is charged for its three certificates and itself, before
+            // they are dropped.
+            assert_eq!(budget.report_certificates.used(), 4 * depth);
+        }
+        // It holds the root decoded.
+        drop(budget);
+        let error = error.unwrap_err();
+        let error = error.downcast_ref::<crate::domain::VerificationError>();
+        let error = error.unwrap();
+        let outcomes = error.signature_outcomes.as_ref().unwrap();
+        assert_eq!(outcomes.len(), depth, "{error:?}");
+        let code = match bound {
+            true => crate::domain::ErrorCode::RevocationUnknown,
+            false => crate::domain::ErrorCode::ImageDigestMismatch,
+        };
+        for outcome in outcomes {
+            assert_eq!(outcome.error.as_ref().unwrap().code, code);
+        }
+        let (left, most) = DECODED_HELD.with(core::cell::Cell::get);
+        assert_eq!(left, 0, "a decoded certificate outlived its verification");
+        most
+    };
+    for bound in [true, false] {
+        let one = most(1, bound);
+        assert!(one >= 3, "{one} decoded certificates were counted");
+        assert_eq!(most(6, bound), one, "bound {bound}");
+    }
 }
 
 /// Each certificate is dropped decoded as its report is made, so listing many
@@ -1116,6 +1132,22 @@ impl Expands {
     }
 }
 
+/// The format of a row's file.
+fn format_of(file: &[u8]) -> crate::format::Format {
+    use crate::format::Format;
+    if file.starts_with(b"MZ") {
+        Format::Pe
+    } else if file.starts_with(b"PK") {
+        Format::Appx
+    } else if file.starts_with(&[0xd0, 0xcf]) {
+        Format::Msi
+    } else if file.starts_with(b"<job") {
+        Format::Wsh(crate::parse::wsh::Kind::Wsf)
+    } else {
+        Format::Rdp
+    }
+}
+
 /// Verifies what `make` makes with the counters of today, or with none but
 /// the 64 reports, and prints what it took: the time, and how much of it the
 /// test build spent comparing its searches with webpki's; the peak memory of
@@ -1126,13 +1158,14 @@ impl Expands {
 /// hold too; and what refused it. A file that verifies
 /// and is no exception to the bound fails the test if it holds more, and so does a row that,
 /// with none but the reports, neither verifies nor is refused as its input says it
-/// is, or whose process ends any other way, as one out of memory does. MB and KB are of 2^20 and 2^10 octets. The input is made by
+/// is, or whose process ends any other way, as one out of memory does. A file whose signatures
+/// fail is held to the bound too, and to how it ends in both modes (`Input::ends`). MB and KB are of 2^20 and 2^10 octets. The input is made by
 /// another process, which leaves no memory here that a verification could
 /// reuse, and the peak is counted from when the store is loaded, as loading
 /// a CRL takes more than holding it.
 #[cfg(feature = "path-differential")]
 fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
-    use crate::{format::Format, verify::budget::Budget};
+    use crate::format::Format;
     const HELD: &str = "RSSIG_FIGURE_INPUT";
     let Ok(at) = std::env::var(HELD) else {
         let at = std::env::temp_dir().join(format!("rssig-held-{}", std::process::id()));
@@ -1151,8 +1184,13 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         if let Some(refused) = input.refused {
             std::fs::write(at.join("refused"), refused).unwrap();
         }
-        for (n, crl) in input.crls.iter().enumerate() {
-            std::fs::write(at.join(format!("{n}.crl")), crl).unwrap();
+        if let Some(ends) = input.ends {
+            std::fs::write(at.join("ends"), &ends[usize::from(!counters)]).unwrap();
+        }
+        for (kind, held) in [("crl", &input.crls), ("root", &input.roots)] {
+            for (n, der) in held.iter().enumerate() {
+                std::fs::write(at.join(format!("{n}.{kind}")), der).unwrap();
+            }
         }
         let arguments: Vec<String> = std::env::args().skip(1).collect();
         let run = std::process::Command::new(std::env::current_exe().unwrap())
@@ -1180,31 +1218,22 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     let empty = status("VmRSS");
     let file = read("file").unwrap();
     let mut store = TrustStore::default();
-    store.add_roots(&root()).unwrap();
+    let mut roots = 0;
+    while let Ok(der) = read(&format!("{}.root", store.root_count())) {
+        store.add_roots(&der).unwrap();
+        roots += der.len();
+    }
+    if roots == 0 {
+        store.add_roots(&root()).unwrap();
+        roots = root().len();
+    }
     let mut crls = 0;
     while let Ok(crl) = read(&format!("{}.crl", store.crl_count())) {
         store.add_crl(&crl).unwrap();
         crls += crl.len();
     }
-    let format = if file.starts_with(b"MZ") {
-        Format::Pe
-    } else if file.starts_with(b"PK") {
-        Format::Appx
-    } else if file.starts_with(&[0xd0, 0xcf]) {
-        Format::Msi
-    } else if file.starts_with(b"<job") {
-        Format::Wsh(crate::parse::wsh::Kind::Wsf)
-    } else {
-        Format::Rdp
-    };
-    let budget = if counters {
-        Budget::default()
-    } else {
-        Budget {
-            reports: crate::verify::budget::Counter::new("reports", 64),
-            ..Budget::unlimited()
-        }
-    };
+    let format = format_of(&file);
+    let budget = bundle_report_figures::budget(counters);
     let mut options = opts(Some(&store), crls > 0);
     if read("any").is_ok() {
         options.signatures = crate::domain::SignaturePolicy::Any;
@@ -1221,6 +1250,9 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     let took = start.elapsed();
     let (peak, compared) = (status("VmHWM") - empty, crate::trust::time_compared());
     let verifies = result.is_ok();
+    let ends = read("ends").ok();
+    let ends = ends.map(|text| String::from_utf8(text).unwrap());
+    let ended = ends.as_ref().map(|_| failures::ended(&result));
     let said = match result {
         Ok(bundle) => format!("{} signatures good", bundle.signatures.len()),
         Err(error) => {
@@ -1237,12 +1269,13 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
             )
         }
     };
+    let said = ended.clone().unwrap_or(said);
     // Counted after the peak is read, as it takes memory itself.
     let mut expands = Expands::default();
     if format == Format::Appx {
         expands.add(&file);
     }
-    let bound = 40 * (file.len() - expands.stored + expands.parts + root().len())
+    let bound = 40 * (file.len() - expands.stored + expands.parts + roots)
         + 50 * crls
         + (24 << 20)
         + expands.largest;
@@ -1265,14 +1298,15 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
             Err(_) => format!("{} MB allowed", bound >> 20),
         },
     );
-    if !counters {
+    assert_eq!(ended, ends, "{what}: how it ends");
+    if ends.is_none() && !counters {
         let refused = read("refused").ok();
         let refused = refused.map(|text| String::from_utf8(text).unwrap());
         let ended = (!verifies).then_some(said);
         assert_eq!(ended, refused, "{what}: what refuses it, if anything");
     }
     assert!(
-        !verifies || excepted.is_ok() || peak <= bound,
+        !(verifies || ends.is_some()) || excepted.is_ok() || peak <= bound,
         "{what} holds {peak} octets of {bound}"
     );
 }
@@ -1347,11 +1381,6 @@ fn held_memory_figures() {
             Box::new(move || rdp_signers(1, 62, 0, shape)),
         ));
     }
-    // What a failure holds is not bounded by LIMIT-T049 but LIMIT-T053's.
-    inputs.push((
-        "(e) 16 failures set aside".into(),
-        Box::new(|| failures_set_aside(16)),
-    ));
     for (count, octets, filling) in [
         (62, ROOM, Filling::Issuer(Shape::Rdns)),
         (62, ROOM, Filling::Issuer(Shape::Cns)),
@@ -1456,6 +1485,15 @@ fn held_memory_figures() {
             Box::new(move || deep_streams(10_000, depth)),
         ));
     }
+    // (e) and (k) Files whose signatures fail (LIMIT-T053).
+    inputs.extend(failures::rows(false).into_iter().map(|row| {
+        let what = row.what.clone();
+        let make = move || {
+            failures::room_for(&row.what, row.need());
+            (row.make)()
+        };
+        (what, Box::new(make) as Box<dyn Fn() -> Input>)
+    }));
     // Before the rows are numbered: each process sees the same list.
     if let Ok(only) = std::env::var("RSSIG_FIGURE_ONLY") {
         inputs.retain(|(what, _)| what.contains(&only));

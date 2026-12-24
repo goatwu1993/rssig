@@ -1,8 +1,11 @@
-//! What the failures of a file hold of certificates (POLICY-003, LIMIT-T047):
-//! each signature's failure reports only certificates of that signature's own
-//! CMS, at most [`COPIES`] times each, and the file's error adds one copy of
-//! one failure. So all the failures together report at most `2 * COPIES`
-//! times the octets the signatures hold, however many signatures there are.
+//! What the failures of a file hold of certificates (POLICY-003, PATH-042,
+//! LIMIT-T047, LIMIT-T053): each signature's failure names only certificates of
+//! that signature's own CMS, at most [`COPIES`] times each, and the file's error
+//! names those of one failure again. A name takes at most [`NAME_JSON`] octets
+//! of JSON whatever the certificate holds, and the octets of a certificate named
+//! are held once for the signature that carries it: so all the failures
+//! together hold at most the octets of their signatures' certificates, however
+//! many signatures there are.
 //! The files are built here, with public test-only keys, and never run.
 use super::*;
 use crate::{
@@ -15,24 +18,27 @@ use ::der::Decode;
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::Arc};
 
-/// How often one failure can report one certificate: as `certificate` (the
+/// How often one failure can name one certificate: as `certificate` (the
 /// signer or the TSA whose path failed, or in two errors that carry no list, a
 /// certificate of that path, TIME-013), and in one of the three
 /// lists for a CRL source (`certificates_without_crl`, `certificates_with_expired_crl`,
 /// `certificates_with_replaceable_crl`), which name a certificate once each
-/// and never in two of them (`lists`). Every other detail names a
-/// certificate by its SHA-256.
+/// and never in two of them (`lists`). Every other detail gives a
+/// certificate's SHA-256 alone.
 const COPIES: usize = 2;
+
+/// The most JSON an error writes to name a certificate (PATH-042).
+const NAME_JSON: usize = 8 * 1024;
 
 /// The most JSON one certificate's report takes for each octet of the
 /// certificate (`a_report_is_at_most_a_fixed_multiple_of_its_certificate`).
 const JSON_PER_OCTET: usize = 20;
 
 /// One signature's signer, and what its SignedData holds.
-struct Party {
-    id: Identity,
+pub(super) struct Party {
+    pub(super) id: Identity,
     /// The certificates, the signer's first.
-    held: Vec<Vec<u8>>,
+    pub(super) held: Vec<Vec<u8>>,
 }
 
 pub(super) fn key(number: u32) -> SigningKey {
@@ -114,7 +120,14 @@ const CODE_SIGNING: &str = "1.3.6.1.5.5.7.3.3";
 const TIME_STAMPING: &str = "1.3.6.1.5.5.7.3.8";
 const LATER: u64 = NOW + 10000;
 
-fn ca(serial: u32, name: &Name, key: &SigningKey, by: &Identity, padding: usize) -> Certificate {
+/// A CA `name` of the test root `by`.
+pub(super) fn issuer(
+    serial: u32,
+    name: &Name,
+    key: &SigningKey,
+    by: &Identity,
+    padding: usize,
+) -> Certificate {
     let profile = Profile::SubCA {
         issuer: by.root.tbs_certificate.subject.clone(),
         path_len_constraint: None,
@@ -131,7 +144,7 @@ fn ca(serial: u32, name: &Name, key: &SigningKey, by: &Identity, padding: usize)
     )
 }
 
-fn leaf(
+pub(super) fn leaf(
     serial: u32,
     issuer: &Name,
     by: &SigningKey,
@@ -161,14 +174,14 @@ fn leaf(
 /// its own CA's, issued by the test root.
 fn party(number: u32, usage: Option<&str>, not_after: u64, padding: usize) -> Party {
     let (name, ca_key) = (named(&format!("CA {number}")), key(10_000 + number));
-    let issuer = ca(10_000 + number, &name, &ca_key, identity(), padding);
+    let issuer = issuer(10_000 + number, &name, &ca_key, identity(), padding);
     let id = leaf(1000 + number, &name, &ca_key, usage, not_after, padding);
     let held = vec![id.cert.to_der().unwrap(), issuer.to_der().unwrap()];
     Party { id, held }
 }
 
 /// `party`'s SignedData over the test image, holding `held`.
-fn signed(id: &Identity, held: &[Vec<u8>], unsigned: Vec<Vec<u8>>) -> Vec<u8> {
+pub(super) fn signed(id: &Identity, held: &[Vec<u8>], unsigned: Vec<Vec<u8>>) -> Vec<u8> {
     let content = signature_policy::pe_content(crypto::Hash::Sha256);
     signed_over(id, content, held, unsigned)
 }
@@ -218,36 +231,68 @@ fn failure(file: &[u8], format: Format, store: &TrustStore, revocation: bool) ->
     )
 }
 
-/// Every certificate report anywhere in `value`, by the certificate's hex:
-/// how often it occurs and the JSON the reports take.
-fn reported(value: &Value, into: &mut BTreeMap<String, usize>, json: &mut usize) {
+/// Every certificate named anywhere in `value`, by its SHA-256: how often it
+/// is named and the JSON the names take. A name is `{sha256, subject}`, or
+/// `subject_length` in place of `subject`, and nothing else; and nothing in
+/// `value` is a report.
+fn named_in(value: &Value, into: &mut BTreeMap<String, usize>, json: &mut usize) {
     match value {
         Value::Object(fields) => {
-            if let Some(der) = fields.get("der_hex").and_then(Value::as_str) {
-                *into.entry(der.to_owned()).or_default() += 1;
-                *json += value.to_string().len();
+            assert!(!fields.contains_key("der_hex"), "a report: {value}");
+            let subject = ["subject", "subject_length"].map(|key| fields.contains_key(key));
+            if subject != [false; 2] {
+                assert_eq!(subject.iter().filter(|there| **there).count(), 1, "{value}");
+                assert_eq!(fields.len(), 2, "{value}");
+                let sha256 = fields["sha256"].as_str().unwrap();
+                *into.entry(sha256.to_owned()).or_default() += 1;
+                let size = value.to_string().len();
+                assert!(size <= NAME_JSON, "{size}");
+                *json += size;
                 return;
             }
-            fields.values().for_each(|v| reported(v, into, json));
+            fields.values().for_each(|v| named_in(v, into, json));
         }
-        Value::Array(items) => items.iter().for_each(|v| reported(v, into, json)),
+        Value::Array(items) => items.iter().for_each(|v| named_in(v, into, json)),
         _ => {}
     }
 }
 
-/// What the failures of a file report of certificates.
+/// The octets `error` holds of each certificate in `named`, by where they
+/// are, so that what two errors share counts once.
+fn octets_held(error: &VerificationError, named: &BTreeMap<String, usize>) -> Octets {
+    named
+        .keys()
+        .map(|sha256| {
+            let der = error.certificate_der(sha256).unwrap();
+            assert_eq!(sha_of(der), *sha256);
+            (der.as_ptr(), der.len())
+        })
+        .collect()
+}
+type Octets = BTreeMap<*const u8, usize>;
+
+fn sha_of(der: &[u8]) -> String {
+    crate::domain::hex(&crypto::Hash::Sha256.digest(der))
+}
+
+/// What the failures of a file hold of certificates.
 struct Held {
-    /// For each outcome, how often it reports each certificate it reports.
+    /// For each outcome, how often it names each certificate it names.
     outcomes: Vec<BTreeMap<String, usize>>,
     /// For each failure, the lists for a CRL source it holds, by name, each
     /// with the SHA-256 of the certificates it names (`lists`).
     listed: Vec<BTreeMap<&'static str, Vec<String>>>,
-    /// The octets of the certificates reported, once for each report, and the
-    /// JSON those reports take.
-    octets: usize,
-    report_json: usize,
+    /// The octets of the certificates named, as often as they are held, and
+    /// the JSON of their names.
+    held: Octets,
+    names_json: usize,
     /// The whole failure's JSON.
     json: usize,
+}
+impl Held {
+    fn octets(&self) -> usize {
+        self.held.values().sum()
+    }
 }
 
 /// Check the bound on `error`, whose signature `i` holds the certificates
@@ -259,20 +304,18 @@ fn check(error: &VerificationError, own: &[&[Vec<u8>]], octets: usize) -> Held {
     let mut whole = error.clone();
     whole.signature_outcomes = None;
     let (mut copy, mut json) = (BTreeMap::new(), 0);
-    reported(&serde_json::to_value(&whole).unwrap(), &mut copy, &mut json);
+    named_in(&serde_json::to_value(&whole).unwrap(), &mut copy, &mut json);
     let failed = outcomes.iter().position(|o| !o.verified).unwrap();
     assert_eq!(copy, held.outcomes[failed], "the file's error");
-    held.octets += count_octets(&copy);
+    // It shares that outcome's octets: no certificate is held for it again.
+    for octets in octets_held(error, &copy).keys() {
+        assert!(held.held.contains_key(octets), "the file's error");
+    }
     lists(&serde_json::to_value(&whole).unwrap());
     asked(error);
-    held.report_json += json;
+    held.names_json += json;
     held.json = serde_json::to_string(error).unwrap().len();
-    assert!(
-        held.octets <= 2 * COPIES * octets,
-        "{} of {octets}",
-        held.octets
-    );
-    assert!(held.report_json <= 2 * COPIES * JSON_PER_OCTET * octets);
+    assert!(held.octets() <= octets, "{} of {octets}", held.octets());
     held
 }
 
@@ -313,45 +356,41 @@ const LISTS: [&str; 3] = [
     "certificates_with_replaceable_crl",
 ];
 
-fn count_octets(reports: &BTreeMap<String, usize>) -> usize {
-    reports.iter().map(|(der, n)| der.len() / 2 * n).sum()
-}
-
-/// Each outcome reports only its own signature's certificates, each at most
+/// Each outcome names only its own signature's certificates, each at most
 /// [`COPIES`] times.
 fn check_outcomes(outcomes: &[SignatureOutcome], own: &[&[Vec<u8>]]) -> Held {
     assert_eq!(outcomes.len(), own.len());
     let mut held = Held {
         outcomes: Vec::new(),
         listed: Vec::new(),
-        octets: 0,
-        report_json: 0,
+        held: BTreeMap::new(),
+        names_json: 0,
         json: 0,
     };
     for (index, (outcome, own)) in outcomes.iter().zip(own).enumerate() {
-        let own: Vec<String> = own.iter().map(|der| crate::domain::hex(der)).collect();
-        let mut reports = BTreeMap::new();
+        let own: Vec<String> = own.iter().map(|der| sha_of(der)).collect();
+        let mut names = BTreeMap::new();
         let value = serde_json::to_value(outcome).unwrap();
-        reported(&value, &mut reports, &mut held.report_json);
+        named_in(&value, &mut names, &mut held.names_json);
         if let Some(error) = value.get("error") {
             held.listed.push(lists(error));
         }
         outcome.error.iter().for_each(|error| {
             asked(error);
+            held.held.extend(octets_held(error, &names));
         });
-        for (der, times) in &reports {
-            assert!(own.contains(der), "outcome {index} reports another's");
+        for (sha256, times) in &names {
+            assert!(own.contains(sha256), "outcome {index} names another's");
             assert!(*times <= COPIES, "outcome {index}: {times} copies");
         }
-        held.octets += count_octets(&reports);
-        held.outcomes.push(reports);
+        held.outcomes.push(names);
     }
     held
 }
 
-/// How often `held` reports each of `certificates` in outcome `index`.
+/// How often `held` names each of `certificates` in outcome `index`.
 fn times(held: &Held, index: usize, certificates: &[Vec<u8>]) -> Vec<usize> {
-    let of = |der: &Vec<u8>| held.outcomes[index].get(&crate::domain::hex(der));
+    let of = |der: &Vec<u8>| held.outcomes[index].get(&sha_of(der));
     certificates
         .iter()
         .map(|der| of(der).copied().unwrap_or(0))
@@ -361,10 +400,11 @@ fn times(held: &Held, index: usize, certificates: &[Vec<u8>]) -> Vec<usize> {
 /// Shown with `--nocapture`: the figures LIMIT-T047's PR gives.
 fn show(case: &str, file: usize, held: &Held) {
     std::println!(
-        "{case}: file {file}, JSON {}, ratio {:.2}, certificate octets reported {}",
+        "{case}: file {file}, JSON {}, ratio {:.2}, {} of names, certificate octets held {}",
         held.json,
         held.json as f64 / file as f64,
-        held.octets
+        held.names_json,
+        held.octets()
     );
 }
 
@@ -381,22 +421,32 @@ fn store_with_crl_from(this_update: u64, next_update: u64, revoked: &[u32]) -> T
         crl_entry_extensions: None,
     };
     let mut store = trust();
-    let crl = crl_applicability::crl_full(
+    let revoked = (!revoked.is_empty()).then(|| revoked.iter().map(entry).collect());
+    let crl = root_crl(this_update, next_update, revoked);
+    store.add_crl(&crl).unwrap();
+    store
+}
+
+/// A CRL of the test root, DER.
+pub(super) fn root_crl(
+    this_update: u64,
+    next_update: u64,
+    revoked: Option<Vec<x509_cert::crl::RevokedCert>>,
+) -> Vec<u8> {
+    crl_applicability::crl_full(
         "CN=rssig test root",
         &identity().root_key,
         this_update,
         Some(next_update),
         None,
         vec![],
-        (!revoked.is_empty()).then(|| revoked.iter().map(entry).collect()),
-    );
-    store.add_crl(&crl).unwrap();
-    store
+        revoked,
+    )
 }
 
 /// Signatures that share nothing, each failing alike: every reason's failure
-/// reports its own signature's certificates alone, as often as named here, so
-/// what a file of 64 signatures reports is their sum and one more failure.
+/// names its own signature's certificates alone, as often as given here, so
+/// what a file of 64 signatures names is their sum and one more failure.
 #[test]
 fn failures_of_signatures_sharing_nothing_report_each_its_own_certificates() {
     use crate::domain::ErrorCode::*;
@@ -414,7 +464,7 @@ fn failures_of_signatures_sharing_nothing_report_each_its_own_certificates() {
     let (root, revoking) = (trust(), store_with_crl(LATER, &all));
     let late = store_with_crl(NOW - 1, &[]);
     let early = store_with_crl_from(NOW + 100, LATER, &[]);
-    // `expected`: the reports of the signer's certificate and of its CA's.
+    // `expected`: how often the signer's certificate is named, and its CA's.
     for (case, code, parties, store, revocation, expected) in [
         (
             "untrusted",
@@ -486,7 +536,7 @@ fn failures_of_signatures_sharing_nothing_report_each_its_own_certificates() {
                 "CRL not yet valid" => Some("certificates_with_replaceable_crl"),
                 _ => None,
             };
-            let sha = |der: &Vec<u8>| crate::domain::hex(&crypto::Hash::Sha256.digest(der));
+            let sha = |der: &Vec<u8>| sha_of(der);
             for (index, own) in own.iter().enumerate() {
                 let mut expected = BTreeMap::new();
                 if let Some(list) = list {
@@ -507,13 +557,13 @@ fn failures_of_signatures_sharing_nothing_report_each_its_own_certificates() {
 /// certificates of one name and key, the second without cRLSign. On the path
 /// through the first the signer's CRL has expired; through the second no CRL
 /// of the signer's can be used, a path no source could complete, which is not
-/// asked about. The signer is reported twice, as `certificate` and among the
+/// asked about. The signer is named twice, as `certificate` and among the
 /// certificates with an expired CRL, and the second CA certificate not at all.
 #[test]
 fn a_certificate_is_in_one_list_whatever_its_paths() {
     let (name, ca_key) = (named("CA 0"), key(10_000));
-    let first = ca(10_000, &name, &ca_key, identity(), 0);
-    let second = ca(10_001, &name, &ca_key, identity(), 0);
+    let first = issuer(10_000, &name, &ca_key, identity(), 0);
+    let second = issuer(10_001, &name, &ca_key, identity(), 0);
     // keyCertSign alone.
     let second = edited(second, &identity().root_key, |tbs| {
         set_extension(tbs, KEY_USAGE, &[3, 2, 2, 4]);
@@ -545,7 +595,7 @@ fn a_certificate_is_in_one_list_whatever_its_paths() {
     );
     let held = check(&error, &[&party.held], file.len());
     show("one signer on two paths that differ", file.len(), &held);
-    let sha = |der: &Vec<u8>| crate::domain::hex(&crypto::Hash::Sha256.digest(der));
+    let sha = |der: &Vec<u8>| sha_of(der);
     let expected = BTreeMap::from([
         ("certificates_with_expired_crl", vec![sha(&party.held[0])]),
         ("certificates_without_crl", vec![sha(&party.held[1])]),
@@ -561,7 +611,7 @@ fn a_certificate_is_in_one_list_whatever_its_paths() {
 fn a_revocation_names_another_paths_certificate_in_one_list() {
     let (name, ca_key) = (named("CA 0"), key(10_000));
     let [first, second] = [10_000, 10_001].map(|serial| {
-        let ca = ca(serial, &name, &ca_key, identity(), 0);
+        let ca = issuer(serial, &name, &ca_key, identity(), 0);
         ca.to_der().unwrap()
     });
     let id = leaf(1000, &name, &ca_key, Some(CODE_SIGNING), LATER, 2000);
@@ -573,7 +623,7 @@ fn a_revocation_names_another_paths_certificate_in_one_list() {
     assert_eq!(error.code, crate::domain::ErrorCode::CertificateRevoked);
     let held = check(&error, &[&party.held], file.len());
     show("a revoked path beside an open one", file.len(), &held);
-    let sha = crate::domain::hex(&crypto::Hash::Sha256.digest(&party.held[0]));
+    let sha = sha_of(&party.held[0]);
     let expected = BTreeMap::from([("certificates_without_crl", vec![sha])]);
     assert_eq!(held.listed[0], expected);
     assert_eq!(times(&held, 0, &party.held), [2, 0, 0]);
@@ -597,9 +647,9 @@ fn another_root() -> Vec<u8> {
 }
 
 /// Signatures that hold the same certificates hold them each in its own
-/// octets, and report them each. One that lacks a certificate another
+/// octets, and name them each. One that lacks a certificate another
 /// signature holds, its signer's or its CA's, does not take it from there:
-/// a large certificate of the primary's is not reported for each nested one.
+/// a large certificate of the primary's is not named for each nested one.
 #[test]
 fn a_nested_signature_reports_nothing_of_the_signature_around_it() {
     let party = party(0, Some(CODE_SIGNING), LATER, 2000);
@@ -610,7 +660,7 @@ fn a_nested_signature_reports_nothing_of_the_signature_around_it() {
     show("unknown status, 64 holding the same", same.len(), &held);
 
     let (name, ca_key) = (named("CA 0"), key(10_000));
-    let large = ca(10_000, &name, &ca_key, identity(), 60_000);
+    let large = issuer(10_000, &name, &ca_key, identity(), 60_000);
     let holding = |held: &[Vec<u8>]| Party {
         id: leaf(1000, &name, &ca_key, Some(CODE_SIGNING), LATER, 0),
         held: held.to_vec(),
@@ -656,7 +706,7 @@ fn a_result_holds_each_set_aside_failure_once() {
     let mut held = check_outcomes(&result.signature_outcomes, &own);
     held.json = serde_json::to_string(&result).unwrap().len();
     show("result, 1 verified and 63 expired", file.len(), &held);
-    assert!(held.octets <= COPIES * file.len());
+    assert!(held.octets() <= file.len());
     assert!(held.outcomes[0].is_empty());
     for (index, own) in own.iter().enumerate().skip(1) {
         assert_eq!(times(&held, index, own), [1, 0]);
@@ -677,7 +727,7 @@ fn a_failure_lists_a_certificate_once_however_many_paths_it_is_on() {
     };
     for layer in 0..4 {
         let (name, own) = (named(&format!("layer {layer}")), key(500 + layer));
-        let pair = [0, 1].map(|n| ca(600 + 2 * layer + n, &name, &own, &above, 2000));
+        let pair = [0, 1].map(|n| issuer(600 + 2 * layer + n, &name, &own, &above, 2000));
         held.extend(pair.iter().map(|cert| cert.to_der().unwrap()));
         [above.root, _] = pair;
         above.root_key = own;
@@ -686,7 +736,11 @@ fn a_failure_lists_a_certificate_once_however_many_paths_it_is_on() {
     let lattice = (name, above.root_key.clone(), held);
     let (name, own) = (named("wide"), key(700));
     let wide = (0..40)
-        .map(|n| ca(700 + n, &name, &own, identity(), 2000).to_der().unwrap())
+        .map(|n| {
+            issuer(700 + n, &name, &own, identity(), 2000)
+                .to_der()
+                .unwrap()
+        })
         .collect();
     for (case, paths, (name, own, mut held)) in
         [("lattice", 16, lattice), ("wide", 40, (name, own, wide))]
@@ -707,7 +761,7 @@ fn a_failure_lists_a_certificate_once_however_many_paths_it_is_on() {
 /// A failure names a configured root the signature does not hold only by its
 /// SHA-256, so a store of large roots does not make it grow: with one root and
 /// with 60 of the name the signer's CA was issued under, the failure is the
-/// same size, and a root of 60 KB is not reported where its own extKeyUsage
+/// same size, and a root of 60 KB is not named so where its own extKeyUsage
 /// decides, or its KeyUsage, which does not decode (CRL-054).
 #[test]
 fn a_failure_reports_no_configured_root() {
@@ -764,7 +818,7 @@ fn a_failure_reports_no_configured_root() {
 }
 
 /// A signature may hold a configured root, which is then one of its own
-/// certificates, and a CA on the path to itself: a failure reports it as any
+/// certificates, and a CA on the path to itself: a failure names it as any
 /// other the signature holds, and one that does not hold it does not.
 #[test]
 fn a_failure_reports_a_configured_root_its_signature_holds() {
@@ -785,7 +839,7 @@ fn a_failure_reports_a_configured_root_its_signature_holds() {
 
 /// `signer`'s SignedData over the test image, holding `held`, with the
 /// attribute `stamp` makes of its signature value and those in `nested`.
-fn stamped(
+pub(super) fn stamped(
     signer: &Identity,
     held: &[Vec<u8>],
     stamp: impl FnOnce(&[u8]) -> Vec<u8>,
@@ -803,7 +857,7 @@ fn stamped(
 
 /// An RFC 3161 token by `tsa` over `value`, at `time`, a GeneralizedTime,
 /// holding the TSA's certificates.
-fn token(tsa: &Party, value: &[u8], time: Vec<u8>) -> Vec<u8> {
+pub(super) fn token(tsa: &Party, value: &[u8], time: Vec<u8>) -> Vec<u8> {
     let info = seq(&[
         vec![2, 1, 1],
         oid(&[42, 3, 4]),
@@ -830,7 +884,7 @@ fn token(tsa: &Party, value: &[u8], time: Vec<u8>) -> Vec<u8> {
     attr(cms::RFC3161, token)
 }
 
-/// A timestamp's failure reports the token's certificates, which the
+/// A timestamp's failure names the token's certificates, which the
 /// signature it stamps holds in its unsigned attributes, and is that
 /// signature's one failure.
 #[test]
@@ -875,7 +929,7 @@ fn countersignature(tsa: &Party, value: &[u8]) -> Vec<u8> {
 }
 
 /// A PKCS#9 countersignature's signer is found among the signature's own
-/// certificates, and its failure reports the TSA's path alone, not the others.
+/// certificates, and its failure names the TSA's path alone, not the others.
 #[test]
 fn a_countersignature_failure_reports_the_tsas_path_alone() {
     let signer = party(0, Some(CODE_SIGNING), LATER, 2000);
@@ -894,8 +948,8 @@ fn a_countersignature_failure_reports_the_tsas_path_alone() {
     assert_eq!(times(&found, 0, &held), [0, 0, 2, 1]);
 }
 
-/// The errors that report as `certificate` one that need not be the signer's
-/// report it once and no other: a certificate issued after a lifetime
+/// The errors that name as `certificate` one that need not be the signer's
+/// name it once and no other: a certificate issued after a lifetime
 /// signer's signing time, the signer's (judged before any path, TIME-009) or a
 /// CA's, and a CA's that expires within the second of a fractional signing
 /// time. TIME-013 says these two errors name the certificate that failed.
@@ -946,7 +1000,7 @@ fn a_failure_of_the_signing_time_reports_one_certificate_once() {
             [0, 1],
         ),
     ] {
-        let ca = ca(10_000, &name, &ca_key, identity(), 2000);
+        let ca = issuer(10_000, &name, &ca_key, identity(), 2000);
         let ca = edited(ca, &identity().root_key, |tbs| {
             tbs.validity.not_before = tm(ca_valid.0);
             tbs.validity.not_after = tm(ca_valid.1);
@@ -1067,14 +1121,14 @@ fn certificates_are_asked_about_in_the_order_of_their_lists() {
     }
     let [(outer, outer_key), (inner, inner_key)] =
         [("outer", 500), ("inner", 501)].map(|(text, number)| (named(text), key(number)));
-    let outer_ca = ca(600, &outer, &outer_key, identity(), 0);
+    let outer_ca = issuer(600, &outer, &outer_key, identity(), 0);
     let above = Identity {
         key: identity().key.clone(),
         cert: identity().cert.clone(),
         root_key: outer_key.clone(),
         root: outer_ca.clone(),
     };
-    let inner_ca = ca(601, &inner, &inner_key, &above, 0);
+    let inner_ca = issuer(601, &inner, &inner_key, &above, 0);
     let id = leaf(1000, &inner, &inner_key, Some(CODE_SIGNING), LATER, 0);
     let [signer, inner_ca, outer_ca] =
         [&id.cert, &inner_ca, &outer_ca].map(|cert| cert.to_der().unwrap());
@@ -1187,7 +1241,7 @@ fn a_bundle_members_failure_is_the_files_once() {
     assert_eq!(times(&held, 0, &own)[0], 1);
 }
 
-/// The failure of an RDP signer's timestamp reports the TSA's path alone, the
+/// The failure of an RDP signer's timestamp names the TSA's path alone, the
 /// file's error repeating it once: an RFC 3161 token's certificates or, for a
 /// countersignature, the signature's. The signature also holds the root,
 /// which is then a CA on that path.
@@ -1345,9 +1399,9 @@ pub(super) fn compressed_msix(id: &Identity, held: &[Vec<u8>]) -> (Vec<u8>, Vec<
 }
 
 /// An MSIX/AppX signature may be stored compressed, so its failure can hold
-/// more than any multiple of the file. The bound is of the signature's octets
+/// more octets of certificates than the file has. The bound is of the signature's octets
 /// as rssig reads them, which are at most 4 MiB: the error for one that
-/// expands to more reports no certificate.
+/// expands to more names no certificate.
 #[test]
 fn an_msix_failure_is_bounded_by_the_signature_as_it_expands() {
     use crate::domain::ErrorCode;
@@ -1358,7 +1412,7 @@ fn an_msix_failure_is_bounded_by_the_signature_as_it_expands() {
     let id = leaf(800, &name, &own, Some(CODE_SIGNING), LATER, 60_000);
     let mut wide = vec![id.cert.to_der().unwrap()];
     wide.extend((0..45).map(|n| {
-        let ca = ca(700 + n, &name, &own, identity(), 60_000);
+        let ca = issuer(700 + n, &name, &own, identity(), 60_000);
         ca.to_der().unwrap()
     }));
     for (case, id, held, code) in [
@@ -1382,7 +1436,7 @@ fn an_msix_failure_is_bounded_by_the_signature_as_it_expands() {
         let found = check(&error, &[&held], signature.len());
         show(&format!("MSIX, compressed, {case}"), file.len(), &found);
         assert!(times(&found, 0, &held).iter().all(|times| *times >= 1));
-        assert!(found.octets > 2 * COPIES * file.len());
+        assert!(found.octets() > file.len());
     }
     let (file, signature) = compressed_msix(&id, &[wide.clone(), wide].concat());
     assert!(signature.len() > 4 * 1024 * 1024);
@@ -1493,4 +1547,260 @@ fn a_report_is_at_most_a_fixed_multiple_of_its_certificate() {
     keep(whole, "a whole certificate".to_owned());
     std::println!("most JSON for an octet: {largest:?}");
     assert!(largest.0 <= JSON_PER_OCTET as f64, "{largest:?}");
+}
+
+/// The verification a case of `tests/cases.json` asks for, with the failure it
+/// gives and how many certificate reports it built.
+fn case_failure(id: &str) -> (VerificationError, usize) {
+    static CASES: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../tests/cases.json")).unwrap()
+    });
+    let mut cases = CASES["cases"].as_array().unwrap().iter();
+    let case = cases.find(|case| case["id"] == id).unwrap();
+    let read = |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    let name = case["input"].as_str().unwrap();
+    let mut store = TrustStore::default();
+    let mut options = VerifyOptions::integrity_only(NOW);
+    let (mut trusted, mut revocation) = (true, true);
+    let mut arguments = case["command"].as_array().unwrap()[1..]
+        .iter()
+        .map(|argument| argument.as_str().unwrap());
+    while let Some(argument) = arguments.next() {
+        let mut value = || arguments.next().unwrap();
+        match argument {
+            "--no-system-roots" => {}
+            "--roots" => {
+                let der = read(value().strip_prefix("fixtures/").unwrap());
+                store.add_roots(&der).unwrap();
+            }
+            "--crl" => {
+                let der = read(value().strip_prefix("fixtures/").unwrap());
+                store.add_crl(&der).unwrap();
+            }
+            "--time" => options.now = value().parse().unwrap(),
+            "--no-revocation" => revocation = false,
+            "--integrity-only" => trusted = false,
+            "--require-critical-tsa-eku" => options.require_critical_tsa_eku = true,
+            other => panic!("{id}: {other}"),
+        }
+    }
+    options.trust = trusted.then_some(&store);
+    options.check_revocation = trusted && revocation;
+    let format = match name.rsplit('.').next().unwrap() {
+        "exe" => Format::Pe,
+        "msix" => Format::Appx,
+        "rdp" => Format::Rdp,
+        other => panic!("{id}: {other}"),
+    };
+    report::REPORTS_BUILT.with(|built| built.set(0));
+    let error = verify_inner_budget(&read(name), &options, format, &Budget::default()).unwrap_err();
+    let built = report::REPORTS_BUILT.with(core::cell::Cell::get);
+    let error = VerificationError::from_internal(
+        error,
+        crate::domain::ErrorCode::InternalError,
+        crate::domain::Stage::Cms,
+    );
+    (error, built)
+}
+
+/// The file's error takes the outcomes the walk kept, which copying them would
+/// hold twice while it is made (LIMIT-T053): the list is the same allocation.
+#[test]
+fn the_files_error_takes_the_outcomes_and_copies_none() {
+    use crate::domain::{ErrorCode, Stage};
+    for policy in [SignaturePolicy::All, SignaturePolicy::Any] {
+        let outcomes = Vec::with_capacity(4);
+        let kept = outcomes.as_ptr();
+        let failed = VerificationError::new(ErrorCode::InvalidEku, Stage::Certificate, "x");
+        let error = crate::verify::primary_signer_failure(failed.into(), policy, outcomes);
+        let error = error.downcast_ref::<VerificationError>().unwrap();
+        let outcomes = error.signature_outcomes.as_ref().unwrap();
+        assert_eq!((outcomes.len(), outcomes.as_ptr()), (1, kept), "{policy:?}");
+    }
+}
+
+/// PATH-042: each place that names a certificate in an error writes its
+/// SHA-256 and its subject and nothing else, builds no report to do it, and
+/// gives the caller the certificate's octets by that SHA-256: the ones of the
+/// file's error, its outcome and their clones are one allocation. One case for
+/// each place, whose fixture is the file.
+#[test]
+fn a_failure_names_its_certificates_and_builds_no_report() {
+    for (id, subject) in [
+        // `check_signer`.
+        ("path-013-bad-leaf-malformed-bc", "CN=SEC-06 publisher"),
+        // `verify_with_policy`, for CRLs that cannot be told apart.
+        (
+            "time-013-lifetime-ambiguous-issuer-keys-untimestamped",
+            "CN=SEC-09 lifetime-self-issued-rollover-untimestamped",
+        ),
+        // `undecodable_root`.
+        ("path-013-bad-root-malformed-bc", "CN=SEC-06 publisher"),
+        // `path_error`: a fractional expiry, and any other failed search.
+        (
+            "time-005-leaf-not-after-fraction",
+            "CN=SEC-09 leaf-not-after-fraction",
+        ),
+        ("path-007-bad-ca-eku", "CN=SEC-06 publisher"),
+        // `SignerRequirements`: a signer's usage, a TSA's, a signer's
+        // KeyUsage, and a signing time before the certificate's.
+        ("path-007-bad-signer-eku", "CN=rssig test publisher"),
+        (
+            "tsa-009-a-mixed-eku-reports-tsa-eku-not-exclusive",
+            "CN=rssig test TSA",
+        ),
+        ("path-008-bad-signer-key-usage", "CN=rssig test publisher"),
+        (
+            "time-013-lifetime-not-valid-at-signing-details",
+            "CN=SEC-09 intermediate",
+        ),
+        // `check_tsa_name`.
+        (
+            "tsa-008-a-dns-name-mismatch-reports-the-name-and-the-certificate",
+            "CN=rssig test TSA",
+        ),
+        // `publisher`.
+        ("appx-publisher", "CN=rssig test publisher"),
+        // An RDP signer of no RDP usage.
+        ("rdp-no-eku", "CN=rssig test publisher"),
+    ] {
+        let (error, built) = case_failure(id);
+        // A timestamp verified before the signer failed has its own two: the
+        // TSA's and the root's.
+        let stamped = error.details.contains_key("signing_time")
+            || error.details.contains_key("fractional_seconds");
+        assert_eq!(built, if stamped { 2 } else { 0 }, "{id}");
+        let named = &error.details["certificate"];
+        assert_eq!(named["subject"], subject, "{id}");
+        assert_eq!(named.as_object().unwrap().len(), 2, "{id}: {named}");
+        // What `publisher` wrote before: the parsed name.
+        assert!(!error.details.contains_key("certificate_subject"), "{id}");
+        let sha256 = named["sha256"].as_str().unwrap();
+        let der = error.certificate_der(sha256).unwrap();
+        assert_eq!(sha_of(der), sha256, "{id}");
+        let object = crate::x509::Certificate::from_der(der).unwrap();
+        assert_eq!(object.subject().display, subject, "{id}");
+        assert_eq!(
+            error.clone().certificate_der(sha256).unwrap().as_ptr(),
+            der.as_ptr()
+        );
+        let outcome = error.signature_outcomes.as_ref().unwrap().last().unwrap();
+        let outcome = outcome.error.as_ref().unwrap();
+        let shared = outcome.certificate_der(sha256).unwrap();
+        assert_eq!(shared.as_ptr(), der.as_ptr(), "{id}");
+        // Only as named, and only of the digest whole.
+        for other in [&sha256[..63], &sha256.to_uppercase(), &"0".repeat(64), ""] {
+            assert!(error.certificate_der(other).is_none(), "{id}: {other}");
+        }
+        let json = serde_json::to_string(&error).unwrap();
+        let read: VerificationError = serde_json::from_str(&json).unwrap();
+        assert!(read.certificate_der(sha256).is_none(), "{id}");
+    }
+    // One that only `certificate_sha256` gives, the issuing CA's here.
+    let (error, _) = case_failure("path-013-bad-ca-malformed-ku");
+    let other = error.details["certificate_sha256"].as_str().unwrap();
+    assert_ne!(error.details["certificate"]["sha256"], other);
+    assert!(error.certificate_der(other).is_none());
+    // Each entry of a list, in order, with its own octets.
+    let party = party(0, Some(CODE_SIGNING), LATER, 0);
+    let error = failure(&file(&[&party]), Format::Pe, &trust(), true);
+    let listed = error.details["certificates_without_crl"]
+        .as_array()
+        .unwrap();
+    assert_eq!(listed.len(), party.held.len());
+    for (named, der) in listed.iter().zip(&party.held) {
+        let sha256 = named["sha256"].as_str().unwrap();
+        assert_eq!(error.certificate_der(sha256), Some(der.as_slice()));
+        let object = crate::x509::Certificate::from_der(der).unwrap();
+        assert_eq!(named["subject"], object.subject().display);
+    }
+}
+
+/// PATH-042, PATH-026: what an error writes of a certificate is a name of at
+/// most [`NAME_JSON`] octets, `subject` for a Name of 1,024 octets of DER and
+/// `subject_length` for one more, whatever fills the certificate and however
+/// long it is; and what it writes of the purposes a CA lists is at most 16 KiB
+/// in `details` and 8 KiB in the message, for 12,000 of them and for one of
+/// 60,000 octets.
+#[test]
+fn what_a_failure_writes_does_not_grow_with_its_certificates() {
+    use crate::{
+        domain::{ErrorCode, NamedCertificate, Stage},
+        report::DecodedCertificate,
+        trust::path_forge::{self as forge, Cert},
+    };
+    let error = |cert: &DecodedCertificate| {
+        let error = VerificationError::new(ErrorCode::RevocationUnknown, Stage::Revocation, "x");
+        let mut error = error.about(cert);
+        error.ask_about([vec![cert.clone()], vec![], vec![]]);
+        error
+    };
+    let check = |what: &str, der: &[u8]| {
+        let cert = DecodedCertificate::decode(der).unwrap();
+        let error = error(&cert);
+        let (mut named, mut json) = (BTreeMap::new(), 0);
+        let details = serde_json::to_value(&error.details).unwrap();
+        // Asserts the members and the size of each name.
+        named_in(&details, &mut named, &mut json);
+        assert_eq!(named, BTreeMap::from([(sha_of(der), 2)]), "{what}");
+        assert_eq!(error.certificate_der(&sha_of(der)), Some(der), "{what}");
+        details["certificate"].clone()
+    };
+    for shape in held_memory::SHAPES {
+        for octets in [600, 100_000, 300_000] {
+            let der = held_memory::filled(shape, "filled", octets);
+            check(&format!("{shape:?}, {octets}"), &der);
+        }
+    }
+    // Subjects on each side of the bound, of the text JSON and RFC 4514
+    // write longest.
+    let of = |octets: usize, value: u8| {
+        let mut cert = Cert::ca("X", 2, "X", 2);
+        let name = |value: &[u8]| {
+            let attribute = seq(&[oid(&[85, 4, 3]), tlv(0x0c, value)]);
+            tlv(0x30, &tlv(0x31, &attribute))
+        };
+        let around = name(&vec![value; octets - 50]).len() - (octets - 50);
+        cert.subject = name(&vec![value; octets - around]);
+        assert_eq!(cert.subject.len(), octets);
+        cert.der()
+    };
+    for value in [b'a', 1, 0, b'"', b'\\', b',', 0x7f] {
+        let short = check("1,024 octets", &of(1024, value));
+        assert!(short["subject"].is_string() && short.get("subject_length").is_none());
+        let long = check("1,025 octets", &of(1025, value));
+        assert_eq!(long["subject_length"], 1025);
+        assert!(long.get("subject").is_none());
+    }
+    let named = NamedCertificate::of(&DecodedCertificate::decode(&of(1025, b'a')).unwrap());
+    assert_eq!((named.subject, named.subject_length), (None, Some(1025)));
+
+    // The purposes of a CA on the path.
+    let mut store = TrustStore::default();
+    store.add_roots(&Cert::ca("R", 3, "R", 3).der()).unwrap();
+    let long = vec![3; 60_000];
+    let many = vec![&[42u8, 3, 4][..]; 12_000];
+    for (what, purposes) in [("many", &many[..]), ("long", &[&long[..]])] {
+        let ca = Cert::ca("CA", 2, "R", 3).with(forge::eku(purposes)).der();
+        let leaf = Cert::leaf("signer", 1, "CA", 2).der();
+        let root = identity();
+        let id = Identity {
+            key: forge::key(1),
+            cert: crate::oid::certificate_from_der(&leaf).unwrap(),
+            root_key: root.root_key.clone(),
+            root: root.root.clone(),
+        };
+        let file = attach(base_pe(true), &signed(&id, &[leaf, ca], vec![]), true);
+        let error = failure(&file, Format::Pe, &store, false);
+        assert_eq!(error.code, ErrorCode::InvalidEku, "{what}: {error:?}");
+        assert_eq!(error.details["failure"], "required_eku_not_found", "{what}");
+        let details = serde_json::to_string(&error.details).unwrap();
+        assert!(details.len() <= 16 * 1024, "{what}: {}", details.len());
+        assert!(error.message.len() <= 8 * 1024, "{what}");
+        assert_eq!(error.problem.detail, error.message, "{what}");
+        assert!(
+            error.causes.iter().all(|cause| cause.len() <= 8 * 1024),
+            "{what}"
+        );
+    }
 }

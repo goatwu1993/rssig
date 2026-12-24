@@ -55,6 +55,34 @@ pub fn fixture_crl(name: &str) -> x509_cert::crl::CertificateList {
     .unwrap()
 }
 
+/// The certificate `details.certificate` names in the failure of `input`
+/// against the root and CRLs of these fixtures, taken from the library's error,
+/// which holds its bytes where the JSON gives its SHA-256 and subject
+/// (PATH-042). With no CRL, revocation is not checked.
+pub fn named_by_the_error(
+    input: &str,
+    root: &str,
+    crls: &[&str],
+) -> rssig_engine::x509::Certificate {
+    use rssig_engine::{RevocationPolicy, TrustStore, VerifyOptions};
+    let read = |name: &str| std::fs::read(fixture(name)).unwrap();
+    let mut store = TrustStore::default();
+    store.add_roots(&read(root)).unwrap();
+    for crl in crls {
+        store.add_crl(&read(crl)).unwrap();
+    }
+    let revocation = match crls {
+        [] => RevocationPolicy::Disabled,
+        _ => RevocationPolicy::Required,
+    };
+    let options = VerifyOptions::trusted_with_revocation(&store, 1_800_000_000, revocation);
+    let error =
+        rssig_engine::verify::verify_with_hint(&read(input), Some(input), &options).unwrap_err();
+    let sha256 = error.details["certificate"]["sha256"].as_str().unwrap();
+    let der = error.certificate_der(sha256).unwrap();
+    rssig_engine::x509::Certificate::from_der(der).unwrap()
+}
+
 /// The SHA-256 of a committed fixture's bytes, in hex, as a result names a
 /// certificate or a CRL.
 pub fn fixture_sha256(name: &str) -> String {

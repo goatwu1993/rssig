@@ -18,8 +18,7 @@ use super::revocation::{
 use super::signer::{SignerRequirements, SigningTime};
 use super::{issued_after, loading, not_after, not_before, policy};
 use crate::domain::{
-    CertificateReport, DecidedWithoutNextUpdate, ErrorCode, RevokedAfterSigning, Stage,
-    VerificationError,
+    DecidedWithoutNextUpdate, ErrorCode, RevokedAfterSigning, Stage, VerificationError,
 };
 use crate::report::DecodedCertificate;
 use crate::verify::budget::Budget;
@@ -652,7 +651,7 @@ pub(super) fn path_error(
     crls: &[LoadedCrl],
     requirements: &SignerRequirements,
     signing_time: Option<SigningTime<'_>>,
-    leaf_report: &CertificateReport,
+    leaf: &DecodedCertificate,
 ) -> VerificationError {
     let decisive = failure.decisive_rejection();
     // The builder ranks another path's validity error above unknown
@@ -735,7 +734,8 @@ pub(super) fn path_error(
             Stage::CertificateChain,
             "fractional timestamp exceeds certificate validity",
         )
-        .detail("certificate", CertificateReport::parse(cert))
+        .about(cert)
+        .detail("not_after", not_after(cert).as_secs())
         .detail("validation_time", seconds)
         .detail("fractional_seconds", fraction);
     }
@@ -786,7 +786,7 @@ pub(super) fn path_error(
         failure.report.clone()
     };
     error = error
-        .detail("certificate", leaf_report)
+        .about(leaf)
         .detail("required_eku", requirements.eku_oid.to_string());
     requirements.lifetime_details(error)
 }

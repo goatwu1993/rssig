@@ -47,7 +47,7 @@ page links to them instead of restating them.
    `--fetch-crls`, unless another CRL of the same issuer is usable (the best
    CRL decides). An unknown status names, in
    `details.certificates_without_crl`, every certificate on a tried path that
-   has no CRL at all, each in full (`unusable_crl` adds the most specific CRL
+   has no CRL at all, each by its subject and SHA-256 (PATH-042; `unusable_crl` adds the most specific CRL
    that exists but could not be used). A revocation on one candidate path
    decides. When another tried path passes every other path check and has
    certificates with no CRL at all, the revocation also names them in

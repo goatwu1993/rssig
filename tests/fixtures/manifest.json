@@ -17256,7 +17256,7 @@
       "license": "Apache-2.0",
       "cases": [
         "crl-065-a-failure-of-one-signature-fits-the-reserve-with-a-full-crl-part",
-        "crl-065-a-failure-of-two-signatures-may-still-pass-the-reserve"
+        "crl-065-a-failure-of-two-signatures-fits-the-reserve"
       ]
     },
     {
@@ -22100,6 +22100,83 @@
       "license": "Apache-2.0",
       "cases": [
         "path-041-an-unused-certificate-of-more-than-16384-fields-is-refused"
+      ]
+    },
+    {
+      "file": "bad-signer-eku-subject-1024.exe",
+      "sha256": "2c647142eb066218a78193f70ae9d65d3deeff8bb2cc82d1e66fc116d759f2b3",
+      "bytes": 2808,
+      "description": "PATH-042 fixture. Signed inert PE whose signer, issued by root.der, lacks codeSigning and has a subject of one title whose Name is 1,024 octets of DER, tag and length included: invalid_eku at certificate, whose error writes the subject. Image, CMS and certificate signatures are valid. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/error_certificates.rs::regenerate_error_certificate_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-042-an-error-writes-a-subject-of-1024-octets"
+      ]
+    },
+    {
+      "file": "bad-signer-eku-subject-1025.exe",
+      "sha256": "1aebdd461731972a25b0705a2038f04df6e4436aefc0c4308887a8b8e75d9b27",
+      "bytes": 2808,
+      "description": "PATH-042 fixture. bad-signer-eku-subject-1024.exe with a subject one octet longer, 1,025 of DER: the same failure, whose error gives subject_length in place of the subject. Image, CMS and certificate signatures are valid. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/error_certificates.rs::regenerate_error_certificate_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-042-an-error-leaves-out-a-subject-of-1025-octets"
+      ]
+    },
+    {
+      "file": "good-nested-signer-eku.exe",
+      "sha256": "732e4bba7921e123aa7eb9b672ac965ba0c45ea39b626b9a9c004af8eadf3d4b",
+      "bytes": 2624,
+      "description": "PATH-042 and LIMIT-007 fixture. Signed inert PE whose primary signature, the test publisher's, verifies and carries one nested signature by a signer that lacks codeSigning: verifies under --signatures any, where the nested signature's invalid_eku names its certificate, and is rejected under all. Image, CMS and certificate signatures are valid. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/error_certificates.rs::regenerate_error_certificate_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-007-a-set-aside-failure-that-names-certificates-fits-the-result"
+      ]
+    },
+    {
+      "file": "bad-ca-eku-16-purposes.exe",
+      "sha256": "ab58f19c40d1b77e39675111d9fea824d165e7fd828d088116812d6342671a2a",
+      "bytes": 2304,
+      "description": "PATH-026 fixture. Signed inert PE whose issuing CA, under root.der, lists 16 purposes, 1.2.3.1 to 1.2.3.16, in its extKeyUsage and not codeSigning: invalid_eku at certificate_chain, which lists them all. Image, CMS and certificate signatures are valid. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/error_certificates.rs::regenerate_error_certificate_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-026-a-usage-failure-lists-16-purposes-whole"
+      ]
+    },
+    {
+      "file": "bad-ca-eku-17-purposes.exe",
+      "sha256": "f589914c2f44158ba56dd297585ade36305f98aa49f2091690b1b5644e43f581",
+      "bytes": 2312,
+      "description": "PATH-026 fixture. bad-ca-eku-16-purposes.exe with a 17th purpose, 1.2.3.17: the same failure, which lists the first 16 and counts one more. Image, CMS and certificate signatures are valid. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/error_certificates.rs::regenerate_error_certificate_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-026-a-usage-failure-counts-a-17th-purpose"
+      ]
+    },
+    {
+      "file": "bad-ca-eku-purpose-of-64-octets.exe",
+      "sha256": "97d228af409110c3e2daa181b6c3232e749c021645c36ed0a678080bcd68c0ad",
+      "bytes": 2288,
+      "description": "PATH-026 fixture. Signed inert PE whose issuing CA, under root.der, lists one purpose, an OID of 64 content octets (1.2.3 and 62 more arcs of 3): invalid_eku at certificate_chain, which writes it. Image, CMS and certificate signatures are valid. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/error_certificates.rs::regenerate_error_certificate_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-026-a-purpose-of-64-octets-is-written"
+      ]
+    },
+    {
+      "file": "bad-ca-eku-purpose-of-65-octets.exe",
+      "sha256": "32ec69669030fc373e0c3a6d6988af608f7bdd43e5e7c4acd7a134b7be22d1d9",
+      "bytes": 2288,
+      "description": "PATH-026 fixture. bad-ca-eku-purpose-of-64-octets.exe with one more arc, 65 content octets: the same failure, which gives the purpose by its length and SHA-256. Image, CMS and certificate signatures are valid. Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/error_certificates.rs::regenerate_error_certificate_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-026-a-purpose-of-65-octets-is-given-by-length-and-digest"
       ]
     }
   ]

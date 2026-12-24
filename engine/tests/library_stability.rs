@@ -509,8 +509,8 @@ fn detail_accepts_exactly_the_non_null_types() {
         };
     }
     use rssig_engine::domain::{
-        CertificateReport, CrlRetrievalReport, DigestReport, DistinguishedName, ErrorCode, Stage,
-        VerificationError,
+        CertificateReport, CrlRetrievalReport, DigestReport, DistinguishedName, ErrorCode,
+        NamedCertificate, Stage, VerificationError,
     };
     use serde_json::{Map, Number, Value};
     use std::borrow::Cow;
@@ -524,11 +524,15 @@ fn detail_accepts_exactly_the_non_null_types() {
     assert!(accepted!(Value) && accepted!(Map<String, Value>) && accepted!(Number));
     assert!(accepted!(Vec<String>) && accepted!(&[u32]) && accepted!(Vec<Vec<u8>>));
     assert!(accepted!(ErrorCode) && accepted!(&ErrorCode) && accepted!(Stage) && accepted!(&Stage));
-    assert!(accepted!(CertificateReport) && accepted!(&CertificateReport));
+    assert!(accepted!(NamedCertificate) && accepted!(&NamedCertificate));
+    assert!(accepted!(Vec<NamedCertificate>));
     assert!(accepted!(DigestReport) && accepted!(&DigestReport));
-    assert!(accepted!(DistinguishedName) && accepted!(&DistinguishedName));
     assert!(accepted!(CrlRetrievalReport) && accepted!(&CrlRetrievalReport));
     assert!(accepted!(VerificationError) && accepted!(&VerificationError));
+    // PATH-042: an error names a certificate, and holds no report of one nor a
+    // name as its parts.
+    assert!(!accepted!(CertificateReport) && !accepted!(&CertificateReport));
+    assert!(!accepted!(DistinguishedName) && !accepted!(&DistinguishedName));
     assert!(!accepted!(Option<Value>));
     assert!(!accepted!([u8; 1]));
     assert!(!accepted!(&u64));

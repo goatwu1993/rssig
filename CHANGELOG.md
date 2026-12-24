@@ -14,6 +14,27 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- An error names a certificate by its subject and SHA-256, `{"sha256", "subject"}`,
+  in `details.certificate`, `certificates_without_crl`,
+  `certificates_with_expired_crl` and `certificates_with_replaceable_crl`, where each
+  was the certificate's whole report; a subject over 1,024 octets of DER is left out,
+  with `subject_length` in its place. An `appx_publisher_mismatch` names the signer
+  in `details.certificate`, in place of `certificate_subject`.
+  `details.present_ekus` and the message list a CA's first 16 purposes, with
+  `present_ekus_omitted` for the rest, and a purpose over 64 octets by length and
+  SHA-256. A certificate expired at a timestamp's fraction of a second has
+  `details.not_after`. In the library `VerificationError::certificate_der` gives
+  the certificate's bytes, `NamedCertificate` is the new type, and `detail` of
+  `VerificationError` and `CrlSourceError` no longer takes a `CertificateReport`
+  or a `DistinguishedName`, whose conversions to a JSON value are gone. A file refused
+  only because such reports made its result too large (`report_bytes`,
+  `total_report_bytes`) is now accepted under `--signatures any`, and then counts toward
+  the 32 MiB of a command's results, so a later file of the same command can be
+  refused for `total_report_bytes`; a failure over 64 KiB for them alone reports
+  its own code
+  ([PATH-042](docs/path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256),
+  [migration note](docs/library.md#an-error-names-a-certificate-by-its-subject-and-sha-256);
+  LIMIT-T053).
 - A CRL whose issuingDistributionPoint names its point relative to the CRL
   issuer is now used, as OpenSSL and Bouncy Castle use it: such a CRL alone can
   clear a certificate its name matches, or revoke it, and as the newest usable
@@ -162,8 +183,8 @@ tracking"); a release renames that section to its version.
   ([migration note](docs/library.md#a-certificate-of-more-than-16-issuer-relative-distribution-points-is-refused-for-a-partitioned-crl);
   [CRL-010](docs/crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches);
   LIMIT-T018).
-- Every `invalid_eku` at `certificate` now has `details.certificate`, the
-  signer's report, and `details.required_eku`, as a path's `invalid_eku` does:
+- Every `invalid_eku` at `certificate` now has `details.certificate`,
+  which names the signer (PATH-042), and `details.required_eku`, as a path's `invalid_eku` does:
   an MSIX/AppX signer without an extKeyUsage had neither, and an Authenticode
   signer that omits the usage, or an RDP signer with none of its usages, had
   no `required_eku`. For that RDP signer `required_eku` is code signing, the

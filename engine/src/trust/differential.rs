@@ -300,8 +300,14 @@ impl PredictedDifference {
     /// the two differ, and then the difference is
     /// [`Self::MalformedExtKeyUsagePurpose`]. rssig's `oid` must be the exact
     /// reading of its `hex` (`oid::exact_oid`), or this panics.
+    ///
+    /// A purpose too long for the report to write (PATH-026) is there by its
+    /// length and SHA-256, from which no reading can be predicted: `theirs`,
+    /// webpki's report, gives what stands in its place, so that its number and
+    /// position are compared and its text is not.
     pub(super) fn predicted_report(
         report: &serde_json::Value,
+        theirs: &serde_json::Value,
     ) -> (Option<Self>, serde_json::Value) {
         use serde_json::{Value, json};
         let unchanged = || (None, report.clone());
@@ -318,6 +324,9 @@ impl PredictedDifference {
             return unchanged();
         }
         let text = |entry: &Value| {
+            if let Some(length) = entry.get("length").and_then(Value::as_u64) {
+                return super::rssig_path::long_purpose_text(length as usize);
+            }
             entry.get("oid").and_then(Value::as_str).map_or_else(
                 || super::rssig_path::purpose_text(""),
                 alloc::string::String::from,
@@ -326,7 +335,12 @@ impl PredictedDifference {
         let mut substituted = false;
         let predicted: Vec<Value> = entries
             .iter()
-            .map(|entry| {
+            .enumerate()
+            .map(|(index, entry)| {
+                if entry.get("length").is_some() {
+                    let theirs = &theirs["details"]["present_ekus"][index];
+                    return theirs.clone();
+                }
                 let hex = entry
                     .get("hex")
                     .and_then(Value::as_str)
@@ -358,6 +372,10 @@ impl PredictedDifference {
             .collect();
         let old_listed = entries.iter().map(text).collect::<Vec<_>>().join(", ");
         let new_listed = predicted.iter().map(text).collect::<Vec<_>>().join(", ");
+        let more = match details.get("present_ekus_omitted") {
+            Some(more) => alloc::format!(" and {more} more"),
+            None => String::new(),
+        };
         let message = report.get("message").and_then(Value::as_str);
         let mut predicted_report = report.clone();
         // `detail` repeats `message`.
@@ -366,11 +384,12 @@ impl PredictedDifference {
                 continue;
             };
             let stem = text
-                .strip_suffix(&format!("(it lists {old_listed})"))
+                .strip_suffix(&format!("(it lists {old_listed}{more})"))
                 .unwrap_or_else(|| {
                     panic!("{DIFFERENCE}: the message {text:?} does not end as expected")
                 });
-            predicted_report[member] = Value::String(format!("{stem}(it lists {new_listed})"));
+            predicted_report[member] =
+                Value::String(format!("{stem}(it lists {new_listed}{more})"));
         }
         assert!(message.is_some(), "{DIFFERENCE}: the report has no message");
         predicted_report["details"]["present_ekus"] = Value::Array(predicted);
@@ -1029,7 +1048,8 @@ fn compare_results(
             };
             // A report that lists extKeyUsage purposes is compared as webpki
             // reads them (`PredictedDifference::MalformedExtKeyUsagePurpose`).
-            let (_, expected) = PredictedDifference::predicted_report(&report(first));
+            let (_, expected) =
+                PredictedDifference::predicted_report(&report(first), &report(second));
             assert!(
                 expected == report(second),
                 "{DIFFERENCE}: its report is {}, {name}'s is {} ({})",

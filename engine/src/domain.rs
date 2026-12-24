@@ -371,6 +371,43 @@ pub struct VerificationError {
     pub(crate) carried: Option<Arc<Carried>>,
 }
 
+/// The most octets of DER of a subject that is written in full where an error
+/// names a certificate (PATH-042).
+const NAMED_SUBJECT: u32 = 1024;
+
+/// A certificate as an error names it in `details` (PATH-042): which one it
+/// is, and nothing else of it. [`VerificationError::certificate_der`] gives
+/// its bytes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct NamedCertificate {
+    /// SHA-256 of the bytes the certificate was decoded from, in lowercase hex
+    /// (PATH-031).
+    pub sha256: String,
+    /// The subject, as `CertificateReport::subject.display` writes it; left
+    /// out when its DER is over 1,024 octets, never cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<Arc<str>>,
+    /// How many octets of DER the subject's Name has, when `subject` is left
+    /// out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject_length: Option<u64>,
+}
+impl NamedCertificate {
+    pub(crate) fn of(certificate: &DecodedCertificate) -> Self {
+        use ::der::Encode;
+        // A decoded Name encodes; one that did not would be left out.
+        let length = certificate.tbs_certificate.subject.encoded_len();
+        let length = length.map_or(u32::MAX, u32::from);
+        let short = length <= NAMED_SUBJECT;
+        Self {
+            sha256: certificate.scope().sha256(certificate).into(),
+            subject: short.then(|| certificate.subject()),
+            subject_length: (!short).then_some(length.into()),
+        }
+    }
+}
+
 /// What an error carries for the engine's own use beside `details`, which no
 /// code of the engine reads (LIMIT-T055,
 /// `product_code_reads_nothing_out_of_details`). Shared by the error's clones.
@@ -378,6 +415,9 @@ pub struct VerificationError {
 pub(crate) struct Carried {
     /// The certificates a CRL source could be asked about.
     asked: ByGap<Vec<AskedCertificate>>,
+    /// The certificate `details.certificate` names. It shares its octets with
+    /// the lists' entry of it.
+    certificate: Option<AskedCertificate>,
     /// Whether the signer has the lifetime-signing EKU.
     lifetime_signing: bool,
 }
@@ -387,6 +427,7 @@ impl fmt::Debug for Carried {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Carried")
             .field("asked", &self.asked.each_ref().map(Vec::len))
+            .field("certificate", &self.certificate.is_some())
             .field("lifetime_signing", &self.lifetime_signing)
             .finish()
     }
@@ -407,8 +448,8 @@ impl VerificationError {
             carried: None,
         }
     }
-    /// Name the certificates of each gap, for a caller by their reports in
-    /// `details` and for the engine by what [`Self::asked`] gives, from the
+    /// Name the certificates of each gap, for a caller by their names in
+    /// `details` (PATH-042) and for the engine by what [`Self::asked`] gives, from the
     /// same certificates: the one place that writes either. A gap without any
     /// leaves what the error names already, but an unknown status always says
     /// which certificates have no CRL, none included.
@@ -418,15 +459,40 @@ impl VerificationError {
             if certificates.is_empty() && !told {
                 continue;
             }
-            let reports: Vec<Value> = certificates
-                .iter()
-                .map(|certificate| Value::from(&*certificate.report()))
-                .collect();
-            crate::detail::record(&mut self.details, gap.key().into(), reports.into());
+            let named: Vec<_> = certificates.iter().map(NamedCertificate::of).collect();
+            crate::detail::record(&mut self.details, gap.key().into(), named.into());
             if let Some(list) = self.carry().asked.get_mut(index) {
                 *list = certificates.iter().map(AskedCertificate::of).collect();
             }
         }
+    }
+    /// Name `certificate`, the one the failure is about, in
+    /// `details.certificate` (PATH-042) and for [`Self::certificate_der`]: the
+    /// one place that writes either.
+    pub(crate) fn about(mut self, certificate: &DecodedCertificate) -> Self {
+        self.carry().certificate = Some(AskedCertificate::of(certificate));
+        self.detail("certificate", NamedCertificate::of(certificate))
+    }
+    /// The DER of the certificate whose SHA-256 is `sha256`, 64 lowercase hex
+    /// digits, when `details.certificate` or one of the lists
+    /// `certificates_without_crl`, `certificates_with_expired_crl` and
+    /// `certificates_with_replaceable_crl` names it by that digest.
+    /// [`x509::Certificate::from_der`](crate::x509::Certificate::from_der)
+    /// reads its fields.
+    ///
+    /// The bytes are the file's, as it holds them (PATH-031): untrusted, and no
+    /// more than evidence of what was rejected. `None` for any other digest,
+    /// one that only `certificate_sha256` or `affected_certificate` gives
+    /// included, and for every digest when the error was read back from JSON,
+    /// which holds no certificate. An error does not look into another:
+    /// each of `signature_outcomes` has its own.
+    pub fn certificate_der(&self, sha256: &str) -> Option<&[u8]> {
+        let carried = self.carried.as_ref()?;
+        let listed = carried.asked.iter().flatten();
+        listed
+            .chain(&carried.certificate)
+            .find(|certificate| certificate.sha256() == sha256)
+            .map(|certificate| &**certificate.der())
     }
     /// Say that the signer has the lifetime-signing EKU (TIME-013), in
     /// `details` and for [`Self::is_of_a_lifetime_signer`]: the one place that
@@ -469,8 +535,8 @@ impl VerificationError {
     /// (`&str`, `String`, `Cow<str>`), a bool, an integer of 64 bits or fewer
     /// taken by value (not a float: NaN and infinity convert to `null`), a
     /// `Vec` or slice of these, a [`serde_json::Map`], a [`serde_json::Number`], or one of rssig's domain
-    /// types [`ErrorCode`], [`Stage`], [`CertificateReport`],
-    /// [`DigestReport`], [`DistinguishedName`], [`CrlRetrievalReport`] and
+    /// types [`ErrorCode`], [`Stage`], [`NamedCertificate`],
+    /// [`DigestReport`], [`CrlRetrievalReport`] and
     /// [`VerificationError`], owned or borrowed. A caller with any other
     /// `Serialize` type converts it first, where a failure is its to handle
     /// (LIB-T023); a value that may be absent goes through
@@ -2313,13 +2379,13 @@ impl From<&Stage> for Value {
         detail_value(value)
     }
 }
-impl From<CertificateReport> for Value {
-    fn from(value: CertificateReport) -> Self {
+impl From<NamedCertificate> for Value {
+    fn from(value: NamedCertificate) -> Self {
         detail_value(&value)
     }
 }
-impl From<&CertificateReport> for Value {
-    fn from(value: &CertificateReport) -> Self {
+impl From<&NamedCertificate> for Value {
+    fn from(value: &NamedCertificate) -> Self {
         detail_value(value)
     }
 }
@@ -2330,16 +2396,6 @@ impl From<DigestReport> for Value {
 }
 impl From<&DigestReport> for Value {
     fn from(value: &DigestReport) -> Self {
-        detail_value(value)
-    }
-}
-impl From<DistinguishedName> for Value {
-    fn from(value: DistinguishedName) -> Self {
-        detail_value(&value)
-    }
-}
-impl From<&DistinguishedName> for Value {
-    fn from(value: &DistinguishedName) -> Self {
         detail_value(value)
     }
 }
@@ -2425,11 +2481,9 @@ mod tests {
     #[test]
     fn detail_values_are_those_serde_json_wrote_before() {
         use super::{
-            BasicConstraintsReport, CertificateReport, CrlRetrievalArtifact, CrlRetrievalFailure,
-            CrlRetrievalReport, CrlSourceErrorKind, DigestAlgorithm, DigestReport,
-            DistinguishedName, EkuReport, ExtensionReport, KeyUsageName, KeyUsageReport,
-            NameAttribute, NameAttributeName, OidName, OidReport, ProblemDetails, SignatureOutcome,
-            SignaturePolicy, UndecodedExtension, UndecodedReason,
+            CrlRetrievalArtifact, CrlRetrievalFailure, CrlRetrievalReport, CrlSourceErrorKind,
+            DigestAlgorithm, DigestReport, NamedCertificate, ProblemDetails, SignatureOutcome,
+            SignaturePolicy,
         };
         use serde_json::{Value, to_value};
         fn same<T: serde::Serialize>(value: T, converted: impl Into<Value>) {
@@ -2451,65 +2505,14 @@ mod tests {
         same(Stage::Revocation, Stage::Revocation);
         // Every field set, by struct literal, so a new field must be given a
         // value here and is serialized by this test.
-        let attribute = NameAttribute {
-            oid: "2.5.4.3".to_owned(),
-            name: Some(NameAttributeName::Cn),
-            value: Some("Leaf".to_owned()),
-            asn1_tag: "utf8_string".to_owned(),
-            raw_value_hex: "0c044c656166".to_owned(),
-        };
-        let name = DistinguishedName {
-            display: "CN=Leaf".to_owned(),
-            common_names: vec!["Leaf".to_owned()],
-            organizations: vec!["Org".to_owned()],
-            organizational_units: vec!["Unit".to_owned()],
-            countries: vec!["TW".to_owned()],
-            rdns: vec![vec![attribute]],
-        };
-        same(&name, &name);
-        same(name.clone(), name.clone());
-        let oid = OidReport {
-            oid: "1.3.6.1.5.5.7.3.3".to_owned(),
-            name: Some(OidName::CodeSigning),
-        };
-        let report = CertificateReport {
+        let named = NamedCertificate {
             sha256: "aa".to_owned(),
-            der_hex: "30".to_owned(),
-            serial_number: "01".to_owned(),
-            version: 3,
-            subject: name.clone(),
-            issuer: name,
-            not_before: 1,
-            not_after: u64::MAX,
-            public_key_algorithm: oid.clone(),
-            signature_algorithm: oid.clone(),
-            extended_key_usage: Some(EkuReport {
-                critical: true,
-                usages: vec![oid],
-            }),
-            key_usage: Some(KeyUsageReport {
-                critical: true,
-                usages: vec![KeyUsageName::DigitalSignature],
-            }),
-            basic_constraints: Some(BasicConstraintsReport {
-                critical: true,
-                ca: false,
-                path_length: Some(0),
-            }),
-            undecoded_extensions: vec![UndecodedExtension {
-                oid: "2.5.29.32".to_owned(),
-                reason: UndecodedReason::MalformedExtension,
-            }],
-            extensions: vec![ExtensionReport {
-                oid: "2.5.29.15".to_owned(),
-                critical: true,
-                value_der_hex: "030207".to_owned(),
-            }],
+            subject: Some("CN=Leaf".into()),
+            subject_length: Some(1025),
         };
-        same(&report, &report);
-        same(report.clone(), report.clone());
-        same(Some(report.clone()), Some(report.clone()));
-        same(vec![report.clone()], vec![report.clone()]);
+        same(&named, &named);
+        same(named.clone(), named.clone());
+        same(vec![named.clone()], vec![named.clone()]);
         let digest = DigestReport {
             algorithm: DigestAlgorithm::Sha256,
             expected: "aa".to_owned(),
@@ -2549,7 +2552,7 @@ mod tests {
         let mut details = alloc::collections::BTreeMap::new();
         details.insert("unusable_crl".to_owned(), Value::from(&nested));
         details.insert("crl_retrieval".to_owned(), Value::from(crls));
-        details.insert("certificate".to_owned(), Value::from(&report));
+        details.insert("certificate".to_owned(), Value::from(&named));
         let error = VerificationError {
             problem: alloc::boxed::Box::new(ProblemDetails::new(ErrorCode::RevocationUnknown, "y")),
             code: ErrorCode::RevocationUnknown,

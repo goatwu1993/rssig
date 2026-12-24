@@ -177,7 +177,7 @@ The figure is the cases `tests/decision-claims.json` claims for the index at
   them apart. Each changes `tests/cases.json`, `tests/decision-claims.json` and
   `tests/fixtures/manifest.json`, and each numbering one `docs/decisions.md`.
   Some also change `tests/coverage-inventory.json`,
-  `tests/decoded-field-homes.tsv` (until LIMIT-T053 deletes it),
+  `tests/decoded-field-homes.tsv` (until LIMIT-T043 deletes it),
   `tests/spec.rs` and the Note of POLICY-009 in `docs/policy.md`, which lists
   the format indexes. On a conflict, keep both edits.
 - Numbering a format index can add cases: that Note asks an integrity-only case

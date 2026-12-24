@@ -176,7 +176,7 @@ fn time_lifetime_signing_requires_validity_at_signing_time() {
     assert_eq!(details["not_before"], T - 4000);
     assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.3");
     assert_eq!(
-        details["certificate"]["subject"]["display"],
+        details["certificate"]["subject"],
         "CN=SEC-09 lifetime-before-not-before"
     );
 }
@@ -270,14 +270,19 @@ fn time_leaf_fraction_after_not_after_is_expired() {
     assert_eq!(details["validation_time"], T - 2000);
     assert_eq!(details["fractional_seconds"], "5");
     assert_eq!(
-        details["certificate"]["subject"]["display"],
+        details["certificate"]["subject"],
         "CN=SEC-09 leaf-not-after-fraction"
     );
     // TIME-013: no `required_eku`, `lifetime_signing` or `signing_time`.
     let names: Vec<_> = details.as_object().unwrap().keys().collect();
     assert_eq!(
         names,
-        ["certificate", "fractional_seconds", "validation_time"]
+        [
+            "certificate",
+            "fractional_seconds",
+            "not_after",
+            "validation_time"
+        ]
     );
 }
 
@@ -334,11 +339,8 @@ fn time_intermediate_fraction_after_not_after_is_expired() {
     let details = details(&output);
     assert_eq!(details["validation_time"], T - 2000);
     assert_eq!(details["fractional_seconds"], "5");
-    assert_eq!(
-        details["certificate"]["subject"]["display"],
-        "CN=SEC-09 intermediate"
-    );
-    assert_eq!(details["certificate"]["not_after"], T - 2000);
+    assert_eq!(details["certificate"]["subject"], "CN=SEC-09 intermediate");
+    assert_eq!(details["not_after"], T - 2000);
 }
 
 /// TIME-T005: the issuer expiring in the timestamp's second is skipped for a
@@ -475,7 +477,7 @@ fn time_fraction_expiry_is_reported_over_an_issuer_expired_earlier() {
     );
     let details = details(&output);
     assert_eq!(details["fractional_seconds"], "5");
-    assert_eq!(details["certificate"]["not_after"], T - 2000);
+    assert_eq!(details["not_after"], T - 2000);
 }
 
 #[test]
@@ -488,10 +490,7 @@ fn time_rdp_intermediate_fraction_after_not_after_is_expired() {
     let details = details(&output);
     assert_eq!(details["validation_time"], T - 2000);
     assert_eq!(details["fractional_seconds"], "5");
-    assert_eq!(
-        details["certificate"]["subject"]["display"],
-        "CN=SEC-09 intermediate"
-    );
+    assert_eq!(details["certificate"]["subject"], "CN=SEC-09 intermediate");
 }
 
 #[test]
@@ -505,10 +504,10 @@ fn time_tsa_intermediate_fraction_after_not_after_is_expired() {
     assert_eq!(details["validation_time"], T - 2000);
     assert_eq!(details["fractional_seconds"], "5");
     assert_eq!(
-        details["certificate"]["subject"]["display"],
+        details["certificate"]["subject"],
         "CN=SEC-09 TSA intermediate"
     );
-    assert_eq!(details["certificate"]["not_after"], T - 2000);
+    assert_eq!(details["not_after"], T - 2000);
 }
 
 #[test]
@@ -608,10 +607,7 @@ fn time_lifetime_signing_rejects_intermediate_issued_after_signing() {
     assert_eq!(details["validation_time"], T);
     assert_eq!(details["not_before"], T - 4000);
     assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.3");
-    assert_eq!(
-        details["certificate"]["subject"]["display"],
-        "CN=SEC-09 intermediate"
-    );
+    assert_eq!(details["certificate"]["subject"], "CN=SEC-09 intermediate");
 }
 
 #[test]
@@ -643,9 +639,8 @@ fn time_signing_time_rejection_outranks_issuer_key_usage_in_either_order() {
         assert_eq!(details["signing_time"], T - 5000, "{label}");
         assert_eq!(details["not_before"], T - 4000, "{label}");
         assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.3", "{label}");
-        assert_eq!(details["certificate"]["not_before"], T - 4000, "{label}");
         assert_eq!(
-            details["certificate"]["subject"]["display"], "CN=SEC-09 intermediate",
+            details["certificate"]["subject"], "CN=SEC-09 intermediate",
             "{label}"
         );
     }
@@ -665,10 +660,7 @@ fn time_signing_time_rejection_outranks_key_usage_within_one_path() {
         let details = details(&output);
         assert_eq!(details["signing_time"], T - 5000, "{label}");
         assert_eq!(details["not_before"], T - 4000, "{label}");
-        assert_eq!(
-            details["certificate"]["subject"]["display"], late,
-            "{label}"
-        );
+        assert_eq!(details["certificate"]["subject"], late, "{label}");
     }
 }
 
@@ -728,7 +720,7 @@ fn time_nested_lifetime_signing_expired_signer_rejects_file() {
     assert_eq!(details["validation_time"], T);
     assert_eq!(details["not_after"], T - 1000);
     assert_eq!(
-        details["certificate"]["subject"]["display"],
+        details["certificate"]["subject"],
         "CN=SEC-09 lifetime-nested-expired"
     );
 }
@@ -765,7 +757,7 @@ fn time_lifetime_signing_time_check_runs_with_revocation_enabled() {
         Some("lifetime-signing certificate was not valid at the signing time"),
     );
     assert_eq!(
-        details(&output)["certificate"]["subject"]["display"],
+        details(&output)["certificate"]["subject"],
         "CN=SEC-09 intermediate"
     );
 }
@@ -800,7 +792,8 @@ fn time_signing_time_rejection_outranks_revoked_issuer_on_another_path() {
     );
     let details = details(&output);
     assert_eq!(details["signing_time"], T - 5000);
-    assert_eq!(details["certificate"]["not_before"], T - 4000);
+    assert_eq!(details["not_before"], T - 4000);
+    assert_eq!(details["certificate"]["subject"], "CN=SEC-09 intermediate");
 }
 
 #[test]
@@ -854,10 +847,7 @@ fn time_lifetime_intermediate_not_before_is_inclusive_at_signing_time() {
     let details = details(&output);
     assert_eq!(details["signing_time"], T - 5000);
     assert_eq!(details["not_before"], T - 4999);
-    assert_eq!(
-        details["certificate"]["subject"]["display"],
-        "CN=SEC-09 intermediate"
-    );
+    assert_eq!(details["certificate"]["subject"], "CN=SEC-09 intermediate");
 }
 
 #[test]
@@ -882,7 +872,7 @@ fn time_lifetime_leaf_check_precedes_the_signer_path() {
         assert_eq!(details["signing_time"], T - 5000, "{file} {crls:?}");
         assert_eq!(details["not_before"], T - 4000, "{file} {crls:?}");
         assert_eq!(
-            details["certificate"]["subject"]["display"],
+            details["certificate"]["subject"],
             format!("CN=SEC-09 {}", file.trim_end_matches(".exe")),
             "{file} {crls:?}"
         );
@@ -901,9 +891,8 @@ fn time_signing_time_rejection_outranks_a_wrongly_signed_issuer_on_another_path(
         );
         let details = details(&output);
         assert_eq!(details["not_before"], T - 4000, "{crls:?}");
-        assert_eq!(details["certificate"]["not_before"], T - 4000, "{crls:?}");
         assert_eq!(
-            details["certificate"]["subject"]["display"], "CN=SEC-09 intermediate",
+            details["certificate"]["subject"], "CN=SEC-09 intermediate",
             "{crls:?}"
         );
     }
@@ -936,10 +925,9 @@ fn time_builder_validity_errors_name_the_leaf() {
     assert_eq!(details["validation_time"], T - 5000);
     assert_eq!(details["not_before"], T - 4000);
     assert_eq!(
-        details["certificate"]["subject"]["display"],
+        details["certificate"]["subject"],
         "CN=SEC-09 lifetime-intermediate-late"
     );
-    assert_eq!(details["certificate"]["not_before"], T - 9000);
 
     let output = run_file("intermediate-expired.exe", &[]);
     expired(&output, Some("a certificate in the path has expired"));
@@ -947,10 +935,9 @@ fn time_builder_validity_errors_name_the_leaf() {
     assert_eq!(details["validation_time"], T - 1999);
     assert_eq!(details["not_after"], T - 2000);
     assert_eq!(
-        details["certificate"]["subject"]["display"],
+        details["certificate"]["subject"],
         "CN=SEC-09 intermediate-expired"
     );
-    assert_eq!(details["certificate"]["not_after"], T + 9000);
     assert!(details.get("lifetime_signing").is_none());
 }
 
@@ -980,7 +967,7 @@ fn time_tsa_chain_crl_errors_carry_no_lifetime_signing() {
             let details = details(&output);
             assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.8", "{file} {crl}");
             assert_eq!(
-                details["certificate"]["subject"]["display"], "CN=rssig test TSA",
+                details["certificate"]["subject"], "CN=rssig test TSA",
                 "{file} {crl}"
             );
             assert!(details.get("lifetime_signing").is_none(), "{file} {crl}");
@@ -1096,10 +1083,7 @@ fn time_017_a_tsa_revoked_after_its_token_time_is_valid_and_named() {
         &["time-root-revoked-tsa-superseded-at-gen-time.crl"],
     );
     revocation_failure(&at, "certificate_revoked", "Certificate revoked");
-    assert_eq!(
-        details(&at)["certificate"]["subject"]["display"],
-        "CN=rssig test TSA"
-    );
+    assert_eq!(details(&at)["certificate"]["subject"], "CN=rssig test TSA");
 }
 
 /// TIME-015 and TIME-016 (TIME-T012): a timestamped signer whose CRL lists it
@@ -1280,11 +1264,7 @@ fn time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice() {
     ] {
         let output = run_file("expired-timestamped.exe", &[crl]);
         revocation_failure(&output, "certificate_revoked", "Certificate revoked");
-        assert_eq!(
-            details(&output)["certificate"]["subject"]["display"],
-            subject,
-            "{crl}"
-        );
+        assert_eq!(details(&output)["certificate"]["subject"], subject, "{crl}");
         assert_eq!(
             details(&output)["crl"]["sha256"],
             fixture_sha256(crl),

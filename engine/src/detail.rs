@@ -45,8 +45,7 @@
 //! `engine/tests/library_stability.rs`.
 
 use crate::domain::{
-    CertificateReport, CrlRetrievalReport, DigestReport, DistinguishedName, ErrorCode, Stage,
-    VerificationError,
+    CrlRetrievalReport, DigestReport, ErrorCode, NamedCertificate, Stage, VerificationError,
 };
 use alloc::{borrow::Cow, collections::BTreeMap, string::String, vec::Vec};
 use serde_json::Value;
@@ -122,12 +121,10 @@ detail_values!(
     &ErrorCode,
     Stage,
     &Stage,
-    CertificateReport,
-    &CertificateReport,
+    NamedCertificate,
+    &NamedCertificate,
     DigestReport,
     &DigestReport,
-    DistinguishedName,
-    &DistinguishedName,
     CrlRetrievalReport,
     &CrlRetrievalReport,
     VerificationError,

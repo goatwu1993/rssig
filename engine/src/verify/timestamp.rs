@@ -302,7 +302,7 @@ pub(crate) fn check_tsa_name(
     )
     .detail("reason", "tsa_name_mismatch")
     .detail("tsa_name", hex(name.full))
-    .detail("certificate", CertificateReport::parse(cert))
+    .about(cert)
     .into())
 }
 

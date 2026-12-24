@@ -380,9 +380,7 @@ impl TrustStore {
         let Some(defect) = leaf.scope().defect(leaf) else {
             return Ok(());
         };
-        Err(extension_defect_error(leaf, defect)
-            .detail("certificate", CertificateReport::parse(leaf))
-            .into())
+        Err(extension_defect_error(leaf, defect).about(leaf).into())
     }
     /// Build and validate the signer's chain to a configured root, checking
     /// revocation per certificate on each candidate path when requested.
@@ -431,7 +429,6 @@ impl TrustStore {
         if let Some(at) = issued_after(leaf, requirements.lifetime_signed_at) {
             return Err(requirements.not_valid_at_signing(leaf, at).into());
         }
-        let leaf_report = leaf.report();
         // The builder verifies each certificate over the tbsCertificate bytes
         // the file holds, so it is given those, not the certificate encoded
         // again (PATH-032). A decoded certificate always encodes (der 0.7); the
@@ -560,20 +557,13 @@ impl TrustStore {
         budget.decoded_bytes.check()?;
         if path.is_err()
             && let Some(index) = passed_over.get()
-            && let Some(error) = Self::undecodable_root(index, &roots, &requirements, &leaf_report)?
+            && let Some(error) = Self::undecodable_root(index, &roots, &requirements, leaf)?
         {
             return Err(error.into());
         }
         let state = evaluator.state.into_inner();
         let path = path.map_err(|failure| {
-            path_error(
-                &failure,
-                &state,
-                &crls,
-                &requirements,
-                signing_time,
-                &leaf_report,
-            )
+            path_error(&failure, &state, &crls, &requirements, signing_time, leaf)
         })?;
         // rssig's per-certificate check above is the only revocation
         // decision. Issuers of one name with different keys on the accepted
@@ -606,7 +596,7 @@ impl TrustStore {
                     "CRLs of two issuers with one name and different keys cannot be told \
                      apart: each must name its issuer's key in an authorityKeyIdentifier",
                 )
-                .detail("certificate", &*leaf_report)
+                .about(leaf)
                 .detail("required_eku", requirements.eku_oid.to_string())
                 .detail("reason", "ambiguous_issuer_keys");
                 return Err(requirements.lifetime_details(error).into());
@@ -620,13 +610,13 @@ impl TrustStore {
             .anchor_roots
             .first()
             .context("the accepted path's anchor stands for no configured root")?;
-        if let Some(error) = Self::undecodable_root(index, &roots, &requirements, &leaf_report)? {
+        if let Some(error) = Self::undecodable_root(index, &roots, &requirements, leaf)? {
             return Err(error.into());
         }
         Ok(TrustReport {
             validation_time: requirements.validation_time,
             lifetime_signing: requirements.lifetime_signing,
-            chain: Self::chain_report(leaf_report, &path, certificates, &roots)?,
+            chain: Self::chain_report(leaf.report(), &path, certificates, &roots)?,
             required_eku: OidReport::new(&requirements.eku_oid),
             revocation: Self::revocation_report(
                 revocation,
@@ -658,7 +648,7 @@ impl TrustStore {
         index: usize,
         roots: &cache::ReadRoots,
         requirements: &SignerRequirements,
-        leaf_report: &CertificateReport,
+        leaf: &DecodedCertificate,
     ) -> Result<Option<VerificationError>> {
         let Some((root, extension)) = roots.undecodable(index)? else {
             return Ok(None);
@@ -670,7 +660,7 @@ impl TrustStore {
             format!("configured root extension {extension} {DOES_NOT_DECODE}"),
         );
         let error = with_extension_defect(error, &root, "malformed_extension", &extension)
-            .detail("certificate", leaf_report)
+            .about(leaf)
             .detail("required_eku", requirements.eku_oid.to_string());
         Ok(Some(requirements.lifetime_details(error)))
     }

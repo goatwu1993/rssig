@@ -1,6 +1,6 @@
 //! PATH-T001: exact selected chains and typed path-check failures, with offline CRLs.
 use super::support::*;
-use rssig_engine::domain::{ErrorCode, Stage};
+use rssig_engine::domain::{ErrorCode, KeyUsageName, Stage};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -180,21 +180,14 @@ fn unknown_critical_extension_is_reported_before_the_signers_usage() {
     ] {
         unknown_critical_extension_in_the_signer(input, "1.2.3.4.5");
         // The usage defect is really there, so the order is what is pinned.
-        let output = run(input, "fixtures/path-root.der");
-        let signer = &output.json["results"][0]["error"]["details"]["certificate"];
+        let signer = named_by_the_error(input, "path-root.der", &[]);
         if input.contains("no-eku") {
-            assert!(signer.get("extended_key_usage").is_none(), "{signer}");
-            let extensions = signer["extensions"].as_array().unwrap();
-            assert!(
-                !extensions.iter().any(|e| e["oid"] == "2.5.29.37"),
-                "{signer}"
-            );
+            assert!(signer.extended_key_usage().unwrap().is_none());
+            let extensions = signer.extensions();
+            assert!(!extensions.iter().any(|e| e.oid == "2.5.29.37"));
         } else {
-            assert_eq!(
-                signer["key_usage"]["usages"],
-                serde_json::json!(["key_encipherment"]),
-                "{signer}"
-            );
+            let usages = signer.key_usage().unwrap().unwrap().usages;
+            assert_eq!(usages, [KeyUsageName::KeyEncipherment]);
         }
     }
 }
@@ -297,17 +290,10 @@ fn malformed_extension_fails_the_path(certificate: &str) {
         let sha256 = details["certificate_sha256"].as_str().unwrap();
         assert_eq!(sha256.len(), 64, "{label}: {error}");
         // details.certificate is the signer, as for every certificate this
-        // test changes (PATH-013). Its report marks an extension the report
-        // decodes and could not.
+        // test changes (PATH-013).
         let signer = &details["certificate"];
         assert!(signer.is_object(), "{error}");
         assert_eq!(signer["sha256"] == sha256, certificate == "leaf", "{label}");
-        let undecoded = if certificate == "leaf" && ["bc", "ku", "eku"].contains(&label) {
-            serde_json::json!([{"oid": oid, "reason": "malformed_extension"}])
-        } else {
-            serde_json::Value::Null
-        };
-        assert_eq!(signer["undecoded_extensions"], undecoded, "{label}");
         certificates.push(sha256.to_owned());
     }
     // Each fixture changes one certificate, so each names its own.
@@ -384,12 +370,6 @@ fn repeated_extension_fails_the_path() {
             who == "leaf",
             "{who} {label}: {error}"
         );
-        let undecoded = if (who, label) == ("leaf", "eku") {
-            serde_json::json!([{"oid": oid, "reason": "repeated_extension"}])
-        } else {
-            serde_json::Value::Null
-        };
-        assert_eq!(signer["undecoded_extensions"], undecoded, "{who} {label}");
         // The signer is judged before any usage; an intermediate with it.
         assert_eq!(
             details.get("required_eku").is_some(),
@@ -768,7 +748,7 @@ fn malformed_extension_in_a_tsa_certificate_fails_the_path() {
         // detail.
         let details = &error["details"];
         assert_eq!(
-            details["certificate"]["subject"]["display"], "CN=rssig test TSA",
+            details["certificate"]["subject"], "CN=rssig test TSA",
             "{input}: {details}"
         );
         let sha256 = details["certificate_sha256"].as_str().unwrap_or_default();
@@ -1013,7 +993,7 @@ fn unknown_critical_extension_in_a_tsa_certificate_fails_the_path() {
         );
         let details = &error["details"];
         assert_eq!(
-            details["certificate"]["subject"]["display"], "CN=rssig test TSA",
+            details["certificate"]["subject"], "CN=rssig test TSA",
             "{input}: {details}"
         );
         let sha256 = details["certificate_sha256"].as_str().unwrap();
@@ -1036,10 +1016,13 @@ fn unknown_critical_extension_in_a_tsa_certificate_fails_the_path() {
         SCT_LIST,
     );
     let tsa = &error["details"]["certificate"];
-    assert_eq!(tsa["subject"]["display"], "CN=rssig test TSA", "{tsa}");
-    assert!(tsa.get("extended_key_usage").is_none(), "{tsa}");
-    let extensions = tsa["extensions"].as_array().unwrap();
-    assert!(!extensions.iter().any(|e| e["oid"] == "2.5.29.37"), "{tsa}");
+    assert_eq!(tsa["subject"], "CN=rssig test TSA", "{tsa}");
+    let tsa = named_by_the_error(
+        "tsa-critical-sct-eku-missing.exe",
+        "root.der",
+        &["good.crl"],
+    );
+    assert!(tsa.extended_key_usage().unwrap().is_none());
 }
 
 #[test]
@@ -2776,7 +2759,7 @@ fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
     let signature = &output.json["results"][0]["signatures"][0];
     reported(&signature["certificate"], &held[0], "integrity-only signer");
 
-    // A failure that reports the signer.
+    // A failure that names the signer.
     let output = run_fixture(
         "good-intermediate-explicit-false.exe",
         &[
@@ -2791,11 +2774,14 @@ fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
     );
     let error = output.failure();
     assert_eq!(error.code, ErrorCode::UntrustedRoot);
-    reported(
-        &output.json["results"][0]["error"]["details"]["certificate"],
-        &held[0],
-        "signer in an error",
+    let named = &output.json["results"][0]["error"]["details"]["certificate"];
+    assert_eq!(named["sha256"], digest(&held[0]));
+    let signer = named_by_the_error(
+        "good-intermediate-explicit-false.exe",
+        "path-other-root.der",
+        &[],
     );
+    assert_eq!(hex(signer.der()), hex(&held[0]));
 
     // `parse` reports each certificate choice from the bytes it holds.
     let mut stdout = Vec::new();
@@ -3108,8 +3094,8 @@ fn a_signer_held_twice_reports_the_smaller_encoding_whichever_comes_first() {
 fn an_extension_defect_names_the_certificate_by_the_bytes_it_was_given_in() {
     // PATH-013, PATH-031 (PATH-T030): the signer is written with `critical
     // FALSE`, which it does not re-encode with, so `certificate_sha256` is the
-    // fingerprint of the bytes the file holds, which `details.certificate`
-    // reports in the same error.
+    // fingerprint of the bytes the file holds, which the error gives a library
+    // caller and `details.certificate` names by the same digest.
     let output = run(
         "noncanonical-leaf-malformed-bc.exe",
         "fixtures/path-root.der",
@@ -3117,17 +3103,16 @@ fn an_extension_defect_names_the_certificate_by_the_bytes_it_was_given_in() {
     let details = &output.json["results"][0]["error"]["details"];
     assert_eq!(details["reason"], "malformed_extension");
     assert_eq!(details["extension"], "2.5.29.19");
-    let report = &details["certificate"];
-    let hex = report["der_hex"].as_str().unwrap();
-    let der: Vec<u8> = (0..hex.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
-        .collect();
+    let crls = ["path-root.crl", "path-issuer.crl"];
+    let signer = named_by_the_error("noncanonical-leaf-malformed-bc.exe", "path-root.der", &crls);
     assert_eq!(
         details["certificate_sha256"],
-        format!("{:x}", Sha256::digest(&der)).as_str()
+        format!("{:x}", Sha256::digest(signer.der())).as_str()
     );
-    assert_eq!(details["certificate_sha256"], report["sha256"]);
+    assert_eq!(
+        details["certificate_sha256"],
+        details["certificate"]["sha256"]
+    );
 }
 
 /// PATH-032, PATH-T049: byte-identical copies of one embedded certificate are
@@ -3552,7 +3537,10 @@ fn every_signer_stage_invalid_eku_names_the_signer_and_the_required_usage() {
             &["verify", "--integrity-only", "--time", "1800000000"],
         );
         assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
-        output.json["results"][0]["signatures"][0]["certificate"].clone()
+        let report = &output.json["results"][0]["signatures"][0]["certificate"];
+        serde_json::json!({
+            "sha256": report["sha256"], "subject": report["subject"]["display"],
+        })
     };
     for input in [
         "bad-signer-eku.exe",

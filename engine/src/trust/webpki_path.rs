@@ -127,7 +127,15 @@ pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
             // an `oid` where it decoded one and nothing else: no `hex`, which
             // the path differential's prediction of this report drops too
             // (`PredictedDifference::MalformedExtKeyUsagePurpose`).
-            let present: Vec<String> = context.present.iter().map(|arcs| true_oid(arcs)).collect();
+            // As many as rssig's report lists, and the number of the others.
+            let most = super::rssig_path::LISTED_PURPOSES;
+            let omitted = context.present.len().saturating_sub(most);
+            let present: Vec<String> = context
+                .present
+                .iter()
+                .take(most)
+                .map(|arcs| true_oid(arcs))
+                .collect();
             let required = super::rssig_path::purpose_text(&true_oid(
                 &context.required.oid_values().collect::<Vec<_>>(),
             ));
@@ -148,8 +156,15 @@ pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
             (
                 ErrorCode::InvalidEku,
                 Stage::CertificateChain,
-                super::rssig_path::required_eku_message(&required, &listed),
-                json!({"failure": "required_eku_not_found", "present_ekus": entries}),
+                super::rssig_path::required_eku_message(&required, &listed, omitted),
+                match omitted {
+                    0 => json!({"failure": "required_eku_not_found", "present_ekus": entries}),
+                    _ => json!({
+                        "failure": "required_eku_not_found",
+                        "present_ekus": entries,
+                        "present_ekus_omitted": omitted,
+                    }),
+                },
             )
         }
         W::EndEntityUsedAsCa => (

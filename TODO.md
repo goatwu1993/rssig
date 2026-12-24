@@ -79,7 +79,7 @@ that.
 | `CMS` | `CMS-T021` | CMS-T020 test: Pin that a misplaced attribute of a token's signer is judged before the TSA's certificate path |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T062` | LIMIT-T061 fix: Read a certificate's GeneralNames without holding every name decoded |
+| `LIMIT` | `LIMIT-T063` | LIMIT-T062 fix: Write long text an error quotes from a file by its length and SHA-256 |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -110,7 +110,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T053, LIMIT-T058 and LIMIT-T061.
+  counter goes. Waits for LIMIT-T058 and LIMIT-T061.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -120,18 +120,9 @@ that.
   `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
 - [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
   Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go. Waits for CLI-T021.
+  Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of
+  the DER LIMIT-T053 gave them ([limit-t043.md](docs/tasks/limit-t043.md#open-points)).
   Owner decision (PR #373): "Inside the JSON (Recommended)" and "In 0.4.0 (Recommended)" (2026-12-23).
-- [ ] **LIMIT-T053** fix: Keep what a set-aside failure holds of its certificates in fewer octets.
-  Under `SignaturePolicy::Any` each failed signature keeps its `VerificationError.details`, a map of JSON values with its certificates' reports
-  whole (`without_crl` and `reports` in `engine/src/trust/revocation.rs`). A PE of 7,130 KB with 16 nested signatures that fail for want of a CRL verifies
-  under today's counters and holds 729 MB, about 105 times the file (row (e) of `held_memory_figures`, 2026-12-23). LIMIT-T049 bounds the
-  reports of signatures that verify, not these, and LIMIT-T027 removes the counters that hold the number and size of such signatures down.
-  A failed signature's decoded certificates may be dropped before its nested ones are read (`verify_signature`). Found by the scope check of
-  LIMIT-T049. An MSIX package of 42 KB whose one signature fails for want of a CRL and lists 85 certificates (4.0 MB expanded, an extKeyUsage of
-  9,879 three-octet purposes in each CA's) holds 2,410 MB under today's counters, about 600 times its octets, with LIMIT-T049 in: the file's
-  error, the outcome and its copy each hold the reports (`bundle_report_figures`, `Chains(Purposes)`; independent judge of PR #355).
-  Step 5 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)): errors name certificates by subject
-  and SHA-256, CRLs by SHA-256 and header, and build no `CertificateReport` or `FailureCrlReport`. Waits for LIMIT-T043.
 - [ ] **LIMIT-T054** fix: Read a CRL's issuingDistributionPoint without holding every name decoded.
   `IssuingPoint::of` (`engine/src/trust/loaded_crl.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
@@ -141,6 +132,11 @@ that.
   `certificate_extension_defect` (`engine/src/trust/extensions.rs`) decodes a subjectAltName, nameConstraints, cRLDistributionPoints or authorityKeyIdentifier whole, and `check_signer`
   runs it before the path builder refuses a certificate over its size (PATH-016). So a signer certificate filled with empty names holds many times its octets while it is read, and only
   the budget's counters of octets, which LIMIT-T027 removes, bound how large it can be. Like LIMIT-T054, but the memory is freed and the file fails.
+- [ ] **LIMIT-T062** fix: Write long text an error quotes from a file by its length and SHA-256.
+  A digest, a timestamp's `tsa_name`, an algorithm's parameters, an OID and other text of the file go into `details` and the message at any length, and
+  are held up to 12 times (LIMIT-T053's measurement). Settled with step 4 of the redesigned result (LIMIT-T043) or before it, as both
+  change the same errors. Shorter errors can let a file pass LIMIT-007, the effect the owner approved for the redesign (2026-12-23), and
+  `limit-007-failure-over-the-reserve` depends on a long `tsa_name`. Detail in [limit-t062.md](docs/tasks/limit-t062.md).
 - [ ] **LIMIT-T057** fix: Restate the time bound of LIMIT-T049's rows (a) on what a product build does.
   The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
   row since LIMIT-T049, or restate the bound without that part. Detail in [limit-t056.md](docs/tasks/limit-t056.md#with-the-cap).
@@ -421,7 +417,7 @@ that.
 - [ ] **CRL-T142** feat: Give a caller of the CLI the CRLs `--fetch-crls` retrieved.
   A result names a CRL without its bytes, so a caller of the CLI cannot keep or check again what a verdict rested on. CLI-T021
   adds `--include crls` for accepted files; left are a rejected file's ([limit-t043.md](docs/tasks/limit-t043.md#--include)).
-  Waits for LIMIT-T053.
+  Waits for LIMIT-T043.
 - [ ] **CRL-T141** fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision).
   OpenSSL fetches a CRL of at most 32 MiB over at most 50 redirections, and
   Bouncy Castle waits 15 s; neither caps the CRLs or the bytes a store holds,
@@ -1429,7 +1425,7 @@ that.
 - [ ] **CLI-T001** refactor: Number the `CLI-` index. Fill [docs/cli.md](docs/cli.md).
   Its PR also finishes CLI-T018.
   What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
-  Waits for LIMIT-T043, LIMIT-T053 and INSPECT-T001.
+  Waits for LIMIT-T043 and INSPECT-T001.
 
 ### INSPECT
 
@@ -1477,7 +1473,10 @@ that.
   docs give EOPNOTSUPP for a socket on macOS (LIB-T020, PR #182) but no test opens one on either OS; only the errno-to-name mapping is unit-tested (found in the audit of task reports, 2026-12-09).
 - [ ] **CLI-T021** feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON.
   Step 3 of the redesigned result, beside today's output; its PR finishes the accepted-file part of CRL-T142
-  ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)).
+  ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)). Its `path` names a certificate as an error does (PATH-042, `NamedCertificate`), with a
+  case that pins the cut of a subject over 1,024 octets there and PATH-012 reworded; `--include certificates` writes the certificates only a failed entry's error names
+  too, with a case; and `tests/moved-assertions.tsv` (new) takes the rows LIMIT-T053 moved: copy them from the description
+  of PR #408, "The assertions that moved".
 
 ### DOC
 

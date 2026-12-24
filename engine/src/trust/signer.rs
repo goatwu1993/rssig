@@ -1,7 +1,7 @@
 //! What a chain asks of the signer itself: its KeyUsage and extKeyUsage, the
 //! signing time it is judged at, and the failures that need no path.
 use super::{TIME_STAMPING, issued_after, not_before};
-use crate::domain::{CertificateReport, ErrorCode, Stage, VerificationError};
+use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::report::DecodedCertificate;
 use alloc::string::ToString;
 use anyhow::Result;
@@ -44,7 +44,7 @@ pub(crate) fn fails_before_any_path(
 
 /// The `invalid_eku` failure at `certificate` of a signer whose own
 /// extKeyUsage is missing or omits the usage asked for, with the details a
-/// path's `invalid_eku` has: the signer's report as `details.certificate` and
+/// path's `invalid_eku` has: the signer named in `details.certificate` and
 /// `required` as `details.required_eku` (PATH-007).
 pub(crate) fn signer_eku_failure(
     leaf: &DecodedCertificate,
@@ -55,7 +55,7 @@ pub(crate) fn signer_eku_failure(
         ::der::asn1::ObjectIdentifier::from_bytes(required).map_err(crate::compat_error)?;
     Ok(
         VerificationError::new(ErrorCode::InvalidEku, Stage::Certificate, message)
-            .detail("certificate", CertificateReport::parse(leaf))
+            .about(leaf)
             .detail("required_eku", required.to_string()),
     )
 }
@@ -177,7 +177,7 @@ impl SignerRequirements {
                     message,
                 )
                 .detail("reason", reason)
-                .detail("certificate", CertificateReport::parse(leaf))
+                .about(leaf)
                 .into());
             }
             false
@@ -264,7 +264,7 @@ impl SignerRequirements {
                 Stage::Certificate,
                 "signer KeyUsage lacks digitalSignature",
             )
-            .detail("certificate", CertificateReport::parse(leaf))
+            .about(leaf)
             .into());
         }
         Ok(())
@@ -299,6 +299,6 @@ impl SignerRequirements {
         .detail("validation_time", self.now)
         .detail("not_before", not_before(cert).as_secs())
         .detail("required_eku", self.eku_oid.to_string())
-        .detail("certificate", CertificateReport::parse(cert))
+        .about(cert)
     }
 }

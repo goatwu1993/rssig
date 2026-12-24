@@ -20318,7 +20318,13 @@
               "error": {
                 "code": "appx_publisher_mismatch",
                 "stage": "appx",
-                "title": "Package publisher mismatch"
+                "title": "Package publisher mismatch",
+                "details": {
+                  "certificate": {
+                    "subject": "CN=rssig test publisher",
+                    "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                  }
+                }
               }
             }
           ]
@@ -21763,7 +21769,13 @@
               "error": {
                 "code": "appx_publisher_mismatch",
                 "stage": "appx",
-                "title": "Package publisher mismatch"
+                "title": "Package publisher mismatch",
+                "details": {
+                  "certificate": {
+                    "subject": "CN=rssig test publisher",
+                    "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                  }
+                }
               }
             }
           ]
@@ -35249,9 +35261,7 @@
                   },
                   "certificates_with_expired_crl": [
                     {
-                      "subject": {
-                        "display": "CN=rssig test publisher"
-                      }
+                      "subject": "CN=rssig test publisher"
                     },
                     {}
                   ]
@@ -35396,9 +35406,7 @@
                   },
                   "certificates_with_replaceable_crl": [
                     {
-                      "subject": {
-                        "display": "CN=rssig test publisher"
-                      }
+                      "subject": "CN=rssig test publisher"
                     },
                     {}
                   ]
@@ -35740,9 +35748,7 @@
                   },
                   "certificates_with_replaceable_crl": [
                     {
-                      "subject": {
-                        "display": "CN=rssig test publisher"
-                      }
+                      "subject": "CN=rssig test publisher"
                     },
                     {}
                   ]
@@ -36714,12 +36720,8 @@
                   "reason": "malformed_extension",
                   "extension": "2.5.29.19",
                   "certificate": {
-                    "undecoded_extensions": [
-                      {
-                        "oid": "2.5.29.19",
-                        "reason": "malformed_extension"
-                      }
-                    ]
+                    "subject": "CN=SEC-06 publisher",
+                    "sha256": "1840317b3b6c170c37c7c82fad2032e9761f024b2b83f8019a4389dbb94057a9"
                   }
                 }
               }
@@ -36762,12 +36764,8 @@
                   "reason": "malformed_extension",
                   "extension": "2.5.29.15",
                   "certificate": {
-                    "undecoded_extensions": [
-                      {
-                        "oid": "2.5.29.15",
-                        "reason": "malformed_extension"
-                      }
-                    ]
+                    "subject": "CN=SEC-06 publisher",
+                    "sha256": "36be1c282117af672cc30a56876bb98c84058ef9cafc9533e8a74de9dd8c470b"
                   }
                 }
               }
@@ -36810,12 +36808,8 @@
                   "reason": "malformed_extension",
                   "extension": "2.5.29.37",
                   "certificate": {
-                    "undecoded_extensions": [
-                      {
-                        "oid": "2.5.29.37",
-                        "reason": "malformed_extension"
-                      }
-                    ]
+                    "subject": "CN=SEC-06 publisher",
+                    "sha256": "e6ea32b9f7399d2ac365164b422b3675dcee2323ffaaa8082d58962277669da4"
                   }
                 }
               }
@@ -38093,12 +38087,8 @@
                   "reason": "malformed_extension",
                   "extension": "2.5.29.37",
                   "certificate": {
-                    "undecoded_extensions": [
-                      {
-                        "oid": "2.5.29.37",
-                        "reason": "malformed_extension"
-                      }
-                    ]
+                    "subject": "CN=rssig test publisher",
+                    "sha256": "0480b791751cc803c59744b9ffb35efe2a5969739574477014a519207754d91f"
                   }
                 }
               }
@@ -38691,12 +38681,8 @@
                   "reason": "repeated_extension",
                   "extension": "2.5.29.37",
                   "certificate": {
-                    "undecoded_extensions": [
-                      {
-                        "oid": "2.5.29.37",
-                        "reason": "repeated_extension"
-                      }
-                    ]
+                    "subject": "CN=SEC-06 publisher",
+                    "sha256": "a088cbc9366e7505d4292022aae2bb20ff8f1248e707bd048df9f9b7273a8f07"
                   }
                 }
               }
@@ -56881,9 +56867,7 @@
                   "reason": "tsa_name_mismatch",
                   "tsa_name": "a41c301a3118301606035504030c0f7273736967206f7468657220545341",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   }
                 }
               }
@@ -56920,9 +56904,7 @@
                   "reason": "tsa_name_mismatch",
                   "tsa_name": "82156f746865722e6578616d706c652e696e76616c6964",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   }
                 }
               }
@@ -56959,9 +56941,7 @@
                   "reason": "tsa_name_mismatch",
                   "tsa_name": "82137473612e6578616d706c652e696e76616c6964",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   }
                 }
               }
@@ -59124,9 +59104,9 @@
                   "validation_time": 1799998000,
                   "fractional_seconds": "5",
                   "certificate": {
-                    "not_after": 1799998000,
                     "sha256": "2a22c17ac39bf84d4458ef43ad34b53ead951b58ddbd6142a13649e275f083cb"
-                  }
+                  },
+                  "not_after": 1799998000
                 }
               }
             }
@@ -59274,12 +59254,10 @@
                   "validation_time": 1799998000,
                   "fractional_seconds": "5",
                   "certificate": {
-                    "not_after": 1799998000,
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    },
+                    "subject": "CN=SEC-09 intermediate",
                     "sha256": "2a40058057c5b060282f1ba7f703632f59d08d335ebdd88d46436a06e0b0d11b"
-                  }
+                  },
+                  "not_after": 1799998000
                 }
               }
             }
@@ -59570,12 +59548,10 @@
                   "validation_time": 1799998000,
                   "fractional_seconds": "5",
                   "certificate": {
-                    "not_after": 1799998000,
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    },
+                    "subject": "CN=SEC-09 intermediate",
                     "sha256": "2a40058057c5b060282f1ba7f703632f59d08d335ebdd88d46436a06e0b0d11b"
-                  }
+                  },
+                  "not_after": 1799998000
                 }
               }
             }
@@ -59661,12 +59637,10 @@
                   "validation_time": 1799998000,
                   "fractional_seconds": "5",
                   "certificate": {
-                    "not_after": 1799998000,
-                    "subject": {
-                      "display": "CN=SEC-09 TSA intermediate"
-                    },
+                    "subject": "CN=SEC-09 TSA intermediate",
                     "sha256": "8ecedf96d249cc77d77cc52c17a74afd0164acb6a44f23e4d6c76358b6b97104"
-                  }
+                  },
+                  "not_after": 1799998000
                 }
               }
             }
@@ -60027,9 +60001,7 @@
                   "validation_time": 1800000000,
                   "not_before": 1799996000,
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    }
+                    "subject": "CN=SEC-09 intermediate"
                   }
                 }
               }
@@ -60115,10 +60087,7 @@
                   "not_before": 1799996000,
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 intermediate",
                     "sha256": "6e2deff24bfe4eb67f8236185b2f9888721cc47d4d86695d3b587a664c87fd18"
                   }
                 }
@@ -60160,10 +60129,7 @@
                   "not_before": 1799996000,
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 intermediate",
                     "sha256": "11bcf3ee34ea1bf0e70ce18e9964c7c6181ba5ea4e0b73308d24d427bf6af576"
                   }
                 }
@@ -60205,10 +60171,7 @@
                   "not_before": 1799996000,
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate 1"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 intermediate 1",
                     "sha256": "b2a757f653dbb7df0829d0e398d9f3ab46bbd44d8f1983e422c09d3c28e98714"
                   }
                 }
@@ -60250,10 +60213,7 @@
                   "not_before": 1799996000,
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate 0"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 intermediate 0",
                     "sha256": "9b82bf19150efd2910b1573ebf7b45947edf4d9e2b31c79710886d3e427ab1c2"
                   }
                 }
@@ -60542,9 +60502,7 @@
                   "signing_time": 1799995000,
                   "not_before": 1799996000,
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    }
+                    "subject": "CN=SEC-09 intermediate"
                   }
                 }
               }
@@ -60659,10 +60617,7 @@
                   "signing_time": 1799995000,
                   "not_before": 1799996000,
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 intermediate",
                     "sha256": "6e2deff24bfe4eb67f8236185b2f9888721cc47d4d86695d3b587a664c87fd18"
                   }
                 }
@@ -60813,9 +60768,7 @@
                   "validation_time": 1800000000,
                   "not_before": 1799995001,
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 lifetime-leaf-not-before-early"
-                    }
+                    "subject": "CN=SEC-09 lifetime-leaf-not-before-early"
                   }
                 }
               }
@@ -60910,10 +60863,7 @@
                   "validation_time": 1800000000,
                   "not_before": 1799995001,
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    },
-                    "not_before": 1799995001,
+                    "subject": "CN=SEC-09 intermediate",
                     "sha256": "113dc3f0569b26d97ec35b48ac06d137262fdae383b88c069ddf596f2c1c7f75"
                   }
                 }
@@ -61110,12 +61060,10 @@
                   "validation_time": 1799998000,
                   "fractional_seconds": "5",
                   "certificate": {
-                    "not_after": 1799998000,
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    },
+                    "subject": "CN=SEC-09 intermediate",
                     "sha256": "dc404298edabedf201d71cad5f4a8024ac62cac5fdba03ff23a1a674675caa52"
-                  }
+                  },
+                  "not_after": 1799998000
                 }
               }
             }
@@ -61157,10 +61105,7 @@
                   "not_before": 1799996000,
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 lifetime-leaf-late-intermediate"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 lifetime-leaf-late-intermediate",
                     "sha256": "c0afc4108ff3f7bede44892e6cc9817b15b2309bf5bbdc909827ee6870890989"
                   }
                 }
@@ -61206,10 +61151,7 @@
                   "not_before": 1799996000,
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 lifetime-leaf-late-intermediate"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 lifetime-leaf-late-intermediate",
                     "sha256": "c0afc4108ff3f7bede44892e6cc9817b15b2309bf5bbdc909827ee6870890989"
                   }
                 }
@@ -61252,10 +61194,7 @@
                   "not_before": 1799996000,
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 lifetime-leaf-late-unknown-issuer"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 lifetime-leaf-late-unknown-issuer",
                     "sha256": "ef68cecd40adfb7ddce32ff73d25a833c3ae63fa21ed575e8691559c13d5ac8d"
                   }
                 }
@@ -61298,10 +61237,7 @@
                   "not_before": 1799996000,
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 intermediate",
                     "sha256": "11bcf3ee34ea1bf0e70ce18e9964c7c6181ba5ea4e0b73308d24d427bf6af576"
                   }
                 }
@@ -61410,10 +61346,7 @@
                   "validation_time": 1800001000,
                   "not_before": 1799996000,
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 intermediate"
-                    },
-                    "not_before": 1799996000,
+                    "subject": "CN=SEC-09 intermediate",
                     "sha256": "6e2deff24bfe4eb67f8236185b2f9888721cc47d4d86695d3b587a664c87fd18"
                   }
                 }
@@ -61455,10 +61388,7 @@
                   "validation_time": 1799995000,
                   "not_before": 1799996000,
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 lifetime-intermediate-late"
-                    },
-                    "not_before": 1799991000,
+                    "subject": "CN=SEC-09 lifetime-intermediate-late",
                     "sha256": "62045626098dde4a4f710e4f914bfa10ad809d00f6ea019b43dd633e118f3b88"
                   }
                 }
@@ -61498,9 +61428,7 @@
                 "details": {
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   }
                 }
               }
@@ -61541,9 +61469,7 @@
                   "validation_time": 1800000000,
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   }
                 }
               }
@@ -61584,9 +61510,7 @@
                 "stage": "certificate_chain",
                 "details": {
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 lifetime-self-issued-rollover"
-                    }
+                    "subject": "CN=SEC-09 lifetime-self-issued-rollover"
                   },
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "reason": "ambiguous_issuer_keys",
@@ -61627,9 +61551,7 @@
                 "stage": "certificate_chain",
                 "details": {
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 lifetime-self-issued-rollover-untimestamped"
-                    }
+                    "subject": "CN=SEC-09 lifetime-self-issued-rollover-untimestamped"
                   },
                   "required_eku": "1.3.6.1.5.5.7.3.3",
                   "reason": "ambiguous_issuer_keys",
@@ -62225,9 +62147,7 @@
                 "stage": "revocation",
                 "details": {
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 expired-timestamped"
-                    }
+                    "subject": "CN=SEC-09 expired-timestamped"
                   },
                   "affected_certificate": "538463887624bfd22f6377bcce4654e63761b09f2fd34a34a8ce1b75c73db81c"
                 }
@@ -62263,9 +62183,7 @@
                 "stage": "revocation",
                 "details": {
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 expired-timestamped"
-                    }
+                    "subject": "CN=SEC-09 expired-timestamped"
                   },
                   "affected_certificate": "538463887624bfd22f6377bcce4654e63761b09f2fd34a34a8ce1b75c73db81c"
                 }
@@ -62772,9 +62690,7 @@
                 "details": {
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 TSA"
-                    }
+                    "subject": "CN=SEC-09 TSA"
                   },
                   "affected_certificate": "c0b820887eecda2c12943e1b855d11992ddb9665b3833837ba9ae14be6657d16"
                 }
@@ -62813,9 +62729,7 @@
                 "details": {
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=SEC-09 TSA"
-                    }
+                    "subject": "CN=SEC-09 TSA"
                   },
                   "affected_certificate": "9c173110035fc0b766767149658f8a63e516df716eeee44b0f0325c900cc3ff9"
                 }
@@ -62852,9 +62766,7 @@
                 "details": {
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   },
                   "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
                 }
@@ -62891,9 +62803,7 @@
                 "details": {
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   },
                   "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
                 }
@@ -62930,9 +62840,7 @@
                 "details": {
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   },
                   "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
                 }
@@ -62971,9 +62879,7 @@
                 "details": {
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   },
                   "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
                 }
@@ -63055,9 +62961,7 @@
                 "details": {
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   },
                   "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
                 }
@@ -63094,9 +62998,7 @@
                 "details": {
                   "required_eku": "1.3.6.1.5.5.7.3.8",
                   "certificate": {
-                    "subject": {
-                      "display": "CN=rssig test TSA"
-                    }
+                    "subject": "CN=rssig test TSA"
                   },
                   "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
                 }
@@ -78019,7 +77921,7 @@
       }
     },
     {
-      "id": "crl-065-a-failure-of-two-signatures-may-still-pass-the-reserve",
+      "id": "crl-065-a-failure-of-two-signatures-fits-the-reserve",
       "decision": "CRL-065",
       "input": "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
       "command": [
@@ -78042,14 +77944,8 @@
             {
               "ok": false,
               "error": {
-                "code": "resource_limit_exceeded",
-                "stage": "input",
-                "details": {
-                  "resource": "failure_report_bytes",
-                  "limit": 65536,
-                  "original_code": "certificate_revoked",
-                  "original_stage": "revocation"
-                }
+                "code": "certificate_revoked",
+                "stage": "revocation"
               }
             }
           ]
@@ -85118,6 +85014,428 @@
           ]
         },
         "crl_requests": []
+      }
+    },
+    {
+      "id": "path-042-an-error-writes-a-subject-of-1024-octets",
+      "decision": "PATH-042",
+      "input": "bad-signer-eku-subject-1024.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "certificate": {
+                    "sha256": "c3adffb8fee081e61a2aee79a22ac5686874d5498a5c7557a29b518b9ab5907d",
+                    "subject": "TITLE=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/certificate/subject_length"
+        ]
+      }
+    },
+    {
+      "id": "path-042-an-error-leaves-out-a-subject-of-1025-octets",
+      "decision": "PATH-042",
+      "input": "bad-signer-eku-subject-1025.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "details": {
+                  "certificate": {
+                    "sha256": "0ae2ad10b4c1e210d58bb57ebf7d59bcd382eca945246266b5cc0b8c1d953870",
+                    "subject_length": 1025
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/certificate/subject"
+        ]
+      }
+    },
+    {
+      "id": "path-026-a-usage-failure-lists-16-purposes-whole",
+      "decision": "PATH-026",
+      "input": "bad-ca-eku-16-purposes.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "required_eku_not_found",
+                  "present_ekus": [
+                    {
+                      "oid": "1.2.3.1",
+                      "hex": "2a0301"
+                    },
+                    {
+                      "oid": "1.2.3.2",
+                      "hex": "2a0302"
+                    },
+                    {
+                      "oid": "1.2.3.3",
+                      "hex": "2a0303"
+                    },
+                    {
+                      "oid": "1.2.3.4",
+                      "hex": "2a0304"
+                    },
+                    {
+                      "oid": "1.2.3.5",
+                      "hex": "2a0305"
+                    },
+                    {
+                      "oid": "1.2.3.6",
+                      "hex": "2a0306"
+                    },
+                    {
+                      "oid": "1.2.3.7",
+                      "hex": "2a0307"
+                    },
+                    {
+                      "oid": "1.2.3.8",
+                      "hex": "2a0308"
+                    },
+                    {
+                      "oid": "1.2.3.9",
+                      "hex": "2a0309"
+                    },
+                    {
+                      "oid": "1.2.3.10",
+                      "hex": "2a030a"
+                    },
+                    {
+                      "oid": "1.2.3.11",
+                      "hex": "2a030b"
+                    },
+                    {
+                      "oid": "1.2.3.12",
+                      "hex": "2a030c"
+                    },
+                    {
+                      "oid": "1.2.3.13",
+                      "hex": "2a030d"
+                    },
+                    {
+                      "oid": "1.2.3.14",
+                      "hex": "2a030e"
+                    },
+                    {
+                      "oid": "1.2.3.15",
+                      "hex": "2a030f"
+                    },
+                    {
+                      "oid": "1.2.3.16",
+                      "hex": "2a0310"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "(it lists 1.2.3.1, 1.2.3.2, 1.2.3.3, 1.2.3.4, 1.2.3.5, 1.2.3.6, 1.2.3.7, 1.2.3.8, 1.2.3.9, 1.2.3.10, 1.2.3.11, 1.2.3.12, 1.2.3.13, 1.2.3.14, 1.2.3.15, 1.2.3.16)"
+        },
+        "json_absent": [
+          "/results/0/error/details/present_ekus_omitted"
+        ]
+      }
+    },
+    {
+      "id": "path-026-a-usage-failure-counts-a-17th-purpose",
+      "decision": "PATH-026",
+      "input": "bad-ca-eku-17-purposes.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "required_eku_not_found",
+                  "present_ekus": [
+                    {
+                      "oid": "1.2.3.1",
+                      "hex": "2a0301"
+                    },
+                    {
+                      "oid": "1.2.3.2",
+                      "hex": "2a0302"
+                    },
+                    {
+                      "oid": "1.2.3.3",
+                      "hex": "2a0303"
+                    },
+                    {
+                      "oid": "1.2.3.4",
+                      "hex": "2a0304"
+                    },
+                    {
+                      "oid": "1.2.3.5",
+                      "hex": "2a0305"
+                    },
+                    {
+                      "oid": "1.2.3.6",
+                      "hex": "2a0306"
+                    },
+                    {
+                      "oid": "1.2.3.7",
+                      "hex": "2a0307"
+                    },
+                    {
+                      "oid": "1.2.3.8",
+                      "hex": "2a0308"
+                    },
+                    {
+                      "oid": "1.2.3.9",
+                      "hex": "2a0309"
+                    },
+                    {
+                      "oid": "1.2.3.10",
+                      "hex": "2a030a"
+                    },
+                    {
+                      "oid": "1.2.3.11",
+                      "hex": "2a030b"
+                    },
+                    {
+                      "oid": "1.2.3.12",
+                      "hex": "2a030c"
+                    },
+                    {
+                      "oid": "1.2.3.13",
+                      "hex": "2a030d"
+                    },
+                    {
+                      "oid": "1.2.3.14",
+                      "hex": "2a030e"
+                    },
+                    {
+                      "oid": "1.2.3.15",
+                      "hex": "2a030f"
+                    },
+                    {
+                      "oid": "1.2.3.16",
+                      "hex": "2a0310"
+                    }
+                  ],
+                  "present_ekus_omitted": 1
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "(it lists 1.2.3.1, 1.2.3.2, 1.2.3.3, 1.2.3.4, 1.2.3.5, 1.2.3.6, 1.2.3.7, 1.2.3.8, 1.2.3.9, 1.2.3.10, 1.2.3.11, 1.2.3.12, 1.2.3.13, 1.2.3.14, 1.2.3.15, 1.2.3.16 and 1 more)"
+        }
+      }
+    },
+    {
+      "id": "path-026-a-purpose-of-64-octets-is-written",
+      "decision": "PATH-026",
+      "input": "bad-ca-eku-purpose-of-64-octets.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "required_eku_not_found",
+                  "present_ekus": [
+                    {
+                      "oid": "1.2.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3",
+                      "hex": "2a030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "(it lists 1.2.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3.3)"
+        },
+        "json_absent": [
+          "/results/0/error/details/present_ekus/0/length",
+          "/results/0/error/details/present_ekus/0/sha256"
+        ]
+      }
+    },
+    {
+      "id": "path-026-a-purpose-of-65-octets-is-given-by-length-and-digest",
+      "decision": "PATH-026",
+      "input": "bad-ca-eku-purpose-of-65-octets.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--no-revocation",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "required_eku_not_found",
+                  "present_ekus": [
+                    {
+                      "length": 65,
+                      "sha256": "d8a25cbb0055e05410d6cfe4121f8a10099194ffa88420a6f7dc55c5168a3162"
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "(it lists a purpose of 65 octets)"
+        },
+        "json_absent": [
+          "/results/0/error/details/present_ekus/0/oid",
+          "/results/0/error/details/present_ekus/0/hex"
+        ]
+      }
+    },
+    {
+      "id": "limit-007-a-set-aside-failure-that-names-certificates-fits-the-result",
+      "decision": "LIMIT-007",
+      "input": "good-nested-signer-eku.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--max-report-bytes",
+        "12000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_outcomes": [
+                {
+                  "verified": true
+                },
+                {
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_eku",
+                    "stage": "certificate",
+                    "details": {
+                      "certificate": {
+                        "sha256": "806c5f56a660bba6d055f7d6c857fe6931395507aede0c0b71837301cbb773ff",
+                        "subject": "CN=rssig test publisher"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
       }
     }
   ]

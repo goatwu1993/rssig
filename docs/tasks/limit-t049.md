@@ -161,6 +161,10 @@ when the last report is made.
 
 With no counter but the 64 reports:
 
+(2026-12-24, LIMIT-T053: the exception for a set-aside failure, (e), is gone; that task's
+[bound](../verification-budgets.md#what-a-verification-whose-signatures-fail-holds) holds it. LIMIT-T061 holds another, a certificate's
+GeneralNames while they are decoded.)
+
 - **a file of 1 MB or more, (a) to (c), whatever fills its X.509 certificates:
   at most 40 times the octets of the file, its store's CRLs and its roots.**
   (One filling found since passes it: the correction of 2026-12-23 under

@@ -438,7 +438,8 @@ certificate and a CRL decoded from DER, each with the bytes it was decoded
 from. They are step 1 of the redesigned result
 ([limit-t043.md](tasks/limit-t043.md#the-library)): no verification returns
 them yet, and a caller makes one from DER of its own, such as the `der_hex`
-of a certificate report or a CRL it supplied.
+of a certificate report, what `VerificationError::certificate_der` gives of a
+certificate an error names, or a CRL it supplied.
 
 `from_der` takes one DER object and nothing after it, not PEM. It decodes
 through the boundary verification and trust loading decode through, so it
@@ -869,6 +870,66 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### An error names a certificate by its subject and SHA-256
+
+This changes the CLI's JSON result, the library's `VerificationError` and one
+limit's effect (PATH-042, PATH-026, LIMIT-T053). `details.certificate` and each
+element of `details.certificates_without_crl`, `certificates_with_expired_crl` and
+`certificates_with_replaceable_crl` was a whole certificate report:
+
+```json
+{"sha256": "6e2deff2...", "der_hex": "308202...", "subject": {"display": "CN=SEC-09 intermediate", "rdns": []}, "not_after": 1900000000}
+```
+
+(fifteen members, cut here) and is now the certificate's name:
+
+```json
+{"sha256": "6e2deff2...", "subject": "CN=SEC-09 intermediate"}
+```
+
+`subject` is the text that was `subject.display`. A subject over 1,024 octets of DER
+is left out, and `subject_length` gives those octets. In the library this is
+`domain::NamedCertificate`. To read any other field, take the certificate from the
+error, whose bytes it holds, not from its JSON:
+
+```rust
+# #[cfg(feature = "verify")]
+fn not_after(error: &rssig_engine::domain::VerificationError) -> Option<u64> {
+    let named = error.details.get("certificate")?.get("sha256")?.as_str()?;
+    let der = error.certificate_der(named)?;
+    Some(rssig_engine::x509::Certificate::from_der(der).ok()?.not_after())
+}
+```
+
+`certificate_der` gives the certificate of any `sha256` in those four members, as the
+file holds it, and `None` for another digest and for an error read back from JSON.
+A user of the CLI finds the certificate in the file by its SHA-256.
+
+Also changed in `details`:
+
+- `appx_publisher_mismatch` names the signer in `certificate`;
+  `certificate_subject`, a parsed name, is gone.
+- `present_ekus` lists the first 16 purposes, and `present_ekus_omitted` (new)
+  counts the others; a purpose over 64 octets is `{length, sha256}`, where it was
+  `{oid, hex}`. The message lists the same purposes and ends `and N more`.
+- `certificate_expired` for the fraction of a timestamp's second has
+  `not_after`, the certificate's.
+
+`VerificationError::detail` and `CrlSourceError::detail` take a
+`NamedCertificate`, and no longer a `CertificateReport` or a `DistinguishedName`,
+whose conversions to `serde_json::Value` are gone: a source that recorded one
+records its `sha256` and `subject.display`, or converts it with
+`serde_json::to_value`.
+
+From the CLI, a file that verifies under `--signatures any` beside a failed
+signature, and was refused as `resource_limit_exceeded` with `resource`
+`report_bytes` or `total_report_bytes` only because that failure's certificates
+were reported whole, is now accepted (LIMIT-007). It then counts toward the 32 MiB
+of a command's results, so a later file of the same command that fitted can be
+refused for `total_report_bytes`. A failure that names its certificates within
+64 KiB reports its own code, where it was `resource_limit_exceeded`
+(`failure_report_bytes`) with that code in `original_code`. No other verdict changes.
+
 #### Signed attributes are accepted in the order received
 
 A SignerInfo whose signed attributes are not in DER order verifies when its
@@ -920,7 +981,8 @@ MiB. No API changes.
 
 This changes the CLI's JSON result and the library's `VerificationError`: every
 `ErrorCode::InvalidEku` at `Stage::Certificate` now has `details.certificate`,
-the signer's report, and `details.required_eku`, a dotted OID, as an
+which names the signer
+([PATH-042](#an-error-names-a-certificate-by-its-subject-and-sha-256)), and `details.required_eku`, a dotted OID, as an
 `InvalidEku` at `Stage::CertificateChain` does (PATH-007, PATH-T066). An
 MSIX/AppX signer without an extKeyUsage gains both, where its `details` were
 empty. An Authenticode signer whose extKeyUsage omits code signing, and an RDP
@@ -1091,7 +1153,8 @@ From the CLI, a verified file refused as `resource_limit_exceeded` with
 and a failure that the bounds bring within 64 KiB reports its own code, where
 it was `resource_limit_exceeded` (`failure_report_bytes`) with that code in
 `original_code`. A failure may still be over 64 KiB, and reported so: it holds
-the certificates it names whole, and under `any`, when a primary signature and
+the certificates it names (whole until LIMIT-T053,
+[above](#an-error-names-a-certificate-by-its-subject-and-sha-256)), and under `any`, when a primary signature and
 all its nested ones fail, n in all, the bounded part of a CRL up to n + 1 times.
 
 #### The `signers` budget is gone
@@ -1540,7 +1603,7 @@ bytes inside `CrlRequest::certificate`) (CRL-T109, PATH-031).
 
 This changes the CLI's JSON result and the error `verify_rdp` returns: an
 `invalid_eku` error's `details.certificate` was written `null` for a signer
-certificate with no report (RDP-T006), and is now always the report: since
+certificate with no report (RDP-T006), and is now always there: since
 LIB-T018 a report cannot fail (LIB-T029). No verification result changes.
 
 #### The `certificate_report_error` detail is removed

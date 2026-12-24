@@ -396,7 +396,7 @@ New stable error codes are:
 | `unsupported_appx` | `appx` | Nested bundle or unsupported ZIP/package profile. |
 | `appx_digest_mismatch` | `package_digest` | Signed package components differ; `details.component` identifies the differing component where possible, and `details.digest` preserves expected/computed evidence. |
 | `block_hash_mismatch` | `block_map` | Payload differs from a signed block hash; details include file, zero-based block index, and digest evidence. |
-| `appx_publisher_mismatch` | `appx` | Manifest Publisher differs from the signing certificate subject, or a bundle package does not bind to the bundle: under `--signatures all` its primary's signing certificate is not the bundle's primary's, and under `any` it shares no verified signing certificate with the bundle (`details.file_name`, `bundle_certificate_sha256`, `package_certificate_sha256`). |
+| `appx_publisher_mismatch` | `appx` | Manifest Publisher differs from the signing certificate subject (`details.publisher`, and `details.certificate`, which names the certificate, [PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)), or a bundle package does not bind to the bundle: under `--signatures all` its primary's signing certificate is not the bundle's primary's, and under `any` it shares no verified signing certificate with the bundle (`details.file_name`, `bundle_certificate_sha256`, `package_certificate_sha256`). |
 
 Missing embedded signatures return `unsigned` at `appx`. Unsupported algorithms,
 CMS/SIP, timestamps, certificates, and revocation retain shared typed errors.

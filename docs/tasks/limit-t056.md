@@ -485,6 +485,9 @@ verify, of a file of any size, with only the 64 reports left:
   a search judges them or not.
 - **The exceptions:** what a failure set aside holds (LIMIT-T053) and a CRL
   filled by the names of its issuingDistributionPoint (LIMIT-T054).
+  On 2026-12-24 LIMIT-T053 took the first away: what verifications whose signatures fail
+  hold is in [its bound](../verification-budgets.md#what-a-verification-whose-signatures-fail-holds). A certificate's GeneralNames, while
+  they are decoded, are another (LIMIT-T061).
 - **Time: decoding and reporting take at most 1 s, and 1 s for each MiB of the file,**
   on a shared machine: the rows (b), (c) and (f). Reading the structure is not in it, as above. It is a measurement to compare with, not a
   guarantee. The rows (d), of CRLs, keep LIMIT-T049's 30 s. The rows (a), whose

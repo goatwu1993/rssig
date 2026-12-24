@@ -413,14 +413,13 @@ fn an_intermediate_with_an_unknown_critical_extension_is_named() {
         lifetime_signed_at: None,
         now: 1_800_000_000,
     };
-    let leaf_report = CertificateReport::parse(&leaf);
     let error = path_error(
         &failure,
         &PathState::default(),
         &[],
         &requirements,
         None,
-        &leaf_report,
+        &leaf,
     );
     assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
     assert_eq!(error.stage, Stage::CertificateChain);
@@ -433,8 +432,8 @@ fn an_intermediate_with_an_unknown_critical_extension_is_named() {
     // details.certificate is the signer, as in every error a failed path
     // search reports but the signing-time and fractional-expiry ones
     // (TIME-013).
-    assert_eq!(details["certificate"]["sha256"], leaf_report.sha256);
-    assert_ne!(leaf_report.sha256, sha256);
+    assert_eq!(details["certificate"]["sha256"], leaf.scope().sha256(&leaf));
+    assert_ne!(leaf.scope().sha256(&leaf), sha256);
     assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.3");
 }
 

@@ -1134,7 +1134,7 @@ fn crl_a_revoked_path_names_what_another_path_still_lacks() {
     let details = &output.json["results"][0]["error"]["details"];
     let missing = details["certificates_without_crl"].as_array().unwrap();
     assert_eq!(missing.len(), 1);
-    assert_eq!(missing[0]["subject"]["display"], "CN=SEC-06 issuer");
+    assert_eq!(missing[0]["subject"], "CN=SEC-06 issuer");
     revocation_good(&run(&["--crl", "fixtures/path-root.crl"]));
 }
 

@@ -235,8 +235,9 @@ impl Walk {
 
     /// The file's error under the policy: the failure of the primary being
     /// checked, or under `all` the failure that stopped the walk, with the
-    /// policy and every outcome so far (POLICY-003, POLICY-004).
-    fn primary_failure(&self) -> anyhow::Error {
+    /// policy and every outcome so far (POLICY-003, POLICY-004), which it
+    /// takes: the walk ends here.
+    fn primary_failure(&mut self) -> anyhow::Error {
         let failed = match self.policy {
             SignaturePolicy::All => self.outcomes.last(),
             SignaturePolicy::Any => self.outcomes.get(self.primary),
@@ -252,7 +253,7 @@ impl Walk {
                 )
             });
         error.signature_policy = Some(self.policy);
-        error.signature_outcomes = Some(self.outcomes.clone());
+        error.signature_outcomes = Some(core::mem::take(&mut self.outcomes));
         error.into()
     }
 }
@@ -489,6 +490,10 @@ fn verify_signature(
                         nested
                     }
                     Err(error) => {
+                        // Nothing reads them decoded any more: what the error
+                        // names it holds by its octets, and the signatures
+                        // nested in this one are read next (LIMIT-T053).
+                        drop(core::mem::take(&mut sd.certs));
                         walk.failed(depth, parent, error, false)?;
                         set_aside(budget, walk, depth);
                         unread_nested(budget, si, depth)
@@ -505,6 +510,8 @@ fn verify_signature(
                         return walk.failed(depth, parent, limit, true);
                     }
                 }
+                // After the count above, which charges for them (LIMIT-003).
+                drop(core::mem::take(&mut sd.certs));
                 walk.record(depth, parent, VerificationError::clone(error), !typed)?;
                 set_aside(budget, walk, depth);
                 unread_nested(budget, si, depth)

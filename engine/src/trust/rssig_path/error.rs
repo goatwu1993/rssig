@@ -207,6 +207,30 @@ impl Purposes {
         Self(encoded.into())
     }
 
+    /// The first [`LISTED_PURPOSES`], which a report lists.
+    fn listed(&self) -> impl Iterator<Item = &[u8]> {
+        self.iter().take(LISTED_PURPOSES)
+    }
+
+    /// How many purposes a report leaves out and counts.
+    fn omitted(&self) -> usize {
+        self.iter().skip(LISTED_PURPOSES).count()
+    }
+
+    /// The details of the failure `name`: the purposes listed and, unless that
+    /// is none, how many are not.
+    fn reported(&self, name: &str) -> serde_json::Value {
+        let listed: Vec<_> = self.listed().map(oid_value).collect();
+        match self.omitted() {
+            0 => json!({"failure": name, "present_ekus": listed}),
+            more => json!({
+                "failure": name,
+                "present_ekus": listed,
+                "present_ekus_omitted": more,
+            }),
+        }
+    }
+
     /// Each purpose's OID content octets, in order.
     pub(crate) fn iter(&self) -> impl Iterator<Item = &[u8]> {
         let mut rest: &[u8] = &self.0;
@@ -248,6 +272,14 @@ impl From<Vec<Vec<u8>>> for Purposes {
         Self::of(encoded)
     }
 }
+
+/// Purposes of an extKeyUsage a report lists, the first ones, as CRL-065
+/// lists 16 of a CRL's entries (PATH-026): a certificate of 65,534 octets
+/// lists 13,000, and as JSON values they take over a hundred times its octets.
+pub(crate) const LISTED_PURPOSES: usize = 16;
+/// Octets of a purpose a report writes; a longer one is given by its length
+/// and SHA-256.
+const WRITTEN_PURPOSE: usize = 64;
 
 /// A signature algorithm no supported algorithm has.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -438,7 +470,12 @@ impl PathError {
             }
             Self::RequiredEkuNotFoundContext(context) => required_eku_message(
                 &oid_text(&context.required),
-                &context.present.iter().map(oid_text).collect::<Vec<_>>(),
+                &context
+                    .present
+                    .listed()
+                    .map(listed_text)
+                    .collect::<Vec<_>>(),
+                context.present.omitted(),
             ),
             Self::SignatureAlgorithmMismatch => {
                 "a certificate's two signature algorithms differ".into()
@@ -509,10 +546,7 @@ impl PathError {
             Self::RequiredEkuNotFoundContext(context) => (
                 ErrorCode::InvalidEku,
                 Stage::CertificateChain,
-                json!({
-                    "failure": self.failure(),
-                    "present_ekus": context.present.iter().map(oid_value).collect::<Vec<_>>(),
-                }),
+                context.present.reported(self.failure()),
             ),
             Self::EmptyEkuExtension => (
                 ErrorCode::InvalidEku,
@@ -561,17 +595,35 @@ fn oid_text(content: &[u8]) -> String {
     exact_oid(content).unwrap_or_else(|| purpose_text(""))
 }
 
+/// A purpose a report lists, in its message.
+fn listed_text(content: &[u8]) -> String {
+    if content.len() > WRITTEN_PURPOSE {
+        long_purpose_text(content.len())
+    } else {
+        oid_text(content)
+    }
+}
+
+/// A purpose too long to write, in a message.
+pub(crate) fn long_purpose_text(octets: usize) -> String {
+    format!("a purpose of {octets} octets")
+}
+
 /// The message of a `required_eku_not_found` failure, from the texts of the
-/// required purpose and of each purpose listed ([`purpose_text`] writes one);
-/// `webpki_error` writes the same.
-pub(crate) fn required_eku_message(required: &str, present: &[String]) -> String {
+/// required purpose and of each purpose listed ([`purpose_text`] writes one)
+/// and the number of the others; `webpki_error` writes the same.
+pub(crate) fn required_eku_message(required: &str, present: &[String], omitted: usize) -> String {
     let listed = if present.is_empty() {
         "nothing".to_string()
     } else {
         present.join(", ")
     };
+    let more = match omitted {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
     format!(
-        "a certificate's extKeyUsage does not list the required purpose {required} (it lists {listed})"
+        "a certificate's extKeyUsage does not list the required purpose {required} (it lists {listed}{more})"
     )
 }
 
@@ -618,8 +670,13 @@ fn algorithm_value(content: &[u8]) -> serde_json::Value {
 }
 
 /// A purpose in `details.present_ekus`: its `oid` when its octets are an OID
-/// ([`exact_oid`]), and always the octets as `hex`.
+/// ([`exact_oid`]), and the octets as `hex`; one of more than
+/// [`WRITTEN_PURPOSE`] octets by its `length` and `sha256` alone.
 pub(super) fn oid_value(content: &[u8]) -> serde_json::Value {
+    if content.len() > WRITTEN_PURPOSE {
+        let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(content));
+        return json!({"length": content.len(), "sha256": sha256});
+    }
     match exact_oid(content) {
         Some(oid) => json!({"oid": oid, "hex": crate::domain::hex(content)}),
         None => json!({"hex": crate::domain::hex(content)}),
