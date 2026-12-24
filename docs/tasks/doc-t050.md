@@ -25,11 +25,15 @@ than the ledger lists for those five rounds together.
 ## The task
 
 Add the read to what a session does before round 1 of a pull request that adds
-or changes sentences about the code:
+or changes sentences about the code, or opens a task:
 
 - what is read: each sentence the commit adds or changes in a comment, a doc
-  comment, a document under `docs/`, the task scope and the commit message;
-- against what: the code and the tests at the head, sentence by sentence, with
+  comment, a document under `docs/`, the task scope and the commit message,
+  and the entry and document of each task it opens (the false sentences
+  counted there were more often about other tasks, documents or history than
+  about code: [doc-t058.md](doc-t058.md), "The count of 2026-12-24");
+- against what: the code and the tests at the head and, for a new task's text,
+  the tasks, documents and pull requests it names, sentence by sentence, with
   the reader told to report a sentence that is false, that holds without the
   exception the code makes, or that names something the tree does not have;
 - by whom: a subagent that did not write the change. PR #385 used a smaller
@@ -42,7 +46,9 @@ or changes sentences about the code:
 The session weighs first whether the read pays: it is one more subagent run on
 every such pull request, and PR #385 is one pull request. The ledgers of the
 pull requests merged since are the evidence to count: rounds that found wording
-alone, and whether a read of this kind was made before round 1.
+alone, and whether a read of this kind was made before round 1. A first count
+is in [doc-t058.md](doc-t058.md), "The count of 2026-12-24"; it does not say
+which pull requests made such a read.
 
 ## What it is not
 
