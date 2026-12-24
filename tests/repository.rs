@@ -44,6 +44,8 @@ mod lint_doc;
 mod milestones;
 #[path = "repository/moved_assertions.rs"]
 mod moved_assertions;
+#[path = "repository/mutants.rs"]
+mod mutants;
 #[path = "repository/name_decoders.rs"]
 mod name_decoders;
 #[path = "repository/names.rs"]
@@ -820,6 +822,24 @@ impl Drop for Scratch<'_> {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(self.0);
     }
+}
+
+/// Writes a program for a test to run. Another process writes it: while this
+/// one held it open for writing, a program another test starts at that moment
+/// would inherit it, and until that one runs the system refuses to run this
+/// one ("Text file busy").
+#[cfg(unix)]
+fn stand_in(path: &Path, text: &str) {
+    let mut child = std::process::Command::new("sh")
+        .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
+        .arg(path)
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("sh runs");
+    let mut input = child.stdin.take().unwrap();
+    std::io::Write::write_all(&mut input, text.as_bytes()).unwrap();
+    drop(input);
+    assert!(child.wait().unwrap().success(), "{}", path.display());
 }
 
 #[test]

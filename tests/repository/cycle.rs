@@ -51,9 +51,10 @@ fn help_lines(makefile: &str) -> BTreeMap<String, String> {
 
 /// Phony targets that are no command a session types: helpers of another
 /// target, each with the reason.
-const NO_HELP: [(&str, &str); 4] = [
+const NO_HELP: [(&str, &str); 5] = [
     ("check-coverage-tools", "a part of coverage"),
     ("check-fuzz-tools", "a part of fuzz"),
+    ("check-mutants-tools", "a part of mutants"),
     ("fuzz-check", "a part of fuzz-lint"),
     ("fuzz-seed", "a part of fuzz"),
 ];
@@ -153,14 +154,25 @@ fn a_target_without_help_or_with_stray_help_is_reported() {
 /// The commands of `make <target>` (a dry run with Cargo as `echo`), in order.
 #[cfg(unix)]
 pub(crate) fn dry_run(target: &str) -> Vec<String> {
+    dry_run_with(target, &[])
+}
+
+/// The same with these variables, `NAME=value`, on make's command line.
+#[cfg(unix)]
+fn dry_run_with(target: &str, variables: &[&str]) -> Vec<String> {
     let output = Command::new("make")
         .args(["-n", "-s", "--no-print-directory", "CARGO=echo", target])
+        .args(variables)
         .current_dir(root())
         .env_remove("MAKEFLAGS")
         .env_remove("MAKELEVEL")
         .env_remove("MFLAGS")
         .env_remove("GNUMAKEFLAGS")
         .env_remove("MAKEFILES")
+        // What the caller asks of `make mutants`.
+        .env_remove("MUTANTS_BASE")
+        .env_remove("MUTANTS_FILE")
+        .env_remove("MUTANTS_FLAGS")
         .output()
         .expect("make runs");
     assert!(
@@ -210,6 +222,52 @@ fn lint_checks_the_compiled_decoders_of_names() {
             "name_decoders::each_spelling_that_decodes_a_name_is_found_in_compiled_code",
             "name_decoders::the_compiled_engine_decodes_a_name_only_where_listed",
         ]
+    );
+}
+
+/// `make mutants` (BUILD-T035) selects its run with what the caller names, and
+/// says how to install the tool when it is missing.
+#[test]
+#[cfg(unix)]
+fn mutants_selects_the_run() {
+    let run = crate::mutants::RUN;
+    let named = [
+        "MUTANTS_BASE=release",
+        "MUTANTS_FILE=src/a.rs src/b.rs",
+        "MUTANTS_FLAGS=--shard 0/4",
+    ];
+    for (variables, passed) in [
+        (
+            &[][..],
+            "MUTANTS_BASE='origin/main' MUTANTS_FILE='' MUTANTS_FLAGS=''",
+        ),
+        (
+            &named,
+            "MUTANTS_BASE='release' MUTANTS_FILE='src/a.rs src/b.rs' MUTANTS_FLAGS='--shard 0/4'",
+        ),
+    ] {
+        let command = format!(
+            "{passed} echo test --locked --test repository {run} -- --ignored --exact --nocapture"
+        );
+        let commands = dry_run_with("mutants", variables);
+        assert_eq!(commands.last(), Some(&command));
+    }
+    // A Cargo that has no `mutants` command.
+    let output = Command::new("make")
+        .args(["-s", "--no-print-directory", "mutants", "CARGO=false"])
+        .current_dir(root())
+        .env_remove("MAKEFLAGS")
+        .env_remove("MAKELEVEL")
+        .env_remove("MFLAGS")
+        .env_remove("GNUMAKEFLAGS")
+        .env_remove("MAKEFILES")
+        .output()
+        .expect("make runs");
+    assert!(!output.status.success());
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        said.contains("cargo install cargo-mutants --version "),
+        "{said}"
     );
 }
 

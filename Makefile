@@ -222,6 +222,26 @@ check-coverage-tools:
 		exit 1; \
 	}
 
+# BUILD-T035: cargo-mutants over the functions the branch changes since it left
+# MUTANTS_BASE, before round 1 of a review (docs/testing.md, "Mutants of the
+# changed functions"). MUTANTS_FILE names whole files to take instead, such as
+# engine/src/parse/cab.rs, and MUTANTS_FLAGS more of cargo-mutants' options, such as
+# `--shard 0/4`.
+MUTANTS_BASE ?= origin/main
+MUTANTS_FILE ?=
+MUTANTS_FLAGS ?=
+.PHONY: mutants
+mutants: check-mutants-tools ## The mutants of the functions this branch changes that no test catches (MUTANTS_FILE)
+	MUTANTS_BASE='$(MUTANTS_BASE)' MUTANTS_FILE='$(MUTANTS_FILE)' MUTANTS_FLAGS='$(MUTANTS_FLAGS)' $(CARGO) test --locked --test repository mutants::the_mutants_of_each_changed_function_are_tried -- --ignored --exact --nocapture
+
+.PHONY: check-mutants-tools
+check-mutants-tools:
+	@$(CARGO) mutants --version >/dev/null 2>&1 || { \
+		echo "make mutants requires cargo-mutants. Install with:"; \
+		echo "  cargo install cargo-mutants --version 27.1.0 --locked"; \
+		exit 1; \
+	}
+
 # Package both crates as they would be published. `cargo package` builds each
 # packaged crate from its own files, so a library source that reaches outside
 # its package fails here. Tests are not packaged: they run from the

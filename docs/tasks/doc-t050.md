@@ -54,10 +54,10 @@ which pull requests made such a read.
 
 - [DOC-T048](doc-t048.md) holds "Figures in prose" (every figure of a record
   stands in one of its tables) and "Mutants before round 1" (a mutation run
-  over changed production lines). Neither reads a sentence that holds no
+  over the functions a branch changes). Neither reads a sentence that holds no
   figure against the code. If DOC-T048's session takes this read as one more
   candidate, this task closes with it.
-- BUILD-T035 adds the mutation run itself, and BUILD-T039 a run that breaks
+- `make mutants` is the mutation run itself, and BUILD-T039 adds a run that breaks
   each rule of `scripts/pr-check.sh`. Both test tests, not sentences.
 - The `review-loop` skill's "Each round", step 3, already has a fresh subagent
   check a statement that a fix newly makes, before the push. This task is the

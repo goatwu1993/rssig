@@ -61,6 +61,6 @@ Each fix changes a repository check, so the pull request is high risk.
 
 ## What it is not
 
-- BUILD-T035, open, is for the product's code, and BUILD-T039, open, for
+- `make mutants` is for the product's code, and BUILD-T039, open, for
   `scripts/pr-check.sh`, whose test file, `tests/repository/pr_check.rs`, the
   run reads only as Rust.
