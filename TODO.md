@@ -1519,7 +1519,7 @@ that.
   Owner decision (PR #383): "Never: keep one at a time" (2026-12-23): each high-risk pull request still merges
   from the latest main, one turn at a time. Detail in [doc-t047.md](docs/tasks/doc-t047.md).
 - [ ] **DOC-T048** docs: Add the checks the LIMIT-T052 review named.
-  Candidates for its session to weigh, some held in part by other tasks and two asked first. Detail in
+  Candidates for its session to weigh, some held in part by other tasks and some asked first. Detail in
   [doc-t048.md](docs/tasks/doc-t048.md).
 - [ ] **DOC-T049** docs: Close the gaps the cold-start audit of PR #382 found outside its change (owner decision: some items change AGENTS.md or what a skill asks).
   How tasks are ordered and a claim is given up, what a scope and a report must hold, and rules two texts give differently; the list is in
