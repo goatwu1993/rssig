@@ -439,6 +439,18 @@ A change since, which raises no version:
 - Opened TEST-T063, to read what the run lists for two of the checks already on
   main; the pull request that finishes it opens a task for the others.
 
+### 17: `make quick` says when the toolchain is older than CI's (2026-12-24)
+
+- `make quick` ends with a note when Cargo, or the Clippy it runs, is older
+  than the newest stable, which CI installs for every job but the fuzz job, or when it cannot tell (BUILD-T060, PR #431;
+  [how it compares](testing.md#development-cycle)). Why: a container held 1.97,
+  whose Clippy passed `chunks_exact` calls that CI's 1.100 failed (CLI-T021).
+- What a session does differently: it sees the note after Clippy and updates
+  its stable toolchain before it relies on that pass.
+- Decided without asking: the note rather than running a newer Clippy, and the
+  newest stable rather than the version read from CI's log, which needs `gh`
+  and three calls. Pinning CI's toolchain was not taken up; it is asked first.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
