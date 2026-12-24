@@ -6,19 +6,32 @@ title and checkbox.
 ## Source
 
 What the sessions of PRs #403, #404, #406, #408, #416, #417 and #418 told the
-coordinating session when they finished, and PR #415's afterwards.
+coordinating session when they finished, those of PRs #415, #401, #409, #421
+and #423 afterwards, and that session's notes on its own PR #426.
 "(reported)" marks what only such a report says; the rest can be read in the pull request's "Review ledger" or in
 the repository. Each item names where its change goes. An item another open
 task holds is under "Held elsewhere" and is not this task's.
 
 ## The merge turn
 
-In the `pr-maintenance` skill's commands, the block that merges:
+In the `pr-maintenance` skill's commands, the block that merges, and in the
+skill's "Merge":
 
 - **The last check does not look at CI.** The command that joins the last
   check to the merge call tests the label, the head and main, and not the
-  head's checks. PR #417's session added that test by hand (reported). To
-  add: the test, in the joined command.
+  head's checks. PR #417's session added that test by hand, and so did those
+  of PRs #415 and #409 (reported). To add: the test, in the joined command.
+- **The number is put in by hand.** PR #409's session: the `<n>` of the merge
+  command is replaced by hand (reported). The task says whether the block
+  takes the number once.
+- **A session told to wait labels itself after ten minutes.** PR #401 did,
+  while PR #426 was the known blocker, and gave the label back when asked
+  (reported). To add, under "Getting it": a session told to wait, with a
+  reason, does not.
+- **A low-risk merge moves main under the holder.** PR #429, low risk, merged
+  at 15:48 UTC under PR #401's turn, which cost PR #401 another rebase and CI
+  run. To add, asked first: a low-risk pull request's merge waits while the
+  holder's checks are green ("Ask first" has what the owner said before).
 - **A round cannot try the merge call.** No round of PR #418 ran it; its
   first run was the merge. To add: a way to run the joined command that
   prints the call in place of making it.
@@ -51,6 +64,23 @@ In the `review-loop` skill, "Before round 1", but the first:
   pitfall in a new block of `scripts/pr-check.sh` (`grep -q` under pipefail,
   an argument over 128 KiB, the caller's diff settings). BUILD-T039 breaks
   each rule of that script; this tries inputs, for every checking script.
+- **A fix for a toolchain move is tried on the minimum, the previous and the
+  new toolchain before the first push.** PR #426: the first fix passed Rust
+  1.101.0 and failed every older one; round 1 found it, and PR #407's session
+  reported it. That CI's newer toolchain fails what a session's passes is
+  BUILD-T060's; its entry names Clippy, and `make lint-doc` too runs on the
+  installed one (reported).
+
+## After the merge
+
+In the `pr-maintenance` skill's "Merge", where a session reports:
+
+- **A point noticed after the merge goes to the coordinating session.** A
+  finished session asked the owner whether to open a follow-up pull request
+  for a gap in the harness, and no rule covers such a point (reported). To
+  add: it goes to the session that started this one; the owner is asked only
+  for an ask-first change. Telling the owner what was noticed, as PR #409's
+  session says it does, is fine.
 
 ## Reviewer subagents
 
@@ -80,6 +110,55 @@ as a repository test or a `make pr-check` step, or says why not:
   (PR #408, round 1: "the signer's report");
 - a description's `open_points` against its own judgement lines (PR #408,
   reported).
+
+## From PR #401 (CLI-T021)
+
+- **Sixteen test findings over rounds 1 to 9 were one thing:** a behaviour
+  that a document of the commit states had no test that fails against a broken
+  copy. To add, the session's suggestion, before round 1: list each sentence
+  of new rule text (`docs/cli.md`, `docs/library.md`) with its test and one
+  broken copy. By its estimate, rounds 2, 3, 6, 7 and 8 would have been one.
+  BUILD-T054 is for repository checks, not product behaviour.
+- **The engine's tests did not build without `std`** (round 10), which `make
+  quick` does not try. It is the second item of "From PR #415" again; the
+  session gives a command for it that takes 20 s: `cargo test -p rssig-engine
+  --no-default-features --features verify-core --no-run`.
+- **The turn and a moving main** (reported): about 97 minutes from "review
+  stopped" to the merge, 45 of them CI and round 12; main moved 20 times under
+  the pull request, with 9 rebases solved by hand. A further fact for the
+  `coordinate-release` skill, section 4.
+
+## From PR #421 (DOC-T057)
+
+Ten rounds, no finding in product code.
+
+- **Three rounds ran for a wording fix alone:** 6, 7 and 9. The session: "With
+  the present Stop rule a one-sentence fix costs the same as a code fix." That
+  is evidence for what the first item under "Ask first" leaves open. Against it: round 7 found,
+  among others, that the new check in `scripts/pr-check.sh` called `paste` in
+  a form macOS does not take.
+- **What the session says could have been caught before round 1**, to add
+  there: wrong lines a person would plausibly write, tried against a new form
+  check (rounds 1 to 3; a mutation run shows untested conditions, not missing
+  ones); each moved or rewritten section compared sentence by sentence (rounds
+  6 and 8); scripts checked for forms macOS lacks (no check does). A new
+  task's entry read against `TODO.md`'s rules (rounds 5 and 7) it counts as
+  DOC-T050's.
+
+## From PR #423 (DOC-T053)
+
+Nine rounds (reported).
+
+- **Each condition of the new test was broken only after round 5:** 14 breaks
+  in about two minutes, which would have shown round 5's gap. BUILD-T054 is
+  for repository checks, and `tests/spec.rs` is not one. To add, before round
+  1: the same for a new test over documents, wherever it lives.
+- **Rounds 1 to 3 patched one weakness three times:** the test read Markdown
+  by hand. To add: a new test that reads Markdown uses the parser that
+  `tests/repository/links.rs` uses, and one that reads a field another test
+  reads uses that test's reader (round 4).
+- **Rounds 7, 8 and 9 had no cause in code or tests:** wording fixes and a
+  rebase, the changelog line, a renumbering. PR #427 is for the third.
 
 ## The count of 2026-12-24
 
@@ -141,7 +220,8 @@ its fix push.
 
 ## Ask first
 
-- **Rounds after a push of documents alone: new evidence.** The owner answered
+- **Rounds after a push of documents alone: answered for product pull
+  requests.** The owner answered
   "Every push, as today" on 2026-12-22 ([doc-t048.md](doc-t048.md), "Already
   answered"), not to be asked again without new evidence. Since then: PR
   #417, rounds 3 to 5 each followed a fix of text or a rebase and found one
@@ -149,14 +229,26 @@ its fix push.
   sentences and a rebase and found nothing; PR #418, rounds 3 and 4 found no
   real defect; the last item of "The count of 2026-12-24". Against it: round
   12 of PR #298 and round 12 of PR #392 each found a reject-to-accept effect
-  late, and round 8 of PR #352 found a rule changed by a fix of wording. The task puts this to the owner once,
-  with these figures, and changes nothing without the answer.
+  late, and round 8 of PR #352 found a rule changed by a fix of wording.
+  Put to the owner on 2026-12-24 with a count of 93 pull requests, the answer
+  was "Product pull requests only (Recommended)": for a pull request that
+  changes product code the review stops after a prose-only round, and a
+  workflow pull request keeps today's rule. Another pull request carries that
+  out, and this task changes nothing for it. Left open: the same for workflow
+  pull requests, asked only with new figures ("From PR #421", "From PR #423").
 - **"Dropped on purpose:".** The rule that deletes a finished task's document
   gives no place to list a fact left out on purpose, so a reviewer cannot tell
   dropped from lost. PRs #403 and #418 wrote such a line. The description's
   form is the owner's (2026-12-22), so the line is asked first.
 - **Scope lines rewritten for the deletion.** No text says whether they need
   a new scope check; a new check before a merge is asked first.
+- **A low-risk merge that waits for the holder** ("The merge turn") changes
+  what merges: the skill now says that a low-risk pull request waits for no
+  turn. Asked on 2026-12-24 whether a low-risk pull request must wait while a
+  turn is open, the owner chose no option and typed "but anyway a low can
+  ignore rebase and ignore merge window." and "but then a high will be
+  difficult to merge?"; the rule stayed. PR #429's merge under PR #401's turn
+  is the evidence since then.
 - Anything else above that changes who decides, the review rounds or what
   merges. The rest adds a check or a command, or words a rule more clearly:
   skill upkeep ([glossary](../glossary.md)).
