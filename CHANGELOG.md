@@ -83,6 +83,7 @@ entries this file had until 2026-12-24 are in git: `git show 7a5aca1:CHANGELOG.m
 
 ### Others
 
+- **build:** hold each outside action of the workflows to its pinned commit by a test (#428)
 - **build:** break each condition of a changed repository check before review (#407)
 - add tasks for a memory row at its bound and for a path name hashed again (#430)
 - record the owner's answer on names of a crl that only openssl finds equal (#429)

@@ -586,8 +586,9 @@ fn a_broken_fuzz_workflow_is_reported() {
             "the steps are",
         ),
         (
-            "actions/checkout@11d5960a326750d5838078e36cf38b85af677262",
-            "actions/checkout@v4",
+            // What follows, the pinned commit, becomes a comment.
+            "actions/checkout@",
+            "actions/checkout@v4 # ",
             "not pinned to a commit",
         ),
     ] {
