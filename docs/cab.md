@@ -28,8 +28,8 @@ recomputed. Reserved cabinet-header fields must be zero.
 
 A cabinet with no per-cabinet reserve (the RESERVE_PRESENT flag clear, or set
 with `cbCFHeader` = 0, whatever its per-folder and per-datablock reserve sizes)
-has nowhere to hold a signature and is reported as `unsigned`; see the
-`unsigned` candidate rule in [cab-decisions.md](cab-decisions.md#candidate-rules).
+has nowhere to hold a signature and is reported as `unsigned`
+([CAB-007](cab-decisions.md)).
 Before that result its header must pass the same magic, version, flags,
 single-volume index and zero reserved header field checks, `cbCabinet` must be
 at least 36 (40 when the reserve flag is set, to cover the four reserve-size
@@ -41,7 +41,7 @@ counting `cbCFFolder` bytes of per-folder reserve after each folder entry and
 tables must be nonempty, inside `cbCabinet`, contiguous, with complete data
 blocks and file ranges inside their folders, exactly as above. A cabinet that
 fails the walk is `invalid_cab` with the message a signed cabinet's walk
-gives; see the `structure` candidate rule. The per-folder and per-datablock
+gives (CAB-008). The per-folder and per-datablock
 reserves' contents are not read.
 
 Multipart/split cabinets (including a file whose iFolder is a continuation

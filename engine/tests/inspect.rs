@@ -5,11 +5,12 @@
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
 use rssig_engine::{
-    TrustStore,
+    TrustStore, VerifyOptions,
     domain::{ErrorCode, Stage},
     inspect,
     log::{Level, Record},
     parse::Pe,
+    verify_cab,
 };
 
 const PE: &[u8] = include_bytes!("../../tests/fixtures/good-pe64.exe");
@@ -73,6 +74,36 @@ fn inspection_applies_each_containers_cms_padding_rule() {
     .unwrap_err();
     assert_eq!(error.code, ErrorCode::MalformedCms);
     assert_eq!(error.stage, Stage::Cms);
+}
+
+/// CAB-005: verification and inspection take seven zero bytes after a CAB's
+/// CMS object, and refuse an eighth, though it is zero and counted in the
+/// signature's size.
+#[test]
+fn a_cab_signature_takes_seven_zero_bytes_after_its_cms_and_no_eighth() {
+    let end = u32::from_le_bytes(CAB[8..12].try_into().unwrap()) as usize;
+    // The CMS object's own length: a SEQUENCE with a two-byte length.
+    assert_eq!(&CAB[end..end + 2], &[0x30, 0x82]);
+    let cms = 4 + usize::from(u16::from_be_bytes([CAB[end + 2], CAB[end + 3]]));
+    let padded = |zeros: usize| {
+        let mut cab = CAB[..end + cms].to_vec();
+        cab.resize(end + cms + zeros, 0);
+        // The signature's size, in the reserve, which the hash leaves out.
+        cab[48..52].copy_from_slice(&((cms + zeros) as u32).to_le_bytes());
+        cab
+    };
+    let options = VerifyOptions::integrity_only(1_800_000_000);
+    for zeros in 0..=7 {
+        assert!(verify_cab(&padded(zeros), &options).is_ok(), "{zeros}");
+        assert!(inspect::cab(&padded(zeros)).is_ok(), "{zeros}");
+    }
+    for error in [
+        verify_cab(&padded(8), &options).unwrap_err(),
+        inspect::cab(&padded(8)).unwrap_err(),
+    ] {
+        assert_eq!(error.code, ErrorCode::MalformedCms);
+        assert_eq!(error.stage, Stage::Cms);
+    }
 }
 
 #[test]

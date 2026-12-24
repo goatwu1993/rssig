@@ -2099,7 +2099,7 @@
       "description": "Paired with good.cab: only payload byte 96 XORed with 1, preserving the complete valid CMS signature. Expected cab_digest_mismatch at package_digest.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-digest"
+        "cab-001-tampered-payload"
       ]
     },
     {
@@ -2109,7 +2109,7 @@
       "description": "CAB regression fixture: bad cab flags. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-flags"
+        "cab-003-multipart-flags"
       ]
     },
     {
@@ -2119,7 +2119,8 @@
       "description": "CAB regression fixture: bad cab folder offset. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-folder-offset"
+        "cab-003-folder-data-offset",
+        "cab-003-folder-data-offset-integrity-only"
       ]
     },
     {
@@ -2128,7 +2129,7 @@
       "bytes": 1492,
       "description": "Paired with cab-independent-jsign.cab: only payload byte 96 XORed with 1, preserving the jsign CMS signature. Expected cab_digest_mismatch.",
       "cases": [
-        "cab-independent-tampered"
+        "cab-001-independent-tampered-payload"
       ],
       "provenance": {
         "kind": "mutated_independently_signed",
@@ -2156,7 +2157,7 @@
       "description": "CAB regression fixture: bad cab offset. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-offset"
+        "cab-003-signature-offset"
       ]
     },
     {
@@ -2166,7 +2167,7 @@
       "description": "CAB regression fixture: bad cab reserve. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-reserve"
+        "cab-003-reserve-size"
       ]
     },
     {
@@ -2176,7 +2177,8 @@
       "description": "CAB regression fixture: bad cab sip. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-wrong-sip"
+        "cab-004-pe-data-type",
+        "cab-004-pe-data-type-integrity-only"
       ]
     },
     {
@@ -2196,7 +2198,8 @@
       "description": "CAB regression fixture: bad cab trailing. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-trailing"
+        "cab-002-trailing-data",
+        "cab-002-trailing-data-integrity-only"
       ]
     },
     {
@@ -2206,7 +2209,7 @@
       "description": "CAB regression fixture: bad cab truncated. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-truncated"
+        "cab-003-truncated"
       ]
     },
     {
@@ -2215,7 +2218,7 @@
       "bytes": 1492,
       "description": "The synthetic unsigned.cab container independently signed by jsign 7.6 with the public deterministic RSA-2048 identity exported by export_msi_test_identity. Integrity verification succeeds; no trust or Windows policy claim.",
       "cases": [
-        "cab-independent-jsign"
+        "cab-006-independent-jsign"
       ],
       "provenance": {
         "kind": "independently_signed",
@@ -2263,7 +2266,7 @@
       "description": "CAB regression fixture: good cab sha384. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-sha384"
+        "cab-006-sha384"
       ]
     },
     {
@@ -2273,7 +2276,7 @@
       "description": "CAB regression fixture: good cab sha512. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-sha512"
+        "cab-006-sha512"
       ]
     },
     {
@@ -2283,7 +2286,7 @@
       "description": "Valid single-volume uncompressed CAB with one inert four-byte file, deterministic test-only P-256 signature and the configured test-root chain.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-trusted",
+        "cab-006-trusted",
         "policy-009-cab-integrity-only",
         "cab-revoked",
         "cab-untrusted",
@@ -2309,7 +2312,7 @@
       "description": "Standard CAB signature reserve with zero signature length; expected unsigned at cab.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned"
+        "cab-007-empty-signature-reserve"
       ]
     },
     {
@@ -2319,7 +2322,7 @@
       "description": "Single-volume uncompressed CAB derived from unsigned.cab by removing the 24-byte reserve and adjusting cabinet size, file-table offset, folder-data offset, and flags; contains only inert text test. Expected unsigned at cab with CAB has no signature reserve.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-no-reserve"
+        "cab-007-no-reserve"
       ]
     },
     {
@@ -2329,7 +2332,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: one zero byte appended without changing cbCabinet. Expected invalid_cab at cab with trailing data after unsigned CAB.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-no-reserve-trailing"
+        "cab-008-no-reserve-trailing"
       ]
     },
     {
@@ -2339,7 +2342,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the same single-volume uncompressed CAB with cfhdrRESERVE_PRESENT set, cbCFHeader = 0, cbCFFolder = 4 and cbCFData = 0, and four zero bytes of per-folder reserve after the folder entry; cabinet size, file-table offset and folder-data offset adjusted. It has the reserve sizes of jsign's mscab/sample3.cab (cbCFHeader = 0, cbCFFolder > 0; sample3 itself is MSZIP-compressed with a 128-byte per-folder reserve), so it can hold no signature; contains only inert text test. Expected unsigned at cab with CAB has no signature reserve.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-folder-reserve",
+        "cab-007-folder-reserve",
         "parse-cab-unsigned-folder-reserve"
       ]
     },
@@ -2350,7 +2353,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the same single-volume uncompressed CAB with cfhdrRESERVE_PRESENT set and cbCFHeader, cbCFFolder and cbCFData all zero; cabinet size, file-table offset and folder-data offset adjusted; contains only inert text test. Expected unsigned at cab with CAB has no signature reserve.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-zero-reserve-sizes",
+        "cab-007-zero-reserve-sizes",
         "parse-cab-unsigned-zero-reserve-sizes"
       ]
     },
@@ -2361,7 +2364,7 @@
       "description": "Paired with unsigned-cab-folder-reserve.cab: one zero byte appended without changing cbCabinet. Expected invalid_cab at cab with trailing data after unsigned CAB.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-folder-reserve-trailing"
+        "cab-008-folder-reserve-trailing"
       ]
     },
     {
@@ -2371,7 +2374,7 @@
       "description": "Derived from unsigned-cab-folder-reserve.cab: truncated to its first 38 bytes (offsets 0 to 37) and cbCabinet set to 38, so the reserve flag is set and cbCFHeader (zero) is inside the cabinet but cbCFFolder and cbCFData are not. Expected invalid_cab at cab with CAB reserve sizes lie outside cbCabinet.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-reserve-sizes-outside"
+        "cab-008-reserve-sizes-outside"
       ]
     },
     {
@@ -2381,7 +2384,7 @@
       "description": "Single-volume CAB with the reserve sizes jsign's mscab/sample3.ddf asks makecab for (ReservePerFolderSize=128, CompressionType=MSZIP): cfhdrRESERVE_PRESENT set, cbCFHeader = 0, cbCFFolder = 128, cbCFData = 0, a 128-byte zero per-folder reserve after its one CFFOLDER (typeCompress 1, MSZIP), one CFFILE named x and one MSZIP CFDATA block (\"CK\" and a stored deflate block of the inert text test, checksum not supplied). Synthetic: makecab was not run (CAB-T006 tracks a makecab-produced one); sample3.cab itself packs Microsoft's MORE.exe and is not committed. Its tables are walked with the per-folder reserve; expected unsigned at cab with CAB has no signature reserve.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-folder-reserve-128"
+        "cab-007-folder-reserve-128"
       ]
     },
     {
@@ -2391,7 +2394,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the same single-volume uncompressed CAB with cfhdrRESERVE_PRESENT set, cbCFHeader = 0, cbCFFolder = 0 and cbCFData = 4, and four zero bytes of per-datablock reserve after the CFDATA header; cabinet size, file-table offset and folder-data offset adjusted; contains only inert text test. Its tables are walked with the per-datablock reserve; expected unsigned at cab with CAB has no signature reserve.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-data-reserve"
+        "cab-007-data-reserve"
       ]
     },
     {
@@ -2401,7 +2404,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: cFolders set to 5, so the folder table runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid CAB folder table or file offset.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-folder-table"
+        "cab-008-folder-table"
       ]
     },
     {
@@ -2411,7 +2414,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: cFiles set to 2, so the second CFFILE entry runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with truncated CAB file entry.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-file-table"
+        "cab-008-file-table"
       ]
     },
     {
@@ -2421,7 +2424,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the folder's cCFData set to 2, so the second CFDATA header runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with truncated CAB data header.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-data-table"
+        "cab-008-data-table"
       ]
     },
     {
@@ -2431,7 +2434,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the data block's cbData set to 5, so its bytes run past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with CAB data block exceeds cabinet bounds.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-data-block"
+        "cab-008-data-block"
       ]
     },
     {
@@ -2441,7 +2444,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: cFiles set to 0. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with empty CAB containers are unsupported.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-no-files"
+        "cab-008-no-files"
       ]
     },
     {
@@ -2451,7 +2454,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: coffFiles set to 45, one byte past the end of the folder table. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid CAB folder table or file offset.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-file-offset"
+        "cab-008-file-offset"
       ]
     },
     {
@@ -2461,7 +2464,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the folder's coffCabStart set to 63, one byte past the end of the file table. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with noncontiguous or invalid CAB folder data offset.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-data-offset"
+        "cab-008-data-offset"
       ]
     },
     {
@@ -2471,7 +2474,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the data block's cbUncomp set to 0, a block continued in another cabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid or split CAB data block.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-split-block"
+        "cab-008-split-block"
       ]
     },
     {
@@ -2481,7 +2484,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the file's iFolder set to 1 in a cabinet with one folder. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid or split CAB file folder index.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-file-folder"
+        "cab-008-file-folder"
       ]
     },
     {
@@ -2491,7 +2494,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the file's cbFile set to 5, past its folder's four uncompressed bytes. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with CAB file exceeds folder bounds.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-file-bounds"
+        "cab-008-file-bounds"
       ]
     },
     {
@@ -2501,7 +2504,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: the file's name emptied (its first byte set to 0). The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with empty CAB file name.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-file-name"
+        "cab-008-file-name"
       ]
     },
     {
@@ -2511,7 +2514,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: cut to its 36-byte CFHEADER with cFolders and cFiles 0 and cbCabinet and coffFiles 36: an empty cabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with empty CAB containers are unsupported.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-empty",
+        "cab-008-empty",
         "parse-cab-unsigned-empty"
       ]
     },
@@ -2522,7 +2525,7 @@
       "description": "Paired with unsigned-cab-no-reserve.cab: one zero byte appended and cbCabinet set to 75, so a byte inside the cabinet follows the last data block. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with unaccounted data inside CAB.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-unaccounted"
+        "cab-008-unaccounted"
       ]
     },
     {
@@ -2532,7 +2535,7 @@
       "description": "Paired with unsigned-cab-folder-reserve-128.cab: cbCFFolder set to 255, so the folder table with its per-folder reserve runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with invalid CAB folder table or file offset.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-folder-reserve-overrun"
+        "cab-008-folder-reserve-overrun"
       ]
     },
     {
@@ -2542,7 +2545,7 @@
       "description": "Paired with unsigned-cab-data-reserve.cab: cbCFData set to 255, so the data header with its per-datablock reserve runs past cbCabinet. The cabinet has no per-cabinet reserve; its tables are walked before it could be reported unsigned. Expected invalid_cab at cab with truncated CAB data header.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-unsigned-data-reserve-overrun"
+        "cab-008-data-reserve-overrun"
       ]
     },
     {
@@ -7987,7 +7990,8 @@
       "description": "Derived from good.cab: XOR payload byte 96 with 1; set final CMS padding byte to 1. Container parsing succeeds; verification must reject CMS framing before checking the changed package digest.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
-        "cab-framing-before-digest"
+        "cab-005-nonzero-padding-before-digest",
+        "cab-005-nonzero-padding-integrity-only"
       ]
     },
     {

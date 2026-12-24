@@ -110,10 +110,13 @@ public_values_eq
 # osslsigncode
 MS_CATALOG_LIST
 MS_CTL_OBJID
-cab_add_header
+cab_append_pkcs7
 cab_check_file
 cab_ctx_get
-cabd_read_headers
+cab_digest_calc
+cab_obsolete_link_get
+cab_pkcs7_extract
+cab_verify_digests
 cat_add_content_type
 pe_append_pkcs7
 pe_ctx_get
@@ -128,7 +131,7 @@ verify_digests
 verify_signed_file
 
 # libmspack
-block_resv
+cabd_read_headers
 
 # jsign
 CertificateVerifier
@@ -138,6 +141,8 @@ MakePatch
 NotSignedError
 OidCatalogList
 OidCertTrustList
+OidSpcCabImageData
+SigUnknown3
 VerifyCab
 
 # Go, .NET, the Rust `der` crate and the other implementations cited

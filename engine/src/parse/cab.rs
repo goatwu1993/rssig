@@ -150,10 +150,10 @@ impl<'a> Cab<'a> {
         // per-cabinet reserve, where code signing reserves its space; it is
         // absent and zero without RESERVE_PRESENT. Per-folder and
         // per-datablock reserves cannot hold a signature, so a zero size means
-        // no signature reserve (docs/cab-decisions.md, `unsigned`). Its
+        // no signature reserve (docs/cab-decisions.md, CAB-007). Its
         // folder, file and data tables are walked first, with its per-folder
         // (cbCFFolder) and per-datablock (cbCFData) reserve sizes, as a signed
-        // cabinet's are (docs/cab-decisions.md, `structure`).
+        // cabinet's are (docs/cab-decisions.md, CAB-008).
         let header_reserve = if flags == 0 {
             0
         } else {

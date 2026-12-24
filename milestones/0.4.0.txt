@@ -35,6 +35,8 @@ required BUILD-T045
 required BUILD-T048
 required BUILD-T050
 required CAB-T001
+if-ready CAB-T008
+if-ready CAB-T009
 required CLI-T001
 required CLI-T002
 required CLI-T006
@@ -215,6 +217,7 @@ if-ready CMS-T016
 if-ready CMS-T018
 if-ready CMS-T019
 if-ready CMS-T020
+if-ready CMS-T021
 if-ready BUILD-T041
 if-ready BUILD-T042
 if-ready BUILD-T043

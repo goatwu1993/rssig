@@ -567,7 +567,7 @@ fn cab_and_navx_truncations_and_extreme_fields_fail_without_panics() {
 /// Format, the u16 at offset 36) makes a reserve-flagged cabinet unsigned;
 /// the reserve sizes must lie inside cbCabinet, and a nonzero size in either
 /// byte is still parsed as a header reserve (docs/cab-decisions.md,
-/// `unsigned`).
+/// CAB-007).
 #[test]
 fn cab_header_reserve_size_alone_decides_no_signature_reserve() {
     use rssig_engine::parse::Cab;
@@ -597,7 +597,7 @@ fn cab_header_reserve_size_alone_decides_no_signature_reserve() {
     // cbCFFolder and cbCFData do not make a signature reserve, but they size
     // the tables walked before `unsigned` is reported: a per-folder reserve
     // that cannot fit is a malformed cabinet (docs/cab-decisions.md,
-    // `structure`).
+    // CAB-008).
     let mut bytes = folder.to_vec();
     bytes[38..40].copy_from_slice(&[255, 255]);
     let error = Cab::parse(&bytes).unwrap_err();
@@ -637,6 +637,15 @@ fn cab_header_reserve_size_alone_decides_no_signature_reserve() {
             "CAB reserve sizes lie outside cbCabinet"
         );
     }
+    // At 40 they lie inside, and the tables are what is missing.
+    let mut bytes = folder[..40].to_vec();
+    bytes[8..12].copy_from_slice(&40u32.to_le_bytes());
+    assert_eq!(
+        core::error::Error::source(&Cab::parse(&bytes).unwrap_err())
+            .unwrap()
+            .to_string(),
+        "invalid CAB folder table or file offset"
+    );
     // The same holds for the signed layout: its reserve sizes are read only
     // inside cbCabinet.
     let mut good = include_bytes!("../../tests/fixtures/good.cab").to_vec();
@@ -647,6 +656,174 @@ fn cab_header_reserve_size_alone_decides_no_signature_reserve() {
             .to_string(),
         "CAB reserve sizes lie outside cbCabinet"
     );
+}
+
+/// Each rule of the supported CAB layout is broken alone, and the message
+/// says the check meant is the one that rejects it: in a signed cabinet, in
+/// one whose signature is empty and in one with no per-cabinet reserve
+/// (docs/cab-decisions.md, CAB-003, CAB-007 and CAB-008).
+#[test]
+fn each_cab_layout_rule_is_checked_whether_or_not_the_cabinet_is_signed() {
+    use rssig_engine::parse::Cab;
+    let entry = |fields: &[&[u8]]| fields.concat();
+    for (header, signature) in [(60usize, 8usize), (60, 0), (36, 0)] {
+        // Two folders, the first of two data blocks and three bytes, the
+        // second of one block and one byte, and a file in each.
+        let files = header + 2 * 8;
+        let data = files + 2 * 18;
+        let second = data + 2 * 9;
+        let end = second + 9;
+        let u32s = |value: usize| (value as u32).to_le_bytes();
+        let mut good = vec![0u8; header];
+        good[..4].copy_from_slice(b"MSCF");
+        good[8..12].copy_from_slice(&u32s(end));
+        good[16..20].copy_from_slice(&u32s(files));
+        good[24..30].copy_from_slice(&[3, 1, 2, 0, 2, 0]);
+        if header == 60 {
+            good[30] = 4;
+            good[36..44].copy_from_slice(&[20, 0, 0, 0, 0, 0, 16, 0]);
+            good[44..48].copy_from_slice(&u32s(end));
+            good[48..52].copy_from_slice(&u32s(signature));
+        }
+        good.extend(entry(&[&u32s(data), &[2, 0, 0, 0]]));
+        good.extend(entry(&[&u32s(second), &[1, 0, 0, 0]]));
+        good.extend(entry(&[&u32s(2), &u32s(1), &[0; 8], b"a\0"]));
+        good.extend(entry(&[&u32s(1), &u32s(0), &[1], &[0; 7], b"b\0"]));
+        good.extend([0, 0, 0, 0, 1, 0, 2, 0, 7]);
+        good.extend([0, 0, 0, 0, 1, 0, 1, 0, 7]);
+        good.extend([0, 0, 0, 0, 1, 0, 1, 0, 7]);
+        assert_eq!(good.len(), end);
+        // Zeros, which would end a file name read past `cbCabinet`.
+        good.extend(vec![0; signature]);
+
+        let accepted = |bytes: &[u8]| match Cab::parse(bytes) {
+            Ok(_) => signature > 0,
+            Err(error) => signature == 0 && error.kind() == ErrorKind::UnsignedCab,
+        };
+        let with = |at: usize, new: &[u8]| {
+            let mut bytes = good.clone();
+            bytes[at..at + new.len()].copy_from_slice(new);
+            bytes
+        };
+        // The first `at` bytes alone, which `cbCabinet` ends and the signature,
+        // if any, follows.
+        let cut = |at: usize| {
+            let mut bytes = good[..at].to_vec();
+            bytes[8..12].copy_from_slice(&u32s(at));
+            if header == 60 {
+                bytes[44..48].copy_from_slice(&u32s(at));
+            }
+            bytes.extend(vec![0; signature]);
+            bytes
+        };
+        assert!(accepted(&good));
+        // The most a data block may hold: 32,768 bytes.
+        assert!(accepted(&with(second + 6, &[0, 0x80])));
+
+        // One folder more than the cabinet has room for, and the file table
+        // where that many would end.
+        let folders = (end - header) / 8 + 1;
+        let mut many_folders = with(16, &u32s(header + folders * 8));
+        many_folders[26] = folders as u8;
+        let trailing = if header == 60 {
+            "CAB signature size mismatch or trailing data"
+        } else {
+            "trailing data after unsigned CAB"
+        };
+
+        let mut broken = vec![
+            ("truncated or invalid CAB header", with(3, b"E")),
+            ("CAB size is outside the file", with(8, &u32s(35))),
+            (trailing, [&good[..], &[0]].concat()),
+            ("invalid CAB folder table or file offset", many_folders),
+            // The second file entry has its 16 bytes and no name.
+            ("truncated CAB file entry", cut(files + 18 + 16)),
+            // The last data header is a byte short.
+            ("truncated CAB data header", cut(second + 7)),
+            // The whole header, or the whole entry but for its name's end, and
+            // nothing after it: the next check rejects it, not this one.
+            ("CAB data block exceeds cabinet bounds", cut(second + 8)),
+            ("unterminated CAB file name", cut(files + 18 + 17)),
+            ("truncated CAB file entry", cut(files)),
+            ("truncated or invalid CAB header", good[..35].to_vec()),
+            ("empty CAB containers are unsupported", with(26, &[0])),
+            ("empty CAB containers are unsupported", with(28, &[0])),
+            (
+                "invalid CAB folder table or file offset",
+                with(16, &u32s(files + 1)),
+            ),
+            (
+                "invalid CAB folder table or file offset",
+                with(16, &u32s(files - 1)),
+            ),
+            (
+                "noncontiguous or invalid CAB folder data offset",
+                with(header, &u32s(data - 1)),
+            ),
+            (
+                "noncontiguous or invalid CAB folder data offset",
+                with(header + 8, &u32s(second - 1)),
+            ),
+            (
+                "invalid or split CAB file folder index",
+                with(files + 18 + 8, &[2]),
+            ),
+            ("empty CAB file name", with(files + 16, &[0])),
+            (
+                "unterminated CAB file name",
+                with(files + 18 + 16, &vec![1; end - (files + 18 + 16)]),
+            ),
+            (
+                "noncontiguous or invalid CAB folder data offset",
+                with(header, &u32s(data + 1)),
+            ),
+            (
+                "noncontiguous or invalid CAB folder data offset",
+                with(header + 8, &u32s(second + 1)),
+            ),
+            ("truncated CAB data header", with(header + 12, &[2])),
+            ("unaccounted data inside CAB", with(header + 12, &[0])),
+            ("invalid or split CAB data block", with(data + 6, &[0])),
+            (
+                "invalid or split CAB data block",
+                with(data + 6, &[1, 0x80]),
+            ),
+            (
+                "CAB data block exceeds cabinet bounds",
+                with(second + 4, &[0]),
+            ),
+            (
+                "CAB data block exceeds cabinet bounds",
+                with(second + 4, &[2]),
+            ),
+            // One byte more than its own folder holds, by length and by
+            // offset, the first within what the other folder holds.
+            ("CAB file exceeds folder bounds", with(files + 18, &[2])),
+            ("CAB file exceeds folder bounds", with(files + 4, &[2])),
+        ];
+        if header == 60 && signature == 0 {
+            // The reserve is a byte short, and then whole with no tables.
+            broken.push(("unsupported CAB reserve layout", cut(59)));
+            broken.push(("invalid CAB folder table or file offset", cut(60)));
+        }
+        // Every flag but RESERVE_PRESENT, bit 2.
+        for bit in (0..16).filter(|bit| *bit != 2) {
+            let flags = u16::from(good[30]) | 1 << bit;
+            broken.push((
+                "multipart or unsupported CAB flags",
+                with(30, &flags.to_le_bytes()),
+            ));
+        }
+        for (message, bytes) in broken {
+            let error = Cab::parse(&bytes).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::InvalidCab, "{message}");
+            assert_eq!(
+                core::error::Error::source(&error).unwrap().to_string(),
+                message,
+                "header {header}, signature {signature}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -841,7 +1018,7 @@ fn attribute_oid_views_preserve_valid_encodings_beyond_adapter_limits() {
 /// ifoldCONTINUED_FROM_PREV, _TO_NEXT, _PREV_AND_NEXT) names a folder
 /// continued across cabinets, not a folder index, even in a cabinet with
 /// 0xFFFE or more folders, unsigned or carrying the 20-byte signature reserve
-/// (docs/cab-decisions.md, `structure`).
+/// (docs/cab-decisions.md, CAB-003).
 #[test]
 fn cab_continued_folder_index_is_rejected_whatever_the_folder_count() {
     use rssig_engine::parse::Cab;

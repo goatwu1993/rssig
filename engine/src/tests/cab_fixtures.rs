@@ -170,7 +170,7 @@ pub(super) fn write(out: &mut Generated) {
 }
 
 /// Unsigned cabinets whose folder, file and data tables are walked before
-/// they are reported `unsigned` (docs/cab-decisions.md, `structure`). Each
+/// they are reported `unsigned` (docs/cab-decisions.md, CAB-008). Each
 /// bad one changes its good counterpart only at the named field, except the
 /// empty one (the header alone) and the unaccounted one (a byte appended
 /// inside cbCabinet).
