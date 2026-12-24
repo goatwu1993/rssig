@@ -163,7 +163,8 @@ its fix push.
 
 ## Held elsewhere
 
-Mutants before round 1: BUILD-T035, BUILD-T054 and [doc-t048.md](doc-t048.md).
+Mutants before round 1: BUILD-T035 and [doc-t048.md](doc-t048.md), and for a
+repository check [`make break-conditions`](../testing.md#breaking-each-condition-of-a-check).
 Breaking each rule of `scripts/pr-check.sh`: BUILD-T039. Two builds in one
 target directory: BUILD-T053 and [doc-t039.md](doc-t039.md). New sentences
 against the code, and a new task's text against its sources: DOC-T050. A follow-up's class: [doc-t049.md](doc-t049.md).

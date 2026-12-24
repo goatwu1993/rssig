@@ -31,8 +31,9 @@ In the `coordinate-release` skill, unless another place is named:
   the macOS and the fuzz run on that commit, may not have run. Have section 1
   see both pass before the tag is asked for (cold-start audit of PR #404).
 - **Starting a session.** Section 3 gives the line, the model and the effort,
-  and not the environment, the permission mode or what to do where the model
-  or the effort cannot be set (the same audit).
+  and not the tool that starts it, the environment, the permission mode or what
+  to do where the model or the effort cannot be set (the same audit; the tool,
+  the audit of PR #407).
 - **Hidden owner questions.** `make status` prints a task that waits for the
   owner and for another task under the other task alone, as it did LIMIT-T025
   and TEST-T046, so its question surfaces late (cold-start audit of PR #416).
@@ -41,3 +42,18 @@ In the `coordinate-release` skill, unless another place is named:
   lists its tasks as ready beside each other (the same audit).
 - **Checks no test makes.** A follow-up with no milestone line passes, and
   nothing says whether the coordinator's milestone pull requests are reviewed.
+
+## Found by the audit of PR #407
+
+The coordinator's prompt ran again on 2026-12-24 for
+BUILD-T054. In text that change did not make:
+
+- **Answers not yet built.** [harness-history.md](../harness-history.md#answered-not-yet-on-main)
+  lists owner answers whose rule no skill or AGENTS.md holds yet, and nothing
+  says whether they bind before their task lands.
+- **What the release document holds.** The skill, section 2, says no list of
+  tasks and no count. [build-t027.md](build-t027.md) has both, and counts in it
+  are stale.
+- **"Picking it up".** That section of
+  [harness-history.md](../harness-history.md#picking-it-up) speaks to a
+  coordinator, and neither the skill nor AGENTS.md "Start here" sends one there.

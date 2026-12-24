@@ -23,6 +23,11 @@ No skill or document says where a session's build goes, and nothing fails when
 two share a directory. A session in its own worktree with no
 `CARGO_TARGET_DIR` builds under that worktree's `target/`.
 
+The failure was met in `make quick`, so the make targets a session is told to
+run are inside the task. A bare `cargo test` is inside only if the means chosen
+reaches it without a build script, which every build of the published crates
+would run too.
+
 [DOC-T039](doc-t039.md) already holds one case as a line for the `review-loop`
 skill, that a reviewer's scratch copy of the tree takes its own
 `CARGO_TARGET_DIR`. That line stays DOC-T039's; this task is what keeps any two
