@@ -3,7 +3,7 @@
 Task detail for **DOC-T037** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. The task session's prompt of the cold-start audit
 ([BUILD-T033](build-t033.md), 2026-12-23) found these in text that change did
-not make.
+not make; the last section is from a later audit.
 
 ## The skills
 
@@ -23,13 +23,18 @@ not make.
 - Its job has no run on 1.89.0 against current main: a red job makes it a
   code change or an MSRV raise, so run the commands before asking.
 
-## BUILD-T034
+## From the cold-start audit of PR #416
 
-- Whether a skill names its rename script is asked first, and its entry does
-  not say so.
-- A rename may change only lines the branch adds, since main's task has the
-  same number.
-- The script's test cannot write an ID at or past the next number
-  (`tests/repository/tasks.rs`).
-- A union merge can interleave wrapped changelog bullets, which a test for a
-  repeated entry does not see.
+- The take-task skill, section 2, makes the claim's title from the entry's
+  type and title; the pr-maintenance skill says not to copy the title, and
+  `make pr-check` wants a lower-case start.
+- Neither the take-task nor the review-loop skill says what to do where a
+  subagent cannot start or takes no `effort`.
+- BUILD-T035 does not say whether a surviving mutant is fixed, tracked or
+  dismissed, or whether the run becomes a step of the review-loop skill;
+  DOC-T048 weighs such a step too, over changed lines and not whole functions.
+- BUILD-T009's question does not name `actions/download-artifact`, or whether
+  the archives go to a draft release.
+- LIMIT-T032's entry does not say which of its figures go, nor its bound under
+  "Measured figures"; the recommendation is in
+  [limit-t027.md](limit-t027.md).

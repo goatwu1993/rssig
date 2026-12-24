@@ -30,7 +30,8 @@ is how to keep them. The command for each GitHub step is in
   new task's number from its "Next task numbers" table, raises it and names
   the task as the row's last taken (when a rebase finds that main's row for
   that scope has your number as taken, take the next one from main's row and
-  rename the task everywhere in the PR; git also reports a conflict there
+  rename the task everywhere in the PR, with `scripts/rename-task.sh` before
+  the rebase (commands.md); git also reports a conflict there
   when main changed only a row beside it, and then the number stays), and,
   for a change users can see, adds a line under "Unreleased" in
   `CHANGELOG.md` (AGENTS.md, "Task tracking").
@@ -60,7 +61,7 @@ is how to keep them. The command for each GitHub step is in
   list-only (docs/glossary.md; review-loop, "Stop"). GitHub's answer
   decides whether a rebase is needed, since a merge it refuses cannot be
   made. git here can differ from it over a file that `.gitattributes`
-  merges by union, a milestone's.
+  merges by union, a milestone's or `CHANGELOG.md`.
 - A rebase that may be list-only starts from the head last pushed and is
   pushed alone. A round's fixes already amended here are kept
   aside and go in a push of their own after it (commands.md), and nothing
