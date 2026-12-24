@@ -23,6 +23,15 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # The passes of `make lint`, in two jobs side by side: `lint-sets` runs those
+  # over the release profile, the reduced feature sets and the documentation,
+  # and this one every other (BUILD-T052). Each pass is a step, so a run shows
+  # what it took; tests/repository/ci.rs holds the two jobs to `make lint`.
+  #
+  # Each job of this workflow restores the dependencies a run on main compiled
+  # for it, and only a push to main saves them, so no pull request can change
+  # what another run restores. Either step may fail or find nothing: the job
+  # then compiles everything. docs/testing.md, "The build cache".
   lint:
     name: Lint
     runs-on: ubuntu-latest
@@ -37,14 +46,66 @@ jobs:
           toolchain: stable
           components: rustfmt, clippy
           targets: aarch64-apple-darwin
+      - name: Restore the build cache
+        id: build
+        continue-on-error: true
+        uses: ./.github/actions/restore-build
+        with:
+          job: lint
+      - name: Check fuzz/
+        run: make fuzz-lint
+      - name: Check limbo/
+        run: make limbo-lint
+      - name: Check pkits/
+        run: make pkits-lint
       - name: Check formatting and Clippy
-        run: make lint
+        run: make lint-workspace
+      - name: Check which code decodes a name
+        run: make lint-decoders
       # Pushes and pull requests get no macOS runner (see `verify`). Clippy
       # type-checks both packages and their tests for Apple silicon from Linux,
       # the macOS root adapter (security-framework) included; it does not link
       # or run.
       - name: Check the macOS build from Linux
         run: cargo clippy --locked --target aarch64-apple-darwin --all-targets -- -D warnings
+      - name: Save the build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.hit != 'true'
+        continue-on-error: true
+        uses: ./.github/actions/save-build
+        with:
+          key: ${{ steps.build.outputs.key }}
+
+  lint-sets:
+    name: Lint feature sets and documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          components: clippy
+      - name: Restore the build cache
+        id: build
+        continue-on-error: true
+        uses: ./.github/actions/restore-build
+        with:
+          job: lint-sets
+      - name: Check the release profile
+        run: make lint-release
+      - name: Check each reduced feature set
+        run: make lint-features
+      - name: Check the documentation
+        run: make lint-doc
+      - name: Save the build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.hit != 'true'
+        continue-on-error: true
+        uses: ./.github/actions/save-build
+        with:
+          key: ${{ steps.build.outputs.key }}
 
   verify:
     name: Verify (${{ matrix.os }})
@@ -66,8 +127,20 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+      - name: Restore the build cache
+        id: build
+        continue-on-error: true
+        uses: ./.github/actions/restore-build
+        with:
+          job: verify
       - name: Run Rust tests against committed fixtures
         run: cargo test --locked
+      - name: Save the build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.hit != 'true'
+        continue-on-error: true
+        uses: ./.github/actions/save-build
+        with:
+          key: ${{ steps.build.outputs.key }}
 
   # Each package alone under its reduced feature sets, in two jobs side by
   # side: `verification-features` tests the engine with `verify` and with
@@ -84,6 +157,12 @@ jobs:
           toolchain: stable
           targets: thumbv7em-none-eabi
           components: clippy
+      - name: Restore the build cache
+        id: build
+        continue-on-error: true
+        uses: ./.github/actions/restore-build
+        with:
+          job: library-features
       # The engine package alone: building only `-p rssig-engine` keeps the
       # application's feature requests out of the engine's feature set.
       - name: Check the parser without std or host dependencies
@@ -111,6 +190,12 @@ jobs:
         run: cargo test --locked -p rssig --no-default-features --features system-roots
       - name: Test CLI with explicit roots only
         run: cargo test --locked -p rssig --no-default-features --features cli
+      - name: Save the build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.hit != 'true'
+        continue-on-error: true
+        uses: ./.github/actions/save-build
+        with:
+          key: ${{ steps.build.outputs.key }}
 
   verification-features:
     name: Verification and retrieval features
@@ -122,11 +207,23 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+      - name: Restore the build cache
+        id: build
+        continue-on-error: true
+        uses: ./.github/actions/restore-build
+        with:
+          job: verification-features
       # The engine package alone, as in `library-features`.
       - name: Test verification without CRL retrieval
         run: cargo test --locked -p rssig-engine --no-default-features --features verify
       - name: Test CRL retrieval through an injected source
         run: cargo test --locked -p rssig-engine --no-default-features --features retrieval
+      - name: Save the build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.hit != 'true'
+        continue-on-error: true
+        uses: ./.github/actions/save-build
+        with:
+          key: ${{ steps.build.outputs.key }}
 
   package:
     name: Packaged crates
@@ -140,8 +237,20 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+      - name: Restore the build cache
+        id: build
+        continue-on-error: true
+        uses: ./.github/actions/restore-build
+        with:
+          job: package
       - name: Build each package from its packaged copy
         run: make package-check
+      - name: Save the build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.hit != 'true'
+        continue-on-error: true
+        uses: ./.github/actions/save-build
+        with:
+          key: ${{ steps.build.outputs.key }}
 
   coverage:
     name: Coverage (Cobertura and HTML)
@@ -154,6 +263,12 @@ jobs:
         with:
           toolchain: stable
           components: llvm-tools-preview
+      - name: Restore the build cache
+        id: build
+        continue-on-error: true
+        uses: ./.github/actions/restore-build
+        with:
+          job: coverage
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@1e29709c0ec63babbe8f266397a465f29a825f91 # v2
         with:
@@ -167,3 +282,9 @@ jobs:
           path: target/coverage/
           if-no-files-found: error
           retention-days: 14
+      - name: Save the build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.hit != 'true'
+        continue-on-error: true
+        uses: ./.github/actions/save-build
+        with:
+          key: ${{ steps.build.outputs.key }}

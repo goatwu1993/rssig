@@ -107,7 +107,7 @@ build): `cargo fmt --check` for the root package and the detached `fuzz/`,
 repository` (the [repository checks](#repository-checks)) and Clippy. It runs
 only commands `make lint` runs, besides those repository tests
 (`quick_runs_only_what_lint_runs_besides_the_repository_tests`), so a check
-that passes it cannot fail CI's lint job for a reason it checks. Before a
+that passes it cannot fail CI's lint jobs for a reason it checks. Before a
 push a session runs `make quick`, the tests of what it changed and `make
 pr-check` (the commit and pull request:
 [Checks before a push](#checks-before-a-push)), and none of the heavy
@@ -1086,7 +1086,14 @@ input or Windows policy has been tested.
 
 ## CI
 
-GitHub Actions runs `make lint` in a dedicated Ubuntu lint job and
+GitHub Actions runs the passes of `make lint` in two Ubuntu lint jobs side by
+side (BUILD-T052), each pass a step of its own: `lint-sets` those over the
+release profile, the reduced feature sets and the documentation, and `lint`
+every other. The documentation of the reduced sets needs the dependencies their
+Clippy runs compile, so those stay in one job. Any other pass may move between
+the two to balance them; a
+[repository check](#repository-checks) fails when the two do not run each
+command of `make lint` once between them. It runs
 `cargo test --locked` in separate verification jobs on Linux and macOS. The
 macOS job runs daily (04:17 UTC, or hours later when GitHub is busy) and when
 the workflow is started by hand, as before a release
@@ -1094,11 +1101,13 @@ the workflow is started by hand, as before a release
 GitHub cancels the job when no macOS runner takes it, which fails the run. A
 macOS job cancelled with no steps never got a runner and tested nothing: run it
 again. One cancelled after 20 minutes timed out: read its log.
-In every run the lint job runs Clippy for `aarch64-apple-darwin` on both
+In every run the `lint` job runs Clippy for `aarch64-apple-darwin` on both
 packages and their tests from Linux, which type-checks the macOS build without
 linking or running it. On main a newer push never cancels a run in progress,
 but it replaces a push's run that still waits for one, so not every commit on
 main has a finished run; no push replaces the daily run or one started by hand.
+GitHub requires no check before a merge: main has no branch protection, and
+`gh api repos/<owner>/<name>/rules/branches/main` answers `[]` (2026-12-24).
 The commands of the [feature-boundary checks](#running-tests) run in two jobs
 side by side (BUILD-T051): `verification-features` tests the engine with
 `verify` and with `retrieval`, and `library-features`
@@ -1120,6 +1129,9 @@ not GitHub's merge of it with the base, so the report names the head and
 the digest of its inputs. It fails when the report cannot be made, never for
 a move the report lists, and it has no run on main.
 
+Every job of these two workflows starts from [the build
+cache](#the-build-cache), when there is one for its inputs.
+
 The ordinary test jobs require no coverage tool. No job regenerates fixtures or
 needs Java, Go, external signing tools, system trust contents, or network CRLs.
 The separate `x509-limbo` workflow runs the [x509-limbo harness](#x509-limbo-harness)
@@ -1127,6 +1139,107 @@ on the pull requests that touch the engine or the harness, weekly and by
 manual dispatch; it is the only job that downloads test data. The
 [NIST PKITS harness](#nist-pkits-harness) runs on demand only; `make lint`
 runs its unit tests.
+
+### The build cache
+
+A job of `ci.yml` restores the dependencies that an earlier run on main compiled
+for the same job (BUILD-T052; owner, 2026-12-24: "Split Lint, add cache", saved
+only from main). Two actions of the repository
+do it, `.github/actions/restore-build` and `.github/actions/save-build`, through
+GitHub's own cache action, and `scripts/build-cache.sh` names a cache and says
+what it holds. No session runs any of them. Repository checks hold each rule
+below ([build cache](#repository-checks)).
+
+- **Only a push to main saves one**, after the job has passed, so no pull request
+  can change what another run restores. The verdict report runs for pull requests
+  alone: it restores the cache of `verify`, whose packages and features it
+  builds, and copies it to its two sides.
+- **A cache is used for the inputs it was made from, or not at all.** Its name
+  holds the job and a digest of the runner's image, `rustc -vV` and the Cargo
+  version, the variables that set compiler flags or a profile, every
+  `Cargo.toml` and `Cargo.lock`, Cargo's configuration and toolchain file, and
+  what says which commands a job runs (`ci.yml`, the two actions, the Makefile
+  and the scripts it builds with). With those last a change to a job's commands also
+  saves what the new commands compile, at the price of a miss after each. There is
+  no fallback to a cache of another
+  name. A script or a file that comes to decide what a job compiles is added to
+  the list in `scripts/build-cache.sh`.
+- **It holds nothing built from the repository's own code**: Cargo's registry
+  index and downloads (not the sources, which it extracts again), and in each
+  build folder what was compiled of the packages a registry supplies. The rest is
+  removed before a save and once more after a restore, so each job compiles and
+  tests its own checkout. Cargo would not promise that by itself: it takes a source
+  file for unchanged when the file is older than what was built from it
+  ([measured](#what-a-restored-build-hides)).
+- **A miss is no failure.** Without a cache, or when a cache step fails, the job
+  compiles everything: a restore that broke off is removed first. The first run
+  on main after an input changes is such a run and saves the new cache; so is a
+  pull request that changes an input, which saves none. `scripts/build-cache.sh`
+  knows where Cargo builds as of 1.100; were a later Cargo to build elsewhere,
+  it would leave nothing to save, and a repository check fails in CI.
+- **The fuzz corpus is used right before each save.** GitHub keeps 10 GB of
+  caches for a repository, the corpus of `fuzz.yml` among them, and what fuzzing
+  added to it is lost with it. "Once a repository has reached its maximum cache
+  storage, the cache eviction policy will create space by deleting the caches in
+  order of last access date, from oldest to most recent"
+  ([source of GitHub's documentation](https://github.com/github/docs/blob/main/data/reusables/actions/cache-eviction-policy.md),
+  read 2026-12-24), and "If you exceed the limit, GitHub will save the new cache but
+  will begin evicting caches until the total size is less than the repository limit"
+  ([the same](https://github.com/github/docs/blob/main/data/reusables/actions/cache-eviction-process.md),
+  its variable for the name filled in). So a save restores the corpus first, and the
+  build caches used longer ago go before it. The restore is a whole one: GitHub does
+  not say that `lookup-only` counts as an access. A step that fails stops the save,
+  but the cache action only warns of a failed download, and then the save goes on.
+  That the corpus survives is reasoned, not observed
+  ([BUILD-T057](tasks/build-t057.md)). A `limbo.yml` run that does not find its own
+  corpus downloads it again.
+
+The log of a job's step "Restore the build cache" gives the cache's name, each
+input, and on a hit its size and time; the step "Save the build cache" of a run
+on main gives the size of each build folder and the cache's compressed size.
+GitHub also removes a cache not used for a week ([README](https://github.com/actions/cache/blob/0057852bfaa89a56745cba8c7296529d2fc39830/README.md#cache-limits)
+of the action, "Cache Limits").
+
+#### What a restored build hides
+
+`cargo test --locked --no-run` with Cargo 1.100.1, 2026-12-24, on build folders
+restored into a fresh checkout at the same path: "whole" as the build left them,
+"stripped" as `scripts/build-cache.sh strip` does. "Old" files are dated before the
+build, "new" ones after it, as in CI. "Broken" adds `compile_error!("changed");` to
+`src/lib.rs`.
+
+| Copy | The checkout's files | Compiled again | Result |
+| --- | --- | --- | --- |
+| whole, 650 MB compressed | new, unchanged | `rssig`, `rssig-engine` | passes |
+| whole | old, unchanged | nothing | passes |
+| whole | old, broken | nothing | **passes**: the error is not seen |
+| stripped, 148 MB compressed | old, broken | `rssig`, `rssig-engine` | fails with `error: changed` |
+
+So keeping our own output would save nothing in CI, where files are new, and a
+check would be true only by the clock.
+
+#### Job times without a cache
+
+Seconds without the wait for a runner (`gh api
+repos/<owner>/<name>/actions/runs/<run>/jobs`): before BUILD-T052, runs 51496303711
+and, for the verdict report, 51496303688; with it, 51503520380 and 51503520367, then
+51509190918 and 51509190947. None had a cache; the time with one is not measured
+([BUILD-T057](tasks/build-t057.md)).
+
+| Job | Before | With it | With it |
+| --- | --- | --- | --- |
+| Lint | 426 | 318 | 267 |
+| Lint feature sets and documentation | none | 348 | 267 |
+| Library features and no_std | 531 | 475 | 586 |
+| Verification and retrieval features | 297 | 282 | 247 |
+| Verify (ubuntu-latest) | 347 | 348 | 238 |
+| Coverage (Cobertura and HTML) | 291 | 254 | 381 |
+| Packaged crates | 74 | 98 | 97 |
+| Verdict report | 337 | 294 | 325 |
+| all jobs together | 2,303 | 2,417 | 2,408 |
+| from the push to the end of the last job, waits included | 539 | 482 | 640 |
+
+Library features and no_std ended last in each of the three.
 
 ## Fixtures
 
@@ -1340,6 +1453,8 @@ with a pattern.
 | Forms of decisions and the manifest | `tests/spec.rs`: an entry's "Decided by" has a form the [entry format](decisions.md#entry-format) lists, and each owner's answer in it its PR. `tests/manifest.rs` (`the_manifest_is_in_its_canonical_print`): `tests/fixtures/manifest.json` is written two spaces a level with every character outside printable ASCII escaped, so a tool that rewrites its escapes fails. |
 | Checks before a push | `tests/repository/pr_check.rs` (BUILD-T033; see [Checks before a push](#checks-before-a-push)). Runs `scripts/pr-check.sh` on repositories of its own, with a stand-in for `gh`: each check passes a good branch and fails one broken in that way; `the_verdict_report_names_its_head_and_inputs` reads `scripts/verdict-report.sh` for the line the check reads, and `the_workflow_makes_the_report_the_command_reads` the workflow and the pr-maintenance skill's commands for the report CI makes (DOC-T040). A rebase for a conflict is made on such a repository for each reason the check gives for a round (DOC-T042). |
 | Library jobs | `tests/repository/ci.rs` (`the_library_jobs_run_every_command_once_between_them`, BUILD-T051) reads the jobs `library-features` and `verification-features` of `.github/workflows/ci.yml` and requires both to exist, their `run` lines together to be the commands the check lists, each once and nothing beside them, and no key on either job or its steps that could skip a command or hide its failure. A feature set the jobs gain or lose is changed in that list too. |
+| Lint jobs | `tests/repository/ci.rs` (`the_lint_jobs_run_every_pass_of_make_lint_once_between_them`, BUILD-T052, Unix) reads the jobs `lint` and `lint-sets` of `.github/workflows/ci.yml` and requires both to exist, each of their `run` steps to be `make` with one target, or Clippy for macOS once, the commands those targets print in a dry run to be those `make lint` prints, each as often, and no key on either job or its steps, nor a variable, that could skip a command or hide its failure. A pass `make lint` gains is a step of one of the two. |
+| Build cache | `tests/repository/build_cache.rs` (BUILD-T052; see [The build cache](#the-build-cache)). `every_job_restores_its_cache_and_a_push_to_main_alone_saves_it`: each job of `ci.yml` restores its own cache right after the toolchain is installed and ends with the save, whose condition is compared as text, and has no other cache step. `the_verdict_report_restores_what_verify_saved_and_saves_nothing` reads `verdict.yml`. `no_workflow_but_ci_saves_a_build_cache` reads every workflow: each use of the two actions is compared whole, and so is each step that keeps the fuzz or the limbo corpus; any other action must be on the test's list of those that save no cache, and no job may call another workflow. `a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone` compares each of the two actions whole, but for its name, description and comments, with a text in the test, so a change to an action is made there too; it requires the build folders to be those `scripts/build-cache.sh` strips, and the cache action's commit and the restore of the corpus to be those of `fuzz.yml`. On Unix the script is run: `a_changed_input_names_another_cache` changes each input in turn, `nothing_built_from_our_own_code_is_kept` strips a copy of each folder the jobs build in, `cargo_compiles_our_own_code_after_a_strip_and_no_dependency` strips what the Cargo running the tests built and requires that it then finds an error in a changed source older than the build, and that it compiles no dependency again (an older Cargo than 1.100 builds in other folders, so there it compiles them again; a later one that does fails the test), `a_miss_or_half_a_restore_starts_from_nothing` and `both_sides_of_the_verdict_report_get_the_dependencies` cover the rest. That GitHub evaluates the condition, that a cache is found and saves time, and that the corpus is not evicted, no test here can show (BUILD-T057). |
 | Optimised test dependencies | `tests/repository/ci.rs` (`only_cargo_test_compiles_the_dependencies_optimised`, BUILD-T051) requires the workspace `Cargo.toml` to hold `[profile.test.package."*"]` with `opt-level = 2` and nothing else, and no other profile but `[profile.release]`, whose settings it does not read: on `dev` the table slows `make lint` and `make package-check`, and a `[profile.test]` could optimise the two packages' own code. That `make lint-decoders` takes the setting back is checked in `tests/repository/cycle.rs`. |
 | macOS runs | `tests/repository/ci.rs` (`macos_is_tested_daily_and_by_hand_and_on_no_push`, BUILD-T040) reads `.github/workflows/ci.yml` and requires a run on every push to main, on every pull request, on one daily schedule off the hour and when started by hand, and on nothing else, no job with an `if`, a `needs`, a `continue-on-error`, a `concurrency` or `permissions` of its own, a `verify` job that runs on its matrix, whose only key `os` has `macos-latest` for those two events alone, `ubuntu-latest` for every other job, the concurrency group and the condition under which a newer run cancels an older, each whole, and read permission alone. The expressions are compared as text, not evaluated; steps and timeouts are not read. |
 | Fuzz seed exclusions | `tests/repository/fuzz_seed_exclude.rs` (`every_excluded_seed_fixture_exists_and_has_a_reason`) requires every line of `fuzz/seed-exclude.txt` to name an existing fixture in `tests/fixtures/` and give a reason, and no name twice; `every_seed_fixture_over_the_fuzz_input_limit_is_excluded` requires every fixture that would seed a target of `fuzz/targets.txt` and is longer than the `-max_len` of the Makefile's `FUZZ_FLAGS` to be listed, and fails if it finds no such fixture, so it cannot pass on nothing; `the_seed_script_skips_and_purges_an_excluded_fixture` (Unix) runs the script in a scratch tree and requires it to skip an excluded fixture, delete a hash-named byte copy, keep other files, and fail when the list is missing (BUILD-T025). |

@@ -34,6 +34,18 @@ jobs:
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+      # The dependencies `verify` in ci.yml compiled on main: both sides build
+      # the same tests of the same packages. This workflow never saves one.
+      # Without it, or when either step fails, both sides compile everything.
+      - name: Restore the build cache
+        id: build
+        continue-on-error: true
+        uses: ./.github/actions/restore-build
+        with:
+          job: verify
+      - name: Give each side of the report the dependencies
+        continue-on-error: true
+        run: scripts/build-cache.sh share
       # The last line ends the report for whoever reads this job's log
       # (.claude/skills/pr-maintenance/commands.md).
       - name: List the verdicts the head moves

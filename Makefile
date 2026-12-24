@@ -49,7 +49,21 @@ format: ## Format the root package (`cargo fmt`)
 	$(CARGO) fmt
 
 .PHONY: lint
-lint: fuzz-lint limbo-lint pkits-lint ## Formatting, Clippy (release profile, feature sets), lockfile drift, unit tests of the detached crates (most of CI's lint job)
+lint: fuzz-lint limbo-lint pkits-lint ## Formatting, Clippy (release profile, feature sets), lockfile drift, unit tests of the detached crates (most of CI's lint jobs)
+	$(MAKE) --no-print-directory lint-workspace
+	# The same features in the release profile, without debug assertions
+	# (BUILD-T018).
+	$(MAKE) --no-print-directory lint-release
+	$(MAKE) --no-print-directory lint-decoders
+	# Last, the reduced feature sets, the slowest part (BUILD-T016).
+	$(MAKE) --no-print-directory lint-features
+	$(MAKE) --no-print-directory lint-doc
+
+# CI runs each pass of `lint` as a step of one of its two lint jobs, so a new
+# pass is a target of its own and a step there (BUILD-T052; tests/repository/ci.rs,
+# `the_lint_jobs_run_every_pass_of_make_lint_once_between_them`).
+.PHONY: lint-workspace
+lint-workspace: ## Formatting and Clippy of both packages, and of the engine's test-only features (part of lint)
 	$(CARGO) fmt --check
 	$(CARGO) clippy --all-targets --locked -- -D warnings
 	# The engine as the application's tests build it: its test-only features
@@ -60,13 +74,6 @@ lint: fuzz-lint limbo-lint pkits-lint ## Formatting, Clippy (release profile, fe
 	$(CARGO) clippy -p rssig-engine --lib --locked --features path-differential -- -D warnings
 	$(CARGO) clippy -p rssig-engine --lib --locked --features crl-differential -- -D warnings
 	$(CARGO) clippy -p rssig-engine --lib --locked --features revocation-crosscheck -- -D warnings
-	# The same features in the release profile, without debug assertions
-	# (BUILD-T018).
-	$(MAKE) --no-print-directory lint-release
-	$(MAKE) --no-print-directory lint-decoders
-	# Last, the reduced feature sets, the slowest part (BUILD-T016).
-	$(MAKE) --no-print-directory lint-features
-	$(MAKE) --no-print-directory lint-doc
 
 # TEST-T057: the engine decodes a name only at listed sites, read from the MIR
 # rustc writes, which names inferred and aliased types. The tests compile the

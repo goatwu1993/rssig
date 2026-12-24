@@ -105,6 +105,28 @@ const STEPS: &str = r"
     key: fuzz-corpus-${{ github.run_id }}-${{ github.run_attempt }}
 ";
 
+/// The steps of [`STEPS`] that use the cache action, pinned to the commit `pin`.
+pub(crate) fn cache_steps(pin: &str) -> Vec<Yaml> {
+    let text = ["restore", "save"]
+        .iter()
+        .fold(STEPS.to_owned(), |text, part| {
+            let uses = format!("uses: actions/cache/{part}");
+            text.replace(&format!("{uses}\n"), &format!("{uses}@{pin}\n"))
+        });
+    let steps = YamlLoader::load_from_str(&text).unwrap().remove(0);
+    let caches = |step: &&Yaml| {
+        let uses = step["uses"].as_str();
+        uses.is_some_and(|uses| uses.starts_with("actions/cache/"))
+    };
+    steps
+        .as_vec()
+        .unwrap()
+        .iter()
+        .filter(caches)
+        .cloned()
+        .collect()
+}
+
 /// The keys of a mapping, sorted; none for anything else.
 fn keys(yaml: &Yaml) -> Vec<String> {
     let mut keys: Vec<String> = yaml
@@ -682,11 +704,11 @@ fn lint_problems(ci: &str, makefile: &str, dir: &Path) -> Vec<&'static str> {
     let job = &ci["jobs"]["lint"];
     let steps = job["steps"].as_vec().into_iter().flatten();
     let lint: Vec<&Yaml> = steps
-        .filter(|step| step["run"].as_str() == Some("make lint"))
+        .filter(|step| step["run"].as_str() == Some("make fuzz-lint"))
         .collect();
     // A step's own `if` or `continue-on-error` would skip it or hide a failure.
     if lint.len() != 1 || keys(lint[0]) != ["name", "run"] {
-        found.push("the Lint job does not run `make lint` in one plain step");
+        found.push("the Lint job does not run `make fuzz-lint` in one plain step");
     }
     // The Makefile takes `CARGO` from the environment.
     if !ci["env"].is_badvalue() || keys(&job["env"]) != ["CARGO_TERM_COLOR"] {
@@ -727,23 +749,23 @@ fn lint_runs_clippy_on_the_fuzz_crate() {
     std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(lint_problems(&ci, &makefile, &dir), Vec::<&str>::new());
 
-    let step = "the Lint job does not run `make lint` in one plain step";
+    let step = "the Lint job does not run `make fuzz-lint` in one plain step";
     let variable = "the Lint job's environment has another variable";
-    let run = "        run: make lint\n";
+    let run = "        run: make fuzz-lint\n";
     let twice = format!("{run}      - name: Again\n{run}");
     let color = "    name: Lint\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    env:\n";
     let stubbed = format!("{color}      CARGO: \"true\"\n");
     for (from, to, problem) in [
         (run, "        run: cargo fmt --check\n", step),
-        (run, "        run: make lint || true\n", step),
+        (run, "        run: make fuzz-lint || true\n", step),
         (
             run,
-            "        run: make lint\n        if: github.event_name == 'push'\n",
+            "        run: make fuzz-lint\n        if: github.event_name == 'push'\n",
             step,
         ),
         (
             run,
-            "        run: make lint\n        continue-on-error: true\n",
+            "        run: make fuzz-lint\n        continue-on-error: true\n",
             step,
         ),
         (run, &twice, step),
