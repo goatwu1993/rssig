@@ -921,20 +921,35 @@ fn a_partition_openssl_does_not_match_still_asks_for_a_name() {
     }
 }
 
-/// CRL-010's Note: a partition whose issuingDistributionPoint x509-cert
-/// cannot read, here for an x400Address, does not ask for a name, as what
-/// it lists does not count, where OpenSSL's does (CRL-T130).
+/// CRL-010: a partition whose name x509-cert does not decode, here an
+/// x400Address, asks for a name as any other does (CRL-T130); one whose
+/// issuingDistributionPoint is malformed does not, as what it lists does not
+/// count (CRL-013).
 #[test]
-fn a_partition_whose_point_is_not_read_asks_for_no_name() {
+fn a_partition_whose_point_is_malformed_asks_for_no_name() {
     let x = forge::name("X");
-    let scope = tlv(0x30, &full_name(&[tlv(0xa3, &[0x30, 0])]));
-    let partition = crl_under(&x, 2, vec![point(&scope)], |_| {});
     let full = crl_under(&x, 2, vec![], |_| {});
     let root_crl = crl_under(&forge::name("R"), 3, vec![], |_| {});
     let points = listing(&relatives(MAX_RELATIVE_POINTS + 1));
     let (root, leaf, issuers) = chain_under(&x, 1, &[points]);
-    let store = store(&root, &[&partition, &full, &root_crl]);
-    searched(&store, &leaf, &issuers, None, &Budget::default()).unwrap();
+    let x400 = tlv(0xa3, &[0x30, 0]);
+    for (names, asks) in [
+        (vec![x400.clone()], true),
+        (vec![x400, tlv(0x89, &[])], false),
+    ] {
+        let scope = tlv(0x30, &full_name(&names));
+        let partition = crl_under(&x, 2, vec![point(&scope)], |_| {});
+        let store = store(&root, &[&partition, &full, &root_crl]);
+        let result = searched(&store, &leaf, &issuers, None, &Budget::default());
+        let reason = result
+            .err()
+            .map(|error| (error.code, error.details["reason"].clone()));
+        let refused = (
+            ErrorCode::InvalidCrl,
+            "certificate_distribution_points".into(),
+        );
+        assert_eq!(reason, asks.then_some(refused));
+    }
 }
 
 /// A name a CRL's point shares with a certificate's points, or with its

@@ -40,11 +40,12 @@ use super::{
     issuer_key::{IssuerIdentity, issuer_identity},
     loaded_crl::{
         CrlContent, CrlScope, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable,
-        read_name, subject_name,
+        point_names, read_name, subject_name,
     },
     names::{NameDigest, Sorted},
     path_check::same_name,
     rssig_path::name_header,
+    written_names::issuer_alt_names,
 };
 use alloc::{
     boxed::Box,
@@ -85,8 +86,10 @@ pub(crate) struct CertificateScope {
     lists_points: OnceCell<bool>,
     points: OnceCell<ListedPoints>,
     /// The issuerAltName's names, none for a certificate without one; `None`
-    /// when it does not decode.
+    /// when it is malformed or repeated (`super::written_names`).
     alternatives: OnceCell<Option<ScopeNames>>,
+    /// [`Self::plain`].
+    plain: OnceCell<bool>,
     defect: OnceCell<Option<ExtensionDefect>>,
     /// What each CRL with an issuingDistributionPoint it was judged by says
     /// of the certificate, by the address of the CRL's content and whether
@@ -392,14 +395,41 @@ impl CertificateScope {
         use x509_cert::ext::pkix::IssuerAltName;
         self.alternatives
             .get_or_init(|| {
-                let names = extension::<IssuerAltName>(&cert.tbs_certificate).ok()?;
-                let names = names.iter().flat_map(|(_, names)| &names.0);
-                let names: ScopeNames = names.filter_map(PointName::of).collect();
+                let tbs = &cert.tbs_certificate;
+                let names: ScopeNames = match extension::<IssuerAltName>(tbs) {
+                    Ok(names) => names
+                        .iter()
+                        .flat_map(|(_, names)| &names.0)
+                        .filter_map(PointName::of)
+                        .collect(),
+                    // A name x509-cert does not decode, or a malformed or
+                    // repeated extension.
+                    Err(_) => ScopeNames::written(issuer_alt_names(tbs)?),
+                };
                 #[cfg(test)]
                 super::counts::add(&super::counts::CERT_NAMES_READ, names.len());
                 Some(names)
             })
             .as_ref()
+    }
+
+    /// Whether each name of the certificate's issuer and of its points is
+    /// [`PointName::plain`].
+    fn plain(&self, cert: &DecodedCertificate) -> bool {
+        use x509_cert::ext::pkix::CrlDistributionPoints;
+        *self.plain.get_or_init(|| {
+            let points = extension::<CrlDistributionPoints>(&cert.tbs_certificate);
+            let points = points.ok().flatten();
+            let mut points = points.iter().flat_map(|(_, points)| &points.0);
+            self.issuer(cert).plain()
+                && points.all(|point| {
+                    // A relative name as one RDN of its own.
+                    let named = point.distribution_point.iter();
+                    let named = named.flat_map(|name| point_names(name, &[0x30, 0]));
+                    let issuers = point.crl_issuer.iter().flatten().filter_map(PointName::of);
+                    named.chain(issuers).all(|name| name.plain())
+                })
+        })
     }
 
     /// What `crl` says of the certificate, judged as an end entity or a CA:
@@ -655,7 +685,7 @@ fn asks_too_many_names(
 /// and admits the role of `cert` applies to it, as OpenSSL
 /// (`crl_crldp_check`) and Bouncy Castle (processCRLB2) decide which CRLs to
 /// read entries from (CRL-010); one without the extension covers it, and one
-/// that does not decode (OpenSSL refuses the CRL; Bouncy Castle skips it) or
+/// that is malformed (OpenSSL refuses the CRL; Bouncy Castle skips it) or
 /// whose role flags exclude it does not ([`Coverage::of`]):
 /// - one that names no point: yes (`crl->idp->distpoint == NULL` is in
 ///   scope);
@@ -678,8 +708,7 @@ fn listing_in_scope(
     };
     listed.unreadable
         || matching.contains(&true)
-        // An issuerAltName that cannot be read fails closed: a match with
-        // it cannot be ruled out, so the listing counts.
+        // Fails closed: a match that cannot be ruled out counts the listing.
         || names_issuer(names, cert).unwrap_or(true)
 }
 
@@ -687,29 +716,38 @@ fn listing_in_scope(
 /// issuerAltName entries: the point RFC 5280 section 6.3.3 assumes for a CRL
 /// of the issuer that no point of the certificate lists (OpenSSL
 /// `idp_check_issuer`; Bouncy Castle's fallback point names the issuer only).
-/// `None` when no name matches and the certificate's issuerAltName does
-/// not decode here (x509-cert reads no x400Address, for one), where OpenSSL
-/// may read it: whether one of its entries matches is not known.
+/// `None` when no name matches and the certificate's issuerAltName is malformed
+/// (`super::written_names`) or repeated: whether one of its entries matches is
+/// not known. Nor is it when x509-cert does not decode the issuerAltName and a
+/// name on either side is not [`PointName::plain`]: OpenSSL may match it, and
+/// such a certificate's listing counted before its names were read (CRL-T130).
 pub(super) fn names_issuer(scope: &ScopeNames, cert: &DecodedCertificate) -> Option<bool> {
     if scope.names(cert.scope().issuer(cert)) {
         return Some(true);
     }
-    Some(cert.scope().alternatives(cert)?.meets(scope))
+    let alternatives = cert.scope().alternatives(cert)?;
+    if alternatives.meets(scope) {
+        return Some(true);
+    }
+    let plain = || alternatives.plain && scope.plain && cert.scope().plain(cert);
+    (!alternatives.written || plain()).then_some(false)
 }
 
 /// Whether a CRL whose issuingDistributionPoint reads and admits the role of
 /// `cert` is authoritative for it, that is, whether it alone decides the
 /// certificate's status (CRL-010, CRL-009); one without the extension is, one
-/// whose role flags exclude it is not, and one that does not decode has no
+/// whose role flags exclude it is not, and one that is malformed has no
 /// answer ([`Coverage::of`]):
 /// - one that names a point, by a fullName or relative to its issuer: yes
 ///   when one of its names matches a name of one of the certificate's points
 ///   that carries neither reasons nor a cRLIssuer, by any name form RFC 5280
 ///   section 6.3.3 matches ([`ListedPoints::matching`], whose answer is
 ///   `matching`); or, when no point of the certificate matches it at all, names
-///   the certificate's issuer or one of its issuerAltName entries
-///   ([`names_issuer`]), whether or not the certificate lists points, as
-///   OpenSSL's `crl_crldp_check` decides. A point with
+///   the certificate's issuer or one of its issuerAltName entries, whether or
+///   not the certificate lists points, as OpenSSL's `crl_crldp_check` decides.
+///   When x509-cert does not decode a name of it, or the issuerAltName whose
+///   entry it names, it decides only where each name compared is plain
+///   ([`PointName::plain`]). A point with
 ///   reasons covers only those (6.3.3 (d)), and one with a cRLIssuer is an
 ///   indirect CRL's, which Bouncy Castle and RFC 5280 6.3.3 (b)(1) ask to
 ///   assert indirectCRL; neither makes a CRL decide alone.
@@ -735,6 +773,14 @@ fn authority_for(
         (None, None) => return Some(true),
         _ => return None,
     };
+    // What is newly read decides only where OpenSSL finds no more of the names
+    // equal than CRL-041 does ([`PointName::plain`]): else a point that
+    // matches there alone may keep it from deciding. For names x509-cert
+    // decodes: CRL-T147.
+    let plain = || names.plain && cert.scope().plain(cert);
+    if names.written && !plain() {
+        return Some(false);
+    }
     let points = listed.points.iter().flatten().zip(matching);
     let mut matched = points.filter(|(_, matches)| **matches).peekable();
     // A point that matches with reasons or a cRLIssuer limits what the CRL
@@ -744,9 +790,12 @@ fn authority_for(
     if matched.peek().is_some() {
         return Some(matched.any(|(point, _)| point.is_plain()));
     }
+    let entry =
+        |alternatives: &ScopeNames| alternatives.meets(names) && (!alternatives.written || plain());
     // An issuerAltName that cannot be read fails closed: the CRL does not
     // decide on it.
-    Some(names_issuer(names, cert).unwrap_or(false))
+    let alternatives = || cert.scope().alternatives(cert);
+    Some(names.names(cert.scope().issuer(cert)) || alternatives().is_some_and(entry))
 }
 
 #[cfg(test)]

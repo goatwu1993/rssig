@@ -45,9 +45,10 @@
 //! issuer, of a bare Name and of a directoryName GeneralName that is decoded
 //! as one (a TSTInfo `tsa` field) are re-tagged. A name inside an extension
 //! (a directoryName) or a CRL entry is not, and a UniversalString there still
-//! fails to decode. A GeneralName is decoded only to be judged well formed
-//! (its Name is compared from its own bytes), so a value under 0xDC in it is
-//! not refused: it decoded before, and nothing reads it as a UniversalString.
+//! fails to decode; a CRL's scope and an issuerAltName are then read by
+//! `crate::trust::written_names` (CRL-010). A GeneralName is decoded only to
+//! be judged well formed (its Name is compared from its own bytes), so a value
+//! under 0xDC in it is not refused: it decoded before, and nothing reads it as a UniversalString.
 //! A value that is no Unicode text is refused there too (PATH-040).
 //!
 //! A certificate is refused before any of this when its issuer or subject is
@@ -179,17 +180,17 @@ fn walk(der: &[u8], kind: Kind, mut visit: impl FnMut(Node<'_>, bool)) -> Option
 }
 
 /// The identifier octet of a UTF8String.
-const UTF8_STRING: u8 = 0x0c;
+pub(crate) const UTF8_STRING: u8 = 0x0c;
 
 /// The identifier octet of a BMPString.
-const BMP_STRING: u8 = 0x1e;
+pub(crate) const BMP_STRING: u8 = 0x1e;
 
 /// Why a name value of identifier octet `tag` and content octets `body` is no
 /// Unicode text, which OpenSSL refuses to read (PATH-040): a UTF8String that
 /// is not UTF-8 (`crypto/asn1/a_mbstr.c:99-103`), or a BMPString of odd
 /// length (`:81-84`) or holding a surrogate unit, which is no character of
 /// UCS-2 (`:128-131`, `type_str` at `:363-364`). `None` for any other value.
-fn no_unicode_text(tag: u8, body: &[u8]) -> Option<ErrorKind> {
+pub(crate) fn no_unicode_text(tag: u8, body: &[u8]) -> Option<ErrorKind> {
     match tag {
         UTF8_STRING => core::str::from_utf8(body).err().map(ErrorKind::Utf8),
         BMP_STRING => {

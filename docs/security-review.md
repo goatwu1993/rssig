@@ -118,7 +118,8 @@ the repository reaches nothing ([Markdown links](testing.md#repository-checks)).
 3. **CRL usability and retrieval.** CRL selection and revocation in the path
    callback (`engine/src/trust/revocation.rs`, `evaluate_crls`, called in
    `engine/src/trust/path_check.rs`), a CRL's scope and entries
-   (`engine/src/trust/loaded_crl.rs`), the points a certificate lists
+   (`engine/src/trust/loaded_crl.rs`; `engine/src/trust/written_names.rs`
+   reads its names, untrusted DER, where x509-cert does not decode them), the points a certificate lists
    (`engine/src/trust/listed_points.rs`), the issuer's key
    (`engine/src/trust/issuer_key.rs`), CRL loading (`engine/src/trust/loading.rs`) and retrieval
    (`engine/src/retrieval.rs`), and rssig's CRL reader

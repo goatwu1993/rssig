@@ -25,6 +25,16 @@ const ISSUER_POINT: &str = "http://crl.invalid/sec10-issuer.crl";
 const ISSUER_ALT_POINT: &str = "http://crl.invalid/sec10-issuer-alt.crl";
 /// CRL-T126: the serial of the `crl-leaf-issuer-alt` signer.
 const ISSUER_ALT_SERIAL: u32 = 133;
+/// CRL-T130: the serial of the `crl-leaf-issuer-alt-x400` signer, whose
+/// issuerAltName holds an x400Address before that URI.
+const ISSUER_ALT_X400_SERIAL: u32 = 145;
+/// CRL-T130: the serial of the `crl-leaf-issuer-alt-underscore` signer, whose
+/// issuerAltName holds an x400Address and `CN=Acme_CA` as a PrintableString,
+/// which has no underscore.
+const ISSUER_ALT_UNDERSCORE_SERIAL: u32 = 146;
+/// CRL-T130: the serial of the `crl-leaf-crl-dp-underscore-reasons` signer,
+/// whose point has reasons and is that PrintableString name.
+const POINT_UNDERSCORE_SERIAL: u32 = 147;
 /// The PATH-T001 issuer certificate's serial, revoked by
 /// `crl-path-root-revoked-issuer.crl`.
 const ISSUER_SERIAL: u32 = 110;
@@ -274,6 +284,29 @@ fn scope_forms() -> Vec<(&'static str, Vec<u8>)> {
             "issuer-name-private",
             seq(&[full_name(&[issuer_private_name()])]),
         ),
+        // CRL-T130: names x509-cert does not decode. The issuer's name with its
+        // commonName a UniversalString; `CN=sec10` relative to the issuer, so;
+        // the x400Address of the `crl-leaf-issuer-alt-x400` signer's
+        // issuerAltName, alone and before the listed URI.
+        (
+            "issuer-name-universal",
+            seq(&[full_name(&[issuer_universal_name()])]),
+        ),
+        ("relative-universal", seq(&[relative_universal_name()])),
+        ("x400", seq(&[full_name(&[x400_address()])])),
+        (
+            "x400-and-listed",
+            seq(&[full_name(&[x400_address(), uri(LISTED_POINT)])]),
+        ),
+        // The point of the `crl-leaf-crl-dp-underscore-reasons` signer, a
+        // UTF8String here, and the URI of its issuerAltName.
+        (
+            "underscore-and-issuer-alt",
+            seq(&[full_name(&[
+                common_name_general_name(0x0c, b"Acme_CA"),
+                uri(ISSUER_ALT_POINT),
+            ])]),
+        ),
     ]
 }
 
@@ -342,17 +375,90 @@ fn revoking_scope_forms() -> Vec<(&'static str, Vec<u8>, &'static [u32])> {
             seq(&[full_name(&[uri(ISSUER_ALT_POINT)])]),
             &[ISSUER_ALT_SERIAL],
         ),
+        // CRL-T130: the issuer's name as a UniversalString; the same an octet
+        // too long for one, which is malformed (CRL-013).
+        (
+            "issuer-name-universal-revoked",
+            seq(&[full_name(&[issuer_universal_name()])]),
+            &[120],
+        ),
+        (
+            "issuer-name-universal-malformed-revoked",
+            seq(&[full_name(&[common_name_general_name(
+                0x1c,
+                &[ucs4("SEC-06 issuer"), vec![0]].concat(),
+            )])]),
+            &[120],
+        ),
+        // The `crl-leaf-issuer-alt-x400` signer: by its x400Address, and in a
+        // partition for another point.
+        (
+            "x400-revoked",
+            seq(&[full_name(&[x400_address()])]),
+            &[ISSUER_ALT_X400_SERIAL],
+        ),
+        (
+            "other-revoked-issuer-alt-x400",
+            seq(&[full_name(&[uri(OTHER_POINT)])]),
+            &[ISSUER_ALT_X400_SERIAL],
+        ),
+        // The directoryName of the `crl-leaf-issuer-alt-underscore` signer's
+        // issuerAltName, a UTF8String here.
+        (
+            "underscore-revoked",
+            seq(&[full_name(&[common_name_general_name(0x0c, b"Acme_CA")])]),
+            &[ISSUER_ALT_UNDERSCORE_SERIAL],
+        ),
     ]
 }
 
 /// A directoryName GeneralName holding `CN=` the PATH-T001 issuer's
 /// commonName in UCS-4 under the tag 0xdc (PRIVATE 28).
 fn issuer_private_name() -> Vec<u8> {
-    let ucs4: Vec<u8> = "SEC-06 issuer"
-        .chars()
+    common_name_general_name(0xdc, &ucs4("SEC-06 issuer"))
+}
+
+/// CRL-T130: a directoryName GeneralName holding the PATH-T001 issuer's
+/// commonName as a UniversalString, a name that compares equal to the issuer's
+/// (CRL-041) and that x509-cert does not decode.
+fn issuer_universal_name() -> Vec<u8> {
+    common_name_general_name(0x1c, &ucs4("SEC-06 issuer"))
+}
+
+/// CRL-T130: `[0] distributionPoint` holding nameRelativeToCRLIssuer
+/// `CN=sec10`, the commonName a UniversalString.
+fn relative_universal_name() -> Vec<u8> {
+    let cn = seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x1c, &ucs4("sec10"))]);
+    tlv(0xa0, &tlv(0xa1, &cn))
+}
+
+/// CRL-T130: an x400Address GeneralName, `[3]` IMPLICIT ORAddress, of one
+/// built-in standard attribute, the country name `XX`.
+fn x400_address() -> Vec<u8> {
+    tlv(0xa3, &seq(&[tlv(0x61, &tlv(0x13, b"XX"))]))
+}
+
+/// CRL-T130: the issuerAltName and cRLDistributionPoints of the
+/// `crl-leaf-crl-dp-underscore-reasons` signer.
+fn underscore_reasons_extensions() -> [(&'static str, Vec<u8>); 2] {
+    let point = full_name(&[common_name_general_name(0x13, b"Acme_CA")]);
+    let key_compromise = tlv(0x81, &[6, 0x40]);
+    [
+        ("2.5.29.18", seq(&[x400_address(), uri(ISSUER_ALT_POINT)])),
+        ("2.5.29.31", seq(&[seq(&[point, key_compromise])])),
+    ]
+}
+
+fn ucs4(text: &str) -> Vec<u8> {
+    text.chars()
         .flat_map(|c| u32::from(c).to_be_bytes())
-        .collect();
-    let cn = seq(&[tlv(6, &[0x55, 4, 3]), tlv(0xdc, &ucs4)]);
+        .collect()
+}
+
+/// A directoryName GeneralName of one commonName, its value of this tag and
+/// contents.
+fn common_name_general_name(tag: u8, value: &[u8]) -> Vec<u8> {
+    let cn = seq(&[tlv(6, &[0x55, 4, 3]), tlv(tag, value)]);
     tlv(0xa4, &seq(&[tlv(0x31, &cn)]))
 }
 
@@ -1658,22 +1764,43 @@ fn generate(out: &mut Files) {
         seq(&[full_name(&[expanded_relative_name_with("sec10\u{a0}")])]),
         &[131],
     );
-    let mut alt = certificate(
+    // CRL-T130: and one whose issuerAltName holds an x400Address before it.
+    for (file, serial, names) in [
+        (
+            "crl-leaf-issuer-alt",
+            ISSUER_ALT_SERIAL,
+            seq(&[uri(ISSUER_ALT_POINT)]),
+        ),
+        (
+            "crl-leaf-issuer-alt-x400",
+            ISSUER_ALT_X400_SERIAL,
+            seq(&[x400_address(), uri(ISSUER_ALT_POINT)]),
+        ),
+        (
+            "crl-leaf-issuer-alt-underscore",
+            ISSUER_ALT_UNDERSCORE_SERIAL,
+            seq(&[x400_address(), common_name_general_name(0x13, b"Acme_CA")]),
+        ),
+    ] {
+        let mut alt = certificate("publisher", serial, &leaf_key, "issuer", &ca_key, false);
+        extension(&mut alt, "2.5.29.18", false, Some(names));
+        sign(&mut alt, &ca_key);
+        write_pe(out, file, &alt, core::slice::from_ref(&ca));
+    }
+    let mut odd = certificate(
         "publisher",
-        ISSUER_ALT_SERIAL,
+        POINT_UNDERSCORE_SERIAL,
         &leaf_key,
         "issuer",
         &ca_key,
         false,
     );
-    extension(
-        &mut alt,
-        "2.5.29.18",
-        false,
-        Some(seq(&[uri(ISSUER_ALT_POINT)])),
-    );
-    sign(&mut alt, &ca_key);
-    write_pe(out, "crl-leaf-issuer-alt", &alt, core::slice::from_ref(&ca));
+    for (oid, value) in underscore_reasons_extensions() {
+        extension(&mut odd, oid, false, Some(value));
+    }
+    sign(&mut odd, &ca_key);
+    let chain = core::slice::from_ref(&ca);
+    write_pe(out, "crl-leaf-crl-dp-underscore-reasons", &odd, chain);
     // CRL-T001: an intermediate that lists a distribution point, and PATH-T001 root
     // CRLs naming it with a CA-only or user-only scope.
     let mut pointed = ca.clone();
@@ -4215,23 +4342,48 @@ fn crl_distribution_point_forms_are_signed_and_encoded() {
             serials,
         );
     }
+    let odd = embedded("crl-leaf-crl-dp-underscore-reasons.exe", &issuer);
+    for (oid, value) in underscore_reasons_extensions() {
+        assert_eq!(extension_value(&odd, oid), value);
+    }
+    assert_eq!(
+        odd.tbs_certificate.serial_number,
+        SerialNumber::from(POINT_UNDERSCORE_SERIAL)
+    );
     // CRL-T126: the issuerAltName signer lists no point.
-    let alt = embedded("crl-leaf-issuer-alt.exe", &issuer);
-    assert_eq!(
-        extension_value(&alt, "2.5.29.18"),
-        seq(&[uri(ISSUER_ALT_POINT)])
-    );
-    assert!(
-        !alt.tbs_certificate
-            .extensions
-            .iter()
-            .flatten()
-            .any(|e| e.extn_id.to_string() == "2.5.29.31")
-    );
-    assert_eq!(
-        alt.tbs_certificate.serial_number,
-        SerialNumber::from(ISSUER_ALT_SERIAL)
-    );
+    for (file, serial, names) in [
+        (
+            "crl-leaf-issuer-alt.exe",
+            ISSUER_ALT_SERIAL,
+            seq(&[uri(ISSUER_ALT_POINT)]),
+        ),
+        (
+            "crl-leaf-issuer-alt-x400.exe",
+            ISSUER_ALT_X400_SERIAL,
+            seq(&[x400_address(), uri(ISSUER_ALT_POINT)]),
+        ),
+        (
+            "crl-leaf-issuer-alt-underscore.exe",
+            ISSUER_ALT_UNDERSCORE_SERIAL,
+            seq(&[x400_address(), common_name_general_name(0x13, b"Acme_CA")]),
+        ),
+    ] {
+        let alt = embedded(file, &issuer);
+        assert_eq!(extension_value(&alt, "2.5.29.18"), names, "{file}");
+        assert!(
+            !alt.tbs_certificate
+                .extensions
+                .iter()
+                .flatten()
+                .any(|e| e.extn_id.to_string() == "2.5.29.31"),
+            "{file}"
+        );
+        assert_eq!(
+            alt.tbs_certificate.serial_number,
+            SerialNumber::from(serial),
+            "{file}"
+        );
+    }
     let pointed = embedded("crl-ca-crl-dp.exe", &root);
     assert_eq!(
         extension_value(&pointed, "2.5.29.31"),
@@ -4417,6 +4569,27 @@ fn crl_distribution_point_forms_decode_as_intended() {
     // its one RDN is checked by octets.
     let private = committed("crl-issuer-idp-issuer-name-private.crl");
     assert!(private.windows(3).any(|w| w == [0xdc, 0x34, 0x00]));
+    // CRL-T130: x509-cert decodes none of these, whose octets the test above
+    // holds to the encoders.
+    let issuer_scopes = scope_forms().into_iter();
+    let revoking = revoking_scope_forms().into_iter();
+    let undecoded: Vec<&str> = issuer_scopes
+        .chain(revoking.map(|(label, scope, _)| (label, scope)))
+        .filter(|(_, scope)| IssuingDistributionPoint::from_der(scope).is_err())
+        .map(|(label, _)| label)
+        .collect();
+    assert_eq!(
+        undecoded,
+        [
+            "issuer-name-universal",
+            "relative-universal",
+            "x400",
+            "x400-and-listed",
+            "issuer-name-universal-revoked",
+            "issuer-name-universal-malformed-revoked",
+            "x400-revoked",
+        ]
+    );
     // The issuer's single RDN.
     for label in ["issuer-name", "issuer-name-revoked"] {
         assert_eq!(issuer_scope(label), (NameForm::Directory(1), false, false));

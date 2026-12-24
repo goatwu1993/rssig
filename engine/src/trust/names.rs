@@ -31,17 +31,23 @@
 //! comparison, and a name read only to be compared (an extension's
 //! directoryName, a refused CRL's claimed issuer) matches only a name of its
 //! own bytes, as any name that does not decode.
-use ::der::{Encode, Tag, Tagged};
+use crate::der::{Node, one, take};
+use crate::universal_string::{BMP_STRING, UNIVERSAL_STRING, UTF8_STRING};
 use alloc::{rc::Rc, string::String, vec::Vec};
-use x509_cert::{attr::AttributeTypeAndValue, name::RelativeDistinguishedName};
 
-/// A DER-encoded name and, when it decodes, its prepared form: each RDN in
-/// order as the sorted keys of its attributes. Two names match when their
-/// bytes are equal or their prepared forms are; a name that does not decode
-/// (one holding a BMPString or UTF8String value that is no Unicode text
+const PRINTABLE_STRING: u8 = 0x13;
+const TELETEX_STRING: u8 = 0x14;
+const IA5_STRING: u8 = 0x16;
+const VISIBLE_STRING: u8 = 0x1a;
+
+/// A DER-encoded name and, when it decodes or `super::written_names` read it,
+/// its prepared form: each RDN in order as the sorted keys of its attributes.
+/// Two names match when their bytes are equal or their prepared forms are; any
+/// other name (one holding a BMPString or UTF8String value that is no Unicode text
 /// among them, PATH-040) matches only a name of the same bytes. A value
-/// prepares its name only when it is first compared with different bytes,
-/// and keeps the result, so its later comparisons are equality checks.
+/// prepares its name only when it is first compared with different bytes
+/// (one `written_names` read, at once), and keeps the result, so its later
+/// comparisons are equality checks.
 /// Separate values of one name prepare it separately: a CRL's issuer when the
 /// prefilter reads it and again when the CRL is loaded, and a certificate's
 /// issuer on each candidate path (CRL-T033).
@@ -64,10 +70,21 @@ impl CanonicalName {
             .get_or_init(|| {
                 #[cfg(test)]
                 PREPARED.with(|count| count.set(count.get() + 1));
-                let name = crate::universal_string::name_from_der(&self.der).ok()?;
-                Prepared::of(&name.0)
+                crate::universal_string::name_from_der(&self.der).ok()?;
+                Prepared::of(&self.der)
             })
             .as_ref()
+    }
+
+    /// The name of this DER, which the caller has read
+    /// (`super::written_names`), so that one x509-cert does not decode is
+    /// compared by its prepared form too; `None` where it is no Name.
+    pub(super) fn read(der: Vec<u8>) -> Option<Self> {
+        let prepared = Prepared::of(&der)?;
+        Some(Self {
+            der,
+            prepared: core::cell::OnceCell::from(Some(prepared)),
+        })
     }
 
     /// The name as DER, exactly as given.
@@ -85,8 +102,16 @@ impl CanonicalName {
             }
     }
 
+    /// Whether each value is text and each RDN has one attribute. OpenSSL
+    /// `match`es two such names exactly when they do here. It finds more values
+    /// equal that compare here by their bytes, and appends a CRL
+    /// issuer-relative name of several attributes as an RDN each (CRL-010).
+    pub(super) fn plain(&self) -> bool {
+        self.prepared().is_some_and(|prepared| prepared.1)
+    }
+
     /// A key equal for two names exactly when they `match`: the prepared
-    /// RDNs of a name that decodes, else its bytes, which then match only
+    /// RDNs of a name that has them, else its bytes, which then match only
     /// themselves. For a map of names as a path compares them
     /// (`rdp::usage_steers_the_path`).
     pub(crate) fn key(&self) -> NameKey {
@@ -122,7 +147,7 @@ impl CanonicalName {
         self.der.capacity() + prepared.map_or(0, |prepared| prepared.0.len())
     }
 
-    /// The prepared form, of a name that decodes.
+    /// The prepared form, of a name that has one.
     pub(super) fn prepared_octets(&self) -> Option<&[u8]> {
         self.prepared().map(|prepared| &*prepared.0)
     }
@@ -289,12 +314,14 @@ std::thread_local! {
 /// value's length before it, so that no two forms are written alike and a
 /// comparison is one of octets. A name of short attributes takes about as many
 /// as its DER, where a list for each RDN and two for each attribute took 14
-/// times that (LIMIT-T042).
+/// times that (LIMIT-T042). Beside it, whether the name is
+/// [`plain`](CanonicalName::plain).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Prepared(Rc<[u8]>);
+pub(crate) struct Prepared(Rc<[u8]>, bool);
 
 impl Prepared {
-    fn of(rdns: &[RelativeDistinguishedName]) -> Option<Self> {
+    /// Of the DER of a name that was read; `None` where it is no Name.
+    fn of(der: &[u8]) -> Option<Self> {
         /// `count`, seven bits an octet, the last of them without the high bit.
         fn write(out: &mut Vec<u8>, mut count: usize) {
             while count >= 0x80 {
@@ -303,25 +330,32 @@ impl Prepared {
             }
             out.push(count as u8);
         }
-        let mut out = Vec::new();
-        for rdn in rdns {
-            let keys = sorted_keys(rdn)?;
+        let (mut out, mut plain) = (Vec::new(), true);
+        let mut rdns = one(der, 0x30).ok()?.body;
+        while !rdns.is_empty() {
+            let keys = sorted_keys(take(&mut rdns).ok()?.expect(0x31).ok()?.body)?;
+            plain &= matches!(&keys[..], [(_, value)] if value[0] == 0);
             write(&mut out, keys.len());
             for part in keys.iter().flat_map(|(oid, value)| [oid, value]) {
                 write(&mut out, part.len());
                 out.extend(part);
             }
         }
-        Some(Self(out.into()))
+        Some(Self(out.into(), plain))
     }
 }
 
 /// An attribute's type and its prepared value or exact encoding.
 type Key = (Vec<u8>, Vec<u8>);
 
-/// The keys of an RDN's attributes, sorted.
-fn sorted_keys(rdn: &RelativeDistinguishedName) -> Option<Vec<Key>> {
-    let mut keys: Vec<Key> = rdn.0.iter().map(key).collect::<Option<_>>()?;
+/// The keys of the attributes of an RDN of these contents, sorted.
+fn sorted_keys(mut rdn: &[u8]) -> Option<Vec<Key>> {
+    let mut keys: Vec<Key> = Vec::new();
+    while !rdn.is_empty() {
+        let mut attribute = take(&mut rdn).ok()?.expect(0x30).ok()?.body;
+        let oid = take(&mut attribute).ok()?.expect(0x06).ok()?;
+        keys.push(key(oid.body, one(attribute, *attribute.first()?).ok()?));
+    }
     keys.sort_unstable();
     Some(keys)
 }
@@ -330,38 +364,33 @@ fn sorted_keys(rdn: &RelativeDistinguishedName) -> Option<Vec<Key>> {
 /// attributes match: a prepared value is marked 0, an exact encoding 1, so the
 /// two cannot collide. A BMPString or UTF8String that is no Unicode text never
 /// reaches here: its name does not decode (PATH-040).
-fn key(attribute: &AttributeTypeAndValue) -> Option<Key> {
-    let value = match prepared(&attribute.value) {
+fn key(oid: &[u8], value: Node<'_>) -> Key {
+    let value = match prepared(value) {
         Some(text) => [&[0][..], text.as_bytes()].concat(),
-        None => [&[1][..], &attribute.value.to_der().ok()?].concat(),
+        None => [&[1][..], value.full].concat(),
     };
-    Some((attribute.oid.as_bytes().to_vec(), value))
+    (oid.to_vec(), value)
 }
 
 /// The text of a DirectoryString or IA5String value after ASCII case folding
 /// and ASCII white-space compression; `None` for any other type or bytes that
 /// are not valid text, which compare by exact bytes.
-fn prepared(value: &::der::Any) -> Option<String> {
-    let text: String = match value.tag() {
-        Tag::Utf8String => core::str::from_utf8(value.value()).ok()?.into(),
+fn prepared(value: Node<'_>) -> Option<String> {
+    let as_written = || Some(String::from(core::str::from_utf8(value.body).ok()?));
+    let text: String = match value.tag {
+        UTF8_STRING => as_written()?,
         // A PrintableString outside its character set is malformed.
-        Tag::PrintableString if value.value().iter().all(|b| printable(*b)) => {
-            core::str::from_utf8(value.value()).ok()?.into()
-        }
-        Tag::Ia5String if value.value().is_ascii() => {
-            core::str::from_utf8(value.value()).ok()?.into()
-        }
+        PRINTABLE_STRING if value.body.iter().all(|b| printable(*b)) => as_written()?,
+        IA5_STRING if value.body.is_ascii() => as_written()?,
         // A VisibleString is printable ASCII (X.680 section 41.4); both
         // references read it as text.
-        Tag::VisibleString if value.value().iter().all(|b| (0x20..0x7f).contains(b)) => {
-            core::str::from_utf8(value.value()).ok()?.into()
-        }
+        VISIBLE_STRING if value.body.iter().all(|b| (0x20..0x7f).contains(b)) => as_written()?,
         // RFC 4518 section 2.1: a BMPString is Unicode, UCS-2 in UTF-16BE
         // units. An odd length or a surrogate unit, which is no character of
         // UCS-2, is malformed: its name does not decode (PATH-040), so none
         // reaches here; a decoded one is checked again all the same.
-        Tag::BmpString => {
-            let bytes = value.value();
+        BMP_STRING => {
+            let bytes = value.body;
             if !bytes.len().is_multiple_of(2) {
                 return None;
             }
@@ -372,15 +401,12 @@ fn prepared(value: &::der::Any) -> Option<String> {
                 .collect::<Option<String>>()?
         }
         // RFC 4518 section 2.1: a UniversalString is Unicode, UCS-4 (PATH-034).
-        // Its tag reads as the placeholder (`crate::universal_string`); a length
-        // that is no whole number of characters or a value that is no Unicode
-        // scalar value does not decode at all, so none reaches here.
-        tag if crate::universal_string::is_placeholder(tag) => {
-            crate::universal_string::text(value.value())?
-        }
+        // A length that is no whole number of characters or a value that is no
+        // Unicode scalar value is not read at all, so none reaches here.
+        UNIVERSAL_STRING => crate::universal_string::text(value.body)?,
         // RFC 4518 section 2.1 leaves the TeletexString mapping "a local
         // matter"; OpenSSL and Bouncy Castle read each byte as Latin-1.
-        Tag::TeletexString => value.value().iter().map(|b| char::from(*b)).collect(),
+        TELETEX_STRING => value.body.iter().map(|b| char::from(*b)).collect(),
         _ => return None,
     };
     // OpenSSL folds ASCII white space (`ossl_isspace`: space and U+0009 to
@@ -406,7 +432,7 @@ fn prepared(value: &::der::Any) -> Option<String> {
 }
 
 /// The PrintableString character set (X.680 section 41.4).
-fn printable(byte: u8) -> bool {
+pub(super) fn printable(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || b" '()+,-./:=?".contains(&byte)
 }
 
@@ -619,6 +645,32 @@ mod tests {
         assert!(!names_match(
             &universal("a b"),
             &name_bytes(CN, VISIBLE, b"a\tb")
+        ));
+        assert!(!names_match(
+            &universal("a\u{7f}"),
+            &name_bytes(CN, VISIBLE, b"a\x7f")
+        ));
+        assert!(!names_match(
+            &universal("a\u{1f}b"),
+            &name_bytes(CN, VISIBLE, b"a\x1fb")
+        ));
+        assert!(names_match(
+            &universal("a ~"),
+            &name_bytes(CN, VISIBLE, b"A ~")
+        ));
+        // Octets that are UTF-8 are no more an IA5String.
+        assert!(!names_match(
+            &name_bytes(CN, UTF8, "\u{e9}".as_bytes()),
+            &name_bytes(CN, IA5, "\u{e9}".as_bytes())
+        ));
+        // Bytes compare with their type, and never as a text.
+        assert!(!names_match(
+            &name_bytes(CN, NUMERIC, b"Acme_CA"),
+            &name_bytes(CN, PRINTABLE, b"Acme_CA")
+        ));
+        assert!(!names_match(
+            &name_bytes(CN, NUMERIC, b"1"),
+            &name_bytes(CN, UTF8, b"\x12\x011")
         ));
         // The same text in a well-formed value does match.
         assert!(names_match(

@@ -118,9 +118,13 @@ entry for any certificate
 [CRL-009](crl.md#crl-009-a-point-scoped-crl-for-a-certificate-that-lists-no-points-is-rejected-unless-it-names-the-issuer));
 a partition matched only through a point with reasons or a cRLIssuer counts
 its listing but never decides alone, and for a certificate whose
-issuerAltName rssig cannot read (such as one holding an x400Address or a
-UniversalString in a directoryName, PATH-T012, PATH-T050) every named partition's
-listing counts and none decides on that name.
+issuerAltName is malformed or repeated every named partition's listing counts
+and none decides on that name. A name form x509-cert does not decode (such as
+an x400Address or a UniversalString) is matched in a CRL's issuingDistributionPoint
+and in an issuerAltName; in a certificate's cRLDistributionPoints it fails the
+path (PATH-013, PATH-T012, PATH-T050). A malformed issuingDistributionPoint is
+not read, and what its CRL lists does not count
+([CRL-013](crl.md#crl-013-a-revocation-in-a-crl-that-does-not-cover-the-certificate-does-not-count)).
 Three rules are rssig's own: a CRL, or an entry, that repeats an extension is
 unusable
 ([CRL-060](crl.md#crl-060-a-crl-that-repeats-an-extension-is-unusable)), and so
@@ -142,7 +146,7 @@ other RFC 4518 steps are not applied on purpose, as OpenSSL and Bouncy Castle
 apply none of them, so rssig matches fewer names than RFC 5280 section 7.1
 requires: a CRL whose issuer differs from the certificate's only that way is
 not matched, and the status is `revocation_unknown` unless another CRL
-decides it (CRL-T127). A UniversalString in a certificate's or CRL's issuer or subject, or in a TSTInfo `tsa` directoryName, is read (PATH-034), unless its RDN holds several attributes; in an extension's name, or in such an RDN, it does not decode (PATH-T050). A BMPString of odd length or holding a surrogate unit, or a UTF8String that is not UTF-8, in a certificate's or CRL's issuer or subject or a TSTInfo `tsa` directoryName refuses the certificate, CRL or token as OpenSSL does ([PATH-040](path.md#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it)); in an extension's directoryName it is compared by its bytes only (PATH-T069). A certificate whose issuer or subject is over 1 MiB, or whose tbsCertificate has more than 16,384 elements, is refused as a limit, used or not ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)); OpenSSL caps every name so, where rssig reads a CRL's issuer and a name in an extension of any length. Fewer elements that RFC 5280 does not name, after the key, are skipped unless the certificate is on a path, which refuses it (CMS-T018).
+decides it (CRL-T127). A UniversalString in a certificate's or CRL's issuer or subject, or in a TSTInfo `tsa` directoryName, is read (PATH-034), unless its RDN holds several attributes; in an extension's name, or in such an RDN, it does not decode (PATH-T050), but where a partition's scope is matched (CRL-010). A BMPString of odd length or holding a surrogate unit, or a UTF8String that is not UTF-8, in a certificate's or CRL's issuer or subject or a TSTInfo `tsa` directoryName refuses the certificate, CRL or token as OpenSSL does ([PATH-040](path.md#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it)); in an extension's directoryName it is compared by its bytes only (PATH-T069). A certificate whose issuer or subject is over 1 MiB, or whose tbsCertificate has more than 16,384 elements, is refused as a limit, used or not ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)); OpenSSL caps every name so, where rssig reads a CRL's issuer and a name in an extension of any length, but for a directoryName in an issuingDistributionPoint or issuerAltName whose value x509-cert does not decode (CRL-013). Fewer elements that RFC 5280 does not name, after the key, are skipped unless the certificate is on a path, which refuses it (CMS-T018).
 A CRL may mark critical only issuingDistributionPoint and
 authorityKeyIdentifier among its own extensions: any other critical CRL
 extension, including a cRLNumber that rssig's CRL reader would admit, makes it unusable

@@ -3096,45 +3096,305 @@ fn a_matched_point_keeps_the_issuer_name_from_deciding() {
     assert!(listing_in_scope(&alt_named, &with_reasons, true));
 }
 
+/// CRL-010 (CRL-T126, CRL-T130): an issuerAltName x509-cert does not decode
+/// has the names OpenSSL reads in it: a partition named by one of them decides
+/// and its listing counts, one named by none covers nothing. A malformed or
+/// repeated one fails closed: every named partition's listing counts and none
+/// decides on it. The signer lists another point.
 #[test]
-fn an_issuer_alt_name_x509_cert_cannot_read_fails_closed() {
-    // CRL-T126 review, round 2: an issuerAltName holding an x400Address,
-    // which x509-cert does not read and OpenSSL does, beside the URI the
-    // issuerAltName partition names. The signer lists another point.
-    let alt_named = tbs(include_bytes!(
+fn an_issuer_alt_name_x509_cert_does_not_decode_is_matched_and_a_malformed_one_fails_closed() {
+    let ctx = |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
+    let alternative = tbs(include_bytes!(
         "../../../../tests/fixtures/crl-issuer-idp-issuer-alt-revoked.crl"
     ));
-    let mut cert = signer(include_bytes!(
-        "../../../../tests/fixtures/crl-leaf-issuer-alt.exe"
+    let other = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-other-revoked.crl"
     ));
-    let ctx = |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
+    let directory = tbs(include_bytes!(
+        "../../../../tests/fixtures/crl-issuer-idp-relative-expanded.crl"
+    ));
+    let listed = ctx(0x86, b"http://crl.invalid/sec10-b.example");
+    let points = ctx(0x30, &ctx(0x30, &ctx(0xa0, &ctx(0xa0, &listed))));
+    let signer_with = |alternatives: &[Vec<u8>]| {
+        let mut cert = signer(include_bytes!(
+            "../../../../tests/fixtures/crl-leaf-issuer-alt.exe"
+        ));
+        let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.retain(|e| e.extn_id.to_string() != "2.5.29.18");
+        for value in alternatives {
+            extensions.push(crl_extension("2.5.29.18", false, value));
+        }
+        extensions.push(crl_extension("2.5.29.31", false, &points));
+        let alternatives = cert
+            .tbs_certificate
+            .get::<x509_cert::ext::pkix::IssuerAltName>();
+        assert!(alternatives.is_err());
+        DecodedCertificate::from_certificate(cert)
+    };
+    let x400 = ctx(0xa3, &ctx(0x30, &[]));
     let uri = ctx(0x86, b"http://crl.invalid/sec10-issuer-alt.crl");
-    let alternatives = ctx(0x30, &[ctx(0xa3, &ctx(0x30, &[])), uri].concat());
-    let other = ctx(0x86, b"http://crl.invalid/sec10-b.crl");
-    let points = ctx(0x30, &ctx(0x30, &ctx(0xa0, &ctx(0xa0, &other))));
-    let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
-    extensions
-        .iter_mut()
-        .find(|e| e.extn_id.to_string() == "2.5.29.18")
-        .unwrap()
-        .extn_value = ::der::asn1::OctetString::new(alternatives).unwrap();
-    extensions.push(x509_cert::ext::Extension {
-        extn_id: "2.5.29.31".parse().unwrap(),
-        critical: false,
-        extn_value: ::der::asn1::OctetString::new(points).unwrap(),
-    });
-    assert!(
-        cert.tbs_certificate
-            .get::<x509_cert::ext::pkix::IssuerAltName>()
-            .is_err()
+    let names = |names: &[&[u8]]| ctx(0x30, &names.concat());
+    let said = |crl: &x509_cert::crl::TbsCertList, cert: &DecodedCertificate| {
+        (
+            listing_in_scope(crl, cert, true),
+            authority_for(crl, cert, true),
+        )
+    };
+    let (covers, sets_aside) = ((true, Some(true)), (false, Some(false)));
+    let beside = signer_with(&[names(&[&x400, &uri])]);
+    assert_eq!(said(&alternative, &beside), covers);
+    assert_eq!(said(&other, &beside), sets_aside);
+    assert_eq!(said(&directory, &beside), sets_aside);
+    // The directoryName of the partition, its last commonName a
+    // UniversalString.
+    let ucs4: Vec<u8> = "sec10".bytes().flat_map(|b| [0, 0, 0, b]).collect();
+    let rdn = |tag: u8, value: &[u8]| {
+        let attribute = [&[6, 3, 0x55, 4, 3][..], &ctx(tag, value)].concat();
+        ctx(0x31, &ctx(0x30, &attribute))
+    };
+    let name = [rdn(0x0c, b"SEC-06 issuer"), rdn(0x1c, &ucs4)].concat();
+    let universal = signer_with(&[names(&[&ctx(0xa4, &ctx(0x30, &name))])]);
+    assert_eq!(said(&directory, &universal), covers);
+    assert_eq!(said(&alternative, &universal), sets_aside);
+    let fails_closed = (true, Some(false));
+    for malformed in [
+        signer_with(&[names(&[&x400, &uri, &ctx(0x89, &[])])]),
+        signer_with(&[names(&[&ctx(0xa3, &[0xff; 3]), &uri])]),
+        signer_with(&[names(&[
+            &x400,
+            &ctx(
+                0xa0,
+                &[&[6, 1, 0x2a][..], &ctx(0xa0, &ctx(8, &[2, 1, 2]))].concat(),
+            ),
+        ])]),
+        signer_with(&[names(&[&x400, &uri]), names(&[&uri])]),
+        signer_with(&[names(&[&uri]), names(&[&uri])]),
+    ] {
+        for partition in [&alternative, &other, &directory] {
+            assert_eq!(said(partition, &malformed), fails_closed);
+        }
+    }
+}
+
+/// CRL-010 (CRL-T130): where OpenSSL 3a3f1356 finds two names equal that rssig
+/// keeps apart (`GENERAL_NAME_cmp`, each pair measured), a signer whose
+/// issuerAltName x509-cert does not decode is no longer known to match no name
+/// of the partition: its listing counts, and it does not decide. Text both fold
+/// alike sets the partition aside.
+#[test]
+fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
+    let tlv = |tag: u8, body: &[u8]| [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat();
+    let attribute =
+        |tag: u8, value: &[u8]| tlv(0x30, &[&[6, 3, 0x55, 4, 3][..], &tlv(tag, value)].concat());
+    let name = |tag: u8, value: &[u8]| tlv(0x30, &tlv(0x31, &attribute(tag, value)));
+    let directory = |tag: u8, value: &[u8]| tlv(0xa4, &name(tag, value));
+    let other = |value: &[u8]| tlv(0xa0, &[&[6, 1, 0x2a][..], &tlv(0xa0, value)].concat());
+    let uri = |value: &[u8]| tlv(0x86, value);
+    let full = |name: &[u8]| tlv(0xa0, &tlv(0xa0, name));
+    let signer_of = |issuer: &[u8], alternative: &[u8], point: &[u8]| {
+        let mut cert = signer(include_bytes!(
+            "../../../../tests/fixtures/crl-leaf-issuer-alt.exe"
+        ));
+        cert.tbs_certificate.issuer = x509_cert::name::Name::from_der(issuer).unwrap();
+        let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.retain(|e| e.extn_id.to_string() != "2.5.29.18");
+        // A whole extension's value, or a name after an x400Address.
+        if alternative.first() == Some(&0x30) {
+            extensions.push(crl_extension("2.5.29.18", false, alternative));
+        } else if !alternative.is_empty() {
+            let names = tlv(0x30, &[&tlv(0xa3, &tlv(0x30, &[])), alternative].concat());
+            extensions.push(crl_extension("2.5.29.18", false, &names));
+        }
+        // Beside a point for no partition here.
+        let second = tlv(0x30, &full(&uri(b"http://second/")));
+        let points = tlv(0x30, &[tlv(0x30, point), second].concat());
+        extensions.push(crl_extension("2.5.29.31", false, &points));
+        DecodedCertificate::from_certificate(cert)
+    };
+    let said = |issuer: &[u8], alternative: &[u8], point: &[u8], scope: &[u8]| {
+        let mut crl = tbs(include_bytes!(
+            "../../../../tests/fixtures/crl-issuer-idp-other-revoked.crl"
+        ));
+        crl.issuer = x509_cert::name::Name::from_der(issuer).unwrap();
+        crl.crl_extensions = Some(vec![crl_extension("2.5.29.28", true, &tlv(0x30, scope))]);
+        let cert = signer_of(issuer, alternative, point);
+        (
+            listing_in_scope(&crl, &cert, true),
+            authority_for(&crl, &cert, true),
+        )
+    };
+    let (ca, elsewhere) = (name(0x0c, b"CA"), full(&uri(b"http://a/")));
+    let (loose, exact) = (directory(0x13, b"Acme_CA"), directory(0x0c, b"Acme_CA"));
+    let external = |tag: u8, value: &[u8]| other(&tlv(tag, value));
+    let two = tlv(
+        0xa0,
+        &tlv(
+            0xa1,
+            &[attribute(0x0c, b"a"), attribute(0x0c, b"b")].concat(),
+        ),
     );
-    assert!(matches!(
-        cert.tbs_certificate
-            .get::<x509_cert::ext::pkix::CrlDistributionPoints>(),
-        Ok(Some(_))
-    ));
-    assert!(listing_in_scope(&alt_named, &cert, true));
-    assert_eq!(authority_for(&alt_named, &cert, true), Some(false));
+    let apart = [&b"CA"[..], b"a", b"b"].map(|value| tlv(0x31, &attribute(0x0c, value)));
+    let apart = tlv(0xa4, &tlv(0x30, &apart.concat()));
+    let relative = |tag: u8| tlv(0xa0, &tlv(0xa1, &attribute(tag, b"Acme_CA")));
+    let issued = name(0x13, b"Acme_CA");
+    let unlike_issuer = |point: &[u8]| tlv(0xa2, point);
+    for (at, (issuer, alternative, point, scope)) in [
+        // An entry of the issuerAltName, on either side.
+        (&ca, loose.clone(), &elsewhere, full(&exact)),
+        (&ca, exact.clone(), &elsewhere, full(&loose)),
+        (
+            &ca,
+            directory(0x16, &[0xe9]),
+            &elsewhere,
+            full(&directory(0x0c, "\u{e9}".as_bytes())),
+        ),
+        (
+            &ca,
+            other(&[3, 2, 3, 0xf8]),
+            &elsewhere,
+            full(&other(&[3, 2, 0, 0xf8])),
+        ),
+        (
+            &ca,
+            external(0x28, &[2, 1, 0]),
+            &elsewhere,
+            full(&external(0x28, &[3, 1, 0])),
+        ),
+        (
+            &ca,
+            external(0x2b, &[2, 1, 0]),
+            &elsewhere,
+            full(&external(0x2b, &[3, 1, 0])),
+        ),
+        (
+            &ca,
+            external(0x3d, &[2, 1, 0]),
+            &elsewhere,
+            full(&external(0x3d, &[3, 1, 0])),
+        ),
+        // One of the attributes a relative name appends, an RDN each there.
+        (&ca, apart, &elsewhere, two.clone()),
+        // One name of several, and one that is no Unicode text.
+        (
+            &ca,
+            loose.clone(),
+            &elsewhere,
+            tlv(
+                0xa0,
+                &tlv(0xa0, &[exact.clone(), uri(b"http://c/")].concat()),
+            ),
+        ),
+        (
+            &ca,
+            exact.clone(),
+            &elsewhere,
+            tlv(
+                0xa0,
+                &tlv(0xa0, &[loose.clone(), uri(b"http://c/")].concat()),
+            ),
+        ),
+        (
+            &ca,
+            uri(b"http://b/"),
+            &elsewhere,
+            full(&directory(0x0c, &[0xff])),
+        ),
+        // The issuer, a listed point, a relative one and a cRLIssuer.
+        (&issued, uri(b"http://b/"), &elsewhere, full(&exact)),
+        (&ca, uri(b"http://b/"), &full(&loose), full(&exact)),
+        (&ca, uri(b"http://b/"), &relative(0x13), full(&exact)),
+        (
+            &name(0x0c, b"Acme_CA"),
+            uri(b"http://b/"),
+            &[elsewhere.clone(), unlike_issuer(&loose)].concat(),
+            elsewhere.clone(),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let fails_closed = (true, Some(false));
+        assert_eq!(
+            said(issuer, &alternative, point, &scope),
+            fails_closed,
+            "{at}"
+        );
+    }
+    // What a partition decides only since CRL-T130, by a name of its own or of
+    // the issuerAltName that x509-cert does not decode, it decides only where
+    // each name compared is plain: OpenSSL may match another point first, one
+    // with reasons or one for whose cRLIssuer it counts too many relative names.
+    let reasons = |name: &[u8]| [name, &tlv(0x81, &[6, 0x40])[..]].concat();
+    let (b, x400) = (uri(b"http://b/"), tlv(0xa3, &tlv(0x30, &[])));
+    let scope_of = |names: &[&[u8]]| tlv(0xa0, &tlv(0xa0, &names.concat()));
+    let by_alternative = scope_of(&[&exact, &b]);
+    let by_issuer = scope_of(&[&x400, &exact, &tlv(0xa4, &ca)]);
+    let for_issuer = |name: &[u8]| tlv(0xa2, name);
+    let elsewhere_for = |name: &[u8]| [elsewhere.clone(), for_issuer(name)].concat();
+    for (at, (alternative, point, scope, decides)) in [
+        (&b[..], reasons(&full(&loose)), &by_alternative, false),
+        (&[], reasons(&full(&loose)), &by_issuer, false),
+        (&b, reasons(&full(&exact)), &scope_of(&[&loose, &b]), false),
+        (&b, full(&loose), &by_alternative, false),
+        (&b, elsewhere_for(&loose), &by_alternative, false),
+        (&[], elsewhere_for(&loose), &by_issuer, false),
+        (&b, relative(0x13), &by_alternative, false),
+        (&b, reasons(&elsewhere), &by_alternative, true),
+        (&[], reasons(&elsewhere), &by_issuer, true),
+        (&[], elsewhere_for(&tlv(0xa4, &ca)), &by_issuer, true),
+        // A plain point that matches: in a scope of such a name, and in one
+        // x509-cert decodes, which decided before.
+        (&[], full(&b), &scope_of(&[&x400, &b]), true),
+        (&[], full(&b), &scope_of(&[&x400, &loose, &b]), false),
+        (&b, full(&b), &scope_of(&[&loose, &b]), true),
+        // So did the issuer's name in one x509-cert decodes, and an entry of an
+        // issuerAltName it decodes (CRL-T147).
+        (
+            &tlv(0x30, &b),
+            reasons(&full(&loose)),
+            &by_alternative,
+            true,
+        ),
+        (
+            &b,
+            reasons(&full(&loose)),
+            &scope_of(&[&exact, &tlv(0xa4, &ca)]),
+            true,
+        ),
+        (
+            &[],
+            reasons(&full(&loose)),
+            &scope_of(&[&exact, &tlv(0xa4, &ca)]),
+            true,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let expected = (true, Some(decides));
+        assert_eq!(said(&ca, alternative, &point, scope), expected, "{at}");
+    }
+    // The issuer itself, spelled so.
+    let scope = scope_of(&[&x400, &loose]);
+    let expected = (true, Some(false));
+    assert_eq!(said(&issued, &[], &elsewhere, &scope), expected);
+    let sets_aside = (false, Some(false));
+    for (at, (alternative, scope)) in [
+        (
+            directory(0x13, b"Acme CA"),
+            full(&directory(0x0c, b"other")),
+        ),
+        (uri(b"http://b/"), full(&directory(0x0c, b"Acme_CA"))),
+        (other(&[2, 1, 1]), full(&other(&[2, 1, 2]))),
+        (other(&[0x30, 0]), full(&uri(b"http://c/"))),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        for point in [&elsewhere, &relative(0x0c)] {
+            assert_eq!(said(&ca, &alternative, point, &scope), sets_aside, "{at}");
+        }
+    }
 }
 
 #[test]

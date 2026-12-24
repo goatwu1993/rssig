@@ -1062,6 +1062,55 @@ fn crl_scoped_by_an_issuer_relative_name_is_used_for_its_point_alone() {
     }
 }
 
+/// CRL-010, CRL-013 (owner, CRL-T130): a partition whose name x509-cert does
+/// not decode, a UniversalString or an x400Address, is matched by that name:
+/// it clears the signer it covers, revokes what it lists, alone and beside a
+/// full CRL in either order, and decides nothing for another; one whose name
+/// is malformed decides nothing and its listing does not count.
+#[test]
+fn crl_scoped_by_a_name_x509_cert_does_not_decode_is_matched_by_it() {
+    let full = "path-issuer.crl";
+    for (signer, clears, revokes) in [
+        (
+            "good-path-basic.exe",
+            "crl-issuer-idp-issuer-name-universal.crl",
+            "crl-issuer-idp-issuer-name-universal-revoked.crl",
+        ),
+        (
+            "crl-leaf-issuer-alt-x400.exe",
+            "crl-issuer-idp-x400.crl",
+            "crl-issuer-idp-x400-revoked.crl",
+        ),
+    ] {
+        revocation_good(&run_path_crls(signer, &[clears]));
+        for crls in [&[revokes][..], &[full, revokes], &[revokes, full]] {
+            let output = run_path_crls(signer, crls);
+            revocation_failure(&output, "certificate_revoked", "Certificate revoked");
+            let named = &output.json["results"][0]["error"]["details"]["crl"]["sha256"];
+            assert_eq!(*named, partition_sha256(revokes), "{signer}");
+        }
+    }
+    // OpenSSL finds `Acme_CA` of a PrintableString and of a UTF8String equal,
+    // where CRL-041 compares the first by its bytes: the listing counts.
+    let output = run_path_crls(
+        "crl-leaf-issuer-alt-underscore.exe",
+        &[full, "crl-issuer-idp-underscore-revoked.crl"],
+    );
+    revocation_failure(&output, "certificate_revoked", "Certificate revoked");
+    // So it takes the signer's point, which has reasons, for one the partition
+    // names, and the issuerAltName does not decide past it.
+    unknown(&run_path_crls(
+        "crl-leaf-crl-dp-underscore-reasons.exe",
+        &["crl-issuer-idp-underscore-and-issuer-alt.crl"],
+    ));
+    unknown(&run_crl_dp(&["crl-issuer-idp-x400.crl"]));
+    revocation_good(&run_crl_dp(&["crl-issuer-idp-x400-and-listed.crl"]));
+    let malformed = "crl-issuer-idp-issuer-name-universal-malformed-revoked.crl";
+    revocation_good(&run_path_crls("good-path-basic.exe", &[full, malformed]));
+    let output = run_path_crls("good-path-basic.exe", &[malformed]);
+    revocation_failure(&output, "invalid_crl", "Invalid CRL");
+}
+
 #[test]
 fn crl_certificate_point_with_reasons_or_crl_issuer_never_decides() {
     // A partition matched only through such a point covers some reasons, or

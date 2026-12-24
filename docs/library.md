@@ -1022,9 +1022,28 @@ CA key rollover, such a CRL that names no key in an authorityKeyIdentifier can
 be the one chosen, and the path is then `certificate_chain_invalid`
 (`ambiguous_issuer_keys`, CRL-008).
 `issuing_distribution_point` still names a CRL whose issuingDistributionPoint names no point, and its message now says so,
-or one whose issuingDistributionPoint cannot be read, a relative name that does
-not decode included.
+or one whose issuingDistributionPoint cannot be read, a malformed relative name
+included.
 No API changes.
+
+#### A distribution point name in a form x509-cert does not decode is matched
+
+The names of a CRL's issuingDistributionPoint and of a certificate's
+issuerAltName are read when they hold a form the decoder does not read, such as
+an x400Address or a name with a UniversalString, and compared as OpenSSL compares
+them (CRL-010, CRL-013, CRL-T130). Before, a CRL with such a name was read as
+covering no certificate: alone it was `invalid_crl` at `revocation`
+(`details.reason` `issuing_distribution_point`, or `distribution_point_scope`
+for a certificate that lists no points), and beside a full CRL its listing was
+ignored. Now it is evidence for a certificate its name matches: of good status
+or, for one it lists, `certificate_revoked`; for a certificate that lists other
+points only the error is `revocation_unknown`. Beside a full CRL such a CRL can
+fail a certificate of more than 16 issuer-relative points, as any partition can.
+For a certificate whose issuerAltName holds such a form, a CRL named by one of
+its entries is now used, and as the newest usable CRL decides over an older
+revocation; one named by none no longer revokes it, unless OpenSSL may find a
+match that rssig does not (CRL-010's note). A malformed
+issuingDistributionPoint is still not read. No API changes.
 
 #### A signature's certificate reports are shared
 

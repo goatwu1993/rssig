@@ -147,6 +147,7 @@ fn no_child_module_reexports_webpki() {
         ("tests", include_str!("../tests.rs")),
         ("webpki_crl", include_str!("../webpki_crl.rs")),
         ("webpki_path", include_str!("../webpki_path.rs")),
+        ("written_names", include_str!("../written_names.rs")),
     ];
     for (name, source) in children {
         assert!(!reexports(source), "{name}");

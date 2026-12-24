@@ -1718,13 +1718,146 @@ fn a_respelled_signer_whose_points_do_not_decode_is_caught_under_the_issuers_nam
     unproved_scope(&case, 0);
 }
 
-/// CRL-T135: a partition x509-cert cannot decode (an x400Address) proves
-/// nothing, even of a signer that lists no points, which
+/// CRL-T135, CRL-T130: a partition whose name x509-cert does not decode (an
+/// x400Address the signer does not hold), and one whose point is malformed,
+/// prove nothing, even of a signer that lists no points, which
 /// `webpki_authoritative` answers before it reads the partition.
 #[test]
-fn a_respelled_signer_with_a_partition_that_does_not_decode_is_caught() {
-    let case = respelled(partition(&tlv(0xa3, &[]), &[]), current());
-    unproved_scope(&case, 0);
+fn a_respelled_signer_with_a_partition_of_an_x400_address_or_a_malformed_name_is_caught() {
+    for name in [x400(), [uri("mine.crl"), tlv(0x89, &[])].concat()] {
+        let case = respelled(partition(&name, &[]), current());
+        unproved_scope(&case, 0);
+    }
+}
+
+fn x400() -> Vec<u8> {
+    tlv(0xa3, &tlv(0x30, &[]))
+}
+
+/// The GeneralName of the directoryName `CN=CRL-T100 {value}`, its value a
+/// UniversalString, which x509-cert does not decode.
+fn universal(value: &str) -> Vec<u8> {
+    let text = alloc::format!("CRL-T100 {value}");
+    let ucs4: Vec<u8> = text
+        .chars()
+        .flat_map(|c| u32::from(c).to_be_bytes())
+        .collect();
+    let cn = tlv(0x30, &[tlv(6, &[0x55, 4, 3]), tlv(0x1c, &ucs4)].concat());
+    tlv(0xa4, &tlv(0x30, &tlv(0x31, &cn)))
+}
+
+/// The chain with a signer that lists the point `mine.crl` and has an
+/// issuerAltName of `alternatives`, below a CRL of this partition.
+fn undecoded(alternatives: &[u8], partition: Crl) -> Case {
+    let mut case = chain(partition, current());
+    case.signer = with_points(&case.signer, point_named(&uri("mine.crl")), &key(2));
+    if !alternatives.is_empty() {
+        let names = tlv(0x30, alternatives);
+        case.signer = with_extension(&case.signer, "2.5.29.18", names, &key(2));
+    }
+    case
+}
+
+/// CRL-T130: a partition with a name x509-cert does not decode is confirmed
+/// where webpki matches a URI beside it, and a predicted difference where only
+/// such a name, of the partition or of the issuerAltName, covers the signer.
+#[cfg(feature = "std")]
+#[test]
+fn a_partition_with_a_name_x509_cert_does_not_decode_is_judged_by_its_names() {
+    let mine = [x400(), uri("mine.crl")].concat();
+    let alternative = [x400(), uri("alternative.crl")].concat();
+    for (at, (case, scope_name)) in [
+        (undecoded(&[], partition(&mine, &[])), 0),
+        (undecoded(&[], partition(&mine, USERS_ONLY)), 0),
+        (undecoded(&[], partition(&universal("ca"), &[])), 1),
+        (undecoded(&x400(), partition(&x400(), &[])), 1),
+        (
+            undecoded(&alternative, partition(&uri("alternative.crl"), &[])),
+            1,
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(
+            counted(case, false),
+            crate::RevocationCrosscheckCounts {
+                paths: 1,
+                confirmed: 2 - scope_name,
+                scope_name: *scope_name,
+                ..Default::default()
+            },
+            "case {at}"
+        );
+    }
+}
+
+/// CRL-T130: such a partition that covers the signer by no name, or whose role
+/// leaves it out, is no predicted difference: rssig choosing it is caught.
+#[test]
+fn a_partition_with_a_name_x509_cert_does_not_decode_for_another_point_is_caught() {
+    let other = [x400(), uri("other.crl")].concat();
+    let mine = [x400(), uri("mine.crl")].concat();
+    let malformed = [uri("mine.crl"), tlv(0x89, &[])].concat();
+    let short = [&uri("alternative.crl")[..], &[0x89, 0]].concat();
+    for case in [
+        undecoded(&[], partition(&x400(), &[])),
+        undecoded(&[], partition(&other, &[])),
+        undecoded(&[], partition(&universal("other"), &[])),
+        undecoded(&[], partition(&universal("CA"), CAS_ONLY)),
+        undecoded(&[], partition(&mine, CAS_ONLY)),
+        undecoded(&x400(), partition(&universal("other"), &[])),
+        undecoded(&short, partition(&uri("alternative.crl"), &[])),
+    ] {
+        let message = case.confirm(false).expect("the cross-check catches it");
+        assert!(message.contains(DISAGREES), "{message}");
+        assert!(!message.contains("ScopeName"), "{message}");
+    }
+    // A malformed point is not read, whatever webpki finds in it.
+    let signer = Certificate::from_der(&undecoded(&[], current()).signer).unwrap();
+    for (name, holds) in [(&malformed, false), (&mine, true)] {
+        let crl = crl("CA", &key(2), partition(name, &[]));
+        assert_eq!(scope_name_holds(&crl.tbs, &signer), holds);
+        assert_eq!(webpki_authoritative(&crl.tbs, &signer), holds);
+    }
+}
+
+/// `tbs` with this issuingDistributionPoint.
+fn with_scope(mut tbs: TbsCertList, value: Vec<u8>) -> TbsCertList {
+    let mut extensions = tbs.crl_extensions.iter_mut().flatten();
+    let scope = extensions.find(|e| e.extn_id == ObjectIdentifier::new_unwrap("2.5.29.28"));
+    scope.unwrap().extn_value = OctetString::new(value).unwrap();
+    tbs
+}
+
+/// CRL-010: a partition by role alone names nothing, so no name proves it, even
+/// of a certificate its role covers.
+#[test]
+fn a_partition_without_a_name_is_proved_by_no_name() {
+    for flags in [USERS_ONLY, CAS_ONLY] {
+        let partition = with_scope(scoped(&[], self::name("CA")), tlv(0x30, flags));
+        assert!(!scope_name_holds(&partition, &signer_with(&[])));
+    }
+}
+
+/// CRL-T130: a relative name x509-cert does not decode expands under the CRL's
+/// issuer with its UniversalString restored, and webpki takes no dNSName for a
+/// URI of the same octets.
+#[test]
+fn a_written_scope_expands_under_the_restored_issuer_and_compares_uris_alone() {
+    let ucs4: Vec<u8> = "sec10".bytes().flat_map(|c| [0, 0, 0, c]).collect();
+    let relative = tlv(0x30, &[tlv(6, &[0x55, 4, 3]), tlv(0x1c, &ucs4)].concat());
+    let value = tlv(0x30, &tlv(0xa0, &tlv(0xa1, &relative)));
+    let partition = with_scope(scoped(&[], placeholder_ca()), value);
+    let point = tlv(0x30, &tlv(0x30, &relative_name("sec10")));
+    let mut signer = signer_with(&[("2.5.29.31", point)]);
+    signer.tbs_certificate.issuer = placeholder_ca();
+    assert!(scope_name_holds(&partition, &signer));
+
+    let listing = signer_with(&[("2.5.29.31", point_named(&uri("mine.crl")))]);
+    let of = |name: Vec<u8>| scoped(&[x400(), name], self::name("CA"));
+    assert!(webpki_authoritative(&of(uri("mine.crl")), &listing));
+    assert!(!webpki_authoritative(&of(tlv(0x82, b"mine.crl")), &listing));
 }
 
 /// CRL-T135: a respelled path whose partition does cover the certificate is

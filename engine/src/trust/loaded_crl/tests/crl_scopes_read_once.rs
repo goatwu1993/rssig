@@ -300,6 +300,7 @@ pub(in crate::trust) fn points() -> Vec<Vec<u8>> {
     let indirect = [0x84, 1, 0xff];
     let attributes = [0x85, 1, 0xff];
     let listed = full_name(&[uri("http://b/")]);
+    let beside_x400 = full_name(&[tlv(0xa3, &tlv(0x30, &[])), uri("http://b/")]);
     let bodies: Vec<Vec<u8>> = vec![
         vec![],
         listed.clone(),
@@ -325,9 +326,11 @@ pub(in crate::trust) fn points() -> Vec<Vec<u8>> {
         [&listed[..], &some_reasons].concat(),
         [&listed[..], &indirect].concat(),
         [&listed[..], &attributes].concat(),
-        // A form the decoder here does not read (an x400Address), and
-        // octets that are no name.
-        full_name(&[tlv(0xa3, &tlv(0x30, &[])), uri("http://b/")]),
+        // A form x509-cert does not decode (an x400Address), alone and with a
+        // role, and octets that are no name.
+        beside_x400.clone(),
+        [&beside_x400[..], &user].concat(),
+        [&beside_x400[..], &ca].concat(),
         tlv(0xa0, &[5, 0]),
         [&listed[..], &[0x86, 1, 0xff]].concat(),
         [&user[..], &listed].concat(),
@@ -380,15 +383,15 @@ fn a_point_that_cannot_be_read_is_reported_alike_every_time() {
     assert_eq!(
         reasons,
         [
-            ("good", 9),
-            ("invalid_crl distribution_point_scope -", 23),
+            ("good", 11),
+            ("invalid_crl distribution_point_scope -", 25),
             ("invalid_crl indirect_crl -", 1),
-            ("invalid_crl issuing_distribution_point -", 9),
+            ("invalid_crl issuing_distribution_point -", 8),
             ("invalid_crl malformed_extensions -", 4),
             ("invalid_crl revocation_reasons_partitioning -", 1),
             ("invalid_crl unsupported_or_malformed bad_der", 1),
             ("invalid_crl unsupported_or_malformed trailing_data", 3),
-            ("revocation_unknown - -", 9),
+            ("revocation_unknown - -", 10),
         ]
     );
 }
@@ -426,6 +429,19 @@ fn what_is_kept_of_a_crls_scope_answers_every_rule_as_a_fresh_reading_does() {
         vec![listed(&[tlv(0x30, &reasons)])],
         vec![listed(&[tlv(0x30, &tlv(0xa2, &directory("X")))])],
         vec![alternative],
+        // CRL-T130: an issuerAltName x509-cert does not decode, that names
+        // points it does and does not, and two malformed ones.
+        vec![extension(
+            "2.5.29.18",
+            &tlv(
+                0x30,
+                &[tlv(0xa3, &tlv(0x30, &[])), uri("http://a/1")].concat(),
+            ),
+        )],
+        vec![extension(
+            "2.5.29.18",
+            &tlv(0x30, &[uri("http://a/1"), tlv(0x89, &[])].concat()),
+        )],
         vec![extension("2.5.29.18", &[4, 0])],
         vec![extension("2.5.29.31", &[4, 0])],
     ]

@@ -15,17 +15,47 @@ pub(crate) fn take<'a>(input: &mut &'a [u8]) -> Result<Node<'a>> {
     let tag = original[0];
     ensure!(tag != 0, "end-of-contents is forbidden in DER");
     ensure!(tag & 31 != 31, "high-tag-number DER is unsupported");
-    let mut header = 2usize;
-    let mut len = original[1] as usize;
+    sized(input, 1)
+}
+
+/// [`take`], of a tag number of 31 or more too, up to `i32::MAX`, as OpenSSL
+/// reads one: such a node's `tag` is its first identifier octet, which holds
+/// the class and the form and not the number.
+#[cfg(feature = "verify-core")]
+pub(crate) fn take_any<'a>(input: &mut &'a [u8]) -> Result<Node<'a>> {
+    if input.first().is_none_or(|first| first & 31 != 31) {
+        return take(input);
+    }
+    let mut number = 0u32;
+    for (at, octet) in input.iter().enumerate().skip(1) {
+        ensure!(number <= (i32::MAX as u32) >> 7, "DER tag number overflow");
+        number = number << 7 | u32::from(octet & 127);
+        ensure!(number != 0, "noncanonical DER tag number");
+        if octet & 128 == 0 {
+            ensure!(number >= 31, "noncanonical DER tag number");
+            return sized(input, at + 1);
+        }
+    }
+    anyhow::bail!("truncated DER header")
+}
+
+/// The element at the start of `input` whose identifier has `identifier`
+/// octets.
+fn sized<'a>(input: &mut &'a [u8], identifier: usize) -> Result<Node<'a>> {
+    let original = *input;
+    ensure!(original.len() > identifier, "truncated DER header");
+    let tag = original[0];
+    let mut header = identifier + 1;
+    let mut len = original[identifier] as usize;
     if len & 128 != 0 {
         let count = len & 127;
         ensure!(count > 0 && count <= 4, "invalid DER length");
         ensure!(
-            original.len() >= 2 + count && original[2] != 0,
+            original.len() >= header + count && original[header] != 0,
             "invalid DER length"
         );
         len = 0;
-        for b in &original[2..2 + count] {
+        for b in &original[header..header + count] {
             len = (len << 8) | *b as usize;
         }
         ensure!(len >= 128, "noncanonical DER length");
@@ -99,7 +129,7 @@ pub(crate) fn tbs_issuer(der: &[u8], version_tag: u8, index: usize) -> Option<&[
 
 #[cfg(all(test, feature = "verify-core"))]
 mod tests {
-    use super::tbs_issuer;
+    use super::{take, tbs_issuer};
     use ::der::{Decode, Encode};
     use alloc::vec::Vec;
 
@@ -146,6 +176,19 @@ mod tests {
         assert_eq!(tbs_issuer(&v2[..v2.len() - 1], 0x02, 1), None);
         assert_eq!(tbs_issuer(&[v2.as_slice(), &[0]].concat(), 0x02, 1), None);
         assert_eq!(tbs_issuer(&[], 0x02, 1), None);
+    }
+
+    /// A length is read in its shortest form alone, of up to four octets.
+    #[test]
+    fn a_length_is_read_in_its_shortest_form() {
+        let whole = |length: &[u8], octets: usize| {
+            let der = [&[0x04][..], length, &alloc::vec![0; octets]].concat();
+            take(&mut der.as_slice()).is_ok_and(|node| node.body.len() == octets)
+        };
+        assert!(whole(&[0x7f], 0x7f) && whole(&[0x81, 0x80], 0x80));
+        assert!(whole(&[0x82, 1, 0], 0x100) && whole(&[0x84, 1, 0, 0, 0], 1 << 24));
+        assert!(!whole(&[0x81, 0x7f], 0x7f) && !whole(&[0x82, 0, 0x80], 0x80));
+        assert!(!whole(&[0x80], 0) && !whole(&[0x81, 0], 0) && !whole(&[0x81], 0));
     }
 
     #[test]

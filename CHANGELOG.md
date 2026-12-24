@@ -35,6 +35,16 @@ tracking"); a release renames that section to its version.
   ([PATH-042](docs/path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256),
   [migration note](docs/library.md#an-error-names-a-certificate-by-its-subject-and-sha-256);
   LIMIT-T053).
+- A CRL whose issuingDistributionPoint holds a name rssig could not decode, such
+  as an x400Address or a directoryName with a UniversalString, is now matched by
+  its names, as OpenSSL matches it, and so are the names of such an
+  issuerAltName: such a CRL alone can clear a certificate its name matches, and
+  its revocations count. Before, its revocations were ignored beside a full CRL,
+  and alone it was `invalid_crl`. A partition that matches no name of such an
+  issuerAltName no longer revokes, unless OpenSSL may find a match that rssig
+  does not ([CRL-010](docs/crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches),
+  [migration note](docs/library.md#a-distribution-point-name-in-a-form-x509-cert-does-not-decode-is-matched);
+  CRL-T130).
 - A CRL whose issuingDistributionPoint names its point relative to the CRL
   issuer is now used, as OpenSSL and Bouncy Castle use it: such a CRL alone can
   clear a certificate its name matches, or revoke it, and as the newest usable
@@ -549,10 +559,8 @@ tracking"); a release renames that section to its version.
   certificate that was `revocation_unknown`, or `invalid_crl`
   (`distribution_point_scope`) for a certificate that lists no points, now
   verifies when the partition does not list it (CRL-009, CRL-010, CRL-021).
-  For a certificate whose issuerAltName rssig cannot read (such as one
-  holding an x400Address or a UniversalString in a directoryName, PATH-T012,
-  PATH-T050), every named partition's listing counts and none decides on its
-  issuerAltName.
+  For a certificate whose issuerAltName is malformed or repeated, every named
+  partition's listing counts and none decides on its issuerAltName.
 - `tests/cases.json` drops the five remaining cases that repeated another
   case's input, command and expectation, and their twins keep every verdict:
   `wsh-independent-jsign-vbs-parser`, `rdp-bad-independent-setting-parser`,
