@@ -443,11 +443,21 @@ check which Rust tests must take over. Where those checks go:
 | CRL header fields, a root's name forms (PATH-034) | Rust tests on `Crl` and `Certificate` |
 | decoded fields on MSI, script, RDP, MSIX | Rust tests |
 
-INSPECT-T006 counts them again. The figure of 49 was counted without
-`subject` in an error's certificate, which keeps the checks of a subject in the
-case, so for those it is an upper estimate. The recommended shape also drops
-`trust.required_eku` and `trust.lifetime_signing` from the answer, which 65
-cases assert on a signature, so the total may be higher.
+INSPECT-T006 counted them again, by the rule
+[its record](inspect-t006.md#the-rule-that-counts) states: 330 checks of a
+decoded field in a certificate's or a CRL's report, in 72 `verify` cases, where a
+script had found 24 cases for `parse` and the owner was told of about 49 for
+Rust tests. Each now has a home, which `tests/decoded-field-homes.tsv` names: 137 checks, of 52
+cases, are made by a `parse` case on the same fixture (3 cases that were
+there and 38 new ones), and 193, of 21 cases, by a Rust test that reads the
+object (one case has both). The table above was the estimate, and two of its rows
+went otherwise: the validity dates of a certificate that a PE file carries
+have their home in a `parse` case, and `undecoded_extensions` in an error has
+a home as every other counted member has. The count leaves out what is no
+decoded field:
+the recommended shape also drops `trust.required_eku` and
+`trust.lifetime_signing` from the answer, which 65 cases assert on a
+signature, and step 4 gives those their Rust tests.
 
 | Assertion today | New home |
 | --- | --- |
@@ -479,7 +489,8 @@ exits 2 on the base verifier, which does not know the option, and is listed:
 step 3's pull request lists those as expected.
 
 **The guard for assertions.** Each step that removes or renames something a
-case asserts adds rows to `docs/tasks/limit-t043-moved-assertions.tsv` (new),
+case asserts adds rows to `tests/moved-assertions.tsv` (new; a file under
+`docs/tasks/` is named for a task alone, which a repository test requires),
 which stays as the record of the move: one row for each case and removed
 pointer of `json`, `json_absent` or `contains`, with the case or Rust test that
 now checks it, or why nothing has to. A `json_absent` pointer under a member
@@ -487,7 +498,15 @@ the step renames or drops takes a row too, or is repointed: left alone it names
 a member nothing writes, and checks nothing. The pull request's reviewer lists
 both kinds again from the base's and the head's `tests/cases.json` and requires
 a row or a repointing for each. Nothing merges with an assertion that has no
-new home.
+new home. Step 2's table, `tests/decoded-field-homes.tsv`, already names
+the home of each decoded-field check, and a repository test holds each of its
+rows to an assertion that is still in its case: a step that removes one moves
+its row here, after it has run that table's recount for the `verify` cases
+added since (`cargo test --locked --test repository
+every_counted_check_has_a_row -- --ignored`). Step 5, the last that removes a member, deletes that table and
+its test (`tests/repository/decoded_field_homes.rs`): a row left then is of a
+member the result keeps, whose check stays in its `verify` case and needs no
+other home.
 
 Rules for every step:
 
@@ -536,7 +555,7 @@ step 5 needs it.
 | --- | --- | --- | --- | --- |
 | 1 | LIB-T037 | public certificate and CRL objects with `from_der` and readers, `inspect::certificate`; only additions | none | none (LIB-T036, the split of `engine/src/trust.rs`, merged as PR #372) |
 | 2 | INSPECT-T006 | the new `parse` cases, and Rust tests for the checks that leave the case list; nothing removed | added only | none (LIB-T037 merged as PR #385) |
-| 3 | CLI-T021 | `--include`, PEM for results that are not rejections; `signatures[].path` and `timestamp_verification.path`; both beside today's output | added; the chain checks move to `path` | INSPECT-T006 |
+| 3 | CLI-T021 | `--include`, PEM for results that are not rejections; `signatures[].path` and `timestamp_verification.path`; both beside today's output | added; the chain checks move to `path` | none (INSPECT-T006 merged as PR #394) |
 | 4 | LIMIT-T043 | `Verification`, `Rejection`, `Signature`, `Answer`, `policy`, `warnings`, `timestamp` as an object, `schema_version` 2; POLICY-003 and CRL-065 rewritten; the report types it replaces deleted | most of the 400 | CLI-T021 |
 | before 5 | LIMIT-T055 | a failure that names certificates to ask about carries them as typed values; no product code in the engine reads a value out of `details` (copying the map whole stays), which a source scan guards | none | none |
 | 5 | LIMIT-T053 | errors name certificates by subject and SHA-256, CRLs by SHA-256 and header, and build no `CertificateReport` or `FailureCrlReport`; `FailureCrlReport` goes | the rest | LIMIT-T043, LIMIT-T055 |
@@ -557,6 +576,18 @@ grep -rnwE 'CertificateReport|FailureCrlReport' engine/src --include=*.rs --excl
 A text search misses a read made through an inferred type, so the task then
 proves its list with the compiler: with `details` renamed, or the types
 deleted, in every feature set `make lint` checks, each reader left is an error.
+
+Neither search reads `tests/`. The tests of `tests/cli/signer_certificates.rs`
+(INSPECT-T006) are the home of decoded-field checks on MSI, MSIX, PowerShell
+and RDP files, and take a certificate's DER from `der_hex` in the command's
+result. The step that removes the member a test reads, step 4 for a signer and
+a path's certificate and step 5 for the certificate an error holds, gives that
+test the object from the library's result in its place, in the same pull
+request. A step that removes an assertion which a row of
+`tests/decoded-field-homes.tsv` names, step 3 for a path's among them, runs
+that table's recount first and
+moves the row, and step 5 deletes the table and its test, as "The guard for
+assertions" says.
 
 Step 3 restates [compatibility.md](../compatibility.md#raw-der), which says an
 encoding is printed as lowercase hexadecimal: PEM is the same bytes in base64.
@@ -937,13 +968,19 @@ Step 1 (LIB-T037) settled its three, in PR #385
   with the `UndecodedReason`. The object holds the decoding, so no other
   reader can fail.
 
-Step 2 (INSPECT-T006):
+Step 2 (INSPECT-T006) settled its two, in PR #394
+([its record](inspect-t006.md)):
 
-- The script of the owner's answers found 24 cases whose decoded fields move to
-  a `parse` case, and that `parse` already prints every field they assert: to
-  confirm case by case.
-- Which Rust tests take the checks over, and their recount; the classification
-  has had no second reader.
+- Case by case, 52 cases have decoded-field checks that a `parse` case makes:
+  `parse` prints every member they assert of a certificate a PE file
+  carries, the certificates of a timestamp token among them. It prints no
+  decoded field of a root that only the store holds or of a CRL, and nothing
+  of a file it does not read.
+- Those are the checks of the Rust tests, in `engine/tests/x509.rs` for a
+  root or a CRL the command is given as a file and in
+  `tests/cli/signer_certificates.rs` for a certificate of an MSI, MSIX,
+  PowerShell or RDP file. The recount is in "Tests", and what steps 4 and 5
+  owe the tests of the second file is in "Order of work".
 
 Step 3 (CLI-T021):
 

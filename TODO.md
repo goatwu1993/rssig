@@ -1460,7 +1460,7 @@ that.
   docs give EOPNOTSUPP for a socket on macOS (LIB-T020, PR #182) but no test opens one on either OS; only the errno-to-name mapping is unit-tested (found in the audit of task reports, 2026-12-09).
 - [ ] **CLI-T021** feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON.
   Step 3 of the redesigned result, beside today's output; its PR finishes the accepted-file part of CRL-T142
-  ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)). Waits for INSPECT-T006.
+  ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)).
 
 ### DOC
 
@@ -1567,9 +1567,6 @@ that.
   CLI `format-detection`). Detecting could turn a rejection into a successful
   inspection (`parse-pe-catalog` would exit 0), so it is asked first (AGENTS.md
   "Pre-1.0 flow" item 1). From CAT-T002.
-- [ ] **INSPECT-T006** test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test.
-  Step 2 of the redesigned result: adds the replacements and removes nothing
-  ([limit-t043.md](docs/tasks/limit-t043.md#tests)).
 
 ### ALG
 

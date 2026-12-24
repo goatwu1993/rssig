@@ -7,7 +7,7 @@
 mod crosscheck;
 use rssig_engine::{
     TrustLoadErrorCode, TrustStore, VerifyOptions,
-    domain::UndecodedReason,
+    domain::{DistinguishedName, UndecodedReason},
     inspect,
     x509::{Certificate, Crl, DecodeError},
 };
@@ -557,4 +557,155 @@ fn the_objects_are_send_and_sync() {
         .join()
         .unwrap();
     assert_eq!(subject, root.subject().display);
+}
+
+// The checks of decoded fields that `verify` cases make of a certificate or
+// a CRL the command is given as a file (`tests/decoded-field-homes.tsv`
+// names the cases): read here from the same file through the objects.
+
+fn fixture(name: &str) -> Vec<u8> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../tests/fixtures")
+        .join(name);
+    std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
+/// Asserts that the attribute has each member of `expected` with its value
+/// and none of `absent`.
+fn attribute_holds(
+    name: &DistinguishedName,
+    (rdn, of): (usize, usize),
+    expected: Value,
+    absent: &[&str],
+) {
+    // A case's list is compared whole, so it says how many RDNs the name
+    // has and how many attributes the RDN has.
+    assert_eq!(name.rdns.len(), of, "{name:?}");
+    assert_eq!(name.rdns[rdn].len(), 1);
+    let read = serde_json::to_value(&name.rdns[rdn][0]).unwrap();
+    for (member, value) in expected.as_object().unwrap() {
+        assert_eq!(&read[member], value, "rdn {rdn}, `{member}`: {read}");
+    }
+    for member in absent {
+        assert!(read.get(member).is_none(), "rdn {rdn}, `{member}`: {read}");
+    }
+}
+
+const UNIVERSAL_ROOT_NAME: &str = "0000007200000073000000730000006900000067000000200000007400000065000000730000007400000020000000720000006f0000006f00000074";
+
+#[test]
+fn a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute() {
+    let issuer = |name: &str| Crl::from_der(&fixture(name)).unwrap().issuer();
+    attribute_holds(
+        &issuer("crl-root-issuer-bmp.crl"),
+        (0, 1),
+        json!({"oid": "2.5.4.3", "asn1_tag": "bmp_string", "value": "rssig test root"}),
+        &[],
+    );
+    // A TeletexString has no text the report gives: its octets alone.
+    attribute_holds(
+        &issuer("crl-root-issuer-teletex.crl"),
+        (0, 1),
+        json!({"oid": "2.5.4.3", "asn1_tag": "teletex_string",
+            "raw_value_hex": "5253534947205465737420526f6f74"}),
+        &["value"],
+    );
+    attribute_holds(
+        &issuer("crl-root-issuer-visible.crl"),
+        (0, 1),
+        json!({"oid": "2.5.4.3", "asn1_tag": "visible_string", "value": "rssig  Test Root"}),
+        &[],
+    );
+    attribute_holds(
+        &issuer("crl-root-issuer-universal.crl"),
+        (0, 1),
+        json!({"oid": "2.5.4.3", "asn1_tag": "universal_string", "value": "rssig test root",
+            "raw_value_hex": UNIVERSAL_ROOT_NAME}),
+        &[],
+    );
+    attribute_holds(
+        &issuer("crl-root-issuer-universal-no-next-update.crl"),
+        (0, 1),
+        json!({"oid": "2.5.4.3", "asn1_tag": "universal_string", "value": "rssig test root"}),
+        &[],
+    );
+    // serialNumber has no short name, so the attribute is given by OID alone.
+    let unrelated = issuer("crl-unrelated-issuer-serial-number.crl");
+    attribute_holds(
+        &unrelated,
+        (0, 2),
+        json!({"oid": "2.5.4.3", "name": "CN", "value": "unrelated test root"}),
+        &[],
+    );
+    attribute_holds(
+        &unrelated,
+        (1, 2),
+        json!({"oid": "2.5.4.5", "value": "7", "asn1_tag": "printable_string",
+            "raw_value_hex": "37"}),
+        &["name"],
+    );
+}
+
+#[test]
+fn a_root_keeps_the_string_type_and_the_value_of_its_names() {
+    let root = Certificate::from_der(&fixture("universal-names-root.der")).unwrap();
+    for name in [root.subject(), root.issuer()] {
+        attribute_holds(
+            &name,
+            (0, 1),
+            json!({"oid": "2.5.4.3", "asn1_tag": "universal_string", "value": "rssig test root",
+                "raw_value_hex": UNIVERSAL_ROOT_NAME}),
+            &[],
+        );
+    }
+}
+
+#[test]
+fn a_root_gives_its_version_and_says_that_it_has_no_key_usage() {
+    let version_1 = Certificate::from_der(&fixture("root-v1.der")).unwrap();
+    assert_eq!(version_1.version(), 1);
+    let no_key_usage = Certificate::from_der(&fixture("crl-root-no-key-usage.der")).unwrap();
+    assert_eq!(
+        no_key_usage
+            .key_usage()
+            .unwrap()
+            .map(|usage| usage.critical),
+        None
+    );
+}
+
+#[test]
+fn a_crl_gives_its_signature_algorithm_and_each_extension_whole() {
+    let ecdsa_sha256 = json!({"oid": "1.2.840.10045.4.3.2", "name": "ecdsa_sha256"});
+    let algorithm = |crl: &Crl| serde_json::to_value(crl.signature_algorithm()).unwrap();
+    assert_eq!(algorithm(&Crl::from_der(ROOT_CRL).unwrap()), ecdsa_sha256);
+    // The two CRLs whose values a failure's report cuts (CRL-065): the object
+    // gives each extension whole, the value of 257 octets too.
+    let extension = |arc: u8, octets: usize| {
+        json!({"oid": format!("1.3.6.1.4.1.99999.58.{arc}"), "critical": false,
+            "value_der_hex": "5a".repeat(octets)})
+    };
+    let expected = json!([
+        {"oid": "2.5.29.20", "critical": false, "value_der_hex": "020101"},
+        extension(1, 256),
+        extension(2, 257),
+        extension(3, 1),
+        extension(4, 1),
+        extension(5, 1),
+        extension(6, 1),
+        extension(7, 1),
+        extension(8, 1),
+    ]);
+    for name in [
+        "crl-root-past-report-bounds-revoked.crl",
+        "crl-root-past-report-bounds-expired.crl",
+    ] {
+        let crl = Crl::from_der(&fixture(name)).unwrap();
+        assert_eq!(algorithm(&crl), ecdsa_sha256, "{name}");
+        assert_eq!(
+            serde_json::to_value(crl.extensions()).unwrap(),
+            expected,
+            "{name}"
+        );
+    }
 }

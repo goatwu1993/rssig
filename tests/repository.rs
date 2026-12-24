@@ -19,6 +19,8 @@ mod compatibility;
 mod crosscheck;
 #[path = "repository/cycle.rs"]
 mod cycle;
+#[path = "repository/decoded_field_homes.rs"]
+mod decoded_field_homes;
 #[path = "repository/doc_examples.rs"]
 mod doc_examples;
 #[path = "repository/fuzz_seed_exclude.rs"]

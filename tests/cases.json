@@ -40540,6 +40540,1448 @@
       }
     },
     {
+      "id": "cli-report-vocabulary-parse-purpose-and-attribute-names",
+      "input": "good-pe64.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                        "extended_key_usage": {
+                          "usages": [
+                            {
+                              "oid": "1.3.6.1.5.5.7.3.3",
+                              "name": "code_signing"
+                            }
+                          ]
+                        },
+                        "subject": {
+                          "rdns": [
+                            [
+                              {
+                                "asn1_tag": "utf8_string",
+                                "name": "CN",
+                                "oid": "2.5.4.3",
+                                "raw_value_hex": "72737369672074657374207075626c6973686572",
+                                "value": "rssig test publisher"
+                              }
+                            ]
+                          ]
+                        }
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cli-absent-values-parse-extended-key-usage-without-a-name",
+      "input": "time-lifetime-valid.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "8536add53d4af2934a64fb514161934410b7a75bc1cd4b6f6fb573a2607aa87d",
+                        "extended_key_usage": {
+                          "critical": true,
+                          "usages": [
+                            {
+                              "oid": "1.3.6.1.5.5.7.3.3",
+                              "name": "code_signing"
+                            },
+                            {
+                              "oid": "1.3.6.1.4.1.311.10.3.13"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {},
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/1/name"
+        ]
+      }
+    },
+    {
+      "id": "path-015-good-parse-leaf-malformed-ku",
+      "input": "bad-path-leaf-malformed-ku.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "36be1c282117af672cc30a56876bb98c84058ef9cafc9533e8a74de9dd8c470b",
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.15",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-015-good-parse-leaf-malformed-eku",
+      "input": "bad-path-leaf-malformed-eku.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "e6ea32b9f7399d2ac365164b422b3675dcee2323ffaaa8082d58962277669da4",
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.37",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-015-good-parse-ca-malformed-bc",
+      "input": "bad-path-ca-malformed-bc.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "349b41290715575e8414cd6c9b8b652c12172ed6bd0006bd50e11c4d773b57b9",
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.19",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-015-good-parse-ca-malformed-ku",
+      "input": "bad-path-ca-malformed-ku.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "c07f0dbb86a4c35a53d281b081cc209b9864195127b190734f698e21c73db73d",
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.15",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-015-good-parse-ca-malformed-eku",
+      "input": "bad-path-ca-malformed-eku.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "43ba7926d87f486ef70559cd83ff974e37f2547b31ab3acdcc7c25b693e9281a",
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.37",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-015-good-parse-ca-malformed-bc-first",
+      "input": "good-path-ca-malformed-bc-first.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "349b41290715575e8414cd6c9b8b652c12172ed6bd0006bd50e11c4d773b57b9",
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.19",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-015-good-parse-tsa-malformed-ski",
+      "input": "tsa-malformed-ski.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "c3c1ab2339bec830f114738b27f5701a863bbb1964a3a3a4513197357de5b8ef",
+                        "basic_constraints": {
+                          "ca": false,
+                          "critical": true
+                        },
+                        "key_usage": {
+                          "critical": true,
+                          "usages": [
+                            "digital_signature",
+                            "content_commitment"
+                          ]
+                        },
+                        "extended_key_usage": {
+                          "critical": true,
+                          "usages": [
+                            {
+                              "name": "time_stamping",
+                              "oid": "1.3.6.1.5.5.7.3.8"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions",
+          "/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/path_length"
+        ]
+      }
+    },
+    {
+      "id": "path-015-good-parse-tsa-malformed-eku",
+      "input": "tsa-malformed-eku.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "202bee389a0ac503b7791ae0c6e29ef2c34585a2a59e32e167d17c85457d961e",
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.37",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage"
+        ]
+      }
+    },
+    {
+      "id": "path-015-good-parse-tsa-malformed-bc",
+      "input": "tsa-malformed-bc.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "a0bce59616fd47db70e7f91ae02593169dc64204db8150e9746f4c8a9efb8bc8",
+                        "key_usage": {
+                          "critical": true,
+                          "usages": [
+                            "digital_signature",
+                            "content_commitment"
+                          ]
+                        },
+                        "extended_key_usage": {
+                          "critical": true,
+                          "usages": [
+                            {
+                              "name": "time_stamping",
+                              "oid": "1.3.6.1.5.5.7.3.8"
+                            }
+                          ]
+                        },
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.19",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints"
+        ]
+      }
+    },
+    {
+      "id": "path-015-good-parse-tsa-malformed-ku",
+      "input": "tsa-malformed-ku.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "9244d1269fa78c0c57fd6741dc9951a01340584c68ed3c24b4a91a372e93b7c9",
+                        "basic_constraints": {
+                          "ca": false,
+                          "critical": true
+                        },
+                        "extended_key_usage": {
+                          "critical": true,
+                          "usages": [
+                            {
+                              "name": "time_stamping",
+                              "oid": "1.3.6.1.5.5.7.3.8"
+                            }
+                          ]
+                        },
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.15",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/path_length",
+          "/results/0/signatures/0/certificate_choices/2/certificate/key_usage"
+        ]
+      }
+    },
+    {
+      "id": "path-015-good-parse-tsa-counter-malformed-eku",
+      "input": "tsa-counter-malformed-eku.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "202bee389a0ac503b7791ae0c6e29ef2c34585a2a59e32e167d17c85457d961e",
+                        "basic_constraints": {
+                          "ca": false,
+                          "critical": true
+                        },
+                        "key_usage": {
+                          "critical": true,
+                          "usages": [
+                            "digital_signature",
+                            "content_commitment"
+                          ]
+                        },
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.37",
+                            "reason": "malformed_extension"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/path_length",
+          "/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage"
+        ]
+      }
+    },
+    {
+      "id": "path-015-good-parse-leaf-repeated-eku",
+      "input": "bad-path-leaf-repeated-eku.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "a088cbc9366e7505d4292022aae2bb20ff8f1248e707bd048df9f9b7273a8f07",
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.37",
+                            "reason": "repeated_extension"
+                          }
+                        ]
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-015-good-parse-ca-repeated-bc",
+      "input": "bad-path-ca-repeated-bc.exe",
+      "decision": "PATH-015",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "badfdb719d92c697328130e08c52f3eb89f8bad04d541b6e73999e0c763e8adc",
+                        "undecoded_extensions": [
+                          {
+                            "oid": "2.5.29.19",
+                            "reason": "repeated_extension"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-033-parse-ca-extension-oid-wide-arc",
+      "input": "good-path-ca-extension-oid-wide-arc.exe",
+      "decision": "PATH-033",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "b44b161e6f351047c28e755767eeb23d311bd7024e0ccde84e41315350acaab9"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/1/certificate/extensions/4/oid": "2.5.29.4294967310"
+        }
+      }
+    },
+    {
+      "id": "path-033-parse-leaf-name-oid-wide-arc",
+      "input": "good-path-leaf-name-oid-wide-arc.exe",
+      "decision": "PATH-033",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "0722ef06e2c001c09015d0d7396a144fefb7dc10deb8fc93fe9ffab5a723777e"
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/1/0/name"
+        ],
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/1/0/oid": "2.5.4.4294967299"
+        }
+      }
+    },
+    {
+      "id": "path-033-parse-ca-eku-padded-purpose",
+      "input": "good-path-ca-eku-padded-purpose.exe",
+      "decision": "PATH-033",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "0dd7ea16d00b02f4decbdc6545d338147254ca5cb14b2a23d639a18587d2ec12"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/1/certificate/extended_key_usage"
+        ],
+        "contains": {
+          "/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/oid": "2.5.29.37",
+          "/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/reason": "malformed_extension"
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-leaf-not-after-fraction",
+      "input": "time-leaf-not-after-fraction.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "2a22c17ac39bf84d4458ef43ad34b53ead951b58ddbd6142a13649e275f083cb",
+                        "not_after": 1799998000
+                      }
+                    },
+                    {},
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-intermediate-not-after-fraction",
+      "input": "time-intermediate-not-after-fraction.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "2a40058057c5b060282f1ba7f703632f59d08d335ebdd88d46436a06e0b0d11b",
+                        "not_after": 1799998000
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-intermediate-not-after-fraction-rollover",
+      "input": "time-intermediate-not-after-fraction-rollover.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde",
+                        "not_after": 1800009000
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-intermediate-rollover-not-after-fraction",
+      "input": "time-intermediate-rollover-not-after-fraction.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "bff5a1e51d2d7ffc8328bcd7bef0741657bb9f8a910cd7b33bd186eec34c9aaf",
+                        "not_after": 1800009000
+                      }
+                    },
+                    {},
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-tsa-intermediate-not-after-fraction",
+      "input": "time-tsa-intermediate-not-after-fraction.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "8ecedf96d249cc77d77cc52c17a74afd0164acb6a44f23e4d6c76358b6b97104",
+                        "not_after": 1799998000
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-tsa-intermediate-not-after-fraction-rollover",
+      "input": "time-tsa-intermediate-not-after-fraction-rollover.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "c0b820887eecda2c12943e1b855d11992ddb9665b3833837ba9ae14be6657d16",
+                        "not_after": 1800009000
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-root-not-after-fraction",
+      "input": "time-root-not-after-fraction.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844",
+                        "not_after": 1800010000
+                      }
+                    },
+                    {},
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-intermediate-rollover",
+      "input": "time-lifetime-intermediate-rollover.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "6e2deff24bfe4eb67f8236185b2f9888721cc47d4d86695d3b587a664c87fd18",
+                        "not_before": 1799996000
+                      }
+                    },
+                    {
+                      "certificate": {
+                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde",
+                        "not_before": 1799991000
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-intermediate-late-ca-usage",
+      "input": "time-lifetime-intermediate-late-ca-usage.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "6e2deff24bfe4eb67f8236185b2f9888721cc47d4d86695d3b587a664c87fd18",
+                        "not_before": 1799996000
+                      }
+                    },
+                    {},
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-intermediate-ca-usage-late",
+      "input": "time-lifetime-intermediate-ca-usage-late.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "11bcf3ee34ea1bf0e70ce18e9964c7c6181ba5ea4e0b73308d24d427bf6af576",
+                        "not_before": 1799996000
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-chain-ca-usage-late",
+      "input": "time-lifetime-chain-ca-usage-late.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "b2a757f653dbb7df0829d0e398d9f3ab46bbd44d8f1983e422c09d3c28e98714",
+                        "not_before": 1799996000
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-chain-late-ca-usage",
+      "input": "time-lifetime-chain-late-ca-usage.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "9b82bf19150efd2910b1573ebf7b45947edf4d9e2b31c79710886d3e427ab1c2",
+                        "not_before": 1799996000
+                      }
+                    },
+                    {},
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-leaf-not-before-exact",
+      "input": "time-lifetime-leaf-not-before-exact.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "ad281cf15786521a6736615a6dd7f306e265476319039fc8347365ec404815f7",
+                        "not_before": 1799995000
+                      }
+                    },
+                    {},
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-intermediate-not-before-exact",
+      "input": "time-lifetime-intermediate-not-before-exact.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "045ea4dd0b25d33eb772fca39ed025ab5e2063917bc89e7d92a968cb60634ac4",
+                        "not_before": 1799995000
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-intermediate-not-before-early",
+      "input": "time-lifetime-intermediate-not-before-early.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "113dc3f0569b26d97ec35b48ac06d137262fdae383b88c069ddf596f2c1c7f75",
+                        "not_before": 1799995001
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-intermediate-expired-then-not-after-fraction",
+      "input": "time-intermediate-expired-then-not-after-fraction.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "dc404298edabedf201d71cad5f4a8024ac62cac5fdba03ff23a1a674675caa52",
+                        "not_after": 1799998000
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-leaf-late-intermediate",
+      "input": "time-lifetime-leaf-late-intermediate.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "c0afc4108ff3f7bede44892e6cc9817b15b2309bf5bbdc909827ee6870890989",
+                        "not_before": 1799996000
+                      }
+                    },
+                    {},
+                    {},
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-leaf-late-unknown-issuer",
+      "input": "time-lifetime-leaf-late-unknown-issuer.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "ef68cecd40adfb7ddce32ff73d25a833c3ae63fa21ed575e8691559c13d5ac8d",
+                        "not_before": 1799996000
+                      }
+                    },
+                    {},
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-wrongly-signed-intermediate-late",
+      "input": "time-lifetime-wrongly-signed-intermediate-late.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {},
+                    {},
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "11bcf3ee34ea1bf0e70ce18e9964c7c6181ba5ea4e0b73308d24d427bf6af576",
+                        "not_before": 1799996000
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "parse-certificate-fields-time-lifetime-intermediate-late",
+      "input": "time-lifetime-intermediate-late.exe",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "certificate": {
+                        "sha256": "62045626098dde4a4f710e4f914bfa10ad809d00f6ea019b43dd633e118f3b88",
+                        "not_before": 1799991000
+                      }
+                    },
+                    {},
+                    {
+                      "certificate": {
+                        "sha256": "6e2deff24bfe4eb67f8236185b2f9888721cc47d4d86695d3b587a664c87fd18",
+                        "not_before": 1799996000
+                      }
+                    },
+                    {}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-033-fetched-crl-with-a-wide-arc-extension-id-revokes",
       "decision": "PATH-033",
       "input": "crl-leaf-crl-dp.exe",
@@ -49355,7 +50797,8 @@
                     "chain": [
                       {},
                       {
-                        "version": 1
+                        "version": 1,
+                        "sha256": "2e934eed41b9f009652b8f86a4ea639278b8e87567f5dc716033a8ca4b6b2a1c"
                       }
                     ]
                   }
@@ -56702,7 +58145,8 @@
                   "validation_time": 1799998000,
                   "fractional_seconds": "5",
                   "certificate": {
-                    "not_after": 1799998000
+                    "not_after": 1799998000,
+                    "sha256": "2a22c17ac39bf84d4458ef43ad34b53ead951b58ddbd6142a13649e275f083cb"
                   }
                 }
               }
@@ -56854,7 +58298,8 @@
                     "not_after": 1799998000,
                     "subject": {
                       "display": "CN=SEC-09 intermediate"
-                    }
+                    },
+                    "sha256": "2a40058057c5b060282f1ba7f703632f59d08d335ebdd88d46436a06e0b0d11b"
                   }
                 }
               }
@@ -57001,7 +58446,8 @@
                         "subject": {
                           "display": "CN=SEC-09 intermediate"
                         },
-                        "not_after": 1800009000
+                        "not_after": 1800009000,
+                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
                       },
                       {}
                     ]
@@ -57051,7 +58497,8 @@
                         "subject": {
                           "display": "CN=SEC-09 intermediate"
                         },
-                        "not_after": 1800009000
+                        "not_after": 1800009000,
+                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
                       },
                       {}
                     ],
@@ -57101,7 +58548,8 @@
                         "subject": {
                           "display": "CN=SEC-09 intermediate"
                         },
-                        "not_after": 1800009000
+                        "not_after": 1800009000,
+                        "sha256": "bff5a1e51d2d7ffc8328bcd7bef0741657bb9f8a910cd7b33bd186eec34c9aaf"
                       },
                       {}
                     ]
@@ -57146,7 +58594,8 @@
                     "not_after": 1799998000,
                     "subject": {
                       "display": "CN=SEC-09 intermediate"
-                    }
+                    },
+                    "sha256": "2a40058057c5b060282f1ba7f703632f59d08d335ebdd88d46436a06e0b0d11b"
                   }
                 }
               }
@@ -57190,7 +58639,8 @@
                         "subject": {
                           "display": "CN=SEC-09 intermediate"
                         },
-                        "not_after": 1800009000
+                        "not_after": 1800009000,
+                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
                       },
                       {}
                     ]
@@ -57235,7 +58685,8 @@
                     "not_after": 1799998000,
                     "subject": {
                       "display": "CN=SEC-09 TSA intermediate"
-                    }
+                    },
+                    "sha256": "8ecedf96d249cc77d77cc52c17a74afd0164acb6a44f23e4d6c76358b6b97104"
                   }
                 }
               }
@@ -57284,7 +58735,8 @@
                           "subject": {
                             "display": "CN=SEC-09 TSA intermediate"
                           },
-                          "not_after": 1800009000
+                          "not_after": 1800009000,
+                          "sha256": "c0b820887eecda2c12943e1b855d11992ddb9665b3833837ba9ae14be6657d16"
                         },
                         {}
                       ]
@@ -57328,7 +58780,8 @@
                         "subject": {
                           "display": "CN=rssig test root"
                         },
-                        "not_after": 1800010000
+                        "not_after": 1800010000,
+                        "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
                       }
                     ]
                   },
@@ -57342,7 +58795,8 @@
                           "subject": {
                             "display": "CN=rssig test root"
                           },
-                          "not_after": 1800010000
+                          "not_after": 1800010000,
+                          "sha256": "240a0d897e8088d327bf395e4b083d3ef395189a3e001e6f367a01b91cbae844"
                         }
                       ]
                     }
@@ -57640,7 +59094,8 @@
                         "subject": {
                           "display": "CN=SEC-09 intermediate"
                         },
-                        "not_before": 1799991000
+                        "not_before": 1799991000,
+                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
                       },
                       {}
                     ]
@@ -57684,7 +59139,8 @@
                     "subject": {
                       "display": "CN=SEC-09 intermediate"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "6e2deff24bfe4eb67f8236185b2f9888721cc47d4d86695d3b587a664c87fd18"
                   }
                 }
               }
@@ -57728,7 +59184,8 @@
                     "subject": {
                       "display": "CN=SEC-09 intermediate"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "11bcf3ee34ea1bf0e70ce18e9964c7c6181ba5ea4e0b73308d24d427bf6af576"
                   }
                 }
               }
@@ -57772,7 +59229,8 @@
                     "subject": {
                       "display": "CN=SEC-09 intermediate 1"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "b2a757f653dbb7df0829d0e398d9f3ab46bbd44d8f1983e422c09d3c28e98714"
                   }
                 }
               }
@@ -57816,7 +59274,8 @@
                     "subject": {
                       "display": "CN=SEC-09 intermediate 0"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "9b82bf19150efd2910b1573ebf7b45947edf4d9e2b31c79710886d3e427ab1c2"
                   }
                 }
               }
@@ -58026,7 +59485,8 @@
                         "subject": {
                           "display": "CN=SEC-09 intermediate"
                         },
-                        "not_before": 1799991000
+                        "not_before": 1799991000,
+                        "sha256": "2644d8fe7b7a87314916d87dd0a2b1e196f6346c464dc794a69c3f84a490bcde"
                       },
                       {}
                     ]
@@ -58223,7 +59683,8 @@
                     "subject": {
                       "display": "CN=SEC-09 intermediate"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "6e2deff24bfe4eb67f8236185b2f9888721cc47d4d86695d3b587a664c87fd18"
                   }
                 }
               }
@@ -58330,7 +59791,8 @@
                     "lifetime_signing": true,
                     "chain": [
                       {
-                        "not_before": 1799995000
+                        "not_before": 1799995000,
+                        "sha256": "ad281cf15786521a6736615a6dd7f306e265476319039fc8347365ec404815f7"
                       },
                       {}
                     ]
@@ -58424,7 +59886,8 @@
                         "subject": {
                           "display": "CN=SEC-09 intermediate"
                         },
-                        "not_before": 1799995000
+                        "not_before": 1799995000,
+                        "sha256": "045ea4dd0b25d33eb772fca39ed025ab5e2063917bc89e7d92a968cb60634ac4"
                       },
                       {}
                     ]
@@ -58471,7 +59934,8 @@
                     "subject": {
                       "display": "CN=SEC-09 intermediate"
                     },
-                    "not_before": 1799995001
+                    "not_before": 1799995001,
+                    "sha256": "113dc3f0569b26d97ec35b48ac06d137262fdae383b88c069ddf596f2c1c7f75"
                   }
                 }
               }
@@ -58670,7 +60134,8 @@
                     "not_after": 1799998000,
                     "subject": {
                       "display": "CN=SEC-09 intermediate"
-                    }
+                    },
+                    "sha256": "dc404298edabedf201d71cad5f4a8024ac62cac5fdba03ff23a1a674675caa52"
                   }
                 }
               }
@@ -58716,7 +60181,8 @@
                     "subject": {
                       "display": "CN=SEC-09 lifetime-leaf-late-intermediate"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "c0afc4108ff3f7bede44892e6cc9817b15b2309bf5bbdc909827ee6870890989"
                   }
                 }
               }
@@ -58764,7 +60230,8 @@
                     "subject": {
                       "display": "CN=SEC-09 lifetime-leaf-late-intermediate"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "c0afc4108ff3f7bede44892e6cc9817b15b2309bf5bbdc909827ee6870890989"
                   }
                 }
               }
@@ -58809,7 +60276,8 @@
                     "subject": {
                       "display": "CN=SEC-09 lifetime-leaf-late-unknown-issuer"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "ef68cecd40adfb7ddce32ff73d25a833c3ae63fa21ed575e8691559c13d5ac8d"
                   }
                 }
               }
@@ -58854,7 +60322,8 @@
                     "subject": {
                       "display": "CN=SEC-09 intermediate"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "11bcf3ee34ea1bf0e70ce18e9964c7c6181ba5ea4e0b73308d24d427bf6af576"
                   }
                 }
               }
@@ -58965,7 +60434,8 @@
                     "subject": {
                       "display": "CN=SEC-09 intermediate"
                     },
-                    "not_before": 1799996000
+                    "not_before": 1799996000,
+                    "sha256": "6e2deff24bfe4eb67f8236185b2f9888721cc47d4d86695d3b587a664c87fd18"
                   }
                 }
               }
@@ -59009,7 +60479,8 @@
                     "subject": {
                       "display": "CN=SEC-09 lifetime-intermediate-late"
                     },
-                    "not_before": 1799991000
+                    "not_before": 1799991000,
+                    "sha256": "62045626098dde4a4f710e4f914bfa10ad809d00f6ea019b43dd633e118f3b88"
                   }
                 }
               }
