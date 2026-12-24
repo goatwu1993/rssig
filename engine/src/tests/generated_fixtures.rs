@@ -620,7 +620,7 @@ fn only_write_files_writes_fixtures() {
         [
             ("src/tests/bundle_report_figures.rs".to_owned(), 1),
             ("src/tests/generated_fixtures.rs".to_owned(), 1),
-            ("src/tests/held_memory.rs".to_owned(), 7),
+            ("src/tests/held_memory.rs".to_owned(), 8),
             ("src/tests/msi_fixtures.rs".to_owned(), 2),
             ("src/tests/set_aside_figures.rs".to_owned(), 1),
         ]

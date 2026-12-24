@@ -184,7 +184,7 @@ fn issue(
 const BARE: u32 = 2;
 
 /// The certificate of the second root.
-fn bare_root() -> Vec<u8> {
+pub(super) fn bare_root() -> Vec<u8> {
     let (name, own) = (named("root without a CRL"), key(BARE));
     let root = issue(50, name.clone(), &own, name, &own, false, 0);
     root.to_der().unwrap()
@@ -703,6 +703,23 @@ pub(super) fn expanding(xml: bool, members: Option<usize>) -> Vec<u8> {
         holds,
         members,
         octets: PART,
+    };
+    build(input).0
+}
+
+/// A package, or a bundle of `members` of it, whose one failing signature lists the 84
+/// CAs of [`many_chains`], each of an extKeyUsage of purposes, alone or, `beside`,
+/// nested in one that verifies; its signature parts expand to at most `octets` each.
+pub(super) fn failing_chains(beside: bool, members: Option<usize>, octets: usize) -> Vec<u8> {
+    let holds = if beside {
+        Holds::ChainsNested(Fill::Purposes)
+    } else {
+        Holds::Chains(Fill::Purposes)
+    };
+    let input = Input {
+        holds,
+        members,
+        octets,
     };
     build(input).0
 }

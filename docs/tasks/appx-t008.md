@@ -15,14 +15,14 @@ today; the fix flips the first row of its table (the
 `Tag(0x04: OCTET STRING)` spelling) to `false`.
 
 Since LIB-T015 the report's `asn1_tag` is a documented name (`octet_string`),
-so a mismatch's `details.certificate_subject` shows that name beside a
-spelling the comparison never uses.
+a spelling the comparison never uses. Since LIMIT-T053 a mismatch names the
+signer by its subject's text and SHA-256 (PATH-042), and shows no `asn1_tag`.
 
 ## To do
 
 - Treat an undecoded value on either side as a mismatch.
 - Add a fixture whose signer holds a non-string attribute, with a case that
-  pins the mismatch and, in the same case or a `cli-report-vocabulary-*`
+  pins the mismatch and, in a `cli-report-vocabulary-*`
   case, the attribute's non-string `asn1_tag` (`octet_string`) and
   `raw_value_hex`: `tests/cases.json` pins string tags only today.
 - Drop the `Debug` spelling from `canonical` in `engine/src/appx.rs`, and the

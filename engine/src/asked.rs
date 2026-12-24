@@ -1,6 +1,7 @@
 //! What an error that names certificates a CRL could settle carries of them,
-//! beside the reports its `details` hold (LIMIT-T055): why each is asked
-//! about, and the octets a CRL source is asked with.
+//! beside the names its `details` hold (LIMIT-T055): why each is asked
+//! about, and the octets a CRL source is asked with, which a caller of the
+//! error can take too (LIMIT-T053).
 use crate::report::DecodedCertificate;
 use alloc::sync::Arc;
 
@@ -20,7 +21,7 @@ pub(crate) enum Gap {
 impl Gap {
     pub(crate) const ALL: [Self; 3] = [Self::WithoutCrl, Self::Expired, Self::Replaceable];
 
-    /// The detail that lists the reports of these certificates: the only
+    /// The detail that lists the names of these certificates: the only
     /// place in the engine that holds the three names
     /// (`product_code_reads_nothing_out_of_details`).
     pub(crate) const fn key(self) -> &'static str {
@@ -35,17 +36,13 @@ impl Gap {
 /// A list of `T` for each [`Gap`], in the order of [`Gap::ALL`].
 pub(crate) type ByGap<T> = [T; Gap::ALL.len()];
 
-/// A certificate an error asks about, as the file holds it (PATH-031). It
+/// A certificate an error names, as the file holds it (PATH-031): one it asks
+/// about, or the one it is about. It
 /// shares its octets with the certificate they were decoded into, so an error,
 /// its outcome and their clones hold them once.
 #[derive(Clone)]
 pub(crate) struct AskedCertificate {
     sha256: Arc<str>,
-    // Only a source is asked with them.
-    #[cfg_attr(
-        not(any(feature = "retrieval", all(test, feature = "verify"))),
-        allow(dead_code)
-    )]
     der: Arc<[u8]>,
 }
 
@@ -57,12 +54,11 @@ impl AskedCertificate {
         }
     }
 
-    /// The SHA-256 of its octets, lowercase hex, as its report gives it.
+    /// The SHA-256 of its octets, lowercase hex, as its name gives it.
     pub(crate) fn sha256(&self) -> &str {
         &self.sha256
     }
 
-    #[cfg(any(feature = "retrieval", all(test, feature = "verify")))]
     pub(crate) fn der(&self) -> &Arc<[u8]> {
         &self.der
     }

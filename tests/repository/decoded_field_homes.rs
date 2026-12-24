@@ -66,7 +66,10 @@ fn counted(pointer: &str, absent: bool) -> bool {
     } else {
         !matches!(
             rest.as_slice(),
-            [] | ["sha256"] | ["subject", "display"] | ["subject", "common_names", ..]
+            // Which certificate it is; an error names one by these (PATH-042).
+            [] | ["sha256" | "subject" | "subject_length"]
+                | ["subject", "display"]
+                | ["subject", "common_names", ..]
         )
     }
 }
@@ -327,6 +330,14 @@ fn the_rule_counts_decoded_members_and_not_what_names_or_bounds() {
             true,
         ),
         ("/signatures/0/trust/chain/2/version", false, true),
+        // A certificate as an error names it, by a text or a length.
+        ("/error/details/certificate/subject", false, false),
+        ("/error/details/certificate/subject_length", true, false),
+        (
+            "/error/details/certificates_without_crl/0/subject",
+            false,
+            false,
+        ),
         ("/signatures/0/trust/chain/2/key_usage", true, true),
         (
             "/signatures/0/timestamp_verification/certificate/key_usage/usages/0",

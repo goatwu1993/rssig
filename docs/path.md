@@ -66,6 +66,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-039](#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it) | A path certificate must carry the key identifiers RFC 5280 requires of it | Observed | acceptance |
 | [PATH-040](#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it) | A name holding a BMPString or UTF8String that is no Unicode text refuses what holds it | Decided | acceptance |
 | [PATH-041](#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit) | A certificate with a name over 1 MiB or over 16,384 fields is refused as a limit | Observed | acceptance |
+| [PATH-042](#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256) | An error names a certificate by its subject and SHA-256 | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -191,7 +192,7 @@ to keep another extension does not loosen it:
   `certificate_chain`, with `details.reason` `unknown_critical_extension` (the
   reason CRL-012 gives a CRL's), `details.extension` its OID,
   `details.certificate_sha256` the signer and `details.certificate` its
-  report. A repeat (PATH-014), then a value that does not decode (PATH-013),
+  name (PATH-042). A repeat (PATH-014), then a value that does not decode (PATH-013),
   is reported first. As in PATH-013, the signer's own failure is judged before
   any usage, so it is reported over `invalid_eku` and `invalid_key_usage` at
   `certificate`, and the error has no `required_eku`, `lifetime_signing` or
@@ -208,7 +209,7 @@ to keep another extension does not loosen it:
   `certificate_sha256` under the conditions PATH-013 gives for an
   intermediate; as in every error a failed path search reports but the
   signing-time and fractional-expiry ones (TIME-013), `details.certificate`
-  is the signer's report and `required_eku` (with `lifetime_signing` and
+  names the signer and `required_eku` (with `lifetime_signing` and
   `signing_time` where they apply) is present. rssig's path builder itself
   rejects, while it builds the path, an intermediate with a critical
   extension outside the ten above, as webpki 0.103.16 does: that failure
@@ -361,7 +362,7 @@ extKeyUsage and which a future `RDP-` entry will state; TSA certificates
 follow TSA-003.
 
 Every `invalid_eku` at `certificate` carries the two details a path's
-`invalid_eku` carries: `details.certificate`, the signer's report, and
+`invalid_eku` carries: `details.certificate`, which names the signer (PATH-042), and
 `details.required_eku`, the usage asked for, as a dotted OID. This holds for
 a signer that omits the usage, for an MSIX/AppX signer without an
 extKeyUsage, for a `chain_carries_eku` failure, and for an RDP signer that
@@ -498,7 +499,7 @@ a byte above 0x7F does not decode.
   `check_extensions` before `check_revocation` (`x509_vfy.c`): a revoked
   malformed intermediate is reported as the malformed extension.
 - Whether the signer or an intermediate is malformed, `details.certificate`
-  is the signer's report.
+  names the signer (PATH-042).
   The signer's own failure is judged before any usage, so it has no
   `required_eku`, `lifetime_signing` or `signing_time` detail.
 - When one candidate lacks keyCertSign and another is rejected for a
@@ -589,7 +590,7 @@ a byte above 0x7F does not decode.
     `malformed_extension`, `details.certificate_sha256` the first such root in
     configuration order and `details.extension` the OID of the first such
     extension in it;
-    `details.certificate` is the signer's report, and `required_eku`,
+    `details.certificate` names the signer, and `required_eku`,
     `lifetime_signing` and `signing_time` are there as for a failed path
     search (TIME-013).
   - A signature whose timestamp's path ends at such a root is set aside, as
@@ -984,7 +985,7 @@ equal. It is judged where PATH-013 is, and reported the same way:
   configured root): `certificate_chain_invalid` at `certificate_chain`, with
   `details.reason` `repeated_extension`, `details.extension` the repeated OID
   and `details.certificate_sha256` the signer, and `details.certificate` its
-  report.
+  name (PATH-042).
 - An intermediate rejects each candidate path through it in the path
   callback, and path building goes on (PATH-009); it is named, with the same
   details, under the conditions PATH-013 gives for an intermediate. rssig's
@@ -2243,8 +2244,7 @@ whose name constraints accepted the path.
 ### PATH-015: A certificate report marks an extension it cannot decode
 
 A certificate report (the signer, each embedded certificate, each chain
-certificate, a `parse` certificate choice, a certificate in an error's
-details) decodes basicConstraints, keyUsage and extKeyUsage. For one that is
+certificate, a `parse` certificate choice) decodes basicConstraints, keyUsage and extKeyUsage. For one that is
 present and does not decode, or is repeated, the report is still built:
 
 - its field (`basic_constraints`, `key_usage`, `extended_key_usage`) is
@@ -2262,7 +2262,9 @@ The field names only those three extensions, because they are the ones the
 report decodes: it says what the report could not show and is no verdict on
 the certificate. A repeat or a malformed value of another extension shows
 only in `extensions`. Whether the certificate may be on a path is PATH-013's
-and PATH-014's.
+and PATH-014's. An error names a certificate and reports none (PATH-042): for a
+signer that fails for such an extension, `details.reason` and `details.extension`
+say which one and why.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -2420,7 +2422,10 @@ these details where the failure has them: `structure` for `trailing_data`
 (the dotted `oid` when its octets are an OID, and always the octets as `hex`;
 a purpose whose octets are none (no octets, an arc left open at the end, a
 padding 0x80 octet, or an arc past 128 bits) has no `oid`, and the message says `(not an OID)`), the required
-purpose being `details.required_eku`'s; `signature_algorithm` (and `public_key_algorithm`
+purpose being `details.required_eku`'s. It lists the first 16 purposes, in the certificate's order, with
+`present_ekus_omitted` the number of the others, left out when there are none, and the message lists the same 16
+and ends `and N more`; a purpose over 64 octets is `{length, sha256}`, of its octets, in place of `oid` and
+`hex`, and `a purpose of N octets` in the message; `signature_algorithm` (and `public_key_algorithm`
 for `signature_algorithm_key_mismatch`), each `{oid, hex}` with the dotted
 `oid` of an AlgorithmIdentifier that opens with one and always its content
 octets as `hex`. `details.reason` is not used: it names what rssig's own check
@@ -2450,6 +2455,14 @@ read is refused when loaded (PATH-011, TRUST-003), with the same words as its ca
     (PATH-039), have no webpki error to match:
     their words, code, stage and details are pinned by
     `rssigs_own_failures_are_reported_in_words`.
+  - Written choice (LIMIT-T053): an extKeyUsage may list tens of thousands of
+    purposes and an OID may be as long as its certificate, and under
+    `--signatures any` a result keeps such an error for each signature it sets
+    aside. 16 is what CRL-065 lists of a CRL's entries, and 64 octets hold any
+    registered purpose; both are rssig's own. The verdict reads every purpose. webpki's
+    report is cut alike (`webpki_path.rs`), and a purpose over 64 octets, whose
+    octets its error does not hold, is taken from it and not compared
+    (`a_long_purpose_is_taken_from_webpkis_report_and_its_neighbours_are_not`).
   - Written choice (PATH-T044): webpki's decoder drops an arc left open at
     the end, ignores a leading 0x80 octet and keeps an arc's low 56 bits, so
     reading a purpose as it does showed octets that are no OID (`2b 06 01 05
@@ -2504,8 +2517,8 @@ policies (PATH-027, PATH-029) is reported as `certificate_chain_invalid` at
   1000 nodes or its search's 100000 steps`.
 
 As in every error a failed path search reports but the signing-time and
-fractional-expiry ones (TIME-013), `details.certificate` is the signer's
-report and `required_eku` (with `lifetime_signing` and `signing_time` where they apply)
+fractional-expiry ones (TIME-013), `details.certificate` names the signer
+and `required_eku` (with `lifetime_signing` and `signing_time` where they apply)
 is present. The rejection is logged at debug level.
 
 - **Status:** Observed
@@ -2521,7 +2534,7 @@ is present. The rejection is logged at debug level.
 A certificate report's `der_hex`, and the `sha256` computed from it, are the
 bytes the certificate was decoded from: the embedded certificate as the file
 holds it (the signer, an embedded certificate, a chain intermediate, a `parse`
-certificate choice, the certificate in an error's details) or the configured
+certificate choice) or the configured
 root's file as given (a chain's root). They are never the decoded certificate
 encoded again (`cert.to_der()`). The two differ only for a certificate that
 decodes and does not re-encode to itself, such as one that writes out a
@@ -2539,9 +2552,10 @@ is every name an error or a result gives it. The `certificate_sha256` of
 PATH-006, PATH-013, PATH-014, PATH-028 and PATH-030's errors and of CRL-054's
 `invalid_key_usage` (a path certificate's, the signer's or a configured
 root's extension defect) is the SHA-256 of those bytes (PATH-T030), so it is
-the `sha256` of that certificate's report wherever one is given (the signer's
-`details.certificate`, the `chain` of a verification that passes) and of
-the certificate's bytes as the file holds them. The evidence of a certificate's
+the `sha256` an error names that certificate by (`details.certificate`,
+PATH-042), the one of its report in the `chain` of a verification that passes, and that of
+the certificate's bytes as the file holds them, which
+`VerificationError::certificate_der` gives. The evidence of a certificate's
 CRLs holds the bytes it was decoded from (CRL-T109), so the
 `affected_certificate` of a revocation error, the `certificate_sha256` of a
 CRL retrieval failure or artifact and of `decided_without_next_update`, and the `certificates_without_crl`,
@@ -2849,7 +2863,7 @@ tried before or after that path. Whether a path lacked keyCertSign is asked
 of every candidate path rssig's check rejected, wherever it stands among
 them, not of the one whose failure was kept. The report names no
 certificate of the rejected path and no `details.failure`: its
-`details.certificate` is the signer's. The rule replaces only an unknown
+`details.certificate` names the signer. The rule replaces only an unknown
 issuer: a failure the path builder ranks above one, on any path, is reported
 instead (PATH-025), and so is a search limit, which ranks with it, and,
 before the first request, the failure of a path passed over for its root
@@ -2890,6 +2904,51 @@ before the first request, the failure of a path passed over for its root
   narrow change of `good-path-cross-first.exe`, which verifies there, and
   `bad-path-cross-no-cert-sign-last.exe`, its certificates in the other
   order).
+
+### PATH-042: An error names a certificate by its subject and SHA-256
+
+An error's `details` names a certificate as `{"sha256", "subject"}` and holds
+nothing else of it: in `details.certificate`, and in each element of
+`certificates_without_crl`, `certificates_with_expired_crl` and
+`certificates_with_replaceable_crl`. `sha256` is of the bytes the certificate was
+decoded from (PATH-031), and `subject` is the text a certificate report gives as
+`subject.display` (PATH-033). A subject whose Name is over 1,024 octets of DER is
+left out, and `subject_length` gives those octets in its place, as CRL-065 does
+with a CRL's `issuer`; a subject of 1,024 octets is written. The text is never
+cut in the middle: a part of a name can read as another name. `sha256`
+is always there, and tells two certificates of one subject apart.
+
+A certificate's other fields are not the error's: `rssig parse` prints them for
+the files it reads, and a library caller takes the certificate's bytes from
+`VerificationError::certificate_der` and reads them with `x509::Certificate`.
+An error read back from JSON holds no bytes. The failure of one path search lists at most 100
+certificates beside `details.certificate`, as each listed one had its signature checked
+and a search makes at most 100 signature checks (LIMIT-001); an RDP file's may merge the
+lists of three searches. A date the error is about is a
+detail of its own (`not_before`, `not_after`, TIME-013).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - OpenSSL 3a3f1356 gives a caller the certificate itself, not a copy of its
+    fields (`X509_STORE_CTX_get_current_cert`, crypto/x509/x509_vfy.c:2961), and
+    its commands name it by its subject (apps/lib/s_cb.c:53-67,
+    apps/verify.c:333-338).
+  - Bouncy Castle e03fee0b throws an exception that holds the path and the index of
+    the certificate in it
+    (prov/src/main/java/org/bouncycastle/jce/provider/PKIXCertPathValidatorSpi.java:332).
+  - Written argument: under `--signatures any` a result keeps an error for each
+    signature it sets aside, and a certificate's whole report as JSON values took
+    up to 139 times the certificate's octets
+    ([the bound](verification-budgets.md#what-a-verification-whose-signatures-fail-holds)). The 1,024 octets are
+    rssig's own, as neither reference cuts a subject: RFC 5280's upper bounds on
+    the usual attributes are 64 to 128 characters.
+- **Unit tests:** `a_failure_names_its_certificates_and_builds_no_report` and
+  `what_a_failure_writes_does_not_grow_with_its_certificates`
+  (`engine/src/tests/failure_certificates.rs`).
+- **Note:** what a result writes of a certificate is unchanged: a verified
+  signature's report holds it whole.
 
 ### PATH-037: An issuer is found by its name as OpenSSL compares names
 

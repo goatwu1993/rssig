@@ -210,7 +210,7 @@ fn expect_tsa_name_mismatch(fixture: &str, tsa_name: &str) {
     assert_eq!(error["details"]["reason"], "tsa_name_mismatch", "{fixture}");
     assert_eq!(error["details"]["tsa_name"], tsa_name, "{fixture}");
     assert_eq!(
-        error["details"]["certificate"]["subject"]["display"], "CN=rssig test TSA",
+        error["details"]["certificate"]["subject"], "CN=rssig test TSA",
         "{fixture}"
     );
 }

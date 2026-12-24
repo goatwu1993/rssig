@@ -3163,8 +3163,10 @@ fn each_failure_is_reported_as_webpki_reports_its_error() {
         // webpki's error holds only the arcs it decoded: its report has no
         // `hex`, and reads a malformed purpose as its decoder does (PATH-T044).
         let report = json(&ours.report());
-        let (_, report) = differential::PredictedDifference::predicted_report(&report);
-        assert_eq!(report, json(&webpki_report), "{ours:?}");
+        let webpki_report = json(&webpki_report);
+        let (_, report) =
+            differential::PredictedDifference::predicted_report(&report, &webpki_report);
+        assert_eq!(report, webpki_report, "{ours:?}");
         if !matches!(
             ours,
             PathError::IntermediateExtensions | PathError::ChainCarriesEku

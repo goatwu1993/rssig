@@ -2,8 +2,10 @@
 
 Task detail for **LIMIT-T043** in [TODO.md](../../TODO.md). It is also the
 design of the redesigned verification result, which six tasks build: LIB-T037,
-INSPECT-T006, CLI-T021 and LIMIT-T043 in that order (steps 1 to 4 below), then
-LIMIT-T053 (step 5), with LIMIT-T055, a refactor, before it (done).
+INSPECT-T006, CLI-T021 and LIMIT-T043 in that order (steps 1 to 4 below), and
+LIMIT-T053 (step 5), with LIMIT-T055, a refactor, before it (both done). The owner
+chose on 2026-12-24 to take step 5 before step 4, in a narrow form ("T053 first
+(Recommended)", PR #408): the steps keep their numbers.
 
 **Two kinds of statement.** This document fixes the owner's answers and [the
 differences from
@@ -191,7 +193,8 @@ A verify function returns `Result<Verification, Rejection>` (new).
   PATH-015's rule: absent, and present but not decodable, stay different
   answers.
 - An error holds the shared objects, behind `certificate()`, `certificates()`
-  by role and `crl()`, and prints only what tells each apart: a certificate as
+  by role and `crl()` (since step 5 it holds each named certificate's DER, behind
+  `certificate_der`, and step 4 puts the objects in its place), and prints only what tells each apart: a certificate as
   `{subject, sha256}`, a CRL as `{sha256, issuer, this_update, next_update}`.
   For a CRL an error names, CRL-065's bound stays: an `issuer` whose DER is
   over 256 octets is left out, with `issuer_length` and `issuer_sha256` in its
@@ -326,34 +329,36 @@ or rewrites it.
 | --- | --- | --- | --- |
 | CMS-010, CMS-017, PE-008 | Decided, acceptance | "with no outcomes" and "no signature outcomes" become a rejection that lists no signature | 4 |
 | CMS-012 | Decided, acceptance | opaque certificate choices: an accessor and `parse` | 4 |
-| PATH-006, PATH-007 | Decided, acceptance | `details.certificate`, the signer's report, becomes subject and hash | 5 |
-| PATH-013 | Decided, acceptance | the same (5); "every embedded certificate is reported" becomes by `parse` and the accessor (4) | 4, 5 |
+| PATH-006, PATH-007 | Decided, acceptance | `details.certificate`, the signer's report, becomes subject and hash (done) | 5 |
+| PATH-013 | Decided, acceptance | the same (5, done); "every embedded certificate is reported" becomes by `parse` and the accessor (4) | 4, 5 |
 | PATH-033 | Decided, acceptance | how OIDs and `display` print: holds for `subject`, the accessors and `parse` | 4 |
 | PATH-034 | Decided, acceptance | `asn1_tag`, `value`, `raw_value_hex`: `parse` and the accessor | 4 |
 | PATH-037 | Decided, acceptance | "the report keeps every name as the file writes it": accessor and `parse` | 4 |
 | POLICY-002 | Decided, acceptance | "only signatures in `signatures` take part" becomes only the verified ones; the binding reads the certificate's DER from the object | 4 |
 | CRL-002 | Decided, acceptance | `trust.revocation.decided_without_next_update` becomes the warning of that code | 4 |
 | TIME-017 | Decided, acceptance | `timestamp_verification.trust.revocation.revoked_after_signing` becomes the warning of that code | 4 |
-| POLICY-003 | Decided, diagnostics | rewritten: one list, moved out of `error` | 4, 5 |
+| POLICY-003 | Decided, diagnostics | rewritten: one list, moved out of `error` (4); its Note on what failures hold of certificates (5, done) | 4, 5 |
 | POLICY-004 | Observed, diagnostics | "a file's error carries `signature_policy` and `signature_outcomes`" becomes the rejection's signatures and the result's `policy` | 4 |
 | POLICY-005, POLICY-006 | Observed, diagnostics | the member moves to `policy`, which a rejected file's result has too, so "A failure does not carry it" goes | 4 |
 | POLICY-011 | Observed, diagnostics | `chain_trusted` and `revocation_checked` become `policy.trust`, `policy.revocation` and two warnings; its three cases are repointed | 4 |
 | TIME-016 | Observed, diagnostics | `timestamp_verification.trust` and `revocation.revoked_after_signing` become the warning | 4 |
 | CRL-059 | Observed, diagnostics | the CRL it says `decided_without_next_update` names is the warning's | 4 |
 | ALG-001 | Observed, acceptance | the digest members it names, if step 4 folds them into `digests` | 4 |
-| CRL-065 | Observed, diagnostics | a listing gains `pem` under `--include crls` (3); rewritten: CRLs listed only with `--include crls` (4); an error names one by four fields, with the 256-octet bound on `issuer` (5) | 3, 4, 5 |
+| CRL-065 | Observed, diagnostics | a listing gains `pem` under `--include crls` (3); rewritten: CRLs listed only with `--include crls`, and an error names one by four fields, with the 256-octet bound on `issuer` (4); what it says of the certificates in an error (5, done) | 3, 4, 5 |
 | CRL-024, CRL-061, LIMIT-002 | Decided, acceptance | kept; the members they name stay | none |
 | PATH-012 | Decided, diagnostics | the anchor is the last element of `path` | 3 |
-| TIME-013 | Decided, diagnostics | what it says of `TrustReport`'s members holds for `Path`'s readers (4); the certificate becomes `{subject, sha256}` (5) | 4, 5 |
-| CRL-031, CRL-036 | Decided, diagnostics | the certificate lists in `details` hold `{subject, sha256}` | 5 |
+| TIME-013 | Decided, diagnostics | what it says of `TrustReport`'s members holds for `Path`'s readers (4); the certificate becomes `{subject, sha256}`, and the fractional expiry gains `not_after` (5, done) | 4, 5 |
+| CRL-031, CRL-036 | Decided, diagnostics | the certificate lists in `details` hold `{subject, sha256}` (done) | 5 |
 | CRL-026, CRL-047 | Decided, diagnostics | kept | none |
-| TRUST-006 | Observed, acceptance | a CRL's `role` goes: it is always `supplied` | 4 (result), 5 (errors) |
-| PATH-015, PATH-031 | Observed, diagnostics | `parse` and the accessors; `der()` replaces `der_hex`; the certificate in an error's details becomes `{subject, sha256}` | 4, 5 |
-| PATH-014, PATH-030, PATH-035 | Observed | the certificate becomes `{subject, sha256}` | 5 |
-| LIMIT-007 | Observed, acceptance | rule kept; more files fit (below) | 4 |
+| TRUST-006 | Observed, acceptance | a CRL's `role` goes: it is always `supplied` | 4 (result and errors) |
+| PATH-015, PATH-031 | Observed, diagnostics | `parse` and the accessors; `der()` replaces `der_hex` (4); the certificate in an error's details becomes `{subject, sha256}` (5, done) | 4, 5 |
+| PATH-014, PATH-030, PATH-035, TSA-008, TSA-009 | Observed | the certificate becomes `{subject, sha256}` (done) | 5 |
+| PATH-042 | Observed, diagnostics | how an error names a certificate (added by step 5); step 3 extends it to `path` | 3, 5 |
+| PATH-026 | Observed, diagnostics | the purposes a usage failure lists are cut at 16, and one over 64 octets is given by length and SHA-256 (done) | 5 |
+| LIMIT-007 | Observed, acceptance | rule kept; more files fit (below): its Note says which, for step 5 (done) and step 4 | 4, 5 |
 | POLICY-008 | Observed, acceptance | rule kept; its Note's `chain_trusted` and `revocation_checked` become `policy.trust` and `policy.revocation` | 4 |
-| ALG-004, POLICY-007, POLICY-009, CRL-046, CRL-049, CRL-055, CRL-057, PATH-025, PATH-026 | | kept | none |
-| CRL-053, LIMIT-003, LIMIT-004, LIMIT-010, PATH-028, PATH-038, POLICY-010, TSA-008, TSA-009 | | wording at most (judged by the member they name, not read in full) | 4, 5 |
+| ALG-004, POLICY-007, POLICY-009, CRL-046, CRL-049, CRL-055, CRL-057, PATH-025 | | kept | none |
+| CRL-053, LIMIT-003, LIMIT-004, LIMIT-010, PATH-028, PATH-038, POLICY-010 | | wording at most (judged by the member they name, not read in full) | 4 |
 
 The search for entries was by member name and the word "report"; step 4
 searches again before it rewords one ([Open points](#open-points)).
@@ -362,14 +367,14 @@ searches again before it rewords one ([Open points](#open-points)).
 new source before what it reads goes. This list was made by reading and is not
 claimed whole; [Order of work](#order-of-work) says how a step proves it.
 
-Report types, which step 4 deletes (`CertificateReport` stays, and errors build
-it until step 5):
+Report types, which step 4 deletes (`CertificateReport` stays; errors build none
+since step 5):
 
 - PATH-013 judges a configured root: a path that ends at one fails when it, or
   another configured root of its subject and key, has one of eight extensions
   that does not decode (PATH-T016). Since that task the check
   (`TrustStore::undecodable_root`, called by `verify_with_policy`) reads the
-  root `Certificate` and no report; its error's details are step 5's. One reader
+  root `Certificate` and no report. One reader
   is left for step 4 to move: `TrustStore::passes_over`, in the verification
   before the first request, reads `undecoded_extensions` of the root's report,
   and its answer must stay until the owner settles PATH-T076
@@ -404,9 +409,9 @@ error beside `details`, crate-private and not serialized (`Carried` in
   `certificates_without_crl`, `certificates_with_expired_crl` and
   `certificates_with_replaceable_crl`; the RDP usage ranking
   (`choose_usage_failure`, `completable_by_crl`) and `completable_path` read the
-  lists too. They read `VerificationError::asked`. Step 5 changes what the
+  lists too. They read `VerificationError::asked`. Step 5 changed what the
   lists' one writer, `VerificationError::ask_about`, puts in `details`, and
-  what the error carries.
+  the error now carries the certificate `details.certificate` names too.
 - `signer_alone` read `lifetime_signing`, which the error carries too.
 - The list of retrieval failures kept its count of omitted entries there, and
   the index of a failing CRL stood there until the error was returned.
@@ -414,13 +419,17 @@ error beside `details`, crate-private and not serialized (`Carried` in
   `path-differential`) reads a serialized error's `details.failure` and
   `details.present_ekus` by JSON key, which renaming the field does not flag.
   LIMIT-T055 left it as it is: what it reads is the output, which did not
-  change. Step 5 changes neither key.
+  change. Step 5 kept both keys and cut `present_ekus`, which `predicted_report`
+  follows.
 
 ## rssig accepts more in one way
 
 A file refused today only for `report_bytes` or `total_report_bytes`
 (LIMIT-007) is accepted, because its result is smaller. The owner approved it
-with the choice above. Nothing else is accepted that is rejected today. Step 3
+with the choice above. Nothing else is accepted that is rejected today. Step 5
+causes the effect too, for a file that verifies under `--signatures any` beside a
+failure that named certificates; the file then counts toward `total_report_bytes`, so
+a later file of the same command that fitted can be refused for it. Step 3
 adds `path` beside today's output, so a result just under a size limit could be
 refused there until step 4 shrinks it.
 
@@ -492,12 +501,15 @@ the step renames or drops takes a row too, or is repointed: left alone it names
 a member nothing writes, and checks nothing. The pull request's reviewer lists
 both kinds again from the base's and the head's `tests/cases.json` and requires
 a row or a repointing for each. Nothing merges with an assertion that has no
-new home. Step 2's table, `tests/decoded-field-homes.tsv`, already names
+new home. A step that merges before `tests/moved-assertions.tsv` (new) exists
+lists its rows in its pull request's description, each with case, kind, pointer and home, and the task
+that creates the table copies them in: step 5's are in PR #408's, under
+"The assertions that moved". Step 2's table, `tests/decoded-field-homes.tsv`, already names
 the home of each decoded-field check, and a repository test holds each of its
 rows to an assertion that is still in its case: a step that removes one moves
 its row here, after it has run that table's recount for the `verify` cases
 added since (`cargo test --locked --test repository
-every_counted_check_has_a_row -- --ignored`). Step 5, the last that removes a member, deletes that table and
+every_counted_check_has_a_row -- --ignored`). Step 4, now the last that removes a member, deletes that table and
 its test (`tests/repository/decoded_field_homes.rs`): a row left then is of a
 member the result keeps, whose check stays in its `verify` case and needs no
 other home.
@@ -509,30 +521,29 @@ Rules for every step:
 - No `exit_code`, `ok`, `code` or `stage` of a case changes but where a
   result's size does it, and the pull request names each such case:
   `limit-007-total-report-over-the-limit` needs a lower limit (an estimate),
-  `crl-065-a-failure-of-two-signatures-may-still-pass-the-reserve` will
-  probably report its own code in place of `failure_report_bytes` (an
-  estimate), and at step 3 `path` may push a result over a size limit.
+  `crl-065-a-failure-of-two-signatures-fits-the-reserve` (step 5 renamed it) reports
+  its own code in place of `failure_report_bytes`, and at step 3 `path` may push a result over a size limit.
 
 ## The limits work
 
 - LIMIT-T043: the answer no longer grows with certificates times signers.
 - LIMIT-007's limits are 8 MiB a successful file, 32 MiB a command's
   successes, and a reserve of 64 KiB for a failing result.
-- LIMIT-T027 keeps its order (it waits for LIMIT-T053, LIMIT-T058 and LIMIT-T061), and
+- LIMIT-T027 keeps its order (it waits for LIMIT-T058 and LIMIT-T061, LIMIT-T053 being done), and
   the owner's count of 64 reports stays.
 - The budget's charges stay as they are until LIMIT-T027, those made for
   reports included (`reports`, `report_certificates`): dropping one with the
   report it is named for would accept more than the owner approved.
   `report_certificates` is charged for every path search too
   (`TrustStore::verify`), so the reports' going does not empty it.
-- LIMIT-T053 can be fixed on today's types. The owner's choice of 0.4.0 fixes
-  it once, as step 5: a failed signature holds shared certificates, not JSON
-  copies.
+- LIMIT-T053 was fixed on today's types (the owner's order of 2026-12-24): a
+  failed signature holds the DER of the certificates it names, shared, not JSON
+  copies. Each member changed once.
 - LIMIT-T049 bounds what is held in memory for reports, and rejected building
   them only when read because their fields were public; accessors remove that
   reason.
 - LIMIT-T033: the 8 MiB result limit still bounds a result with `--include`.
-- Step 4 lets more files pass a limit, so
+- Step 5 let more files pass a limit, and step 4 lets more, so
   [Measured figures](../testing.md#measured-figures) applies to it.
 
 ## Order of work
@@ -542,17 +553,20 @@ first so that a check has its new home before step 4 removes the old one; the
 homes only step 4's types can give, such as Rust tests of `Path`, step 4 adds
 in the same commit.
 Step 4 is large and cannot be split without a layer that keeps both shapes,
-which AGENTS.md forbids. LIMIT-T055 changed no output and has landed (PR #384);
-step 5 needs it.
+which AGENTS.md forbids. LIMIT-T055 changed no output and has landed (PR #384).
+Step 5 came before steps 3 and 4 (LIMIT-T053, PR #408), as LIMIT-T027 waited for it.
 
 | Step | Task | What changes | Cases | Waits for |
 | --- | --- | --- | --- | --- |
 | 1 | LIB-T037 | public certificate and CRL objects with `from_der` and readers, `inspect::certificate`; only additions | none | none (LIB-T036, the split of `engine/src/trust.rs`, merged as PR #372) |
 | 2 | INSPECT-T006 | the new `parse` cases, and Rust tests for the checks that leave the case list; nothing removed | added only | none (LIB-T037 merged as PR #385) |
 | 3 | CLI-T021 | `--include`, PEM for results that are not rejections; `signatures[].path` and `timestamp_verification.path`; both beside today's output | added; the chain checks move to `path` | none (INSPECT-T006 merged as PR #394) |
-| 4 | LIMIT-T043 | `Verification`, `Rejection`, `Signature`, `Answer`, `policy`, `warnings`, `timestamp` as an object, `schema_version` 2; POLICY-003 and CRL-065 rewritten; the report types it replaces deleted | most of the 400 | CLI-T021 |
+| 4 | LIMIT-T043 | `Verification`, `Rejection`, `Signature`, `Answer`, `policy`, `warnings`, `timestamp` as an object, `schema_version` 2; POLICY-003 and CRL-065 rewritten; the report types it replaces deleted. Of errors: `details` private, the outcomes out of `error`, a CRL by four fields and `FailureCrlReport` gone, the objects in place of the DER, and `tests/decoded-field-homes.tsv` and its test deleted | most of the 400 | CLI-T021 |
 | before 5 | LIMIT-T055 | a failure that names certificates to ask about carries them as typed values; no product code in the engine reads a value out of `details` (copying the map whole stays), which a source scan guards | none | none |
-| 5 | LIMIT-T053 | errors name certificates by subject and SHA-256, CRLs by SHA-256 and header, and build no `CertificateReport` or `FailureCrlReport`; `FailureCrlReport` goes | the rest | LIMIT-T043, LIMIT-T055 |
+| 5 | LIMIT-T053 | done, before step 4: errors name certificates by subject and SHA-256 and build no `CertificateReport`, and list at most 16 of a CA's purposes; `certificate_der` gives the DER | 45 edited, one renamed, 7 added | none (LIMIT-T055 merged as PR #384) |
+
+Step 4 also settles what an error quotes from the file, with LIMIT-T062 or after it: that
+task writes long digests, names and OIDs of `details` by length and SHA-256, on the same errors.
 
 The first acceptance line of LIMIT-T055, of step 4 and of step 5 is to list
 every reader again:
@@ -574,13 +588,14 @@ deleted, in every feature set `make lint` checks, each reader left is an error.
 Neither search reads `tests/`. The tests of `tests/cli/signer_certificates.rs`
 (INSPECT-T006) are the home of decoded-field checks on MSI, MSIX, PowerShell
 and RDP files, and take a certificate's DER from `der_hex` in the command's
-result. The step that removes the member a test reads, step 4 for a signer and
-a path's certificate and step 5 for the certificate an error holds, gives that
-test the object from the library's result in its place, in the same pull
+result, but for the certificate an error names, which they take from the
+library's `certificate_der` since step 5. Step 4, which removes the member for a signer and
+a path's certificate, gives those
+tests the object from the library's result in its place, in the same pull
 request. A step that removes an assertion which a row of
 `tests/decoded-field-homes.tsv` names, step 3 for a path's among them, runs
 that table's recount first and
-moves the row, and step 5 deletes the table and its test, as "The guard for
+moves the row, and step 4 deletes the table and its test, as "The guard for
 assertions" says.
 
 Step 3 restates [compatibility.md](../compatibility.md#raw-der), which says an
@@ -595,8 +610,8 @@ follows step 4, where the CRL a path used has a place (`Path::revocation`).
 CRL-T070 reads `signature_outcomes`, which step 4 moves.
 
 CRL-T142 is finished by step 3 for accepted files only. What is left, the
-retrieved CRLs of a rejected file, waits for step 5 (LIMIT-T053), where errors
-name a CRL by SHA-256 and header. Whether a rejection gets an allowance of its own for
+retrieved CRLs of a rejected file, waits for step 4 (LIMIT-T043), where errors
+name a CRL by SHA-256 and header: step 5 left what an error says of a CRL as it was. Whether a rejection gets an allowance of its own for
 them is that task's question: a diagnostic choice that accepts nothing new,
 unless it changes a code.
 
@@ -681,8 +696,8 @@ pub struct Crl                     // (as step 1 built it)
 
 ### The JSON
 
-The examples are the end state, after step 5, and drop the `fixtures/` prefix
-from `file`. They are not the pinned schema: where a choice of step 5 is open
+The examples are the end state, after step 4, and drop the `fixtures/` prefix
+from `file`. They are not the pinned schema: where a choice of an error's shape is open
 they show today's members. A script made them by reshaping today's output;
 nothing was built.
 
@@ -973,14 +988,17 @@ Step 2 (INSPECT-T006) settled its two, in PR #394
 - Those are the checks of the Rust tests, in `engine/tests/x509.rs` for a
   root or a CRL the command is given as a file and in
   `tests/cli/signer_certificates.rs` for a certificate of an MSI, MSIX,
-  PowerShell or RDP file. The recount is in "Tests", and what steps 4 and 5
-  owe the tests of the second file is in "Order of work".
+  PowerShell or RDP file. The recount is in "Tests", and what step 4
+  owes the tests of the second file is in "Order of work".
 
 Step 3 (CLI-T021):
 
-- How long a `subject` in `path` may be before it is cut. 1,024 octets is
-  proposed, above CRL-065's 256, with the hash always given; it is argued, not
-  measured.
+- A `subject` in `path` follows PATH-042, which step 5 fixed for errors: over 1,024
+  octets of DER it is left out, with `subject_length`, and the hash is always given.
+  Step 3 uses the same type (`NamedCertificate`), and adds a case that pins the cut
+  in `path`.
+- The certificates only a failed entry's error names are written by
+  `--include certificates` too, with a case: their DER is `certificate_der`'s.
 - Sizes with `--include crls` were not measured, and the owner's "about 6 MB"
   of certificates is arithmetic.
 
@@ -1026,11 +1044,15 @@ Step 4 (LIMIT-T043):
   x509-cert's decoder: step 4 names the object so that the scan tells the two
   apart, or changes the scan with a test of both.
 
-Step 5 (LIMIT-T053):
+Step 5 (LIMIT-T053) settled two, in PR #408:
 
-- That holding DER and decoding on access closes LIMIT-T053, and lowers what
-  LIMIT-T049 bounds, is reasoned, not measured; step 1's object holds the
-  decoded certificate too, and step 4 settles whether it still does.
+- Holding DER closes LIMIT-T053: a failure holds each named certificate's DER once. Step 1's
+  object holds the decoded certificate too, and step 4 settles whether it still does.
+- No error holds a subject as a `DistinguishedName` of JSON values:
+  `appx_publisher_mismatch` names the signer in `details.certificate`.
+
+Of errors, step 4 settles what is left:
+
 - One prose member on an error. `message` always equals `detail`, and the
   rejected example prints one sentence seven times. Cases assert a result
   error's `title` (487), `type` (141), `message` (174) and `detail` (146), so
@@ -1038,19 +1060,11 @@ Step 5 (LIMIT-T053):
   something.
 - `details.affected_certificate`, a bare hash, beside `details.certificate`:
   keep one.
-- An error that names a certificate by its subject must not hold the subject as
-  a `DistinguishedName` of JSON values: `appx::publisher` (`engine/src/appx.rs`)
-  records one as `details.certificate_subject`. An integrity-only MSIX package
-  of 5 KB whose signer's subject is 1 MB of RDNs of two one-letter OUs (`Pairs`
-  in `engine/src/tests/held_memory.rs`; the signature part expands to 1,024 KB)
-  fails with `appx_publisher_mismatch` and holds 316 MB, 29 MB without that one
-  detail; under `any`, with a signature nested in it that verifies, the
-  failure is set aside, the file verifies and holds 217 MB, 28 MB without it
-  (2026-12-23, `held_memory_figures`' method, today's counters and only
-  `reports` alike; found by the independent judge of PR #386).
+- `certificate_der` gives octets and not an `x509::Certificate`: whether accessors
+  by role that give the object replace it or join it.
 - A new name for the budget resource `reports`, which LIMIT-T052 is written
   against.
 - Making `VerificationError::details` private to `engine/src/domain.rs`, with an
   accessor for callers: the compiler then holds the rule that only the writers
   LIMIT-T055 adds write it. It changes the public API and the tests that read the
-  field, so it goes with the error's new shape.
+  field, so it goes with the error's new shape: step 5 left the field public.

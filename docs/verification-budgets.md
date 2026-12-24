@@ -58,8 +58,9 @@ What a failed search's error holds of a CRL is bounded by no counter but by
 figures, whatever the CRL holds: 16 entries, eight extensions of the CRL and three of an entry, and values
 and an issuer in full only up to 256 octets (32 in an entry), under 32 KiB of JSON in all (LIMIT-T045). A verification makes that part, the digests of
 the values not in full included, once for a CRL and once for each serial number whose entries a failure names.
-What the failures of a file hold of certificates is bounded by the signatures' own octets, not multiplied by their number
-([POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)).
+What the failures of a file hold of certificates is bounded by the signatures' own octets, each certificate's once for its signature, and
+at most 8 KiB of JSON for each time one is named, a CA's purposes at most 16 ([the bound](#what-a-verification-whose-signatures-fail-holds),
+[POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)).
 A certificate's own cRLDistributionPoints and issuerAltName are read once with the certificate, and each CRL with an
 issuingDistributionPoint is matched with it once, however many paths and searches judge the two; no more than 16 points named relative
 to the CRL issuer are matched, each kept as what it adds to the issuer's name (LIMIT-T018, [CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
@@ -67,11 +68,11 @@ What a path's check asks of a certificate is read once with it too: its names en
 its hash, its key as an issuer's, and whether a CRL's issuer is its own. The names the path searches compare are each prepared
 once for them all, and so is the issuer each body that did not load claims. Whether a CRL may apply to a search is looked up
 by a digest of its issuer's name among those of the search's certificates and roots, each made once (LIMIT-T048).
-What is decoded and reported is kept in lists with the room they need, and the certificates of a signature that verifies are dropped
-decoded once its reports are made, where a failed one keeps them while its nested signatures are read (LIMIT-T053): with only the 64 reports
-left, what a verification whose signatures verify holds for its signatures, certificates and CRLs is at most 40 times the octets of
-the file and its roots, 50 times those of its store's CRLs, and 24 MiB, a package's signature counted as it expands ([the bound](tasks/limit-t056.md#the-bound), LIMIT-T049, LIMIT-T050, LIMIT-T056), but for a failure
-set aside (LIMIT-T053) and a CRL whose issuingDistributionPoint lists so many names that they fill it (LIMIT-T054). What reading the file's own
+What is decoded and reported is kept in lists with the room they need, and the certificates of a signature are dropped
+decoded once it is judged, before those nested in it are read: with only the 64 reports
+left, what a verification holds for its signatures, certificates and CRLs is at most 40 times the octets of
+the file and its roots, 50 times those of its store's CRLs, and 24 MiB, a package's signature counted as it expands ([the bound](tasks/limit-t056.md#the-bound), LIMIT-T049, LIMIT-T050, LIMIT-T056; for signatures that
+fail, [below](#what-a-verification-whose-signatures-fail-holds)), but for a certificate filled with empty GeneralNames while it is read (LIMIT-T061) and a CRL whose issuingDistributionPoint lists so many names that they fill it (LIMIT-T054). What reading the file's own
 structure holds is not in this bound; it is each format's own ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
 Two values of `details.resource` are no counter of this budget but limits of one certificate, each from none:
 `certificate_name_bytes`, 1,048,576 octets of its issuer or subject, and `certificate_fields`, 16,384 elements of its tbsCertificate
@@ -230,6 +231,67 @@ CLI file/root/CRL reads, batch/report buffering, and nonregular/changing inputs
 are covered by [LIMIT-T003 host limits](host-limits.md). Library callers own their
 input and returned report memory. This is not a wall-clock deadline,
 fuzzing audit, Windows policy equivalence, or independent interoperability proof.
+
+## What a verification whose signatures fail holds
+
+Each failure that `--signatures any` sets aside keeps its error, and the file's own error repeats one, so an
+error that grew with a certificate would hold it many times over. An error therefore names a certificate and reports none
+([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)). The bound:
+
+1. **At its peak**, a verification in which signatures fail holds no more than one whose signatures verify may
+   ([the bound](tasks/limit-t056.md#the-bound)): 40 times the octets of the file and its roots, 50 times those of its store's CRLs, and
+   24 MiB, a package's signature counted as it expands. It is stated for what the rows below vary, each alone: how many signatures
+   fail, up to 63 side by side and eight each nested in the one before, set aside or the file's own; how many certificates a failure
+   names, up to 85, and their length, up to 21 MiB; what fills them; certificates a failing signature carries and its failure does not
+   name, ten of two names of 1 MiB; PE, MSI, MSIX, a bundle and RDP; and nine kinds of failure.
+2. **Once it returns**, its failures hold of certificates, purposes and CRLs the DER of each certificate they name, once for the
+   signature that carries it, and in `details`, for each failure and once more for the file's error, at most 8 KiB of JSON for each entry that
+   names a certificate, 32 KiB of a CRL (CRL-065) and 16 KiB of purposes (PATH-026), and those purposes again in the message, its copy in `detail` and the cause.
+   With the at most 101 entries of one path search (PATH-042) a failure takes 856 KiB of JSON, and the 64 that `reports` allows with the file's error, which repeats one, 54.3 MiB,
+   by arithmetic; an RDP file's one failure, which may merge the lists of three searches, 2.4 MiB, twice. These are sizes of `details` written as
+   JSON, not of memory: what the values take in memory can be more, and the first sentence covers it.
+   `what_a_failure_writes_does_not_grow_with_its_certificates` checks the parts.
+
+The rows (e) and (k) of `held_memory_figures` (`engine/src/tests/held_memory/failures.rs`) assert the first, each with today's counters and with
+`reports` alone, and how each file ends, so that one refused early does not pass:
+
+```sh
+(ulimit -v 9000000; RSSIG_FIGURE_ONLY="(k)" cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)
+```
+
+A row that needs more memory than the process may take or the system has fails and says so. An ordinary test,
+`the_files_whose_signatures_fail_end_as_their_rows_say`, checks how the same files end with short certificates.
+
+What each row holds, the more of set aside and the file's own where it has both, in MB of 2^20 octets, on 2026-12-24. The last column is that command, with `RSSIG_FIGURE_ONLY` one row's name at a time, on the product code of commit `6c537c3`, before
+LIMIT-T053, with `held_memory.rs`, `held_memory/failures.rs` and `bundle_report_figures.rs` of `engine/src/tests/` as LIMIT-T053's commit has them,
+and with what they use of its `failure_certificates.rs` in that commit's: `Party` and its fields, `signed`, `stamped` and `token` made
+`pub(super)`, and `root_crl` split out of `store_with_crl_from`. There a row over the bound prints its figure and then fails, which ends the run.
+
+| Row | Now | While errors held reports |
+| --- | --- | --- |
+| (k) a signer that lacks codeSigning beside 10 unused of two names of 1 MB | 295 | 295 |
+| (k) a signer of 21 MB that lacks codeSigning, set aside | 235 | 6,418 |
+| (k) an RDP signer of 10 MB without a usage RDP takes | 146 | 4,583 |
+| (k) an MSI signer of 10 MB that lacks codeSigning | 140 | 4,596 |
+| (k) a TSA certificate of 10 MB with purposes beside timeStamping | 114 | 4,549 |
+| (k) a PE's failure that lists 85 certificates | 78 | 1,787 |
+| (k) a messageDigest of 10 MB | 54 | 72 |
+| (k) a publisher mismatch over a subject of 1 MB | 38 | 295 |
+| (e) 16 failures of 7 certificates without a CRL | 30 | 1,390 |
+| (k) a package's failure that lists 85 certificates of purposes | 21 | 1,883 |
+| (k) a bundle's package's failure that lists 85 certificates of purposes | 20 | 2,403 |
+| (k) 8 failures of 7 certificates without a CRL, each nested in the one before | 20 | 726 |
+| (k) 63 signers of 60 KB of purposes whose keyUsage does not decode | 12 | 1,108 |
+| (k) 63 revocations that each name as much of a CRL as an error may | 11 | 17 |
+| (k) 63 failures, each of a CA of 12,000 purposes | 10 | 1,212 |
+
+The 21 MB signer as the file's own failure holds 234 MB now and has no figure from before: on a machine of 15 GB the process
+aborted at `ulimit -v` 11,500,000 and at 13,000,000 KB, so it takes over 12 GB of address space.
+
+The bound leaves out: a certificate's GeneralNames while they are decoded (LIMIT-T061); other text of the file an error quotes,
+such as a messageDigest, once the verification returns ([LIMIT-T062](tasks/limit-t062.md)); signatures set aside whole (LIMIT-T052); what `--fetch-crls` adds to an error; a CRL
+filled by empty names (LIMIT-T054); a file's own structure; the JSON text a caller writes; and time. No row varies a timestamp's imprint or expiry
+failure, a countersignature's, CAB, NAVX and script files, or two of the above at their most together.
 
 ## Format detection
 

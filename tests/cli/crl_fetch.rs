@@ -1671,7 +1671,7 @@ fn crl_fetch_abort_that_cut_nothing_short_is_not_reported() {
         .as_array()
         .unwrap();
     assert_eq!(missing.len(), 1);
-    assert_eq!(missing[0]["subject"]["display"], "CN=SEC-06 publisher");
+    assert_eq!(missing[0]["subject"], "CN=SEC-06 publisher");
 }
 
 /// CRL-T001: a signer listing only an https point. An injected source is asked

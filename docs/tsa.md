@@ -471,8 +471,10 @@ A `tsa` name that names nothing in the TSA certificate
 ([TSA-006](#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected))
 is `invalid_timestamp` at `timestamp` with `details.reason`
 `tsa_name_mismatch`, `details.tsa_name` the GeneralName's DER in hex and
-`details.certificate` the TSA certificate's report, both charged to the
-verification budget as a timestamp report's certificate is. A malformed `tsa`
+`details.certificate` the TSA certificate, by its subject and SHA-256
+([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)).
+The verification budget is charged for the name, and for the certificate as a timestamp
+report's is. A malformed `tsa`
 field, or a subjectAltName that does not decode, is `invalid_timestamp`
 without that reason and without naming the extension or certificate
 (TSA-T006 tracks reporting PATH-013's details). OpenSSL rejects such a
@@ -516,8 +518,9 @@ extKeyUsage requirements is `invalid_eku` at `timestamp` with `details.reason`
 naming what it failed: `tsa_eku_missing` (no extKeyUsage; the error has no
 `details.certificate`), `tsa_eku_not_exclusive` (a usage besides
 timeStamping, timeStamping absent included) or `tsa_eku_not_critical` (only under
-`--require-critical-tsa-eku`), the last two with `details.certificate`, the
-TSA certificate's report. Exclusivity is judged before criticality, so an
+`--require-critical-tsa-eku`), the last two with `details.certificate`, which names
+the TSA certificate ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)).
+Exclusivity is judged before criticality, so an
 extKeyUsage that is neither exclusive nor critical reports
 `tsa_eku_not_exclusive` with or without the policy. The message says the same in prose:
 `TSA certificate needs timeStamping EKU`, `TSA EKU must contain only

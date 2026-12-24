@@ -360,7 +360,7 @@ fn verify_trust(
 }
 
 /// The `invalid_eku` failure of a signer that lists none of the usages in
-/// `USAGES`, with the signer's report as `details.certificate` (RDP-T006).
+/// `USAGES`, with the signer named in `details.certificate` (RDP-T006).
 /// No usage was tried, so `details.required_eku` names the first that would
 /// be, code signing, though any of them would do (PATH-007).
 fn no_accepted_usage(leaf: &DecodedCertificate) -> Result<VerificationError> {
@@ -508,9 +508,9 @@ fn choose_usage_failure<'c, C: Iterator<Item = &'c DecodedCertificate>>(
         for ((_, asked), into) in error.asked().zip(gaps.iter_mut()) {
             for certificate in asked {
                 // Once each, by SHA-256. A certificate on a candidate path is
-                // the signer's or one held beside it, so it is found: with
-                // its report made, which naming it would build again
-                // (`a_merged_list_holds_the_whole_report_of_each_certificate`).
+                // the signer's or one held beside it, so it is found, and
+                // nothing is decoded again
+                // (`a_merged_list_names_each_certificate_and_builds_no_report`).
                 let same =
                     |held: &&DecodedCertificate| held.scope().sha256(held) == certificate.sha256();
                 if !into.iter().any(|kept| same(&kept)) {
@@ -627,8 +627,9 @@ mod tests {
         let held = four();
         let [a, b, e, u] = &held;
         let choose_usage_failure = |failures| chosen_of(failures, &held);
-        let report =
-            |certificate: &DecodedCertificate| serde_json::to_value(certificate.report()).unwrap();
+        let name = |certificate: &DecodedCertificate| {
+            serde_json::to_value(crate::domain::NamedCertificate::of(certificate)).unwrap()
+        };
         let error = |code| VerificationError::new(code, Stage::Revocation, "x");
         let revoked = |gaps: Vec<&DecodedCertificate>| {
             anyhow::Error::from(asking(
@@ -663,7 +664,7 @@ mod tests {
             assert_eq!(code(&chosen), ErrorCode::CertificateRevoked);
             assert_eq!(
                 details(&chosen)["certificates_without_crl"],
-                serde_json::json!([report(a)])
+                serde_json::json!([name(a)])
             );
         }
         // Two revocations: the first is reported, and a later one's gaps are
@@ -676,12 +677,12 @@ mod tests {
         .unwrap();
         assert_eq!(
             details(&chosen)["certificates_without_crl"],
-            serde_json::json!([report(a), report(b)])
+            serde_json::json!([name(a), name(b)])
         );
         // A source is asked about both, not only about the revoked usage's.
         let layer = VerificationError::typed_layer(&chosen).unwrap();
         let asked: Vec<_> = asked_as_listed(&layer).iter().map(|c| c.sha256()).collect();
-        assert_eq!(asked, [&a.report().sha256, &b.report().sha256]);
+        assert_eq!(asked, [a, b].map(|c| c.scope().sha256(c)));
         // A certificate whose only CRL expired is named too, as for
         // candidate paths: a source can refresh it.
         let chosen = choose_usage_failure(vec![revoked(vec![]), expired(), expired()]).unwrap();
@@ -689,7 +690,7 @@ mod tests {
         assert!(!details(&chosen).contains_key("certificates_without_crl"));
         assert_eq!(
             details(&chosen)["certificates_with_expired_crl"],
-            serde_json::json!([report(e)])
+            serde_json::json!([name(e)])
         );
         // A certificate whose only CRL a source's CRL could replace is named
         // too, once each, beside the other lists.
@@ -710,11 +711,11 @@ mod tests {
         assert_eq!(code(&chosen), ErrorCode::CertificateRevoked);
         assert_eq!(
             details(&chosen)[Gap::Replaceable.key()],
-            serde_json::json!([report(u)])
+            serde_json::json!([name(u)])
         );
         assert_eq!(
             details(&chosen)["certificates_without_crl"],
-            serde_json::json!([report(a)])
+            serde_json::json!([name(a)])
         );
         assert_eq!(completable_by_crl(&replaceable()), 2);
         // A revocation under added context takes the names and keeps it.
@@ -724,7 +725,7 @@ mod tests {
         assert_eq!(code(&chosen), ErrorCode::CertificateRevoked);
         assert_eq!(
             details(&chosen)["certificates_without_crl"],
-            serde_json::json!([report(a)])
+            serde_json::json!([name(a)])
         );
         // Without a revocation, the completable usage is preferred.
         let other = || anyhow::Error::from(error(ErrorCode::InvalidEku));
@@ -735,12 +736,12 @@ mod tests {
         assert!(choose_usage_failure(Vec::new()).is_none());
     }
     /// CRL-027: the certificates a revocation names of another usage's path
-    /// are the ones that path lists, each with its whole report, in that
+    /// are the ones that path lists, each by its name, in that
     /// path's order and not the file's. The signer's CA has two certificates
     /// of one name and key: the one for codeSigning is revoked, and the one
     /// for serverAuth is on a path that lacks CRLs for it and for the signer.
     #[test]
-    fn a_merged_list_holds_the_whole_report_of_each_certificate() {
+    fn a_merged_list_names_each_certificate_and_builds_no_report() {
         use crate::trust::path_forge::{self as forge, Cert, tlv};
         let numbered = |mut cert: Cert, serial: u8| {
             cert.serial = tlv(0x02, &[serial]);
@@ -785,17 +786,16 @@ mod tests {
             )
             .unwrap_err(),
         );
-        // The signer's and the open CA's, each once: the merge takes the
-        // certificates with the reports their path made.
+        // Neither the paths nor the merge need one.
         let built = crate::report::REPORTS_BUILT.with(core::cell::Cell::get);
-        assert_eq!(built, 2);
+        assert_eq!(built, 0);
         assert_eq!(error["code"], "certificate_revoked", "{error}");
-        let whole = |index: usize| {
-            serde_json::to_value(CertificateReport::parse(&certificates[index])).unwrap()
+        let name = |index: usize| {
+            serde_json::to_value(crate::domain::NamedCertificate::of(&certificates[index])).unwrap()
         };
         assert_eq!(
             error["details"]["certificates_without_crl"],
-            serde_json::json!([whole(3), whole(1)])
+            serde_json::json!([name(3), name(1)])
         );
         for key in [
             "certificates_with_expired_crl",
@@ -876,7 +876,7 @@ mod tests {
             );
             assert_eq!(
                 chosen.details["certificates_without_crl"],
-                serde_json::json!([*held[0].report()]),
+                serde_json::json!([crate::domain::NamedCertificate::of(&held[0])]),
                 "{name}"
             );
             // The ranking reads the layer's code and what it carries.

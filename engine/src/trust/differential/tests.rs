@@ -1107,6 +1107,9 @@ fn a_certificate_with_a_predicted_difference_that_also_fails_later_is_predicted(
 /// `hex`; a purpose that is an OID is the same `oid` on both sides.
 #[test]
 fn a_malformed_purpose_is_predicted_as_webpki_decodes_it() {
+    let predicted_report = |report: &serde_json::Value| {
+        PredictedDifference::predicted_report(report, &serde_json::Value::Null)
+    };
     let report = |ekus: serde_json::Value, listed: &str| {
         let message = alloc::format!(
             "certificate chain validation failed: a certificate's extKeyUsage does not \
@@ -1119,7 +1122,7 @@ fn a_malformed_purpose_is_predicted_as_webpki_decodes_it() {
             "details": {"failure": "required_eku_not_found", "present_ekus": ekus},
         })
     };
-    let (kind, predicted) = PredictedDifference::predicted_report(&report(
+    let (kind, predicted) = predicted_report(&report(
         serde_json::json!([
             {"oid": "1.3.6.1.5.5.7.3.1", "hex": "2b06010505070301"},
             {"hex": "2b0601050507030381"},
@@ -1144,7 +1147,7 @@ fn a_malformed_purpose_is_predicted_as_webpki_decodes_it() {
         )
     );
     // An arc past 56 bits is exact for rssig and its low 56 bits for webpki.
-    let (kind, predicted) = PredictedDifference::predicted_report(&report(
+    let (kind, predicted) = predicted_report(&report(
         serde_json::json!([{
             "oid": "1.3.72057594037927936",
             "hex": "2b818080808080808000",
@@ -1158,7 +1161,7 @@ fn a_malformed_purpose_is_predicted_as_webpki_decodes_it() {
     );
     // Purposes that are all OIDs of up to 56 bits have no difference but
     // `hex`: rssig's `oid` is what webpki's is compared with.
-    let (kind, predicted) = PredictedDifference::predicted_report(&report(
+    let (kind, predicted) = predicted_report(&report(
         serde_json::json!([{"oid": "1.3.6.1.5.5.7.3.1", "hex": "2b06010505070301"}]),
         "1.3.6.1.5.5.7.3.1",
     ));
@@ -1173,13 +1176,47 @@ fn a_malformed_purpose_is_predicted_as_webpki_decodes_it() {
     // A report with no purpose, and another failure, are as they are.
     let none = report(serde_json::json!([]), "nothing");
     assert_eq!(
-        PredictedDifference::predicted_report(&none),
+        PredictedDifference::predicted_report(&none, &serde_json::Value::Null),
         (None, none.clone())
     );
     let other = serde_json::json!({"details": {"failure": "invalid_signature"}});
     assert_eq!(
-        PredictedDifference::predicted_report(&other),
+        PredictedDifference::predicted_report(&other, &serde_json::Value::Null),
         (None, other.clone())
+    );
+}
+
+/// PATH-026 (LIMIT-T053): a purpose rssig's report gives by its length is
+/// taken as webpki's report has it, the purposes beside it are not, and the
+/// count of those left out stays.
+#[test]
+fn a_long_purpose_is_taken_from_webpkis_report_and_its_neighbours_are_not() {
+    let report = |ekus: serde_json::Value, listed: &str| {
+        let message = alloc::format!("a certificate (it lists {listed} and 2 more)");
+        serde_json::json!({
+            "message": message,
+            "details": {
+                "failure": "required_eku_not_found",
+                "present_ekus": ekus,
+                "present_ekus_omitted": 2,
+            },
+        })
+    };
+    let ours = report(
+        serde_json::json!([{"length": 65, "sha256": "00"}, {"oid": "1.2.3", "hex": "2a03"}]),
+        "a purpose of 65 octets, 1.2.3",
+    );
+    let theirs = report(
+        serde_json::json!([{"oid": "1.2.4"}, {"oid": "1.2.5"}]),
+        "1.2.4, 1.2.5",
+    );
+    let expected = report(
+        serde_json::json!([{"oid": "1.2.4"}, {"oid": "1.2.3"}]),
+        "1.2.4, 1.2.3",
+    );
+    assert_eq!(
+        PredictedDifference::predicted_report(&ours, &theirs),
+        (None, expected)
     );
 }
 
@@ -1191,7 +1228,9 @@ fn a_malformed_purpose_is_predicted_as_webpki_decodes_it() {
 fn an_oid_that_is_not_the_exact_reading_of_its_octets_is_not_predicted() {
     let message = "certificate chain validation failed: a certificate's extKeyUsage does not \
                    list the required purpose 1.3.6.1.5.5.7.3.3 (it lists 1.3.6.1.5.5.7.3.3)";
-    PredictedDifference::predicted_report(&serde_json::json!({
+    let predicted =
+        |report| PredictedDifference::predicted_report(report, &serde_json::Value::Null);
+    predicted(&serde_json::json!({
         "message": message,
         "details": {
             "failure": "required_eku_not_found",
@@ -1214,8 +1253,10 @@ fn a_report_whose_message_does_not_list_its_purposes_is_not_predicted() {
         })
     };
     let panics = |report: serde_json::Value, expected: &str| {
-        let error = std::panic::catch_unwind(|| PredictedDifference::predicted_report(&report))
-            .expect_err("the prediction must panic");
+        let error = std::panic::catch_unwind(|| {
+            PredictedDifference::predicted_report(&report, &serde_json::Value::Null)
+        })
+        .expect_err("the prediction must panic");
         let text = error
             .downcast_ref::<String>()
             .cloned()

@@ -10,6 +10,7 @@ mod cms_audit;
 mod crl_applicability;
 mod crl_fetch_fixtures;
 mod digest_algorithms;
+mod error_certificates;
 mod failure_certificates;
 mod fixture_faults;
 mod generated_fixtures;
@@ -1199,6 +1200,7 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
     // SignedData of another version (CMS-010).
     ("signed_data_version::write", signed_data_version::write),
     ("certificate_limits::write", certificate_limits::write),
+    ("error_certificates::write", error_certificates::write),
     // Last of all: it verifies every committed fixture, so it reads the
     // files of every generator before it.
     ("tsa_name_seeds::write", tsa_name_seeds::write),

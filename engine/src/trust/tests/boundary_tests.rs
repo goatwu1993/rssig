@@ -1951,6 +1951,8 @@ const UNITS: [Unit; 3] = [
             "domain::Stage",
             "domain::VerificationError",
             "domain::hex",
+            // A path error gives a long purpose by its SHA-256 (PATH-026).
+            "crypto::Hash::Sha256",
             // A path error names an OID from its octets.
             "oid::exact_oid",
             // A type that is no DER OID cannot be told from an email name's
@@ -2224,6 +2226,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             // PATH-T032: which signer and candidates meet the
             // key-identifier rule of rssig's search, which webpki lacks.
             "rssig_path::key_identifier_rules",
+            "rssig_path::long_purpose_text",
             "rssig_path::purpose_text",
             "rssig_path::readings",
             "rssig_path::spells_a_name_otherwise",
@@ -2233,6 +2236,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
     (
         "webpki_path.rs",
         &[
+            "rssig_path::LISTED_PURPOSES",
             "rssig_path::algorithm_oid",
             "rssig_path::purpose_text",
             "rssig_path::required_eku_message",
@@ -2245,7 +2249,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
 /// test-only module needs is declared behind a cfg that only tests and
 /// the test-only features meet, so a product build cannot name it.
 #[cfg(feature = "std")]
-const REACHED: [(&str, &str, bool); 16] = [
+const REACHED: [(&str, &str, bool); 18] = [
     // The builder and the reader themselves.
     ("rssig_path::PathError", "rssig_path/mod.rs", true),
     ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -2268,6 +2272,8 @@ const REACHED: [(&str, &str, bool); 16] = [
         "rssig_path/mod.rs",
         false,
     ),
+    ("rssig_path::LISTED_PURPOSES", "rssig_path/mod.rs", false),
+    ("rssig_path::long_purpose_text", "rssig_path/mod.rs", false),
     ("rssig_path::purpose_text", "rssig_path/mod.rs", false),
     ("rssig_path::readings", "rssig_path/mod.rs", false),
     (

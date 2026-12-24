@@ -252,7 +252,7 @@ what the parser accepts, because it rejects the rest (`architecture_tests` in
 
 `details.failure` and `details.structure` of a path or CRL error are snake-case
 names, `details.signature_algorithm` and `details.public_key_algorithm` are
-`{oid, hex}`, `details.present_ekus` lists each purpose as `{oid, hex}` (`oid` only when its octets are an OID), and no message carries
+`{oid, hex}`, `details.present_ekus` lists the first 16 purposes, each as `{oid, hex}` (`oid` only when its octets are an OID) or, over 64 octets, `{length, sha256}`, with `details.present_ekus_omitted` the number of the others, and no message carries
 Rust `Debug` text (LIB-T021; PATH-026 and CRL-057 list the values).
 
 A `DigestAlgorithm` is written as the digest's lowercase OpenSSL name
@@ -400,7 +400,9 @@ itself, such as one that writes out `critical FALSE`. The
 `affected_certificate`, `decided_without_next_update`'s and
 `revoked_after_signing`'s `certificate_sha256` and certificate lists (`certificates_without_crl`,
 `certificates_with_expired_crl`, `certificates_with_replaceable_crl`) and the
-CRL retrieval's `certificate_sha256` name it by the same bytes (CRL-T109). rssig keeps the DER of a value it does not
+CRL retrieval's `certificate_sha256` name it by the same bytes (CRL-T109). An
+error names a certificate and holds no DER of it in its JSON
+([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)). rssig keeps the DER of a value it does not
 understand rather than dropping it (AGENTS.md, "Architecture and
 constraints"), so a new decoded member beside a DER member is additive and the
 DER member stays. DER is evidence of what the file holds, not of what was

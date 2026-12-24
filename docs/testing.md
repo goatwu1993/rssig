@@ -901,7 +901,8 @@ report, not in a certificate's reading: it is typed as
 compared report (`PredictedDifference::predicted_report`), which keeps rssig's
 `oid` where webpki's decoder reads the octets alike (so webpki's `oid` is
 compared with it), replaces it with webpki's reading where it does not, drops
-`hex`, and rewrites the message; it panics on an `oid` that is not the exact
+`hex`, takes from webpki's report a purpose that rssig's gives by its length and
+SHA-256 (over 64 octets, PATH-026), and rewrites the message; it panics on an `oid` that is not the exact
 reading of its `hex`. It is not counted in the search counts. Any other
 difference in the report still panics.
 

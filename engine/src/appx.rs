@@ -8,7 +8,7 @@ use crate::{
 use anyhow::{Result, ensure};
 #[cfg(test)]
 use std::path::Path;
-use x509_cert::{Certificate, name::Name};
+use x509_cert::name::Name;
 #[cfg(test)]
 pub(crate) fn has_extension(path: &Path) -> bool {
     path.extension().and_then(|s| s.to_str()).is_some_and(|s| {
@@ -113,7 +113,10 @@ pub(crate) fn validate(
         bundle_packages: None,
     }))
 }
-pub(crate) fn publisher(report: &AppxReport, cert: &Certificate) -> Result<()> {
+pub(crate) fn publisher(
+    report: &AppxReport,
+    cert: &crate::report::DecodedCertificate,
+) -> Result<()> {
     let publisher = &report.identity.publisher;
     // Parsing the manifest already admitted the Publisher by its schema.
     let name =
@@ -125,10 +128,7 @@ pub(crate) fn publisher(report: &AppxReport, cert: &Certificate) -> Result<()> {
             "manifest Publisher does not match the signing certificate subject",
         )
         .detail("publisher", publisher.as_str())
-        .detail(
-            "certificate_subject",
-            DistinguishedName::parse(&cert.tbs_certificate.subject),
-        )
+        .about(cert)
         .into());
     }
     Ok(())
@@ -409,6 +409,7 @@ mod tests {
                 }])
                 .unwrap(),
             ));
+        let cert = crate::report::DecodedCertificate::from_certificate(cert);
         for (spelled, matches) in [
             ("OID.1.2.3.4=Tag(0x04: OCTET STRING):6162, CN=Pin", true),
             ("OID.1.2.3.4=octet_string:6162, CN=Pin", false),

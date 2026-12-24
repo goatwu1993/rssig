@@ -3,10 +3,11 @@
 //! from the DER a verification gives for it. Each test makes the checks of
 //! decoded fields that the `verify` cases it names make of the same file
 //! (`tests/decoded-field-homes.tsv`). The DER is the `der_hex` of today's
-//! result: the step of the redesigned result that removes that member
-//! (`docs/tasks/limit-t043.md`, "Order of work") takes the object from
-//! the library's result here.
-use crate::support::run_fixture;
+//! result, but of a certificate an error names, which the library's error
+//! gives (`VerificationError::certificate_der`): the step of the redesigned
+//! result that removes that member (`docs/tasks/limit-t043.md`, "Order of
+//! work") takes the object from the library's result here.
+use crate::support::{named_by_the_error, run_fixture};
 use rssig_engine::{domain::UndecodedReason, inspect, x509::Certificate};
 use serde_json::{Value, json};
 
@@ -31,7 +32,6 @@ const NO_REVOCATION: &[&str] = &[
 ];
 const INTEGRITY_ONLY: &[&str] = &["verify", "--integrity-only", "--time", "1800000000"];
 const SIGNER: &str = "/results/0/signatures/0/certificate";
-const NAMED_BY_THE_ERROR: &str = "/results/0/error/details/certificate";
 
 fn unhex(text: &str) -> Vec<u8> {
     (0..text.len())
@@ -90,11 +90,11 @@ fn an_rdp_signer_lists_its_purposes_in_the_order_of_the_extension() {
 /// where it is the signer.
 #[test]
 fn an_rdp_signer_marks_the_extended_key_usage_it_cannot_decode() {
-    for (arguments, exit_code, pointer) in [
-        (TRUSTED, 1, NAMED_BY_THE_ERROR),
-        (INTEGRITY_ONLY, 0, SIGNER),
+    let input = "bad-rdp-malformed-eku.rdp";
+    for signer in [
+        named_by_the_error(input, "root.der", &["good.crl"]),
+        certificate(input, INTEGRITY_ONLY, 0, SIGNER),
     ] {
-        let signer = certificate("bad-rdp-malformed-eku.rdp", arguments, exit_code, pointer);
         assert_eq!(
             signer.extended_key_usage().unwrap_err(),
             UndecodedReason::MalformedExtension
@@ -152,12 +152,8 @@ fn an_msix_signer_subject_keeps_the_string_type_of_each_attribute() {
 /// where it is the second of the signer's path.
 #[test]
 fn an_rdp_path_certificate_gives_its_not_after_without_the_fraction() {
-    let expired = certificate(
-        "time-rdp-intermediate-not-after-fraction.rdp",
-        NO_REVOCATION,
-        1,
-        NAMED_BY_THE_ERROR,
-    );
+    let input = "time-rdp-intermediate-not-after-fraction.rdp";
+    let expired = named_by_the_error(input, "root.der", &[]);
     assert_eq!(expired.not_after(), 1_799_998_000);
     let renewed = certificate(
         "time-rdp-intermediate-not-after-fraction-rollover.rdp",

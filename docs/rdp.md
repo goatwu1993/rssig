@@ -153,9 +153,10 @@ Unsigned files return `unsigned` at stage `rdp`. Malformed, attached, trailing,
 or unsupported nested CMS returns `malformed_cms` at stage `cms`.
 In trusted verification with a configured root, a signer that passes its own
 checks but lists none of the three purposes, or no extKeyUsage, returns
-`invalid_eku` at stage `certificate` with the signer's report as
-`details.certificate`: a report holds the bytes it was given and cannot fail
-(LIB-T018, LIB-T029), so it is never left out. `details.required_eku` is
+`invalid_eku` at stage `certificate` with the signer named in
+`details.certificate`
+([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)),
+which is never left out. `details.required_eku` is
 codeSigning (`1.3.6.1.5.5.7.3.3`), the first purpose RDP tries, though any of
 the three would do
 ([PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus)).

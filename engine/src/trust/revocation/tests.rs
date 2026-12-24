@@ -67,7 +67,6 @@ fn a_search_limit_is_never_replaced_by_a_completable_path() {
     let leaf =
         DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
             .unwrap();
-    let leaf_report = CertificateReport::parse(&leaf);
     let reported = |decisive| {
         let failure = SearchFailure {
             rejections: Vec::new(),
@@ -78,7 +77,7 @@ fn a_search_limit_is_never_replaced_by_a_completable_path() {
                 "the builder's report",
             ),
         };
-        path_error(&failure, &state, &[], &requirements, None, &leaf_report)
+        path_error(&failure, &state, &[], &requirements, None, &leaf)
     };
     let limit = reported(Decisive::SearchLimit);
     assert_eq!(limit.code, ErrorCode::CertificateChainInvalid);
@@ -126,7 +125,6 @@ fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
     let leaf =
         DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
             .unwrap();
-    let leaf_report = CertificateReport::parse(&leaf);
     let reported = |rejections: &[PathRejection], decisive| {
         let failure = SearchFailure {
             rejections: rejections.to_vec(),
@@ -143,7 +141,7 @@ fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
             &[],
             &requirements,
             None,
-            &leaf_report,
+            &leaf,
         )
     };
     for rejections in [
@@ -159,7 +157,7 @@ fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
             "intermediate certificate KeyUsage lacks keyCertSign"
         );
         let details = serde_json::to_value(&error.details).unwrap();
-        assert_eq!(details["certificate"]["sha256"], leaf_report.sha256);
+        assert_eq!(details["certificate"]["sha256"], leaf.scope().sha256(&leaf));
         for key in ["failure", "reason", "certificate_sha256"] {
             assert!(details.get(key).is_none(), "{key}: {details}");
         }

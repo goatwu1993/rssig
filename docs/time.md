@@ -568,9 +568,10 @@ CRL (`revocation_unknown`). Both outcomes reject.
 ### TIME-013: Validity failure details name the failing certificate or the signer
 
 `details.certificate` names the certificate that failed the signing-time or
-fractional-expiry check, an intermediate when it is the cause. On these two errors it is
-always present: a certificate report holds the bytes it was given and cannot fail
-(LIB-T018), so neither error has a form without it, and the free-text
+fractional-expiry check, an intermediate when it is the cause, by its subject and
+SHA-256 ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)).
+On these two errors it is always present: naming a decoded certificate cannot fail,
+so neither error has a form without it, and the free-text
 `certificate_report_error` detail does not exist (TIME-T006). A signing-time
 message and certificate are attached only when the surviving path-builder
 error carries that certificate's notBefore at the signing time; otherwise the
@@ -608,7 +609,8 @@ fractional-expiry error never concerns a lifetime signer: TIME-004 rejects a
 fraction in the validation time's second, so a certificate expired at the
 fraction is expired at the validation time, which the builder rejects first.
 The fractional-expiry error has no `required_eku` either: the path search gives
-it only `certificate`, `validation_time` and `fractional_seconds`.
+it only `certificate`, `not_after` (the named certificate's), `validation_time`
+and `fractional_seconds`.
 
 A CRL failure on the TSA's chain (TIME-012) is the TSA's error: it names the
 TSA in `details.certificate`, with the timeStamping `required_eku`, and
@@ -630,7 +632,7 @@ signer's own path carries both (TIME-010).
     name the wrong certificate.
   - AGENTS.md, "Release status": no compatibility shims for earlier shapes.
   - The builder's errors: `path_error` (`engine/src/trust/path_check.rs`) adds the
-    signer's report to every error but the two it returns early (the
+    signer's name to every error but the two it returns early (the
     signing-time and fractional-expiry errors), and an issuer's
     validity is reported by its dates, as webpki's `CertNotValidYet` and
     `CertExpired` carry no certificate.
@@ -640,8 +642,10 @@ signer's own path carries both (TIME-010).
   - The fractional-expiry error: written argument. A path rejected only for
     this comparison has passed every other check of the path search, the
     usage asked for among them (TIME-014), so that usage is not in question
-    and the error names no `required_eku`; the certificate, the second and
-    the fraction are what failed.
+    and the error names no `required_eku`; the certificate, its notAfter, the second and
+    the fraction are what failed. `not_after` is a detail since LIMIT-T053, as
+    `not_before` is on the signing-time error: until then only the certificate's
+    report, which the error no longer holds, gave the date.
 - **Note:** also pinned by named tests in `tests/cli/validation_time.rs`
   (`time_signing_time_details_hold_both_times`,
   `time_builder_validity_errors_name_the_leaf`, which covers a signer
@@ -649,12 +653,11 @@ signer's own path carries both (TIME-010).
   `time_tsa_chain_crl_errors_carry_no_lifetime_signing`,
   `time_ambiguous_issuer_keys_keeps_the_lifetime_signing_details` and
   `time_leaf_fraction_after_not_after_is_expired` among them; the last pins
-  the fractional-expiry error's three details), and the
+  the fractional-expiry error's four details), and the
   required field by `core_checks_trust_revocation_and_integrity` in
   `engine/tests/verification_core.rs`. That `certificate` is always present
-  is guarded by `every_decoded_certificate_is_reported_from_its_own_bytes`
-  in `engine/src/report.rs`, which stops compiling if a report can fail
-  again.
+  is guarded by `a_failure_names_its_certificates_and_builds_no_report`
+  (`engine/src/tests/failure_certificates.rs`).
 
 ### TIME-014: The fractional-expiry rejection is reported last on its path
 

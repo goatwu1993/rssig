@@ -27,7 +27,7 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   Failures are the usual `certificate_expired` / `certificate_not_yet_valid` at
   `certificate_chain`, with `lifetime_signing: true` added to the path
   builder's validation/notAfter/notBefore details. As for every error of the
-  builder's own validity checks, `details.certificate` names the signer while
+  builder's own validity checks, `details.certificate` names the signer, by its subject and SHA-256 (PATH-042), while
   `not_before` or `not_after` is the certificate that failed (TIME-013). A `signing_time` detail is added only
   when a timestamp established one. The `ambiguous_issuer_keys` rejection of
   an accepted path carries both too (TIME-013).
