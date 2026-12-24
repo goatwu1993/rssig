@@ -229,8 +229,17 @@ check green, every required task of its milestone but the release task done
    step 4 (`gh workflow run fuzz.yml --ref main -f seconds=300`), and see it
    pass before the tag: no pull request or push is fuzzed (BUILD-T048), so the
    last merges may have met no fuzz run. 300 seconds a target is five times a
-   six-hourly run's. A target that crashes, hangs or runs out of memory is a
-   finding, handled before the tag ([fuzzing](fuzzing.md#handling-a-finding)).
+   six-hourly run's. A target that crashes, leaks, hangs or runs out of memory
+   is a finding, handled before the tag ([fuzzing](fuzzing.md#handling-a-finding)):
+   a second run that passes does not clear it, since it can start without the
+   input that failed. A `crash-`, `timeout-` or `oom-` file in the `-shrink`
+   artifact of a run that passes is a finding too.
+   For the same reason this run can pass over what an earlier one found: look
+   through the workflow's runs on `main` since the last release, under the
+   repository's Actions tab, for those that failed and those that passed with a
+   `-shrink` artifact, and handle each finding that no merge has fixed. An
+   artifact is kept for 14 days; of an older run, read the logs of the steps that
+   fuzz and shrink, which name each file written (`Test unit written to`).
    A target that does not build was not fuzzed, nor was any target when the job
    fails before the step that fuzzes: read the log, fix the cause (the nightly toolchain, which is
    not pinned, can be one) and start the run again.

@@ -199,7 +199,36 @@ while it minimizes is missed. GitHub
 and those of `main` only when it finds none, so a manual run on another branch
 restores the corpus of `main` until that branch has a save of its own, and then
 that one alone; `main` never reads it. Crashing inputs are
-uploaded as a workflow artifact, `fuzz-artifacts`, kept 14 days. The six-hourly runs are a regression smoke
+uploaded as a workflow artifact, `fuzz-artifacts-<attempt>`, kept 14 days.
+
+A run in which a target fails is red and still shrinks and saves the corpus,
+unless it is cancelled (owner, 2026-12-24, "Shrink and save (Recommended)",
+[BUILD-T047](tasks/build-t047.md)). It first deletes each input that failed (each
+file of `fuzz/artifacts/<target>/` but a `slow-unit-` one, which failed nothing)
+from that target's corpus, by its bytes, since the shrink alone keeps an input
+that leaks and can keep one a few seconds over the timeout. It then shrinks the
+corpus and saves it as a passing run does. The shrink drops every other input
+that crashes, runs out of memory or is seen to hang in it, unless that target's
+merge fails (BUILD-T056), so a bug that many inputs reach can take most of that
+target's corpus, or all of it, out of the save the next run restores.
+
+The inputs the targets stopped on are uploaded before any of this. The shrink adds
+those it drops for failing, and all of them are uploaded before the save, as
+`fuzz-artifacts-<attempt>-shrink`. When an upload fails, nothing is saved. A green
+run can have that artifact too: a `crash-`, `timeout-` or `oom-` file in it is a
+finding all the same, and a `slow-unit-` file failed nothing. An empty `crash-`
+file there (`crash-da39a3ee5e6b4b0d3255bfef95601890afd80709`) can be a leak: it is
+seen only when the shrink of a target ends, so the file does not hold the input,
+which can still be in the corpus, and the log of "Minimize the corpus" has the report.
+
+So a later run starts without the dropped inputs, but for the committed seeds, and
+can pass while the bug is still there: **a green run after a red one does not show
+that the finding is fixed.**
+
+When the shrink stops, as it does at a target that no longer builds or after 60
+minutes, the run is red and nothing is saved, whether or not a target failed.
+
+The six-hourly runs are a regression smoke
 test; the weekly run is the one expected to find new behavior. The nightly
 toolchain is not pinned, so a toolchain regression can fail this workflow
 independently of a change.
@@ -216,7 +245,8 @@ gh api "repos/<owner>/<name>/actions/workflows/fuzz.yml/runs?event=schedule&per_
 ```
 
 The step "Fuzz every target in fuzz/targets.txt" ends with the names of the
-targets that failed; then follow [Handling a finding](#handling-a-finding).
+targets that failed; then follow [Handling a finding](#handling-a-finding),
+whatever the runs after it show.
 
 `make lint` (and therefore the stable Lint job) runs `make fuzz-lint`:
 `fuzz/check.sh`, then rustfmt and Clippy on the fuzz crate. Clippy type-checks
