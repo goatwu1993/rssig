@@ -95,7 +95,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T062` | TEST-T061 test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T051` | DOC-T050 docs: Check a change's new sentences against the code before round 1 |
+| `DOC` | `DOC-T052` | DOC-T051 docs: Try whether the eight tasks after the numbering may run beside it |
 | `BUILD` | `BUILD-T056` | BUILD-T055 build: Upload the crashing inputs of a fuzz run that is cancelled or times out |
 
 ## P0 — Verification correctness and bounded work
@@ -557,7 +557,7 @@ that.
   answered since CRL-T057, while it names CRL-026 (the outcome kinds); move
   and rename it, with its guard test, in a reindex PR (the agent's call
   before 1.0, AGENTS.md "Pre-1.0 flow"; found in PR #141 review).
-  Waits for TSA-T003.
+  Waits for APPX-T001 and PATH-T004.
 - [ ] **CRL-T082** fix: Decide whether a clean redirect target that respells the body's own point is a redirect.
   A body naming point P that reports `final_url` as another clean spelling of
   P (an upper-case host, an explicit default port) keeps that target as
@@ -926,7 +926,7 @@ that.
   expectations" rule 1, docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for TSA-T003 and PATH-T019.
+  Waits for CLI-T001, APPX-T001, PATH-T004 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
   report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s
@@ -1110,7 +1110,8 @@ that.
 - [ ] **CRL-T027** refactor: Attach the claimed `CRL-` cases. Name existing
   entries for the cases claimed under `attach` (remaining CRL-T001 audit
   cases, every format's revocation case).
-  Waits for APPX-T001.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for MSI-T001 and TIME-T004.
 - [ ] **CRL-T028** test: Commit fixtures for CRLs without nextUpdate. When such a
   CRL revokes, clears an older listing or is set aside is pinned by unit
   tests on `evaluate_crls` (`engine/src/trust/revocation.rs`); the cRLSign, delta,
@@ -1169,7 +1170,8 @@ that.
 - [ ] **TIME-T004** refactor: Attach the claimed `TIME-` cases. The cases claimed under
   `TIME` `attach` (the pre-TIME-T001 time cases and every format's
   expired-with-timestamp copy) name their TIME entries.
-  Waits for CRL-T027.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for TSA-T003 and RDP-T002.
 - [ ] **TIME-T007** test: Add lifetime-signing fixtures for the formats without one.
   The `*-lifetime-*` cases cover PE (primary and nested) and RDP; MSI, MSP,
   CAB, NAVX, PowerShell, WSH and MSIX/AppX use the same trust call without one.
@@ -1196,7 +1198,8 @@ that.
 - [ ] **PATH-T004** refactor: Attach the claimed `PATH-` cases. Name existing
   entries for the cases claimed under `attach` (every format's untrusted-root
   case), and add a PATH entry for `certificate-signature`.
-  Waits for TIME-T004.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for INSPECT-T001.
 - [ ] **PATH-T008** test: Pin a root re-issued after a lifetime signing time.
   [PATH-011](docs/path.md#path-011-configured-anchors-are-keys) accepts such a
   path, but its cases pin anchors at the validation time only; add a paired
@@ -1243,7 +1246,7 @@ that.
 
 - [ ] **TSA-T003** refactor: Attach the claimed `TSA-` cases. Name existing
   entries for the cases claimed under `attach`.
-  Waits for PATH-T004.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
 - [ ] **TSA-T006** fix: Decode the TSA subjectAltName once for the tsa name
   check. Iterate the decoded `SubjectAltName` instead of re-reading it with
   the DER reader, whose 16,384-element cap rejects a larger well-formed one,
@@ -1332,49 +1335,50 @@ that.
 - [ ] **MSI-T001** refactor: Number the `MSI-` index. Fill
   [docs/msi-decisions.md](docs/msi-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
-  Waits for INSPECT-T001.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for CAB-T001 and RDP-T002.
 
 ### CAB
 
 - [ ] **CAB-T001** refactor: Number the `CAB-` index. Fill
-  [docs/cab-decisions.md](docs/cab-decisions.md) from its skeleton. Move an
-  `embedded-signature` case to `CMS-` where its rule is shared.
-  Waits for MSI-T001.
+  [docs/cab-decisions.md](docs/cab-decisions.md) from its skeleton.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
 
 ### NAVX
 
 - [ ] **NAVX-T001** refactor: Number the `NAVX-` index. Fill
-  [docs/navx-decisions.md](docs/navx-decisions.md) from its skeleton. Move an
-  `embedded-signature` case to `CMS-` where its rule is shared.
-  Waits for CAB-T001.
+  [docs/navx-decisions.md](docs/navx-decisions.md) from its skeleton.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for MSI-T001 and PS-T001.
 
 ### PS
 
 - [ ] **PS-T001** refactor: Number the `PS-` index. Fill
-  [docs/ps-decisions.md](docs/ps-decisions.md) from its skeleton. Move an
-  `embedded-signature` case to `CMS-` where its rule is shared.
-  Waits for NAVX-T001.
+  [docs/ps-decisions.md](docs/ps-decisions.md) from its skeleton.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for CAB-T001 and RDP-T002.
 
 ### WSH
 
 - [ ] **WSH-T001** refactor: Number the `WSH-` index. Fill
-  [docs/wsh-decisions.md](docs/wsh-decisions.md) from its skeleton. Move an
-  `embedded-signature` case to `CMS-` where its rule is shared.
-  Waits for PS-T001.
+  [docs/wsh-decisions.md](docs/wsh-decisions.md) from its skeleton.
+  It leaves `every_claimed_format_rejection_holds_under_integrity_only` (`tests/spec.rs`) fewer claimed cases than its floor of 100: restate that floor here.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for LIMIT-T058 and NAVX-T001.
 
 ### RDP
 
 - [ ] **RDP-T002** refactor: Number the `RDP-` index. Fill
   [docs/rdp-decisions.md](docs/rdp-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
-  Waits for WSH-T001.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
 
 ### APPX
 
 - [ ] **APPX-T001** refactor: Number the `APPX-` index. Fill
-  [docs/appx-decisions.md](docs/appx-decisions.md) from its candidate rules. Move an
-  `embedded-signature` case to `CMS-` where its rule is shared.
-  Waits for RDP-T002.
+  [docs/appx-decisions.md](docs/appx-decisions.md) from its candidate rules.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for LIMIT-T058 and WSH-T001.
 - [ ] **APPX-T010** fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision).
   Microsoft's Identity page lists `x86a64` among the values; rssig rejects it (`invalid_appx`, "unsupported package architecture") for want of a fixture or reference showing how a bundle or signer treats it (docs/compatibility.md, `AppxArchitecture`). Reading it makes rssig accept more, so it is ask-first (found in LIB-T027, PR #216).
 - [ ] **APPX-T011** test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind (POLICY-002).
@@ -1427,11 +1431,14 @@ that.
 
 - [ ] **CLI-T001** refactor: Number the `CLI-` index. Fill [docs/cli.md](docs/cli.md).
   Its PR also finishes CLI-T018.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for LIMIT-T043, LIMIT-T053 and INSPECT-T001.
 
 ### INSPECT
 
 - [ ] **INSPECT-T001** refactor: Number the `INSPECT-` index. Fill [docs/inspect.md](docs/inspect.md).
-  Waits for CLI-T001.
+  What it may run beside is in [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together).
+  Waits for CRL-T027.
 
 ## P1 — CLI, reporting, and distribution
 
@@ -1489,7 +1496,7 @@ that.
   boundaries, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
-  Waits for APPX-T001.
+  Waits for CLI-T001 and APPX-T001.
 - [ ] **DOC-T025** docs: Give an owner's answer pushed after the twelfth review round one round of its own.
   Owner decision (PR #375): "Review it once (Recommended)" (2026-12-23); from the tenth round on such a push may be made. Changes AGENTS.md
   and two skills. Detail in [doc-t025.md](docs/tasks/doc-t025.md).
@@ -1537,6 +1544,9 @@ that.
 - [ ] **DOC-T050** docs: Check a change's new sentences against the code before round 1.
   A round that finds wording alone costs a whole review; one read of the sentences before round 1 may spare
   several. Detail in [doc-t050.md](docs/tasks/doc-t050.md).
+- [ ] **DOC-T051** docs: Try whether the eight tasks after the numbering may run beside it (owner decision: it changes a skill).
+  CRL-T080 to CMS-T012 run one at a time: no trial covered them, and the `coordinate-release` skill excepts only the numbering tasks. Try their
+  renames as [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together) did; where they do not conflict, ask the owner.
 
 ### BUILD
 

@@ -79,6 +79,12 @@ others are skill upkeep unless the wording chosen makes them more.
 - **LIMIT-T040's figures.** Its entry states 448 and 28,672 checks and names
   no command that prints them, so a session cannot measure again as the entry
   asks. Name the command, or say that the harness has to be written.
+- **A follow-up's class and priority** (cold-start run of PR #412). No text
+  says what class a task takes when a new finding is folded into it or its
+  entry holds several items, that review-loop's "track it as a task" adds a
+  milestone line, or how P0 to P3 is picked; and "a task in no milestone adds
+  none" lets a wrong accept found there block nothing. Say each. **Ask** where
+  it changes what blocks a release.
 
 ## Rules two texts give differently
 

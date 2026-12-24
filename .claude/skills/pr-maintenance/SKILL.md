@@ -101,8 +101,8 @@ commits or the unedited PR template.
 Update them in the same step as every push. The commit body and the
 description hold the fields below and what another rule names (the
 judgement of a figure, a reindex's mapping, "Taken over on <date>", the
-reason a follow-up is `if-ready`), and no more (owner, 2026-12-22: "Write
-less, check by machine"):
+class of a follow-up and the reason for it), and no more (owner, 2026-12-22:
+"Write less, check by machine"):
 
 - A field is at most five lines, or one line for each item of a list, and
   is left out when it has nothing to say.
@@ -141,7 +141,7 @@ The description:
 - <the call>: <why, in one line>
 
 ## Follow-ups
-- <ID>: `required` or `if-ready` in `milestones/<version>.txt`, or no milestone
+- <ID>: `required` or `if-ready` in `milestones/<version>.txt`, and why, or no milestone
 
 ## Checks
 - `<command>`: <its result>

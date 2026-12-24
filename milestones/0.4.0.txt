@@ -4,8 +4,8 @@
 # gates nothing, and `release <ID>` names the release's own task, which counts
 # as required. A task is done when TODO.md holds no open entry for it, so no
 # count is written here: `make status` prints done / total. A PR that opens a
-# follow-up to a task listed here adds the follow-up's line: `required`, or
-# `if-ready` with the reason in the PR. A line stands alone, so two such PRs
+# follow-up to a task listed here adds the follow-up's line, of the class the
+# take-task skill, section 6, gives it. A line stands alone, so two such PRs
 # merge by union (.gitattributes). A line is never deleted while the
 # milestone is open: a task taken out has its line changed to `out <ID>`,
 # which is counted and listed nowhere. A union merge that brings an old line
@@ -283,3 +283,4 @@ if-ready BUILD-T054
 if-ready BUILD-T055
 required PATH-T077
 if-ready TEST-T061
+if-ready DOC-T051

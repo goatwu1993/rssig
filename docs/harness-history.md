@@ -245,6 +245,29 @@ version. They are written here, as what `main` held when the rule began.
   trigger, the runner and the pin: "Keep all three asked (Recommended)". The
   options' words, with what each gives up: the [record](tasks/doc-t030.md).
 
+### 11: named renaming tasks run up to three at once, and a follow-up is `required` only for a reason (2026-12-24)
+
+- 0.4.0's numbering tasks that its release task's document lists may run
+  together, at most three at once (PR #412). Before, no two tasks that rename
+  cases could. The `coordinate-release` skill, section 3, has the rule, and
+  [build-t027.md](tasks/build-t027.md#which-renaming-tasks-may-run-together)
+  lists the 13 tasks and their order.
+- Owner, 2026-12-24, to the prompt "Numbering": "Yes, up to three
+  (Recommended)". Why: these tasks and eight later ones were 0.4.0's longest
+  chain, 21 tasks; it is 13 now. The option's text gave 11, "if the 8 later
+  tasks also run beside these (not tried)"; DOC-T051 tries them.
+- To watch: the extra review rounds that a rebase over another of the 13 costs.
+  The estimate shown with the question was "7 or more"; count them in the
+  "Review ledger" of the 13 pull requests.
+- A new follow-up is `required` only for a reason the `take-task` skill,
+  section 6, lists, and else `if-ready`; before, it was `required` unless the
+  description said why not. Owner, 2026-12-24: typed "i need the follow up
+  tracked, but not necesaary in 0.4.0", then, asked which ones block 0.4.0,
+  chose "Real risk blocks (Recommended)". Measured that day at `a1ec315`, over
+  the 34 hours since the milestone file was made: open required tasks went from
+  87 to 84, with 38 finished and 35 added, leaving out 5 that entered the list
+  already finished.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -291,6 +314,10 @@ as files, after 0.4.0", and the merge-order options are recorded here and in
 | "Follow-ups as pointers" | 2026-12-23 | not chosen |
 | "Decision entries as files, after 0.4.0" | 2026-12-23 | not chosen |
 | removing from AGENTS.md and two skills the words that let a merge or a review round go ahead while a fuzz run is unfinished, in PR #388 or later on their own | 2026-12-23 | typed "keep the word. make sure task add fuzz target. and also make sure a agent do not run it unnecessary" |
+| two renaming tasks at a time, or still one ("Yes, two at a time", "Keep one at a time") | 2026-12-24 | "Yes, up to three (Recommended)" (version 11) |
+| what 0.4.0 waits for: "Safety plus the rules (Recommended)", "Safety and redesign only" | 2026-12-24 | "Keep all 86" |
+| the class of new follow-ups: "Required only for real risk (Recommended)", "Real risk or workflow", "Keep required by default" | 2026-12-24 | typed "i need the follow up tracked, but not necesaary in 0.4.0" |
+| which new follow-ups block 0.4.0: "Only wrong accepts and crashes", "Nothing new blocks" | 2026-12-24 | "Real risk blocks (Recommended)" (version 11) |
 | a high-risk pull request merging without a rebase when GitHub shows no conflict and main changed none of its files since its last rebase (the changelog, `TODO.md` and the release's task list aside), or whenever there is no conflict; with either, "While main is red only the fix merges" ([DOC-T047](tasks/doc-t047.md)) | 2026-12-23 | "Never: keep one at a time" |
 
 What the design of version 5 left out is in [harness.md](harness.md#not-taken).
