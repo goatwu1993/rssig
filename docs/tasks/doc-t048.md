@@ -45,7 +45,10 @@ before a change to AGENTS.md or a skill that is more than
   what counts as one. The report counts two findings of this kind. The
   description of PR #388 records three gaps of its scope check, "`changes`, two
   items of `done_when`", at `d9f4d1d`; the first is of this kind if it was a
-  path, which the description does not say.
+  path, which the description does not say. The ledger of PR #394
+  (INSPECT-T006) has two more: in rounds 2 and 8 the scope's `changes` left
+  out changes the commit made to `docs/tasks/limit-t043.md`, a file the list
+  already named, which a comparison of paths alone would not have shown.
 - **The form of a new entry.** A repository test to add, for a new `TODO.md`
   entry: its type and title, at most a few lines, and a link to a document that
   exists. Today `tests/repository/tasks.rs` holds its ID, and

@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T061` | TEST-T060 test: Find, or record as accepted, what the scan of `details` cannot see |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T051` | DOC-T050 docs: Check a change's new sentences against the code before round 1 |
-| `BUILD` | `BUILD-T054` | BUILD-T053 build: Keep two sessions' builds out of one target directory |
+| `BUILD` | `BUILD-T055` | BUILD-T054 build: Run a break-each-condition check of a changed repository check before review |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1090,6 +1090,9 @@ that.
 - [ ] **BUILD-T053** build: Keep two sessions' builds out of one target directory.
   Two checkouts that name one `CARGO_TARGET_DIR` can run each other's test binaries. Make the sharing fail, or
   the name unique. Detail in [build-t053.md](docs/tasks/build-t053.md).
+- [ ] **BUILD-T054** build: Run a break-each-condition check of a changed repository check before review.
+  BUILD-T035's entry leaves the repository checks' own parsers out, and BUILD-T039 is for `scripts/pr-check.sh` alone.
+  Detail in [build-t054.md](docs/tasks/build-t054.md).
 
 ### CRL
 
