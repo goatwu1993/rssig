@@ -71,7 +71,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T148` | CRL-T147 fix: Fail closed where OpenSSL finds a partition's name equal and rssig keeps it apart |
+| `CRL` | `CRL-T148` | CRL-T147 fix: Fail closed where OpenSSL finds a name of a CRL equal and rssig keeps it apart |
 | `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
 | `PATH` | `PATH-T078` | PATH-T077 fix: Say, and ask the owner about, what PATH-023 and PATH-039 newly accept other than at a work limit |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
@@ -680,17 +680,10 @@ that.
 - [ ] **CRL-T145** fix: Keep using a CRL whose authorityKeyIdentifier has a field the decoder drops, and pin it.
   Owner decision (PR #402): "Keep using it (Recommended)" (2026-12-24). Record it in CRL-005 (Decided), pin which forms are used and
   which are refused, and complete CRL-067's `tasn_dec.c` citation. Detail in [crl-t145.md](docs/tasks/crl-t145.md).
-- [ ] **CRL-T147** fix: Fail closed where OpenSSL finds a partition's name equal and rssig keeps it apart.
-  OpenSSL finds a PrintableString `Acme_CA` and a UTF8String of that text equal, and the other pairs CRL-010's note
-  names; rssig does not, and accepts more in three ways. Beside a clean full CRL, a partition that lists the signer is set
-  aside when only OpenSSL matches its name. A partition decides by the issuer's name or an issuerAltName entry
-  though a point with reasons, which only OpenSSL matches, keeps it from deciding there. And one decides, or is set
-  aside, where only OpenSSL matches a point's cRLIssuer and so asks for more than 16 relative names. CRL-T130 fails closed
-  only for names x509-cert does not decode (`names_issuer`, `authority_for` and `PointName::plain`; CRL-010's note says
-  which). CRL-041 calls its stricter comparison one that rejects more, which is wrong for all three. Owner decision: it
-  changes the rule of Decided CRL-010, or of CRL-041 if the comparison follows OpenSSL instead. Also add to
-  `a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside` a name whose first RDN alone is such a one: no
-  test fails when only the last RDN says whether a name is plain (`Prepared::of`). Found in CRL-T130.
+- [ ] **CRL-T147** fix: Fail closed where OpenSSL finds a name of a CRL equal and rssig keeps it apart.
+  Owner decision (PR #429): fail closed in all four ways; the fourth is a revoking full CRL whose issuer name only OpenSSL finds
+  equal to the certificate's, which rssig skips beside a clean CRL and OpenSSL can revoke by. Changes CRL-010 and CRL-041 (Decided)
+  that far and no further: nothing rssig rejects today is accepted. Detail in [crl-t147.md](docs/tasks/crl-t147.md).
 - [ ] **CRL-T133** fix: Reverify the certificates a fetched partition named after their issuer covers.
   Since CRL-T126 such a partition decides for every certificate of its issuer
   that no point matches, but retrieval reverifies only after a full CRL
