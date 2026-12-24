@@ -96,7 +96,7 @@ that.
 | `TEST` | `TEST-T063` | TEST-T062 test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T059` | DOC-T058 docs: Add what the sessions of 2026-12-24 reported about review rounds and the merge turn |
-| `BUILD` | `BUILD-T059` | BUILD-T058 build: Hold the pinned commit of each outside action by a test |
+| `BUILD` | `BUILD-T060` | BUILD-T059 build: Name two types in module comments without a link |
 
 ## P0 — Verification correctness and bounded work
 
