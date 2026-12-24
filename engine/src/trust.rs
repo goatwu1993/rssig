@@ -497,6 +497,7 @@ impl TrustStore {
             fractional_at: signing_time.and_then(SigningTime::fractional),
             policy_inputs,
             policy_steps: Default::default(),
+            reads_otherwise: Default::default(),
             budget,
             state: Default::default(),
         };
@@ -557,11 +558,15 @@ impl TrustStore {
         );
         #[cfg(all(test, feature = "path-differential"))]
         differential::SPENT.with(|spent| spent.set(spent.get() + compared_from.elapsed()));
-        // A CRL signer that could not be tried may have signed a CRL that
-        // lists a certificate (LIMIT-011).
-        evaluator.crl_signers.tried.check()?;
-        // Nor is what a CRL lists whose signature was not checked (LIMIT-012).
-        evaluator.crl_signers.signature_checks.check()?;
+        let limits = |signers: &crl_signer::CrlSigners<'_>| {
+            // A CRL signer that could not be tried may have signed a CRL that
+            // lists a certificate (LIMIT-011).
+            signers.tried.check()?;
+            // Nor is what a CRL lists whose signature was not checked
+            // (LIMIT-012).
+            signers.signature_checks.check()
+        };
+        limits(&evaluator.crl_signers)?;
         // Nor is it known of one whose search ended at a limit of its own, or
         // found no path after rejecting one for its policy tree: the
         // verification fails with that limit.
@@ -569,6 +574,20 @@ impl TrustStore {
             Some(failure) => Err(failure),
             None => path,
         };
+        // Judged here, where the evaluator holds what it needs, and asked last,
+        // with what stopped it: it may be the first to try a CRL signer.
+        let reread = match &path {
+            Ok(path) if budget.trust.judges_last() => evaluator.read_as_openssl(path),
+            Ok(_) => {
+                if evaluator.reads_otherwise.get() {
+                    budget.trust.met_otherwise();
+                }
+                None
+            }
+            Err(_) => None,
+        };
+        let signers = &evaluator.crl_signers;
+        let reread = reread.map(|read| (read, limits(signers), signers.unfinished.take()));
         // No search is left to read the candidates for, and what was read of
         // them is as much as the file has certificates: it is not held while
         // the result is made.
@@ -579,14 +598,30 @@ impl TrustStore {
         {
             return Err(error.into());
         }
-        let state = evaluator.state.into_inner();
-        let path = path.map_err(|failure| {
-            path_error(&failure, &state, &crls, &requirements, signing_time, leaf)
-        })?;
+        let mut state = evaluator.state.into_inner();
+        let failed = |failure: &path::SearchFailure, state: &path_check::PathState| {
+            path_error(failure, state, &crls, &requirements, signing_time, leaf)
+        };
+        let path = path.map_err(|failure| failed(&failure, &state))?;
         // rssig's per-certificate check above is the only revocation
         // decision. Issuers of one name with different keys on the accepted
         // path are rejected here when their CRLs cannot be told apart by key,
         // as OpenSSL and BoringSSL do (see `ambiguous_issuer_keys`).
+        let ambiguous = || -> anyhow::Error {
+            let error = VerificationError::new(
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                "CRLs of two issuers with one name and different keys cannot be told \
+                 apart: each must name its issuer's key in an authorityKeyIdentifier",
+            )
+            .about(leaf)
+            .detail("required_eku", requirements.eku_oid.to_string())
+            .detail("reason", "ambiguous_issuer_keys");
+            requirements.lifetime_details(error).into()
+        };
+        let warn_ignored = |state: &path_check::PathState| {
+            state.warn_ignored_listings(budget, eku == TIME_STAMPING)
+        };
         if revocation {
             let rejects = ambiguous_issuer_keys(&state.chosen);
             // Test builds only: webpki's own revocation check must agree.
@@ -608,18 +643,11 @@ impl TrustStore {
                 rejects,
             );
             if rejects {
-                let error = VerificationError::new(
-                    ErrorCode::CertificateChainInvalid,
-                    Stage::CertificateChain,
-                    "CRLs of two issuers with one name and different keys cannot be told \
-                     apart: each must name its issuer's key in an authorityKeyIdentifier",
-                )
-                .about(leaf)
-                .detail("required_eku", requirements.eku_oid.to_string())
-                .detail("reason", "ambiguous_issuer_keys");
-                return Err(requirements.lifetime_details(error).into());
+                return Err(ambiguous());
             }
-            state.warn_ignored_listings(budget, eku == TIME_STAMPING);
+            if reread.is_none() {
+                warn_ignored(&state);
+            }
         }
         // PATH-013 for the configured root, judged once the search has ended
         // and final: rejecting the path in the search would let it go on to
@@ -630,6 +658,27 @@ impl TrustStore {
             .context("the accepted path's anchor stands for no configured root")?;
         if let Some(error) = Self::undecodable_root(index, &roots, &requirements, leaf)? {
             return Err(error.into());
+        }
+        // CRL-010, CRL-041: what rssig accepts so far stays accepted only if
+        // it is with the names equal too that OpenSSL alone finds equal.
+        if let Some((reread, limits, unfinished)) = reread {
+            limits?;
+            if let Some(failure) = unfinished {
+                return Err(failed(&failure, &state).into());
+            }
+            let reread = reread
+                .ok()
+                .context("the accepted path cannot be judged again")?;
+            if let Some(error) = state.reread(reread, &crls) {
+                let error = error
+                    .about(leaf)
+                    .detail("required_eku", requirements.eku_oid.to_string());
+                return Err(requirements.lifetime_details(error).into());
+            }
+            if ambiguous_issuer_keys(&state.chosen) {
+                return Err(ambiguous());
+            }
+            warn_ignored(&state);
         }
         Ok(Trusted {
             path: CertificatePath {
@@ -725,7 +774,7 @@ impl TrustStore {
     ) -> Result<Vec<LoadedCrl>> {
         let mut issuer_names: BTreeSet<&NameDigest> = roots.subjects()?.iter().collect();
         for certificate in certificates {
-            issuer_names.insert(certificate.scope().subject_digest(certificate)?);
+            issuer_names.insert(certificate.scope().openssl_subject_digest(certificate)?);
         }
         budget
             .trust

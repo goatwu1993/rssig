@@ -300,8 +300,8 @@ fn verify_chain_for(
         .iter()
         .map(|der| decode(der))
         .collect::<Result<Vec<_>, _>>()?;
-    store
-        .verify_with_policy(
+    let verify = |budget: &Budget| {
+        store.verify_with_policy(
             crate::trust::ChainRequest {
                 leaf: &leaf,
                 certificates: &certificates,
@@ -320,9 +320,17 @@ fn verify_chain_for(
                     crate::trust::AbsentEku::Rejected
                 },
             },
-            &Budget::default(),
+            budget,
             policy,
         )
+    };
+    // And once more, as a file is (`verify::judged_last`).
+    let budget = Budget::default();
+    verify(&budget)
+        .and_then(|trusted| match budget.trust.reads_otherwise() {
+            true => verify(&budget.for_the_last()),
+            false => Ok(trusted),
+        })
         .map(|trusted| trusted.path)
         // An untyped failure is tagged as the Authenticode verifier tags its
         // trust step (`verify/authenticode.rs`), so the code matches a

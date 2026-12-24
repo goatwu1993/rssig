@@ -34,6 +34,7 @@
 //! which is held once. OpenSSL makes a copy of the issuer's name for each and
 //! frees them after each check of a certificate (`crypto/x509/x509_vfy.c`,
 //! `:1407-1441` and `:1534`).
+use crate::der::Node;
 use crate::set_order::extension;
 
 use super::{
@@ -45,14 +46,16 @@ use super::{
         CrlScope, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable, point_names,
         read_name, subject_name,
     },
-    names::{NameDigest, NameDigests, Sorted},
+    names::{NameDigest, NameDigests, Sorted, rdns_apart},
     path_check::same_name,
     rssig_path::name_header,
-    written_names::issuer_alt_names,
+    written_names::{issuer_alt_names, relative_name},
 };
+use ::der::oid::AssociatedOid;
 use alloc::{boxed::Box, rc::Rc, string::String, vec, vec::Vec};
 use anyhow::Result;
 use core::cell::{Cell, OnceCell, RefCell};
+use x509_cert::ext::pkix::CrlDistributionPoints;
 
 /// The most issuer-relative points a certificate may list for a CRL's
 /// issuingDistributionPoint to be matched with it (CRL-010; owner,
@@ -72,8 +75,8 @@ pub(super) struct Number {
     at: u32,
 }
 
-/// The bits of an answer below the CRL's number: four for each role.
-const ANSWER_BITS: u32 = 8;
+/// The bits of an answer below the CRL's number: six for each role.
+const ANSWER_BITS: u32 = 12;
 
 impl Numbers {
     /// The next number; `None` once an answer has no room for another.
@@ -121,15 +124,15 @@ impl Answers {
             .binary_search_by_key(&number.at, |kept| kept >> ANSWER_BITS)
     }
 
-    fn find(&self, number: &Number, end_entity: bool) -> Option<Coverage> {
+    fn find(&self, number: &Number, end_entity: bool) -> Option<Coverages> {
         if !self.of.as_ref()?.are(&number.of) {
             return None;
         }
         let kept = self.kept[self.place(number).ok()?];
-        Coverage::of_code(kept >> Self::shift(end_entity) & 0xf)
+        Coverages::of_code(kept >> Self::shift(end_entity) & 0x3f)
     }
 
-    fn keep(&mut self, number: &Number, end_entity: bool, coverage: Coverage) {
+    fn keep(&mut self, number: &Number, end_entity: bool, coverage: Coverages) {
         if !self.of.as_ref().is_some_and(|of| of.are(&number.of)) {
             *self = Self {
                 of: Some(number.of.clone()),
@@ -160,6 +163,8 @@ pub(crate) struct CertificateScope {
     /// The subject's digest, for one of the many candidates whose name no
     /// path asks for.
     subject_digest: OnceCell<NameDigest>,
+    /// Likewise, as OpenSSL reads the name.
+    openssl_subject_digest: OnceCell<NameDigest>,
     self_issued: OnceCell<bool>,
     sha256: OnceCell<String>,
     identity: OnceCell<IssuerIdentity>,
@@ -199,6 +204,10 @@ struct ListedPoints {
     others: Numbered,
     /// The directoryNames of the points' cRLIssuers, prepared.
     crl_issuers: Numbered,
+    /// The names of the fullNames, and of the cRLIssuers, that OpenSSL
+    /// compares otherwise than rssig ([`PointName::openssl`]).
+    openssl: Numbered,
+    openssl_crl_issuers: Numbered,
     /// How many points are named relative to the CRL issuer, whatever else
     /// they hold, as OpenSSL counts them.
     relative_count: usize,
@@ -282,6 +291,8 @@ struct RelativeName {
     /// The RDN's encoding, and its prepared form when it has one.
     rdn: Vec<u8>,
     prepared: Option<Box<[u8]>>,
+    /// The form OpenSSL gives it, where that is another: each attribute an RDN.
+    openssl: Option<Box<[u8]>>,
 }
 
 impl RelativeName {
@@ -289,18 +300,33 @@ impl RelativeName {
         point: usize,
         base: Option<CanonicalName>,
         rdn: &x509_cert::name::RelativeDistinguishedName,
+        written: Option<&[u8]>,
     ) -> Option<Self> {
         use ::der::Encode;
         #[cfg(test)]
         super::counts::add(&super::counts::CERT_NAMES_READ, 1);
         let rdn = rdn.to_der().ok()?;
         let alone = CanonicalName::new([&name_header(rdn.len())[..], &rdn].concat());
-        let prepared = alone.prepared_octets().map(Into::into);
+        let prepared: Option<Box<[u8]>> = alone.prepared_octets().map(Into::into);
+        let openssl = written.and_then(rdns_apart).map(Into::into);
         Some(Self {
             point,
             base,
             rdn,
+            openssl: openssl.filter(|form| prepared.as_ref().is_some_and(|own| own != form)),
             prepared,
+        })
+    }
+
+    /// Whether OpenSSL finds the name, expanded as in [`Self::is_in`], equal
+    /// to one of `scope`.
+    fn is_in_openssl(&self, scope: &ScopeNames, issuer: &CanonicalName) -> bool {
+        let base = self.base.as_ref().unwrap_or(issuer).openssl_form();
+        let rdn = self.openssl.as_ref().or(self.prepared.as_ref());
+        base.zip(rdn).is_some_and(|(base, rdn)| {
+            let form: &[&[u8]] = &[&[0], base, rdn];
+            scope.openssl.find(form).is_some()
+                || !scope.apart && scope.directories.sorted().find(form).is_some()
         })
     }
 
@@ -323,6 +349,34 @@ impl RelativeName {
     }
 }
 
+/// Which names a CRL is judged by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Reading {
+    /// Those equal as CRL-041 compares names.
+    Own,
+    /// Those too that only OpenSSL finds equal: only to fail closed
+    /// (CRL-T147, owner, 2026-12-24).
+    OpenSsl,
+}
+
+/// What a CRL says of a certificate, by each [`Reading`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Coverages {
+    pub(super) own: Coverage,
+    /// `own` with what OpenSSL's reading adds: a revocation counts by either,
+    /// the CRL decides only by both, and the points are too many by either.
+    pub(super) openssl: Coverage,
+}
+
+impl Coverages {
+    pub(super) fn by(self, reading: Reading) -> Coverage {
+        match reading {
+            Reading::Own => self.own,
+            Reading::OpenSsl => self.openssl,
+        }
+    }
+}
+
 /// What a CRL's issuingDistributionPoint says of a certificate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Coverage {
@@ -341,6 +395,8 @@ pub(super) struct Coverage {
 pub(super) struct IssuerNames {
     /// The two are one name as CRL-041 compares them.
     pub(super) same: bool,
+    /// They are, or OpenSSL finds them equal.
+    pub(super) openssl: bool,
     /// They are the same octets.
     pub(super) alike: bool,
 }
@@ -378,6 +434,18 @@ impl CertificateScope {
         super::counts::add(&super::counts::CERT_NAMES_ENCODED, 1);
         let digest = subject_name(cert)?.digest();
         Ok(self.subject_digest.get_or_init(|| digest))
+    }
+
+    /// [`Self::subject_digest`] of the subject as OpenSSL reads it, by which the
+    /// CRLs are chosen that may be for a path.
+    pub(super) fn openssl_subject_digest(&self, cert: &DecodedCertificate) -> Result<&NameDigest> {
+        if let Some(digest) = self.openssl_subject_digest.get() {
+            return Ok(digest);
+        }
+        #[cfg(test)]
+        super::counts::add(&super::counts::CERT_NAMES_ENCODED, 1);
+        let digest = subject_name(cert)?.openssl_digest();
+        Ok(self.openssl_subject_digest.get_or_init(|| digest))
     }
 
     /// The certificate's subjectAltNames, as TSA-006 compares them.
@@ -445,6 +513,7 @@ impl CertificateScope {
         let of_crl = crl.issuer_digests();
         IssuerNames {
             same: own.name == of_crl.name,
+            openssl: own.openssl == of_crl.openssl,
             alike: own.octets == of_crl.octets,
         }
     }
@@ -549,8 +618,8 @@ impl CertificateScope {
         cert: &DecodedCertificate,
         crl: &LoadedCrl,
         end_entity: bool,
-    ) -> Coverage {
-        let of = || Coverage::of(crl.scope(), &crl.issuer, cert, end_entity);
+    ) -> Coverages {
+        let of = || Coverages::of(crl.scope(), &crl.issuer, cert, end_entity);
         // Nothing of the certificate is read for a CRL without one.
         if matches!(crl.scope().point, IssuingPoint::Absent) {
             return of();
@@ -588,6 +657,7 @@ impl ListedPoints {
             }
         };
         let (mut directories, mut others, mut crl_issuers) = (vec![], vec![], vec![]);
+        let (mut openssl, mut openssl_crl_issuers) = (vec![], vec![]);
         let mut relative = Vec::new();
         let mut read = Vec::with_capacity(points.len());
         for (at, point) in points.iter().enumerate() {
@@ -607,12 +677,17 @@ impl ListedPoints {
                     .chain(issuers)
                     // One that does not encode matches nothing.
                     .filter(|name| !name.der().is_empty())
+                    .inspect(|name| {
+                        let form = name.openssl().map(|form| [&[0], form].concat());
+                        openssl_crl_issuers.extend(form.map(|form| (form, at)));
+                    })
                     .map(|name| (name.octets(), at)),
             );
             let name = match &point.distribution_point {
                 None => ListedName::Absent,
                 Some(DistributionPointName::FullName(names)) => {
                     for name in names.iter().filter_map(PointName::of) {
+                        openssl.extend(name.openssl().map(|form| (form, at)));
                         match name {
                             PointName::Directory(name) if name.der().is_empty() => {}
                             PointName::Directory(name) => directories.push((name.octets(), at)),
@@ -636,16 +711,26 @@ impl ListedPoints {
         if relative_count > MAX_RELATIVE_POINTS {
             relative.clear();
         }
+        // The points as written, for the order of a relative name's attributes.
+        let written = match relative.is_empty() {
+            true => Vec::new(),
+            false => written_points(cert),
+        };
         Self {
             unreadable: false,
             points: Some(read),
             directories: Numbered::of(directories),
             others: Numbered::of(others),
             crl_issuers: Numbered::of(crl_issuers),
+            openssl: Numbered::of(openssl),
+            openssl_crl_issuers: Numbered::of(openssl_crl_issuers),
             relative_count,
             relative: relative
                 .into_iter()
-                .filter_map(|(at, base, rdn)| RelativeName::of(at, base, rdn))
+                .filter_map(|(at, base, rdn)| {
+                    let written = written.get(at).and_then(|point| relative_name(point.body));
+                    RelativeName::of(at, base, rdn, written)
+                })
                 .collect(),
         }
     }
@@ -656,12 +741,18 @@ impl ListedPoints {
     /// `crldp_check_crlissuer`); Bouncy Castle also asks for an indirect CRL,
     /// which rejects more and is left to the CRL's use, not to whether its
     /// listing counts.
-    fn for_crls_of(&self, crl_issuer: &CanonicalName) -> Vec<bool> {
+    fn for_crls_of(&self, crl_issuer: &CanonicalName, reading: Reading) -> Vec<bool> {
         let points = self.points.iter().flatten();
         let mut for_it: Vec<bool> = points.map(|point| !point.has_crl_issuer).collect();
         if !crl_issuer.der().is_empty() && !self.crl_issuers.points.is_empty() {
             self.crl_issuers
                 .find(&[&crl_issuer.octets()], &mut |at| for_it[at] = true);
+            if reading == Reading::OpenSsl {
+                let form = &crl_issuer.openssl_parts();
+                for names in [&self.crl_issuers, &self.openssl_crl_issuers] {
+                    names.find(form, &mut |at| for_it[at] = true);
+                }
+            }
         }
         for_it
     }
@@ -682,11 +773,15 @@ impl ListedPoints {
     ///   of `scope`. An issuer-relative one of more than
     ///   [`MAX_RELATIVE_POINTS`] is not known, and matches none; it is asked
     ///   only once an earlier point has matched ([`asks_too_many_names`]).
+    ///
+    /// By [`Reading::OpenSsl`], those too that only OpenSSL's reading of the
+    /// names finds.
     fn matching(
         &self,
         scope: &ScopeNames,
         crl_issuer: &CanonicalName,
         issuer: &CanonicalName,
+        reading: Reading,
     ) -> Vec<bool> {
         let points = self.points.iter().flatten();
         let mut named: Vec<bool> = points
@@ -700,7 +795,20 @@ impl ListedPoints {
                 found(name.point);
             }
         }
-        let for_it = self.for_crls_of(crl_issuer);
+        if reading == Reading::OpenSsl {
+            // An otherName it compares otherwise is one on both sides.
+            self.openssl.meet(&scope.openssl, found);
+            self.directories.meet(&scope.openssl, found);
+            if !scope.apart {
+                self.openssl.meet(scope.directories.sorted(), found);
+            }
+            for name in &self.relative {
+                if name.is_in_openssl(scope, issuer) {
+                    found(name.point);
+                }
+            }
+        }
+        let for_it = self.for_crls_of(crl_issuer, reading);
         named
             .iter()
             .zip(for_it)
@@ -717,34 +825,51 @@ impl ListedPoint {
     }
 }
 
-impl Coverage {
-    /// The answer as a number a certificate keeps in four bits, never 0, which
-    /// is a role that was not asked.
+impl Coverages {
+    /// The answer as a number a certificate keeps in six bits, never 0, which
+    /// is a role that was not asked. The OpenSSL reading adds to `covers` and
+    /// `too_many`, and only takes an `authority` of `Some(true)` away
+    /// ([`Self::of`]).
     const fn code(self) -> u32 {
-        let Self {
-            authority,
-            covers,
-            too_many,
-        } = self;
-        let authority = match authority {
-            None => 0,
-            Some(false) => 1,
-            Some(true) => 2,
+        const fn either(own: bool, openssl: bool) -> u32 {
+            match (own, openssl) {
+                (true, _) => 2,
+                (false, true) => 1,
+                (false, false) => 0,
+            }
+        }
+        let Self { own, openssl } = self;
+        let authority = match (own.authority, openssl.authority) {
+            (None, _) => 0,
+            (Some(false), _) => 1,
+            (Some(true), Some(true)) => 2,
+            (Some(true), _) => 3,
         };
-        1 + authority + 3 * covers as u32 + 6 * too_many as u32
+        let covers = either(own.covers, openssl.covers);
+        1 + authority + 4 * covers + 12 * either(own.too_many, openssl.too_many)
     }
 
     /// The answer of a [`Self::code`]; `None` of 0.
     fn of_code(code: u32) -> Option<Self> {
         let code = code.checked_sub(1)?;
+        let (own, openssl) = match code % 4 {
+            0 => (None, None),
+            1 => (Some(false), Some(false)),
+            2 => (Some(true), Some(true)),
+            _ => (Some(true), Some(false)),
+        };
+        let (covers, too_many) = (code / 4 % 3, code / 12);
         Some(Self {
-            authority: match code % 3 {
-                0 => None,
-                1 => Some(false),
-                _ => Some(true),
+            own: Coverage {
+                authority: own,
+                covers: covers == 2,
+                too_many: too_many == 2,
             },
-            covers: code / 3 % 2 == 1,
-            too_many: code / 6 == 1,
+            openssl: Coverage {
+                authority: openssl,
+                covers: covers > 0,
+                too_many: too_many > 0,
+            },
         })
     }
 
@@ -756,6 +881,69 @@ impl Coverage {
         cert: &DecodedCertificate,
         end_entity: bool,
     ) -> Self {
+        let by = |reading| Coverage::of(scope, crl_issuer, cert, end_entity, reading);
+        let own = by(Reading::Own);
+        if !reads_otherwise(scope, crl_issuer, cert) {
+            return Self { own, openssl: own };
+        }
+        let read = by(Reading::OpenSsl);
+        Self {
+            own,
+            openssl: Coverage {
+                authority: match own.authority {
+                    Some(true) if read.authority != Some(true) => Some(false),
+                    authority => authority,
+                },
+                covers: own.covers || read.covers,
+                too_many: own.too_many || read.too_many,
+            },
+        }
+    }
+}
+
+/// Whether OpenSSL reads a name otherwise than rssig that was compared to judge
+/// a CRL of `crl_issuer` whose extensions say `scope` for `cert`: with none,
+/// both readings say the same.
+fn reads_otherwise(
+    scope: &CrlScope,
+    crl_issuer: &CanonicalName,
+    cert: &DecodedCertificate,
+) -> bool {
+    let IssuingPoint::Read { named, .. } = &scope.point else {
+        return false;
+    };
+    let kept = cert.scope();
+    let listed = kept.points(cert);
+    // The issuerAltName's names were read only if they were compared.
+    let alternatives = kept.alternatives.get().and_then(Option::as_ref);
+    [crl_issuer, kept.issuer(cert)]
+        .iter()
+        .any(|name| name.openssl().is_some())
+        || [&listed.openssl, &listed.openssl_crl_issuers]
+            .iter()
+            .any(|names| names.names.len() > 0)
+        || listed.relative.iter().any(|name| {
+            let base = name.base.as_ref().and_then(CanonicalName::openssl);
+            name.openssl.is_some() || base.is_some()
+        })
+        || named
+            .iter()
+            .chain(alternatives)
+            .any(|names| names.openssl.len() > 0)
+}
+
+impl Coverage {
+    /// What a CRL of `crl_issuer` whose extensions say `scope` says of
+    /// `cert`, by the names `reading` finds equal.
+    fn of(
+        scope: &CrlScope,
+        crl_issuer: &CanonicalName,
+        cert: &DecodedCertificate,
+        end_entity: bool,
+        reading: Reading,
+    ) -> Self {
+        #[cfg(test)]
+        super::counts::add(&super::counts::COVERAGES, 1);
         let says = |authority, covers| Self {
             authority,
             covers,
@@ -779,10 +967,10 @@ impl Coverage {
         // Which points the CRL names; every one that is for it, for a CRL that
         // names none.
         let matching = match named {
-            Some(names) => listed.matching(names, crl_issuer, cert.scope().issuer(cert)),
-            None => listed.for_crls_of(crl_issuer),
+            Some(names) => listed.matching(names, crl_issuer, cert.scope().issuer(cert), reading),
+            None => listed.for_crls_of(crl_issuer, reading),
         };
-        if asks_too_many_names(listed, crl_issuer, &matching) {
+        if asks_too_many_names(listed, crl_issuer, &matching, reading) {
             return Self {
                 authority: None,
                 covers: false,
@@ -790,17 +978,23 @@ impl Coverage {
             };
         }
         says(
-            authority_for(named.as_ref(), cert, listed, &matching),
-            listing_in_scope(named.as_ref(), cert, listed, &matching),
+            authority_for(named.as_ref(), cert, listed, &matching, reading),
+            listing_in_scope(named.as_ref(), cert, listed, &matching, reading),
         )
     }
 }
 
 const _: () = {
-    let highest = Coverage {
-        authority: Some(true),
-        covers: true,
-        too_many: true,
+    const fn says(authority: bool) -> Coverage {
+        Coverage {
+            authority: Some(authority),
+            covers: true,
+            too_many: true,
+        }
+    }
+    let highest = Coverages {
+        own: says(true),
+        openssl: says(false),
     };
     assert!(highest.code() < 1 << (ANSWER_BITS / 2));
 };
@@ -821,11 +1015,12 @@ fn asks_too_many_names(
     listed: &ListedPoints,
     crl_issuer: &CanonicalName,
     matching: &[bool],
+    reading: Reading,
 ) -> bool {
     if listed.relative_count <= MAX_RELATIVE_POINTS {
         return false;
     }
-    let for_it = listed.for_crls_of(crl_issuer);
+    let for_it = listed.for_crls_of(crl_issuer, reading);
     let points = listed.points.iter().flatten();
     points
         .zip(for_it.iter().zip(matching))
@@ -855,6 +1050,7 @@ fn listing_in_scope(
     cert: &DecodedCertificate,
     listed: &ListedPoints,
     matching: &[bool],
+    reading: Reading,
 ) -> bool {
     let Some(names) = named else {
         return true;
@@ -862,7 +1058,7 @@ fn listing_in_scope(
     listed.unreadable
         || matching.contains(&true)
         // Fails closed: a match that cannot be ruled out counts the listing.
-        || names_issuer(names, cert).unwrap_or(true)
+        || names_issuer(names, cert, reading).unwrap_or(true)
 }
 
 /// Whether one of `scope` is the certificate's issuer or one of its
@@ -874,12 +1070,18 @@ fn listing_in_scope(
 /// not known. Nor is it when x509-cert does not decode the issuerAltName and a
 /// name on either side is not [`PointName::plain`]: OpenSSL may match it, and
 /// such a certificate's listing counted before its names were read (CRL-T130).
-pub(super) fn names_issuer(scope: &ScopeNames, cert: &DecodedCertificate) -> Option<bool> {
-    if scope.names(cert.scope().issuer(cert)) {
+pub(super) fn names_issuer(
+    scope: &ScopeNames,
+    cert: &DecodedCertificate,
+    reading: Reading,
+) -> Option<bool> {
+    let openssl = reading == Reading::OpenSsl;
+    let issuer = cert.scope().issuer(cert);
+    if scope.names(issuer) || openssl && scope.openssl_names(issuer) {
         return Some(true);
     }
     let alternatives = cert.scope().alternatives(cert)?;
-    if alternatives.meets(scope) {
+    if alternatives.meets(scope) || openssl && alternatives.openssl_meets(scope) {
         return Some(true);
     }
     let plain = || alternatives.plain && scope.plain && cert.scope().plain(cert);
@@ -915,6 +1117,7 @@ fn authority_for(
     cert: &DecodedCertificate,
     listed: &ListedPoints,
     matching: &[bool],
+    reading: Reading,
 ) -> Option<bool> {
     // The certificate's points cannot be read, so whether a point matches is
     // not known: never a silent mismatch.
@@ -928,8 +1131,8 @@ fn authority_for(
     };
     // What is newly read decides only where OpenSSL finds no more of the names
     // equal than CRL-041 does ([`PointName::plain`]): else a point that
-    // matches there alone may keep it from deciding. For names x509-cert
-    // decodes: CRL-T147.
+    // matches there alone may keep it from deciding. Names x509-cert decodes
+    // are asked again with those OpenSSL finds equal ([`Reading::OpenSsl`]).
     let plain = || names.plain && cert.scope().plain(cert);
     if names.written && !plain() {
         return Some(false);
@@ -943,13 +1146,38 @@ fn authority_for(
     if matched.peek().is_some() {
         return Some(matched.any(|(point, _)| point.is_plain()));
     }
-    let entry =
-        |alternatives: &ScopeNames| alternatives.meets(names) && (!alternatives.written || plain());
+    let openssl = reading == Reading::OpenSsl;
+    let entry = |alternatives: &ScopeNames| {
+        (alternatives.meets(names) || openssl && alternatives.openssl_meets(names))
+            && (!alternatives.written || plain())
+    };
     // An issuerAltName that cannot be read fails closed: the CRL does not
     // decide on it.
     let alternatives = || cert.scope().alternatives(cert);
-    Some(names.names(cert.scope().issuer(cert)) || alternatives().is_some_and(entry))
+    let issuer = cert.scope().issuer(cert);
+    Some(
+        names.names(issuer)
+            || openssl && names.openssl_names(issuer)
+            || alternatives().is_some_and(entry),
+    )
 }
+
+/// The DistributionPoints of `cert`, as written: none of a list longer than
+/// `children` reads, which no certificate on a path has. A point there has four
+/// octets or more, as PATH-038 fails an empty one, and the path builder refuses
+/// a value of [`SIZE_LIMIT`] octets.
+///
+/// [`SIZE_LIMIT`]: super::rssig_path::reader::SIZE_LIMIT
+fn written_points(cert: &DecodedCertificate) -> Vec<Node<'_>> {
+    let mut extensions = cert.tbs_certificate.extensions.iter().flatten();
+    extensions
+        .find(|extension| extension.extn_id == CrlDistributionPoints::OID)
+        .and_then(|points| crate::der::one(points.extn_value.as_bytes(), 0x30).ok())
+        .and_then(|points| points.children().ok())
+        .unwrap_or_default()
+}
+
+const _: () = assert!(crate::der::MAX_CHILDREN * 4 >= super::rssig_path::reader::SIZE_LIMIT);
 
 #[cfg(test)]
 impl CertificateScope {
@@ -979,19 +1207,28 @@ impl CertificateScope {
                 size_of::<RelativeName>()
                     + relative.base.as_ref().map_or(0, name)
                     + relative.rdn.capacity()
-                    + relative.prepared.as_ref().map_or(0, |rdn| rdn.len())
+                    + [&relative.prepared, &relative.openssl]
+                        .map(|rdn| rdn.as_ref().map_or(0, |rdn| rdn.len()))
+                        .iter()
+                        .sum::<usize>()
             });
             let points = listed.points.as_ref().map_or(0, Vec::capacity);
             points * size_of::<ListedPoint>()
-                + [&listed.directories, &listed.others, &listed.crl_issuers]
-                    .map(numbered)
-                    .iter()
-                    .sum::<usize>()
+                + [
+                    &listed.directories,
+                    &listed.others,
+                    &listed.crl_issuers,
+                    &listed.openssl,
+                    &listed.openssl_crl_issuers,
+                ]
+                .map(numbered)
+                .iter()
+                .sum::<usize>()
                 + relative.sum::<usize>()
         });
         let alternatives = self.alternatives.get().and_then(Option::as_ref);
         let alternatives = alternatives.map_or(0, |names| {
-            names.directories.sorted().kept() + names.others.kept()
+            names.directories.sorted().kept() + names.others.kept() + names.openssl.kept()
         });
         let identity = self.identity.get().map_or(0, |identity| {
             identity.spki.len() + identity.key_id.as_ref().map_or(0, Vec::capacity)

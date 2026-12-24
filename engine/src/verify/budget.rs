@@ -100,6 +100,15 @@ impl<'a> Budget<'a> {
             ..Self::default()
         }
     }
+    /// The budget of the verification made last (`verify::judged_last`), a
+    /// whole one with the same limit: what the first one counted cannot fail it.
+    pub(crate) fn for_the_last(&self) -> Self {
+        Self {
+            log: self.log,
+            trust: self.trust.for_the_last(),
+            ..Self::default()
+        }
+    }
 }
 
 /// The work of a verification's path searches, for tests: it limits nothing.

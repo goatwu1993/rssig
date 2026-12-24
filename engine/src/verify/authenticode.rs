@@ -24,11 +24,12 @@ pub(super) fn verify_container(
     container: Container<'_, '_>,
 ) -> Result<Verification> {
     let budget = Budget::default();
-    super::with_crls(
+    let verified = super::with_crls(
         verify_container_budget(bytes, options, format, container, &budget, TOP_LEVEL)?,
         options,
         &budget,
-    )
+    )?;
+    super::judged_last(verified, bytes, options, format, &budget)
 }
 
 /// The code and stage an untyped internal error takes at the boundary that

@@ -31,6 +31,13 @@
 //! comparison, and a name read only to be compared (an extension's
 //! directoryName, a refused CRL's claimed issuer) matches only a name of its
 //! own bytes, as any name that does not decode.
+//!
+//! OpenSSL finds more names equal than that: it reads a PrintableString or
+//! IA5String outside its character set as Latin-1 text. A name is read so too
+//! ([`CanonicalName::openssl`]), for the names of a CRL alone and never to
+//! accept: a match that only that reading finds counts what the CRL lists and
+//! keeps the CRL from deciding (CRL-010, CRL-041; CRL-T147, owner,
+//! 2026-12-24).
 use crate::der::{Node, one, take};
 use crate::universal_string::{BMP_STRING, UNIVERSAL_STRING, UTF8_STRING};
 use alloc::{rc::Rc, string::String, vec::Vec};
@@ -40,6 +47,7 @@ const PRINTABLE_STRING: u8 = 0x13;
 const TELETEX_STRING: u8 = 0x14;
 const IA5_STRING: u8 = 0x16;
 const VISIBLE_STRING: u8 = 0x1a;
+const BIT_STRING: u8 = 0x03;
 
 /// A DER-encoded name and, when it decodes or `super::written_names` read it,
 /// its prepared form: each RDN in order as the sorted keys of its attributes.
@@ -56,6 +64,8 @@ const VISIBLE_STRING: u8 = 0x1a;
 pub(crate) struct CanonicalName {
     der: Vec<u8>,
     prepared: core::cell::OnceCell<Option<Prepared>>,
+    /// [`Self::openssl`].
+    openssl: core::cell::OnceCell<Option<Rc<[u8]>>>,
 }
 
 impl CanonicalName {
@@ -63,6 +73,7 @@ impl CanonicalName {
         Self {
             der,
             prepared: core::cell::OnceCell::new(),
+            openssl: core::cell::OnceCell::new(),
         }
     }
 
@@ -72,7 +83,7 @@ impl CanonicalName {
                 #[cfg(test)]
                 PREPARED.with(|count| count.set(count.get() + 1));
                 crate::universal_string::name_from_der(&self.der).ok()?;
-                Prepared::of(&self.der)
+                Prepared::of(&self.der, own_value, true)
             })
             .as_ref()
     }
@@ -81,11 +92,25 @@ impl CanonicalName {
     /// (`super::written_names`), so that one x509-cert does not decode is
     /// compared by its prepared form too; `None` where it is no Name.
     pub(super) fn read(der: Vec<u8>) -> Option<Self> {
-        let prepared = Prepared::of(&der)?;
+        let prepared = Prepared::of(&der, own_value, true)?;
         Some(Self {
             der,
             prepared: core::cell::OnceCell::from(Some(prepared)),
+            openssl: core::cell::OnceCell::new(),
         })
+    }
+
+    /// This name, which is `base` and one RDN more, a nameRelativeToCRLIssuer
+    /// whose attributes are `written` in that order: OpenSSL appends each as
+    /// an RDN of its own (`ossl_dist_point_name_full`, `v3_crld.c:535-558`).
+    pub(super) fn relative_to(self, base: &Self, written: &[u8]) -> Self {
+        let form = base.openssl_form().zip(rdns_apart(written));
+        let form = form.map(|(base, rdns)| Rc::from([base, &rdns].concat()));
+        let form = form.filter(|form: &Rc<[u8]>| self.prepared_octets() != Some(&**form));
+        Self {
+            openssl: core::cell::OnceCell::from(form),
+            ..self
+        }
     }
 
     /// The name as DER, exactly as given.
@@ -103,9 +128,41 @@ impl CanonicalName {
             }
     }
 
+    /// The prepared form as OpenSSL reads the name, where that is another than
+    /// rssig's: `X509_NAME_cmp` finds two names equal exactly when these, or
+    /// rssig's for a name that has none, are equal. A name that does not
+    /// decode has none, and matches only its own bytes here too.
+    pub(super) fn openssl(&self) -> Option<&[u8]> {
+        let read = || {
+            let own = self.prepared().filter(|own| !own.1)?;
+            let form = Prepared::of(&self.der, openssl_value, false)?.0;
+            (form != own.0).then_some(form)
+        };
+        self.openssl.get_or_init(read).as_deref()
+    }
+
+    /// [`Self::openssl`], or rssig's form for a name OpenSSL reads alike.
+    pub(super) fn openssl_form(&self) -> Option<&[u8]> {
+        self.openssl().or_else(|| self.prepared_octets())
+    }
+
+    /// [`Self::octets`] of the name as OpenSSL reads it, in parts.
+    pub(super) fn openssl_parts(&self) -> [&[u8]; 2] {
+        match self.openssl() {
+            Some(form) => [&[0], form],
+            None => self.parts(),
+        }
+    }
+
+    /// Whether the two `match`, or OpenSSL finds them equal.
+    pub(super) fn openssl_matches(&self, other: &Self) -> bool {
+        self.matches(other) || self.openssl_parts() == other.openssl_parts()
+    }
+
     /// Whether each value is text and each RDN has one attribute. OpenSSL
     /// `match`es two such names exactly when they do here. It finds more values
-    /// equal that compare here by their bytes, and appends a CRL
+    /// equal that compare here by their bytes, drops an RDN without attributes,
+    /// and appends a CRL
     /// issuer-relative name of several attributes as an RDN each (CRL-010).
     pub(super) fn plain(&self) -> bool {
         self.prepared().is_some_and(|prepared| prepared.1)
@@ -136,9 +193,16 @@ impl CanonicalName {
         }
     }
 
-    /// The SHA-256 of [`Self::octets`], which two names that match share.
+    /// The SHA-256 of [`Self::octets`], equal for two names exactly when they
+    /// `match`.
     pub(super) fn digest(&self) -> NameDigest {
         NameDigest(Sha256::digest(self.octets()).into())
+    }
+
+    /// The SHA-256 of the name's octets as OpenSSL reads it, which two names
+    /// that match share, and two that only OpenSSL finds equal.
+    pub(super) fn openssl_digest(&self) -> NameDigest {
+        NameDigest(Sha256::digest(self.openssl_parts().concat()).into())
     }
 
     /// Its digests, which tell how it compares with another name without
@@ -146,6 +210,7 @@ impl CanonicalName {
     pub(super) fn digests(&self) -> NameDigests {
         NameDigests {
             name: self.digest(),
+            openssl: self.openssl_digest(),
             octets: crate::crypto::Hash::Sha256.digest(&self.der),
         }
     }
@@ -154,7 +219,10 @@ impl CanonicalName {
     #[cfg(test)]
     pub(super) fn kept(&self) -> usize {
         let prepared = self.prepared.get().and_then(Option::as_ref);
-        self.der.capacity() + prepared.map_or(0, |prepared| prepared.0.len())
+        let openssl = self.openssl.get().and_then(Option::as_ref);
+        self.der.capacity()
+            + prepared.map_or(0, |prepared| prepared.0.len())
+            + openssl.map_or(0, |form| form.len())
     }
 
     /// The prepared form, of a name that has one.
@@ -163,9 +231,9 @@ impl CanonicalName {
     }
 }
 
-/// A name's digest ([`CanonicalName::digest`]): equal for two names that
-/// match, so that a name is looked up among many without comparing names as
-/// long as a certificate (LIMIT-T048).
+/// A name's digest ([`CanonicalName::digest`], [`CanonicalName::openssl_digest`]),
+/// so that a name is looked up among many without comparing names as long as a
+/// certificate (LIMIT-T048).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct NameDigest([u8; 32]);
 
@@ -176,7 +244,8 @@ impl NameDigest {
     pub(crate) fn of(der: &[u8]) -> Self {
         let mut prepared = Sha256::new_with_prefix([0]);
         let read = crate::universal_string::judge_name(der).ok();
-        let written = read.and_then(|()| prepare(der, &mut |part| prepared.update(part)));
+        let written =
+            read.and_then(|()| prepare(der, own_value, true, &mut |part| prepared.update(part)));
         let digest = match written {
             Some(_) => prepared,
             None => Sha256::new_with_prefix([1]).chain_update(der),
@@ -185,9 +254,11 @@ impl NameDigest {
     }
 }
 
-/// A name's digests: as names match, and of its DER alone (LIMIT-T078).
+/// A name's digests: as names match, as OpenSSL finds them equal, and of its
+/// DER alone (LIMIT-T078).
 pub(super) struct NameDigests {
     pub(super) name: NameDigest,
+    pub(super) openssl: NameDigest,
     /// The SHA-256 of its DER.
     pub(super) octets: Vec<u8>,
 }
@@ -361,18 +432,41 @@ std::thread_local! {
 pub(crate) struct Prepared(Rc<[u8]>, bool);
 
 impl Prepared {
-    /// Of the DER of a name that was read; `None` where it is no Name.
-    fn of(der: &[u8]) -> Option<Self> {
+    /// Of the DER of a name that was read, as [`prepare`] gives it; `None` where
+    /// it is no Name.
+    fn of(der: &[u8], read: fn(Node<'_>) -> Vec<u8>, empty: bool) -> Option<Self> {
         let mut out = Vec::new();
-        let plain = prepare(der, &mut |part| out.extend_from_slice(part))?;
+        let plain = prepare(der, read, empty, &mut |part| out.extend_from_slice(part))?;
         Some(Self(out.into(), plain))
     }
 }
 
 /// Gives `out` the prepared form of the DER of a name that was read, in order, one
-/// RDN's keys held at a time; whether the name is [`plain`](CanonicalName::plain),
-/// and `None` where it is no Name.
-fn prepare(der: &[u8], out: &mut impl FnMut(&[u8])) -> Option<bool> {
+/// RDN's keys held at a time, each value as `read` gives it; whether the name is
+/// [`plain`](CanonicalName::plain), and `None` where it is no Name. `empty`
+/// says whether an RDN without attributes stands in it: OpenSSL drops one
+/// (`x509_name_canon`, `x_name.c:316-372`).
+fn prepare(
+    der: &[u8],
+    read: fn(Node<'_>) -> Vec<u8>,
+    empty: bool,
+    out: &mut impl FnMut(&[u8]),
+) -> Option<bool> {
+    let mut plain = true;
+    let mut rdns = one(der, 0x30).ok()?.body;
+    while !rdns.is_empty() {
+        let mut keys = keys(take(&mut rdns).ok()?.expect(0x31).ok()?.body, read)?;
+        keys.sort_unstable();
+        plain &= matches!(&keys[..], [(_, value)] if value[0] == 0);
+        if empty || !keys.is_empty() {
+            write_rdn(out, &keys);
+        }
+    }
+    Some(plain)
+}
+
+/// Gives `out` an RDN of the attributes `keys` in a prepared form.
+fn write_rdn(out: &mut impl FnMut(&[u8]), keys: &[Key]) {
     /// `count`, seven bits an octet, the last of them without the high bit.
     fn write(out: &mut impl FnMut(&[u8]), mut count: usize) {
         while count >= 0x80 {
@@ -381,45 +475,84 @@ fn prepare(der: &[u8], out: &mut impl FnMut(&[u8])) -> Option<bool> {
         }
         out(&[count as u8]);
     }
-    let mut plain = true;
-    let mut rdns = one(der, 0x30).ok()?.body;
-    while !rdns.is_empty() {
-        let keys = sorted_keys(take(&mut rdns).ok()?.expect(0x31).ok()?.body)?;
-        plain &= matches!(&keys[..], [(_, value)] if value[0] == 0);
-        write(out, keys.len());
-        for part in keys.iter().flat_map(|(oid, value)| [oid, value]) {
-            write(out, part.len());
-            out(part);
-        }
+    write(out, keys.len());
+    for part in keys.iter().flat_map(|(oid, value)| [oid, value]) {
+        write(out, part.len());
+        out(part);
     }
-    Some(plain)
+}
+
+/// The prepared form of the attributes `rdn`, as OpenSSL reads them, each an
+/// RDN of its own in the order they stand.
+pub(super) fn rdns_apart(rdn: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    for key in keys(rdn, openssl_value)? {
+        write_rdn(&mut |part| out.extend_from_slice(part), &[key]);
+    }
+    Some(out)
 }
 
 /// An attribute's type and its prepared value or exact encoding.
 type Key = (Vec<u8>, Vec<u8>);
 
-/// The keys of the attributes of an RDN of these contents, sorted.
-fn sorted_keys(mut rdn: &[u8]) -> Option<Vec<Key>> {
+/// The attributes of an RDN of these contents, in the order they stand, each
+/// value as `read` gives it.
+fn keys(mut rdn: &[u8], read: fn(Node<'_>) -> Vec<u8>) -> Option<Vec<Key>> {
     let mut keys: Vec<Key> = Vec::new();
     while !rdn.is_empty() {
         let mut attribute = take(&mut rdn).ok()?.expect(0x30).ok()?.body;
         let oid = take(&mut attribute).ok()?.expect(0x06).ok()?;
-        keys.push(key(oid.body, one(attribute, *attribute.first()?).ok()?));
+        let value = one(attribute, *attribute.first()?).ok()?;
+        keys.push((oid.body.to_vec(), read(value)));
     }
-    keys.sort_unstable();
     Some(keys)
 }
 
-/// An attribute's type and value in a form that is equal exactly when the
-/// attributes match: a prepared value is marked 0, an exact encoding 1, so the
-/// two cannot collide. A BMPString or UTF8String that is no Unicode text never
-/// reaches here: its name does not decode (PATH-040).
-fn key(oid: &[u8], value: Node<'_>) -> Key {
-    let value = match prepared(value) {
+/// An attribute's value in a form that is equal exactly when two values
+/// match: a prepared value is marked 0, an exact encoding 1, so the two cannot
+/// collide. A BMPString or UTF8String that is no Unicode text never reaches
+/// here: its name does not decode (PATH-040).
+fn own_value(value: Node<'_>) -> Vec<u8> {
+    match prepared(value) {
         Some(text) => [&[0][..], text.as_bytes()].concat(),
         None => [&[1][..], value.full].concat(),
-    };
-    (oid.to_vec(), value)
+    }
+}
+
+/// [`own_value`] as OpenSSL reads the value (`asn1_string_canon`,
+/// `x_name.c:403-480`): a PrintableString or IA5String of any octets as
+/// Latin-1 text, and a BIT STRING by its [`bits`], marked 2. It refuses a name
+/// that holds a VisibleString (`ASN1_PRINTABLE`), so a malformed one stays its
+/// bytes; and rssig decodes no name that holds an EXTERNAL, EMBEDDED PDV or
+/// CHARACTER STRING, whose inner tags OpenSSL drops (`asn1_collect`).
+fn openssl_value(value: Node<'_>) -> Vec<u8> {
+    match value.tag {
+        PRINTABLE_STRING | IA5_STRING => {
+            let text = folded(value.body.iter().map(|octet| char::from(*octet)));
+            [&[0][..], text.as_bytes()].concat()
+        }
+        _ => match bits(value) {
+            // Their count of unused bits is encoded too, but for no octets.
+            Some(octets) => {
+                let unused = if octets.is_empty() { 0 } else { value.body[0] };
+                [&[2, unused][..], &octets].concat()
+            }
+            None => own_value(value),
+        },
+    }
+}
+
+/// The octets OpenSSL holds of a BIT STRING, the unused bits cleared
+/// (`ossl_c2i_ASN1_BIT_STRING`, `a_bitstr.c`); `None` for a value of any other
+/// type, or malformed.
+pub(super) fn bits(value: Node<'_>) -> Option<Vec<u8>> {
+    let (unused, octets) = value.body.split_first()?;
+    let kept = 0xffu8.checked_shl(u32::from(*unused))?;
+    let mut octets = octets.to_vec();
+    if let Some(last) = octets.last_mut() {
+        *last &= kept;
+    }
+    (value.tag == BIT_STRING).then_some(octets)
 }
 
 /// The text of a DirectoryString or IA5String value after ASCII case folding
@@ -459,12 +592,17 @@ fn prepared(value: Node<'_>) -> Option<String> {
         TELETEX_STRING => value.body.iter().map(|b| char::from(*b)).collect(),
         _ => return None,
     };
-    // OpenSSL folds ASCII white space (`ossl_isspace`: space and U+0009 to
-    // U+000D) and ASCII letters only, and copies every other character as it
-    // is (`x_name.c:453-471`).
+    Some(folded(text.chars()))
+}
+
+/// `text` after ASCII case folding and ASCII white-space compression. OpenSSL
+/// folds ASCII white space (`ossl_isspace`: space and U+0009 to U+000D) and
+/// ASCII letters only, and copies every other character as it is
+/// (`x_name.c:453-471`).
+fn folded(text: impl Iterator<Item = char>) -> String {
     let mut out = String::new();
     let mut gap = false;
-    for c in text.chars() {
+    for c in text {
         if matches!(c, ' ' | '\t'..='\r') {
             gap = true;
             continue;
@@ -478,7 +616,7 @@ fn prepared(value: Node<'_>) -> Option<String> {
     // Leading and trailing white space is dropped and each inner run is one
     // space, so a value of only white space prepares as an empty one does, as
     // OpenSSL trims both to nothing (`x_name.c:434-446`).
-    Some(out)
+    out
 }
 
 /// The PrintableString character set (X.680 section 41.4).
