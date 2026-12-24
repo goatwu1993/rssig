@@ -69,11 +69,8 @@ its hash, its key as an issuer's, and whether a CRL's issuer is its own. The nam
 once for them all, and so is the issuer each body that did not load claims. Whether a CRL may apply to a search is looked up
 by a digest of its issuer's name among those of the search's certificates and roots, each made once (LIMIT-T048).
 What is decoded and reported is kept in lists with the room they need, and the certificates of a signature are dropped
-decoded once it is judged, before those nested in it are read: with only the 64 reports
-left, what a verification holds for its signatures, certificates and CRLs is at most 40 times the octets of
-the file and its roots, 50 times those of its store's CRLs, and 24 MiB, a package's signature counted as it expands ([the bound](tasks/limit-t056.md#the-bound), LIMIT-T049, LIMIT-T050, LIMIT-T056; for signatures that
-fail, [below](#what-a-verification-whose-signatures-fail-holds)), but for a certificate filled with empty GeneralNames while it is read (LIMIT-T061) and a CRL whose issuingDistributionPoint lists so many names that they fill it (LIMIT-T054). What reading the file's own
-structure holds is not in this bound; it is each format's own ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
+decoded once it is judged, before those nested in it are read.
+[What a verification holds and takes](#what-a-verification-holds-and-takes) states the bound.
 Two values of `details.resource` are no counter of this budget but limits of one certificate, each from none:
 `certificate_name_bytes`, 1,048,576 octets of its issuer or subject, and `certificate_fields`, 16,384 elements of its tbsCertificate
 ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)). They stay when a counter goes.
@@ -232,6 +229,48 @@ are covered by [LIMIT-T003 host limits](host-limits.md). Library callers own the
 input and returned report memory. This is not a wall-clock deadline,
 fuzzing audit, Windows policy equivalence, or independent interoperability proof.
 
+## What a verification holds and takes
+
+With no counter above but the 64 `reports`, as LIMIT-T027 is to leave them, and
+for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
+
+- **Memory.** What a verification holds for its signatures, certificates and
+  CRLs, when they fail too
+  ([below](#what-a-verification-whose-signatures-fail-holds)), is at most 40 times the octets of the file
+  and its roots, 50 times those of its store's CRLs, and 24 MiB, a package's
+  signature counted as it expands. The 40 is over the 33 to 35 times a file of
+  many certificates takes, the 50 over the 47.9 times of 62 CRLs of the signer's
+  issuer, and the 24 MiB are for one certificate of two names of 1 MiB
+  ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)),
+  held decoded beside its report, and a process's own few MB.
+- **Not in it:** a certificate filled with empty GeneralNames while it is read
+  (LIMIT-T061), a CRL whose issuingDistributionPoint lists so many names that
+  they fill it (LIMIT-T054),
+  and what reading the file's own structure holds, which is each format's own
+  ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
+- **Time.** Decoding and reporting take at most 1 s, and 1 s for each MiB of the
+  file, or 30 s beside a store's CRLs, on a shared machine of four cores: a
+  measurement to compare with, which no test pins. Path searches have no bound
+  by the file's octets (LIMIT-T027, LIMIT-T030). RDP files of up to 64 signers
+  were to take 30 s, webpki's comparison included, and one no longer does
+  (LIMIT-T057): 64 signers and 50 other certificates took 22.7 s when LIMIT-T049
+  stated it, and since then a median of 35.9 s on main at 95b3174, 20.2 s of it
+  webpki's, and of 34.1 s, 19.4 s of it webpki's, with PATH-041 (five runs each,
+  in turn).
+
+`held_memory_figures` (`engine/src/tests/held_memory.rs`) prints every row and
+asserts the memory of each the bound covers. A row near the bound of each kind,
+its names filled as `Pairs`, the costliest filling of a certificate's name found
+(the search is in `docs/tasks/limit-t056.md` at commit `019386d`), on
+2026-12-23:
+
+| Row | Holds | Bound | Time |
+| --- | --- | --- | --- |
+| (b) 64 signatures with chains of seven, 28 MB | 878 MB | 1,137 MB | at most 17.1 s of 29 |
+| (c) 2,050 unused certificates of 64 KB, 127 MB | 4,155 MB | 5,116 MB | 46.0 to 61.5 s of 128 |
+| (d) 62 CRLs of the signer's issuer, 3.8 MB | 183 MB | 226 MB | 2.6 s of 30 |
+| (f) an MSI of one unused certificate of two names of 1 MB | 101 MB | 105 MB | 1.1 s of 3 |
+
 ## What a verification whose signatures fail holds
 
 Each failure that `--signatures any` sets aside keeps its error, and the file's own error repeats one, so an
@@ -239,7 +278,7 @@ error that grew with a certificate would hold it many times over. An error there
 ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)). The bound:
 
 1. **At its peak**, a verification in which signatures fail holds no more than one whose signatures verify may
-   ([the bound](tasks/limit-t056.md#the-bound)): 40 times the octets of the file and its roots, 50 times those of its store's CRLs, and
+   ([the bound](#what-a-verification-holds-and-takes)): 40 times the octets of the file and its roots, 50 times those of its store's CRLs, and
    24 MiB, a package's signature counted as it expands. It is stated for what the rows below vary, each alone: how many signatures
    fail, up to 63 side by side and eight each nested in the one before, set aside or the file's own; how many certificates a failure
    names, up to 85, and their length, up to 21 MiB; what fills them; certificates a failing signature carries and its failure does not

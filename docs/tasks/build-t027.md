@@ -255,7 +255,8 @@ Bouncy Castle. A task with triage rows runs
   damaged fails the path, a clean copy beside it or not. CRL-T035 is answered too (PR #143, 2026-12-01: CRL-008 compares
   issuer names canonically, which rejects more) and only needs implementing.
 - **One signer per Authenticode signature**, which Microsoft's Authenticode
-  specification states ([cms-t008.md](cms-t008.md#evidence)): CMS-T008
+  specification states
+  ([CMS-017](../cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)): CMS-T008
   rejects a SignedData with more than one SignerInfo in every Authenticode
   format, after POLICY-T007, and is asked first because it changes the rules
   of POLICY-002 and CMS-010. For exit criterion 7 its answer is what counts: a

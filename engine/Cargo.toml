@@ -119,8 +119,8 @@ der = { version = "0.7", default-features = false, features = ["alloc", "derive"
 digest = { version = "0.10", default-features = false }
 x509-cert = { workspace = true }
 rustls-pki-types = { workspace = true, optional = true }
-# Pinned exactly in the workspace: CRL authority and path behavior are
-# documented as observed at that version (docs/tasks/crl-t001.md). No
+# Pinned exactly in the workspace: CRL and path behavior are documented as
+# observed at that version (docs/crl.md, CRL-056; docs/path-builder.md). No
 # product build compiles it (CRL-T093): only the test-only features enable
 # it, to run webpki's builder and CRL reader beside rssig's (PATH-T029,
 # `trust/webpki_path.rs`, `trust/webpki_crl.rs`).

@@ -2,10 +2,9 @@
 //! of an entry's "Unit tests", lines of rssig's own source, and the kinds of
 //! predicted difference.
 //!
-//! The documents are every Markdown file but those that say what was: the
-//! records under `docs/tasks/`, the changelog and the copies under
-//! `docs/rfc/`. A rename leaves a name stale in the others, and no reader of
-//! one can tell.
+//! The documents are every Markdown file but the changelog, which says what
+//! was, and the copies under `docs/rfc/`. A rename leaves a name stale in the
+//! others, and no reader of one can tell.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -72,23 +71,19 @@ pub(crate) fn words(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// Whether the document at `path` says how things are now.
-fn says_how_things_are(path: &str, text: &str) -> bool {
-    path != "CHANGELOG.md"
-        && !path.starts_with("docs/rfc/")
-        && !(path.starts_with("docs/tasks/")
-            && text.lines().take(8).any(|l| l.starts_with("Record of ")))
+fn says_how_things_are(path: &str) -> bool {
+    path != "CHANGELOG.md" && !path.starts_with("docs/rfc/")
 }
 
 /// Every Markdown file that says how things are now, as (path, text).
 fn documents() -> Vec<(String, String)> {
     repository_paths(root())
         .into_iter()
-        .filter(|path| path.ends_with(".md"))
+        .filter(|path| path.ends_with(".md") && says_how_things_are(path))
         .map(|path| {
             let text = read(&path);
             (path, text)
         })
-        .filter(|(path, text)| says_how_things_are(path, text))
         .collect()
 }
 
@@ -304,16 +299,15 @@ fn a_stale_name_and_an_unneeded_listed_name_are_reported() {
             "{line}: {found:?}"
         );
     }
-    let record = "# T\n\nRecord of **X-T001**, finished in PR #1.\n";
-    assert!(!says_how_things_are("docs/tasks/x-t001.md", record));
-    assert!(!says_how_things_are("CHANGELOG.md", ""));
-    assert!(!says_how_things_are("docs/rfc/rfc.md", ""));
-    assert!(says_how_things_are(
+    assert!(!says_how_things_are("CHANGELOG.md"));
+    assert!(!says_how_things_are("docs/rfc/rfc.md"));
+    for path in [
         "docs/tasks/x-t001.md",
-        "# T\n\nTask detail.\n"
-    ));
-    assert!(says_how_things_are("docs/x.md", record));
-    assert!(says_how_things_are(".claude/skills/x/SKILL.md", ""));
+        "docs/x.md",
+        ".claude/skills/x/SKILL.md",
+    ] {
+        assert!(says_how_things_are(path), "{path}");
+    }
 }
 
 /// The lines of `list` ending in `*` that take a name `source` defines: the

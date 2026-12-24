@@ -357,14 +357,20 @@ fixed, as the references avoid it, before the budget goes:
    20 paths a search: failing, 4.9 s and 2.3 s, and succeeding, 5.4 s and
    2.8 s. A certificate's own points were still read at each judgement,
    until LIMIT-T018 kept them with the certificate and what each CRL says of
-   it, and capped its issuer-relative points at OpenSSL's 16: its figures are
-   in [limit-t018.md](limit-t018.md). Each path also encoded and prepared its
+   it, and capped its issuer-relative points at OpenSSL's 16 (its inputs and
+   bounds: `certificate_point_figures`). Each path also encoded and prepared its
    certificates' names again and hashed them, and each search prepared the
    names of all its candidates again, until LIMIT-T048 kept both for the
    verification: 64 searches of 49 paths under the longest issuer name, 33 s
    before and 6 s after, and of 500 candidates of long names, 102 s and 4 s,
    both without the test build's own comparison with webpki
-   ([limit-t048.md](limit-t048.md)).
+   (`path_name_figures`). Two readings of an RDP file's certificates, 12 MB at
+   most in 16 MiB of base64, are still repeated, and LIMIT-T048 judged both
+   safe to leave, as each is linear in the file and made for at most 64 signers:
+   each search reads its candidates (12 s of rssig's own for 192 searches), and
+   each signer encodes every certificate's issuer and serial number to find its
+   own (CMS-004; 9 to 10 s of a whole file's 11 to 12 s, release build, shared
+   machine, 2026-12-23, by no committed test).
    What one search's CRL signatures are bounded by (the CRLs of the name
    times the issuer keys its paths hold, 448 as measured, outside its 100
    signature checks) is LIMIT-T040, the owner's to decide.
@@ -456,8 +462,8 @@ one and its timestamp another. What that leaves, on these figures:
   signers. At up to about 0.9 s a search (long names against many subtrees;
   the other kinds less) that is about a minute: a package of 60 such
   signatures takes 52 s, and 63 s on a busier machine (`ConstraintSearches`
-  of `bundle_report_figures`, [limit-t050.md](limit-t050.md#the-figures),
-  2026-12-23; 0.45 s a search, as this said before, was too low). An RDP
+  of `bundle_report_figures`, 2026-12-23; 0.45 s a search, as this said
+  before, was too low). An RDP
   signature built the same way would take about three minutes, which was not
   run. That is about what the budget admitted before LIMIT-T036 (58 to
   100 s) and far above what it admits with LIMIT-T036 in, which is under
@@ -478,9 +484,9 @@ one and its timestamp another. What that leaves, on these figures:
   it, and the octets of each name, to the verification's end: at most three
   times the octets of the distinct names. What a verification keeps to its end
   grows with its certificates and CRLs, decoded and reported: since LIMIT-T049 and
-  LIMIT-T056, what one whose signatures verify holds for its signatures, certificates and CRLs is
+  LIMIT-T056, what one holds for its signatures, certificates and CRLs is
   at most 40 times the octets of the file and its roots, 50 times those of
-  its store's CRLs, and 24 MiB, a package's signature counted as it expands ([the bound](limit-t056.md#the-bound)), where it held 107
+  its store's CRLs, and 24 MiB, a package's signature counted as it expands ([the bound](../verification-budgets.md#what-a-verification-holds-and-takes)), where it held 107
   and 88 times. That is 878 MB for 64
   signatures with six CAs each (28 MB), and 4,155 MB for 46 to 62 s (46.0 s at a load average of about
   3.5, 61.5 s at 1 to 2.5, and 47.7 s in LIMIT-T056's scope check) for a file of
@@ -494,25 +500,24 @@ one and its timestamp another. What that leaves, on these figures:
   reading it takes about 100 times its octets, today too (LIMIT-T054). What reading the file's own structure holds is not in it either; it is each
   format's own ([parser-bounds.md](../parser-bounds.md#what-reading-a-structure-holds)). A name inside a
   certificate's extension has no limit of length, as its issuer and subject have, but
-  takes about 7 times its octets. A
-  failure that `SignaturePolicy::Any` sets aside is not in that bound: its
-  error holds its certificates' reports as JSON values, 105 times the file for
-  16 of them
-  ([limit-t049.md](limit-t049.md#what-a-verification-holds-now)).
+  takes about 7 times its octets. A certificate filled with empty GeneralNames is not in the bound while
+  it is read (LIMIT-T061). What signatures that fail hold is in it since LIMIT-T053
+  ([its bound](../verification-budgets.md#what-a-verification-whose-signatures-fail-holds)).
 - **Signatures `any` sets aside whole.** The certificates of one that holds
   several SignerInfos are decoded, though none is reported, and with
   `certificates` and `cms_bytes` gone only the file's size bounds them. They are
   dropped before the next signature is read, so what a verification adds to the file
   follows the largest single nested signature: 13.6 times its octets for 32 MB of certificates of two names of
   1 MiB, the longest read, and at most 31 times for one certificate, 62 MB for the largest such
-  (`LongNames`, [limit-t056.md](limit-t056.md#with-the-cap)); a package also holds its expanded
+  (`LongNames` of `set_aside_figures`, LIMIT-T056); a package also holds its expanded
   signature part, 35 MB in all, 32 times, for one of 1.1 MB. They take about 0.13 s for each
   MB. The same certificates in a signature that verifies take more of both, and are within the
   bound above. A signature set aside so adds nothing to the question of the file of
   127 MiB above.
 - **How the peaks are counted.** `bundle_report_figures` and `set_aside_figures` count the
   peak from the start of the verification, so they give what it adds to the file it holds;
-  the peaks recorded in [limit-t050.md](limit-t050.md#the-figures) include building the file.
+  the peaks LIMIT-T050 measured (7.9 GB in APPX-001) include
+  building the file, 9 to 118 MB.
   `bundle_report_figures` still builds it in the process that verifies it, so what building
   freed can hide some of what the verification takes; `set_aside_figures` does not.
 
@@ -589,6 +594,7 @@ in its description.
 | 4o | LIMIT-T056: refuse a certificate whose issuer or subject is over 1 MiB, or of more than 16,384 fields, so that no file's signatures, certificates and CRLs hold more than the bound (done; added on 2026-12-23, when the judge of LIMIT-T052 found it) | rejects more: a file whose signature or timestamp token carries such a certificate (PATH-041) |
 | 4p | LIMIT-T058: bound what the namespaces and attributes of a package's or WSF's XML cost to read (added on 2026-12-23, when the restated bound of LIMIT-T056 was checked against the code). Before step 5, as `decoded_bytes` holds down today what a bundle's members expand to together, and without it one bundle multiplies that cost by its members, up to the 64 reports and the 256 MiB a bundle may declare. LIMIT-T027 does not wait for LIMIT-T059 (an MSI's directory) or LIMIT-T060 (the formats not measured): a file has one directory, and no counter holds its cost down today | not known until its fix is chosen |
 | 4q | LIMIT-T061: read a certificate's GeneralNames without holding every name decoded (added on 2026-12-24, when the scope check of LIMIT-T053 found it). Before step 5, as a signer certificate is decoded before the path builder refuses one over its size, and only the budget's counters of octets bound how large it can be | not known until its fix is chosen |
+| 4r | TEST-T062: fit the rows of the figure tests to the 1 MiB a certificate's name may take (added on 2026-12-24 by DOC-T052). Before step 5, which measures with `bundle_report_figures`: two kinds of its rows measure a refusal since PATH-041 | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |
@@ -675,7 +681,7 @@ The owner has allowed this effect one rule at a time:
 - CMS-019, 2026-12-16 (PR #302): "1 A", keep the effect and record it.
 - TSA-005, 2026-12-24 (PR #393): "Allow it for this rule (Recommended)",
   chosen over allowing it for every rule that only rejects more
-  ([tsa-t012.md](tsa-t012.md#owner-decision)).
+  ([TSA-005](../tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)).
 - PATH-T016, 2026-12-24 (PR #392's description): "Allow it now
   (Recommended)", for that rule only. The replies before it, "citation please"
   and "another worker is removing the total limit. consider that and
@@ -701,8 +707,8 @@ It can also be spared below a nested signature: `failed_whole` reads nothing
 nested in one set aside whole, and `unread_nested` returns none when the
 unsigned attributes cannot be read. So a new rule in `SignedData::parse`, or
 one that makes those attributes unreadable, spares every report below that
-signature, and the nesting limit too (run for depth nine, set aside whole:
-[limit-t056.md](limit-t056.md#where-the-cap-does-not-apply-and-why)).
+signature, and the nesting limit too (run for depth nine, set aside whole, on
+2026-12-23, LIMIT-T056).
 LIMIT-T031 ends this for the count, since nothing below a nested signature is
 counted then. It does not end it for nesting: a signature that option B would
 fail the file for stays unseen below such a signature (LIMIT-T031's entry).

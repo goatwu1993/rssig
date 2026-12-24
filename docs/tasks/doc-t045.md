@@ -1,7 +1,7 @@
 # DOC-T045 docs: Notice a high-risk pull request that merged onto a main its head did not hold
 
 Task detail for **DOC-T045** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Opened by [DOC-T043](doc-t043.md).
+title and checkbox. Opened by DOC-T043 (PR #383).
 
 ## The gap
 

@@ -645,9 +645,15 @@ fn on_processor() -> Duration {
     Duration::from_nanos(run.parse().unwrap())
 }
 
-/// The figures of `docs/tasks/limit-t051.md`: for each place, the same input
-/// with the members of its one large SET OF in DER order, in reverse and in
-/// neither.
+/// The processor time and peak memory of each place, for the same input with
+/// the members of its one large SET OF in DER order, in reverse and in
+/// neither. LIMIT-T051's bound: out of order at most 2 times the row in
+/// order, or 100 ms more; at most 1 s for a row of at most 116,400 members and
+/// 35 s for any; and at most the peak of the row in order, with one copy of
+/// the certificate, CRL or extension value that holds the name, 16 octets for
+/// each member and 2 MB. The rows of a SEQUENCE OF and of
+/// `SetOfVec::try_from` are outside it: they call `der` alone and show the
+/// cause, the second taking over a minute in reverse.
 ///
 /// `cargo test --release --locked -p rssig-engine --lib set_order_figures -- --ignored --nocapture`
 #[test]

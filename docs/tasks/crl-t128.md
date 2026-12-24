@@ -84,7 +84,7 @@ citation appears in CRL-001 to CRL-031 (check 3: clean).
   - OpenSSL: P and F score the same (both get CRL_SCORE_SCOPE). `get_crl_sk` keeps the newer one (:1611-1626), so `cert_crl` reads P and the certificate is revoked (:2344-2348).
   - Bouncy Castle: the result depends on iteration order (checkCRL :1619).
   - rssig: P does not "cover", so its listing never counts (`evaluate_crls` in `trust/revocation.rs`). F is usable and decides (CRL-012), so the file verifies.
-  - The entry's own record (`docs/tasks/crl-t001.md`:817) shows the rule came from webpki's URI-only model, not from either reference.
+  - The entry's own record (`docs/tasks/crl-t001.md`:817 at commit `019386d`) shows the rule came from webpki's URI-only model, not from either reference.
 - **Minor drift.** "x509_vfy.c:2073-2079" should be :2068-2075. "Measured with OpenSSL 3.0.13" is not the pinned commit.
 - **Suggested fix.** Either:
   - (a) match names as RFC 5280 6.3.3 (b)(2)(i) and both references do (relative, directoryName and other forms, DPs with reasons, and the issuer-name fallback); or

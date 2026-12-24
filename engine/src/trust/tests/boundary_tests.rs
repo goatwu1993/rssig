@@ -1933,7 +1933,7 @@ struct Unit {
     externals: &'static [&'static str],
 }
 
-/// The units (LIB-T032, the table in `docs/tasks/lib-t032.md`).
+/// The units (LIB-T032).
 /// `rssig_path/` and `rssig_crl.rs` are the builder and the reader
 /// themselves; `path.rs` is the seam they sit behind.
 #[cfg(feature = "std")]

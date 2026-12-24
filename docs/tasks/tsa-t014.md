@@ -43,9 +43,14 @@ files are rebuilt."
 It approves changing the rule of [CMS-011](../cms.md) (Decided, acceptance),
 by which an unknown attribute's value does not bear on the verdict.
 
-The first entry only, because every Microsoft token in
-[the test on real files](tsa-t012.md#the-test-on-real-files) carries a second
-ID that names no certificate of the token: OpenSSL's reading fails them all.
+The first entry only, because of two runs on 2026-12-23 over 245 signed files
+of Microsoft's packages on nuget.org (`docs/tasks/tsa-t012.md` at commit
+`019386d` lists them). Every RFC 3161 token in both carries the attribute,
+signed, and its first ID names the signer. In the first run (141 files, 117
+with a token) every token's second ID names no certificate of the token, so
+OpenSSL's reading fails them all: OpenSSL 3.0.13 refuses the 117
+(`openssl cms -verify -cades`, "ess cert id not found"). The second run did
+not try that reading.
 
 ## The work
 

@@ -266,9 +266,18 @@ fn print_row(input: Input, today: bool) {
     );
 }
 
-/// The figures of `docs/tasks/limit-t052.md`, each line of a process of its
+/// What signatures set aside whole cost, each line of a process of its
 /// own, which reads the file another built; `RSSIG_FIGURE_ONLY=<text>`
 /// prints only the rows whose input, as the line begins, contains the text.
+///
+/// LIMIT-T052's bound with only `reports` left, memory being what is added to
+/// what was held before. A row of more than 63 ends as `reports` refuses it,
+/// or with its primary's failure; it, and a row of 63 of a [`SMALL`] kind,
+/// take at most 0.5 s of processor time, 16 MiB and 64 KiB of JSON. The other
+/// rows take at most 0.4 s for each MiB of the nested signatures as they
+/// expand, 16 MiB and 40 times the octets of the largest, and 64 KiB and 8
+/// octets of JSON for each octet. Those of `VerifyingPe` set nothing aside and
+/// are for comparison.
 ///
 /// `(ulimit -v 9000000; cargo test --release --locked -p rssig-engine --features retrieval --lib set_aside_figures -- --ignored --nocapture)`
 #[test]

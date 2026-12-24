@@ -3,7 +3,7 @@
 Task detail for **LIMIT-T060** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. Opened by LIMIT-T056, whose bound on what a verification
 holds is of its signatures, certificates and CRLs alone, after a bound claimed for every file
-was found false for packages, for XML and for MSI in turn ([the bound](limit-t056.md#the-bound)).
+was found false for packages, for XML and for MSI in turn ([the bound](../verification-budgets.md#what-a-verification-holds-and-takes)).
 
 ## What is not measured
 
@@ -14,6 +14,11 @@ was found false for packages, for XML and for MSI in turn ([the bound](limit-t05
 - PowerShell and WSH script text, and PowerShell XML.
 - A package of many small entries, and one with a code-integrity catalog beside a
   payload. The judge of PR #386 could not build these two.
+- Two inputs of the [bound](../verification-budgets.md#what-a-verification-holds-and-takes) on certificates and CRLs:
+  an MSI or a script of many certificates, whose signature is copied out of the
+  file (by arithmetic within the 40 times; the rows (f) run MSIs of at most two
+  certificates with long names, and no script), and a CRL whose issuer's name is
+  filled otherwise than in the rows (d).
 
 A package's payloads and XML are measured by the rows (g) of `held_memory_figures`;
 what is over them is LIMIT-T058's, and an MSI's directory is LIMIT-T059's.

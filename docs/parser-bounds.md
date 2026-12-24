@@ -21,7 +21,7 @@ Fuzz targets for these parsers are described in [fuzzing](fuzzing.md).
 
 ## What reading a structure holds
 
-LIMIT-T056's [bound](tasks/limit-t056.md#the-bound) on the memory of a verification is of its signatures, certificates and CRLs.
+The [bound](verification-budgets.md#what-a-verification-holds-and-takes) on the memory of a verification is of its signatures, certificates and CRLs.
 What reading a file's own structure holds is outside it: structure is what the same file holds with one
 short certificate and no CRL. Known so far, for integrity-only files
 that verify (rows (g) to (i) of `held_memory_figures`, `engine/src/tests/held_memory.rs`):

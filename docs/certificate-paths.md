@@ -143,8 +143,9 @@ interoperability evidence.
   [verification budgets](verification-budgets.md).
 - Revocation remains required across the selected non-anchor chain, with local
   evidence in these tests. Supplied CRLs are not individually labeled verified
-  merely because loaded. CRL applicability/selection and reporting which CRLs
-  were used remain CRL-T001 and CRL-T002. AIA fetching remains unimplemented; future fetched
+  merely because loaded. CRL applicability and selection are
+  [CRL decisions](crl.md); reporting which CRLs were used remains
+  CRL-T002. AIA fetching remains unimplemented; future fetched
   intermediates must enter as untrusted candidates under the same rules.
 
 ## Regression and validation

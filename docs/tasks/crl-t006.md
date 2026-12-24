@@ -24,9 +24,9 @@ so a released `certificateHold` in an expired CRL no longer revokes
 current delta or indirect CRL's entries, and the listing in a current CRL
 with a malformed authorityKeyIdentifier
 (`crl-005-malformed-aki-crl-revocation-beside-good-crl-revokes`): OpenSSL,
-both Bouncy Castle paths, BoringSSL and relic were compared and do not
-agree (`docs/tasks/crl-t001.md`, "Case reasons"); the owner
-decided to keep counting it, so only delta and indirect entries are open. Original notes follow.
+both Bouncy Castle paths and BoringSSL were compared and do not agree
+(CRL-005's sources); the owner decided to keep counting it, so only delta and
+indirect entries are open. Original notes follow.
 Deliberately
 kept fail-closed in PR #46. An applicable CRL that webpki cannot use (delta,
 indirect, unknown critical extension) rejects the request even when another

@@ -2,7 +2,7 @@
 
 Task detail for **LIMIT-T058** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. Opened by LIMIT-T056, whose bound on what a verification
-holds leaves a file's own structure out ([the bound](limit-t056.md#the-bound)).
+holds leaves a file's own structure out ([the bound](../verification-budgets.md#what-a-verification-holds-and-takes)).
 
 ## The inputs and what they cost
 

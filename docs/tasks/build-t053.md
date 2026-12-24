@@ -1,7 +1,7 @@
 # BUILD-T053 build: Keep two sessions' builds out of one target directory
 
 Task detail for **BUILD-T053** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Opened by [DOC-T043](doc-t043.md).
+title and checkbox. Opened by DOC-T043 (PR #383).
 
 ## The failure
 

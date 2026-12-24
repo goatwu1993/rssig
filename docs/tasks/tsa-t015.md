@@ -7,7 +7,7 @@ title and checkbox. Found while recording the owner's answers of 2026-12-23.
   [TSA-003](../tsa.md) say that in Microsoft.Web.WebView2 1.0.4370.26 "27 of
   the 34 signed files under `tools/wv2winrt/`" carry timestamps from ten
   certificates whose ExtendedKeyUsage is not critical.
-- **What was found.** [The test on real files](tsa-t012.md#the-test-on-real-files)
+- **What was found.** A run over real files on 2026-12-23 (TSA-T012, PR #393)
   verified 33 signed files there (35 PE files, two unsigned). A check made
   beside it ran the 33 with `--require-critical-tsa-eku`: 27 fail with
   `invalid_eku`, 5 pass and 1 fails `weak_algorithm`. So the 27 stands and the

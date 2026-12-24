@@ -49,9 +49,9 @@ serde = { version = "1", default-features = false, features = ["derive", "alloc"
 serde_json = { version = "1", default-features = false, features = ["alloc"] }
 url = { version = "2.5" }
 rustls-pki-types = { version = "1", default-features = false, features = ["alloc"] }
-# Pinned exactly: CRL authority and path behavior are documented as observed at
-# this version (docs/tasks/crl-t001.md). Upgrade deliberately; one pin serves
-# the engine and the application's anchor test.
+# Pinned exactly: CRL and path behavior are documented as observed at this
+# version (docs/crl.md, CRL-056; docs/path-builder.md). Upgrade deliberately;
+# one pin serves the engine and the application's anchor test.
 webpki = { package = "rustls-webpki", version = "=0.103.16", default-features = false, features = ["alloc"] }
 x509-cert = { version = "0.2", default-features = false }
 

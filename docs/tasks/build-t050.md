@@ -6,7 +6,7 @@ title and checkbox.
 - **Owner decision (PR #388), 2026-12-23,** in the Claude conversation: "keep the
   word. make sure task add fuzz target. and also make sure a agent do not run it
   unnecessary". The second sentence is this task. The rest is done: the first
-  and the third are in [build-t048.md](build-t048.md#owner-decisions).
+  and the third are in [harness-history.md](../harness-history.md), version 8.
 - **What holds today.** AGENTS.md, "Fuzzing", asks for a target in the same change
   as a new parser or public parse or verify entry point, and
   [fuzzing.md](../fuzzing.md#maintenance) says it again. These

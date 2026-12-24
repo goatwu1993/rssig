@@ -144,7 +144,7 @@ fn report_hash<'a>(case: &'a Value, pointer: &str) -> Option<&'a Value> {
 /// same member of a certificate and with the same value, and, where both
 /// cases assert the certificate's `sha256`, of the same certificate. Where
 /// one does not, only the cases' output says whether the certificate is the
-/// same (`docs/tasks/inspect-t006.md`, "How each home was checked").
+/// same (docs/testing.md, "Homes of decoded-field checks").
 fn same_check(verify: &Value, parse: &Value, kind: &str, pointer: &str, at: &str) -> bool {
     let (Some((false, here)), Some((false, there))) = (member(at), member(pointer)) else {
         return false;
@@ -302,7 +302,7 @@ fn every_row_names_a_check_a_verify_case_makes_and_a_home_that_makes_it() {
 /// removes the member gives a home first (`docs/tasks/limit-t043.md`, "The
 /// guard for assertions").
 #[test]
-#[ignore = "on demand: the recount of docs/tasks/inspect-t006.md"]
+#[ignore = "on demand: the recount for cases added since the table"]
 fn every_counted_check_has_a_row() {
     let found = committed(true);
     assert!(found.is_empty(), "{TABLE}:\n{}", found.join("\n"));

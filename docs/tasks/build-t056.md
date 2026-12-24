@@ -1,7 +1,7 @@
 # BUILD-T056 build: Show when a fuzz corpus could not be shrunk
 
 Task detail for **BUILD-T056** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Found while [BUILD-T047](build-t047.md) was built.
+title and checkbox. Found while BUILD-T047 (PR #406) was built.
 
 - **Today.** When the merge fails, `cargo fuzz cmin` (read in the source
   of cargo-fuzz 0.13.2) prints "Failed to minimize corpus", leaves the

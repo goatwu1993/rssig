@@ -1,9 +1,10 @@
 # LIB-T033 refactor: Decide what to narrow in the path builder's and CRL reader's dependencies on the rest of the engine
 
 Task detail for **LIB-T033** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. It follows [LIB-T032](lib-t032.md), whose evidence it
-uses, and is the agent's decision under the pre-1.0 flow (AGENTS.md, "Pre-1.0
-flow" item 2), told to the owner when its PR merges.
+title and checkbox. It follows LIB-T032, whose lists it uses (`UNITS` and
+`DIFFERENTIAL_REACH` in `engine/src/trust/tests/boundary_tests.rs`), and is the
+agent's decision under the pre-1.0 flow (AGENTS.md, "Pre-1.0 flow" item 2),
+told to the owner when its PR merges.
 
 This task does no refactor itself. For each candidate below it opens a task in
 TODO.md (a refactor with no verdict and no JSON change, checked by

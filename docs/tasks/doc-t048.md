@@ -1,7 +1,7 @@
 # DOC-T048 docs: Add the checks the LIMIT-T052 review named
 
 Task detail for **DOC-T048** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Opened by [DOC-T043](doc-t043.md).
+title and checkbox. Opened by DOC-T043 (PR #383).
 
 ## Source
 
@@ -172,8 +172,10 @@ to the owner (the `owner-question` skill). Nothing is decided here.
   list-only conflicts (Recommended)", so this is not covered by it. The owner
   did not take a near offer on 2026-12-22, that a rebase which moves only
   context lines leaves the commit unchanged
-  ([DOC-T026, question 3](doc-t026.md#the-questions-and-their-outcome)). It is
-  asked first because it changes the review rounds.
+  ([offered and not taken](../harness-history.md#offered-and-not-taken)). The risk
+  named then: round 12 of PR #298, run for such a rebase, found a reject-to-accept
+  effect that had been there since round 1. It is asked first because it changes
+  the review rounds.
 - **Ask: a verdict report pending CI.** Let the description say that the
   report is pending CI for a head, in a form `make pr-check` accepts. Today
   the `pr-maintenance` skill ("Title and description") has a push that changes
@@ -198,16 +200,16 @@ to the owner (the `owner-question` skill). Nothing is decided here.
   two unresolved links to `readable`, which the default feature set compiles,
   so rustdoc for that set would not have caught it. It is asked first because
   the owner's answer "CI runs the heavy checks (Recommended)" (2026-12-23,
-  [record](doc-t040.md)) is an option whose description names the commands a
-  session runs before a push, "Before a push a session runs only make quick,
+  `docs/tasks/doc-t040.md` at commit `019386d`) is an option whose description
+  names the commands a session runs before a push, "Before a push a session runs only make quick,
   the tests for what it changed and make pr-check", and both forms keep those
   three and change what one of them holds; the question put to the owner named
   the complete suite and the verdict report, not rustdoc or lint. The `make
   quick` form would also change AGENTS.md "Commands", which reads "`make
   quick`: formatting, lockfile drift, the repository checks and Clippy", and a
   change to AGENTS.md is asked first; and it would put a part of `make lint`,
-  which is CI's, before a push. For context, not as an answer: that record
-  quotes the owner typing, about a session's run of the complete suite before
+  which is CI's, before a push. For context, not as an answer: the owner
+  typed, the same day, about a session's run of the complete suite before
   a push, "why still runni g locl check. remote check at ci is enough".
 
 ## Already answered
@@ -217,7 +219,7 @@ Not to be asked again without new evidence:
 - the report proposes that a push of documents alone, after a round with no
   finding in code or tests, gets no whole-PR round on a high-risk pull request.
   The owner answered "Every push, as today" (2026-12-22,
-  [record](doc-t027.md#the-owners-answers)); version 7 of the harness later
+  [version 5](../harness-history.md#5-a-task-scope-and-a-session-with-no-memory-2026-12-22-to-2026-12-23)); version 7 of the harness later
   freed a low-risk pull request's fixes only;
 - it proposes a merge window, or a merge when main moved only outside the
   verdict inputs. The owner answered "Never: keep one at a time" (2026-12-23,

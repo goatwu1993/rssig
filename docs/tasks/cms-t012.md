@@ -35,7 +35,7 @@ was carried out by CMS-T009 (CMS-018, PR #291), F3 was carried out by PE-T005
 (PE-008, PR #294, which also corrected POLICY-002's and PE-004's Sources) and
 F4 was carried out by CMS-T011 (CMS-019, PR #302). F5 and F6 are settled by
 CMS-T013, F7 by CMS-T017 and F8 by CMS-T015, each answered by the owner on
-2026-12-23 ([cms-t013.md](cms-t013.md), [cms-t017.md](cms-t017.md),
+2026-12-23 ([cms-t013.md](cms-t013.md), CMS-008,
 [cms-t015.md](cms-t015.md)): each corrects the Sources of the entries it
 changes, and this task leaves those findings to them. F8 stays here if CMS-T015
 has not merged first: record CMS-003's departure as it stands then. Record

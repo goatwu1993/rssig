@@ -305,8 +305,11 @@ rule is the same for every signer: a file's own, nested or not, an RDP
 file's, and a timestamp's (an RFC 3161 token's or a PKCS#9 countersignature).
 
 This accepts what the RFC forbids: DER orders the list too. Some real
-timestamps, signed out of that order by DigiCert's responder in 2018, need it
-([cms-t017.md](tasks/cms-t017.md#the-four-files)).
+timestamps, signed out of that order by DigiCert's responder in 2018, need it:
+those of the signed files under `lib/net462/` in four nuget.org packages,
+Microsoft.Toolkit.Win32.UI.Controls 3.0.0 and 4.0.3,
+Microsoft.Toolkit.Wpf.UI.Controls.WebView 5.0.0 and
+Microsoft.Toolkit.Forms.UI.Controls.WebView 5.0.0 (none committed).
 
 - **Status:** Decided
 - **Decided by:** owner, PR #375 (2026-12-23, in the Claude conversation,
@@ -332,6 +335,12 @@ timestamps, signed out of that order by DigiCert's responder in 2018, need it
     both accept values put out of order after they were signed sorted. rssig
     refuses those too: section 5.3 requires DER, and the signature is not over
     the bytes the file holds.
+  - Both were run on 2026-12-23. OpenSSL verifies the tokens of the four files
+    above (`openssl ts -verify`) and Bouncy Castle refuses them
+    (`SignerInformation.verify`). On fixtures with the list, or one
+    attribute's values, out of order, signed so or put so after signing, each
+    did what is said here (`docs/tasks/cms-t017.md` at commit `019386d` has
+    the commands, the results and the packages' SHA-256).
   - [cms-security.md](cms-security.md), rows "Signed attribute sets" and
     "Signed bytes".
 - **Unit tests:** `attribute_order_fixtures_differ_only_by_the_order_of_the_list`,
@@ -591,8 +600,7 @@ default `all` it does, even when the primary one verifies
     lists them. rssig requiring all of them is its own, stricter rule.
 - **Note:** only "checked with the same rules" is fixed here. Whether every
   signature must verify has no RFC, OpenSSL or Bouncy Castle answer; it is the
-  policy POLICY-001 ([POLICY-T001](tasks/policy-t001.md)), default `all`,
-  opt-in `any`.
+  policy POLICY-001, default `all`, opt-in `any`.
 
 ### CMS-016: Every OID of the envelope is a DER OID, read as it was written
 
@@ -717,10 +725,16 @@ CMS-010). RFC 5652 allows several signers; this is the Authenticode profile.
     "Because Authenticode supports only one signer, only one SignerInfo
     structure is in signerInfos", and "For Authenticode signatures,
     SignerInfos contains one SignerInfo structure."
-  - **Departure from what Microsoft documents.** Microsoft states the rule
-    for PE only. It documents nothing on the signer count of MSI, CAB,
-    PowerShell, WSH, NAVX or MSIX/AppX
-    ([cms-t008.md](tasks/cms-t008.md#microsoft)). rssig applies it to every
+  - **Departure from what Microsoft documents.** Of the formats rssig reads,
+    Microsoft states the rule for PE only; elsewhere it states it for VBA
+    projects
+    ([SignedData Constraints](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-oshared/70846261-7bc1-4c30-94fe-29ebf7f697ff),
+    updated 2025-11-13: "The signerInfos field MUST contain a single
+    SignerInfo structure") and NuGet packages
+    ([NU3009](https://learn.microsoft.com/en-us/nuget/reference/errors-and-warnings/nu3009),
+    updated 2021-01-25). No document of its found on 2026-12-15 speaks of the
+    signer count of MSI, CAB, PowerShell, WSH, NAVX or MSIX/AppX, or of what
+    WinVerifyTrust does with a second SignerInfo. rssig applies it to every
     Authenticode format because each embeds the same Authenticode SignedData
     over its own SpcIndirectDataContent, and the Windows-format references
     disagree, so a tiebreaker decides (below).
@@ -736,14 +750,16 @@ CMS-010). RFC 5652 allows several signers; this is the Authenticode profile.
     `lib/pkcs7/verify.go:73-90` checks every SignerInfo's signature and keeps
     the last for the chain and timestamp. Read at those commits from clones
     made outside the repository.
-  - Tiebreakers, read on 2026-12-15 ([cms-t008.md](tasks/cms-t008.md#windows-format-references)):
+  - Tiebreakers, read on 2026-12-15:
     NuGet.Client 7a84dac7 (Microsoft)
     `src/NuGet.Core/NuGet.Packaging/Signing/Signatures/PrimarySignature.cs:57-60`
     rejects a package signature with several SignerInfos (NU3009), LIEF
     d04f3068 `src/PE/signature/Signature.cpp:255-269`, signify 60fa494a
     `signify/authenticode/signed_data.py:80-86` and saferwall/pe 0e24b5cd
     (`GetOnlySigner`) reject it; Microsoft's MSIX SDK 25a65f5c verifies every
-    signer in its OpenSSL build and the first in its Windows build, and Wine
+    signer in its OpenSSL build
+    (`src/msix/PAL/Signature/OpenSSL/SignatureValidator.cpp:465-498`) and the
+    first in its Windows build, and Wine
     wintrust 7a89cb87 `dlls/wintrust/softpub.c:918-933` verifies every
     signer. Following Microsoft's PE text and osslsigncode rejects more than
     jsign, relic, the MSIX SDK and Wine.
@@ -809,8 +825,7 @@ digestAlgorithms to check (CMS-007).
     assigned in signerInfo."; section "DigestInfo": "This field specifies
     the digest algorithm that is used to hash the file. The value must match
     the digestAlgorithm value specified in SignerInfo and the parent PKCS #7
-    digestAlgorithms fields." ([cms-t008.md](tasks/cms-t008.md#microsoft),
-    [cms-t012.md](tasks/cms-t012.md), F2).
+    digestAlgorithms fields." ([cms-t012.md](tasks/cms-t012.md), F2).
   - Microsoft,
     [Sign an app package using SignTool](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool)
     (updated 2026-04-20, read 2026-12-15): "When using SignTool to sign your

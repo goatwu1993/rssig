@@ -47,9 +47,9 @@ passes in the unsigned set, repeated, or naming other algorithms.
   the first three.
 
 So the rule is stricter than each reference alone. A prototype of all three
-parts moved no verdict on the 141 Microsoft files of the first run of [the test
-on real files](tsa-t012.md#the-test-on-real-files), nor on its third-party
-ones, and none of the spec cases. The owner did not have that result: CMS-T013
+parts moved no verdict on 141 signed files of 14 Microsoft packages on
+nuget.org, nor on 26 third-party ones (`docs/tasks/tsa-t012.md` at commit
+`019386d`), and none of the spec cases. The owner did not have that result: CMS-T013
 was answered at about 09:33 UTC on 2026-12-23, and the prototype was written at
 about 09:40.
 

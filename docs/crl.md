@@ -2,9 +2,7 @@
 
 Numbered decisions behind rssig's CRL and revocation behavior. The entry
 format, Status values and how cases name an entry are defined in
-[Decision indexes](decisions.md). The history and review discussion is in
-[CRL-T001](tasks/crl-t001.md) and
-[CRL-T011](tasks/crl-t011.md).
+[Decision indexes](decisions.md).
 
 ## Order
 
@@ -280,6 +278,7 @@ A partition for another point or role, or a CRL whose issuingDistributionPoint d
 - **Sources:**
   - OpenSSL crypto/x509/x509_vfy.c:2146-2198 (crl_crldp_check) and :1847-1853 (get_crl_score): a CRL whose issuingDistributionPoint does not match the certificate gets no CRL_SCORE_SCOPE and is not selected over a CRL that covers it.
   - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:1678 (processCRLB2) with core PKIXCRLValidator.java:151-158 (checkDistributionPointName): a distribution point mismatch rejects the CRL before processCRLJ (:1703) reads entries.
+  - An issuingDistributionPoint that does not decode: OpenSSL 3a3f1356 crypto/x509/x_crl.c:252-257 (crl_cb) does not load the CRL, and Bouncy Castle e03fee0b RFC3280CertPathUtilities.java:112-119 (processCRLB2) throws "Issuing distribution point extension could not be decoded.", so checkCRL (:1716-1719) skips the CRL; neither reads its entries.
 
 ### CRL-014: A full CRL is in scope for any certificate
 

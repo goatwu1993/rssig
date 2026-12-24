@@ -256,9 +256,12 @@ which owns the rule: a padded one (`06 03 2a 80 01`) is `invalid_timestamp` at
     (`crypto/cms/cms_att.c:46`, `:213-243`) and never decodes it. Bouncy
     Castle reads it with `Time.getInstance`, which takes a UTCTime or a
     GeneralizedTime of any year (`cms/SignerInformation.java:715-731`). The
-    encodings refused are ones the RFC forbids, and no signed file of
-    [the test on real files](tasks/tsa-t012.md#the-test-on-real-files) has
-    one.
+    encodings refused are ones the RFC forbids, and no real signed file read
+    for this has one. Read on 2026-12-23, none committed: 245 signed PE files
+    of Microsoft's packages on nuget.org and 26 of third-party ones. All 47
+    PKCS#9 countersignatures of the 245, stamped 2009 to 2018, are UTCTime,
+    and the rule moved no verdict (files and modes: `docs/tasks/tsa-t012.md`
+    at commit `019386d`).
 - **Unit tests:** `tst_info_policy_is_read_as_a_der_oid` in
   `engine/tests/parse_nested.rs` (the policy octets read, a padded or open arc,
   empty octets, a long-form length and another tag rejected, and the 128-bit

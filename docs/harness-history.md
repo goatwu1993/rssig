@@ -67,8 +67,7 @@ AGENTS.md with its "Pre-1.0 flow" and three skills already existed.
 
 ### 4: the review retrospective (2026-12-22)
 
-Measured over 75 pull requests merged before it
-([record of DOC-T026](tasks/doc-t026.md)):
+Measured over 75 pull requests merged before it, from their ledgers (DOC-T026):
 
 - 556 rounds, a mean of 7.4 a pull request.
 - 2,109 findings: 5.2% defects in product code, 41.2% wrong facts in
@@ -76,22 +75,27 @@ Measured over 75 pull requests merged before it
   descriptions.
 - 238 rounds followed a round with no finding in code or tests.
 - At least 220 findings were caused by an earlier fix.
+- Against a lower cap on the rounds: 45 defects in product code were found in
+  round 4 or later, and only 5 of them were made by a fix.
 
 PR #339 told the reviewer what is not under review, had a wording fix add no
 unchecked claim, had the merge report say what the review cost, added
 "Measured figures" to [testing](testing.md#measured-figures) and had questions
-to the owner asked through a selection prompt.
+to the owner asked through a selection prompt. The owner on "Measured figures":
+"should not you update the generic harness instead of writing how limit work in
+agents md" and "a subagent should decide whether the number is acceptable".
 
 ### 5: a task scope, and a session with no memory (2026-12-22 to 2026-12-23)
 
-The owner asked (2026-12-22): "if i start a whole brand new session for 0.5.0
-without memory, everything should still work smoothly".
+The owner asked (2026-12-22): "you should develop the harness that if i start a
+whole brand new session for 0.5.0 without memory, everything should still work
+smoothly".
 
 - A milestone's tasks are lines in a file, and `make status` computes where it
   stands (BUILD-T036, PR #343).
 - A written scope for each task and the `take-task` and `coordinate-release`
-  skills (DOC-T027, PR #344). Its record holds the owner's answers
-  ([record](tasks/doc-t027.md#the-owners-answers)), among them:
+  skills (DOC-T027, PR #344). The owner's answers, but the one on
+  PR #296 ([harness.md](harness.md#milestones)):
   - "Write less, check by machine" (its check of an entry's form is open:
     TEST-T054);
   - "Every push, as today" (version 7 changed this for a low-risk pull
@@ -101,7 +105,10 @@ without memory, everything should still work smoothly".
   - "Draft PR at once (Recommended)" and "By effect (Recommended)".
 - The plan's order is "Waits for" clauses in the entries (DOC-T029, PR #347).
 - The names that documents and tasks give are checked against the tree
-  (TEST-T052, PR #348).
+  (TEST-T052, PR #348). The classes that recurred in the 75 pull requests: a
+  stale name in prose (32), a "Decided by" without its pull request (12), a stale
+  test in "Unit tests" (10), rewritten escapes in the manifest (6), a cited line of
+  rssig's own source (3), an unnamed predicted difference (2).
 - `make pr-check` checks a commit and its description before each push
   (BUILD-T033, PR #349).
 
@@ -126,7 +133,7 @@ before, on a different mix of changes.
   a task asks what it has in one prompt (DOC-T038, PR #352).
 - Why: three prompts from two sessions within ten minutes. The owner typed
   "updatw the harness so future afent wont prompt me again?" and chose "Skill
-  upkeep is the agent's (Recommended)" ([record](tasks/doc-t038.md)).
+  upkeep is the agent's (Recommended)".
 
 ### 7: risk decides the review, CI runs the heavy checks (2026-12-23)
 
@@ -135,7 +142,7 @@ before, on a different mix of changes.
   only the quick checks before a push (DOC-T040, PR #367).
 - Owner: "Risk decides both (Recommended)", "CI runs the heavy checks
   (Recommended)", and typed "why still runni g locl check. remote check at ci
-  is enough" ([record](tasks/doc-t040.md)).
+  is enough" and "tell worker sessions to skip local check too".
 - The costs the owner accepted are in
   [harness.md](harness.md#risk-decides-the-review-and-ci-runs-the-heavy-checks).
 - Its own six rounds found 10, 3, 6, 2, 3 and 0 real points in the commit.
@@ -209,7 +216,10 @@ version. They are written here, as what `main` held when the rule began.
   `cargo test` also uses it builds the dependencies a second time, once after a
   clean or a lockfile change ([testing](testing.md#decoders-of-names)). No rule
   asks anything new of it.
-  What the jobs took is in [the record's table](tasks/build-t051.md#on-ci).
+  From a push to the end of its last job, three finished runs before took 669 to
+  1,327 s and six after 559 to 919 s, the last two of them without a fuzz run
+  beside them (PR #388). The prompt's estimate for quiet hours, "about 6" minutes
+  with both, was not met: the run that waited least for runners took 9.3.
   Opened BUILD-T052, an owner decision.
 
 ### 9: a list-only rebase gets no round (2026-12-24)
@@ -226,8 +236,8 @@ version. They are written here, as what `main` held when the rule began.
   means a round, and no reason is never enough by itself
   ([testing](testing.md#the-check-of-a-list-only-rebase)).
 - Owner, 2026-12-23: "Skip list-only conflicts (Recommended)", to the prompt
-  "Rebase round". Why, and the figures shown with the question: the
-  [record](tasks/doc-t042.md).
+  "Rebase round". Why: in 75 past pull requests of all risks, 12 rounds ran only
+  because of a rebase, and 11 of them found no defect.
 - Opened DOC-T049, which holds what the check does not see and asks whether
   AGENTS.md itself says that the check can add a round.
 
@@ -243,7 +253,8 @@ version. They are written here, as what `main` held when the rule began.
   BUILD-T019, BUILD-T052 and BUILD-T055 no longer wait for the owner.
 - Owner, 2026-12-23: "Only when checks weaken (Recommended)"; 2026-12-24, on the
   trigger, the runner and the pin: "Keep all three asked (Recommended)". The
-  options' words, with what each gives up: the [record](tasks/doc-t030.md).
+  costs shown: "loosens your 2026-12-01 rule; added run time is not asked", and "a
+  routine update of an action's pinned commit waits for you".
 
 ### 11: named renaming tasks run up to three at once, and a follow-up is `required` only for a reason (2026-12-24)
 
@@ -384,6 +395,12 @@ How it went before the rule, as the coordinating session reports it:
   on your earlier message, "the high-risk turn is free", which was several rounds
   old by then." Nothing in the merge steps named turns.
 
+A change since, which raises no version:
+
+- The 72 records of tasks finished before version 12 are deleted (DOC-T052). What
+  only a record held and a live text rests on moved to where its rule lives; the
+  records are in git history, in `docs/tasks/` at commit `019386d`.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -411,7 +428,8 @@ changed in its version's section, or in the last one where it raises none.
 
 ## Offered and not taken
 
-Not every option of every prompt: the record of an answered task has its own.
+Not every option of every prompt: the document of a task answered and finished
+before version 12 has its own, in git history (`docs/tasks/` at commit `019386d`).
 Where no record on `main` held a prompt before this page, its labels come from
 the coordinating session's log of 2026-12-23: this page is the only record of
 "Description from the scope", "Follow-ups as pointers" and "Decision entries
@@ -422,7 +440,7 @@ as files, after 0.4.0", and the merge-order options are recorded here and in
 |---|---|---|
 | one spec for each session (the owner's own question) | 2026-12-22 | "each task should have a sepc not each session" |
 | subagents in place of sessions for tasks | 2026-12-22 | "i think nested session is still better as i can jump in" |
-| merging a Sonnet-reviewed pull request's last wording fix with no round; a rebase that moves only context lines as no change; the loop's counts in one place ([DOC-T026](tasks/doc-t026.md#the-questions-and-their-outcome)) | 2026-12-22 | "maybe keep only question 2": none of the three. Version 7 later freed a low-risk pull request's fixes |
+| merging a Sonnet-reviewed pull request's last wording fix with no round; a rebase that moves only context lines as no change; the loop's counts in one place (DOC-T026) | 2026-12-22 | "maybe keep only question 2": none of the three. Version 7 later freed a low-risk pull request's fixes |
 | risk deciding the review alone, or no change | 2026-12-23 | "Risk decides both (Recommended)" |
 | only the verdict report moving to CI, or no change | 2026-12-23 | "CI runs the heavy checks (Recommended)" |
 | "Description from the scope" | 2026-12-23 | not chosen |

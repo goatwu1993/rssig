@@ -24,12 +24,12 @@ How work on rssig is kept, so that a session with no memory needs one line:
 `tests/repository/harness.rs` and `tests/repository/milestones.rs`. Besides
 the rules above for the version and its history, this page holds only what
 neither says: what each part is for. The owner's words that set it are in
-[the record of DOC-T027](tasks/doc-t027.md).
+[version 5 of the history](harness-history.md#5-a-task-scope-and-a-session-with-no-memory-2026-12-22-to-2026-12-23).
 
 ## Write less, check by machine
 
 Review rounds found a wrong fact in text far more often than a defect in
-the product ([the record of DOC-T026](tasks/doc-t026.md)). The owner's
+the product ([version 4](harness-history.md#4-the-review-retrospective-2026-12-22)). The owner's
 answer (2026-12-22) is the name of this section, and the reviewer still
 reads everything. So:
 
@@ -59,8 +59,7 @@ reads everything. So:
 
 Every pull request had the full review loop on the latest main, and every
 head ran the complete suite three times: in the session before the push, in
-CI and in each review round. The owner's answers of 2026-12-23, the words
-of the first two in [doc-t040.md](tasks/doc-t040.md):
+CI and in each review round. The owner's answers of 2026-12-23:
 
 - **"Risk decides both."** A pull request's risk class
   ([glossary](glossary.md)) decides how much review it gets and whether it
@@ -77,7 +76,7 @@ of the first two in [doc-t040.md](tasks/doc-t040.md):
   through CI.
 - **"Skip list-only conflicts."** Asked the same day whether a low-risk pull
   request's rebase for a conflict keeps its round
-  ([doc-t042.md](tasks/doc-t042.md)), the owner freed a **list-only rebase**
+  (DOC-T042), the owner freed a **list-only rebase**
   ([glossary](glossary.md)). The cost accepted: "the session judges; a lost
   list line or missed rename could merge unread". `make pr-check` can add a
   round to such a rebase and never frees one.
@@ -107,9 +106,7 @@ While the document stands, CI checks the block's form and references. Once it
 is deleted, `make pr-check` checks what the description holds
 ([testing](testing.md#checks-before-a-push) says what it does not see), and CI
 nothing. Whether a scope says the right thing is for the subagent that checks it
-before the work and for the review. Two are written as examples: a documents task
-([PATH-T053](tasks/path-t053.md#task-scope)) and a test task
-([CRL-T129](tasks/crl-t129.md#task-scope)).
+before the work and for the review.
 
 ## Milestones
 

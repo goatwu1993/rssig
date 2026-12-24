@@ -284,6 +284,7 @@ if-ready BUILD-T054
 if-ready BUILD-T055
 required PATH-T077
 if-ready TEST-T061
+required TEST-T062
 if-ready DOC-T051
 if-ready BUILD-T056
 if-ready DOC-T052

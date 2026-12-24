@@ -1,7 +1,7 @@
 # BUILD-T054 build: Run a break-each-condition check of a changed repository check before review
 
 Task detail for **BUILD-T054** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Opened by [INSPECT-T006](inspect-t006.md).
+title and checkbox. Opened by INSPECT-T006 (PR #394).
 
 ## Source
 

@@ -1,7 +1,7 @@
 # DOC-T050 docs: Check a change's new sentences against the code before round 1
 
 Task detail for **DOC-T050** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Opened by [LIB-T037](lib-t037.md).
+title and checkbox. Opened by LIB-T037 (PR #385).
 
 ## Source
 
