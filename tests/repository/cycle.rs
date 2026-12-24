@@ -3,9 +3,10 @@
 //!
 //! 1. every target the Makefile lists has a help text on its rule line, and
 //!    `make help` prints them, `help` and `quick` first;
-//! 2. `make quick` runs only commands `make lint` (most of CI's lint jobs) runs, besides
-//!    the repository tests, so a check that passes it cannot fail CI's lint
-//!    for a reason it checks;
+//! 2. `make quick` checks only with commands `make lint` (most of CI's lint
+//!    jobs) runs, besides the repository tests, so with CI's toolchain a check
+//!    that passes it cannot fail CI's lint for a reason it checks, and it ends with the note that says
+//!    when the toolchain is older than CI's (BUILD-T060), which checks nothing;
 //! 3. bare `make` runs the tests, not the listing.
 
 use std::{
@@ -235,9 +236,12 @@ fn break_conditions_selects_the_run() {
     );
 }
 
+/// The note `make quick` ends with (BUILD-T060).
+const TOOLCHAIN_NOTE: &str = "CARGO=\"echo\" scripts/toolchain-check.sh";
+
 /// The commands `make quick` must keep: formatting of the four crates,
-/// lockfile drift, the repository tests and Clippy.
-const QUICK_NEEDS: [&str; 9] = [
+/// lockfile drift, the repository tests, Clippy and the toolchain note.
+const QUICK_NEEDS: [&str; 10] = [
     "echo fmt --check",
     "echo fmt --check --manifest-path fuzz/Cargo.toml",
     "echo fmt --check --manifest-path limbo/Cargo.toml",
@@ -247,6 +251,7 @@ const QUICK_NEEDS: [&str; 9] = [
     "scripts/lockfile-drift.sh pkits",
     "echo test --locked --test repository",
     "echo clippy --all-targets --locked -- -D warnings",
+    TOOLCHAIN_NOTE,
 ];
 
 /// The commands of [`QUICK_NEEDS`] that `quick` lacks.
@@ -313,8 +318,9 @@ fn a_help_listing_that_differs_from_the_help_texts_is_reported() {
     );
 }
 
-/// `make quick` runs the repository tests and otherwise only what `make lint`
-/// runs, so the fast check and CI's lint jobs do not drift apart.
+/// `make quick` runs the repository tests and the toolchain note, and otherwise
+/// only what `make lint` runs, so the fast check and CI's lint jobs do not drift
+/// apart. The note comes after Clippy, which it is about.
 #[cfg(unix)]
 #[test]
 fn quick_runs_only_what_lint_runs_besides_the_repository_tests() {
@@ -331,9 +337,10 @@ fn quick_runs_only_what_lint_runs_besides_the_repository_tests() {
     let mut fewer = quick.clone();
     fewer.retain(|c| c != "scripts/lockfile-drift.sh pkits");
     assert_eq!(quick_missing(&fewer), ["scripts/lockfile-drift.sh pkits"]);
+    assert_eq!(quick.last().map(String::as_str), Some(TOOLCHAIN_NOTE));
     assert_eq!(
         quick_extra(&quick, &lint),
-        ["echo test --locked --test repository"],
+        ["echo test --locked --test repository", TOOLCHAIN_NOTE],
         "make quick runs something make lint does not"
     );
     // A command lint lacks is found.
@@ -341,7 +348,11 @@ fn quick_runs_only_what_lint_runs_besides_the_repository_tests() {
     more.push("echo doc --no-deps".to_owned());
     assert_eq!(
         quick_extra(&more, &lint),
-        ["echo test --locked --test repository", "echo doc --no-deps"]
+        [
+            "echo test --locked --test repository",
+            TOOLCHAIN_NOTE,
+            "echo doc --no-deps"
+        ]
     );
 }
 

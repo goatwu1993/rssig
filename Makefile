@@ -26,10 +26,13 @@ help: ## List the targets, with what each does
 
 # The checks to run after each edit, cheapest first: formatting of all four
 # crates, lockfile drift, the repository tests and Clippy. `make lint` does
-# everything here but the repository tests, which `cargo test --locked` runs
+# every check here but the repository tests, which `cargo test --locked` runs
 # (tests/repository/cycle.rs, `quick_runs_only_what_lint_runs_besides_the_repository_tests`).
+# Last comes a note, which fails nothing: when the toolchain is older than the
+# newest stable, which CI installs, Clippy here may pass what CI's fails
+# (BUILD-T060; tests/repository/toolchain.rs).
 .PHONY: quick
-quick: ## Formatting, lockfile drift, repository tests and Clippy: after each edit
+quick: ## Formatting, lockfile drift, repository tests, Clippy, old toolchain note: after each edit
 	$(CARGO) fmt --check
 	$(CARGO) fmt --check --manifest-path fuzz/Cargo.toml
 	$(CARGO) fmt --check --manifest-path limbo/Cargo.toml
@@ -39,6 +42,7 @@ quick: ## Formatting, lockfile drift, repository tests and Clippy: after each ed
 	scripts/lockfile-drift.sh pkits
 	$(CARGO) test --locked --test repository
 	$(CARGO) clippy --all-targets --locked -- -D warnings
+	@CARGO="$(CARGO)" scripts/toolchain-check.sh
 
 # BUILD-T054: before round 1 of a pull request that adds or changes a
 # repository check (docs/testing.md, "Breaking each condition of a check").
