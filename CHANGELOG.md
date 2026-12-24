@@ -14,6 +14,19 @@ tracking"); a release renames that section to its version.
 
 ## Unreleased
 
+- A CRL whose issuingDistributionPoint names its point relative to the CRL
+  issuer is now used, as OpenSSL and Bouncy Castle use it: such a CRL alone can
+  clear a certificate its name matches, or revoke it, and as the newest usable
+  CRL it decides over an older one that revokes the certificate. Before, it was
+  `invalid_crl` with `details.reason` `issuing_distribution_point` for a
+  certificate that lists distribution points; for one that lists other points
+  only it is now `revocation_unknown`. A certificate that such a CRL can decide
+  is no longer released by a removeFromCRL listing in another CRL at least as
+  new, and on a CA key rollover such a CRL that names no key can cause
+  `ambiguous_issuer_keys`
+  ([CRL-010](docs/crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches),
+  [migration note](docs/library.md#a-crl-that-names-its-distribution-point-relative-to-its-issuer-is-used);
+  CRL-T132).
 - A signature or timestamp whose signed attributes are not in DER order is now
   accepted when it is correct over them as written, as OpenSSL accepts it:
   before, it was `invalid_signature` at `cms`, or `invalid_timestamp` at

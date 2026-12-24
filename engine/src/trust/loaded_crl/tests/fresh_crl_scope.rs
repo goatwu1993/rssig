@@ -7,7 +7,6 @@ use x509_cert::ext::Extension;
 use x509_cert::ext::pkix::{
     CrlDistributionPoints, IssuerAltName,
     crl::dp::{DistributionPoint, IssuingDistributionPoint},
-    name::DistributionPointName,
 };
 
 fn points(tbs: &TbsCertList) -> impl Iterator<Item = &Extension> {
@@ -124,7 +123,7 @@ pub(in crate::trust) fn authority_for(
     let points = certificate_points(cert).ok()?;
     let points = points.map(|(_, points)| points.0);
     let name = match (&idp.distribution_point, &points) {
-        (Some(name @ DistributionPointName::FullName(_)), _) => name,
+        (Some(name), _) => name,
         (None, None) => return Some(true),
         _ => return None,
     };

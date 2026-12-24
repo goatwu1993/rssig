@@ -278,7 +278,6 @@
         "crl-dp-other-idp-with-full-crl",
         "crl-dp-reasons-point-unknown",
         "crl-dp-relative-full-crl",
-        "crl-dp-relative-idp-unsupported",
         "crl-dp-user-scope-covers-signer",
         "crl-fetch-ca-ca-scope-idp-not-fetched",
         "crl-fetch-ca-scope-idp-fetches-listed-point",

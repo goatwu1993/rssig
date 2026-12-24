@@ -775,8 +775,8 @@ fn crl_fetch_follows_the_verification_result() {
         ("good-path-basic.exe", "path-root.der", &["path-root.crl", "crl-issuer-idp-match-ca.crl"], &[], &[], Some(("invalid_crl", "distribution_point_scope"))),
         // A supplied CRL whose scope cannot be used is one a source's CRL can replace
         // (PR #64): the listed point is requested, and without an answer the error stands.
-        ("crl-leaf-crl-dp.exe", "path-root.der", &["path-root.crl", "crl-issuer-idp-relative.crl"], &[(LEAF_POINT, "crl-issuer-idp-match.crl")], &[LEAF_POINT], None),
-        ("crl-leaf-crl-dp.exe", "path-root.der", &["path-root.crl", "crl-issuer-idp-relative.crl"], &[], &[LEAF_POINT], Some(("invalid_crl", "issuing_distribution_point"))),
+        ("crl-leaf-crl-dp.exe", "path-root.der", &["path-root.crl", "crl-issuer-idp-role-only.crl"], &[(LEAF_POINT, "crl-issuer-idp-match.crl")], &[LEAF_POINT], None),
+        ("crl-leaf-crl-dp.exe", "path-root.der", &["path-root.crl", "crl-issuer-idp-role-only.crl"], &[], &[LEAF_POINT], Some(("invalid_crl", "issuing_distribution_point"))),
         // Both selected certificates list a point. The verifier reports only the
         // issuer as lacking a CRL, so only its point is requested.
         ("crl-chain-crl-dp.exe", "path-root.der", &["path-issuer.crl"], &[(CA_POINT, "path-root.crl")], &[CA_POINT], None),

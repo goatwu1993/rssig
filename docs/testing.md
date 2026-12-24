@@ -917,12 +917,12 @@ two readings are compared: admitted or rejected, the `CrlDefect`, and the
 report it gives (`details.reason` and message). A difference panics with a
 message that starts `CRL-T093 CRL differential: webpki differs from rssig's
 reader` and gives both readings and the CRL's octets in hexadecimal, whole,
-so it can be replayed. Nothing is skipped and there is no allowlist, the three
+so it can be replayed. Nothing is skipped and there is no allowlist, the four
 predicted differences below aside; a CRL without
 nextUpdate that does not re-encode to its own bytes is not read by either
 reader (`Unjudged::NotCanonical`), so there is no reading to compare.
 
-Three differences are deliberate and typed, predicted differences
+Four differences are deliberate and typed, predicted differences
 (`PredictedDifference`). The first (CRL-T094): a
 CRL without nextUpdate whose stand-in copy does not encode is
 `NotJudged(StandInDoesNotEncode)`, reported with its own message, where
@@ -953,12 +953,24 @@ with a field out of order or repeated, which rssig's reader rejects as
 `malformed_extensions` and webpki reads past. It is predicted and checked as
 the second is, and applies only where rssig's reading is
 `malformed_extensions` and webpki's differs.
+
+The fourth (CRL-056, `IssuerRelativePoint`) is an issuingDistributionPoint
+that names its point relative to the CRL's issuer, which rssig's reader reads
+and webpki refuses. webpki must reject the CRL's octets as
+`issuing_distribution_point`. The rest of the CRL is compared all the same:
+webpki reads the same octets with the name's tag made a fullName's
+(`rssig_crl::named_in_full`; neither reader looks at the names), and that
+reading must be rssig's of the CRL as it is, or one of the differences above;
+it is counted as any other. A CRL that names no point has no such form, so
+rssig admitting one panics.
 `engine/src/trust/crl_differential/tests.rs` plants a difference in the
 reading, the defect, the name and between a reading and none, and in the
 first predicted difference (another unjudged cause, another name, an
 admission, a prediction of admission) and in the second (a webpki reading the
-rule-free reading does not give), in the third likewise, and checks that each
-panics.
+rule-free reading does not give), in the third likewise, and in the fourth
+(an admission by webpki, rssig refusing the name or reading the rest of the CRL
+otherwise), and checks that each panics; in the second, third and fourth, also
+that `compare` itself panics when webpki reads the CRL otherwise.
 
 `tests/spec.rs` checks that the `tests/cases.json` run compared both
 admitted and rejected readings on its own thread
@@ -1691,6 +1703,11 @@ exactly and a panic on any other (there is no allowlist):
   which webpki cannot parse. webpki must read its octets as rssig's reader
   predicts, and is handed no CRL for that certificate; the rest of the path is
   checked strictly.
+- `IssuerRelativePoint` (CRL-010, CRL-056, CRL-T132): the chosen CRL has a
+  nextUpdate and names its point relative to its issuer, which webpki cannot
+  parse. webpki must reject its octets as rssig's reader predicts, and is
+  handed no CRL for that certificate, whose scope `scope_name_holds` proves
+  (below), under a respelled issuer too.
 - `IssuerEncoding` (CRL-041): the CRL's issuer matches the certificate's only
   by CRL-041's comparison (ASCII case, ASCII white space, string type), not
   in bytes. Handed that CRL alone, webpki must return
@@ -1729,7 +1746,9 @@ exactly and a panic on any other (there is no allowlist):
 webpki finds any partition authoritative for a certificate without
 cRLDistributionPoints, so the partition of a certificate that lists no point,
 the extension absent or its list empty, is proved by `scope_name_holds`
-(CRL-009, CRL-T136), whatever its predicted difference, after webpki's runs.
+(CRL-009, CRL-T136), whatever its predicted difference, after webpki's runs. So
+is the partition of any certificate that names its point relative to its issuer,
+with or without nextUpdate, since webpki judges none of them (CRL-T132).
 No partition is proved for one whose cRLDistributionPoints do not decode, and
 the run panics.
 
@@ -1763,9 +1782,9 @@ counted (`RevocationCrosscheckCounts`): the spec run, `make limbo` and
 `make pkits` report the paths, the certificates confirmed, the certificates
 taking each predicted path, and the unconfirmed rejections, and
 fail a run that compared no path though an accepted row has CRLs. The
-signature and expiry of a CRL webpki does not judge, the scope of one decided
-under `WithoutNextUpdate` or `IssuerEncoding` for a certificate that lists a
-point, predictions made with rssig's own helpers, and what `confirm_discount`
+signature and expiry of a CRL webpki does not judge, the scope of one that names
+its point by a fullName and is decided under `WithoutNextUpdate` or
+`IssuerEncoding` for a certificate that lists a point, predictions made with rssig's own helpers, and what `confirm_discount`
 reads of each CRL with them, are TEST-T041. Product builds never
 enable the cross-check, and it is also compiled out without `debug_assertions`,
 so release test runs skip it (its counts are then zero, and the spec run's

@@ -252,10 +252,12 @@ fn scope_forms() -> Vec<(&'static str, Vec<u8>)> {
         // The second name of the `multi` signer's second point.
         ("second-point", seq(&[full_name(&[uri(MULTI_POINTS[2])])])),
         ("dns", seq(&[full_name(&[tlv(0x82, b"crl.invalid")])])),
+        // CRL-T132: onlyContainsUserCerts and no point, which the CRL reader
+        // rejects (CRL-025).
+        ("role-only", seq(&[tlv(0x81, &[0xff])])),
         ("relative", seq(&[relative_name()])),
         // The directoryName that `CN=sec10` relative to the issuer expands to
-        // (RFC 5280 6.3.3): a verifier that expanded relative names would
-        // match the `relative` signer with it.
+        // (RFC 5280 6.3.3), so it matches the `relative` signer.
         (
             "relative-expanded",
             seq(&[full_name(&[expanded_relative_name()])]),
@@ -1560,6 +1562,26 @@ fn generate(out: &mut Files) {
             }],
             Some(vec![x509_cert::crl::RevokedCert {
                 serial_number: scoped.tbs_certificate.serial_number.clone(),
+                revocation_date: tm(NOW - 250),
+                crl_entry_extensions: None,
+            }]),
+        ),
+    );
+    // CRL-T132: a full CRL that revokes the `relative` signer (124), older
+    // than `crl-issuer-idp-relative.crl`, the partition named relative to the
+    // issuer, which so decides over it (CRL-016).
+    put(
+        out,
+        "crl-issuer-revoked-relative-older.crl",
+        crl_applicability::crl_full(
+            &ca.tbs_certificate.subject.to_string(),
+            &ca_key,
+            NOW - 200,
+            Some(NOW + 1000),
+            None,
+            vec![],
+            Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: SerialNumber::from(124u32),
                 revocation_date: tm(NOW - 250),
                 crl_entry_extensions: None,
             }]),

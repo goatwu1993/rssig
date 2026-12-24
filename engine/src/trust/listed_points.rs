@@ -39,8 +39,8 @@ use super::{
     extensions::{ExtensionDefect, extension_defect, has_extension},
     issuer_key::{IssuerIdentity, issuer_identity},
     loaded_crl::{
-        CrlContent, CrlScope, IssuingNames, IssuingPoint, LoadedCrl, PointName, ScopeNames,
-        comparable, read_name, subject_name,
+        CrlContent, CrlScope, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable,
+        read_name, subject_name,
     },
     names::{NameDigest, Sorted},
     path_check::same_name,
@@ -605,9 +605,7 @@ impl Coverage {
         // Which points the CRL names; every one that is for it, for a CRL that
         // names none.
         let matching = match named {
-            Some(IssuingNames { names, .. }) => {
-                listed.matching(names, crl_issuer, cert.scope().issuer(cert))
-            }
+            Some(names) => listed.matching(names, crl_issuer, cert.scope().issuer(cert)),
             None => listed.for_crls_of(crl_issuer),
         };
         if asks_too_many_names(listed, crl_issuer, &matching) {
@@ -670,12 +668,12 @@ fn asks_too_many_names(
 /// A certificate whose own points cannot be read fails closed: the listing
 /// counts, since a match cannot be ruled out.
 fn listing_in_scope(
-    named: Option<&IssuingNames>,
+    named: Option<&ScopeNames>,
     cert: &DecodedCertificate,
     listed: &ListedPoints,
     matching: &[bool],
 ) -> bool {
-    let Some(IssuingNames { names, .. }) = named else {
+    let Some(names) = named else {
         return true;
     };
     listed.unreadable
@@ -704,25 +702,25 @@ pub(super) fn names_issuer(scope: &ScopeNames, cert: &DecodedCertificate) -> Opt
 /// certificate's status (CRL-010, CRL-009); one without the extension is, one
 /// whose role flags exclude it is not, and one that does not decode has no
 /// answer ([`Coverage::of`]):
-/// - one that names a fullName point: yes when one of its names matches a
-///   name of one of the certificate's points that carries neither reasons
-///   nor a cRLIssuer, by any name form RFC 5280 section 6.3.3 matches
-///   ([`ListedPoints::matching`], whose answer is `matching`); or, when no
-///   point of the certificate matches it at all, names the certificate's
-///   issuer or one of its issuerAltName entries ([`names_issuer`]), whether or
-///   not the certificate lists points, as OpenSSL's `crl_crldp_check`
-///   decides. A point with
+/// - one that names a point, by a fullName or relative to its issuer: yes
+///   when one of its names matches a name of one of the certificate's points
+///   that carries neither reasons nor a cRLIssuer, by any name form RFC 5280
+///   section 6.3.3 matches ([`ListedPoints::matching`], whose answer is
+///   `matching`); or, when no point of the certificate matches it at all, names
+///   the certificate's issuer or one of its issuerAltName entries
+///   ([`names_issuer`]), whether or not the certificate lists points, as
+///   OpenSSL's `crl_crldp_check` decides. A point with
 ///   reasons covers only those (6.3.3 (d)), and one with a cRLIssuer is an
 ///   indirect CRL's, which Bouncy Castle and RFC 5280 6.3.3 (b)(1) ask to
 ///   assert indirectCRL; neither makes a CRL decide alone.
 ///
 /// `None` when the scope cannot be read: certificate points that cannot be
-/// read, or an issuingDistributionPoint without a fullName, which the CRL
+/// read, or an issuingDistributionPoint that names no point, which the CRL
 /// reader rejects as unsupported (CRL-025, CRL-056). A certificate that lists
 /// no point is authoritatively covered by a CRL whose issuingDistributionPoint
 /// names no point, as before; the reader rejects such a CRL in any case.
 fn authority_for(
-    named: Option<&IssuingNames>,
+    named: Option<&ScopeNames>,
     cert: &DecodedCertificate,
     listed: &ListedPoints,
     matching: &[bool],
@@ -733,7 +731,7 @@ fn authority_for(
         return None;
     }
     let names = match (named, &listed.points) {
-        (Some(IssuingNames { full: true, names }), _) => names,
+        (Some(names), _) => names,
         (None, None) => return Some(true),
         _ => return None,
     };

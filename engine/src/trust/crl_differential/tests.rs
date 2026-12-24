@@ -209,7 +209,7 @@ fn a_repeat_webpki_admits_is_a_predicted_difference() {
     let der = include_bytes!("../../../../tests/fixtures/crl-root-repeated-crl-number.crl");
     let difference = PredictedDifference::RepeatedExtension;
     let ours = super::super::rssig_crl::reading(der);
-    assert_eq!(ours, difference.ours());
+    assert_eq!(ours, difference.ours(der));
     assert_eq!(difference.predicted(der), CrlReading::Admitted);
     assert_eq!(webpki_crl::verdict(der), CrlReading::Admitted);
     #[cfg(feature = "std")]
@@ -234,7 +234,7 @@ fn a_repeat_in_an_entry_or_of_an_unknown_extension_is_predicted() {
         &include_bytes!("../../../../tests/fixtures/crl-root-repeated-aki.crl")[..],
     ] {
         let ours = super::super::rssig_crl::reading(der);
-        assert_eq!(ours, PredictedDifference::RepeatedExtension.ours());
+        assert_eq!(ours, PredictedDifference::RepeatedExtension.ours(der));
         compare(der, &ours);
     }
 }
@@ -246,7 +246,7 @@ fn a_planted_unpredicted_reading_of_a_repeat_panics() {
     let der = include_bytes!("../../../../tests/fixtures/crl-root-repeated-crl-number.crl");
     check_predicted(
         der,
-        &PredictedDifference::RepeatedExtension.ours(),
+        &PredictedDifference::RepeatedExtension.ours(der),
         PredictedDifference::RepeatedExtension,
         &CrlReading::Admitted,
         &CrlReading::Rejected(CrlDefect::DeltaCrl),
@@ -261,7 +261,7 @@ fn a_planted_wrong_prediction_of_a_repeat_panics() {
     let der = include_bytes!("../../../../tests/fixtures/crl-root-repeated-crl-number.crl");
     check_predicted(
         der,
-        &PredictedDifference::RepeatedExtension.ours(),
+        &PredictedDifference::RepeatedExtension.ours(der),
         PredictedDifference::RepeatedExtension,
         &CrlReading::Rejected(CrlDefect::DeltaCrl),
         &CrlReading::Admitted,
@@ -292,7 +292,7 @@ fn a_misordered_point_field_is_a_predicted_difference() {
         &include_bytes!("../../../../tests/fixtures/crl-issuer-idp-role-repeated.crl")[..],
     ] {
         let ours = super::super::rssig_crl::reading(der);
-        assert_eq!(ours, difference.ours());
+        assert_eq!(ours, difference.ours(der));
         assert_eq!(difference.predicted(der), CrlReading::Admitted);
         assert_eq!(webpki_crl::verdict(der), CrlReading::Admitted);
         compare(der, &ours);
@@ -308,7 +308,7 @@ fn a_planted_unpredicted_reading_of_a_misordered_field_panics() {
     let der = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-point-after-role.crl");
     check_predicted(
         der,
-        &PredictedDifference::MisorderedPointField.ours(),
+        &PredictedDifference::MisorderedPointField.ours(der),
         PredictedDifference::MisorderedPointField,
         &CrlReading::Admitted,
         &CrlReading::Rejected(CrlDefect::DeltaCrl),
@@ -322,9 +322,121 @@ fn a_planted_wrong_prediction_of_a_misordered_field_panics() {
     let der = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-point-after-role.crl");
     check_predicted(
         der,
-        &PredictedDifference::MisorderedPointField.ours(),
+        &PredictedDifference::MisorderedPointField.ours(der),
         PredictedDifference::MisorderedPointField,
         &CrlReading::Rejected(CrlDefect::DeltaCrl),
         &CrlReading::Admitted,
     );
+}
+
+const RELATIVE: &[u8] = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-relative.crl");
+
+/// CRL-056: a CRL whose point is named relative to its issuer is read by rssig
+/// and rejected by webpki, which the differential predicts; the rest of the
+/// CRL is compared, and counted, as that of the same CRL named in full.
+#[test]
+fn a_point_relative_to_the_issuer_is_a_predicted_difference() {
+    let difference = PredictedDifference::IssuerRelativePoint;
+    let mut trailing = RELATIVE.to_vec();
+    trailing.push(0);
+    for (der, reading) in [
+        (RELATIVE, CrlReading::Admitted),
+        (
+            &trailing,
+            CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
+                Malformation::TrailingData("crl"),
+            )),
+        ),
+    ] {
+        let ours = super::super::rssig_crl::reading(der);
+        assert_eq!(ours, reading);
+        assert_eq!(ours, difference.ours(der));
+        let theirs = CrlReading::Rejected(CrlDefect::IssuingDistributionPoint);
+        assert_eq!(difference.predicted(der), theirs);
+        assert_eq!(webpki_crl::verdict(der), theirs);
+        #[cfg(feature = "std")]
+        let before = thread_counts();
+        compare(der, &ours);
+        #[cfg(feature = "std")]
+        assert_eq!(
+            thread_counts().admitted + thread_counts().rejected,
+            before.admitted + before.rejected + 1
+        );
+        expect_predicted(der, &ours, difference);
+    }
+}
+
+/// rssig rejecting such a CRL as webpki does, as before CRL-T132, panics,
+/// though the two readings are alike.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_relative_point_rssig_refuses_panics() {
+    compare(
+        RELATIVE,
+        &CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
+    );
+}
+
+/// So does any reading of such a CRL that is not rssig's own of the CRL named
+/// in full.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_reading_of_a_crl_with_a_relative_point_panics() {
+    compare(RELATIVE, &CrlReading::Rejected(CrlDefect::DeltaCrl));
+}
+
+/// webpki admitting such a CRL panics.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_admission_of_a_relative_point_panics() {
+    let difference = PredictedDifference::IssuerRelativePoint;
+    check_predicted(
+        RELATIVE,
+        &difference.ours(RELATIVE),
+        difference,
+        &difference.predicted(RELATIVE),
+        &CrlReading::Admitted,
+    );
+}
+
+/// `compare` asks webpki each time it says so, of an ordinary CRL, in each
+/// predicted difference it finds and of a CRL with a relative point once named
+/// in full: webpki reading the octets otherwise panics there too, not only in
+/// `check_predicted` and `compare_readings`.
+#[test]
+fn an_unpredicted_reading_by_webpki_is_caught_where_a_crl_is_compared() {
+    let other = CrlReading::Rejected(CrlDefect::DeltaCrl);
+    let ordinary = admitted();
+    let in_full = super::super::rssig_crl::named_in_full(RELATIVE).unwrap();
+    let repeated = include_bytes!("../../../../tests/fixtures/crl-root-repeated-crl-number.crl");
+    let misordered =
+        include_bytes!("../../../../tests/fixtures/crl-issuer-idp-point-after-role.crl");
+    // The CRL compared, and the octets webpki reads otherwise with how.
+    for (der, asked, planted) in [
+        (&ordinary[..], &ordinary[..], &other),
+        (RELATIVE, RELATIVE, &CrlReading::Admitted),
+        (RELATIVE, RELATIVE, &other),
+        (RELATIVE, &in_full, &other),
+        (repeated, repeated, &other),
+        (misordered, misordered, &other),
+    ] {
+        let ours = super::super::rssig_crl::reading(der);
+        compare(der, &ours);
+        let caught = webpki_crl::tests::with_planted(asked, planted.clone(), || {
+            std::panic::catch_unwind(|| compare(der, &ours))
+        });
+        let panic = caught.expect_err("the differential catches it");
+        let message = panic.downcast_ref::<alloc::string::String>().unwrap();
+        assert!(message.starts_with(DIFFERENCE), "{message}");
+        assert!(message.contains(&alloc::format!("webpki {planted:?}")));
+    }
+}
+
+/// rssig admitting a CRL that names no point is no such difference.
+#[test]
+#[should_panic(expected = "CRL-T093 CRL differential")]
+fn a_planted_admission_of_a_crl_that_names_no_point_panics() {
+    let der = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-role-only.crl");
+    assert_eq!(super::super::rssig_crl::named_in_full(der), None);
+    compare(der, &CrlReading::Admitted);
 }

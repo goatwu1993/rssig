@@ -19,6 +19,10 @@ use super::crl_reading::{CrlDefect, CrlReading, Malformation};
     all(feature = "revocation-crosscheck", debug_assertions)
 ))]
 pub(super) fn verdict(der: &[u8]) -> CrlReading {
+    #[cfg(test)]
+    if let Some(planted) = tests::planted(der) {
+        return planted;
+    }
     match parse(der) {
         Ok(_) => CrlReading::Admitted,
         Err(error) => CrlReading::Rejected(defect(&error)),
@@ -98,4 +102,4 @@ fn defect(error: &webpki::Error) -> CrlDefect {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

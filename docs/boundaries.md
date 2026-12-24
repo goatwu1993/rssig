@@ -104,10 +104,10 @@ signature-verified; JSON must report this explicitly.
 CRLs are supplied as local PEM/DER files, checked for signature, authority,
 freshness, and revocation across the chain. Which CRLs are usable apart from those
 checks is decided by rssig's own CRL reader, which admits exactly the CRLs
-webpki 0.103.16 does, but for the two rules below, its departures from RFC 5280
+webpki 0.103.16 does, but for the three rules below, its departures from RFC 5280
 included: v2 only, with
 crlExtensions; no delta CRL, indirect CRL, reason-partitioned or
-attribute-certificate issuingDistributionPoint, or one without a fullName
+attribute-certificate issuingDistributionPoint, or one that names no
 point; a reasonCode RFC 5280 defines; and no unprocessed critical extension
 ([CRL-056](crl.md#crl-056-a-crl-is-usable-only-if-rssigs-crl-reader-admits-it)).
 A partition's scope is matched as RFC 5280 section 6.3.3 matches it: by any
@@ -121,11 +121,13 @@ its listing but never decides alone, and for a certificate whose
 issuerAltName rssig cannot read (such as one holding an x400Address or a
 UniversalString in a directoryName, PATH-T012, PATH-T050) every named partition's
 listing counts and none decides on that name.
-Two rules are rssig's own: a CRL, or an entry, that repeats an extension is
+Three rules are rssig's own: a CRL, or an entry, that repeats an extension is
 unusable
 ([CRL-060](crl.md#crl-060-a-crl-that-repeats-an-extension-is-unusable)), and so
 is a CRL whose issuingDistributionPoint has a field out of order or repeated
-([CRL-067](crl.md#crl-067-a-partition-whose-fields-are-out-of-order-or-repeated-is-unusable)).
+([CRL-067](crl.md#crl-067-a-partition-whose-fields-are-out-of-order-or-repeated-is-unusable));
+and a partition that names its point relative to its issuer, which webpki
+refuses, is used (CRL-056, CRL-010).
 No product build compiles webpki (CRL-T093). A CRL's issuer matches a
 certificate's, and a TSTInfo `tsa` directoryName the TSA certificate's, by
 OpenSSL's name comparison, the one the path builder uses (PATH-037): string

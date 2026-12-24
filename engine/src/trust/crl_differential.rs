@@ -11,7 +11,7 @@
 //! a reading. rssig's reader is authoritative; the second reading changes
 //! nothing.
 //!
-//! Three differences are deliberate and typed, predicted differences
+//! Four differences are deliberate and typed, predicted differences
 //! (`PredictedDifference`): where rssig reports a reading webpki cannot
 //! give, the differential predicts exactly what webpki reports for the same
 //! octets and panics on anything else.
@@ -80,8 +80,16 @@ const DIFFERENCE: &str = "CRL-T093 CRL differential: webpki differs from rssig's
 /// Panic unless webpki reads `der` as rssig's reader did (`first`).
 pub(super) fn compare(der: &[u8], first: &CrlReading) {
     let second = webpki_crl::verdict(der);
+    // webpki reads no CRL whose point is named relative to its issuer
+    // (CRL-056). The rest of the CRL is compared all the same: webpki reads
+    // the same octets with the name a fullName's, one tag apart.
+    if let Some(named) = super::rssig_crl::named_in_full(der) {
+        let difference = PredictedDifference::IssuerRelativePoint;
+        check_predicted(der, first, difference, &difference.predicted(der), &second);
+        return compare(&named, first);
+    }
     // A repeated extension webpki reads past (CRL-060) and an
-    // issuingDistributionPoint field out of order (CRL-067) are the two
+    // issuingDistributionPoint field out of order (CRL-067) are the other
     // differences that are not a reading rssig alone can give: rssig rejects
     // a CRL webpki admits, or rejects for another defect. Whatever else
     // differs panics.
@@ -89,7 +97,7 @@ pub(super) fn compare(der: &[u8], first: &CrlReading) {
         PredictedDifference::RepeatedExtension,
         PredictedDifference::MisorderedPointField,
     ] {
-        if *first != second && *first == difference.ours() {
+        if *first != second && *first == difference.ours(der) {
             check_predicted(der, first, difference, &difference.predicted(der), &second);
             return;
         }
@@ -136,17 +144,27 @@ pub(super) enum PredictedDifference {
     /// octets as rssig's reader does without that rule, whether it admits
     /// them or rejects them for a defect that comes after the extension.
     MisorderedPointField,
+    /// CRL-056: the issuingDistributionPoint names its point relative to the
+    /// CRL's issuer, which rssig reads and webpki refuses as it does one that
+    /// names no point. Predicted: webpki rejects the octets as
+    /// `issuing_distribution_point`, and rssig reads them as it does the same
+    /// CRL with the name's tag a fullName's (`rssig_crl::named_in_full`),
+    /// which webpki reads too and is compared as any CRL is.
+    IssuerRelativePoint,
 }
 
 impl PredictedDifference {
-    /// The reading rssig gives where it differs.
-    fn ours(self) -> CrlReading {
+    /// The reading rssig gives of `der` where it differs.
+    fn ours(self, der: &[u8]) -> CrlReading {
         match self {
             Self::StandInDoesNotEncode => CrlReading::NotJudged(Unjudged::StandInDoesNotEncode),
             Self::RepeatedExtension => CrlReading::Rejected(CrlDefect::UnsupportedOrMalformed(
                 Malformation::RepeatedExtension,
             )),
             Self::MisorderedPointField => CrlReading::Rejected(CrlDefect::MalformedExtensions),
+            Self::IssuerRelativePoint => super::rssig_crl::reading(
+                &super::rssig_crl::named_in_full(der).expect("the CRL names a relative point"),
+            ),
         }
     }
 
@@ -157,6 +175,7 @@ impl PredictedDifference {
             Self::RepeatedExtension | Self::MisorderedPointField => {
                 super::rssig_crl::webpki_reading(der)
             }
+            Self::IssuerRelativePoint => CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         }
     }
 
@@ -169,7 +188,8 @@ impl PredictedDifference {
 
 /// Panic unless `first` (rssig's reading of `der`) is `difference`'s reading
 /// and webpki reads `der` exactly as predicted. A predicted difference is not
-/// counted in `counts`, and its panic gives the CRL's length, not its
+/// counted in `counts` (the comparison `compare` makes of the CRL named in full
+/// is), and its panic gives the CRL's length, not its
 /// octets: every CRL `read` hands here is at least 2^28 - 17 octets.
 pub(super) fn expect_predicted(der: &[u8], first: &CrlReading, difference: PredictedDifference) {
     check_predicted(
@@ -190,7 +210,7 @@ fn check_predicted(
     second: &CrlReading,
 ) {
     let theirs = report(second);
-    let unpredicted = *first != difference.ours()
+    let unpredicted = *first != difference.ours(der)
         || (difference.webpki_rejects() && !matches!(predicted, CrlReading::Rejected(_)))
         || predicted != second
         || report(predicted) != theirs;

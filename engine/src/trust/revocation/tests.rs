@@ -2852,7 +2852,7 @@ fn a_listing_counts_on_every_name_rfc_5280_matches() {
 
 #[test]
 fn a_partition_decides_on_a_plain_point_or_the_issuer_name() {
-    // CRL-010 and CRL-009 (owner, CRL-T126).
+    // CRL-010 and CRL-009 (owner, CRL-T126 and CRL-T132).
     let fixture = |name: &str| {
         std::fs::read(alloc::format!(
             "{}/../tests/fixtures/{name}",
@@ -2874,6 +2874,11 @@ fn a_partition_decides_on_a_plain_point_or_the_issuer_name() {
             "crl-issuer-idp-relative-expanded.crl",
             "crl-leaf-crl-dp-relative.exe",
         ),
+        (
+            "crl-issuer-idp-relative.crl",
+            "crl-leaf-crl-dp-relative.exe",
+        ),
+        ("crl-issuer-idp-relative.crl", "crl-leaf-crl-dp-dirname.exe"),
         ("crl-issuer-idp-issuer-name.crl", "good-path-basic.exe"),
         ("crl-issuer-idp-issuer-name.crl", "crl-leaf-crl-dp.exe"),
         ("crl-issuer-idp-issuer-alt.crl", "crl-leaf-issuer-alt.exe"),
@@ -2896,6 +2901,8 @@ fn a_partition_decides_on_a_plain_point_or_the_issuer_name() {
         ),
         ("crl-issuer-idp-other.crl", "crl-leaf-crl-dp.exe"),
         ("crl-issuer-idp-issuer-alt.crl", "good-path-basic.exe"),
+        ("crl-issuer-idp-relative.crl", "crl-leaf-crl-dp.exe"),
+        ("crl-issuer-idp-relative.crl", "good-path-basic.exe"),
     ] {
         assert_eq!(
             decides(partition, signer),
@@ -2903,18 +2910,136 @@ fn a_partition_decides_on_a_plain_point_or_the_issuer_name() {
             "{partition} {signer}"
         );
     }
-    // An issuer-relative partition the reader rejects has no scope here.
-    assert_eq!(
-        decides(
-            "crl-issuer-idp-relative.crl",
-            "crl-leaf-crl-dp-relative.exe"
-        ),
-        None
-    );
-    assert_eq!(
-        decides("crl-issuer-idp-relative.crl", "good-path-basic.exe"),
-        None
-    );
+    // An issuer-relative name decides by an issuerAltName entry as well: the
+    // directoryName it is under the CRL's issuer.
+    let mut alternative = cert("good-path-basic.exe");
+    let in_full = crl("crl-issuer-idp-relative-expanded.crl");
+    let extensions = in_full.crl_extensions.unwrap();
+    let point = extensions
+        .iter()
+        .find(|e| e.extn_id.to_string() == "2.5.29.28")
+        .unwrap();
+    // SEQUENCE, distributionPoint and fullName, each a header of two octets;
+    // then the GeneralName.
+    let name = &point.extn_value.as_bytes()[6..];
+    assert_eq!(name[0], 0xa4);
+    let names = [&[0x30, u8::try_from(name.len()).unwrap()][..], name].concat();
+    let own = alternative.tbs_certificate.extensions.as_mut().unwrap();
+    own.push(crl_extension("2.5.29.18", false, &names));
+    let relative = crl("crl-issuer-idp-relative.crl");
+    assert_eq!(authority_for(&relative, &alternative, true), Some(true));
+}
+
+/// CRL-010 (CRL-T132): a partition that names its point relative to its issuer
+/// is a usable CRL as any other is, so it clears an older listing (CRL-016),
+/// releases the certificate it lists with removeFromCRL alone and, no newer
+/// than another CRL, keeps that one from releasing it (CRL-016), and its
+/// listing after the signing
+/// time is discounted (TIME-015).
+#[test]
+fn a_relative_partition_counts_beside_other_crls_as_any_usable_crl_does() {
+    let cert = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp-relative.exe"
+    ));
+    let relative = include_bytes!("../../../../tests/fixtures/crl-issuer-idp-relative.crl");
+    let full = include_bytes!("../../../../tests/fixtures/path-issuer.crl");
+    let crl = |base: &[u8], this_update: u64, reasons: &[Option<u8>]| {
+        edited(base, |crl| {
+            crl.tbs_cert_list.this_update = at(this_update);
+            let entries = reasons.iter().map(|code| x509_cert::crl::RevokedCert {
+                serial_number: cert.tbs_certificate.serial_number.clone(),
+                revocation_date: at(AT - 90),
+                crl_entry_extensions: code.map(|code| vec![reason(code)]),
+            });
+            let entries: Vec<_> = entries.collect();
+            crl.tbs_cert_list.revoked_certificates = (!entries.is_empty()).then_some(entries);
+        })
+    };
+    let good = |crls: [LoadedCrl; 2], by: usize| {
+        let [first, second] = crls;
+        let outcome = evaluated(&cert, true, &[first, second]);
+        assert!(matches!(outcome, Outcome::Good(index) if index == by));
+    };
+    let revoked = |crls: &[LoadedCrl]| {
+        assert!(matches!(evaluated(&cert, true, crls), Outcome::Revoked(_)));
+    };
+    let (older, newer) = (AT - 80, AT - 50);
+    // The newer CRL decides, whichever of the two it is.
+    good([crl(full, older, &[None]), crl(relative, newer, &[])], 1);
+    revoked(&[crl(full, newer, &[None]), crl(relative, older, &[])]);
+    good([crl(full, newer, &[]), crl(relative, older, &[None])], 0);
+    revoked(&[crl(full, older, &[]), crl(relative, newer, &[None])]);
+    // removeFromCRL, in the only usable CRL and beside another.
+    let released = evaluated(&cert, true, &[crl(relative, newer, &[Some(8)])]);
+    assert!(matches!(released, Outcome::Good(0)));
+    let released = evaluated(&cert, true, &[crl(full, newer, &[Some(8)])]);
+    assert!(matches!(released, Outcome::Good(0)));
+    revoked(&[crl(full, newer, &[Some(8)]), crl(relative, older, &[])]);
+    good([crl(full, older, &[Some(8)]), crl(relative, newer, &[])], 1);
+    // A listing after the signing time.
+    let superseded = [crl(relative, newer, &[Some(4)])];
+    for (signed_at, discounted) in [(AT - 91, true), (AT - 90, false)] {
+        let evidence = evidence_signed_at(&cert, true, &superseded, &[], Some(signed_at));
+        assert_eq!(matches!(evidence.outcome, Outcome::Good(0)), discounted);
+        assert_eq!(evidence.revoked_after_signing.is_some(), discounted);
+    }
+}
+
+/// CRL-010 (CRL-T132, CRL-T130): a CRL whose nameRelativeToCRLIssuer does not
+/// decode as a name is admitted by the CRL reader, which reads no name, and
+/// decides nothing, whether it lists the certificate or not: its scope cannot
+/// be read, or, like any other CRL's, its expiry is reported first.
+#[test]
+fn a_relative_name_that_does_not_decode_decides_nothing() {
+    let cert = signer(include_bytes!(
+        "../../../../tests/fixtures/crl-leaf-crl-dp-relative.exe"
+    ));
+    let bases: [&[u8]; 2] = [
+        include_bytes!("../../../../tests/fixtures/crl-issuer-idp-relative.crl"),
+        include_bytes!("../../../../tests/fixtures/crl-issuer-idp-relative-revoked.crl"),
+    ];
+    let mut readable = tbs(bases[0]).crl_extensions.unwrap();
+    let scope = readable
+        .iter_mut()
+        .find(|e| e.extn_id.to_string() == "2.5.29.28")
+        .unwrap();
+    // The one RDN of the committed name, the content of its `a1`.
+    let fragment = scope.extn_value.as_bytes()[6..].to_vec();
+    let after = [&fragment[..], &[5, 0]].concat();
+    for name in [&[5, 0][..], &[0x31, 0], &after] {
+        let length = |body: &[u8]| u8::try_from(body.len()).unwrap();
+        let mut value = name.to_vec();
+        for tag in [0xa1, 0xa0, 0x30] {
+            value = [&[tag, length(&value)][..], &value].concat();
+        }
+        for base in bases {
+            for (expired, code) in [
+                (false, ErrorCode::InvalidCrl),
+                (true, ErrorCode::CrlExpired),
+            ] {
+                let crl = edited(base, |crl| {
+                    let extensions = crl.tbs_cert_list.crl_extensions.as_mut().unwrap();
+                    let scope = extensions
+                        .iter_mut()
+                        .find(|e| e.extn_id.to_string() == "2.5.29.28")
+                        .unwrap();
+                    *scope = crl_extension("2.5.29.28", true, &value);
+                    if expired {
+                        crl.tbs_cert_list.next_update = Some(at(AT - 1));
+                    }
+                });
+                assert!(crl.rejection().is_none(), "{name:02x?}");
+                let Outcome::Missing(Some((_, error))) = evaluated(&cert, true, &[crl]) else {
+                    panic!("{name:02x?} decided");
+                };
+                assert_eq!(error.code, code, "{name:02x?}");
+                if !expired {
+                    let details = serde_json::to_value(&error.details).unwrap();
+                    assert_eq!(details["reason"], "issuing_distribution_point");
+                }
+            }
+        }
+    }
 }
 
 #[test]

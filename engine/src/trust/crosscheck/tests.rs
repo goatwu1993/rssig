@@ -1887,3 +1887,184 @@ fn a_signer_without_points_under_a_partition_that_names_it_is_confirmed() {
         );
     }
 }
+
+/// The RDN `CN={value}` as a nameRelativeToCRLIssuer holds it: without the
+/// SET's header.
+fn relative_rdn(value: &str) -> Vec<u8> {
+    let attribute = [tlv(6, &[0x55, 4, 3]), tlv(0x0c, value.as_bytes())].concat();
+    tlv(0x30, &attribute)
+}
+
+/// A distributionPoint field named `CN={value}` relative to the CRL's issuer.
+fn relative_name(value: &str) -> Vec<u8> {
+    tlv(0xa0, &tlv(0xa1, &relative_rdn(value)))
+}
+
+/// A CRL that names its point `CN={value}` relative to its issuer, with
+/// `flags` after it (CRL-T132).
+fn relative_partition(value: &str, flags: &[u8]) -> Crl {
+    Crl {
+        scope: Some(tlv(0x30, &[&relative_name(value), flags].concat())),
+        ..current()
+    }
+}
+
+/// The GeneralName of the directoryName that `CN={value}` relative to the
+/// chain's CA is.
+#[cfg(feature = "std")]
+fn relative_in_full(value: &str) -> Vec<u8> {
+    let ca = name("CA").to_der().unwrap();
+    let rdn = tlv(0x31, &relative_rdn(value));
+    let body = [crate::der::one(&ca, 0x30).unwrap().body, &rdn].concat();
+    tlv(0xa4, &tlv(0x30, &body))
+}
+
+/// The chain whose signer lists one point, of the fields `point`, under `crl`.
+fn listing_point(point: &[u8], crl: Crl) -> Case {
+    let mut case = chain(crl, current());
+    case.signer = with_points(&case.signer, tlv(0x30, &tlv(0x30, point)), &key(2));
+    case
+}
+
+/// CRL-T132: a certificate decided by a CRL that names its point relative to
+/// its issuer is predicted: matched by the same relative name, by the
+/// directoryName it is (as CRL-041 compares names) and by an entry of the
+/// issuerAltName; and under a respelled issuer, where webpki could not build
+/// the chain either.
+#[cfg(feature = "std")]
+#[test]
+fn a_partition_named_relative_to_its_issuer_is_a_predicted_difference() {
+    let partition = || relative_partition("sec10", &[]);
+    let in_full = |value| tlv(0xa0, &tlv(0xa0, &relative_in_full(value)));
+    let mut alternative = chain(partition(), current());
+    alternative.signer = with_extension(
+        &alternative.signer,
+        "2.5.29.18",
+        tlv(0x30, &relative_in_full("sec10")),
+        &key(2),
+    );
+    let mut spelled = respelled(partition(), current());
+    let points = tlv(0x30, &tlv(0x30, &relative_name("sec10")));
+    spelled.signer = with_points(&spelled.signer, points, &key(2));
+    let predicted = crate::RevocationCrosscheckCounts {
+        paths: 1,
+        confirmed: 1,
+        issuer_relative_point: 1,
+        ..Default::default()
+    };
+    let cases = [
+        listing_point(&relative_name("sec10"), partition()),
+        listing_point(&relative_name("SEC10"), partition()),
+        listing_point(&in_full("sec10"), partition()),
+        listing_point(&in_full("SEC10"), partition()),
+        listing_point(
+            &relative_name("sec10"),
+            relative_partition("sec10", USERS_ONLY),
+        ),
+        alternative,
+    ];
+    for (at, case) in cases.iter().enumerate() {
+        assert_eq!(counted(case, false), predicted, "case {at}");
+    }
+    assert_eq!(
+        counted(&spelled, false),
+        crate::RevocationCrosscheckCounts {
+            confirmed: 0,
+            issuer_name_spelling: 1,
+            ..predicted
+        }
+    );
+    // Without nextUpdate it is the CRL webpki cannot parse for that.
+    let without = Crl {
+        next_update: false,
+        ..partition()
+    };
+    assert_eq!(
+        counted(&listing_point(&relative_name("sec10"), without), false),
+        crate::RevocationCrosscheckCounts {
+            issuer_relative_point: 0,
+            without_next_update: 1,
+            ..predicted
+        }
+    );
+}
+
+/// CRL-T132: webpki is handed no such CRL, so its scope is proved here, of a
+/// certificate that lists points too: a partition for another point, one whose
+/// role leaves the signer out, one a point with reasons matches, and one that
+/// names neither the issuer nor an issuerAltName entry of a signer without
+/// points are caught, with and without nextUpdate.
+#[test]
+fn a_relative_partition_that_does_not_cover_the_signer_is_caught() {
+    let reasons = [relative_name("sec10"), alloc::vec![0x81, 2, 6, 0x40]].concat();
+    let cases: [&dyn Fn(bool) -> Case; 5] = [
+        &|next_update| {
+            let crl = relative_partition("other", &[]);
+            listing_point(&relative_name("sec10"), Crl { next_update, ..crl })
+        },
+        &|next_update| {
+            let crl = relative_partition("sec10", &[]);
+            let point = tlv(0xa0, &tlv(0xa0, &uri("mine.crl")));
+            listing_point(&point, Crl { next_update, ..crl })
+        },
+        &|next_update| {
+            let crl = relative_partition("sec10", CAS_ONLY);
+            listing_point(&relative_name("sec10"), Crl { next_update, ..crl })
+        },
+        &|next_update| {
+            let crl = relative_partition("sec10", &[]);
+            listing_point(&reasons, Crl { next_update, ..crl })
+        },
+        &|next_update| {
+            let crl = relative_partition("sec10", &[]);
+            chain(Crl { next_update, ..crl }, current())
+        },
+    ];
+    for case in cases {
+        for (next_update, difference) in [
+            (true, PredictedDifference::IssuerRelativePoint),
+            (false, PredictedDifference::WithoutNextUpdate),
+        ] {
+            unproved(&case(next_update), 0, Some(difference));
+        }
+    }
+}
+
+/// webpki reading a chosen CRL that rssig predicts it cannot, or refusing it
+/// for another defect, is caught: one without nextUpdate and one that names its
+/// point relative to its issuer.
+#[test]
+fn a_chosen_crl_webpki_reads_otherwise_than_predicted_is_caught() {
+    use super::super::crl_reading::{CrlDefect, CrlReading};
+    for case in [
+        chain(Crl::default(), current()),
+        listing_point(&relative_name("sec10"), relative_partition("sec10", &[])),
+    ] {
+        assert_eq!(case.confirm(false), None);
+        for reading in [
+            CrlReading::Admitted,
+            CrlReading::Rejected(CrlDefect::DeltaCrl),
+        ] {
+            let message = webpki_crl::tests::with_planted(&case.crls[0].bytes, reading, || {
+                case.confirm(false).expect("the cross-check catches it")
+            });
+            assert!(message.contains("webpki read as"), "{message}");
+        }
+    }
+}
+
+/// CRL-T132: a certificate such a CRL lists is caught from the CRL itself, and
+/// so is a CRL of another issuer.
+#[test]
+fn a_relative_partition_that_lists_the_signer_or_is_another_issuers_is_caught() {
+    let revoking = Crl {
+        revoked: vec![30],
+        ..relative_partition("sec10", &[])
+    };
+    let mut case = listing_point(&relative_name("sec10"), revoking);
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(message.contains("lists as revoked"), "{message}");
+    case.crls[0] = crl("Other", &key(2), relative_partition("sec10", &[]));
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(message.contains("of another issuer"), "{message}");
+}

@@ -8,10 +8,10 @@
 //! guards the parts webpki can judge independently: serial lookup, the CRL
 //! signature under the adapter, scope and expiry (for a CRL webpki judges:
 //! not one a prediction replaces, TEST-T041, though the scope of a
-//! `ScopeName` or `IssuerNameSpelling` one is proved here instead, apart from
-//! rssig's matcher, as is that of any partition of a certificate that lists no
-//! point, its cRLDistributionPoints absent, which webpki takes for
-//! authoritative whatever it names, or empty, CRL-T136),
+//! `ScopeName`, `IssuerNameSpelling` or `IssuerRelativePoint` one is proved
+//! here instead, apart from rssig's matcher, as is that of any partition of a
+//! certificate that lists no point, its cRLDistributionPoints absent, which
+//! webpki takes for authoritative whatever it names, or empty, CRL-T136),
 //! and the cRLSign bit of an issuer inside a run
 //! (webpki reads no anchor's keyUsage, so the cRLSign bit of a configured
 //! root, or of the issuer made the anchor of a run, is not compared).
@@ -68,9 +68,17 @@ pub(super) enum PredictedDifference {
     /// CRL-002, CRL-T098: the certificate's chosen CRL has no nextUpdate,
     /// which rssig counts as current and webpki cannot parse. Predicted:
     /// webpki rejects the CRL's octets exactly as rssig's reader does
-    /// (`rssig_crl::reading`), so it has no CRL to judge the certificate
+    /// (`rssig_crl::webpki_reading`), so it has no CRL to judge the certificate
     /// with, and is handed none.
     WithoutNextUpdate,
+    /// CRL-010, CRL-056 (CRL-T132): the chosen CRL has a nextUpdate and names
+    /// its point relative to its issuer, which rssig expands and webpki cannot
+    /// parse. Predicted: webpki rejects the CRL's octets as naming no point
+    /// (`rssig_crl::webpki_reading`), so it has no CRL to judge the certificate
+    /// with, and is handed none. That the CRL covers the certificate is proved
+    /// here, by [`scope_name_holds`], as it is of such a CRL without
+    /// nextUpdate.
+    IssuerRelativePoint,
     /// CRL-041: the chosen CRL's issuer is the certificate's issuer under
     /// CRL-041's comparison but not in the same bytes, which webpki compares.
     /// Predicted: handed that CRL alone, webpki finds no CRL for the
@@ -121,7 +129,10 @@ impl PredictedDifference {
         signed_at: Option<SignedAt>,
     ) -> Option<Self> {
         let Some(parsed) = parsed else {
-            return Some(Self::WithoutNextUpdate);
+            return Some(match crl.tbs.next_update {
+                None => Self::WithoutNextUpdate,
+                Some(_) => Self::IssuerRelativePoint,
+            });
         };
         let issuer = webpki::CertRevocationList::from(parsed.clone())
             .issuer()
@@ -149,7 +160,9 @@ impl PredictedDifference {
     /// webpki's predicted outcome for a run of the certificate alone.
     fn predicted(self) -> webpki::Error {
         match self {
-            Self::WithoutNextUpdate => unreachable!("webpki is handed no CRL for it"),
+            Self::WithoutNextUpdate | Self::IssuerRelativePoint => {
+                unreachable!("webpki is handed no CRL for it")
+            }
             Self::IssuerEncoding | Self::ScopeName => webpki::Error::UnknownRevocationStatus,
             Self::RemoveFromCrl | Self::RevokedAfterSigning => webpki::Error::CertRevoked,
             Self::IssuerNameSpelling => webpki::Error::UnknownIssuer,
@@ -277,8 +290,9 @@ fn webpki_scope_holds(
 ///   is the CRL's issuer; its issuer-relative name expands under the first
 ///   directoryName in it, a point without one under the certificate's
 ///   issuer; a point without a name matches;
-/// - the partition is proved when one of its fullName names equals a name
-///   of a point that has a name and neither reasons nor a cRLIssuer; or,
+/// - the partition is proved when one of its names, one relative to the
+///   CRL's issuer expanded under that issuer, equals a name of a point that
+///   has a name and neither reasons nor a cRLIssuer; or,
 ///   when no point matches it at all, when one equals the certificate's
 ///   issuer or an entry of its issuerAltName (OpenSSL `idp_check_issuer`).
 ///
@@ -301,7 +315,7 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
         return false;
     };
     let Ok(IssuingDistributionPoint {
-        distribution_point: Some(DistributionPointName::FullName(scope)),
+        distribution_point: Some(scope),
         only_contains_user_certs,
         only_contains_ca_certs,
         ..
@@ -335,14 +349,12 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
         GeneralName::DirectoryName(name) => name.to_der().ok().map(directory),
         other => other.to_der().ok().map(Compared::Other),
     };
-    let scope: Vec<Compared> = scope.iter().filter_map(compared).collect();
     let (Ok(issuer), Ok(crl_issuer)) = (
         crate::universal_string::name_der(&cert.tbs_certificate.issuer),
         crate::universal_string::name_der(&tbs.issuer),
     ) else {
         return false;
     };
-    let of_crl_issuer = directory(crl_issuer);
     // `base` (a Name, DER) with `rdn` appended, as a directoryName.
     let expanded = |base: &[u8], rdn: &x509_cert::name::RelativeDistinguishedName| {
         let body = [crate::der::one(base, 0x30).ok()?.body, &rdn.to_der().ok()?].concat();
@@ -360,6 +372,8 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
             }
         }
     };
+    let scope = names(&scope, &crl_issuer);
+    let of_crl_issuer = directory(crl_issuer);
     // Points that do not decode are not "no points": rssig never lets a
     // partition decide for such a certificate, by any name.
     let points = match extension::<CrlDistributionPoints>(&cert.tbs_certificate) {
@@ -527,15 +541,18 @@ pub(super) fn confirm(
     let certificates: Vec<PathCertificate<'_>> =
         ders.into_iter().map(PathCertificate::read).collect();
     // webpki's own parse of each chosen CRL's original bytes
-    // (`webpki_crl::parsed`). Apart from one without nextUpdate, rssig never
-    // chooses a CRL that webpki cannot parse (it reports it as `invalid_crl`
-    // and sets it aside); if rssig starts to accept other CRL features
+    // (`webpki_crl::parsed`). Apart from one without nextUpdate and one whose
+    // point is named relative to its issuer (CRL-056), rssig never chooses a
+    // CRL that webpki cannot parse (it reports it as `invalid_crl` and sets it
+    // aside); if rssig starts to accept other CRL features
     // webpki lacks (CRL-T006), each needs a predicted difference.
     let parsed: Vec<Option<webpki::OwnedCertRevocationList>> = chosen
         .iter()
         .map(|choice| {
             let crl = &crls[choice.index];
-            if crl.tbs.next_update.is_none() {
+            if crl.tbs.next_update.is_none()
+                || super::rssig_crl::named_in_full(&crl.bytes).is_some()
+            {
                 expect_unreadable(&crl.bytes);
                 return None;
             }
@@ -576,7 +593,10 @@ pub(super) fn confirm(
             );
             match of {
                 // No CRL is handed to webpki for it at all.
-                Some(PredictedDifference::WithoutNextUpdate) => of,
+                Some(
+                    PredictedDifference::WithoutNextUpdate
+                    | PredictedDifference::IssuerRelativePoint,
+                ) => of,
                 _ if spelled.is_some_and(|from| position >= from) => {
                     Some(PredictedDifference::IssuerNameSpelling)
                 }
@@ -585,7 +605,7 @@ pub(super) fn confirm(
         })
         .collect();
     // webpki says nothing of the status of a certificate whose CRL it is not
-    // handed (no nextUpdate) or cannot match (the issuer's encoding), so the
+    // handed (no nextUpdate, a relative point) or cannot match (the issuer's encoding), so the
     // listing is read from the CRL itself: rssig clears the certificate, so
     // the CRL must not list it unless a removeFromCRL listing releases it
     // (CRL-016) or every listing is dated after the signing time (TIME-015).
@@ -599,6 +619,7 @@ pub(super) fn confirm(
             difference,
             Some(
                 PredictedDifference::WithoutNextUpdate
+                    | PredictedDifference::IssuerRelativePoint
                     | PredictedDifference::IssuerEncoding
                     | PredictedDifference::IssuerNameSpelling
                     | PredictedDifference::ScopeName
@@ -650,7 +671,9 @@ pub(super) fn confirm(
     for run in runs(&certificates, chosen, &differences) {
         let size = run.high - run.low + 1;
         match run.difference {
-            Some(PredictedDifference::WithoutNextUpdate) => {}
+            Some(
+                PredictedDifference::WithoutNextUpdate | PredictedDifference::IssuerRelativePoint,
+            ) => {}
             Some(difference) => {
                 context.expect(&run, &[run.low], Outcome::Failed(difference.predicted()));
             }
@@ -733,10 +756,12 @@ pub(super) fn confirm(
     // webpki takes any partition for a certificate without
     // cRLDistributionPoints, so neither its run nor `webpki_scope_holds` says
     // which one rssig may choose (CRL-T136). An empty list lists no point
-    // either, so it needs the proof too. The CRL reader admits only a partition that names a fullName
-    // point (CRL-056), so one covers such a certificate by its issuer's name or
-    // an issuerAltName entry (CRL-009). Last, so that a failure webpki shows is
-    // reported first.
+    // either, so it needs the proof too. The CRL reader admits only a partition
+    // that names a point (CRL-056), so one covers such a certificate by its
+    // issuer's name or an issuerAltName entry (CRL-009). One that names its
+    // point relative to its issuer is never handed to webpki, so it needs the
+    // proof for every certificate (CRL-T132). Last, so that a failure webpki
+    // shows is reported first.
     for (position, ((at, choice), difference)) in certificates
         .iter()
         .zip(chosen)
@@ -751,7 +776,9 @@ pub(super) fn confirm(
             Ok(Some((_, points))) if !points.0.is_empty()
         );
         assert!(
-            lists_points || !is_partition(tbs) || scope_name_holds(tbs, &at.certificate),
+            !is_partition(tbs)
+                || lists_points && names_point_in_full(tbs)
+                || scope_name_holds(tbs, &at.certificate),
             "{DISAGREES}: rssig judges certificate {position} ({difference:?}) with a CRL \
              whose scope is not proved to cover it",
         );
@@ -898,15 +925,34 @@ fn is_partition(tbs: &x509_cert::crl::TbsCertList) -> bool {
         .any(|extension| extension.extn_id == ISSUING_DISTRIBUTION_POINT)
 }
 
-/// Panic unless webpki cannot read `der`, a CRL without nextUpdate, exactly
-/// as rssig's reader predicts ([`PredictedDifference::WithoutNextUpdate`]).
+/// Whether the issuingDistributionPoint of `tbs` reads and names its point by
+/// a fullName, the only name webpki reads (CRL-056).
+fn names_point_in_full(tbs: &x509_cert::crl::TbsCertList) -> bool {
+    use x509_cert::ext::pkix::{crl::dp::IssuingDistributionPoint, name::DistributionPointName};
+    tbs.crl_extensions
+        .iter()
+        .flatten()
+        .find(|extension| extension.extn_id == ISSUING_DISTRIBUTION_POINT)
+        .and_then(|idp| extension_value::<IssuingDistributionPoint>(idp.extn_value.as_bytes()).ok())
+        .is_some_and(|idp| {
+            matches!(
+                idp.distribution_point,
+                Some(DistributionPointName::FullName(_))
+            )
+        })
+}
+
+/// Panic unless webpki cannot read `der`, a CRL without nextUpdate or one that
+/// names its point relative to its issuer, exactly as rssig's reader predicts
+/// without rssig's own rules ([`PredictedDifference::WithoutNextUpdate`],
+/// [`PredictedDifference::IssuerRelativePoint`]).
 fn expect_unreadable(der: &[u8]) {
-    let predicted = super::rssig_crl::reading(der);
+    let predicted = super::rssig_crl::webpki_reading(der);
     let theirs = webpki_crl::verdict(der);
     assert!(
         matches!(predicted, super::crl_reading::CrlReading::Rejected(_)) && predicted == theirs,
-        "{DISAGREES}: a chosen CRL without nextUpdate, predicted as {predicted:?}, webpki read \
-         as {theirs:?}",
+        "{DISAGREES}: a chosen CRL without nextUpdate or with a relative point, predicted as \
+         {predicted:?}, webpki read as {theirs:?}",
     );
 }
 
@@ -1196,7 +1242,7 @@ pub(crate) fn thread_counts() -> Counts {
 }
 
 impl Counts {
-    const FIELDS: usize = 10;
+    const FIELDS: usize = 11;
     #[cfg(feature = "std")]
     const ZERO: Self = Self::from_array([0; Self::FIELDS]);
 
@@ -1205,6 +1251,7 @@ impl Counts {
             paths,
             confirmed,
             without_next_update,
+            issuer_relative_point,
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
@@ -1218,6 +1265,7 @@ impl Counts {
             paths,
             confirmed,
             without_next_update,
+            issuer_relative_point,
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
@@ -1233,6 +1281,7 @@ impl Counts {
             paths,
             confirmed,
             without_next_update,
+            issuer_relative_point,
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
@@ -1245,6 +1294,7 @@ impl Counts {
             paths,
             confirmed,
             without_next_update,
+            issuer_relative_point,
             issuer_encoding,
             remove_from_crl,
             issuer_name_spelling,
@@ -1260,6 +1310,7 @@ impl Counts {
         match difference {
             None => &mut self.confirmed,
             Some(PredictedDifference::WithoutNextUpdate) => &mut self.without_next_update,
+            Some(PredictedDifference::IssuerRelativePoint) => &mut self.issuer_relative_point,
             Some(PredictedDifference::IssuerEncoding) => &mut self.issuer_encoding,
             Some(PredictedDifference::RemoveFromCrl) => &mut self.remove_from_crl,
             Some(PredictedDifference::IssuerNameSpelling) => &mut self.issuer_name_spelling,

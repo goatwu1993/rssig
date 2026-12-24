@@ -943,6 +943,27 @@ could not be read; `details.relative_points` (how many there are) and
 `details.limit` (16) are present in the new case alone. A CRL source is not
 asked about such a certificate. No API changes.
 
+#### A CRL that names its distribution point relative to its issuer is used
+
+A CRL whose issuingDistributionPoint has a nameRelativeToCRLIssuer is a usable
+CRL (CRL-056, CRL-010, CRL-T132), as in OpenSSL and Bouncy Castle: the name is
+expanded under the CRL's issuer and matched with the certificate's distribution
+points. Before, such a CRL alone was, for a certificate that lists points,
+`invalid_crl` at `revocation` with `details.reason`
+`issuing_distribution_point`. Now, for a certificate it covers,
+it is evidence of good status, revokes what it lists (`certificate_revoked`) and,
+as the newest usable CRL, decides over an older one; for a certificate that
+lists other points only, the error is `revocation_unknown`. A certificate that
+such a CRL can decide is no longer released by a removeFromCRL listing in
+another CRL at least as new (CRL-016), and is then `certificate_revoked`. On a
+CA key rollover, such a CRL that names no key in an authorityKeyIdentifier can
+be the one chosen, and the path is then `certificate_chain_invalid`
+(`ambiguous_issuer_keys`, CRL-008).
+`issuing_distribution_point` still names a CRL whose issuingDistributionPoint names no point, and its message now says so,
+or one whose issuingDistributionPoint cannot be read, a relative name that does
+not decode included.
+No API changes.
+
 #### A signature's certificate reports are shared
 
 `SignatureReport.embedded_certificates` is an

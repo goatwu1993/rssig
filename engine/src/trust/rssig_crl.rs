@@ -7,9 +7,11 @@
 //! It admits and rejects exactly the CRLs webpki 0.103.16's
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do, every entry
 //! read, with the same error at the same place (CRL-056, CRL-057), but for
-//! two rules webpki lacks (`Rules::Rssig`): a CRL, or an entry, that repeats
+//! three rules webpki lacks (`Rules::Rssig`): a CRL, or an entry, that repeats
 //! an extension is rejected (CRL-060), and so is an issuingDistributionPoint
-//! whose fields are out of order or repeated (CRL-067). The rejection is part
+//! whose fields are out of order or repeated (CRL-067); and one that names its
+//! point relative to the CRL's issuer is admitted (CRL-056), which webpki
+//! refuses as it does one that names no point. The rejection is part
 //! of what is reported (`crl_reading.rs`). The rules, in the order they are checked,
 //! with webpki's source for each:
 //!
@@ -39,8 +41,9 @@
 //!    `IssuingDistributionPoint::from_der`), after the whole tbsCertList:
 //!    only its first SEQUENCE is read, each field in turn; the CRL is
 //!    rejected for onlyContainsAttributeCerts, indirectCRL, onlySomeReasons,
-//!    and a distribution point that is absent or not a fullName; after
-//!    these, for fields out of tag order or repeated (CRL-067; webpki reads
+//!    and a distribution point that is absent, or neither a fullName nor a
+//!    nameRelativeToCRLIssuer that holds something (CRL-056; webpki takes a
+//!    fullName alone); after these, for fields out of tag order or repeated (CRL-067; webpki reads
 //!    them past, but for a repeated distributionPoint or onlySomeReasons).
 //! 5. Octets after the CRL (`der.rs`, `read_all`).
 //! 6. Each entry (`types.rs`, `BorrowedRevokedCert::from_der`): an INTEGER
@@ -54,7 +57,7 @@
 //! reader departs alike, and the spot names the task that decides it. With
 //! the test-only `crl-differential` feature, webpki reads every CRL this
 //! reader reads and any difference but the predicted differences (CRL-T094,
-//! CRL-060, CRL-067) panics (`crl_differential.rs`).
+//! CRL-060, CRL-067, CRL-056) panics (`crl_differential.rs`).
 use super::crl_reading::{CrlDefect, CrlReading, Malformation, Unjudged};
 use super::rssig_path::PathError;
 use super::rssig_path::read_time;
@@ -129,12 +132,36 @@ pub(super) fn reading(der: &[u8]) -> CrlReading {
     read_by(der, Rules::Rssig)
 }
 
-/// The verdict of the reader without rssig's own rules (CRL-060, CRL-067):
-/// what webpki reads `der` as, which the CRL differential predicts for a CRL
-/// one of them rejects.
-#[cfg(any(test, feature = "crl-differential"))]
+/// The verdict of the reader without rssig's own rules (CRL-060, CRL-067 and
+/// the relative name of CRL-056): what webpki reads `der` as, which the CRL
+/// differential predicts for a CRL one of them reads otherwise, and the
+/// revocation cross-check for one webpki cannot be handed.
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
 pub(super) fn webpki_reading(der: &[u8]) -> CrlReading {
     read_by(der, Rules::Webpki)
+}
+
+/// A CRL whose first defect to webpki is an issuingDistributionPoint that names
+/// its point relative to the CRL's issuer, which rssig reads (CRL-056): its
+/// octets with that name's tag made a fullName's. Neither reader looks at the
+/// names, so webpki reads the rest of the CRL there as rssig must read it in
+/// `der`. `None` for any other CRL, as one that names no point.
+#[cfg(any(
+    test,
+    feature = "crl-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+pub(super) fn named_in_full(der: &[u8]) -> Option<alloc::vec::Vec<u8>> {
+    let Err(Fault::IssuerRelativePoint(tag)) = certificate_list(der, Rules::Webpki) else {
+        return None;
+    };
+    let mut named = der.to_vec();
+    named[tag - der.as_ptr() as usize] = 0xa0;
+    Some(named)
 }
 
 fn read_by(der: &[u8], rules: Rules) -> CrlReading {
@@ -149,11 +176,17 @@ fn read_by(der: &[u8], rules: Rules) -> CrlReading {
 enum Rules {
     /// rssig's: webpki's, and a CRL or entry that repeats an extension
     /// (CRL-060), or an issuingDistributionPoint with a field out of order or
-    /// repeated (CRL-067), is rejected.
+    /// repeated (CRL-067), is rejected, and one that names its point relative
+    /// to the CRL's issuer is admitted (CRL-056).
     Rssig,
     /// webpki 0.103.16's alone, which repeats only the
-    /// issuingDistributionPoint, reasonCode and invalidityDate refuse.
-    #[cfg(any(test, feature = "crl-differential"))]
+    /// issuingDistributionPoint, reasonCode and invalidityDate refuse, and
+    /// which takes no point but a fullName.
+    #[cfg(any(
+        test,
+        feature = "crl-differential",
+        all(feature = "revocation-crosscheck", debug_assertions)
+    ))]
     Webpki,
 }
 
@@ -280,6 +313,15 @@ enum Fault {
     TrailingData(Structure),
     UnsupportedCriticalExtension,
     UnsupportedCrlIssuingDistributionPoint,
+    /// An issuingDistributionPoint that names its point relative to the CRL's
+    /// issuer, which webpki reports as it does one that names none; the
+    /// address of the name's tag, for [`named_in_full`].
+    #[cfg(any(
+        test,
+        feature = "crl-differential",
+        all(feature = "revocation-crosscheck", debug_assertions)
+    ))]
+    IssuerRelativePoint(usize),
     UnsupportedCrlVersion,
     UnsupportedDeltaCrl,
     UnsupportedIndirectCrl,
@@ -351,6 +393,12 @@ impl Fault {
             Self::UnsupportedDeltaCrl => CrlDefect::DeltaCrl,
             Self::UnsupportedIndirectCrl => CrlDefect::IndirectCrl,
             Self::UnsupportedCrlIssuingDistributionPoint => CrlDefect::IssuingDistributionPoint,
+            #[cfg(any(
+                test,
+                feature = "crl-differential",
+                all(feature = "revocation-crosscheck", debug_assertions)
+            ))]
+            Self::IssuerRelativePoint(_) => CrlDefect::IssuingDistributionPoint,
             Self::UnsupportedCrlVersion => CrlDefect::Version,
             Self::MalformedExtensions => CrlDefect::MalformedExtensions,
             Self::UnsupportedRevocationReasonsPartitioning => {
@@ -563,12 +611,22 @@ fn issuing_distribution_point(value: &[u8], rules: Rules) -> Result<(), Fault> {
     if reasons.is_some() {
         return Err(Fault::UnsupportedRevocationReasonsPartitioning);
     }
-    // The distributionPoint's name: a fullName, its names not read here;
-    // nameRelativeToCRLIssuer or none is unsupported; any other is
+    // The distributionPoint's name: a fullName or a nameRelativeToCRLIssuer,
+    // whose names `loaded_crl.rs` reads (CRL-056); none, or a relative one
+    // that holds nothing and so names no point, is unsupported; any other is
     // malformed. Octets after the name are not looked at.
-    match point.map(|point| Reader::new(point).tlv()) {
-        Some(Ok((0xa0, _))) => Ok(()),
-        Some(Ok((0xa1, _))) | None => Err(Fault::UnsupportedCrlIssuingDistributionPoint),
+    match point.map(|point| (point, Reader::new(point).tlv())) {
+        Some((_, Ok((0xa0, _)))) => Ok(()),
+        #[cfg(any(
+            test,
+            feature = "crl-differential",
+            all(feature = "revocation-crosscheck", debug_assertions)
+        ))]
+        Some((point, Ok((0xa1, name)))) if rules == Rules::Webpki && !name.is_empty() => {
+            Err(Fault::IssuerRelativePoint(point.as_ptr() as usize))
+        }
+        Some((_, Ok((0xa1, name)))) if !name.is_empty() => Ok(()),
+        Some((_, Ok((0xa1, _)))) | None => Err(Fault::UnsupportedCrlIssuingDistributionPoint),
         Some(_) => Err(Fault::MalformedExtensions),
     }?;
     // The fields of a SEQUENCE stand once each, in the order of their tags.

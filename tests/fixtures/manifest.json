@@ -12821,7 +12821,11 @@
         "crl-dp-multi-full-crl",
         "crl-010-dns-name-partition-alone-decides",
         "crl-dp-dns-full-crl",
-        "crl-dp-relative-idp-unsupported",
+        "crl-010-relative-partition-alone-decides-for-a-relative-point",
+        "crl-010-relative-partition-alone-decides-for-a-directory-name-point",
+        "crl-010-relative-partition-listing-alone-revokes",
+        "crl-010-relative-partition-newer-than-a-listing-decides",
+        "crl-010-relative-partition-for-another-point-decides-nothing",
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
         "crl-dp-relative-full-crl",
         "crl-dp-reasons-point-unknown",
@@ -13002,7 +13006,11 @@
         "crl-dp-multi-full-crl",
         "crl-010-dns-name-partition-alone-decides",
         "crl-dp-dns-full-crl",
-        "crl-dp-relative-idp-unsupported",
+        "crl-010-relative-partition-alone-decides-for-a-relative-point",
+        "crl-010-relative-partition-alone-decides-for-a-directory-name-point",
+        "crl-010-relative-partition-listing-alone-revokes",
+        "crl-010-relative-partition-newer-than-a-listing-decides",
+        "crl-010-relative-partition-for-another-point-decides-nothing",
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
         "crl-dp-relative-full-crl",
         "crl-dp-reasons-point-unknown",
@@ -17896,6 +17904,7 @@
         "crl-dp-user-scope-covers-signer",
         "crl-dp-ca-scope-excludes-signer",
         "crl-dp-idp-second-name-matches",
+        "crl-010-relative-partition-for-another-point-decides-nothing",
         "crl-fetch-other-idp-fetches-listed-point",
         "crl-fetch-other-idp-fetched-revoked",
         "crl-fetch-other-idp-fetched-other-unknown",
@@ -18150,6 +18159,22 @@
       ]
     },
     {
+      "file": "crl-issuer-revoked-relative-older.crl",
+      "sha256": "41a006472852cd08d3b1a10764cda8d021cf884b1890de40dc6a7ae8a6b652a0",
+      "bytes": 207,
+      "description": "CRL-T132: a full CRL of the PATH-T001 issuer, correctly signed and current, that revokes serial 124, the crl-leaf-crl-dp-relative signer, with thisUpdate NOW - 200, 100 seconds before crl-issuer-idp-relative.crl's: beside that CRL its listing does not count (CRL-016). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-relative-partition-newer-than-a-listing-decides"
+      ]
+    },
+    {
       "file": "crl-issuer-revoked-issuer-indefinite.crl",
       "sha256": "5325bc91032dd91d690ea39a878c6c8ddb0a3a1c67f7eb9424543e8e35eda54f",
       "bytes": 211,
@@ -18328,7 +18353,9 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-relative-idp-unsupported",
+        "crl-010-relative-partition-alone-decides-for-a-relative-point",
+        "crl-010-relative-partition-listing-alone-revokes",
+        "crl-010-relative-partition-newer-than-a-listing-decides",
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
         "crl-dp-relative-full-crl",
         "crl-010-relative-partition-listing-for-a-relative-point-revokes",
@@ -18596,10 +18623,10 @@
       ]
     },
     {
-      "file": "crl-issuer-idp-relative.crl",
-      "sha256": "c86e2c5ba3f049aead69efaeb92ee4fefd482951f329cafa1124c9619ee93d76",
-      "bytes": 214,
-      "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint uses nameRelativeToCRLIssuer (CN=sec10); unsupported, so it must fail closed. Deterministic public test keys.",
+      "file": "crl-issuer-idp-role-only.crl",
+      "sha256": "8d988ebfa258dcb3dfc0844b464b323c190823524b16091d54ed4339291b1cc6",
+      "bytes": 198,
+      "description": "CRL-T132: As path-issuer.crl, with a critical issuingDistributionPoint that holds onlyContainsUserCerts and names no distribution point, which the CRL reader rejects (CRL-025). Deterministic public test keys.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -18608,10 +18635,28 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-relative-idp-unsupported",
-        "crl-partition-crl-relative-no-listed-point",
         "crl-020-fetch-unusable-scope-supplied-crl-refreshed",
         "crl-036-fetch-unusable-scope-supplied-crl-stands-without-answer"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-relative.crl",
+      "sha256": "c86e2c5ba3f049aead69efaeb92ee4fefd482951f329cafa1124c9619ee93d76",
+      "bytes": 214,
+      "description": "CRL-T001: Correctly signed, fresh, empty CRL from the PATH-T001 issuer whose critical issuingDistributionPoint uses nameRelativeToCRLIssuer (CN=sec10), which RFC 5280 6.3.3 expands to the directoryName CN=SEC-06 issuer, CN=sec10: it decides for the crl-leaf-crl-dp-relative and crl-leaf-crl-dp-dirname signers (CRL-010, CRL-T132). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-relative-partition-alone-decides-for-a-relative-point",
+        "crl-010-relative-partition-newer-than-a-listing-decides",
+        "crl-010-relative-partition-alone-decides-for-a-directory-name-point",
+        "crl-010-relative-partition-for-another-point-decides-nothing",
+        "crl-partition-crl-relative-no-listed-point"
       ]
     },
     {
@@ -21195,6 +21240,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-010-relative-partition-alone-decides-for-a-directory-name-point",
         "crl-010-directory-name-partition-listing-beside-full-crl-revokes",
         "crl-010-directory-name-partition-listing-listed-first-revokes",
         "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
@@ -21248,6 +21294,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "crl-010-relative-partition-listing-alone-revokes",
         "crl-010-relative-partition-listing-for-a-directory-name-point-revokes",
         "crl-010-relative-partition-listing-for-a-relative-point-revokes"
       ]
