@@ -5,7 +5,8 @@
 //! holds only what depends on the trust store alone, and which of the names the
 //! path searches compared are one name (whose octets decide it), never a judgement of a path, and never
 //! an error: work that fails is done again, and fails alike, each time it is
-//! asked for. (That the prefilter cannot read a CRL's issuer
+//! asked for. The one exception says which verification is running
+//! ([`TrustCache::before_requests`]). (That the prefilter cannot read a CRL's issuer
 //! is no error but its reading, kept as any other: the CRL is then loaded
 //! and judged.) What a store holds is known by the identity of
 //! its `Arc`, of which the cache keeps a clone: the allocation is neither
@@ -16,7 +17,7 @@
 //! is never asked for again.
 use super::{
     Builder, DecodedCertificate, PathBuilder,
-    extensions::roots_with_eku,
+    extensions::{roots_with_eku, undecodable_extension},
     issuer_key::RootCrlSign,
     loaded_crl::{LoadedCrl, crl_issuer, subject_name},
     loading::ClaimedNames,
@@ -25,8 +26,8 @@ use super::{
 };
 use crate::domain::CertificateReport;
 use alloc::{collections::BTreeMap, rc::Rc, sync::Arc, vec::Vec};
-use anyhow::Result;
-use core::cell::{OnceCell, RefCell};
+use anyhow::{Context, Result};
+use core::cell::{Cell, OnceCell, RefCell};
 use rustls_pki_types::CertificateDer;
 
 /// One verification's cache (see the module).
@@ -41,6 +42,9 @@ pub(crate) struct TrustCache {
     pub(super) claimed: ClaimedNames,
     /// The names its path searches compared, by class (LIMIT-T048).
     names: RefCell<Names>,
+    /// Whether the verification running is the one made before the first
+    /// request ([`TrustCache::before_requests`]).
+    before_requests: Cell<bool>,
 }
 
 impl core::fmt::Debug for TrustCache {
@@ -50,6 +54,23 @@ impl core::fmt::Debug for TrustCache {
 }
 
 impl TrustCache {
+    /// Run `verify`, the verification without revocation made before the
+    /// first request (CRL-011). Its result only allows the requests or stops
+    /// the run, so its searches go on past a path that ends at an undecodable
+    /// root: another path may be the one a CRL completes (CRL-017).
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn before_requests<T>(&self, verify: impl FnOnce() -> T) -> T {
+        self.before_requests.set(true);
+        let result = verify();
+        self.before_requests.set(false);
+        result
+    }
+
+    /// Whether [`TrustCache::before_requests`] is running.
+    pub(super) fn is_before_requests(&self) -> bool {
+        self.before_requests.get()
+    }
+
     /// The names its path searches compared so far, to give more to.
     pub(super) fn names(&self) -> &RefCell<Names> {
         &self.names
@@ -156,7 +177,13 @@ pub(super) struct ReadRoots {
     subjects: OnceCell<Vec<NameDigest>>,
     /// The report of each root a path has ended at, by index.
     reports: RefCell<BTreeMap<usize, Arc<CertificateReport>>>,
+    /// [`ReadRoots::undecodable`] of each root a path has ended at and of its
+    /// copies, by index.
+    undecodable: RefCell<BTreeMap<usize, Option<UndecodableRoot>>>,
 }
+
+/// A configured root and its extension that does not decode (PATH-013).
+pub(super) type UndecodableRoot = (DecodedCertificate, ::der::asn1::ObjectIdentifier);
 
 impl ReadRoots {
     fn new(key: Arc<Vec<CertificateDer<'static>>>) -> Self {
@@ -168,6 +195,7 @@ impl ReadRoots {
             with_eku: OnceCell::new(),
             subjects: OnceCell::new(),
             reports: RefCell::default(),
+            undecodable: RefCell::default(),
         }
     }
 
@@ -233,7 +261,9 @@ impl ReadRoots {
 
     /// The report of root `index`, or `None` when there is no such root:
     /// every path that ends at it lists this one (LIMIT-T039). The root is
-    /// decoded alone, as a search without revocation decodes no other.
+    /// decoded alone: a search without revocation, of a signer with an
+    /// extKeyUsage ([`ReadRoots::with_eku`]), decodes no other but those of
+    /// its key ([`ReadRoots::undecodable`]).
     pub(super) fn report(&self, index: usize) -> Result<Option<Arc<CertificateReport>>> {
         let Some(root) = self.key.get(index) else {
             return Ok(None);
@@ -244,6 +274,62 @@ impl ReadRoots {
         let report = DecodedCertificate::decode(root.as_ref())?.report();
         self.reports.borrow_mut().insert(index, Arc::clone(&report));
         Ok(Some(report))
+    }
+
+    /// PATH-013 for the configured root `index`, which a path ends at: the
+    /// first configured root of its subject and key, itself among them, with
+    /// an extension that does not decode. Subjects compare as CRL-053
+    /// compares those of an anchor's roots, and keys as encoded, whatever the
+    /// roots' name constraints. Only the roots of that key are decoded, and one
+    /// reading of them answers for every root of the subject and key.
+    pub(super) fn undecodable(&self, index: usize) -> Result<Option<UndecodableRoot>> {
+        if let Some(read) = self.undecodable.borrow().get(&index) {
+            return Ok(read.clone());
+        }
+        let anchors = self.anchors()?;
+        let anchor = anchors
+            .get(index)
+            .context("a path's anchor is no configured root")?;
+        // Decoded alone, unless a search has had every root decoded.
+        let root = |at: usize| match self.decoded.get().and_then(|roots| roots.get(at)) {
+            Some(root) => Ok(root.clone()),
+            None => DecodedCertificate::decode(&self.key[at]).map_err(crate::compat_error),
+        };
+        let ended_at = root(index)?;
+        let mut found: Option<UndecodableRoot> = None;
+        let mut copies = Vec::new();
+        for (at, other) in anchors.iter().enumerate() {
+            if !other.same_key(anchor) {
+                continue;
+            }
+            #[cfg(test)]
+            super::counts::add(&super::counts::ROOT_COPIES_READ, 1);
+            let copy = if at == index {
+                ended_at.clone()
+            } else {
+                let copy = root(at)?;
+                let subject = ended_at.scope().subject(&ended_at);
+                anyhow::ensure!(
+                    !subject.der().is_empty(),
+                    "a root's subject has no encoding"
+                );
+                if !subject.matches(copy.scope().subject(&copy)) {
+                    continue;
+                }
+                copy
+            };
+            copies.push(at);
+            if found.is_none()
+                && let Some(extension) = undecodable_extension(&copy)
+            {
+                found = Some((copy, extension));
+            }
+        }
+        let mut kept = self.undecodable.borrow_mut();
+        for at in copies {
+            kept.insert(at, found.clone());
+        }
+        Ok(found)
     }
 }
 

@@ -365,26 +365,20 @@ claimed whole; [Order of work](#order-of-work) says how a step proves it.
 Report types, which step 4 deletes (`CertificateReport` stays, and errors build
 it until step 5):
 
-- PATH-013 keeps an exception: a path that ends at a root whose
-  basicConstraints, keyUsage or extKeyUsage does not decode fails.
-  `TrustStore::chain_report` enforces it by reading `undecoded_extensions` of
-  that root's report. It is a verdict rule and stays: the owner kept it (PR
-  #143). Whether all eight extensions are judged was PATH-T016's question
-  (answered 2026-12-23, recorded in PR #375: all eight, in every copy of the
-  root, even beside a good copy). Step 4 keeps every extension, and every root
-  copy, that the check judges when it starts (today three extensions, on the
-  accepted path's root), after the search, its failure final. Inside the path
-  builder a failed candidate lets the search go on to another path or root, and
-  a file rejected today would verify. So the check stays after the search, on
-  the roots it judges then, and reads them from the root `Certificate`, in the
-  order it reads the extensions when step 4 starts. No step
-  moves a final check into the search. No case in `tests/cases.json` pins it;
-  the engine test
-  `a_path_to_a_root_whose_reported_extension_does_not_decode_still_fails`
-  (`engine/src/tests/certificate_paths.rs`) does, so step 4 first adds a case.
-  No new fixture is needed: `crl-root-malformed-key-usage.der` as the only
-  root, with `--no-revocation`, fails `good-path-basic.exe` so (run at
-  `04bddc2`).
+- PATH-013 judges a configured root: a path that ends at one fails when it, or
+  another configured root of its subject and key, has one of eight extensions
+  that does not decode (PATH-T016). Since that task the check
+  (`TrustStore::undecodable_root`, called by `verify_with_policy`) reads the
+  root `Certificate` and no report; its error's details are step 5's. One reader
+  is left for step 4 to move: `TrustStore::passes_over`, in the verification
+  before the first request, reads `undecoded_extensions` of the root's report,
+  and its answer must stay until the owner settles PATH-T076
+  (`path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc`
+  pins it). The check stays after the search, its failure final: inside
+  the path builder a failed candidate lets the search go on to another path or
+  root, and a file rejected today would verify. No step moves a final check
+  into the search. The cases
+  `path-013-bad-root-malformed-{bc,ski}-with-a-path-to-another-root` pin it.
 - `SigningTime::of` (`engine/src/trust/signer.rs`) takes a `TimestampReport`, for the
   callers in `engine/src/rdp.rs` and `engine/src/verify/authenticode.rs`, and
   gives the path the time TIME-005 judges at. Step 4 takes it from the verified

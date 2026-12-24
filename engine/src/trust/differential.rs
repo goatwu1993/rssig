@@ -1046,7 +1046,8 @@ fn compare_results(
 
 #[cfg(feature = "chain-harness")]
 /// The rejection a verdict code stands for in [`compare_raw`]: `0` passes;
-/// `1` to `10` are each one of rssig's rejections; other values cycle. The
+/// `1` to `10` are each one of rssig's rejections (`UndecodableRoot`, which
+/// ranks as `3` does, has none); other values cycle. The
 /// four that carry a certificate (`6` to `8` and `10`) take `certificate`,
 /// the first input certificate x509-cert decodes (the failure a validity
 /// rejection ranks as reads its validity); with none they are

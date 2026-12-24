@@ -1,4 +1,4 @@
-# PATH-T065 fix: Decide whether one public key encoded two ways is one key for CRL-053 and PATH-007 (owner decision)
+# PATH-T065 fix: Decide whether one public key encoded two ways is one key for CRL-053, PATH-007 and PATH-013 (owner decision)
 
 Task detail for **PATH-T065** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox.
@@ -19,4 +19,7 @@ Found in PR #290's review (round 8). PATH-039 (PR #298) compares keys the
 same way where it takes a certificate at the top of a path for a copy of
 the root (`Search::path_key_identifiers`): a self-signed signer whose key is
 written otherwise than its configured root's is judged, and fails without
-an authorityKeyIdentifier; the decision covers it too.
+an authorityKeyIdentifier; the decision covers it too. So does it cover
+PATH-013's rule for a configured root (PATH-T016): the copies of a root are
+found by the same comparison (`Anchor::same_key`), so a copy whose extension
+does not decode and whose key is written another way does not fail the path.

@@ -254,6 +254,8 @@ if-ready PATH-T011
 if-ready PATH-T021
 if-ready PATH-T023
 if-ready PATH-T025
+if-ready PATH-T075
+if-ready PATH-T076
 if-ready TEST-T053
 if-ready TEST-T055
 if-ready TEST-T056

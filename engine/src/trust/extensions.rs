@@ -1,5 +1,5 @@
 //! What a certificate's extensions fail a path for (PATH-006, PATH-013,
-//! PATH-014), whether it carries an extKeyUsage (PATH-007), and how such a
+//! PATH-014; a configured root's: PATH-013 alone), whether it carries an extKeyUsage (PATH-007), and how such a
 //! defect is reported.
 #[cfg(test)]
 use super::counts;
@@ -110,60 +110,99 @@ fn repeated_extension(cert: &Certificate) -> Option<::der::asn1::ObjectIdentifie
 fn malformed_extension(
     cert: &Certificate,
 ) -> Option<(::der::asn1::ObjectIdentifier, &'static str)> {
-    use ::der::{Decode, asn1::ObjectIdentifier};
-    use x509_cert::ext::pkix::{
-        BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage, NameConstraints,
-        SubjectAltName,
+    // PATH-028: the policy extensions, as policy processing reads them.
+    let defect = |oid: ::der::asn1::ObjectIdentifier, value: &[u8]| {
+        certificate_extension_defect(oid, value).or_else(|| policy::defect(oid.as_bytes(), value))
     };
-    /// How `value` fails as the extension `oid`: `None` for one neither
-    /// rssig nor its path builder decodes, `Some(None)` when it decodes.
-    fn defect(oid: ObjectIdentifier, value: &[u8]) -> Option<Option<&'static str>> {
-        fn as_type<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<Option<&'static str>> {
-            Some(
-                T::from_der(value)
-                    .is_err()
-                    .then_some(policy::DOES_NOT_DECODE),
-            )
-        }
-        match oid {
-            BasicConstraints::OID => as_type::<BasicConstraints>(value),
-            KeyUsage::OID => as_type::<KeyUsage>(value),
-            ExtendedKeyUsage::OID => as_type::<ExtendedKeyUsage>(value),
-            SubjectAltName::OID => {
-                Some((!subject_alt_name_decodes(value)).then_some(policy::DOES_NOT_DECODE))
-            }
-            NameConstraints::OID => {
-                let decoded = certificate_extension_value::<NameConstraints>(value);
-                Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
-            }
-            CrlDistributionPoints::OID => {
-                #[cfg(test)]
-                counts::add(&counts::CERT_POINTS_READ, 1);
-                Some(
-                    match certificate_extension_value::<CrlDistributionPoints>(value) {
-                        Err(_) => Some(policy::DOES_NOT_DECODE),
-                        Ok(points) => points
-                            .0
-                            .iter()
-                            .any(names_no_crl)
-                            .then_some(NAMELESS_DISTRIBUTION_POINT),
-                    },
-                )
-            }
-            SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
-            AuthorityKeyIdentifier::OID => {
-                let decoded = certificate_extension_value::<AuthorityKeyIdentifier>(value);
-                Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
-            }
-            // PATH-028: the policy extensions, as policy processing reads them.
-            _ => policy::defect(oid.as_bytes(), value),
-        }
-    }
     cert.tbs_certificate
         .extensions
         .iter()
         .flatten()
         .find_map(|e| Some((e.extn_id, defect(e.extn_id, e.extn_value.as_bytes())??)))
+}
+
+/// PATH-013 for a configured root (PATH-011): the first of the eight
+/// extensions PATH-013 names that `root` carries and whose value does not
+/// decode, by the reading [`malformed_extension`] has, or is an extKeyUsage
+/// with a purpose that is no DER OID, which a report does not decode either
+/// (PATH-033) and a path certificate may have. Nothing else of a
+/// root's extensions is judged: not a distribution point that names no CRL
+/// (PATH-038), a policy extension (PATH-028), a repeat (PATH-014) or an
+/// unknown critical one (PATH-006).
+pub(super) fn undecodable_extension(root: &Certificate) -> Option<::der::asn1::ObjectIdentifier> {
+    root.tbs_certificate
+        .extensions
+        .iter()
+        .flatten()
+        .find(|e| {
+            certificate_extension_defect(e.extn_id, e.extn_value.as_bytes())
+                == Some(Some(policy::DOES_NOT_DECODE))
+                || lists_no_der_oid(e)
+        })
+        .map(|e| e.extn_id)
+}
+
+/// Whether `extension` is an extKeyUsage that decodes and lists a purpose
+/// that is no DER OID.
+fn lists_no_der_oid(extension: &x509_cert::ext::Extension) -> bool {
+    use ::der::Decode;
+    use x509_cert::ext::pkix::ExtendedKeyUsage;
+    extension.extn_id == ExtendedKeyUsage::OID
+        && ExtendedKeyUsage::from_der(extension.extn_value.as_bytes())
+            .is_ok_and(|eku| !eku.0.iter().all(crate::oid::is_der_oid))
+}
+
+/// How `value` fails as the extension `oid`, one of the eight PATH-013
+/// names, in the words of the message for it: `None` for any other
+/// extension, `Some(None)` when it holds.
+fn certificate_extension_defect(
+    oid: ::der::asn1::ObjectIdentifier,
+    value: &[u8],
+) -> Option<Option<&'static str>> {
+    use ::der::Decode;
+    use x509_cert::ext::pkix::{
+        BasicConstraints, CrlDistributionPoints, ExtendedKeyUsage, KeyUsage, NameConstraints,
+        SubjectAltName,
+    };
+    fn as_type<T: for<'a> Decode<'a>>(value: &[u8]) -> Option<Option<&'static str>> {
+        Some(
+            T::from_der(value)
+                .is_err()
+                .then_some(policy::DOES_NOT_DECODE),
+        )
+    }
+    match oid {
+        BasicConstraints::OID => as_type::<BasicConstraints>(value),
+        KeyUsage::OID => as_type::<KeyUsage>(value),
+        ExtendedKeyUsage::OID => as_type::<ExtendedKeyUsage>(value),
+        SubjectAltName::OID => {
+            Some((!subject_alt_name_decodes(value)).then_some(policy::DOES_NOT_DECODE))
+        }
+        NameConstraints::OID => {
+            let decoded = certificate_extension_value::<NameConstraints>(value);
+            Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
+        }
+        CrlDistributionPoints::OID => {
+            #[cfg(test)]
+            counts::add(&counts::CERT_POINTS_READ, 1);
+            Some(
+                match certificate_extension_value::<CrlDistributionPoints>(value) {
+                    Err(_) => Some(policy::DOES_NOT_DECODE),
+                    Ok(points) => points
+                        .0
+                        .iter()
+                        .any(names_no_crl)
+                        .then_some(NAMELESS_DISTRIBUTION_POINT),
+                },
+            )
+        }
+        SubjectKeyIdentifier::OID => as_type::<SubjectKeyIdentifier>(value),
+        AuthorityKeyIdentifier::OID => {
+            let decoded = certificate_extension_value::<AuthorityKeyIdentifier>(value);
+            Some(decoded.is_err().then_some(policy::DOES_NOT_DECODE))
+        }
+        _ => None,
+    }
 }
 
 /// PATH-038: the words of the message for a cRLDistributionPoints that holds

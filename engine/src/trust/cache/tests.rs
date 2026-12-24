@@ -56,6 +56,33 @@ fn many_searches_read_each_root_and_crl_once() {
     assert_eq!(counts::root_readings(), 2);
 }
 
+/// PATH-013 for a configured root: the roots of the key a path ends at are
+/// decoded once for the verification's 64 searches, and no other root is.
+#[test]
+fn many_searches_read_the_copies_of_a_root_once_and_no_other_root() {
+    let mut store = store(&[]);
+    // The same subject and key with another subjectKeyIdentifier, and a root
+    // of another key.
+    for root in [
+        &include_bytes!("../../../../tests/fixtures/crl-root-other-ski.der")[..],
+        include_bytes!("../../../../tests/fixtures/path-root.der"),
+    ] {
+        store.add_roots(root).unwrap();
+    }
+    assert_eq!(store.root_count(), 3);
+    let options =
+        VerifyOptions::trusted_with_revocation(&store, AT, crate::RevocationPolicy::Disabled);
+    let budget = Budget::default();
+    counts::take();
+    counts::root_copies_read();
+    let verified = verify_inner_budget(MANY, &options, Format::Pe, &budget).unwrap();
+    assert_eq!(verified.signatures.len(), 32);
+    assert_eq!(budget.path_searches.used(), 64);
+    assert_eq!(counts::root_copies_read(), 2);
+    // No search asked for every root decoded.
+    assert_eq!(counts::take().decodes, 0);
+}
+
 /// What one search of `good-pe64.exe` answers under `budget`, with
 /// revocation on, and the work it did.
 fn searched(store: &TrustStore, budget: &Budget) -> (Result<(), VerificationError>, Work) {
@@ -250,4 +277,43 @@ fn a_failure_is_met_again_by_every_search() {
 fn a_store_is_send_and_sync() {
     fn assert<T: Send + Sync + Clone + Default>() {}
     assert::<TrustStore>();
+}
+
+/// PATH-013: what is kept of a root is that root's and is given again, and a copy is read as
+/// itself, whether each root is decoded alone or a search had all decoded.
+#[test]
+fn a_damaged_copy_is_found_for_each_root_it_stands_beside() {
+    let clean = &include_bytes!("../../../../tests/fixtures/path-root.der")[..];
+    let damaged = include_bytes!("../../../../tests/fixtures/path-root-undecodable-aki.der");
+    let store = |last: &[u8]| {
+        let mut store = store(&[]);
+        store.add_roots(clean).unwrap();
+        store.add_roots(last).unwrap();
+        store
+    };
+    for all_decoded in [false, true] {
+        let found = |store: &TrustStore, order: &[usize]| -> Vec<bool> {
+            let budget = Budget::default();
+            let roots = budget.trust.roots(&store.roots);
+            if all_decoded {
+                roots.decoded().unwrap();
+            }
+            let found = |index: &usize| roots.undecodable(*index).unwrap().is_some();
+            counts::root_copies_read();
+            let answers = order.iter().map(found).collect();
+            // Each root once: one reading answers for a root and its copies.
+            assert_eq!(counts::root_copies_read(), 3);
+            answers
+        };
+        // root.der is of another key.
+        assert_eq!(
+            found(&store(damaged), &[1, 0, 2, 1]),
+            [true, false, true, true]
+        );
+        let other = include_bytes!("../../../../tests/fixtures/crl-root-malformed-ski.der");
+        assert_eq!(
+            found(&store(other), &[1, 0, 2, 1]),
+            [false, true, true, false]
+        );
+    }
 }

@@ -31,6 +31,27 @@ tracking"); a release renames that section to its version.
   another signature passes, which it did (owner, PR #393)
   ([migration note](docs/library.md#a-countersignatures-signingtime-follows-rfc-5652);
   TSA-005, TSA-T012).
+- A file whose path ends at a configured root is now refused when that root, or
+  another configured root of its subject and key, has a basicConstraints,
+  keyUsage, extKeyUsage, subjectAltName, nameConstraints,
+  cRLDistributionPoints, subjectKeyIdentifier or authorityKeyIdentifier that
+  does not decode, even beside a clean copy: `certificate_chain_invalid` with
+  `details.reason` `malformed_extension` and `details.certificate_sha256` the
+  root. A path that fails for another reason first keeps its error: a
+  nameConstraints the path builder cannot read is the builder's
+  `details.failure`, such as `bad_der`, when no other root serves, and a CRL
+  from a root whose keyUsage does not decode `invalid_key_usage`. Before, only
+  the first three failed the path, and only in the first copy (a keyUsage in
+  any copy when revocation is checked), and a nameConstraints only when the path
+  builder could not read it and no other root served; the failure for the first
+  three had no details, and was `invalid_timestamp` on a timestamp's chain.
+  A signature whose timestamp's path ends at such a root is set aside before
+  its own certificate-path work, so under `--signatures any` a verification
+  budget only that work would exhaust no longer fails a file that another
+  signature passes, which it did where the timestamp's path passed before
+  (owner, PR #392)
+  ([migration note](docs/library.md#a-configured-root-whose-extension-does-not-decode-fails-the-path);
+  PATH-013, PATH-T016).
 - A certificate whose cRLDistributionPoints or authorityKeyIdentifier has a
   field repeated or out of order now fails the path:
   `certificate_chain_invalid` with `details.reason` `malformed_extension`.

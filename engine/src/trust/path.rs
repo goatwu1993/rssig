@@ -115,6 +115,10 @@ pub(super) enum PathRejection {
     /// only when no other certificate on it carries one, the configured
     /// root included; `certificate` is the first that does.
     ChainCarriesEku(Box<DecodedCertificate>),
+    /// PATH-013, only before the first request (CRL-011): the path passes
+    /// every check but ends at a root with an extension that does not decode.
+    /// Its failure is the result when no other path passes.
+    UndecodableRoot,
     /// A certificate on the path is revoked.
     Revoked,
     /// A certificate on the path has no usable CRL.

@@ -58,8 +58,8 @@ pub(super) struct IssuerKey {
 
 /// What a configured root's KeyUsage says about cRLSign (CRL-015, CRL-053).
 /// A KeyUsage that does not decode cannot show cRLSign, so it does not
-/// permit it: a root's extensions are otherwise not judged (PATH-011,
-/// PATH-T016), and its CRLs fail closed.
+/// permit it, and its CRLs fail closed; without revocation such a root fails
+/// the path that ends at it (PATH-013).
 #[derive(Clone, Copy)]
 pub(super) enum RootCrlSign {
     /// No KeyUsage, or one that includes cRLSign.

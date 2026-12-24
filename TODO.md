@@ -74,7 +74,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T147` | CRL-T146 refactor: Classify the built-in CRL source's failures by typed values, not by what `details` holds |
 | `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
-| `PATH` | `PATH-T075` | PATH-T074 fix: Process rfc822Name and URI name constraints |
+| `PATH` | `PATH-T077` | PATH-T076 fix: Let a source complete a path beside a revoked one to a root whose reported extension does not decode |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
 | `CMS` | `CMS-T021` | CMS-T020 test: Pin that a misplaced attribute of a token's signer is judged before the TSA's certificate path |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
@@ -261,10 +261,6 @@ that.
   `x509-cert` 0.2 has no x400Address [3] choice, so since PATH-013 a path
   certificate whose subjectAltName (or another GeneralNames) holds one fails
   the path, where OpenSSL reads it (`GEN_X400`; found in PR #97).
-- [ ] **PATH-T016** fix: Fail a path that ends at a configured root with one of the eight extensions that does not decode, even beside a clean copy.
-  Owner decision (PR #375): "Reject all eight (Recommended)" (2026-12-23), after the first three and the clean copy (PR #143, 2026-12-01);
-  it changes PATH-011 and PATH-013 (both Decided). Today five damaged ones can pass, and a clean copy loaded first hides any from the path check.
-  Detail in [path-t016.md](docs/tasks/path-t016.md).
 - [ ] **PATH-T019** fix: Decide whether an embedded certificate webpki cannot parse is blamed when no path is found.
   It replaces `untrusted_root`, and hides PATH-008's `invalid_key_usage`.
   Detail in [path-t019.md](docs/tasks/path-t019.md).
@@ -341,6 +337,14 @@ that.
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
   PATH-034 reads one in an issuer, a subject and a TSTInfo `tsa` name. One in a directoryName of a subjectAltName, nameConstraints, authorityKeyIdentifier, cRLDistributionPoints or a CRL entry's certificateIssuer, or in an ediPartyName, still does not decode (x509-cert's `GeneralName`), so the extension is malformed (PATH-013) and the certificate or CRL fails as before; OpenSSL reads them. A UniversalString in an RDN of several attributes is left as it is as well (`der` sorts the attributes, and the placeholder tag could reorder them; `a_universal_string_in_a_multi_valued_rdn_is_left_for_x509_cert_to_refuse`). Reading them accepts more: ask first. Guarded by `an_extension_name_with_a_universal_string_does_not_decode`. Found in PATH-T006.
+- [ ] **PATH-T075** test: Read the roots of a macOS store for extensions that do not decode.
+  A path that ends at such a root fails (PATH-013, PATH-T016). None of the 449 distinct roots of a Linux store and Microsoft's code signing
+  and timestamping lists has one ([path-t016.md](docs/tasks/path-t016.md#real-stores)); no macOS list was reachable.
+- [ ] **PATH-T076** fix: Let a source complete a path beside a revoked one to a root whose reported extension does not decode (owner decision: it accepts more).
+  With `--fetch-crls`, when the first path ends at a root whose basicConstraints, keyUsage or extKeyUsage does not decode, the check before
+  the first request ends the run (PATH-013), though the same file verifies when the other path's CRL is supplied and the first path is revoked or lacks one (CRL-017). For the other
+  five extensions the search goes on. Going on for all eight (`passes_over` in `engine/src/trust.rs`) accepts more: ask first. Pinned by
+  `path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc`. Found in PATH-T016.
 - [ ] **PATH-T070** docs: Reindex the PATH index so Decided PATH-033, PATH-034, PATH-037 and PATH-040 come before Observed entries of their tiers.
   The index's Order puts Decided entries before Observed ones within a tier, but PATH-040 (Decided,
   tier 1, PR #319) took the next free number after Observed PATH-014 to PATH-038, and Decided
@@ -1209,8 +1213,8 @@ that.
 - [ ] **PATH-T064** test: Observe how Windows treats Microsoft's Application Policies in Authenticode's EKU-free rule.
   PATH-007 does not read it as an EKU (owner); Windows unobserved. Detail in
   [path-t064.md](docs/tasks/path-t064.md).
-- [ ] **PATH-T065** fix: Decide whether one public key encoded two ways is one key for CRL-053 and PATH-007 (owner decision).
-  Both compare keys as SubjectPublicKeyInfo bytes, so a compressed and an
+- [ ] **PATH-T065** fix: Decide whether one public key encoded two ways is one key for CRL-053, PATH-007 and PATH-013 (owner decision).
+  Each compares keys as SubjectPublicKeyInfo bytes, so a compressed and an
   uncompressed EC point, or RSA parameters written differently, are two keys.
   Detail in [path-t065.md](docs/tasks/path-t065.md).
 - [ ] **PATH-T061** test: Ask NIST PKITS through the code-signing trust step.

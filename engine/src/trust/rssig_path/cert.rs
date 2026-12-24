@@ -356,6 +356,11 @@ impl<'a> Anchor<'a> {
             Err(error) => Err(error),
         }
     }
+
+    /// Whether both hold one key: the same SubjectPublicKeyInfo as encoded.
+    pub(crate) fn same_key(&self, other: &Anchor<'_>) -> bool {
+        self.spki == other.spki
+    }
 }
 
 /// Where an [`Anchor`]'s fields stand in the root it was read from, so that

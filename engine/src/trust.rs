@@ -1,4 +1,4 @@
-use alloc::{collections::BTreeSet, string::ToString, sync::Arc, vec, vec::Vec};
+use alloc::{collections::BTreeSet, format, string::ToString, sync::Arc, vec, vec::Vec};
 /// What a verification reads of the roots and CRLs, once (LIMIT-T029).
 mod cache;
 #[cfg(test)]
@@ -73,7 +73,9 @@ pub(crate) use cache::TrustCache;
 use core::time::Duration;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 pub(crate) use extensions::subject_alt_name_decodes;
-use extensions::{ExtensionDefect, charge_extensions, extension_defect_error};
+use extensions::{
+    ExtensionDefect, charge_extensions, extension_defect_error, with_extension_defect,
+};
 pub(crate) use listed_points::CertificateScope;
 #[cfg(test)]
 pub(crate) use loaded_crl::mark_crl_number_critical;
@@ -90,6 +92,7 @@ use path::{AcceptedPath, PathBuilder};
 #[cfg(test)]
 pub(crate) use path_check::path_checks_hold_no_usage;
 use path_check::{PathEvaluator, builder_candidates, embedded_certificate, path_error};
+use policy::DOES_NOT_DECODE;
 pub(crate) use policy::PolicyInputs;
 pub(crate) use revocation::SignedAt;
 use revocation::ambiguous_issuer_keys;
@@ -512,15 +515,30 @@ impl TrustStore {
             budget,
             algorithms: ALGORITHMS,
         };
+        // Before the first request a path that ends at an undecodable root is
+        // passed over, and the first such is kept for when no other passes.
+        let passed_over = core::cell::Cell::new(None);
+        let check = |candidate: &path::CandidatePath<'_>| {
+            evaluator.check(candidate)?;
+            if budget.trust.is_before_requests()
+                && let Some(&index) = candidate.anchor_roots.first()
+                && Self::passes_over(&roots, index, passed_over.get().is_some())
+                    .map_err(|_| path::PathRejection::Unreadable)?
+            {
+                passed_over.set(passed_over.get().or(Some(index)));
+                return Err(path::PathRejection::UndecodableRoot);
+            }
+            Ok(())
+        };
         // Test builds only: what rssig's check said of each candidate,
         // replayed to webpki below.
         #[cfg(feature = "path-differential")]
         let recording = differential::Recording::new(budget);
         let path = Builder::search(&signer, &anchors, &request, &|candidate| {
             #[cfg(feature = "path-differential")]
-            return recording.checked(candidate, || evaluator.check(candidate));
+            return recording.checked(candidate, || check(candidate));
             #[cfg(not(feature = "path-differential"))]
-            evaluator.check(candidate)
+            check(candidate)
         });
         // Test builds only: webpki must search alike. rssig's builder's
         // result is the one used.
@@ -540,6 +558,12 @@ impl TrustStore {
         budget.check_path()?;
         budget.hash_bytes.check()?;
         budget.decoded_bytes.check()?;
+        if path.is_err()
+            && let Some(index) = passed_over.get()
+            && let Some(error) = Self::undecodable_root(index, &roots, &requirements, &leaf_report)?
+        {
+            return Err(error.into());
+        }
         let state = evaluator.state.into_inner();
         let path = path.map_err(|failure| {
             path_error(
@@ -589,6 +613,16 @@ impl TrustStore {
             }
             state.warn_ignored_listings(budget, eku == TIME_STAMPING);
         }
+        // PATH-013 for the configured root, judged once the search has ended
+        // and final: rejecting the path in the search would let it go on to
+        // another path, and a file rejected here verify.
+        let index = *path
+            .anchor_roots
+            .first()
+            .context("the accepted path's anchor stands for no configured root")?;
+        if let Some(error) = Self::undecodable_root(index, &roots, &requirements, &leaf_report)? {
+            return Err(error.into());
+        }
         Ok(TrustReport {
             validation_time: requirements.validation_time,
             lifetime_signing: requirements.lifetime_signing,
@@ -600,6 +634,45 @@ impl TrustStore {
                 state.revoked_after_signing(&crls),
             ),
         })
+    }
+
+    /// Whether the search made before the first request goes on past a path
+    /// that ends at the configured root `index`: one PATH-013 fails, unless
+    /// it is the first such path and the root's own report has an extension
+    /// that does not decode. That path has always ended the run here, and
+    /// going on could verify the file: the owner's call (PATH-T076).
+    fn passes_over(roots: &cache::ReadRoots, index: usize, passed_one: bool) -> Result<bool> {
+        if roots.undecodable(index)?.is_none() {
+            return Ok(false);
+        }
+        let report = roots
+            .report(index)?
+            .context("a path's anchor is no configured root")?;
+        Ok(passed_one || report.undecoded_extensions.is_empty())
+    }
+
+    /// The failure of a path that ends at the configured root `index`, when
+    /// it has an extension that does not decode, or another configured root
+    /// of its subject and key has one (PATH-013, PATH-011).
+    fn undecodable_root(
+        index: usize,
+        roots: &cache::ReadRoots,
+        requirements: &SignerRequirements,
+        leaf_report: &CertificateReport,
+    ) -> Result<Option<VerificationError>> {
+        let Some((root, extension)) = roots.undecodable(index)? else {
+            return Ok(None);
+        };
+        let extension = crate::oid::dotted(&extension);
+        let error = VerificationError::new(
+            ErrorCode::CertificateChainInvalid,
+            Stage::CertificateChain,
+            format!("configured root extension {extension} {DOES_NOT_DECODE}"),
+        );
+        let error = with_extension_defect(error, &root, "malformed_extension", &extension)
+            .detail("certificate", leaf_report)
+            .detail("required_eku", requirements.eku_oid.to_string());
+        Ok(Some(requirements.lifetime_details(error)))
     }
 
     /// Charge the loaded roots and CRLs to the hash and decode budgets.
@@ -681,18 +754,6 @@ impl TrustStore {
             None => None,
         }
         .context("the accepted path's anchor stands for no configured root")?;
-        // A root is a key and is not judged (PATH-011), but until
-        // PATH-T010 a path to a root whose report could not be built
-        // failed here. Accepting it is the owner's call (PATH-T016), so
-        // the rejection stays.
-        // It is untyped, as the report failure was, so each caller
-        // still gives it its own code and stage.
-        if let Some(undecoded) = root.undecoded_extensions.first() {
-            anyhow::bail!(
-                "configured root extension {} cannot be decoded for its report",
-                undecoded.oid
-            );
-        }
         chain.push(root);
         Ok(chain)
     }

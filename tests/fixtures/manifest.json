@@ -419,7 +419,10 @@
       "sha256": "5e7a2e5696619a50e2262033879dfe7e6e0bf17bf3753d8ac4501200fc639276",
       "bytes": 3760,
       "description": "RFC 3161 timestamp with valid binding to the publisher signature and dedicated TSA EKU.",
-      "generator": "engine/src/tests.rs::regenerate_core_fixtures"
+      "generator": "engine/src/tests.rs::regenerate_core_fixtures",
+      "cases": [
+        "path-013-bad-tsa-root-malformed-ski"
+      ]
     },
     {
       "file": "good.crl",
@@ -10083,7 +10086,7 @@
       "file": "path-root-crldp-empty-point.der",
       "sha256": "1dac542dbf2a687541e628ee04dcb32ab1186eb2bdad4e62a2992b6514c2f548",
       "bytes": 399,
-      "description": "PATH-038 with PATH-011: the PATH-T001 root (key 40) re-signed with a noncritical cRLDistributionPoints holding one empty DistributionPoint, which RFC 5280 section 4.2.1.13 forbids. A configured root is a key and its extensions are not judged. Expected outcome under the linked configuration: good-path-basic.exe verifies with a trusted chain.",
+      "description": "PATH-038 with PATH-011: the PATH-T001 root (key 40) re-signed with a noncritical cRLDistributionPoints holding one empty DistributionPoint, which RFC 5280 section 4.2.1.13 forbids. It decodes, which is all PATH-013 asks of a configured root's extensions. Expected outcome under the linked configuration: good-path-basic.exe verifies with a trusted chain.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -10093,6 +10096,233 @@
       },
       "cases": [
         "path-011-a-root-whose-distribution-point-names-no-crl-is-a-key"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-bc.der",
+      "sha256": "6492e89ed4ed4b3be6ff69d8813de44243ad7586757df78900625ac8ae5351dc",
+      "bytes": 382,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical basicConstraints whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails the path, alone and beside path-root.der in either order: certificate_chain_invalid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-bc",
+        "path-013-bad-root-malformed-bc-beside-a-clean-copy",
+        "path-013-bad-root-malformed-bc-before-a-clean-copy",
+        "path-013-bad-root-malformed-bc-with-a-path-to-another-root"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-ku.der",
+      "sha256": "28b7185bafbf0da1939258566046857619391ef39f1cbb52a84c94b3703aff51",
+      "bytes": 382,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical keyUsage whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails the path, alone and beside path-root.der in either order: certificate_chain_invalid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-ku",
+        "path-013-bad-root-malformed-ku-beside-a-clean-copy",
+        "path-013-bad-root-malformed-ku-before-a-clean-copy"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-eku.der",
+      "sha256": "f448c2a9d0be99df03821da2959fd7868b6444cf0ca2200e15c7fab309903f5a",
+      "bytes": 399,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical extKeyUsage whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails the path, alone and beside path-root.der in either order: certificate_chain_invalid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-eku",
+        "path-013-bad-root-malformed-eku-beside-a-clean-copy",
+        "path-013-bad-root-malformed-eku-before-a-clean-copy"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-san.der",
+      "sha256": "02124416f3da0d12029433f4a7ba50072a4ff69b5e2483f9f773209ab1ad654e",
+      "bytes": 399,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical subjectAltName whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails the path, alone and beside path-root.der in either order: certificate_chain_invalid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-san",
+        "path-013-bad-root-malformed-san-beside-a-clean-copy",
+        "path-013-bad-root-malformed-san-before-a-clean-copy"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-nc.der",
+      "sha256": "034241583ed0802057213797e86c19b6ed2a5f1fe381b051ca011473e8b8283d",
+      "bytes": 398,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical nameConstraints whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails while the path is built (`bad_der`), and beside path-root.der in either order: certificate_chain_invalid with details.reason malformed_extension.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-nc",
+        "path-013-bad-root-malformed-nc-beside-a-clean-copy",
+        "path-013-bad-root-malformed-nc-before-a-clean-copy",
+        "path-013-bad-fetch-reports-the-damaged-root-beside-a-path-the-builder-refuses"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-crldp.der",
+      "sha256": "11e8f81cabbc933e6a45895f38d499db6c4a311edd9e30e1aeda1dc531906fe0",
+      "bytes": 398,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical cRLDistributionPoints whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails the path, alone and beside path-root.der in either order: certificate_chain_invalid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-crldp",
+        "path-013-bad-root-malformed-crldp-beside-a-clean-copy",
+        "path-013-bad-root-malformed-crldp-before-a-clean-copy"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-ski.der",
+      "sha256": "9e85b1837af1d1cb51556a533f05070a93996fa822fd70c3bd610bd07923970d",
+      "bytes": 367,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical subjectKeyIdentifier whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails the path, alone and beside path-root.der in either order: certificate_chain_invalid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-ski",
+        "path-013-bad-root-malformed-ski-beside-a-clean-copy",
+        "path-013-bad-root-malformed-ski-before-a-clean-copy",
+        "path-013-bad-root-malformed-ski-with-a-path-to-another-root",
+        "path-013-bad-fetch-reports-a-ca-without-key-cert-sign-under-a-damaged-root",
+        "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-aki.der",
+      "sha256": "6081d8e9566689acdab72fb31a3171b980e89163cacd16c033c5d0d4dc216992",
+      "bytes": 365,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical authorityKeyIdentifier whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails the path, alone and beside path-root.der in either order: certificate_chain_invalid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-aki",
+        "path-013-bad-root-malformed-aki-beside-a-clean-copy",
+        "path-013-bad-root-malformed-aki-before-a-clean-copy",
+        "path-013-bad-root-malformed-aki-with-revocation",
+        "path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation",
+        "path-013-bad-root-malformed-aki-for-a-signer-without-an-eku",
+        "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys",
+        "path-013-bad-fetch-names-the-damaged-root-of-the-first-of-two-paths"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-nc-other-name.der",
+      "sha256": "c9c3e40f1fa8cc9102d962d7002938c59c7e99c6f3a5e63552e0ea60b5f0604d",
+      "bytes": 406,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical nameConstraints whose value excludes an otherName whose value is a NULL, which the path builder does not read, so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails the path, alone and beside path-root.der in either order: certificate_chain_invalid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-nc-other-name",
+        "path-013-bad-root-malformed-nc-other-name-beside-a-clean-copy",
+        "path-013-bad-root-malformed-nc-other-name-before-a-clean-copy"
+      ]
+    },
+    {
+      "file": "path-root-undecodable-eku-padded-purpose.der",
+      "sha256": "ef714cda551fd207c89238eeed92fecbf3dc49081143dc73b86e9846b633110a",
+      "bytes": 421,
+      "description": "PATH-013 with PATH-011 (PATH-T016): the PATH-T001 root (key 40) re-signed with a noncritical extKeyUsage whose value lists codeSigning and 2b 06 01 05 05 07 03 80 08, a padded arc that is no DER OID (PATH-033), so it does not decode as that extension. Expected outcome under the linked configurations: good-path-basic.exe fails the path, alone and beside path-root.der in either order: certificate_chain_invalid.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-malformed-eku-padded-purpose",
+        "path-013-bad-root-malformed-eku-padded-purpose-beside-a-clean-copy",
+        "path-013-bad-root-malformed-eku-padded-purpose-before-a-clean-copy"
+      ]
+    },
+    {
+      "file": "path-other-root-undecodable-ski.der",
+      "sha256": "7124ab6b03b8b953ce39780748f42c7ccc432fcb9deaf50bd5b40409834b93a2",
+      "bytes": 379,
+      "description": "PATH-013 with CRL-011 (PATH-T016): the PATH-T001 other root re-signed with a noncritical subjectKeyIdentifier whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations, with --fetch-crls: a source's CRL for the path to path-root.der still completes good-path-cross-first.exe, without it the revocation of the path to this root stands, and a CRL that completes the path to this root leaves the file failing with details.reason malformed_extension; beside path-root-undecodable-aki.der both paths end at a damaged root and the file fails before any request, naming this one, the first path's.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
+        "path-013-bad-fetch-keeps-the-revocation-of-a-path-to-a-damaged-root",
+        "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
+        "path-013-bad-fetch-names-the-damaged-root-of-the-first-of-two-paths",
+        "path-013-bad-fetch-reports-the-damaged-root-beside-a-path-the-builder-refuses"
+      ]
+    },
+    {
+      "file": "path-other-root-undecodable-bc.der",
+      "sha256": "0d42da6bc097890c3bf959325af925dd0e03e1a03586f2000a7378c5bf6ad68a",
+      "bytes": 394,
+      "description": "PATH-013 with CRL-011 (PATH-T016): the PATH-T001 other root re-signed with a noncritical basicConstraints whose value is SEQUENCE { NULL }, so it does not decode as that extension. Expected outcome under the linked configurations, with --fetch-crls: as the only copy of its root it fails good-path-cross-first.exe before any request, certificate_chain_invalid with details.reason malformed_extension, as before PATH-T016 (PATH-T076); beside a clean copy configured first, a source's CRL for the path to path-root.der completes the file.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
       ]
     },
     {
@@ -10511,7 +10741,8 @@
         "crl-029-fetch-path-failing-key-usage-with-unusable-crl-keeps-the-crl-failure",
         "crl-029-fetch-path-failing-key-usage-with-revoked-issuer-is-revoked",
         "path-008-bad-ca-ku",
-        "crl-027-fetch-path-failing-key-usage-asks-nothing"
+        "crl-027-fetch-path-failing-key-usage-asks-nothing",
+        "path-013-bad-fetch-reports-a-ca-without-key-cert-sign-under-a-damaged-root"
       ]
     },
     {
@@ -10688,7 +10919,8 @@
         "path-007-bad-leaf-no-eku-under-constrained-root-and-root-eku-without-revocation",
         "path-007-bad-leaf-no-eku-under-root-and-other-name-root-eku",
         "path-007-bad-leaf-no-eku-under-other-name-root-eku-and-root",
-        "path-007-good-leaf-no-eku-under-root-app-policies"
+        "path-007-good-leaf-no-eku-under-root-app-policies",
+        "path-013-bad-root-malformed-aki-for-a-signer-without-an-eku"
       ]
     },
     {
@@ -11302,7 +11534,40 @@
         "crl-009-partition-naming-the-issuer-under-a-private-tag-is-rejected",
         "crl-053-same-key-root-with-name-differing-in-a-non-ascii-space-is-another-issuer",
         "crl-067-partition-whose-point-follows-its-role-is-rejected",
-        "crl-067-remove-from-crl-releases-beside-such-a-partition"
+        "crl-067-remove-from-crl-releases-beside-such-a-partition",
+        "path-013-bad-root-malformed-bc",
+        "path-013-bad-root-malformed-bc-beside-a-clean-copy",
+        "path-013-bad-root-malformed-bc-before-a-clean-copy",
+        "path-013-bad-root-malformed-ku",
+        "path-013-bad-root-malformed-ku-beside-a-clean-copy",
+        "path-013-bad-root-malformed-ku-before-a-clean-copy",
+        "path-013-bad-root-malformed-eku",
+        "path-013-bad-root-malformed-eku-beside-a-clean-copy",
+        "path-013-bad-root-malformed-eku-before-a-clean-copy",
+        "path-013-bad-root-malformed-san",
+        "path-013-bad-root-malformed-san-beside-a-clean-copy",
+        "path-013-bad-root-malformed-san-before-a-clean-copy",
+        "path-013-bad-root-malformed-nc",
+        "path-013-bad-root-malformed-nc-beside-a-clean-copy",
+        "path-013-bad-root-malformed-nc-before-a-clean-copy",
+        "path-013-bad-root-malformed-crldp",
+        "path-013-bad-root-malformed-crldp-beside-a-clean-copy",
+        "path-013-bad-root-malformed-crldp-before-a-clean-copy",
+        "path-013-bad-root-malformed-ski",
+        "path-013-bad-root-malformed-ski-beside-a-clean-copy",
+        "path-013-bad-root-malformed-ski-before-a-clean-copy",
+        "path-013-bad-root-malformed-aki",
+        "path-013-bad-root-malformed-aki-beside-a-clean-copy",
+        "path-013-bad-root-malformed-aki-before-a-clean-copy",
+        "path-013-bad-root-malformed-nc-other-name",
+        "path-013-bad-root-malformed-nc-other-name-beside-a-clean-copy",
+        "path-013-bad-root-malformed-nc-other-name-before-a-clean-copy",
+        "path-013-bad-root-malformed-eku-padded-purpose",
+        "path-013-bad-root-malformed-eku-padded-purpose-beside-a-clean-copy",
+        "path-013-bad-root-malformed-eku-padded-purpose-before-a-clean-copy",
+        "path-013-bad-root-malformed-aki-with-revocation",
+        "path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation",
+        "path-013-good-damaged-root-of-another-key"
       ]
     },
     {
@@ -11405,7 +11670,14 @@
         "crl-027-cross-revoked-path-beside-path-without-crl-names-it",
         "crl-017-cross-revoked-path-beside-covered-path-verifies",
         "crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it",
-        "crl-022-fetch-replaces-the-path-with-a-not-yet-valid-crl-beside-a-revoked-path"
+        "crl-022-fetch-replaces-the-path-with-a-not-yet-valid-crl-beside-a-revoked-path",
+        "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
+        "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
+        "path-013-bad-fetch-keeps-the-revocation-of-a-path-to-a-damaged-root",
+        "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
+        "path-013-bad-fetch-names-the-damaged-root-of-the-first-of-two-paths",
+        "path-013-bad-fetch-reports-the-damaged-root-beside-a-path-the-builder-refuses",
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
       ]
     },
     {
@@ -11426,7 +11698,8 @@
         "crl-008-self-issued-rollover-with-a-differently-encoded-crl-is-rejected",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
-        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
+        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies",
+        "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys"
       ]
     },
     {
@@ -11477,7 +11750,9 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-010-good-cross-last"
+        "path-010-good-cross-last",
+        "path-013-bad-root-malformed-bc-with-a-path-to-another-root",
+        "path-013-bad-root-malformed-ski-with-a-path-to-another-root"
       ]
     },
     {
@@ -11886,7 +12161,16 @@
         "crl-010-partition-named-with-a-non-ascii-space-is-out-of-scope",
         "crl-010-seventeen-relative-points-partition-beside-full-crl-unusable",
         "crl-010-seventeen-relative-points-partition-before-full-crl-unusable",
-        "crl-010-seventeen-relative-points-full-crl"
+        "crl-010-seventeen-relative-points-full-crl",
+        "path-013-bad-root-malformed-aki-with-revocation",
+        "path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation",
+        "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
+        "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
+        "path-013-bad-fetch-keeps-the-revocation-of-a-path-to-a-damaged-root",
+        "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
+        "path-013-bad-fetch-names-the-damaged-root-of-the-first-of-two-paths",
+        "path-013-bad-fetch-reports-the-damaged-root-beside-a-path-the-builder-refuses",
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
       ]
     },
     {
@@ -12116,7 +12400,8 @@
         "path-007-bad-leaf-no-eku-cross-root-under-other-root-and-root-eku",
         "path-007-bad-leaf-no-eku-cross-root-under-root-eku-and-other-root",
         "path-007-good-leaf-no-eku-cross-root-under-other-root",
-        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root"
+        "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
+        "path-013-bad-fetch-completes-the-path-to-a-damaged-root"
       ]
     },
     {
@@ -12144,7 +12429,10 @@
         "path-007-good-leaf-no-eku-cross-root-under-other-root",
         "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
         "path-013-good-rollover-beside-a-misordered-cross-certificate",
-        "path-013-good-second-root-beside-a-misordered-cross-certificate"
+        "path-013-good-second-root-beside-a-misordered-cross-certificate",
+        "path-013-bad-root-malformed-bc-with-a-path-to-another-root",
+        "path-013-bad-root-malformed-ski-with-a-path-to-another-root",
+        "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc"
       ]
     },
     {
@@ -12631,7 +12919,13 @@
         "crl-067-partition-whose-point-follows-its-role-is-rejected",
         "crl-067-partition-with-a-repeated-role-is-rejected",
         "crl-067-source-replaces-such-a-partition-that-lists-the-signer",
-        "crl-067-remove-from-crl-releases-beside-such-a-partition"
+        "crl-067-remove-from-crl-releases-beside-such-a-partition",
+        "path-013-bad-root-malformed-aki-with-revocation",
+        "path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation",
+        "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys",
+        "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
+        "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
+        "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root"
       ]
     },
     {
@@ -12810,7 +13104,34 @@
         "crl-067-partition-with-a-repeated-role-is-rejected",
         "crl-067-source-replaces-such-a-partition-that-lists-the-signer",
         "crl-067-remove-from-crl-releases-beside-such-a-partition",
-        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies"
+        "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies",
+        "path-013-bad-root-malformed-bc-beside-a-clean-copy",
+        "path-013-bad-root-malformed-bc-before-a-clean-copy",
+        "path-013-bad-root-malformed-ku-beside-a-clean-copy",
+        "path-013-bad-root-malformed-ku-before-a-clean-copy",
+        "path-013-bad-root-malformed-eku-beside-a-clean-copy",
+        "path-013-bad-root-malformed-eku-before-a-clean-copy",
+        "path-013-bad-root-malformed-san-beside-a-clean-copy",
+        "path-013-bad-root-malformed-san-before-a-clean-copy",
+        "path-013-bad-root-malformed-nc-beside-a-clean-copy",
+        "path-013-bad-root-malformed-nc-before-a-clean-copy",
+        "path-013-bad-root-malformed-crldp-beside-a-clean-copy",
+        "path-013-bad-root-malformed-crldp-before-a-clean-copy",
+        "path-013-bad-root-malformed-ski-beside-a-clean-copy",
+        "path-013-bad-root-malformed-ski-before-a-clean-copy",
+        "path-013-bad-root-malformed-aki-beside-a-clean-copy",
+        "path-013-bad-root-malformed-aki-before-a-clean-copy",
+        "path-013-bad-root-malformed-nc-other-name-beside-a-clean-copy",
+        "path-013-bad-root-malformed-nc-other-name-before-a-clean-copy",
+        "path-013-bad-root-malformed-eku-padded-purpose-beside-a-clean-copy",
+        "path-013-bad-root-malformed-eku-padded-purpose-before-a-clean-copy",
+        "path-013-bad-root-malformed-aki-beside-a-clean-copy-with-revocation",
+        "path-013-good-damaged-root-of-another-key",
+        "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
+        "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
+        "path-013-bad-fetch-keeps-the-revocation-of-a-path-to-a-damaged-root",
+        "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
       ]
     },
     {
@@ -12925,7 +13246,8 @@
         "crl-008-self-issued-rollover-with-both-crls-is-rejected",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected",
         "crl-058-rollover-with-an-unidentified-crl-tied-with-an-identified-one-is-rejected-reversed",
-        "path-013-good-rollover-beside-a-misordered-cross-certificate"
+        "path-013-good-rollover-beside-a-misordered-cross-certificate",
+        "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys"
       ]
     },
     {
@@ -17040,7 +17362,9 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-042-issuer-with-malformed-ski-cannot-disprove-another-keys-crl"
+        "crl-042-issuer-with-malformed-ski-cannot-disprove-another-keys-crl",
+        "path-013-bad-tsa-root-malformed-ski",
+        "path-013-good-damaged-root-of-another-key"
       ]
     },
     {
@@ -17633,7 +17957,8 @@
         "crl-061-a-crl-with-an-empty-body-line-beside-a-good-crl-leaves-status-unknown",
         "crl-061-the-same-crl-unreadable-then-loaded-decides-good",
         "crl-061-the-same-crl-loaded-then-unreadable-decides-good",
-        "crl-067-source-replaces-such-a-partition-that-lists-the-signer"
+        "crl-067-source-replaces-such-a-partition-that-lists-the-signer",
+        "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root"
       ]
     },
     {
@@ -18159,7 +18484,8 @@
         "crl-047-fetch-source-abort-stops-requests",
         "crl-036-chain-unknown-names-missing-and-not-yet-valid-crl",
         "crl-020-fetch-completes-missing-and-not-yet-valid-crl",
-        "limit-002-a-store-of-64-crls-asks-nothing"
+        "limit-002-a-store-of-64-crls-asks-nothing",
+        "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root"
       ]
     },
     {
@@ -18371,7 +18697,11 @@
         "crl-017-fetch-completes-the-path-without-a-crl-beside-a-revoked-path",
         "crl-027-fetch-revocation-stands-when-the-other-path-stays-without-crl",
         "crl-031-cross-revoked-path-beside-path-with-not-yet-valid-crl-names-it",
-        "crl-022-fetch-replaces-the-path-with-a-not-yet-valid-crl-beside-a-revoked-path"
+        "crl-022-fetch-replaces-the-path-with-a-not-yet-valid-crl-beside-a-revoked-path",
+        "path-013-good-fetch-completes-a-path-beside-a-revoked-one-to-a-damaged-root",
+        "path-013-good-fetch-beside-a-revoked-path-to-a-root-with-a-copy-with-malformed-bc",
+        "path-013-bad-fetch-keeps-the-revocation-of-a-path-to-a-damaged-root",
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
       ]
     },
     {

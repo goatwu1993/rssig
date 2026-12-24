@@ -231,9 +231,7 @@ to keep another extension does not loosen it:
   there, as for PATH-013: a signer or timestamp signer with a critical SCT
   list verifies (cases of a signer, an RFC 3161 token's TSA certificate and
   a countersignature's with one).
-- A configured root is a key (PATH-011): its extensions are not judged,
-  but for PATH-007's rule for a signer without an extKeyUsage, which reads
-  whether a root carries one.
+- A configured root is a key (PATH-011) and is not judged by this rule.
 
 - **Status:** Decided
 - **Decided by:** written argument, PR #40 (PATH-T001); enforced by rssig
@@ -472,7 +470,7 @@ a byte above 0x7F does not decode.
 - Refusing an intermediate for its fields can accept more, as refusing any
   candidate can: a file whose first path runs through one and failed only
   after that path was chosen (`ambiguous_issuer_keys`, CRL-008, or a root
-  whose extension does not decode, PATH-T016) or at a work limit now goes on
+  whose extension does not decode, below) or at a work limit now goes on
   to a later path, and verifies when that one is valid on its own (a case of
   a key rollover and one of a second root).
 - The signer is on every path, so it fails before any path is built (after
@@ -541,27 +539,77 @@ a byte above 0x7F does not decode.
   the report marks it (PATH-015). So a signature whose path goes around a
   candidate with a malformed basicConstraints verifies and reports that
   candidate.
-- A configured root is a key (PATH-011): its extensions are not judged (but
-  for PATH-007's rule for a signer without an extKeyUsage, which reads only
-  whether a root carries one), and one whose subjectKeyIdentifier does not decode still reads as having none
-  (CRL-042). One exception stands, by history and not by this rule: a path
-  that ends at a root whose basicConstraints, keyUsage or extKeyUsage does
-  not decode fails as it did when that root's report could not be built
-  (a root that repeats one of them is refused when the roots are loaded, by
-  rssig's path builder's reading of the root, PATH-011): `certificate_chain_invalid` at `certificate_chain` for a
-  signer, with a message that names the extension and no details. With
-  revocation on, a CRL from a root whose keyUsage does not decode fails first:
-  that keyUsage cannot show cRLSign (CRL-053), so the CRL is
-  `invalid_key_usage` at `revocation`. The exception
-  is to become the rule for all eight extensions (owner, PR #375, 2026-12-23:
-  PATH-T016).
+- A configured root is a key (PATH-011), but one that cannot be read is not
+  trusted as one: a path fails when the configured root it ends at, or any
+  other configured root of that root's subject and key, carries one of the
+  eight extensions and it does not decode, critical or not, even beside a
+  clean copy, in any order (cases of each extension alone, and with a clean
+  copy first and last).
+  - Subjects compare as CRL-053 compares those of an anchor's roots, and keys
+    as encoded (one key encoded two ways is PATH-T065), whatever the roots'
+    name constraints. A damaged root of another subject or key fails nothing
+    (a case), nor does one whose key only an intermediate has
+    (`a_damaged_root_counts_for_the_paths_of_its_subject_and_key_only`).
+  - An extKeyUsage with a purpose that is no DER OID counts as one that does
+    not decode, as a report has it (PATH-033; a case), though a path
+    certificate with one passes: a path to such a root failed before too.
+  - Only decoding is judged: not a point that names no CRL (PATH-038), a
+    policy extension (PATH-028), a repeat (PATH-014; of a repeated
+    subjectKeyIdentifier each instance must decode) or an unknown critical
+    extension (PATH-006).
+  - It is judged on the path the search accepted, after its revocation, when
+    that is checked, and `ambiguous_issuer_keys` (CRL-008), and is final: the search does not go on
+    to another path, which could accept a file that failed before (CRL-017
+    names this exception; cases of a
+    file with a valid path to another root, and one of a file whose
+    `ambiguous_issuer_keys` comes first). So a CRL
+    from a root whose keyUsage does not decode is still `invalid_key_usage`
+    at `revocation` (CRL-053), and a CRL judged under a root whose
+    subjectKeyIdentifier does not decode keeps CRL-042's failure. PATH-007's
+    `chain_carries_eku` comes before it too, and so does the path builder's
+    own failure, such as `bad_der` (a case), for a nameConstraints it cannot
+    read itself, when no other root serves. An RDP signer's next usage is a search of its own
+    (`a_root_that_does_not_decode_leaves_the_next_usage_to_be_tried`).
+  - With `--fetch-crls` the verification without revocation made before the
+    first request (CRL-011) judges the root too, and a file with no other
+    path asks nothing (a case, and one whose two paths both end at such a
+    root, where the first path's is named, and one whose other path the path
+    builder refuses); a file whose only path fails another check keeps that
+    failure (a case). Its search goes on past a path that ends at
+    such a root, since that path may be revoked and a source complete another
+    (CRL-017, CRL-022, CRL-027; a case of each result); the verification with
+    revocation still decides the file, and the root's failure is final there
+    (a case, and the test below). One path ends the run there, as before
+    PATH-T016 (a case): the first such path, when the report of the root it
+    ends at has an extension that does not decode (PATH-015). Going on past it
+    accepts more, so that is the owner's to decide (PATH-T076;
+    `a_source_is_asked_past_every_damaged_root_unless_the_first_was_judged_before`).
+  - The failure is `certificate_chain_invalid` at `certificate_chain`, a
+    timestamp's chain included (a case), with `details.reason`
+    `malformed_extension`, `details.certificate_sha256` the first such root in
+    configuration order and `details.extension` the OID of the first such
+    extension in it;
+    `details.certificate` is the signer's report, and `required_eku`,
+    `lifetime_signing` and `signing_time` are there as for a failed path
+    search (TIME-013).
+  - A signature whose timestamp's path ends at such a root is set aside, as
+    any that fails on its own is, before its own certificate-path work: so
+    under `--signatures any` a verification budget only that work would have
+    exhausted does not fail a file another signature passes (the owner's
+    answer of 2026-12-24, below).
 
 - **Status:** Decided
 - **Decided by:** owner, PR #97 (PATH-T002); the report and integrity-only
   rule by the owner's answer of 2026-11-27, "follow OpenSSL", applied in
   PR #108 (PATH-T010); a field repeated or out of order by the owner, PR #380
   (2026-12-23, PATH-T071, in the Claude conversation's question dialog,
-  "Refuse it (Recommended)")
+  "Refuse it (Recommended)"); a configured root's extension by the owner: the
+  first three, and that a clean copy does not serve, PR #143 (2026-12-01), and
+  all eight, PR #375 (2026-12-23, "Reject all eight (Recommended)"), carried
+  out in PATH-T016; that a signature whose timestamp's path ends at such a
+  root is set aside before its own path work, which can accept a file main
+  refused, PR #392 (2026-12-24, "Allow it now (Recommended)"), as for CMS-019
+  and TSA-005
 - **Pins:** acceptance
 - **Sources:**
   - OpenSSL 3.3 (7f736187) decodes a certificate's extensions only when it
@@ -616,6 +664,16 @@ a byte above 0x7F does not decode.
     subjectAltName or cRLDistributionPoints past their outer SEQUENCE
     without name constraints or its own revocation check, which rssig does
     not use.
+  - A configured root: OpenSSL 3a3f1356 marks a root like any certificate
+    (`crypto/x509/v3_purp.c:663`, `:711`, `:755`, `:773`, `:777`, `:809`,
+    `:812`, `:819`), and one so marked is no issuer of the certificate below
+    it (`:1297-1299`; `crypto/x509/x509_vfy.c:505-516`), so a clean copy
+    serves beside it (OpenSSL 3.0.13, run on such roots). Bouncy Castle
+    e03fee0b decodes a root's basicConstraints and keyUsage when it builds the
+    certificate (`X509CertificateObject.java:43`, `:311-360`) and no other of
+    the eight. rssig rejects more than either, by the owner's answers. Where
+    it is judged, after the search and not in it, is the agent's call: the
+    search never goes on to a path that accepts a file refused before.
   - Not followed: OpenSSL decodes an IA5String without checking its
     characters (`crypto/asn1/tasn_dec.c:930-977`, `asn1_ex_c2i` copies the
     bytes), so it accepts a subjectAltName or cRLDistributionPoints name
@@ -648,15 +706,28 @@ a byte above 0x7F does not decode.
   `a_general_names_is_read_in_any_order_and_never_with_misordered_fields` in
   `engine/src/tests/set_order.rs`;
   `a_name_constraints_list_stands_once_and_in_order` in
-  `engine/src/trust/rssig_path/tests.rs`.
+  `engine/src/trust/rssig_path/tests.rs`. For a configured root:
+  `only_the_eight_extensions_that_do_not_decode_count_for_a_root` in
+  `engine/src/trust/extensions/tests.rs`;
+  `a_path_to_a_root_with_an_extension_that_does_not_decode_fails`,
+  `a_damaged_root_counts_for_the_paths_of_its_subject_and_key_only`,
+  `a_root_that_does_not_decode_is_reported_with_the_lifetime_details` and
+  `a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any` in
+  `engine/src/tests/certificate_paths.rs`;
+  `a_damaged_tsa_root_sets_a_signature_aside_before_its_path` in
+  `engine/src/tests/cms_audit.rs` (what the answer of 2026-12-24 allows);
+  `many_searches_read_the_copies_of_a_root_once_and_no_other_root` and
+  `a_damaged_copy_is_found_for_each_root_it_stands_beside` in
+  `engine/src/trust/cache/tests.rs`.
 - **Note:** Before this entry a malformed basicConstraints, keyUsage or
   extKeyUsage already failed the path from either certificate, and a
   nameConstraints from an intermediate, with a message from the decoder and no
   `details.reason`; the others, and nameConstraints in the leaf, read as
-  absent and the path stood. The configured root is exempt as every anchor
-  rule is (PATH-011); OpenSSL also judges a root it finds in its store. With
-  revocation on, a root whose keyUsage does not decode signs no usable CRL
-  (CRL-053), which is a CRL rule, not this one.
+  absent and the path stood. Before PATH-T016 a configured root failed the
+  path only for its basicConstraints, keyUsage or extKeyUsage, only when it
+  was the first root its anchor stands for, and without details, as
+  `invalid_timestamp` at `timestamp` on a timestamp's chain; a nameConstraints
+  the path builder reads failed as it does now.
 
 ### PATH-027: Certificate policies are processed by RFC 5280 section 6.1 with fixed inputs
 
@@ -942,9 +1013,7 @@ equal. It is judged where PATH-013 is, and reported the same way:
   the repeat: before it, one that repeated its basicConstraints, keyUsage or
   extKeyUsage failed with `invalid_certificate`, as its report could not be
   built. The report now marks the repeat (PATH-015).
-- A configured root is a key (PATH-011) and is not judged, but for
-  PATH-007's rule for a signer without an extKeyUsage, which reads only
-  whether a root carries one.
+- A configured root is a key (PATH-011) and is not judged by this rule.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -1539,7 +1608,8 @@ a signer and in an intermediate (a case of each).
 - Integrity-only verification builds no path, so the rule does not apply
   there, as for PATH-013 (a case pins that a signer with an empty point
   verifies under `--integrity-only`). A configured root is a key (PATH-011)
-  and is not judged (PATH-011's case of a root whose distribution point names
+  and is not judged by this rule: such a cRLDistributionPoints decodes, which
+  is all PATH-013 asks of a root's (PATH-011's case of a root whose distribution point names
   no CRL verifies), where OpenSSL rejects such a root too, as it judges a
   root's extensions for PATH-013 (`ossl_x509_likely_issued` fails on it,
   `v3_purp.c:1297-1299`, so it links nothing to it): that acceptance is
@@ -2002,7 +2072,10 @@ Only subject, public key and name constraints are taken from a configured
 root. Its expiry, self-signature, BasicConstraints, path length, KeyUsage and
 EKU are not checked as path rules, at the validation time or at a lifetime
 signing time, so a lifetime path through a root re-issued after the signing
-time is accepted. One path rule reads whether a root carries an extKeyUsage
+time is accepted. That holds for what a root's extensions say, not for
+whether they can be read: a path fails when a configured root of its anchor's
+subject and key carries one of the eight extensions PATH-013 names and it
+does not decode, which PATH-013 states. One path rule reads whether a root carries an extKeyUsage
 at all: an Authenticode signer without one (but an MSIX/AppX signer,
 PATH-T063) is accepted only when no configured root of the anchor's key, nor
 of the key of a certificate on the path, carries one (PATH-007). One CRL rule reads its KeyUsage: a root whose KeyUsage is
@@ -2016,7 +2089,9 @@ any root for the same anchor (CRL-015, CRL-053).
   cRLSign signs no usable CRL; CRL-053 for several roots or one that does not
   decode); it is not a path rule. Since PR #290 whether a root carries an
   extKeyUsage is read for PATH-007's rule for a signer without one (owner, PR #290,
-  PATH-T054); what it lists is not read (PATH-T037)
+  PATH-T054); what it lists is not read (PATH-T037). That an extension that
+  does not decode fails the path: owner, PR #143 (2026-12-01) and PR #375
+  (2026-12-23), PATH-T016
 - **Pins:** acceptance
 - **Sources:**
   - rssig's path builder (`Anchor::read` in `rssig_path/cert.rs`, which root
@@ -2024,7 +2099,8 @@ any root for the same anchor (CRL-015, CRL-053).
     anchor is subject, key and name constraints, as webpki 0.103.16
     `anchor_from_trusted_cert`, which it was matched against, reads one.
   - RFC 5280 section 6.1.1 (d): trust anchor information is a name and key,
-    optionally with constraints.
+    optionally with constraints. Failing a path for a root's extension that
+    does not decode departs from it and rejects more (PATH-013).
 - **Note:** the cases pin the rule at the validation time only; no case pins
   a root re-issued after a lifetime signing time (PATH-T008). A case pins
   that a root whose cRLDistributionPoints holds a point that names no CRL
@@ -2159,7 +2235,10 @@ of two failures of one rank the search keeps the one tried first whatever
 either holds, such as two issuers of one name and key that are both expired.
 The kept failure is the [decisive failure](glossary.md), which `path_error`
 reports unless one of rssig's rules replaces it, and none does when a
-search limit decides: a kept revocation or unknown status by the revocation
+search limit decides, but for one in the verification before the first
+request (CRL-011): there a path passed over for its root (PATH-013) ranks as
+an unknown issuer, and its failure is reported whatever the search kept, a
+search limit included. The others are: a kept revocation or unknown status by the revocation
 failure chosen across paths (CRL-027, CRL-031, CRL-032); otherwise a kept
 failure by a path a CRL could still complete (CRL-027), and then, unless
 the kept failure is a CA issued after the lifetime signing time (TIME-009),
@@ -2229,7 +2308,8 @@ entry lists them only.
   `bad-path-ca-expired-later-first.exe`);
   `rssigs_own_failures_are_reported_in_words` in
   `engine/src/trust/rssig_path/tests.rs` (the ranks of rssig's own four
-  failures).
+  failures); `a_root_passed_over_is_reported_over_a_search_limit` in
+  `engine/src/tests/certificate_paths.rs`.
 
 ### PATH-026: A path failure is reported as the builder's error
 
@@ -2454,7 +2534,8 @@ checks itself: a purpose that is no DER OID (`2b 06 01 05 05 07 03 80 08`,
 timeStamping with a padded arc) makes the extension one the report cannot
 decode (PATH-015, `malformed_extension`, no `extended_key_usage`), as a purpose
 const-oid refuses does, and the path is judged by the purposes' octets as
-before.
+before; a configured root with such an extension fails the path that ends at it
+(PATH-013).
 
 x509-cert holds an OID as const-oid 0.9.6 does, which has three outcomes:
 
@@ -2696,8 +2777,9 @@ them, not of the one whose failure was kept. The report names no
 certificate of the rejected path and no `details.failure`: its
 `details.certificate` is the signer's. The rule replaces only an unknown
 issuer: a failure the path builder ranks above one, on any path, is reported
-instead (PATH-025), and so is a search limit, which ranks with it. Both
-outcomes reject; that a CA without keyCertSign rejects the path is PATH-008.
+instead (PATH-025), and so is a search limit, which ranks with it, and,
+before the first request, the failure of a path passed over for its root
+(PATH-013). Both outcomes reject; that a CA without keyCertSign rejects the path is PATH-008.
 
 - **Status:** Observed
 - **Decided by:** —
