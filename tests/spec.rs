@@ -3096,12 +3096,13 @@ fn cli_conforms_to_committed_json_specification() {
     };
     eprintln!(
         "CRL-T100 revocation cross-check over tests/cases.json: {} paths, {} certificates \
-         confirmed, {} predicted (no nextUpdate), {} predicted (issuer encoding), {} predicted \
+         confirmed, {} predicted (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted \
          (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a \
          certificate webpki cannot read (PATH-027), {} ambiguous-key rejections webpki cannot show",
         crosscheck(|c| c.paths),
         crosscheck(|c| c.confirmed),
         crosscheck(|c| c.without_next_update),
+        crosscheck(|c| c.issuer_relative_point),
         crosscheck(|c| c.issuer_encoding),
         crosscheck(|c| c.remove_from_crl),
         crosscheck(|c| c.issuer_name_spelling),
@@ -3114,6 +3115,7 @@ fn cli_conforms_to_committed_json_specification() {
         assert!(
             crosscheck(|c| c.confirmed) > 0
                 && crosscheck(|c| c.without_next_update) > 0
+                && crosscheck(|c| c.issuer_relative_point) > 0
                 && crosscheck(|c| c.issuer_encoding) > 0
                 && crosscheck(|c| c.remove_from_crl) > 0
                 // PATH-037: `path-037-issuer-name-in-another-case-verifies`.

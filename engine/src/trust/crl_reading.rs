@@ -12,7 +12,9 @@
 //! `BorrowedCertRevocationList::from_der` and `to_owned` do (every entry
 //! read), apart from a CRL or entry that repeats an extension (CRL-060) and
 //! an issuingDistributionPoint with a field out of order or repeated
-//! (CRL-067), which webpki reads past, gives each rejection the [`CrlDefect`] webpki's
+//! (CRL-067), which webpki reads past, and an issuingDistributionPoint that
+//! names its point relative to the CRL's issuer (CRL-056), which webpki
+//! refuses. It gives each rejection the [`CrlDefect`] webpki's
 //! error maps to,
 //! and, for [`CrlDefect::UnsupportedOrMalformed`], the [`Malformation`]
 //! webpki's error stands for (such as `bad_der` or
@@ -85,7 +87,10 @@ pub(super) enum CrlDefect {
     DeltaCrl,
     /// An indirect CRL (indirectCRL, or an entry's certificateIssuer).
     IndirectCrl,
-    /// An issuingDistributionPoint without a fullName distribution point.
+    /// An issuingDistributionPoint that names no distribution point: it has
+    /// none, or a nameRelativeToCRLIssuer that holds nothing (CRL-056).
+    /// webpki reports one that names its point relative to the CRL's issuer
+    /// so too.
     IssuingDistributionPoint,
     /// A CRL version other than v2.
     Version,
@@ -220,7 +225,7 @@ impl CrlDefect {
             Self::DeltaCrl => "the CRL is a delta CRL".into(),
             Self::IndirectCrl => "the CRL is an indirect CRL".into(),
             Self::IssuingDistributionPoint => {
-                "the CRL's issuingDistributionPoint has no fullName distribution point".into()
+                "the CRL's issuingDistributionPoint names no distribution point".into()
             }
             Self::Version => "the CRL is not version 2".into(),
             Self::MalformedExtensions => "the CRL's extensions are missing or malformed".into(),
@@ -281,7 +286,7 @@ mod tests {
             (
                 CrlDefect::IssuingDistributionPoint,
                 "issuing_distribution_point",
-                "unsupported or malformed CRL: the CRL's issuingDistributionPoint has no fullName distribution point",
+                "unsupported or malformed CRL: the CRL's issuingDistributionPoint names no distribution point",
                 vec![],
             ),
             (

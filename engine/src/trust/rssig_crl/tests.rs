@@ -400,6 +400,11 @@ fn idp_value(value: &[u8]) -> Parts {
 /// A fullName distribution point naming one URI.
 const FULL_NAME: &[u8] = &[0xa0, 0x07, 0xa0, 0x05, 0x86, 0x03, b'h', b':', b'x'];
 
+/// A distribution point named `CN=x` relative to the CRL's issuer.
+const RELATIVE: &[u8] = &[
+    0xa0, 0x0c, 0xa1, 0x0a, 0x30, 0x08, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x01, b'x',
+];
+
 /// A CRL with one entry whose extensions are `extensions`.
 fn with_entry_extensions(extensions: &[&[u8]]) -> Parts {
     let mut parts = Parts::new();
@@ -863,8 +868,60 @@ fn each_rule_reads_as_webpki_reads_it() {
             point(&[&[0x81, 0x01, 0xff]]).der(),
             CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         ),
+        // CRL-056: a point named relative to the CRL's issuer is read, and
+        // every other rule applies to its CRL.
         (
             "a point relative to the issuer",
+            point(&[RELATIVE]).der(),
+            admitted.clone(),
+        ),
+        (
+            "a point relative to the issuer, then onlyContainsUserCerts",
+            point(&[RELATIVE, &[0x81, 0x01, 0xff]]).der(),
+            admitted.clone(),
+        ),
+        (
+            "a relative point after onlyContainsUserCerts",
+            point(&[&[0x81, 0x01, 0xff], RELATIVE]).der(),
+            CrlReading::Rejected(CrlDefect::MalformedExtensions),
+        ),
+        (
+            "a relative point and indirectCRL",
+            point(&[RELATIVE, &[0x84, 0x01, 0xff]]).der(),
+            CrlReading::Rejected(CrlDefect::IndirectCrl),
+        ),
+        (
+            "a relative point and onlySomeReasons",
+            point(&[RELATIVE, &[0x83, 0x02, 0x07, 0x80]]).der(),
+            CrlReading::Rejected(CrlDefect::RevocationReasonsPartitioning),
+        ),
+        (
+            "a relative point after two cRLNumbers",
+            extended(&[CRL_NUMBER, CRL_NUMBER, &ce(28, None, &tlv(0x30, RELATIVE))]).der(),
+            malformed("ExtensionValueInvalid"),
+        ),
+        (
+            "octets after a CRL with a relative point",
+            {
+                let mut parts = point(&[RELATIVE]);
+                parts.after = vec![0x00];
+                parts.der()
+            },
+            malformed("TrailingData(CertRevocationList)"),
+        ),
+        (
+            "an undefined reasonCode in a CRL with a relative point",
+            {
+                let mut parts = point(&[RELATIVE]);
+                parts.entries =
+                    with_entry_extensions(&[&ce(21, None, &[0x0a, 0x01, 0x07])]).entries;
+                parts.der()
+            },
+            CrlReading::Rejected(CrlDefect::RevocationReason),
+        ),
+        // It names no point.
+        (
+            "a relative point that holds nothing",
             point(&[&[0xa0, 0x02, 0xa1, 0x00]]).der(),
             CrlReading::Rejected(CrlDefect::IssuingDistributionPoint),
         ),
@@ -1413,6 +1470,46 @@ fn webpki_admits_what_the_repeat_rule_rejects() {
             webpki,
             "{name}: webpki itself"
         );
+    }
+}
+
+/// What webpki makes of a point named relative to the CRL's issuer (CRL-056):
+/// it refuses the CRL as one that names no point, whatever follows in it, and
+/// only for such a CRL is there one that names its point in full, the same
+/// octets but for the name's tag.
+#[test]
+fn webpki_refuses_a_point_relative_to_the_issuer() {
+    let unnamed = CrlReading::Rejected(CrlDefect::IssuingDistributionPoint);
+    let mut after = point(&[RELATIVE]);
+    after.after = vec![0x00];
+    for (name, der) in [
+        ("alone", point(&[RELATIVE]).der()),
+        ("then a role", point(&[RELATIVE, &[0x82, 0x01, 0xff]]).der()),
+        (
+            "after a role",
+            point(&[&[0x81, 0x01, 0xff], RELATIVE]).der(),
+        ),
+        ("then octets after the CRL", after.der()),
+    ] {
+        assert_eq!(webpki_reading(&der), unnamed, "{name}");
+        assert_eq!(crate::trust::webpki_crl::verdict(&der), unnamed, "{name}");
+        let named = named_in_full(&der).expect(name);
+        let changed: Vec<_> = (0..der.len()).filter(|&at| der[at] != named[at]).collect();
+        let [at] = changed[..] else {
+            panic!("{name}: {changed:?}");
+        };
+        assert_eq!((der[at], named[at]), (0xa1, 0xa0), "{name}");
+        assert_eq!(der[at - 2..][..RELATIVE.len()], *RELATIVE, "{name}");
+        assert_ne!(webpki_reading(&named), unnamed, "{name}");
+    }
+    for (name, der) in [
+        ("a fullName", point(&[FULL_NAME]).der()),
+        ("no point", point(&[&[0x81, 0x01, 0xff]]).der()),
+        ("nothing in it", point(&[&[0xa0, 0x02, 0xa1, 0x00]]).der()),
+        ("indirect", point(&[RELATIVE, &[0x84, 0x01, 0xff]]).der()),
+        ("no issuingDistributionPoint", Parts::new().der()),
+    ] {
+        assert_eq!(named_in_full(&der), None, "{name}");
     }
 }
 

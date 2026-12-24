@@ -4,6 +4,36 @@ use ::der::{Decode, Encode};
 use alloc::format;
 use x509_cert::crl::CertificateList;
 
+std::thread_local! {
+    /// The octets [`verdict`] does not hand webpki on this thread, with the
+    /// reading it gives of them.
+    static PLANTED: core::cell::RefCell<Option<(alloc::vec::Vec<u8>, CrlReading)>> =
+        const { core::cell::RefCell::new(None) };
+}
+
+/// The reading planted for `der` on this thread ([`with_planted`]).
+pub(super) fn planted(der: &[u8]) -> Option<CrlReading> {
+    PLANTED.with_borrow(|planted| {
+        planted
+            .as_ref()
+            .filter(|(octets, _)| octets == der)
+            .map(|(_, reading)| reading.clone())
+    })
+}
+
+/// `run` with webpki reading `der` as `reading`: that a comparison asks webpki
+/// at all shows only when webpki differs. `run` may not unwind.
+pub(in crate::trust) fn with_planted<T>(
+    der: &[u8],
+    reading: CrlReading,
+    run: impl FnOnce() -> T,
+) -> T {
+    PLANTED.set(Some((der.to_vec(), reading)));
+    let result = run();
+    PLANTED.set(None);
+    result
+}
+
 /// A CRL without nextUpdate that lists the test signer, as in
 /// `revocation/tests.rs`.
 const BASE: &[u8] =
@@ -35,7 +65,7 @@ fn each_webpki_error_keeps_its_reason_and_says_it_in_words() {
         (
             W::UnsupportedCrlIssuingDistributionPoint,
             "issuing_distribution_point",
-            "the CRL's issuingDistributionPoint has no fullName distribution point",
+            "the CRL's issuingDistributionPoint names no distribution point",
         ),
         (
             W::UnsupportedCrlVersion,

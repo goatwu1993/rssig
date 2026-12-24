@@ -678,9 +678,6 @@ that.
 - [ ] **CRL-T130** fix: Read a distribution point name that x509-cert cannot decode when matching a partition's scope.
   Owner decision (PR #375): "Read the names (Recommended)" (2026-12-23); it changes CRL-013 and CRL-010 (both Decided).
   Detail in [crl-t130.md](docs/tasks/crl-t130.md).
-- [ ] **CRL-T132** fix: Use a partition whose issuingDistributionPoint names its point relative to the issuer.
-  Owner decision (PR #375): "Use the list (Recommended)" (2026-12-23). Changes CRL-056 (Observed) and CRL-010's note (Decided).
-  NIST PKITS 4.14.5 to 4.14.8. Detail in [crl-t132.md](docs/tasks/crl-t132.md).
 - [ ] **CRL-T133** fix: Reverify the certificates a fetched partition named after their issuer covers.
   Since CRL-T126 such a partition decides for every certificate of its issuer
   that no point matches, but retrieval reverifies only after a full CRL
@@ -889,16 +886,18 @@ that.
 - [ ] **TEST-T041** test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading.
   In `crosscheck.rs` a certificate decided by a CRL without nextUpdate, or one whose CRL matches its issuer only by
   CRL-041's comparison, not in bytes, is checked only for the CRL's listing and issuer name: webpki is not handed (or cannot match) the CRL, so its
-  signature under the issuer's key, its expiry and, for a certificate that lists a point, its scope go unchecked. And `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
+  signature under the issuer's key, its expiry and, for a certificate that lists a point, its scope (unless the CRL names its
+  point relative to its issuer, CRL-T132) go unchecked. And `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
   predicted with rssig's own helpers (`lists_releasing`, `CanonicalName::matches`, `names_issuer`), so a regression in
   one of those rules hides itself. `ScopeName`, and the same proof under `IssuerNameSpelling`, compares names with
   `CanonicalName` too, as does that of a certificate that lists no points (CRL-T136), and
-  neither `ScopeName` nor `IssuerNameSpelling` applies CRL-010's cap of 16 relative points. Verify the signature with the adapter's algorithms, check expiry, and derive each
+  none of `ScopeName`, `IssuerNameSpelling` and `IssuerRelativePoint` applies CRL-010's cap of 16 relative points. Verify the signature with the adapter's algorithms, check expiry, and derive each
   prediction from webpki's parse (`find_serial`, the entry's reason code) and the CRL's authorityKeyIdentifier. Also
   check the scope (issuingDistributionPoint) of such a CRL for a certificate that lists a point, and that a run's `Accepted` or `Stopped` proves webpki
   verified every certificate of the run (record the signature checks in `Watch`), not only the one it stops at.
-  Found in the review of PR #195. A CRL under `IssuerNameSpelling` (whose scope CRL-T135 proves) or `ScopeName` has
-  its signature and expiry unchecked too: webpki stops before it judges either.
+  Found in the review of PR #195. A CRL under `IssuerNameSpelling` (whose scope CRL-T135 proves), `ScopeName` or
+  `IssuerRelativePoint` (CRL-T132) has its signature and expiry unchecked too: webpki stops before it judges either, or
+  is not handed the CRL.
   `confirm_discount` (TIME-T015) reads what each CRL of the issuer says with rssig's helpers as well (`signed_under`,
   `coverage`, `rejection`, `listed_after_signing`, `lists_releasing`, `claims_issuer`, `RefusedCrls::could_count`).
 - [ ] **TEST-T036** test: Make the PKITS harness's agreement mean the rule PKITS tests was evaluated.

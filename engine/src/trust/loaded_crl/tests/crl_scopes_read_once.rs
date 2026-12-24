@@ -315,6 +315,8 @@ pub(in crate::trust) fn points() -> Vec<Vec<u8>> {
         full_name(&[]),
         relative("sub"),
         relative("other"),
+        // A relative name that is no RelativeDistinguishedName.
+        tlv(0xa0, &tlv(0xa1, &[5, 0])),
         user.to_vec(),
         ca.to_vec(),
         [&listed[..], &user].concat(),
@@ -379,14 +381,14 @@ fn a_point_that_cannot_be_read_is_reported_alike_every_time() {
         reasons,
         [
             ("good", 9),
-            ("invalid_crl distribution_point_scope -", 22),
+            ("invalid_crl distribution_point_scope -", 23),
             ("invalid_crl indirect_crl -", 1),
-            ("invalid_crl issuing_distribution_point -", 10),
+            ("invalid_crl issuing_distribution_point -", 9),
             ("invalid_crl malformed_extensions -", 4),
             ("invalid_crl revocation_reasons_partitioning -", 1),
             ("invalid_crl unsupported_or_malformed bad_der", 1),
             ("invalid_crl unsupported_or_malformed trailing_data", 3),
-            ("revocation_unknown - -", 7),
+            ("revocation_unknown - -", 9),
         ]
     );
 }

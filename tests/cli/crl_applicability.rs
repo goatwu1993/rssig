@@ -872,15 +872,18 @@ fn crl_a_partition_matched_by_any_name_form_decides_alone() {
         &["crl-issuer-idp-dns.crl"],
     ));
     // The CRL names the directoryName that the signer's issuer-relative name
-    // expands to, or that the signer names itself.
+    // expands to, or that the signer names itself; or it names its point
+    // relative to its issuer too (owner, CRL-T132).
     for signer in [
         "crl-leaf-crl-dp-relative.exe",
         "crl-leaf-crl-dp-dirname.exe",
     ] {
-        revocation_good(&run_path_crls(
-            signer,
-            &["crl-issuer-idp-relative-expanded.crl"],
-        ));
+        for partition in [
+            "crl-issuer-idp-relative-expanded.crl",
+            "crl-issuer-idp-relative.crl",
+        ] {
+            revocation_good(&run_path_crls(signer, &[partition]));
+        }
     }
     // CRL-009 and CRL-010 (owner, CRL-T126): a partition named after the
     // issuer decides for a certificate that lists no point and for one that
@@ -1028,23 +1031,35 @@ fn crl_a_partition_is_not_matched_with_more_than_sixteen_relative_points() {
     assert_eq!(output.exit_code, 0, "{:?}", output.json);
 }
 
+/// CRL-010 (owner, CRL-T132): a partition that names its point relative to its
+/// issuer revokes alone what it lists, and for a certificate its name does not
+/// match it decides nothing, as one that names another point in full.
 #[test]
-fn crl_scoped_by_an_issuer_relative_name_is_rejected() {
-    let reason = |output: &Output| {
-        revocation_failure(output, "invalid_crl", "Invalid CRL");
-        output.json["results"][0]["error"]["details"]["reason"].clone()
-    };
-    let crl = ["crl-issuer-idp-relative.crl"];
-    // Unsupported form when every covered certificate lists a point.
-    assert_eq!(
-        reason(&run_path_crls("crl-leaf-crl-dp-relative.exe", &crl)),
-        "issuing_distribution_point"
-    );
-    // The scope rule is checked first for a signer that lists no point.
-    assert_eq!(
-        reason(&run_path_crls("good-path-basic.exe", &crl)),
-        "distribution_point_scope"
-    );
+fn crl_scoped_by_an_issuer_relative_name_is_used_for_its_point_alone() {
+    for signer in [
+        "crl-leaf-crl-dp-relative.exe",
+        "crl-leaf-crl-dp-dirname.exe",
+    ] {
+        let partition = "crl-issuer-idp-relative-revoked.crl";
+        let output = run_path_crls(signer, &[partition]);
+        revocation_failure(&output, "certificate_revoked", "Certificate revoked");
+        let named = &output.json["results"][0]["error"]["details"]["crl"]["sha256"];
+        assert_eq!(*named, partition_sha256(partition), "{signer}");
+    }
+    for crl in [
+        "crl-issuer-idp-relative.crl",
+        "crl-issuer-idp-relative-expanded.crl",
+    ] {
+        // The signer lists another point.
+        unknown(&run_crl_dp(&[crl]));
+        // And one that lists none: CRL-009 names the scope.
+        let output = run_path_crls("good-path-basic.exe", &[crl]);
+        revocation_failure(&output, "invalid_crl", "Invalid CRL");
+        assert_eq!(
+            output.json["results"][0]["error"]["details"]["reason"],
+            "distribution_point_scope"
+        );
+    }
 }
 
 #[test]

@@ -290,15 +290,8 @@ pub(super) enum IssuingPoint {
         only_user_certs: bool,
         only_ca_certs: bool,
         /// The names of its distributionPoint, if it has one.
-        named: Option<IssuingNames>,
+        named: Option<ScopeNames>,
     },
-}
-
-/// The names of an issuingDistributionPoint's distributionPoint.
-pub(super) struct IssuingNames {
-    /// Whether they are a fullName, not a nameRelativeToCRLIssuer.
-    pub(super) full: bool,
-    pub(super) names: ScopeNames,
 }
 
 impl CrlScope {
@@ -330,22 +323,19 @@ impl CrlScope {
 
 impl IssuingPoint {
     fn of(value: &[u8], issuer: &CanonicalName) -> Self {
-        use x509_cert::ext::pkix::{
-            crl::dp::IssuingDistributionPoint, name::DistributionPointName,
-        };
+        use x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint;
         #[cfg(test)]
         counts::add(&counts::CRL_POINTS_READ, 1);
         let Ok(point) = extension_value::<IssuingDistributionPoint>(value) else {
             return Self::Unreadable;
         };
-        let named = point.distribution_point.map(|name| IssuingNames {
-            full: matches!(name, DistributionPointName::FullName(_)),
-            names: point_names(&name, issuer.der()).into_iter().collect(),
-        });
+        let named: Option<ScopeNames> = point
+            .distribution_point
+            .map(|name| point_names(&name, issuer.der()).into_iter().collect());
         #[cfg(test)]
         counts::add(
             &counts::CRL_NAMES_READ,
-            named.as_ref().map_or(0, |named| named.names.len()),
+            named.as_ref().map_or(0, ScopeNames::len),
         );
         Self::Read {
             only_user_certs: point.only_contains_user_certs,

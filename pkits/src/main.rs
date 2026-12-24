@@ -205,9 +205,8 @@ const CAPABILITIES: &[(&str, bool, &str)] = &[
     // reject the path or provide a warning to the user that it is unable to
     // determine the status of the certificate." rssig matches a
     // distribution point by every name RFC 5280 matches (CRL-010, CRL-T126),
-    // though its reader rejects a CRL whose issuingDistributionPoint names
-    // its point relative to the issuer (CRL-056), and uses no
-    // reason-partitioned, indirect, role-only (alone) or attribute
+    // one the CRL gives relative to its issuer included (CRL-T132), and uses
+    // no reason-partitioned, indirect, role-only (alone) or attribute
     // certificate CRL (CRL-T006, CRL-025, CRL-013).
     ("crl-distribution-point-names", true, "4.14"),
     ("reason-partitioned-crls", false, "4.14"),
@@ -237,9 +236,10 @@ const CAPABILITY_REJECTIONS: &[(&str, &[&str])] = &[
     // rssig has had this capability since CRL-T126 (CRL-010), so no row
     // lacks it; the entry stays for the capability table. Without it, a CRL
     // for a point named otherwise than by a URI is not the certificate's, so
-    // no CRL decides (`revocation_unknown`); an issuingDistributionPoint
-    // that names its point relative to the issuer is a form rssig cannot use
-    // at all, and alone keeps its own error (CRL-012); and a CRL scoped to a
+    // no CRL decides (`revocation_unknown`); one whose
+    // issuingDistributionPoint names its point relative to the issuer, a form
+    // rssig used only since CRL-T132, alone keeps its own error (CRL-012); and
+    // a CRL scoped to a
     // point, for a certificate that lists none, is unusable (CRL-009).
     (
         "crl-distribution-point-names",
@@ -1958,11 +1958,12 @@ fn crosscheck_since(
     };
     println!(
         "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
-         (no nextUpdate), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
+         (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
          read (PATH-027), {} ambiguous-key rejections webpki cannot show.",
         delta(|c| c.paths),
         delta(|c| c.confirmed),
         delta(|c| c.without_next_update),
+        delta(|c| c.issuer_relative_point),
         delta(|c| c.issuer_encoding),
         delta(|c| c.remove_from_crl),
         delta(|c| c.issuer_name_spelling),
