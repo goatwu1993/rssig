@@ -211,7 +211,8 @@ extracts:
   `engine/src/parse/nested.rs`). A signingTime written as GeneralizedTime for
   a 1950-2049 date, and one with fractional seconds, therefore verify. The fraction then feeds
   the TIME-005 comparison. The
-  `time-004-countersignature-fraction-*` cases (TIME-T018) pin a fraction;
+  `time-004-countersignature-fraction-*` cases (TIME-T018, renamed
+  `tsa-005-bad-countersignature-fraction-*` by TSA-T012) pin a fraction;
   `tsa-005-bad-countersignature-signing-time-not-time` pins a non-Time value.
 - **Evidence:** RFC 5652 section 11.3 (rfc5652.txt:2306-2308, 2324-2325): "Dates between 1 January
   1950 and 31 December 2049 (inclusive) MUST be encoded as UTCTime." and "GeneralizedTime values
@@ -227,6 +228,8 @@ extracts:
   and add a case for each encoding. Keeping the acceptance is not ask-first. Rejecting both
   forms, as the RFC requires, changes the rule of TSA-005, a Decided entry that pins
   acceptance, so it is ask-first (TSA-T012).
+- **Finished:** TSA-T012 (PR #393). The owner chose to enforce the RFC on
+  2026-12-23, and TSA-005 rejects both forms and cites both references.
 
 ### F6. TSA-003: Microsoft's TSA EKU statement is not cited, and requiring the EKU to be exclusive for PKCS#9 countersignatures rests on RFC 3161 alone
 

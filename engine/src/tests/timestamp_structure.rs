@@ -453,7 +453,7 @@ fn artifact(fault: &str) -> Vec<u8> {
                 if fault == "signing-time" {
                     tlv(0x17, b"270230080000Z")
                 } else {
-                    tm(NOW).to_der().unwrap()
+                    utc_time(NOW)
                 },
             )],
             vec![],

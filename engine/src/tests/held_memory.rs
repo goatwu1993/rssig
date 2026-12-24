@@ -597,10 +597,7 @@ fn long_countersigner_in_an_msi(shape: Shape) -> Input {
         // Deterministic, so the countersigned value is the one written below.
         let plain = signer_info(&signer, body, Some(cms::INDIRECT), vec![], vec![]);
         let value = der::one(&plain, 0x30).unwrap().children().unwrap()[5].body;
-        let time = attr(
-            &[42, 134, 72, 134, 247, 13, 1, 9, 5],
-            tm(NOW).to_der().unwrap(),
-        );
+        let time = attr(&[42, 134, 72, 134, 247, 13, 1, 9, 5], utc_time(NOW));
         let countersignature = signer_info(&tsa, value, None, vec![time], vec![]);
         failure_certificates::signed_over(
             &signer,

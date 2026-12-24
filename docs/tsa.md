@@ -162,10 +162,9 @@ for example).
 
 Verification requires version 1, a policy that is a DER OID, canonical
 nonnegative serial and nonce, GeneralizedTime with strict calendar, UTC and exact
-fractional digits (PKCS#9 signingTime also allows canonical UTCTime),
-optional fields in RFC order without duplicates or unknown tags, accuracy
-millis and micros from 1 through 999 in order, and ordering omitted or DER
-TRUE. Anything else is `invalid_timestamp` at `timestamp`.
+fractional digits, optional fields in RFC order without duplicates or unknown
+tags, accuracy millis and micros from 1 through 999 in order, and ordering
+omitted or DER TRUE. Anything else is `invalid_timestamp` at `timestamp`.
 
 A policy is a DER OID when its content octets are not empty, the last octet
 ends an arc (no continuation bit) and no arc starts with a padding 0x80 octet
@@ -183,6 +182,25 @@ Inspection reads the policy the same way, as `parse` and
 the dotted form, and a policy that is not such an OID fails the file as
 `malformed_cms` at `cms`.
 
+A PKCS#9 countersignature has no TSTInfo: its time is its signingTime, which
+is read in the form RFC 5652 section 11.3 gives the year, a canonical UTCTime
+before 2050 and a canonical GeneralizedTime without a fraction from 2050 on. A
+GeneralizedTime of an earlier time, or with a fraction, is
+`invalid_timestamp` at `timestamp`, whatever the validation time: the form is
+judged before the time is compared with it
+([TIME-004](time.md#time-004-a-timestamp-after-the-validation-time-is-rejected)).
+A time before 1970 is not read in either form. The signature is set aside, as
+any that fails on its own is, before the TSA's and its own certificate-path
+work: so under `--signatures any` a verification budget only that work would
+have exhausted does not fail a file another signature passes (the owner's
+second answer, below). Two things are outside this rule:
+
+- the signingTime of any other signer (a publisher's, a nested signature's, an
+  RFC 3161 token's) attests nothing to rssig, which never reads its value, so
+  its form changes no verdict;
+- `parse` decodes a countersignature's signingTime in either form, with its
+  fraction, as it decodes other fields verification refuses.
+
 The messageImprint's hashAlgorithm OID is read by
 [CMS-016](cms.md#cms-016-every-oid-of-the-envelope-is-a-der-oid-read-as-it-was-written),
 which owns the rule: a padded one (`06 03 2a 80 01`) is `invalid_timestamp` at
@@ -199,6 +217,12 @@ which owns the rule: a padded one (`06 03 2a 80 01`) is `invalid_timestamp` at
   valid OID of fewer than three content octets (`2a 03`), of more than 39, with
   a first sub-identifier of 120 or more (2.40 and up, `88 37` for 2.999), and
   some with an arc past `u32::MAX` (it truncated others to a different arc).
+  The form of a countersignature's signingTime: owner, PR #393 (TSA-T012), in
+  the Claude conversation on 2026-12-23 ("Enforce the RFC (Recommended)");
+  before it, a GeneralizedTime of any year, with or without a fraction,
+  verified. That such a signature is set aside before its certificate-path
+  work, which can accept a file main refused: owner, PR #393, on 2026-12-24
+  ("Allow it for this rule (Recommended)"), as for CMS-019 (PR #302).
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 (TSTInfo fields and accuracy bounds).
@@ -218,10 +242,31 @@ which owns the rule: a padded one (`06 03 2a 80 01`) is `invalid_timestamp` at
     with the rule here on what is a DER OID. The departures: rssig rejects an
     arc past 128 bits, which both accept, and accepts the OID of more than
     4096 octets that Bouncy Castle rejects.
+  - RFC 5652 section 11.3 ([rfc5652.txt](rfc/rfc5652.txt)), of signingTime:
+    "Dates between 1 January 1950 and 31 December 2049 (inclusive) MUST be
+    encoded as UTCTime", and "GeneralizedTime values MUST NOT include
+    fractional seconds."
+  - Microsoft,
+    [Constants for CryptEncodeObject and CryptDecodeObject](https://learn.microsoft.com/en-us/windows/win32/seccrypto/constants-for-cryptencodeobject-and-cryptdecodeobject)
+    (updated 2024-02-15, read 2026-12-23), of `szOID_RSA_signingTime`: "For
+    X509_ASN_ENCODING, UTC time encoded precise to seconds and using a
+    two-digit year."
+  - **rssig rejects more than both references here.** OpenSSL checks only the
+    set, the instances and the values of a signingTime
+    (`crypto/cms/cms_att.c:46`, `:213-243`) and never decodes it. Bouncy
+    Castle reads it with `Time.getInstance`, which takes a UTCTime or a
+    GeneralizedTime of any year (`cms/SignerInformation.java:715-731`). The
+    encodings refused are ones the RFC forbids, and no signed file of
+    [the test on real files](tasks/tsa-t012.md#the-test-on-real-files) has
+    one.
 - **Unit tests:** `tst_info_policy_is_read_as_a_der_oid` in
   `engine/tests/parse_nested.rs` (the policy octets read, a padded or open arc,
   empty octets, a long-form length and another tag rejected, and the 128-bit
-  boundary, a policy of 4097 octets read), and `the_first_subidentifier_as_a_whole_must_fit_128_bits` in
+  boundary, a policy of 4097 octets read),
+  `a_countersignature_time_has_the_form_rfc_5652_gives_its_year` in
+  `engine/src/verify/timestamp.rs`,
+  `a_forbidden_signing_time_sets_a_signature_aside_before_its_paths` in
+  `engine/src/tests/cms_audit.rs`, and `the_first_subidentifier_as_a_whole_must_fit_128_bits` in
   `engine/src/oid.rs`.
 
 ### TSA-006: A TSTInfo tsa name must name the TSA certificate, and extensions are rejected
@@ -347,8 +392,8 @@ signingTime"), with or without `--allow-countersignature-content-type`: the
 option lets contentType id-data past
 [CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content),
 and a SignerInfo of that shape without the time still fails here. That the
-value is a Time is [TSA-005](#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)'s
-(its case of a countersignature whose signingTime is not a Time); a second
+value is a Time, in the form RFC 5652 gives its year, is
+[TSA-005](#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)'s; a second
 attribute or a second value is
 [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)'s,
 and one among the unsigned attributes

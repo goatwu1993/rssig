@@ -269,6 +269,7 @@
         "time-003-expired-timestamped",
         "time-004-expired-timestamped-at-validation-time",
         "time-004-expired-timestamped-future",
+        "time-004-countersignature-one-second-after-the-validation-time-is-future",
         "time-001-lifetime-expired",
         "time-001-lifetime-counter-expired",
         "time-001-lifetime-valid",
@@ -395,7 +396,12 @@
         "tsa-010-bad-countersignature-signing-time-missing",
         "tsa-010-bad-countersignature-signing-time-missing-with-content-type-allowance",
         "tsa-010-bad-countersignature-signing-time-missing-content-type-data-with-allowance",
-        "tsa-005-bad-countersignature-signing-time-not-time"
+        "tsa-005-bad-countersignature-signing-time-not-time",
+        "tsa-005-bad-countersignature-signing-time-generalizedtime",
+        "tsa-005-bad-countersignature-signing-time-2050-fraction",
+        "tsa-005-bad-countersignature-fraction-after-the-validation-time",
+        "tsa-005-good-countersignature-signing-time-2049-utctime",
+        "tsa-005-good-countersignature-signing-time-2050-generalizedtime"
       ]
     },
     {

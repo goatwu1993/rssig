@@ -85,7 +85,7 @@ fn token_listing(listed: &[Hash], imprint: Hash, signer: Hash) -> Vec<u8> {
 /// A PE with a PKCS#9 countersignature whose signer digests with `signer`.
 fn countersignature(signer: Hash) -> Vec<u8> {
     timestamped(|value| {
-        let signed = vec![attr(SIGNING_TIME, tm(NOW).to_der().unwrap())];
+        let signed = vec![attr(SIGNING_TIME, utc_time(NOW))];
         attr(
             cms::COUNTERSIGN,
             rsa_signer_info_by(tsa(), signer, value, signed, vec![]),

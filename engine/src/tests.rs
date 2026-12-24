@@ -109,6 +109,15 @@ fn tm(seconds: u64) -> Time {
     )
 }
 
+/// The DER of the UTCTime a PKCS#9 signingTime writes for a time before 2050
+/// (RFC 5652 section 11.3, TSA-005).
+fn utc_time(seconds: u64) -> Vec<u8> {
+    ::der::asn1::UtcTime::from_unix_duration(Duration::from_secs(seconds))
+        .unwrap()
+        .to_der()
+        .unwrap()
+}
+
 struct Identity {
     key: SigningKey,
     cert: Certificate,
@@ -722,10 +731,7 @@ fn timestamped_pe(legacy: bool, bad_imprint: bool, wrong_eku: bool, time: u64) -
                 tsa,
                 if bad_imprint { &digest } else { parent },
                 None,
-                vec![attr(
-                    &[42, 134, 72, 134, 247, 13, 1, 9, 5],
-                    tm(time).to_der().unwrap(),
-                )],
+                vec![attr(&[42, 134, 72, 134, 247, 13, 1, 9, 5], utc_time(time))],
                 vec![],
             ),
         )
@@ -832,10 +838,7 @@ fn timestamped_with(nested: usize, rfc3161: bool, more: Vec<u8>) -> Vec<u8> {
                 &tsa,
                 &parent,
                 None,
-                vec![attr(
-                    &[42, 134, 72, 134, 247, 13, 1, 9, 5],
-                    tm(NOW).to_der().unwrap(),
-                )],
+                vec![attr(&[42, 134, 72, 134, 247, 13, 1, 9, 5], utc_time(NOW))],
                 vec![],
             ),
         )

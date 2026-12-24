@@ -384,12 +384,20 @@ fn time_assertions_preserve_exact_fractions_and_reject_malformed_encodings() {
             .unix_seconds(),
         1800000000
     );
+    // At most 64 fractional digits.
+    let digits = |zeros| format!("20270115080000.{}1Z", "0".repeat(zeros));
+    assert!(ParsedTime::parse(&der(0x18, digits(63).as_bytes())).is_ok());
     for text in [
         "20270115080000.0Z",
         "20270230080000Z",
+        "20270230080000.5Z",
+        "20270115086000.5Z",
         "20270115080000.50Z",
         "20270115080000.Z",
+        "20270115080000.aZ",
         "20270115080000,5Z",
+        "20270115080000.5+0000",
+        &digits(64),
     ] {
         assert_eq!(
             ParsedTime::parse(&der(0x18, text.as_bytes()))

@@ -869,10 +869,7 @@ fn a_timestamp_failure_reports_the_certificates_of_its_own_signature() {
 
 /// A PKCS#9 countersignature by `tsa` over `value`, at [`NOW`].
 fn countersignature(tsa: &Party, value: &[u8]) -> Vec<u8> {
-    let time = attr(
-        &[42, 134, 72, 134, 247, 13, 1, 9, 5],
-        tm(NOW).to_der().unwrap(),
-    );
+    let time = attr(&[42, 134, 72, 134, 247, 13, 1, 9, 5], utc_time(NOW));
     let info = signer_info(&tsa.id, value, None, vec![time], vec![]);
     attr(cms::COUNTERSIGN, info)
 }

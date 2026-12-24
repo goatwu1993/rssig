@@ -22,6 +22,15 @@ tracking"); a release renames that section to its version.
   order
   ([CMS-008](docs/cms.md#cms-008-signed-attributes-are-verified-exactly-as-encoded-in-the-order-received);
   CMS-T017).
+- A PKCS#9 countersignature (the legacy timestamp) whose signingTime writes a
+  time before 2050 with a four-digit year, or writes a fraction, is now
+  `invalid_timestamp` at `timestamp`, as RFC 5652 forbids both; it could
+  verify before. An RFC 3161 token may still have a fraction. Such a signature
+  is set aside before its certificate-path work, so under `--signatures any` a
+  verification budget only that work would exhaust no longer fails a file that
+  another signature passes, which it did (owner, PR #393)
+  ([migration note](docs/library.md#a-countersignatures-signingtime-follows-rfc-5652);
+  TSA-005, TSA-T012).
 - A certificate whose cRLDistributionPoints or authorityKeyIdentifier has a
   field repeated or out of order now fails the path:
   `certificate_chain_invalid` with `details.reason` `malformed_extension`.

@@ -184,7 +184,11 @@ Missing signingTime is inspectable; malformed or multiple signingTime values
 fail. `ParsedTime` exposes original DER, nonnegative Unix seconds, and an optional
 exact fractional digit string (including leading zeroes). UTC/GeneralizedTime
 must use canonical DER; GeneralizedTime fractions have at most 64 digits and
-no trailing zero. TSTInfo requires GeneralizedTime. These assertions are never
+no trailing zero. TSTInfo requires GeneralizedTime. A signingTime is decoded in
+either form, though verification refuses a countersignature whose signingTime is
+a GeneralizedTime before 2050 or has a fraction
+([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)).
+These assertions are never
 verified signing times: no signature, imprint binding, certificate, clock, trust,
 or revocation checks run. The verifier shares time decoding while retaining
 its own authentication and time checks.
@@ -526,7 +530,10 @@ assert!(Certificate::from_der(crl_der).is_err());
 
 ## Fractional timestamps
 
-Canonical UTC GeneralizedTime values with fractional seconds are supported,
+Canonical UTC GeneralizedTime values with fractional seconds are supported in
+an RFC 3161 token's genTime (a PKCS#9 countersignature whose signingTime has a
+fraction is rejected,
+[TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)),
 including leading fractional zeroes such as `.009Z`. The parser accepts up to
 64 fractional digits, preserves them as a string, and rejects empty fractions,
 trailing zeroes, comma separators, offsets, and invalid dates/times.
@@ -1095,6 +1102,19 @@ token or for such a `tsa` name; `TrustStore::add_roots`, `add_crl` and
 root or CRL (one such root fails a whole system enumeration); and a retrieved
 CRL holding one does not load (`ErrorCode::InvalidCrl` among the retrieval
 failures). Match the codes, never the messages.
+
+#### A countersignature's signingTime follows RFC 5652
+
+A PKCS#9 countersignature whose signingTime is a GeneralizedTime of a time
+before 2050, or has a fraction, verified, was
+`ErrorCode::TimestampInFuture` when it was after the validation time, or
+failed a later check, such as its certificate path's, with that check's code.
+It is now `ErrorCode::InvalidTimestamp` at `Stage::Timestamp`, with no
+`details.reason`
+([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly);
+TSA-T012). So `TimestampReport.fractional_seconds` is `None` for every
+`TimestampKind::Pkcs9Countersignature`. An RFC 3161 token's time, and what
+`parse` and `ParsedTime` read, do not change.
 
 #### A certificate extension with a field repeated or out of order fails the path
 

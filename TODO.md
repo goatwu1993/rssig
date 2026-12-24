@@ -76,7 +76,7 @@ that.
 | `TIME` | `TIME-T021` | TIME-T020 test: Pin TIME-015's conditions across CRLs in `tests/cases.json` |
 | `PATH` | `PATH-T075` | PATH-T074 fix: Process rfc822Name and URI name constraints |
 | `TSA` | `TSA-T017` | TSA-T016 feat: Report the digest algorithms of a timestamp |
-| `CMS` | `CMS-T020` | CMS-T019 test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does |
+| `CMS` | `CMS-T021` | CMS-T020 test: Pin that a misplaced attribute of a token's signer is judged before the TSA's certificate path |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
 | `LIMIT` | `LIMIT-T061` | LIMIT-T060 test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md |
@@ -397,9 +397,6 @@ that.
 
 ### TSA
 
-- [ ] **TSA-T012** fix: Reject a PKCS#9 signingTime with a four-digit year before 2050 or with a fraction.
-  Owner decision (PR #375): "Enforce the RFC (Recommended)" (2026-12-23); it changes TSA-005 (Decided) and two cases of TIME-004 (Decided).
-  Detail, and the test on real files, in [tsa-t012.md](docs/tasks/tsa-t012.md).
 - [ ] **TSA-T014** fix: Reject an RFC 3161 token whose signed signingCertificate or signingCertificateV2 is missing or does not name its signer first.
   Owner decision (PR #375): "Require and match (Recommended)" (2026-12-23); it changes CMS-011 (Decided).
   Detail in [tsa-t014.md](docs/tasks/tsa-t014.md).
@@ -791,6 +788,10 @@ that.
 - [ ] **CMS-T019** test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does.
   rssig reads neither among the unsigned attributes of an RFC 3161 token's signer or a legacy countersignature, and no
   case or entry pins that (CMS-020 covers the signed set). Honouring one there is ask-first. Found in CMS-T014.
+- [ ] **CMS-T020** test: Pin that a misplaced attribute of a token's signer is judged before the TSA's certificate path.
+  `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work` still passes with the check (CMS-019) moved after that
+  path: it takes the smallest crypto budget the file passes, which then holds the path's work too. Compare that budget with one
+  of a file that builds no path, as `a_forbidden_signing_time_sets_a_signature_aside_before_its_paths` does. Found in TSA-T012.
 
 ### APPX
 
