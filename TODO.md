@@ -79,7 +79,7 @@ that.
 | `CMS` | `CMS-T021` | CMS-T020 test: Pin that a misplaced attribute of a token's signer is judged before the TSA's certificate path |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T061` | LIMIT-T060 test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md |
+| `LIMIT` | `LIMIT-T062` | LIMIT-T061 fix: Read a certificate's GeneralNames without holding every name decoded |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -110,7 +110,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T053 and LIMIT-T058.
+  counter goes. Waits for LIMIT-T053, LIMIT-T058 and LIMIT-T061.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -137,6 +137,10 @@ that.
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
   803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
   8 MB of empty URIs takes 44.5 times, just under LIMIT-T049's 45, and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
+- [ ] **LIMIT-T061** fix: Read a certificate's GeneralNames without holding every name decoded.
+  `certificate_extension_defect` (`engine/src/trust/extensions.rs`) decodes a subjectAltName, nameConstraints, cRLDistributionPoints or authorityKeyIdentifier whole, and `check_signer`
+  runs it before the path builder refuses a certificate over its size (PATH-016). So a signer certificate filled with empty names holds many times its octets while it is read, and only
+  the budget's counters of octets, which LIMIT-T027 removes, bound how large it can be. Like LIMIT-T054, but the memory is freed and the file fails.
 - [ ] **LIMIT-T057** fix: Restate the time bound of LIMIT-T049's rows (a) on what a product build does.
   The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
   row since LIMIT-T049, or restate the bound without that part. Detail in [limit-t056.md](docs/tasks/limit-t056.md#with-the-cap).
