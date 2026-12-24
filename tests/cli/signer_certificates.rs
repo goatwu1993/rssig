@@ -1,8 +1,9 @@
 //! What a certificate of a file `rssig parse` does not read (MSI, MSIX,
 //! PowerShell, RDP) holds, read through the library's certificate object
 //! from the DER a verification gives for it. Each test makes the checks of
-//! decoded fields that the `verify` cases it names make of the same file
-//! (`tests/decoded-field-homes.tsv`). The DER is the `der_hex` of today's
+//! decoded fields that the `verify` cases it names make, or made, of the
+//! same file (`tests/decoded-field-homes.tsv`, and
+//! `tests/moved-assertions.tsv` for a check that left its case). The DER is the `der_hex` of today's
 //! result, but of a certificate an error names, which the library's error
 //! gives (`VerificationError::certificate_der`): the step of the redesigned
 //! result that removes that member (`docs/tasks/limit-t043.md`, "Order of

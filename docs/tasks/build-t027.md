@@ -180,6 +180,7 @@ The figure is the cases `tests/decision-claims.json` claims for the index at
   `tests/fixtures/manifest.json`, and each numbering one `docs/decisions.md`.
   Some also change `tests/coverage-inventory.json`,
   `tests/decoded-field-homes.tsv` (until LIMIT-T043 deletes it),
+  `tests/moved-assertions.tsv` (which stays, and names cases in two columns),
   `tests/spec.rs` and the Note of POLICY-009 in `docs/policy.md`, which lists
   the format indexes. On a conflict, keep both edits.
 - Numbering a format index can add cases: that Note asks an integrity-only case
@@ -191,7 +192,7 @@ The figure is the cases `tests/decision-claims.json` claims for the index at
   write that entry twice.
 - WSH-T001 and APPX-T001 wait for LIMIT-T058, whose scope (PR #397) writes the
   first `WSH-` entry and an `APPX-` one.
-- CLI-T001 waits for LIMIT-T043, which waits for CLI-T021. CLI-T021 adds the
+- CLI-T001 waits for LIMIT-T043, which waited for CLI-T021. CLI-T021 added the
   candidate rules `include` and `path-list` (PR #401), which CLI-T001 must
   number; LIMIT-T043 and LIMIT-T053 replace members that its other rules state
   ([limit-t043.md](limit-t043.md#order-of-work)).

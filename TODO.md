@@ -78,7 +78,7 @@ that.
 | `CMS` | `CMS-T022` | CMS-T021 test: Pin that a PowerShell, NAVX, WSH, MSIX/AppX or MSI signature of another content type is rejected |
 | `ALG` | `ALG-T016` | ALG-T015 docs: Reindex the ALG index so Decided ALG-006 and ALG-008 come before Observed ALG-004, ALG-005 and ALG-007 |
 | `TRUST` | `TRUST-T007` | TRUST-T006 docs: Reindex the TRUST index so Decided TRUST-009 comes before Observed TRUST-006 and TRUST-007 |
-| `LIMIT` | `LIMIT-T063` | LIMIT-T062 fix: Write long text an error quotes from a file by its length and SHA-256 |
+| `LIMIT` | `LIMIT-T064` | LIMIT-T063 test: Count what `include_certificates` and `include_crls` allocate, which peak resident memory hides |
 | `POLICY` | `POLICY-T015` | POLICY-T014 docs: Drop the case IDs POLICY-009's Note lists, as an entry does not list its cases |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -95,7 +95,7 @@ that.
 | `TEST` | `TEST-T063` | TEST-T062 test: Fit the rows of the figure tests to the 1 MiB a certificate's name may take |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T060` | DOC-T059 docs: Keep a low-risk pull request's changelog line out of a release that main made since |
-| `BUILD` | `BUILD-T060` | BUILD-T059 build: Name two types in module comments without a link |
+| `BUILD` | `BUILD-T061` | BUILD-T060 build: Tell a session when its stable toolchain is older than the one CI's Lint job ran |
 
 ## P0 — Verification correctness and bounded work
 
@@ -118,7 +118,7 @@ that.
   250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
   `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
 - [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
-  Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go. Waits for CLI-T021.
+  Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go.
   Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of
   the DER LIMIT-T053 gave them ([limit-t043.md](docs/tasks/limit-t043.md#open-points)).
   Owner decision (PR #373): "Inside the JSON (Recommended)" and "In 0.4.0 (Recommended)" (2026-12-23).
@@ -148,6 +148,9 @@ that.
   far more than their directory entries. Detail in [limit-t059.md](docs/tasks/limit-t059.md).
 - [ ] **LIMIT-T060** test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md.
   LIMIT-T056's bound is of signatures, certificates and CRLs alone. Detail in [limit-t060.md](docs/tasks/limit-t060.md).
+- [ ] **LIMIT-T063** test: Count what `include_certificates` and `include_crls` allocate, which peak resident memory hides.
+  A second copy made while a PEM is written, or of a token's certificates when a result takes them, would pass today's
+  tests; [limit-t063.md](docs/tasks/limit-t063.md) has what is pinned, what to count and what stands in the way.
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by
@@ -416,9 +419,9 @@ that.
 - [ ] **CRL-T002** feat: Report CRL evidence actually used. Distinguish supplied artifacts from CRLs authenticated and used for each selected chain. Detail in [crl-t002.md](docs/tasks/crl-t002.md).
   Waits for LIMIT-T043: the redesigned result gives the CRL a path used its place ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)).
 - [ ] **CRL-T142** feat: Give a caller of the CLI the CRLs `--fetch-crls` retrieved.
-  A result names a CRL without its bytes, so a caller of the CLI cannot keep or check again what a verdict rested on. CLI-T021
-  adds `--include crls` for accepted files; left are a rejected file's ([limit-t043.md](docs/tasks/limit-t043.md#--include)).
-  Waits for LIMIT-T043.
+  An accepted file's result holds them as PEM under `--include crls` (CLI-T021). Left: a rejected file's result names a CRL without
+  its bytes ([limit-t043.md](docs/tasks/limit-t043.md#--include)), and which CRLs an accepted result should hold, as none fits beside
+  more than about 6 MiB of them and each file's holds them all ([host-limits.md](docs/host-limits.md)): only the retrieved, or those a path used (CRL-T002). Waits for LIMIT-T043.
 - [ ] **CRL-T141** fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision).
   OpenSSL fetches a CRL of at most 32 MiB over at most 50 redirections, and
   Bouncy Castle waits 15 s; neither caps the CRLs or the bytes a store holds,
@@ -1106,6 +1109,10 @@ that.
 - [ ] **BUILD-T058** build: Hold the pinned commit of each outside action by a test.
   `no_workflow_but_ci_saves_a_build_cache` knows its listed actions by name: one moved off its pin in `ci.yml`, `limbo.yml` or
   `verdict.yml` passes every test, though AGENTS.md makes that move ask-first. Found by the review of BUILD-T052 (PR #403).
+- [ ] **BUILD-T060** build: Tell a session when its stable toolchain is older than the one CI's Lint job ran.
+  CI installs a floating stable; a session's container can hold an older one, and `make quick`'s Clippy then passes what CI's fails
+  (CLI-T021: a lint on `chunks_exact`, which Clippy 1.100 has and 1.97 has not). Say so in `make quick`, or have it run the newer Clippy
+  where one is installed. Pinning the toolchain CI runs is asked first (AGENTS.md, "Pre-1.0 flow").
 
 ### CRL
 
@@ -1475,12 +1482,6 @@ that.
   CLI-T003 (PR #186) linted the CLI's own modules and LIB-T023 parts of the engine; the application's CRL source and root loader have neither the lints nor a recorded reason. Apply them, or record each place they cannot hold (found in the audit of task reports, 2026-12-09).
 - [ ] **CLI-T017** test: Pin that a Unix-socket input is `read_failed` with `io_kind` `other`.
   docs give EOPNOTSUPP for a socket on macOS (LIB-T020, PR #182) but no test opens one on either OS; only the errno-to-name mapping is unit-tested (found in the audit of task reports, 2026-12-09).
-- [ ] **CLI-T021** feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON.
-  Step 3 of the redesigned result, beside today's output; its PR finishes the accepted-file part of CRL-T142
-  ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)). Its `path` names a certificate as an error does (PATH-042, `NamedCertificate`), with a
-  case that pins the cut of a subject over 1,024 octets there and PATH-012 reworded; `--include certificates` writes the certificates only a failed entry's error names
-  too, with a case; and `tests/moved-assertions.tsv` (new) takes the rows LIMIT-T053 moved: copy them from the description
-  of PR #408, "The assertions that moved".
 
 ### DOC
 

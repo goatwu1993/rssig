@@ -16,6 +16,7 @@ entries this file had until 2026-12-24 are in git: `git show 7a5aca1:CHANGELOG.m
 
 ### Features
 
+- **cli:** add --include certificates and --include crls to verify, as pem in the json (#401)
 - **lib:** give a library caller certificate and crl objects that hold their der (#385)
 
 ### Fixes

@@ -153,6 +153,13 @@ pub(super) fn write(out: &mut Generated) {
             holding(&content, place, certificate, vec![])
         });
     }
+    // CLI-T021: a token that holds a certificate no path goes through, for
+    // what `--include certificates` lists of a token. It is here because the
+    // builder of such a token is.
+    let unused = issued_by(forge::name("another"));
+    package("good-rfc3161-token-unused-certificate.msix", &|content| {
+        holding(&content, Place::Token, &unused, vec![])
+    });
     package("limit-certificate-name-nested.msix", &|content| {
         plain(&content, holding(&content, Place::Set, &over, vec![]))
     });

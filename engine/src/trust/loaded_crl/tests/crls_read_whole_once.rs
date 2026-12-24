@@ -105,9 +105,12 @@ pub(in crate::trust) fn searched(
         critical_tsa_eku: false,
         absent_eku: AbsentEku::Rejected,
     };
-    store.verify(request, budget).map_err(|error| {
-        VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms)
-    })
+    store
+        .verify(request, budget)
+        .map(|trusted| trusted.report)
+        .map_err(|error| {
+            VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms)
+        })
 }
 
 /// Both searches of a file, its signer's and its TSA's, and the result's

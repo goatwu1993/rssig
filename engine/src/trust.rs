@@ -64,8 +64,9 @@ pub(crate) mod written_names;
 mod webpki {}
 use crate::crypto::ALGORITHMS;
 use crate::domain::{
-    CertificateReport, CrlReport, DecidedWithoutNextUpdate, ErrorCode, OidReport, RevocationMethod,
-    RevocationReport, RevocationStatus, RevokedAfterSigning, Stage, TrustReport, VerificationError,
+    CertificateReport, CrlReport, DecidedWithoutNextUpdate, ErrorCode, NamedCertificate, OidReport,
+    RevocationMethod, RevocationReport, RevocationStatus, RevokedAfterSigning, Stage, TrustReport,
+    VerificationError,
 };
 use crate::report::DecodedCertificate;
 use crate::verify::budget::Budget;
@@ -385,7 +386,7 @@ impl TrustStore {
     }
     /// Build and validate the signer's chain to a configured root, checking
     /// revocation per certificate on each candidate path when requested.
-    pub(crate) fn verify(&self, request: ChainRequest<'_>, budget: &Budget) -> Result<TrustReport> {
+    pub(crate) fn verify(&self, request: ChainRequest<'_>, budget: &Budget) -> Result<Trusted> {
         self.verify_with_policy(request, budget, &PolicyInputs::RSSIG)
     }
 
@@ -397,7 +398,7 @@ impl TrustStore {
         request: ChainRequest<'_>,
         budget: &Budget,
         policy_inputs: &PolicyInputs<'_>,
-    ) -> Result<TrustReport> {
+    ) -> Result<Trusted> {
         let ChainRequest {
             leaf,
             certificates,
@@ -614,16 +615,20 @@ impl TrustStore {
         if let Some(error) = Self::undecodable_root(index, &roots, &requirements, leaf)? {
             return Err(error.into());
         }
-        Ok(TrustReport {
-            validation_time: requirements.validation_time,
-            lifetime_signing: requirements.lifetime_signing,
-            chain: Self::chain_report(leaf.report(), &path, certificates, &roots)?,
-            required_eku: OidReport::new(&requirements.eku_oid),
-            revocation: Self::revocation_report(
-                revocation,
-                state.decided_without_next_update(&crls),
-                state.revoked_after_signing(&crls),
-            ),
+        let (chain, named) = Self::chain_report(leaf, &path, certificates, &roots)?;
+        Ok(Trusted {
+            report: TrustReport {
+                validation_time: requirements.validation_time,
+                lifetime_signing: requirements.lifetime_signing,
+                chain,
+                required_eku: OidReport::new(&requirements.eku_oid),
+                revocation: Self::revocation_report(
+                    revocation,
+                    state.decided_without_next_update(&crls),
+                    state.revoked_after_signing(&crls),
+                ),
+            },
+            path: named,
         })
     }
 
@@ -636,7 +641,7 @@ impl TrustStore {
         if roots.undecodable(index)?.is_none() {
             return Ok(false);
         }
-        let report = roots
+        let (report, _) = roots
             .report(index)?
             .context("a path's anchor is no configured root")?;
         Ok(passed_one || report.undecoded_extensions.is_empty())
@@ -724,29 +729,36 @@ impl TrustStore {
     /// intermediate reaches the builder as the file holds it (PATH-032), so it
     /// is found among the embedded `certificates` by those bytes. Each report
     /// is the one every path through that certificate lists (LIMIT-T039).
+    /// Each is named as an error names a certificate (PATH-042), for a
+    /// report's `path`; the subject text of a name is one for the paths that
+    /// take the certificate from one SignedData, and a root's for those of
+    /// the verification (CLI-T021).
     fn chain_report(
-        leaf_report: Arc<CertificateReport>,
+        leaf: &DecodedCertificate,
         path: &AcceptedPath,
         certificates: &[DecodedCertificate],
         roots: &cache::ReadRoots,
-    ) -> Result<Vec<Arc<CertificateReport>>> {
-        let mut chain = vec![leaf_report];
+    ) -> Result<(Vec<Arc<CertificateReport>>, Vec<NamedCertificate>)> {
+        let mut named = vec![NamedCertificate::of(leaf)];
+        let mut chain = vec![leaf.report()];
         for intermediate in &path.intermediates {
             let embedded = embedded_certificate(certificates, intermediate.as_ref())
                 .context("the accepted path's intermediate is not an embedded certificate")?;
+            named.push(NamedCertificate::of(embedded));
             chain.push(embedded.report());
         }
         // The first configured root the anchor stands for: equal
         // subject/key pairs may carry different anchor constraints. An
         // anchor that stands for none fails closed; the builder's never does
         // (`roots_are_tried_in_order_and_equal_ones_stand_together`).
-        let root = match path.anchor_roots.first() {
+        let (root, name) = match path.anchor_roots.first() {
             Some(index) => roots.report(*index)?,
             None => None,
         }
         .context("the accepted path's anchor stands for no configured root")?;
+        named.push(name);
         chain.push(root);
-        Ok(chain)
+        Ok((chain, named))
     }
 
     /// `decided_without_next_update` is empty without revocation: no CRL
@@ -776,12 +788,25 @@ impl TrustStore {
     pub(crate) fn crl_reports(&self, trust: &TrustCache) -> Result<Vec<CrlReport>> {
         self.crls
             .iter()
-            .map(|crl| match trust.loaded_crl(crl) {
-                Some(loaded) => Ok(loaded.report()),
-                None => CrlReport::parse(crl),
+            .map(|crl| {
+                let mut report = match trust.loaded_crl(crl) {
+                    Some(loaded) => loaded.report(),
+                    None => CrlReport::parse(crl)?,
+                };
+                // The store's own octets, shared: `include_crls` writes them.
+                report.der = crate::domain::HeldDer(vec![Arc::clone(crl)]);
+                Ok(report)
             })
             .collect()
     }
+}
+
+/// A path [`TrustStore::verify`] accepted: its report, and its certificates
+/// by name, for the `path` of the report that takes it (CLI-T021).
+#[derive(Debug)]
+pub(crate) struct Trusted {
+    pub(crate) report: TrustReport,
+    pub(crate) path: Vec<NamedCertificate>,
 }
 
 /// One chain-validation request for [`TrustStore::verify`].

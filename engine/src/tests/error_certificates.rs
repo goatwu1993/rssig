@@ -1,7 +1,8 @@
 //! What an error writes of a certificate it names and of the purposes a CA
 //! lists: a subject on each side of the bound under which it is written
 //! (PATH-042), and the number and the length of the purposes a
-//! `required_eku_not_found` lists (PATH-026).
+//! `required_eku_not_found` lists (PATH-026). And what a `path` writes of
+//! such a subject, of a signer that verifies (CLI-T021).
 use super::{
     certificate_limits::name_of,
     failure_certificates::{edited, issuer, leaf, named, signed},
@@ -24,12 +25,13 @@ fn pe_of(id: &Identity, held: &[Vec<u8>]) -> Vec<u8> {
     attach(base_pe(true), &signed(id, held, vec![]), true)
 }
 
-/// A PE of a signer under the test root that lacks codeSigning, whose
-/// subject's DER is `octets` octets, so that the error names it.
-fn of_subject(octets: usize) -> Vec<u8> {
+/// A PE of a signer under the test root whose subject's DER is `octets`
+/// octets and whose one purpose is `purpose`: without codeSigning the error
+/// names it, and with it the path does.
+fn of_subject(octets: usize, purpose: &str) -> Vec<u8> {
     let root = identity();
     let name = root.root.tbs_certificate.subject.clone();
-    let mut id = leaf(3001, &name, &root.root_key, Some(SERVER_AUTH), LATER, 0);
+    let mut id = leaf(3001, &name, &root.root_key, Some(purpose), LATER, 0);
     id.cert = edited(id.cert, &root.root_key, |tbs| {
         tbs.subject = crate::universal_string::name_from_der(&name_of(octets)).unwrap();
     });
@@ -89,7 +91,9 @@ fn long(octets: usize) -> Vec<u8> {
 pub(super) fn write(out: &mut Generated) {
     for octets in [SUBJECT, SUBJECT + 1] {
         let file = format!("bad-signer-eku-subject-{octets}.exe");
-        out.put(file, of_subject(octets));
+        out.put(file, of_subject(octets, SERVER_AUTH));
+        let file = format!("good-signer-subject-{octets}.exe");
+        out.put(file, of_subject(octets, CODE_SIGNING));
     }
     out.put("good-nested-signer-eku.exe", set_aside());
     for count in [PURPOSES, PURPOSES + 1] {

@@ -98,8 +98,10 @@ change.
    `details` keys ([problems.md](problems.md)).
 7. **Order.** Object member order means nothing. List order means what the
    documentation says: `results` in input order, `signatures` and
-   `signature_outcomes` in file order, `trust.chain` from the signer to the
-   anchor.
+   `signature_outcomes` in file order, `trust.chain` and `path` from the
+   signer to the anchor, `crls` in the trust store's order, and
+   `certificates` in the order each certificate is first met (CLI rule
+   `include`, [cli.md](cli.md#candidate-rules)).
 
 ## How rssig changes
 
@@ -421,7 +423,8 @@ write `null` for a new member. A list is written as `[]` when empty, except a
 list documented as omitted when empty (`undecoded_extensions`,
 `unverified_certificate_choices`, `crl_retrieval.failures`,
 `trust.revocation.decided_without_next_update`,
-`trust.revocation.revoked_after_signing`, a result's `crls`); a new list may be
+`trust.revocation.revoked_after_signing`, a result's `crls` and
+`certificates`, a signature's and a timestamp's `path`); a new list may be
 either, and its documentation says which.
 
 Reason: format-specific members are absent already (`rdp`, `appx`,
@@ -497,6 +500,13 @@ member of a `parse` report are unauthenticated. Fingerprints (`sha256`,
 attribute's `raw_value_hex`, which is not DER: it holds the value's content
 octets only, without tag or length; `asn1_tag` names the tag
 ([ASN.1 tags](#asn1-tags)).
+
+A `pem` member (in a result's `certificates` and in an entry of its `crls`,
+both only under `--include`: CLI rule `include`,
+[cli.md](cli.md#candidate-rules)) holds the same original bytes in base64,
+64 characters a line between its `BEGIN` and `END` lines, never re-encoded:
+for a certificate that a report gives, the bytes its `der_hex` gives in hex. The
+`sha256` beside a `pem` is of those bytes.
 
 ## Verification states
 
@@ -616,8 +626,8 @@ selected evidence gets its own member.
 | Selected evidence | Supplied artifacts |
 | --- | --- |
 | `signatures[].certificate`: the signer certificate the SignerInfo names | `signatures[].embedded_certificates`: every certificate the signature carries, untrusted chain candidates |
-| `signatures[].trust.chain`: the validated path, signer to anchor | `unverified_certificate_choices`: non-X.509 certificate choices, kept as DER |
-| `timestamp_verification.certificate` and `timestamp_verification.trust.chain` | `crls` of the result: every CRL the trust store held, once and by SHA-256 and header ([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)), each with `role: "supplied"`, used or not |
+| `signatures[].trust.chain`: the validated path, signer to anchor, and `signatures[].path`, which names its certificates by subject and SHA-256 | `unverified_certificate_choices`: non-X.509 certificate choices, kept as DER |
+| `timestamp_verification.certificate`, `timestamp_verification.trust.chain` and `timestamp_verification.path` | `crls` of the result: every CRL the trust store held, once and by SHA-256 and header ([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)), each with `role: "supplied"`, used or not |
 | `signature_outcomes`: each signature's own result | `crl_retrieval.artifacts` and `crl_retrieval.failures`: what a source returned or failed to return |
 | `trust.revocation.decided_without_next_update`: each certificate of the chain whose status a CRL without nextUpdate decided, with that CRL's SHA-256 (CRL-002); left out when none did | |
 | `trust.revocation.revoked_after_signing`: the timestamped signer, when a CRL listing dated after the signing time for a reason that states no compromise did not revoke it (in `timestamp_verification.trust`, the TSA, against its token's time, for those reasons or unspecified, TIME-017), with that CRL's SHA-256, the revocationDate, the invalidityDate when present and the reason (TIME-016); left out when none was named | |
@@ -628,6 +638,15 @@ revocation status, and only those without nextUpdate (`revoked_after_signing`
 names a CRL whose listing was discounted, TIME-016); CRL-T002 adds a member
 for every deciding CRL, and until then the result's `crls` is the supplied set
 only.
+
+What `--include` adds is octets, and labels nothing as selected. A `crls`
+entry's `pem` is the supplied artifact itself. `certificates` holds, once
+each, the certificates of both columns: those the signatures and their
+timestamp tokens carry, which are supplied artifacts, those of the paths,
+the configured roots among them, and those that the error of an entry set
+aside names, which the file carries. Which of them decided the result is what
+`certificate`, `trust.chain` and `path` say, each naming a certificate by the
+`sha256` its entry in `certificates` has.
 
 ## Inconsistencies found
 

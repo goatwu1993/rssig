@@ -59,6 +59,16 @@ pub(crate) fn verify_timestamp(
             );
             budget.cms(values[0].full)?;
             let mut token = SignedData::parse_timestamp_token(values[0].full)?;
+            // The token's own certificates, before the signature's join them
+            // as path candidates: what a result can be asked to include
+            // (CLI-T021). The octets are shared, not copied.
+            let token_certificates = crate::domain::HeldDer(
+                token
+                    .certs
+                    .iter()
+                    .map(crate::report::DecodedCertificate::shared_der)
+                    .collect(),
+            );
             budget.certificates.charge(certificates.len())?;
             budget.certificate_bytes(certificates)?;
             token.certs.extend(certificates.iter().cloned());
@@ -127,8 +137,8 @@ pub(crate) fn verify_timestamp(
                 crate::tests::tsa_name_seeds::record(field, tsa.cert, &checked);
                 checked?;
             }
-            let trust_report = if let Some(trust) = options.trust {
-                Some(trust.verify(
+            let (trust_report, path) = if let Some(trust) = options.trust {
+                let trusted = trust.verify(
                     trust::ChainRequest {
                         leaf: tsa.cert,
                         certificates: &token.certs,
@@ -143,9 +153,10 @@ pub(crate) fn verify_timestamp(
                         absent_eku: trust::AbsentEku::Rejected,
                     },
                     budget,
-                )?)
+                )?;
+                (Some(trusted.report), trusted.path)
             } else {
-                None
+                (None, Vec::new())
             };
             budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
             let certificate = tsa.cert.report();
@@ -156,6 +167,8 @@ pub(crate) fn verify_timestamp(
                 signing_time: at,
                 certificate,
                 trust: trust_report,
+                path,
+                token_certificates,
             });
         } else if oid.as_slice() == cms::COUNTERSIGN {
             ensure!(
@@ -180,8 +193,8 @@ pub(crate) fn verify_timestamp(
             if at > options.now {
                 return Err(timestamp_in_future(at, None, options.now).into());
             }
-            let trust_report = if let Some(trust) = options.trust {
-                Some(trust.verify(
+            let (trust_report, path) = if let Some(trust) = options.trust {
+                let trusted = trust.verify(
                     trust::ChainRequest {
                         leaf: tsa.cert,
                         certificates,
@@ -196,9 +209,10 @@ pub(crate) fn verify_timestamp(
                         absent_eku: trust::AbsentEku::Rejected,
                     },
                     budget,
-                )?)
+                )?;
+                (Some(trusted.report), trusted.path)
             } else {
-                None
+                (None, Vec::new())
             };
             budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
             timestamp = Some(TimestampReport {
@@ -208,6 +222,8 @@ pub(crate) fn verify_timestamp(
                 signing_time: at,
                 certificate: tsa.cert.report(),
                 trust: trust_report,
+                path,
+                token_certificates: Default::default(),
             });
         }
     }

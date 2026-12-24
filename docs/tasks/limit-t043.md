@@ -293,8 +293,11 @@ its rule: a member it names moves into a warning, and the entry is reworded.
   result that is not a rejection. `certificates` holds
   `{"sha256": "...", "pem": "..."}`, each distinct certificate once for a
   file: those the signatures and their timestamp tokens carry, their paths name
-  and a failed entry's error names. A `crls` entry gains `pem`; from step 4
-  `crls` is written only with the option.
+  and a failed entry's error names. Step 3 (CLI-T021) lists them
+  in the order the rule `include` states
+  ([cli.md](../cli.md#candidate-rules)); those only a failed entry's error
+  names come from the DER the error holds since step 5 (`certificate_der`). A `crls` entry
+  gains `pem`; from step 4 `crls` is written only with the option.
   `jq -r '.results[].certificates[]?.pem'` gives PEM in the form OpenSSL's
   `-certsout` writes. The set differs: `-certsout` writes the certificates of
   one message (`CMS_get1_certs`, apps/cms.c:1073-1083), and `certificates`
@@ -353,7 +356,7 @@ or rewrites it.
 | TRUST-006 | Observed, acceptance | a CRL's `role` goes: it is always `supplied` | 4 (result and errors) |
 | PATH-015, PATH-031 | Observed, diagnostics | `parse` and the accessors; `der()` replaces `der_hex` (4); the certificate in an error's details becomes `{subject, sha256}` (5, done) | 4, 5 |
 | PATH-014, PATH-030, PATH-035, TSA-008, TSA-009 | Observed | the certificate becomes `{subject, sha256}` (done) | 5 |
-| PATH-042 | Observed, diagnostics | how an error names a certificate (added by step 5); step 3 extends it to `path` | 3, 5 |
+| PATH-042 | Observed, diagnostics | how an error names a certificate (added by step 5); step 3 extended it to `path` (done) | 3, 5 |
 | PATH-026 | Observed, diagnostics | the purposes a usage failure lists are cut at 16, and one over 64 octets is given by length and SHA-256 (done) | 5 |
 | LIMIT-007 | Observed, acceptance | rule kept; more files fit (below): its Note says which, for step 5 (done) and step 4 | 4, 5 |
 | POLICY-008 | Observed, acceptance | rule kept; its Note's `chain_trusted` and `revocation_checked` become `policy.trust` and `policy.revocation` | 4 |
@@ -450,7 +453,7 @@ INSPECT-T006 counted them again, by the rule of `counted` in
 `tests/repository/decoded_field_homes.rs`: 330 checks of a
 decoded field in a certificate's or a CRL's report, in 72 `verify` cases, where a
 script had found 24 cases for `parse` and the owner was told of about 49 for
-Rust tests. Each now has a home, which `tests/decoded-field-homes.tsv` names: 137 checks, of 52
+Rust tests. Each now has a home, which `tests/decoded-field-homes.tsv` names, or `tests/moved-assertions.tsv` once step 3 took the check out of its case (43 rows): 137 checks, of 52
 cases, are made by a `parse` case on the same fixture (3 cases that were
 there and 38 new ones), and 193, of 21 cases, by a Rust test that reads the
 object (one case has both). The table above was the estimate, and two of its rows
@@ -492,19 +495,26 @@ exits 2 on the base verifier, which does not know the option, and is listed:
 step 3's pull request lists those as expected.
 
 **The guard for assertions.** Each step that removes or renames something a
-case asserts adds rows to `tests/moved-assertions.tsv` (new; a file under
+case asserts adds rows to `tests/moved-assertions.tsv` (a file under
 `docs/tasks/` is named for a task alone, which a repository test requires),
 which stays as the record of the move: one row for each case and removed
-pointer of `json`, `json_absent` or `contains`, with the case or Rust test that
-now checks it, or why nothing has to. A `json_absent` pointer under a member
+pointer of `json`, `json_absent` or `contains`, and one of kind `length` for
+each list whose asserted length leaves, with the case or Rust test that
+now checks it, or why nothing has to. `tests/repository/moved_assertions.rs`
+(step 3) holds each row to an assertion that is gone from its case and to a
+home that is there; a step that needs a row with a reason in place of a home
+adds that form to the test. From step 3 on it also fails a `verify` case that
+asserts under a `trust.chain`, so a case written while the steps are open is
+written against `path`. A `json_absent` pointer under a member
 the step renames or drops takes a row too, or is repointed: left alone it names
 a member nothing writes, and checks nothing. The pull request's reviewer lists
 both kinds again from the base's and the head's `tests/cases.json` and requires
 a row or a repointing for each. Nothing merges with an assertion that has no
 new home. A step that merges before `tests/moved-assertions.tsv` (new) exists
 lists its rows in its pull request's description, each with case, kind, pointer and home, and the task
-that creates the table copies them in: step 5's are in PR #408's, under
-"The assertions that moved". Step 2's table, `tests/decoded-field-homes.tsv`, already names
+that creates the table copies them in: step 5's were in PR #408's, under
+"The assertions that moved", and step 3 copied them (the four of the case step 5
+renamed that the case still makes under its new name are no rows). Step 2's table, `tests/decoded-field-homes.tsv`, already names
 the home of each decoded-field check, and a repository test holds each of its
 rows to an assertion that is still in its case: a step that removes one moves
 its row here, after it has run that table's recount for the `verify` cases
@@ -561,7 +571,7 @@ Step 5 came before steps 3 and 4 (LIMIT-T053, PR #408), as LIMIT-T027 waited for
 | 1 | LIB-T037 | public certificate and CRL objects with `from_der` and readers, `inspect::certificate`; only additions | none | none (LIB-T036, the split of `engine/src/trust.rs`, merged as PR #372) |
 | 2 | INSPECT-T006 | the new `parse` cases, and Rust tests for the checks that leave the case list; nothing removed | added only | none (LIB-T037 merged as PR #385) |
 | 3 | CLI-T021 | `--include`, PEM for results that are not rejections; `signatures[].path` and `timestamp_verification.path`; both beside today's output | added; the chain checks move to `path` | none (INSPECT-T006 merged as PR #394) |
-| 4 | LIMIT-T043 | `Verification`, `Rejection`, `Signature`, `Answer`, `policy`, `warnings`, `timestamp` as an object, `schema_version` 2; POLICY-003 and CRL-065 rewritten; the report types it replaces deleted. Of errors: `details` private, the outcomes out of `error`, a CRL by four fields and `FailureCrlReport` gone, the objects in place of the DER, and `tests/decoded-field-homes.tsv` and its test deleted | most of the 400 | CLI-T021 |
+| 4 | LIMIT-T043 | `Verification`, `Rejection`, `Signature`, `Answer`, `policy`, `warnings`, `timestamp` as an object, `schema_version` 2; POLICY-003 and CRL-065 rewritten; the report types it replaces deleted. Of errors: `details` private, the outcomes out of `error`, a CRL by four fields and `FailureCrlReport` gone, the objects in place of the DER, and `tests/decoded-field-homes.tsv` and its test deleted | most of the 400 | none (CLI-T021 merged as PR #401) |
 | before 5 | LIMIT-T055 | a failure that names certificates to ask about carries them as typed values; no product code in the engine reads a value out of `details` (copying the map whole stays), which a source scan guards | none | none |
 | 5 | LIMIT-T053 | done, before step 4: errors name certificates by subject and SHA-256 and build no `CertificateReport`, and list at most 16 of a CA's purposes; `certificate_der` gives the DER | 45 edited, one renamed, 7 added | none (LIMIT-T055 merged as PR #384) |
 
@@ -609,8 +619,11 @@ pages that describe members that move; each other step documents what it adds or
 follows step 4, where the CRL a path used has a place (`Path::revocation`).
 CRL-T070 reads `signature_outcomes`, which step 4 moves.
 
-CRL-T142 is finished by step 3 for accepted files only. What is left, the
-retrieved CRLs of a rejected file, waits for step 4 (LIMIT-T043), where errors
+CRL-T142 is finished by step 3 for accepted files only. Left are which CRLs
+an accepted result should hold, as none fits beside more than about 6 MiB of
+them and each file's result of a command holds them all
+([host-limits.md](../host-limits.md)), and the
+retrieved CRLs of a rejected file, which wait for step 4 (LIMIT-T043), where errors
 name a CRL by SHA-256 and header: step 5 left what an error says of a CRL as it was. Whether a rejection gets an allowance of its own for
 them is that task's question: a diagnostic choice that accepts nothing new,
 unless it changes a code.
@@ -990,16 +1003,27 @@ Step 2 (INSPECT-T006) settled its two, in PR #394:
   PowerShell or RDP file. The recount is in "Tests", and what step 4
   owes the tests of the second file is in "Order of work".
 
-Step 3 (CLI-T021):
+Step 3 (CLI-T021) settled its two, in PR #401:
 
 - A `subject` in `path` follows PATH-042, which step 5 fixed for errors: over 1,024
   octets of DER it is left out, with `subject_length`, and the hash is always given.
-  Step 3 uses the same type (`NamedCertificate`), and adds a case that pins the cut
-  in `path`.
+  A `path` and an error use the same type (`NamedCertificate`), and the case
+  `cli-path-list-a-subject-over-1024-octets-is-left-out` pins the cut in `path`.
+  The text stands whole in `trust.chain` beside it until step 4, which takes the
+  reports out of a result; the paths that share a certificate's report share the
+  path's text in memory.
 - The certificates only a failed entry's error names are written by
-  `--include certificates` too, with a case: their DER is `certificate_der`'s.
-- Sizes with `--include crls` were not measured, and the owner's "about 6 MB"
-  of certificates is arithmetic.
+  `--include certificates` too, after those of `signatures` (the case
+  `cli-include-certificates-lists-what-a-failed-entry-names`): their DER is
+  `certificate_der`'s, so a result read back from JSON lists none of them anew.
+- The description of PR #401 gives the measured sizes of results without and with each value
+  of `--include`. The largest result among the cases, of a file whose
+  signature carries a certificate with a name of 1 MiB, is 6.3 MB and with
+  `--include certificates` 7.7 MB, under the 8 MiB of LIMIT-007. With
+  `--include crls` a result holds four thirds of the DER of every CRL its
+  store held, so beside more than about 6 MiB of CRLs no result fits, and
+  each file of a command counts them toward the batch's limit
+  (arithmetic; [host-limits.md](../host-limits.md)); CRL-T142 keeps that.
 
 Step 4 (LIMIT-T043):
 

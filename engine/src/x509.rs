@@ -286,26 +286,32 @@ by_der!(Crl);
 
 /// `der` as a PEM block of `label` (RFC 7468): the markers, and between them
 /// the base64 in lines of 64 characters, every line ended by a line feed.
-fn pem(label: &str, der: &[u8]) -> String {
+/// The text has exactly its room and each line is written into it: no other
+/// text of the block is made.
+pub(crate) fn pem(label: &str, der: &[u8]) -> String {
     use base64ct::{Base64, Encoding};
-    const LINE: usize = 64;
-    let body = Base64::encode_string(der);
+    /// The octets a line of 64 characters writes.
+    const OCTETS: usize = 48;
     let mut out = String::with_capacity(
-        body.len()
-            + body.len() / LINE
+        Base64::encoded_len(der)
+            + der.len().div_ceil(OCTETS)
             + 2 * label.len()
-            + "-----BEGIN -----\n-----END -----\n\n".len(),
+            + "-----BEGIN -----\n-----END -----\n".len(),
     );
     out.push_str("-----BEGIN ");
     out.push_str(label);
     out.push_str("-----\n");
-    // Base64 is ASCII, so every index is a character boundary.
-    let mut rest = body.as_str();
-    while !rest.is_empty() {
-        let (line, after) = rest.split_at(rest.len().min(LINE));
-        out.push_str(line);
+    let mut line = [0u8; 64];
+    // At most the last line holds a number of octets that is no multiple of
+    // three, so at most it is padded, as the base64 of the whole is.
+    for octets in der.chunks(OCTETS) {
+        match Base64::encode(octets, &mut line) {
+            Ok(text) => out.push_str(text),
+            // 48 octets are 64 characters, so the line is never short of
+            // room; were it, the octets are still written.
+            Err(_) => out.push_str(&Base64::encode_string(octets)),
+        }
         out.push('\n');
-        rest = after;
     }
     out.push_str("-----END ");
     out.push_str(label);

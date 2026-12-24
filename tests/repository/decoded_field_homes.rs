@@ -13,7 +13,7 @@ use crate::tasks::{read, root};
 const TABLE: &str = "tests/decoded-field-homes.tsv";
 
 /// Whether `token` is an index into a list.
-fn index(token: &str) -> bool {
+pub(crate) fn index(token: &str) -> bool {
     !token.is_empty() && token.bytes().all(|b| b.is_ascii_digit())
 }
 
@@ -46,11 +46,12 @@ fn counted(pointer: &str, absent: bool) -> bool {
         return false;
     };
     if crl {
-        // What names the CRL and stays, and what CRL-065's bounds write or
-        // leave out, which is no decoded field.
+        // What names the CRL and stays, its PEM under `--include crls`
+        // (CLI-T021) and what CRL-065's bounds write or leave out, which is
+        // no decoded field.
         match rest.as_slice() {
             []
-            | ["sha256" | "role" | "this_update" | "next_update"]
+            | ["sha256" | "role" | "this_update" | "next_update" | "pem"]
             | ["issuer_length" | "issuer_sha256" | "extensions_omitted"]
             | ["issuer", "display"]
             | ["issuer", "common_names", ..]
@@ -183,9 +184,9 @@ fn counted_checks(cases: &Value) -> BTreeMap<String, BTreeSet<(String, String)>>
 
 /// A row of the table: the case, the kind of assertion, its pointer and the
 /// home.
-type Row = (String, String, String, String);
+pub(crate) type Row = (String, String, String, String);
 
-fn rows(table: &str) -> Result<Vec<Row>, String> {
+pub(crate) fn rows(table: &str) -> Result<Vec<Row>, String> {
     let mut lines = table.lines();
     if lines.next() != Some("case\tkind\tpointer\thome") {
         return Err("the table's first line is not `case`, `kind`, `pointer`, `home`".into());
@@ -407,6 +408,9 @@ fn the_rule_counts_decoded_members_and_not_what_names_or_bounds() {
         ("/crls/0", false, false),
         ("/crls/0/sha256", false, false),
         ("/crls/0/role", false, false),
+        ("/crls/0/pem", false, false),
+        ("/crls/0/pem", true, false),
+        ("/error/details/crl/pem", true, false),
         ("/crls/0/this_update", false, false),
         ("/crls/0/next_update", false, false),
         ("/crls/0/issuer/display", false, false),

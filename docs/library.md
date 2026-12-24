@@ -930,6 +930,62 @@ refused for `total_report_bytes`. A failure that names its certificates within
 64 KiB reports its own code, where it was `resource_limit_exceeded`
 (`failure_report_bytes`) with that code in `original_code`. No other verdict changes.
 
+#### A result names each path, and holds PEM when asked
+
+A `SignatureReport` and a `TimestampReport` have `path`, the certificates of
+their `trust.chain` as `NamedCertificate`s, signer first and the configured
+root last: the type an error names a certificate by
+([above](#an-error-names-a-certificate-by-its-subject-and-sha-256)), with
+`sha256` and `subject`, the text of the report's `subject.display`, or
+`subject_length` for a subject over 1,024 octets of DER. It is empty, and left out of the JSON, where `trust` is `None`. The
+subject is an `Arc<str>` that the paths sharing the certificate's report
+share: for a certificate a SignedData carries, the paths that take it from
+that SignedData, a timestamp's among them, and for a configured root those
+of the whole verification (LIMIT-T039).
+
+`VerificationBundle::include_certificates` fills `certificates`, a list of
+`IncludedCertificate` (`sha256` and `pem`), and
+`VerificationBundle::include_crls` gives each entry of `crls` that has none
+its `pem`; the
+command line calls them for `--include certificates` and `--include crls`,
+and the rule `include` in [cli.md](cli.md#candidate-rules) says which
+certificates are listed and in what order. Neither runs unless called, and a
+result that was not asked has no `certificates` and no `pem`, in memory or in
+its JSON. A PEM is text made from the DER the verification held; nothing
+decodes one.
+
+So that it can be asked, a result a verification returned holds that DER,
+shared and not copied: each entry of `crls` the octets of its CRL, which are
+the trust store's own, and each timestamp those of the certificates its
+RFC 3161 token carried, which before CLI-T021 were dropped once the token
+was verified. A result that is kept therefore keeps, asked or not, the
+octets of those certificates, once for each token that carries them, and the
+CRLs of the store it was verified with after the store is dropped, those a
+`CrlSource` retrieved for it among them.
+A caller that keeps many results and not these keeps them as JSON, or read
+back from it.
+
+`include_certificates` lists, after the certificates of `signatures`, those
+that the error of each entry of `signature_outcomes` names, from the DER the
+error holds (`VerificationError::certificate_der`).
+
+A result read back from JSON holds its reports and nothing else: no CRL's
+octets, so `include_crls` adds nothing to it, and no certificate that only a
+timestamp token carried or only an error names, so `include_certificates` adds the certificates its
+reports give in `der_hex`. An entry that `certificates` already has stays, so
+a result written with its certificates keeps them all when it is read back
+and asked again; the report of a certificate already listed is not read.
+The call fails with `ErrorCode::InternalError`, leaving `certificates` as it
+was, when a `der_hex` it reads is not hexadecimal or is not the octets its
+report's `sha256` names. Call both on the result a verification returned:
+a bundle member's `verification` is a result of its own, and one asked as
+well as its bundle holds its certificates as PEM a second time.
+
+The report types are `#[non_exhaustive]`, so the new members change no
+caller's code, and nothing is removed or renamed: `trust.chain` stays beside
+`path` until step 4 of [the redesigned result](tasks/limit-t043.md#order-of-work)
+(CLI-T021).
+
 #### Signed attributes are accepted in the order received
 
 A SignerInfo whose signed attributes are not in DER order verifies when its
@@ -1132,7 +1188,8 @@ and `role`, in a result's `crls` and in an error's `details.crl` (and
 [bounds of its own](#an-error-holds-a-bounded-part-of-the-crl-it-names)
 ([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),
 CRL-T140). A consumer that read a CRL's bytes or entries from a result
-matches the CRL it supplied by `sha256` and reads that. The entries a result
+matches the CRL it supplied by `sha256` and reads that, or asks an accepted
+file's result for the bytes with `--include crls` (CLI-T021). The entries a result
 rests on are named where it does: a `certificate_revoked` error has a new
 `details.crl_entries`, the first 16 entries of `details.crl` that list the revoked
 certificate (`RevokedCertificateReport`, which stays: `serial_number`,
@@ -1140,8 +1197,9 @@ certificate (`RevokedCertificateReport`, which stays: `serial_number`,
 `details.crl.revoked_certificates` among every other entry; and
 `revoked_after_signing` names its listing's dates and reason as before. The
 CRLs `--fetch-crls` retrieved are named by `sha256` here and in
-`crl_retrieval.artifacts`, and their bytes are no longer in the result
-(CRL-T142).
+`crl_retrieval.artifacts`, and their bytes are in the result of an accepted
+file only when `--include crls` asks for them, as each entry's `pem`
+(CLI-T021), and in no rejected file's (CRL-T142).
 
 The result of an AppX bundle's member (`appx.bundle_packages[].verification`)
 lists no CRLs: it was verified under the bundle's store, which the bundle's

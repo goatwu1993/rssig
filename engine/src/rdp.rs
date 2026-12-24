@@ -168,8 +168,8 @@ pub(crate) fn verify_budget(
                 Stage::Timestamp,
             )?;
             let timestamp = timestamp_verification.as_ref().map(|t| t.signing_time);
-            let trust = if let Some(store) = options.trust {
-                Some(at(
+            let (trust, path) = if let Some(store) = options.trust {
+                let trusted = at(
                     verify_trust(
                         store,
                         signer.cert,
@@ -182,9 +182,10 @@ pub(crate) fn verify_budget(
                     ),
                     ErrorCode::CertificateChainInvalid,
                     Stage::CertificateChain,
-                )?)
+                )?;
+                (Some(trusted.report), trusted.path)
             } else {
-                None
+                (None, Vec::new())
             };
             // One report for every signer that names this certificate, built
             // after the first one's charges (LIMIT-T039).
@@ -208,6 +209,7 @@ pub(crate) fn verify_budget(
                 extended_digest: None,
                 page_hashes: None,
                 trust,
+                path,
                 timestamp_verification,
             })
         })();
@@ -254,6 +256,7 @@ pub(crate) fn verify_budget(
         signatures,
         // Listed by the entry point (`with_crls`).
         crls: Vec::new(),
+        certificates: Vec::new(),
         rdp: Some(rdp.coverage),
         appx: None,
     })
@@ -272,7 +275,7 @@ fn verify_trust(
     signing_time: Option<crate::trust::SigningTime<'_>>,
     options: &VerifyOptions<'_>,
     budget: &Budget,
-) -> Result<TrustReport> {
+) -> Result<crate::trust::Trusted> {
     use x509_cert::ext::pkix::ExtendedKeyUsage;
     // Without a configured root every format reports `untrusted_root` before
     // judging the signer (PATH-001, PATH-013, PATH-014, PATH-006): ask `verify` once, as the
@@ -1336,7 +1339,7 @@ mod tests {
                             &Budget::default(),
                         );
                         without_usage(match result {
-                            Ok(report) => serde_json::to_value(report).unwrap(),
+                            Ok(trusted) => serde_json::to_value(trusted.report).unwrap(),
                             Err(error) => json(error),
                         })
                     })

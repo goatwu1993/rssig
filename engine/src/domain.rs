@@ -375,9 +375,11 @@ pub struct VerificationError {
 /// names a certificate (PATH-042).
 const NAMED_SUBJECT: u32 = 1024;
 
-/// A certificate as an error names it in `details` (PATH-042): which one it
-/// is, and nothing else of it. [`VerificationError::certificate_der`] gives
-/// its bytes.
+/// A certificate as an error names it in `details` (PATH-042) and as a
+/// `path` names each certificate of a path (CLI-T021): which one it is, and
+/// nothing else of it. [`VerificationError::certificate_der`] gives the
+/// bytes of one an error names, and the report beside a `path`
+/// (`trust.chain`) those of one it names.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct NamedCertificate {
@@ -385,7 +387,10 @@ pub struct NamedCertificate {
     /// (PATH-031).
     pub sha256: String,
     /// The subject, as `CertificateReport::subject.display` writes it; left
-    /// out when its DER is over 1,024 octets, never cut.
+    /// out when its DER is over 1,024 octets, never cut. The paths of one
+    /// verification share the text of a root they end at and of a
+    /// certificate of one SignedData they pass through, as they share its
+    /// report (LIMIT-T039); a name read back from JSON holds its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<Arc<str>>,
     /// How many octets of DER the subject's Name has, when `subject` is left
@@ -395,13 +400,24 @@ pub struct NamedCertificate {
 }
 impl NamedCertificate {
     pub(crate) fn of(certificate: &DecodedCertificate) -> Self {
+        Self::by(certificate, certificate.scope().sha256(certificate))
+    }
+    /// `certificate` by the digest `report`, its own, gives, which is of the
+    /// same bytes: a configured root's, which no check has hashed.
+    pub(crate) fn of_reported(
+        certificate: &DecodedCertificate,
+        report: &CertificateReport,
+    ) -> Self {
+        Self::by(certificate, &report.sha256)
+    }
+    fn by(certificate: &DecodedCertificate, sha256: &str) -> Self {
         use ::der::Encode;
         // A decoded Name encodes; one that did not would be left out.
         let length = certificate.tbs_certificate.subject.encoded_len();
         let length = length.map_or(u32::MAX, u32::from);
         let short = length <= NAMED_SUBJECT;
         Self {
-            sha256: certificate.scope().sha256(certificate).into(),
+            sha256: sha256.into(),
             subject: short.then(|| certificate.subject()),
             subject_length: (!short).then_some(length.into()),
         }
@@ -493,6 +509,15 @@ impl VerificationError {
             .chain(&carried.certificate)
             .find(|certificate| certificate.sha256() == sha256)
             .map(|certificate| &**certificate.der())
+    }
+    /// Each certificate this error names and holds, the one it is about
+    /// first, then those of each of its lists in turn, a list's in its own
+    /// order. One that two of them name comes twice.
+    pub(crate) fn held_certificates(&self) -> impl Iterator<Item = &AskedCertificate> {
+        self.carried.iter().flat_map(|carried| {
+            let listed = carried.asked.iter().flatten();
+            carried.certificate.iter().chain(listed)
+        })
     }
     /// Say that the signer has the lifetime-signing EKU (TIME-013), in
     /// `details` and for [`Self::is_of_a_lifetime_signer`]: the one place that
@@ -1059,8 +1084,9 @@ pub struct RevokedCertificateReport {
 /// A CRL as a failure names it, in an error's `details.crl` or its
 /// `unusable_crl`'s (CRL-065): [`CrlReport`] with every part that grows with
 /// the CRL bounded. One with nothing over a bound is the same JSON as the
-/// `CrlReport` of the CRL; the CRL is the one of that `sha256` in a result's
-/// `crls`, which are never cut.
+/// `CrlReport` of the CRL without its `pem`, which a failure never holds;
+/// the CRL is the one of that `sha256` in a result's `crls`, which are never
+/// cut.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct FailureCrlReport {
@@ -1089,7 +1115,8 @@ pub struct FailureCrlReport {
     pub extensions_omitted: Option<u64>,
 }
 /// A CRL in a result's `crls`, by its digest and header (CRL-065): which CRL
-/// it is, without its DER or its entries. A failure names one as a
+/// it is, without its entries, and with its octets only as the `pem`
+/// [`VerificationBundle::include_crls`] adds. A failure names one as a
 /// [`FailureCrlReport`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -1106,6 +1133,27 @@ pub struct CrlReport {
     pub role: CrlRole,
     /// The CRL's own extensions, not its entries'.
     pub extensions: Vec<ExtensionReport>,
+    /// The CRL as a PEM `X509 CRL` block, written only when asked for
+    /// ([`VerificationBundle::include_crls`], CLI-T021).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pem: Option<String>,
+    /// The CRL's DER, shared with the trust store that held it: what
+    /// [`VerificationBundle::include_crls`] writes. A report read back from
+    /// JSON has none.
+    #[serde(skip)]
+    pub(crate) der: HeldDer,
+}
+/// Encodings a report holds for [`VerificationBundle::include_certificates`]
+/// and [`VerificationBundle::include_crls`], shared with what decoded them
+/// and never written. A report read back from JSON holds none.
+#[derive(Clone, Default)]
+pub(crate) struct HeldDer(pub(crate) Vec<Arc<[u8]>>);
+
+/// How many encodings: the octets are a certificate's or a CRL's.
+impl fmt::Debug for HeldDer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "HeldDer({})", self.0.len())
+    }
 }
 /// What a CRL in a result's `crls` is for (LIB-T016).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1295,6 +1343,18 @@ pub struct TrustReport {
     pub chain: Vec<Arc<CertificateReport>>,
     pub revocation: RevocationReport,
 }
+/// A certificate a result holds whole because it was asked to
+/// ([`VerificationBundle::include_certificates`], CLI-T021).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct IncludedCertificate {
+    /// SHA-256 of the certificate's DER, the octets `pem` holds, in lowercase
+    /// hex, as every report names it.
+    pub sha256: String,
+    /// The certificate as a PEM `CERTIFICATE` block: the base64 in lines of
+    /// 64 characters, each line ended by a line feed.
+    pub pem: String,
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct UnverifiedCertificateChoice {
@@ -1345,8 +1405,21 @@ pub struct TimestampReport {
     /// which validates no chain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trust: Option<TrustReport>,
+    /// The TSA's path by subject and SHA-256, the TSA first and the
+    /// configured root last: the certificates of `trust.chain`, in its
+    /// order, each named as an error names one (PATH-042). Left out in
+    /// integrity-only verification (CLI-T021).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<NamedCertificate>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unverified_certificate_choices: Vec<UnverifiedCertificateChoice>,
+    /// The DER of each certificate an RFC 3161 token carries, shared with
+    /// the decoded certificates: what
+    /// [`VerificationBundle::include_certificates`] lists of a token beyond
+    /// the TSA and its path. Empty for a countersignature, whose
+    /// certificates are the signature's own.
+    #[serde(skip)]
+    pub(crate) token_certificates: HeldDer,
 }
 /// A digest algorithm, written as its lowercase OpenSSL name (LIB-T015).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1433,6 +1506,12 @@ pub struct SignatureReport {
     /// Left out in integrity-only verification, which validates no chain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trust: Option<TrustReport>,
+    /// The signer's path by subject and SHA-256, the signer first and the
+    /// configured root last: the certificates of `trust.chain`, in its
+    /// order, each named as an error names one (PATH-042). Left out in
+    /// integrity-only verification (CLI-T021).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<NamedCertificate>,
     /// Left out for an untimestamped signature.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timestamp_verification: Option<TimestampReport>,
@@ -1934,12 +2013,19 @@ pub struct VerificationBundle {
     /// Every CRL the trust store held when revocation was checked, used or
     /// not, once for the result and in the store's order, a retrieved one
     /// after the supplied; each by digest and header, with `role`
-    /// `supplied` until CRL-T002 (CRL-065). Left out when revocation was not
+    /// `supplied` until CRL-T002 (CRL-065), and with its `pem` once
+    /// [`VerificationBundle::include_crls`] was called (CLI-T021). Left out when revocation was not
     /// checked or the store held none, and always in the result of an AppX
     /// bundle's member (`appx.bundle_packages[].verification`), which was
     /// verified under the bundle's store: the bundle's result lists it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crls: Vec<CrlReport>,
+    /// Each distinct certificate of the verified signatures, and of the
+    /// errors of those that failed, whole, once for the result; empty, and
+    /// left out, unless
+    /// [`Self::include_certificates`] filled it (CLI-T021).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub certificates: Vec<IncludedCertificate>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rdp: Option<RdpCoverage>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1995,6 +2081,102 @@ impl VerifiedFormat {
 impl fmt::Display for VerifiedFormat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+impl VerificationBundle {
+    /// List in `certificates` each distinct certificate of the result, by
+    /// SHA-256 and as PEM, in the order first met: of each entry of
+    /// `signatures` in turn the signer, the certificates its SignedData
+    /// carries, its path with the configured root, its timestamp's signer,
+    /// that path and the certificates an RFC 3161 token carries; then, of
+    /// each entry of `signature_outcomes` that failed, the certificates its
+    /// error names, the one it is about first; then the same of each AppX
+    /// bundle member's result, whose own `certificates` stays empty.
+    /// Certificates of other forms (`unverified_certificate_choices`) are
+    /// not listed.
+    ///
+    /// A certificate is read from its report's `der_hex`, and a token's and
+    /// an error's from what the verification held
+    /// ([`VerificationError::certificate_der`]); a result read back from
+    /// JSON holds neither. An entry `certificates` already has stays where
+    /// it is, and only a certificate it lacks is added after it, the report
+    /// of one already listed not being read: a second call changes nothing,
+    /// and one on a result read back keeps the certificates of tokens and
+    /// of errors that the result was written with.
+    ///
+    /// # Errors
+    ///
+    /// `internal_error` when the `der_hex` of a report that is read is not
+    /// hexadecimal, or is not the octets its `sha256` names, which no
+    /// report a verification makes is; `certificates` is then left as it
+    /// was.
+    pub fn include_certificates(&mut self) -> Result<(), VerificationError> {
+        let kept = self.certificates.len();
+        let mut listed = core::mem::take(&mut self.certificates);
+        let mut seen = listed.iter().map(|held| held.sha256.clone()).collect();
+        let done = self.list_certificates(&mut seen, &mut listed);
+        if done.is_err() {
+            listed.truncate(kept);
+        }
+        self.certificates = listed;
+        done
+    }
+
+    fn list_certificates(
+        &self,
+        seen: &mut alloc::collections::BTreeSet<String>,
+        listed: &mut Vec<IncludedCertificate>,
+    ) -> Result<(), VerificationError> {
+        for signature in &self.signatures {
+            list_report(seen, listed, &signature.certificate)?;
+            for certificate in signature.embedded_certificates.iter() {
+                list_report(seen, listed, certificate)?;
+            }
+            for certificate in signature.trust.iter().flat_map(|trust| &trust.chain) {
+                list_report(seen, listed, certificate)?;
+            }
+            if let Some(timestamp) = &signature.timestamp_verification {
+                list_report(seen, listed, &timestamp.certificate)?;
+                for certificate in timestamp.trust.iter().flat_map(|trust| &trust.chain) {
+                    list_report(seen, listed, certificate)?;
+                }
+                for der in &timestamp.token_certificates.0 {
+                    let sha256 = hex(&crate::crypto::Hash::Sha256.digest(der));
+                    list_der(seen, listed, &sha256, der);
+                }
+            }
+        }
+        // What the error of each entry that failed names: only it holds them.
+        let failed = self.signature_outcomes.iter();
+        for error in failed.filter_map(|outcome| outcome.error.as_ref()) {
+            for certificate in error.held_certificates() {
+                list_der(seen, listed, certificate.sha256(), certificate.der());
+            }
+        }
+        for package in self
+            .appx
+            .iter()
+            .flat_map(|appx| appx.bundle_packages.iter().flatten())
+        {
+            package.verification.list_certificates(seen, listed)?;
+        }
+        Ok(())
+    }
+
+    /// Give each entry of `crls` that has none its CRL as PEM in `pem`. An
+    /// entry that has a `pem` keeps it, so a second call writes nothing,
+    /// and an entry of a result read back from JSON keeps what it has: it
+    /// holds no DER. A result with no `crls` (revocation not checked, or no
+    /// CRL held) gains nothing.
+    pub fn include_crls(&mut self) {
+        for crl in &mut self.crls {
+            // Not written again: the old text would be held with the new.
+            if crl.pem.is_none()
+                && let Some(der) = crl.der.0.first()
+            {
+                crl.pem = Some(crate::x509::pem("X509 CRL", der));
+            }
+        }
     }
 }
 // Preserve convenient library indexing while returning a named domain bundle.
@@ -2254,6 +2436,64 @@ impl fmt::Display for CommandName {
         f.write_str(self.as_str())
     }
 }
+/// List the certificate `der`, whose SHA-256 is `sha256`, unless `seen` has
+/// it.
+fn list_der(
+    seen: &mut alloc::collections::BTreeSet<String>,
+    listed: &mut Vec<IncludedCertificate>,
+    sha256: &str,
+    der: &[u8],
+) {
+    if seen.insert(sha256.into()) {
+        listed.push(IncludedCertificate {
+            sha256: sha256.into(),
+            pem: crate::x509::pem("CERTIFICATE", der),
+        });
+    }
+}
+/// List the certificate of `report` unless `seen` has its SHA-256.
+fn list_report(
+    seen: &mut alloc::collections::BTreeSet<String>,
+    listed: &mut Vec<IncludedCertificate>,
+    report: &CertificateReport,
+) -> Result<(), VerificationError> {
+    if seen.contains(&report.sha256) {
+        return Ok(());
+    }
+    let refused = |message: &'static str| {
+        VerificationError::new(ErrorCode::InternalError, Stage::Certificate, message)
+            .detail("sha256", report.sha256.as_str())
+    };
+    let der = unhex(&report.der_hex)
+        .ok_or_else(|| refused("a certificate report's der_hex is not hexadecimal"))?;
+    // An entry's `sha256` is of the octets its `pem` holds.
+    if hex(&crate::crypto::Hash::Sha256.digest(&der)) != report.sha256 {
+        return Err(refused(
+            "a certificate report's der_hex is not the certificate its sha256 names",
+        ));
+    }
+    list_der(seen, listed, &report.sha256, &der);
+    Ok(())
+}
+/// The octets `text` writes in hex, two digits a byte in either case, or
+/// `None` when it is anything else. They are held in exactly their room:
+/// collected through an `Option`, a vector grows by doubling.
+pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
+    let digit = |byte: u8| {
+        char::from(byte)
+            .to_digit(16)
+            .and_then(|d| u8::try_from(d).ok())
+    };
+    let (pairs, odd) = text.as_bytes().as_chunks::<2>();
+    if !odd.is_empty() {
+        return None;
+    }
+    let mut octets = Vec::with_capacity(pairs.len());
+    for [high, low] in pairs {
+        octets.push(digit(*high)? << 4 | digit(*low)?);
+    }
+    Some(octets)
+}
 /// `bytes` as lowercase hex, two digits a byte. Written from a table, not
 /// a `format!` per byte, as a report holds the DER of every certificate it
 /// names (RDP-T007's profile found the per-byte formatting a hot spot).
@@ -2425,6 +2665,38 @@ mod tests {
     use super::{ErrorCode, Stage, VerificationError};
     use crate::parse::{Error, ErrorKind, Outer};
     use alloc::{borrow::ToOwned, vec};
+
+    /// CLI-T021: an error gives the certificate it is about before those it
+    /// lists, a list's in its own order; one that two of them name comes
+    /// twice, and an error that names none gives none.
+    #[test]
+    fn an_error_gives_the_certificate_it_is_about_before_those_it_lists() {
+        use crate::report::DecodedCertificate;
+        let decode = |der: &[u8]| DecodedCertificate::decode(der).unwrap();
+        let root = decode(include_bytes!("../../tests/fixtures/root.der"));
+        let other = decode(include_bytes!("../../tests/fixtures/path-issuer.der"));
+        let digest = |certificate: &DecodedCertificate| {
+            super::hex(&crate::crypto::Hash::Sha256.digest(certificate.der()))
+        };
+        let new = || VerificationError::new(ErrorCode::RevocationUnknown, Stage::Revocation, "x");
+        assert_eq!(new().held_certificates().count(), 0);
+        let mut error = new();
+        error.ask_about([
+            vec![other.clone()],
+            vec![],
+            vec![root.clone(), other.clone()],
+        ]);
+        let error = error.about(&root);
+        let held: alloc::vec::Vec<_> = error
+            .held_certificates()
+            .map(|certificate| certificate.sha256().to_owned())
+            .collect();
+        let (root, other) = (digest(&root), digest(&other));
+        assert_eq!(held, [&*root, &*other, &*root, &*other]);
+        let listed = &error.details["certificates_with_replaceable_crl"];
+        assert_eq!(listed[0]["sha256"], *root);
+        assert_eq!(error.details["certificate"]["sha256"], *root);
+    }
 
     /// RDP-T007: `hex` writes each byte as the two lowercase digits
     /// `format!("{:02x}")` gives, for every byte value and in order.

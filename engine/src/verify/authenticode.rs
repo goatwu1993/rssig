@@ -82,6 +82,7 @@ pub(super) fn verify_container_budget(
         signatures: walk.reports,
         // A top-level result's are listed by its entry point (`with_crls`).
         crls: Vec::new(),
+        certificates: Vec::new(),
         rdp: None,
         // The walk holds the last reference by now, so this does not copy.
         appx: walk.appx.map(|appx| Box::new(Rc::unwrap_or_clone(appx))),
@@ -675,8 +676,8 @@ fn verify_signer<'a>(
         Stage::Timestamp,
     )?;
     let timestamp = timestamp_verification.as_ref().map(|t| t.signing_time);
-    let trust_report = if let Some(trust) = options.trust {
-        Some(tagged(
+    let (trust_report, path) = if let Some(trust) = options.trust {
+        let trusted = tagged(
             trust.verify(
                 trust::ChainRequest {
                     leaf: signer.cert,
@@ -692,9 +693,10 @@ fn verify_signer<'a>(
             ),
             ErrorCode::CertificateChainInvalid,
             Stage::CertificateChain,
-        )?)
+        )?;
+        (Some(trusted.report), trusted.path)
     } else {
-        None
+        (None, Vec::new())
     };
     let certificate = signer.cert.report();
     log_signer(budget, &certificate, timestamp, trust_report.as_ref());
@@ -716,6 +718,7 @@ fn verify_signer<'a>(
         extended_digest: integrity.extended_digest.clone(),
         page_hashes: integrity.page_hashes.clone(),
         trust: trust_report,
+        path,
         timestamp_verification,
     };
     let nested = signer
