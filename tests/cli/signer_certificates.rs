@@ -75,7 +75,7 @@ fn an_msi_and_a_powershell_signer_name_the_code_signing_purpose() {
     }
 }
 
-/// `rdp-multiple-ekus`.
+/// `rdp-003-code-signing-and-server-auth`.
 #[test]
 fn an_rdp_signer_lists_its_purposes_in_the_order_of_the_extension() {
     let signer = certificate("good-rdp-multiple-ekus.rdp", TRUSTED, 0, SIGNER);

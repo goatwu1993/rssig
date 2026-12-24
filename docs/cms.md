@@ -62,6 +62,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-018](#cms-018-an-authenticode-signature-names-one-digest-algorithm-its-signers) | An Authenticode signature names one digest algorithm, its signer's | Observed | acceptance |
 | [CMS-019](#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it) | An attribute sits only in the set RFC 5652 allows it | Observed | acceptance |
 | [CMS-020](#cms-020-a-nested-signature-or-timestamp-among-the-signed-attributes-is-not-read) | A nested signature or timestamp among the signed attributes is not read | Observed | acceptance |
+| [CMS-021](#cms-021-only-an-rdp-signer-may-lack-signed-attributes) | Only an RDP signer may lack signed attributes | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -679,6 +680,45 @@ countersignature there is rejected (CMS-019). `parse` is outside this rule.
     signed attributes, so a token among them cannot timestamp it. Only the
     signer can put an attribute there, and the signature is judged as it would
     be without it, so this passes no file that would fail without it.
+
+### CMS-021: Only an RDP signer may lack signed attributes
+
+A SignerInfo without signed attributes is refused before its certificate is
+looked for and before CMS-005 asks for a messageDigest, whether or not its
+signature over the content would verify. An Authenticode signer's, nested or
+not, is `invalid_signature` at `cms`; that of an RFC 3161 token or a
+countersignature, on an RDP file too, is `invalid_timestamp` at `timestamp`.
+A signer of an RDP file may have none and then signs the content directly
+([RDP-006](rdp-decisions.md#rdp-006-the-cms-is-detached-id-data-with-signed-attributes-or-without)).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5652 section 5.3: signedAttrs "is optional, but it MUST be present if
+    the content type of the EncapsulatedContentInfo value being signed is not
+    id-data". Authenticode's content is an SpcIndirectDataContent and a token's
+    a TSTInfo; RDP's is id-data.
+  - Microsoft,
+    [Windows Authenticode Portable Executable Signature Format](https://download.microsoft.com/download/9/c/5/9c5b2167-8017-4bae-9fde-d599bac8184a/Authenticode_PE.docx)
+    (version 1.0, 21 March 2008, read 2026-12-24), of a SignerInfo's
+    authenticatedAttributes: "The following attributes are always present",
+    contentType and messageDigest among them. It lists the same two and the
+    signing time for the timestamp's SignerInfo.
+  - Authenticode: rssig rejects more than both references. OpenSSL
+    (`PKCS7_signatureVerify`, `crypto/pkcs7/pk7_doit.c:1114-1115`) and Bouncy
+    Castle (`cms/SignerInformation.java:399-413`) verify such a signer over the
+    content.
+  - Tokens: both references reject. A signer without a signed signing-certificate
+    attribute fails in OpenSSL (`crypto/ts/ts_rsp_verify.c:268`,
+    `crypto/ess/ess_lib.c:339-342`), and one with no signed attributes in Bouncy
+    Castle (`tsp/TimeStampToken.java:123-128`).
+  - Written argument: for a countersignature, whose content has no type, the RFC
+    requires none, but a time needs a signed signingTime (TSA-010).
+- **Unit tests:** `only_an_rdp_signer_may_lack_signed_attributes` in
+  `engine/src/tests/rdp_fixtures.rs`;
+  `direct_signatures_do_not_relax_authenticode_or_countersignature_policy` in
+  `engine/src/rdp.rs`.
 
 ## Tier 3: result diagnostics
 

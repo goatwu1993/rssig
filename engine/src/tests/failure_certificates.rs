@@ -1662,7 +1662,7 @@ fn a_failure_names_its_certificates_and_builds_no_report() {
         // `publisher`.
         ("appx-003-mismatch", "CN=rssig test publisher"),
         // An RDP signer of no RDP usage.
-        ("rdp-no-eku", "CN=rssig test publisher"),
+        ("rdp-003-no-eku", "CN=rssig test publisher"),
     ] {
         let (error, built) = case_failure(id);
         // A timestamp verified before the signer failed has its own two: the

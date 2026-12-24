@@ -14780,7 +14780,8 @@
       }
     },
     {
-      "id": "rdp-trusted",
+      "id": "rdp-009-trusted",
+      "decision": "RDP-009",
       "input": "good.rdp",
       "command": [
         "verify",
@@ -14869,7 +14870,8 @@
       }
     },
     {
-      "id": "rdp-attributes",
+      "id": "rdp-006-signed-attributes",
+      "decision": "RDP-006",
       "input": "good-rdp-attributes.rdp",
       "command": [
         "verify",
@@ -14905,7 +14907,8 @@
       }
     },
     {
-      "id": "rdp-utf8-bom",
+      "id": "rdp-008-utf8-bom",
+      "decision": "RDP-008",
       "input": "good-rdp-utf8-bom.rdp",
       "command": [
         "verify",
@@ -14941,7 +14944,8 @@
       }
     },
     {
-      "id": "rdp-utf16le",
+      "id": "rdp-008-utf16le",
+      "decision": "RDP-008",
       "input": "good-rdp-utf16le.rdp",
       "command": [
         "verify",
@@ -14977,7 +14981,8 @@
       }
     },
     {
-      "id": "rdp-utf16be",
+      "id": "rdp-008-utf16be",
+      "decision": "RDP-008",
       "input": "good-rdp-utf16be.rdp",
       "command": [
         "verify",
@@ -15013,7 +15018,41 @@
       }
     },
     {
-      "id": "rdp-lf",
+      "id": "rdp-008-utf16be-integrity-only",
+      "decision": "RDP-008",
+      "input": "good-rdp-utf16be.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "rdp": {
+                "full_file_signed": false
+              },
+              "signatures": [
+                {
+                  "digest_algorithm": "sha256",
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-008-lf",
+      "decision": "RDP-008",
       "input": "good-rdp-lf.rdp",
       "command": [
         "verify",
@@ -15049,7 +15088,8 @@
       }
     },
     {
-      "id": "rdp-no-final-newline",
+      "id": "rdp-008-no-final-newline",
+      "decision": "RDP-008",
       "input": "good-rdp-no-final-newline.rdp",
       "command": [
         "verify",
@@ -15085,7 +15125,8 @@
       }
     },
     {
-      "id": "rdp-rsa",
+      "id": "rdp-009-rsa",
+      "decision": "RDP-009",
       "input": "good-rdp-rsa.rdp",
       "command": [
         "verify",
@@ -15121,7 +15162,8 @@
       }
     },
     {
-      "id": "rdp-server-auth",
+      "id": "rdp-003-server-auth",
+      "decision": "RDP-003",
       "input": "good-rdp-server-auth.rdp",
       "command": [
         "verify",
@@ -15157,7 +15199,8 @@
       }
     },
     {
-      "id": "rdp-remote-auth",
+      "id": "rdp-003-remote-desktop-authentication",
+      "decision": "RDP-003",
       "input": "good-rdp-remote-auth.rdp",
       "command": [
         "verify",
@@ -15193,7 +15236,8 @@
       }
     },
     {
-      "id": "rdp-unicode-unsigned",
+      "id": "rdp-008-non-ascii-value",
+      "decision": "RDP-008",
       "input": "good-rdp-unicode-unsigned.rdp",
       "command": [
         "verify",
@@ -15334,7 +15378,8 @@
       }
     },
     {
-      "id": "rdp-unsigned-change",
+      "id": "rdp-001-unsigned-setting",
+      "decision": "RDP-001",
       "input": "good-rdp-unsigned-change.rdp",
       "command": [
         "verify",
@@ -15576,7 +15621,8 @@
       }
     },
     {
-      "id": "rdp-sha384",
+      "id": "rdp-009-sha384",
+      "decision": "RDP-009",
       "input": "good-rdp-sha384.rdp",
       "command": [
         "verify",
@@ -15610,7 +15656,8 @@
       }
     },
     {
-      "id": "rdp-sha512",
+      "id": "rdp-009-sha512",
+      "decision": "RDP-009",
       "input": "good-rdp-sha512.rdp",
       "command": [
         "verify",
@@ -15711,7 +15758,8 @@
       }
     },
     {
-      "id": "rdp-setting",
+      "id": "rdp-001-signed-setting",
+      "decision": "RDP-001",
       "input": "bad-rdp-setting.rdp",
       "command": [
         "verify",
@@ -15741,7 +15789,8 @@
       }
     },
     {
-      "id": "rdp-scope-order",
+      "id": "rdp-001-scope-order",
+      "decision": "RDP-001",
       "input": "bad-rdp-scope-order.rdp",
       "command": [
         "verify",
@@ -15802,7 +15851,8 @@
       }
     },
     {
-      "id": "rdp-attributes-setting",
+      "id": "rdp-001-signed-setting-with-signed-attributes",
+      "decision": "RDP-001",
       "input": "bad-rdp-attributes-setting.rdp",
       "command": [
         "verify",
@@ -15863,7 +15913,8 @@
       }
     },
     {
-      "id": "rdp-duplicate",
+      "id": "rdp-004-repeated-setting",
+      "decision": "RDP-004",
       "input": "bad-rdp-duplicate.rdp",
       "command": [
         "verify",
@@ -15893,7 +15944,35 @@
       }
     },
     {
-      "id": "rdp-case-duplicate",
+      "id": "rdp-004-repeated-setting-integrity-only",
+      "decision": "RDP-004",
+      "input": "bad-rdp-duplicate.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_rdp",
+                "stage": "rdp",
+                "title": "Invalid RDP file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-004-repeated-setting-in-another-case",
+      "decision": "RDP-004",
       "input": "bad-rdp-case-duplicate.rdp",
       "command": [
         "verify",
@@ -15923,7 +16002,8 @@
       }
     },
     {
-      "id": "rdp-duplicate-signature",
+      "id": "rdp-004-repeated-signature",
+      "decision": "RDP-004",
       "input": "bad-rdp-duplicate-signature.rdp",
       "command": [
         "verify",
@@ -15953,7 +16033,8 @@
       }
     },
     {
-      "id": "rdp-duplicate-scope",
+      "id": "rdp-002-repeated-name",
+      "decision": "RDP-002",
       "input": "bad-rdp-duplicate-scope.rdp",
       "command": [
         "verify",
@@ -15983,7 +16064,8 @@
       }
     },
     {
-      "id": "rdp-missing-setting",
+      "id": "rdp-002-missing-setting",
+      "decision": "RDP-002",
       "input": "bad-rdp-missing-setting.rdp",
       "command": [
         "verify",
@@ -16013,7 +16095,8 @@
       }
     },
     {
-      "id": "rdp-wrong-type",
+      "id": "rdp-002-setting-of-another-type",
+      "decision": "RDP-002",
       "input": "bad-rdp-wrong-type.rdp",
       "command": [
         "verify",
@@ -16043,7 +16126,8 @@
       }
     },
     {
-      "id": "rdp-invalid-integer",
+      "id": "rdp-004-invalid-integer",
+      "decision": "RDP-004",
       "input": "bad-rdp-invalid-integer.rdp",
       "command": [
         "verify",
@@ -16073,7 +16157,8 @@
       }
     },
     {
-      "id": "rdp-missing-scope",
+      "id": "rdp-002-signature-without-signscope",
+      "decision": "RDP-002",
       "input": "bad-rdp-missing-scope.rdp",
       "command": [
         "verify",
@@ -16103,7 +16188,8 @@
       }
     },
     {
-      "id": "rdp-empty-scope",
+      "id": "rdp-002-empty-signscope",
+      "decision": "RDP-002",
       "input": "bad-rdp-empty-scope.rdp",
       "command": [
         "verify",
@@ -16133,7 +16219,8 @@
       }
     },
     {
-      "id": "rdp-scope-no-host",
+      "id": "rdp-002-no-full-address",
+      "decision": "RDP-002",
       "input": "bad-rdp-scope-no-host.rdp",
       "command": [
         "verify",
@@ -16163,7 +16250,8 @@
       }
     },
     {
-      "id": "rdp-blank-line",
+      "id": "rdp-004-blank-line",
+      "decision": "RDP-004",
       "input": "bad-rdp-blank-line.rdp",
       "command": [
         "verify",
@@ -16193,7 +16281,8 @@
       }
     },
     {
-      "id": "rdp-lone-cr",
+      "id": "rdp-004-lone-cr",
+      "decision": "RDP-004",
       "input": "bad-rdp-lone-cr.rdp",
       "command": [
         "verify",
@@ -16223,7 +16312,8 @@
       }
     },
     {
-      "id": "rdp-empty-host",
+      "id": "rdp-002-empty-full-address",
+      "decision": "RDP-002",
       "input": "bad-rdp-empty-host.rdp",
       "command": [
         "verify",
@@ -16253,7 +16343,8 @@
       }
     },
     {
-      "id": "rdp-invalid-line",
+      "id": "rdp-004-line-without-a-type",
+      "decision": "RDP-004",
       "input": "bad-rdp-invalid-line.rdp",
       "command": [
         "verify",
@@ -16283,7 +16374,8 @@
       }
     },
     {
-      "id": "rdp-base64",
+      "id": "rdp-005-invalid-base64",
+      "decision": "RDP-005",
       "input": "bad-rdp-base64.rdp",
       "command": [
         "verify",
@@ -16313,7 +16405,8 @@
       }
     },
     {
-      "id": "rdp-header",
+      "id": "rdp-005-first-header-field",
+      "decision": "RDP-005",
       "input": "bad-rdp-header.rdp",
       "command": [
         "verify",
@@ -16343,7 +16436,8 @@
       }
     },
     {
-      "id": "rdp-version",
+      "id": "rdp-005-second-header-field",
+      "decision": "RDP-005",
       "input": "bad-rdp-version.rdp",
       "command": [
         "verify",
@@ -16373,7 +16467,8 @@
       }
     },
     {
-      "id": "rdp-length",
+      "id": "rdp-005-length",
+      "decision": "RDP-005",
       "input": "bad-rdp-length.rdp",
       "command": [
         "verify",
@@ -16403,7 +16498,35 @@
       }
     },
     {
-      "id": "rdp-short-header",
+      "id": "rdp-005-length-integrity-only",
+      "decision": "RDP-005",
+      "input": "bad-rdp-length.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_rdp",
+                "stage": "rdp",
+                "title": "Invalid RDP file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-005-short-header",
+      "decision": "RDP-005",
       "input": "bad-rdp-short-header.rdp",
       "command": [
         "verify",
@@ -16433,7 +16556,8 @@
       }
     },
     {
-      "id": "rdp-utf8",
+      "id": "rdp-004-invalid-utf8",
+      "decision": "RDP-004",
       "input": "bad-rdp-utf8.rdp",
       "command": [
         "verify",
@@ -16463,7 +16587,8 @@
       }
     },
     {
-      "id": "rdp-odd-utf16",
+      "id": "rdp-004-odd-length-utf16",
+      "decision": "RDP-004",
       "input": "bad-rdp-odd-utf16.rdp",
       "command": [
         "verify",
@@ -16493,7 +16618,8 @@
       }
     },
     {
-      "id": "rdp-unknown-scope",
+      "id": "rdp-002-unknown-name",
+      "decision": "RDP-002",
       "input": "bad-rdp-unknown-scope.rdp",
       "command": [
         "verify",
@@ -16502,6 +16628,33 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsupported_rdp_scope",
+                "stage": "rdp",
+                "title": "Unsupported RDP signature scope"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-unknown-name-integrity-only",
+      "decision": "RDP-002",
+      "input": "bad-rdp-unknown-scope.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000"
       ],
@@ -16644,7 +16797,8 @@
       }
     },
     {
-      "id": "rdp-attached-cms",
+      "id": "rdp-006-authenticode-signature",
+      "decision": "RDP-006",
       "input": "bad-rdp-attached-cms.rdp",
       "command": [
         "verify",
@@ -16674,7 +16828,35 @@
       }
     },
     {
-      "id": "rdp-eku",
+      "id": "rdp-006-authenticode-signature-integrity-only",
+      "decision": "RDP-006",
+      "input": "bad-rdp-attached-cms.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "title": "Malformed CMS data"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-003-client-auth",
+      "decision": "RDP-003",
       "input": "bad-rdp-eku.rdp",
       "command": [
         "verify",
@@ -16767,7 +16949,8 @@
       }
     },
     {
-      "id": "rdp-no-eku",
+      "id": "rdp-003-no-eku",
+      "decision": "RDP-003",
       "input": "bad-rdp-no-eku.rdp",
       "command": [
         "verify",
@@ -16891,7 +17074,8 @@
       }
     },
     {
-      "id": "rdp-unsigned",
+      "id": "rdp-010-unsigned",
+      "decision": "RDP-010",
       "input": "unsigned.rdp",
       "command": [
         "verify",
@@ -17041,7 +17225,8 @@
       }
     },
     {
-      "id": "rdp-independent-nfedera",
+      "id": "rdp-009-independent-nfedera",
+      "decision": "RDP-009",
       "input": "rdp-independent-nfedera.rdp",
       "command": [
         "verify",
@@ -17079,7 +17264,8 @@
       }
     },
     {
-      "id": "bad-rdp-independent-setting",
+      "id": "rdp-001-independent-signed-setting",
+      "decision": "RDP-001",
       "input": "bad-rdp-independent-setting.rdp",
       "command": [
         "verify",
@@ -17104,7 +17290,8 @@
       }
     },
     {
-      "id": "good-rdp-independent-unsigned-change",
+      "id": "rdp-001-independent-unsigned-setting",
+      "decision": "RDP-001",
       "input": "good-rdp-independent-unsigned-change.rdp",
       "command": [
         "verify",
@@ -17142,7 +17329,8 @@
       }
     },
     {
-      "id": "rdp-pe-requires-attributes",
+      "id": "cms-021-pe-signer-without-signed-attributes",
+      "decision": "CMS-021",
       "input": "bad-rdp-pe-no-attributes.exe",
       "command": [
         "verify",
@@ -17171,7 +17359,34 @@
       }
     },
     {
-      "id": "rdp-nested-unsupported",
+      "id": "cms-021-pe-signer-without-signed-attributes-integrity-only",
+      "decision": "CMS-021",
+      "input": "bad-rdp-pe-no-attributes.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-007-nested-signature",
+      "decision": "RDP-007",
       "input": "bad-rdp-nested.rdp",
       "command": [
         "verify",
@@ -17180,6 +17395,32 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-007-nested-signature-integrity-only",
+      "decision": "RDP-007",
+      "input": "bad-rdp-nested.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000"
       ],
@@ -33515,7 +33756,8 @@
       }
     },
     {
-      "id": "rdp-multiple-ekus",
+      "id": "rdp-003-code-signing-and-server-auth",
+      "decision": "RDP-003",
       "input": "good-rdp-multiple-ekus.rdp",
       "command": [
         "verify",

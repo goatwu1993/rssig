@@ -506,3 +506,95 @@ impl RdpScope {
         Self::ALL.iter().copied().find(|scope| scope.name() == name)
     }
 }
+
+#[cfg(test)]
+mod scope_tests {
+    use super::RdpScope;
+    use alloc::vec::Vec;
+
+    /// RDP-002: the rows are nfedera's `securesettings` (`rdpsign.py:29-75`),
+    /// written out so that a wrong row of the tables above fails.
+    #[test]
+    fn each_scope_name_stands_for_one_key_and_type() {
+        let table = [
+            ("Full Address", "full address", "s"),
+            ("Alternate Full Address", "alternate full address", "s"),
+            ("PCB", "pcb", "s"),
+            (
+                "Use Redirection Server Name",
+                "use redirection server name",
+                "i",
+            ),
+            ("Server Port", "server port", "i"),
+            ("Negotiate Security Layer", "negotiate security layer", "i"),
+            ("EnableCredSspSupport", "enablecredsspsupport", "i"),
+            ("DisableConnectionSharing", "disableconnectionsharing", "i"),
+            ("AutoReconnection Enabled", "autoreconnection enabled", "i"),
+            ("GatewayHostname", "gatewayhostname", "s"),
+            ("GatewayUsageMethod", "gatewayusagemethod", "i"),
+            (
+                "GatewayProfileUsageMethod",
+                "gatewayprofileusagemethod",
+                "i",
+            ),
+            ("GatewayCredentialsSource", "gatewaycredentialssource", "i"),
+            ("Support URL", "support url", "s"),
+            ("PromptCredentialOnce", "promptcredentialonce", "i"),
+            (
+                "Require pre-authentication",
+                "require pre-authentication",
+                "i",
+            ),
+            (
+                "Pre-authentication server address",
+                "pre-authentication server address",
+                "s",
+            ),
+            ("Alternate Shell", "alternate shell", "s"),
+            ("Shell Working Directory", "shell working directory", "s"),
+            ("RemoteApplicationProgram", "remoteapplicationprogram", "s"),
+            (
+                "RemoteApplicationExpandWorkingdir",
+                "remoteapplicationexpandworkingdir",
+                "s",
+            ),
+            ("RemoteApplicationMode", "remoteapplicationmode", "i"),
+            ("RemoteApplicationGuid", "remoteapplicationguid", "s"),
+            ("RemoteApplicationName", "remoteapplicationname", "s"),
+            ("RemoteApplicationIcon", "remoteapplicationicon", "s"),
+            ("RemoteApplicationFile", "remoteapplicationfile", "s"),
+            (
+                "RemoteApplicationFileExtensions",
+                "remoteapplicationfileextensions",
+                "s",
+            ),
+            ("RemoteApplicationCmdLine", "remoteapplicationcmdline", "s"),
+            (
+                "RemoteApplicationExpandCmdLine",
+                "remoteapplicationexpandcmdline",
+                "s",
+            ),
+            ("Prompt For Credentials", "prompt for credentials", "i"),
+            ("Authentication Level", "authentication level", "i"),
+            ("AudioMode", "audiomode", "i"),
+            ("RedirectDrives", "redirectdrives", "i"),
+            ("RedirectPrinters", "redirectprinters", "i"),
+            ("RedirectCOMPorts", "redirectcomports", "i"),
+            ("RedirectSmartCards", "redirectsmartcards", "i"),
+            ("RedirectPOSDevices", "redirectposdevices", "i"),
+            ("RedirectClipboard", "redirectclipboard", "i"),
+            ("DevicesToRedirect", "devicestoredirect", "s"),
+            ("DrivesToRedirect", "drivestoredirect", "s"),
+            ("LoadBalanceInfo", "loadbalanceinfo", "s"),
+            ("RedirectDirectX", "redirectdirectx", "i"),
+            ("RDGIsKDCProxy", "rdgiskdcproxy", "i"),
+            ("KDCProxyName", "kdcproxyname", "s"),
+            ("EventLogUploadAddress", "eventloguploadaddress", "s"),
+        ];
+        let ours: Vec<_> = RdpScope::ALL
+            .iter()
+            .map(|scope| (scope.name(), scope.setting_key(), scope.value_kind()))
+            .collect();
+        assert_eq!(ours, table);
+    }
+}

@@ -59,11 +59,11 @@ ps-007-script	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	
 ps-007-script	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:ps-007-script:/results/0/signatures/0/path/0/subject
 ps-007-script	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:ps-007-script:/results/0/signatures/0/path/1/subject
 ps-007-script	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:ps-007-script:/results/0/signatures/0/path/1/subject
-rdp-trusted	length	/results/0/signatures/0/trust/chain	case:rdp-trusted:/results/0/signatures/0/path
-rdp-trusted	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:rdp-trusted:/results/0/signatures/0/path/0/subject
-rdp-trusted	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:rdp-trusted:/results/0/signatures/0/path/0/subject
-rdp-trusted	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:rdp-trusted:/results/0/signatures/0/path/1/subject
-rdp-trusted	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:rdp-trusted:/results/0/signatures/0/path/1/subject
+rdp-009-trusted	length	/results/0/signatures/0/trust/chain	case:rdp-009-trusted:/results/0/signatures/0/path
+rdp-009-trusted	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:rdp-009-trusted:/results/0/signatures/0/path/0/subject
+rdp-009-trusted	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:rdp-009-trusted:/results/0/signatures/0/path/0/subject
+rdp-009-trusted	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:rdp-009-trusted:/results/0/signatures/0/path/1/subject
+rdp-009-trusted	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:rdp-009-trusted:/results/0/signatures/0/path/1/subject
 ps-007-xml-script	length	/results/0/signatures/0/trust/chain	case:ps-007-xml-script:/results/0/signatures/0/path
 ps-007-xml-script	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:ps-007-xml-script:/results/0/signatures/0/path/0/subject
 ps-007-xml-script	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:ps-007-xml-script:/results/0/signatures/0/path/0/subject

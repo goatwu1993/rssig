@@ -60,7 +60,9 @@
         "powershell-data",
         "powershell-misnamed",
         "powershell-module",
-        "psxml-misnamed"
+        "psxml-misnamed",
+        "rdp-misnamed",
+        "rdp-powershell-comment"
       ],
       "help-version": [
         "cli-help",
@@ -327,73 +329,6 @@
       "unparsed-candidate": [
         "path-bad-ca-repeated-san-first-under-another-root",
         "path-bad-unrelated-repeated-issuer-fails-in-webpki"
-      ]
-    },
-    "RDP": {
-      "eku": [
-        "rdp-eku",
-        "rdp-multiple-ekus",
-        "rdp-no-eku"
-      ],
-      "embedded-signature": [
-        "rdp-attached-cms",
-        "rdp-pe-requires-attributes"
-      ],
-      "hash": [
-        "bad-rdp-independent-setting",
-        "rdp-attributes-setting",
-        "rdp-scope-order",
-        "rdp-setting"
-      ],
-      "structure": [
-        "rdp-base64",
-        "rdp-blank-line",
-        "rdp-case-duplicate",
-        "rdp-duplicate",
-        "rdp-duplicate-scope",
-        "rdp-duplicate-signature",
-        "rdp-empty-host",
-        "rdp-empty-scope",
-        "rdp-header",
-        "rdp-invalid-integer",
-        "rdp-invalid-line",
-        "rdp-length",
-        "rdp-lone-cr",
-        "rdp-missing-scope",
-        "rdp-missing-setting",
-        "rdp-odd-utf16",
-        "rdp-scope-no-host",
-        "rdp-short-header",
-        "rdp-utf8",
-        "rdp-version",
-        "rdp-wrong-type"
-      ],
-      "support": [
-        "good-rdp-independent-unsigned-change",
-        "rdp-attributes",
-        "rdp-independent-nfedera",
-        "rdp-lf",
-        "rdp-misnamed",
-        "rdp-no-final-newline",
-        "rdp-powershell-comment",
-        "rdp-remote-auth",
-        "rdp-rsa",
-        "rdp-server-auth",
-        "rdp-sha384",
-        "rdp-sha512",
-        "rdp-trusted",
-        "rdp-unicode-unsigned",
-        "rdp-unsigned-change",
-        "rdp-utf16be",
-        "rdp-utf16le",
-        "rdp-utf8-bom"
-      ],
-      "unsigned": [
-        "rdp-unsigned"
-      ],
-      "unsupported": [
-        "rdp-nested-unsupported",
-        "rdp-unknown-scope"
       ]
     },
     "TSA": {

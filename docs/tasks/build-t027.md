@@ -154,10 +154,6 @@ Gates exit criteria 1 and 2.
 - Numbering a format index can add cases: the Note of POLICY-009 asks an
   integrity-only case of each acceptance entry, and every format index numbered
   here but `MSI-` has candidate rules with no `--integrity-only` case today.
-  RDP-T002 also takes `("RDP", "eku")` out of `FORMAT_PATH_CLAIMS` in
-  `tests/spec.rs` and puts the entry of those cases in `PATH_ENTRIES`.
-- MSI-T001 waits for RDP-T002, which decides whether the rule of their
-  `embedded-signature` cases moves to `CMS-`.
 - CLI-T001 waits for LIMIT-T043, which replaces members that its rules state
   ([limit-t043.md](limit-t043.md#order-of-work)).
 

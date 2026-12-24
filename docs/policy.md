@@ -360,8 +360,8 @@ judges their certificates (PATH-006, PATH-013, PATH-014, PATH-027 and
 PATH-038 say so for their own rules, and all but PATH-027 own the cases that
 pin it), though
 an embedded certificate is still read by PATH-033 and PATH-034; neither the
-EKU and KeyUsage of a signer and its CAs (PATH-007, PATH-008, and an RDP
-signer's own EKU rule) nor the TSA's EKU and KeyUsage, which TSA-003 judges
+EKU and KeyUsage of a signer and its CAs (PATH-007, PATH-008, and RDP-003
+for an RDP signer) nor the TSA's EKU and KeyUsage, which TSA-003 judges
 on the TSA's path, is checked. The command
 line refuses a trust input beside the option (`CLI-`), and the library, given
 no store, uses no root or CRL and ignores `check_revocation` and
@@ -403,7 +403,7 @@ bytes do not match a signature fails in this mode as in any other.
   `every_claimed_format_rejection_holds_under_integrity_only` in
   `tests/spec.rs`.
 - **Note:** that each entry's check still runs in this mode is pinned, for
-  every acceptance entry of a numbered format index (`PE-`, `CAB-`, `NAVX-`, `PS-`, `APPX-`), `CMS-`, `ALG-`,
+  every acceptance entry of a numbered format index (`PE-`, `CAB-`, `NAVX-`, `PS-`, `RDP-`, `APPX-`), `CMS-`, `ALG-`,
   `TSA-`, `LIMIT-` and `CLI-` (which has none numbered yet), and for
   TIME-004, PATH-033, PATH-034, PATH-040, PATH-041, POLICY-001, POLICY-002,
   POLICY-010, POLICY-012 and POLICY-013, by
@@ -415,7 +415,7 @@ bytes do not match a signature fails in this mode as in any other.
   the same code where the entry rejects a file, or verifying it where the
   entry only accepts. The rules this mode does not check, the TSA's EKU and
   KeyUsage (TSA-003) and the EKU and KeyUsage of a signer and its CAs
-  (PATH-007, PATH-008), are pinned instead, each entry by at least one of
+  (PATH-007, PATH-008, RDP-003), are pinned instead, each entry by at least one of
   this entry's cases verifying an input the entry's own `verify` cases
   reject. One case is held per entry, so an entry holding several checks
   may be pinned in this mode through one of them only.
@@ -428,10 +428,9 @@ bytes do not match a signature fails in this mode as in any other.
   entry of `PATH-`, `CRL-`, `TIME-`, `TRUST-`, `POLICY-` or `INSPECT-`,
   which judge a path, revocation and CRL retrieval, a certificate's time,
   the trust inputs this mode refuses, the modes themselves, or `parse`. The unnumbered format indexes (`MSI-`,
-  `WSH-`, `RDP-`) have candidate rules,
+  `WSH-`) have candidate rules,
   not entries: every claimed `verify` case of theirs that rejects a file
-  still rejects it with the same code in this mode, but those of RDP's
-  `eku`, an RDP signer's EKU judged on its path, whose files verify here;
+  still rejects it with the same code in this mode;
   once an index is numbered, its entries are held as above.
   `every_check_that_needs_no_path_is_pinned_under_integrity_only` in
   `tests/spec.rs` fails when an entry in that scope, or a new one, has no
@@ -440,7 +439,7 @@ bytes do not match a signature fails in this mode as in any other.
   counts (only `verify` cases, since `parse` can judge a file otherwise);
   `no_excluded_entry_rejects_a_file_alike_under_integrity_only` runs every
   rejecting `verify` case of another excluded or unreached acceptance entry,
-  and of TSA-003, PATH-007 and PATH-008, under `--integrity-only` (again, or
+  and of TSA-003, PATH-007, PATH-008 and RDP-003, under `--integrity-only` (again, or
   as written if it already runs so) and fails when one still rejects its
   file with the same code, but for one CRL-011 case, which fetches nothing
   for a file whose nested signature fails CMS-001 in every mode (an excluded

@@ -85,7 +85,7 @@ that.
 | `NAVX` | `NAVX-T004` | NAVX-T003 fix: Decide whether to accept the SIP UUID Microsoft registers for NavSip.dll (owner decision) |
 | `PS` | `PS-T004` | PS-T003 fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives (owner decision) |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
-| `RDP` | `RDP-T008` | RDP-T007 fix: Build an RDP signature's certificate reports once, not once a signer |
+| `RDP` | `RDP-T013` | RDP-T012 fix: Decide whether to accept spaces in `signature`, as in most public signed files (owner decision) |
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
@@ -320,9 +320,9 @@ that.
   The other way round, refusing a certificate with an issuerUniqueID or
   subjectUniqueID, is PATH-T052. Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; `engine/src/trust/rssig_path/names.rs`, `valid_dns`.
 - [ ] **PATH-T035** fix: Decide whether a signer that lists anyExtendedKeyUsage beside the required usage is accepted.
-  PATH-007 requires the usage listed explicitly and says nothing of
-  anyExtendedKeyUsage beside it; rssig and webpki accept. x509-limbo
-  `webpki::eku::ee-anyeku` ([limbo triage](docs/limbo.md#fail-open)).
+  PATH-007 requires the usage listed explicitly and says nothing of anyExtendedKeyUsage beside it; rssig and webpki
+  accept. x509-limbo `webpki::eku::ee-anyeku` ([limbo triage](docs/limbo.md#fail-open)). Also pin with a test that a
+  signer listing it alone is refused, for an Authenticode format and for RDP.
 - [ ] **PATH-T036** fix: Exempt a self-issued certificate from pathLenConstraint and name constraints, and process directoryName constraints.
   Owner decision (PR #375): "Exempt from both (Recommended)" and, for directoryName, "Names, emails, URIs (Recommended)" (2026-12-23); the first
   changes the rules of PATH-004 and PATH-005 (Decided). Emails and URIs are PATH-T074's. Detail in [path-t036.md](docs/tasks/path-t036.md).
@@ -929,7 +929,7 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for CLI-T001, INSPECT-T001, MSI-T001, RDP-T002, WSH-T001,
+  Waits for CLI-T001, INSPECT-T001, MSI-T001, WSH-T001,
   CRL-T027, TSA-T003 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
@@ -1385,7 +1385,6 @@ that.
 - [ ] **MSI-T001** refactor: Number the `MSI-` index. Fill
   [docs/msi-decisions.md](docs/msi-decisions.md) from its skeleton. Move an
   `embedded-signature` case to `CMS-` where its rule is shared.
-  Waits for RDP-T002.
 
 ### PS
 
@@ -1398,12 +1397,6 @@ that.
 - [ ] **WSH-T001** refactor: Number the `WSH-` index. Fill
   [docs/wsh-decisions.md](docs/wsh-decisions.md) from its skeleton.
   It leaves `every_claimed_format_rejection_holds_under_integrity_only` (`tests/spec.rs`) fewer claimed cases than its floor of 100: restate that floor here.
-
-### RDP
-
-- [ ] **RDP-T002** refactor: Number the `RDP-` index. Fill
-  [docs/rdp-decisions.md](docs/rdp-decisions.md) from its skeleton. Move an
-  `embedded-signature` case to `CMS-` where its rule is shared.
 
 ### APPX
 
@@ -1532,7 +1525,7 @@ that.
   pinning cases, and link it from the README and from docs/boundaries.md, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of docs/architecture.md or AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
-  Waits for CLI-T001, INSPECT-T001, MSI-T001, RDP-T002 and WSH-T001.
+  Waits for CLI-T001, INSPECT-T001, MSI-T001 and WSH-T001.
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   docs/release.md, "Before 1.0.0", has the owner review each of them; they are in each PR's description under
   "Decided without asking", or `decided_without_asking` of its form. Say how DOC-T012 collects them.
@@ -1771,6 +1764,21 @@ that.
   entries continue to fail; unscoped properties remain explicitly unsigned.
   More settings/encodings or nested signatures need isolated fixtures and a
   documented rules; never open fixtures in an RDP client.
+- [ ] **RDP-T008** fix: Decide whether to accept RDP settings that a source writes and rssig refuses (owner decision).
+  Names with a hyphen, two of which `signscope` may name (RDP-002), and with a capital: `SmartRawPrinters:s:<value>`
+  (RDP-004). Type `i` for the two scoped RemoteApp settings that RDP-002 names, as Microsoft writes them.
+- [ ] **RDP-T009** test: Pin in `tests/cases.json` the RDP checks that only Rust tests hold.
+  Each needs a narrowly changed fixture and a case: list them by removing or loosening each check of the `RDP-` entries
+  and of CMS-021 (token signer, countersigner) in turn and running `cargo test --locked --test spec`.
+- [ ] **RDP-T010** fix: Decide whether an unsigned `alternate full address` beside a signed `Full Address` is refused.
+  rssig lists it as unsigned (RDP-001), though it may name the host connected to; nfedera/rdpsign adds a signed one to
+  "prevent hacks via alternate full address". Look first for what Microsoft's client does with it.
+- [ ] **RDP-T011** docs: Read two Microsoft pages on RDP signing and check RDP-001, RDP-002 and RDP-003 against them.
+  Not reachable on 2026-12-24: TechNet's ee216791 and the Ask the Performance Team post "Unknown publisher", part two
+  (373416). They may give the OID of the RDP Signing certificate, or say what `signscope` covers.
+- [ ] **RDP-T012** fix: Decide whether to accept spaces in `signature`, as in most public signed files (owner decision).
+  RDP-005 has the two layouts, both `invalid_rdp`. Without the spaces the four Azure Bastion files still fail: two on a
+  CMS in BER, two on no `signscope`. Look first for what writes each layout, and add a file of each as a fixture.
 
 ### APPX
 
