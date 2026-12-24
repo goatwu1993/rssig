@@ -100,7 +100,7 @@ impl Held {
 
 impl DecodedCertificate {
     /// The certificate `der` encodes.
-    pub(crate) fn decode(der: &[u8]) -> Result<Self, ::der::Error> {
+    pub(crate) fn decode(der: &[u8]) -> Result<Self, crate::parse::CertificateError> {
         Ok(Self::from_decoded(
             crate::oid::certificate_from_der(der)?,
             der,

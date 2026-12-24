@@ -190,7 +190,7 @@ impl ReadRoots {
             super::counts::add(&super::counts::DECODES, self.key.len());
             self.key
                 .iter()
-                .map(|root| DecodedCertificate::decode(root.as_ref()).map_err(crate::compat_error))
+                .map(|root| DecodedCertificate::decode(root.as_ref()).map_err(Into::into))
                 .collect()
         })?;
         Ok(decoded)
@@ -241,9 +241,7 @@ impl ReadRoots {
         if let Some(report) = self.reports.borrow().get(&index) {
             return Ok(Some(Arc::clone(report)));
         }
-        let report = DecodedCertificate::decode(root.as_ref())
-            .map_err(crate::compat_error)?
-            .report();
+        let report = DecodedCertificate::decode(root.as_ref())?.report();
         self.reports.borrow_mut().insert(index, Arc::clone(&report));
         Ok(Some(report))
     }

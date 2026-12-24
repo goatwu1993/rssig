@@ -7,6 +7,7 @@
 use alloc::{string::String, vec::Vec};
 use core::fmt::Write as _;
 
+use crate::parse::CertificateError;
 use ::der::asn1::ObjectIdentifier;
 #[cfg(feature = "verify-core")]
 use x509_cert::crl::CertificateList;
@@ -123,7 +124,9 @@ fn not_der(algorithms: &[&ObjectIdentifier], names: &[&Name], extensions: &[&Ext
 /// reads is then the one its octets write (PATH-033, ALG-T008). The only way
 /// to decode a certificate in the engine (`universal_string`'s decoder, which
 /// it calls, is not to be called elsewhere); a source scan pins both.
-pub(crate) fn certificate_from_der(der: &[u8]) -> Result<Certificate, ::der::Error> {
+///
+/// One over a limit of PATH-041 is refused as that, not as malformed.
+pub(crate) fn certificate_from_der(der: &[u8]) -> Result<Certificate, CertificateError> {
     let certificate = crate::universal_string::decode_certificate(der)?;
     let tbs = &certificate.tbs_certificate;
     let extensions: Vec<&Extension> = tbs.extensions.iter().flatten().collect();
@@ -136,7 +139,7 @@ pub(crate) fn certificate_from_der(der: &[u8]) -> Result<Certificate, ::der::Err
         &[&tbs.issuer, &tbs.subject],
         &extensions,
     ) {
-        return Err(::der::ErrorKind::OidMalformed.into());
+        return Err(::der::Error::from(::der::ErrorKind::OidMalformed).into());
     }
     Ok(certificate)
 }

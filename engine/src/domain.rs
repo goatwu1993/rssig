@@ -14,6 +14,7 @@
         clippy::unreachable
     )
 )]
+use crate::parse::CertificateError;
 use crate::{
     asked::{AskedCertificate, ByGap, Gap},
     report::DecodedCertificate,
@@ -520,8 +521,9 @@ impl VerificationError {
     /// and the messages of the contexts above it as causes.
     ///
     /// The outermost typed layer of the chain is the result: a
-    /// `VerificationError` as it is, a `parse::Error` with the code and stage
-    /// of its kind (CLI candidate rule `typed-layer`). A typed layer is a
+    /// `VerificationError` as it is, a certificate's limit as
+    /// `resource_limit_exceeded` at `cms` (PATH-041), a `parse::Error` with the
+    /// code and stage of its kind (CLI candidate rule `typed-layer`). A typed layer is a
     /// chain entry, the error itself or another error's `source()`. A parser
     /// error's kind is only the default for its own chain: a typed layer in it
     /// decides instead. A parser layer is found by `parse::Error::nested`,
@@ -590,6 +592,23 @@ impl VerificationError {
                 } else {
                     causes.append(&mut typed.causes);
                 }
+                typed.causes = core::mem::take(causes);
+                return Some(typed);
+            }
+            // Over a limit, not malformed, whoever asked for the certificate:
+            // a code no policy sets aside (PATH-041).
+            if let Some(CertificateError::Limit(limit)) = cause.downcast_ref() {
+                causes.push(limit.to_string());
+                let (resource, most, used, requested) = limit.refusal();
+                let mut typed = Self::new(
+                    ErrorCode::ResourceLimitExceeded,
+                    Stage::Cms,
+                    limit.to_string(),
+                )
+                .detail("resource", resource)
+                .detail("limit", most)
+                .detail("used", used)
+                .detail("requested", requested);
                 typed.causes = core::mem::take(causes);
                 return Some(typed);
             }
@@ -2663,6 +2682,75 @@ mod tests {
         assert_eq!(error.causes, causes);
     }
 
+    /// PATH-041: a certificate over a limit is `resource_limit_exceeded` at
+    /// `cms` with the limit's details, wherever its error is in the chain and
+    /// whatever the caller's code, a parser error's kind included: any other
+    /// code would let `any` set the signature that holds it aside. In every
+    /// set of features, those without `std` too.
+    #[test]
+    fn a_certificate_limit_is_a_typed_layer_wherever_it_is() {
+        use crate::parse::{CertificateError, CertificateLimit};
+        let limit = |limit| anyhow::Error::from(CertificateError::Limit(limit));
+        // A tbsCertificate of 16,385 fields, each an empty `[0]`: they are
+        // counted before anything is decoded.
+        let mut tbs = vec![0x30, 0x82, 0x80, 0x02];
+        tbs.extend([0x80, 0].repeat(CertificateLimit::FIELDS + 1));
+        let mut der = vec![0x30, 0x82, 0x80, 0x06];
+        der.extend(tbs);
+        let decoded = || {
+            let refused = crate::report::DecodedCertificate::decode(&der);
+            anyhow::Error::from(refused.expect_err("a certificate of 16,385 fields"))
+        };
+        let (name, fields) = (
+            ("certificate_name_bytes", 1_048_576, 0, 1_048_577),
+            ("certificate_fields", 16_384, 16_384, 1),
+        );
+        let long = || limit(CertificateLimit::Name(1_048_577));
+        // The kind of a parser error above it does not name the code.
+        let parsed = || Error::new(ErrorKind::MalformedCms, long().context("embedded"));
+        assert_eq!(parsed().kind(), ErrorKind::MalformedCms);
+        for (error, above, expected) in [
+            (long(), vec![], name),
+            (long().context("embedded"), vec!["embedded"], name),
+            (parsed().into(), vec!["embedded"], name),
+            (
+                anyhow::Error::new(Outer(CertificateError::Limit(CertificateLimit::Name(
+                    1_048_577,
+                )))),
+                vec!["outer"],
+                name,
+            ),
+            (decoded(), vec![], fields),
+            (decoded().context("a member's"), vec!["a member's"], fields),
+        ] {
+            let error =
+                VerificationError::from_internal(error, ErrorCode::MalformedCms, Stage::Timestamp);
+            assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+            assert_eq!(error.stage, Stage::Cms);
+            let (resource, most, used, requested) = expected;
+            assert_eq!(error.details["resource"], resource);
+            assert_eq!(error.details["limit"], most);
+            assert_eq!(error.details["used"], used);
+            assert_eq!(error.details["requested"], requested);
+            assert_eq!(error.details.len(), 4);
+            let mut causes: alloc::vec::Vec<_> = above.into_iter().map(ToOwned::to_owned).collect();
+            causes.push(error.message.clone());
+            assert_eq!(error.causes, causes);
+        }
+        // What `der` says of a certificate stays the caller's to place.
+        let refused = crate::report::DecodedCertificate::decode(&[0x30, 0]);
+        let error = VerificationError::from_internal(
+            refused.expect_err("no certificate").into(),
+            ErrorCode::MalformedCms,
+            Stage::Timestamp,
+        );
+        assert_eq!(
+            (error.code, error.stage),
+            (ErrorCode::MalformedCms, Stage::Timestamp)
+        );
+        assert!(error.details.is_empty());
+    }
+
     /// An unsupported signscope entry that is another error's `source()`, not
     /// the root anyhow holds, still gives the error its `scope` detail, as
     /// converting the error with the entry at the root does (CLI-T014).
@@ -2747,8 +2835,10 @@ mod tests {
     /// parser error that decides sits in its chain: the error itself, below
     /// contexts, another error's `source()`, or a source below contexts in a
     /// source. `parse::Error::new` and `from_internal` find it with the same
-    /// walk (CLI-T010). Only a `VerificationError` inside that parser error's
-    /// chain decides a code that `kind()` need not name.
+    /// walk (CLI-T010). Only another typed layer inside that parser error's
+    /// chain decides a code that `kind()` need not name: a `VerificationError`
+    /// here, a certificate's limit in
+    /// `a_certificate_limit_is_a_typed_layer_wherever_it_is`.
     #[test]
     fn a_parser_errors_kind_names_the_code_it_converts_to() {
         let leaf = || Error::new(ErrorKind::UnsignedCab, anyhow::anyhow!("leaf"));

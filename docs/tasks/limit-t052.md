@@ -197,7 +197,10 @@ refuses the others that verify, for `certificates`, `cms_bytes` or, the verifyin
 The rows of a signature that verifies are for comparison: they hold no nested signature,
 and what they cost is not this task's to bound. They pass the 40 times a file's octets that
 LIMIT-T049's record states: 1,367 MB, 9 of them held before the file was read, is 42.4 times 32 MB
-(the judge's run gave 1,389 MB, 43.4 times counted whole). LIMIT-T056 tracks it.
+(the judge's run gave 1,389 MB, 43.4 times counted whole).
+Since LIMIT-T056 (2026-12-23) a certificate with a name over 1 MiB is refused, and with it every file of the six rows of
+`LongName` above. The kind is now `LongNames`: certificates of two names of 1 MiB each, the longest read, of the same RDNs; its
+rows, which keep relation 3 below, are in [limit-t056.md](limit-t056.md#with-the-cap).
 
 An unknown algorithm is written dotted, at most four octets for each, and in
 hex, two: 6.0 for each octet, measured. That is below the 20 a certificate

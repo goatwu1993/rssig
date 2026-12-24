@@ -85,7 +85,7 @@ non-exhaustive:
 | Code | Meaning |
 | --- | --- |
 | `EmptyInput` | Empty explicit input or empty successful native enumeration. |
-| `InvalidEncoding` | Invalid DER/PEM or wrong PEM label. |
+| `InvalidEncoding` | Invalid DER/PEM or wrong PEM label, or a root over a limit of [PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit), which is not decoded. |
 | `UnsupportedAnchor` | X.509-decodable root rejected by anchor extraction. |
 | `NativeEnumeration` | One or more native enumeration errors. |
 

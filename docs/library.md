@@ -361,8 +361,11 @@ TSTInfo reports contain `der`, `policy`, `imprint_algorithm`, `imprint`,
 `serial_number_der`, `parsed_time`, and `optional_fields_der`. All DER and
 imprint bytes use lowercase hex. `verification_performed` remains false.
 The CLI gives each input file one default budget for its one top-level
-signature (a PE certificate table holds one entry, PE-008). Limit failures
-serialize as `malformed_cms` at `cms` stage. Malformed signer bodies or
+signature (a PE certificate table holds one entry, PE-008). A failure of that
+budget serializes as `malformed_cms` at `cms`
+([LIMIT-008](limit.md#limit-008-parse-inspects-nested-cms-within-its-own-budget-of-depth-objects-bytes-and-nodes));
+a certificate over a limit of its own is `resource_limit_exceeded` at `cms`, as
+in verification ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)). Malformed signer bodies or
 recognized children fail the whole file. Library callers can still use
 `SignedData::parse` to inspect their opaque enclosing envelopes.
 There is no shallow CLI mode or recursion flag.
@@ -437,8 +440,10 @@ of a certificate report or a CRL it supplied.
 through the boundary verification and trust loading decode through, so it
 makes an object of exactly the DER they decode
 ([PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets),
-PATH-034, PATH-040), and returns `x509::DecodeError` for anything else. That
-error has one meaning and nothing to match: `{}` says which object did not
+PATH-034, PATH-040), and returns `x509::DecodeError` for anything else, a
+certificate whose issuer or subject is over 1 MiB or that has more than 16,384
+fields included ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)); a CRL's issuer has no such
+limit. That error has one meaning and nothing to match: `{}` says which object did not
 decode, `{:#}` adds the decoder's cause once, and `source()` walks it. The
 cause's wording is a diagnostic, not an interface.
 
@@ -447,8 +452,8 @@ validity period or a revocation status, and a certificate that decodes is as
 untrusted as one a file carries.
 
 A verification runs under a budget that bounds its work (LIMIT-003).
-`from_der` and `inspect::certificate` run under none and set no limit of size
-of their own. The memory a decoding takes grows with the DER, and the report
+`from_der` and `inspect::certificate` run under none and set no limit on the
+length of the whole. The memory a decoding takes grows with the DER, and the report
 `inspect::certificate` returns holds the DER again as hex, so a program that
 decodes DER it does not trust bounds its length first.
 
@@ -828,7 +833,9 @@ summary after them, and the outer error takes its kind
 CLI-T011 tracks the repeated summary). The same holds for a parser error that
 is another error's `source()`: `kind()` is the kind of the first parser error
 in the chain, the one whose code and stage a `verify_*` error reports unless a
-`VerificationError` in its own chain decides (no rssig parser builds one). Parser
+typed layer in its own chain decides: a `VerificationError`, which no rssig parser
+builds, or a certificate over a limit, whose kind is `MalformedCms` and whose code
+is `resource_limit_exceeded` (PATH-041). Parser
 errors are not JSON verification errors; the verifier maps them at its existing
 stage boundaries into `domain::VerificationError` with stable code, stage,
 details and causes. No JSON schema fields or verification claims change in LIB-T008.
@@ -1109,6 +1116,22 @@ that first path failed as `ambiguous_issuer_keys`, at a root whose extension
 does not decode or at a work limit. `crl_distribution_points` returns
 `ErrorCode::InvalidCertificate` for such a cRLDistributionPoints.
 Integrity-only verification builds no path and does not change.
+
+#### A certificate with a name over 1 MiB or over 16,384 fields is refused
+
+A certificate whose issuer or subject takes more than 1,048,576 octets, or
+whose tbsCertificate has more than 16,384 elements, was read wherever a path did
+not go through it. It is now refused before it is decoded
+([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit),
+LIMIT-T056): verification and `inspect::{pe, cms, cab, navx}` fail with
+`ErrorCode::ResourceLimitExceeded` at `Stage::Cms` for one in a signature's set
+or in a timestamp token's, with `details.resource` `certificate_name_bytes` or
+`certificate_fields` beside `limit`, `used` and `requested`, and under
+`SignaturePolicy::Any` the file fails with it. `parse::SignedData::parse` fails
+with `parse::ErrorKind::MalformedCms`, as for any certificate that does not
+decode, and `x509::Certificate::from_der` with its one `x509::DecodeError`. `TrustStore::add_roots` and `from_system_roots` refused such a root
+already; the code is now `TrustLoadErrorCode::InvalidEncoding` where it was
+`UnsupportedAnchor`. CRLs, and names in extensions, are read as before.
 
 #### A distribution point with neither a name nor a CRL issuer fails the path
 

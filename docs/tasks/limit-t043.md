@@ -505,7 +505,7 @@ Rules for every step:
 - LIMIT-T043: the answer no longer grows with certificates times signers.
 - LIMIT-007's limits are 8 MiB a successful file, 32 MiB a command's
   successes, and a reserve of 64 KiB for a failing result.
-- LIMIT-T027 keeps its order (it waits for LIMIT-T053 and LIMIT-T056), and
+- LIMIT-T027 keeps its order (it waits for LIMIT-T053 and LIMIT-T058), and
   the owner's count of 64 reports stays.
 - The budget's charges stay as they are until LIMIT-T027, those made for
   reports included (`reports`, `report_certificates`): dropping one with the
@@ -1007,6 +1007,16 @@ Step 5 (LIMIT-T053):
   something.
 - `details.affected_certificate`, a bare hash, beside `details.certificate`:
   keep one.
+- An error that names a certificate by its subject must not hold the subject as
+  a `DistinguishedName` of JSON values: `appx::publisher` (`engine/src/appx.rs`)
+  records one as `details.certificate_subject`. An integrity-only MSIX package
+  of 5 KB whose signer's subject is 1 MB of RDNs of two one-letter OUs (`Pairs`
+  in `engine/src/tests/held_memory.rs`; the signature part expands to 1,024 KB)
+  fails with `appx_publisher_mismatch` and holds 316 MB, 29 MB without that one
+  detail; under `any`, with a signature nested in it that verifies, the
+  failure is set aside, the file verifies and holds 217 MB, 28 MB without it
+  (2026-12-23, `held_memory_figures`' method, today's counters and only
+  `reports` alike; found by the independent judge of PR #386).
 - A new name for the budget resource `reports`, which LIMIT-T052 is written
   against.
 - Making `VerificationError::details` private to `engine/src/domain.rs`, with an

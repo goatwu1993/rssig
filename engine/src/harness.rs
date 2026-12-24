@@ -288,7 +288,7 @@ fn verify_chain_for(
     let decode = |der: &[u8]| {
         crate::report::DecodedCertificate::decode(der).map_err(|e| {
             VerificationError::from_internal(
-                crate::compat_error(e),
+                e.into(),
                 ErrorCode::InvalidCertificate,
                 Stage::Certificate,
             )

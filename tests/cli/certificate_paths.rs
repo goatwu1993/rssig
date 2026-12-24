@@ -3478,3 +3478,151 @@ fn every_signer_stage_invalid_eku_names_the_signer_and_the_required_usage() {
     );
     assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.3");
 }
+
+/// PATH-041 (LIMIT-T056): a certificate whose issuer is over 1,048,576
+/// octets, or whose tbsCertificate has over 16,384 fields, is refused as a
+/// limit wherever a file holds it, used or not, and fails the file under both
+/// policies: in a signature's set, in its timestamp token's, and in a nested
+/// signature's, which `any` would set aside were it malformed. One of
+/// 1,048,576 octets verifies.
+#[test]
+fn a_certificate_over_a_limit_is_refused_wherever_a_file_holds_it() {
+    let trusted = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+    ];
+    let with = |policy| [&trusted[..], &[policy]].concat();
+    let name = serde_json::json!({
+        "resource": "certificate_name_bytes", "limit": 1048576, "used": 0, "requested": 1048577
+    });
+    let fields = serde_json::json!({
+        "resource": "certificate_fields", "limit": 16384, "used": 16384, "requested": 1
+    });
+    for policy in ["all", "any"] {
+        let output = run_fixture("limit-certificate-name-1048576.msix", &with(policy));
+        assert_eq!(output.exit_code, 0, "{policy}");
+        let signature = &output.success().signatures[0];
+        assert_eq!(signature.embedded_certificates.len(), 2);
+        for (input, details) in [
+            ("limit-certificate-name-1048577.msix", &name),
+            ("limit-certificate-name-in-token.msix", &name),
+            ("limit-certificate-name-nested.msix", &name),
+            ("limit-certificate-name-no-text-nested.msix", &name),
+            ("limit-certificate-fields.msix", &fields),
+        ] {
+            let output = run_fixture(input, &with(policy));
+            assert_eq!(output.exit_code, 1, "{input}, {policy}");
+            let error = output.failure();
+            assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{input}");
+            assert_eq!(error.stage, Stage::Cms, "{input}");
+            assert_eq!(&serde_json::json!(error.details), details, "{input}");
+        }
+    }
+}
+
+/// PATH-041: `parse` refuses such a certificate as verification does. It reads
+/// no MSIX, whose signature is compressed, so the CMS is made here, from the
+/// signature of a committed PE: `parse` checks no signature.
+#[test]
+fn parse_refuses_a_certificate_over_a_limit() {
+    fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
+        let mut out = vec![tag];
+        if body.len() < 128 {
+            out.push(body.len() as u8);
+        } else {
+            let length = (body.len() as u32).to_be_bytes();
+            out.push(0x84);
+            out.extend(length);
+            // Minimal: without the leading zeros.
+            let zeros = length.iter().take_while(|octet| **octet == 0).count();
+            out.drain(2..2 + zeros);
+            out[1] -= zeros as u8;
+        }
+        out.extend_from_slice(body);
+        out
+    }
+    /// The header's length and the whole length of the first element.
+    fn lengths(der: &[u8]) -> (usize, usize) {
+        match der[1] {
+            short @ 0..128 => (2, 2 + usize::from(short)),
+            long => {
+                let header = 2 + usize::from(long & 0x7f);
+                let body = der[2..header]
+                    .iter()
+                    .fold(0, |length, octet| length << 8 | usize::from(*octet));
+                (header, header + body)
+            }
+        }
+    }
+    /// `der` with the element at `path`, a child's index at each level,
+    /// replaced.
+    fn replaced(der: &[u8], path: &[usize], by: &[u8]) -> Vec<u8> {
+        let Some((at, below)) = path.split_first() else {
+            return by.to_vec();
+        };
+        let (mut rest, mut body) = (&der[lengths(der).0..], Vec::new());
+        for index in 0.. {
+            if rest.is_empty() {
+                break;
+            }
+            let (child, after) = rest.split_at(lengths(rest).1);
+            if index == *at {
+                body.extend(replaced(child, below, by));
+            } else {
+                body.extend(child);
+            }
+            rest = after;
+        }
+        tlv(der[0], &body)
+    }
+    let name = |octets: usize| {
+        // Four headers of five octets and the five of 2.5.4.12, a title.
+        let value = tlv(0x0c, &vec![b'a'; octets - 25]);
+        let attribute = tlv(0x30, &[&[6, 3, 0x55, 4, 12][..], &value].concat());
+        let name = tlv(0x30, &tlv(0x31, &attribute));
+        assert_eq!(name.len(), octets);
+        name
+    };
+    let pe = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/good-pe64.exe"),
+    )
+    .unwrap();
+    let parsed = rssig_engine::parse::Pe::parse(&pe).unwrap();
+    let (scratch, signed) = (
+        Scratch::new("certificate-limit"),
+        parsed.signature().unwrap(),
+    );
+    // At the cap the certificate is read, and its report is over the 8 MiB the
+    // command writes (LIMIT-007).
+    for (octets, details) in [
+        (1 << 20, serde_json::json!({ "resource": "report_bytes" })),
+        (
+            (1 << 20) + 1,
+            serde_json::json!({
+                "resource": "certificate_name_bytes", "limit": 1048576, "used": 0, "requested": 1048577
+            }),
+        ),
+    ] {
+        // ContentInfo, [0], SignedData, certificates, the first one's
+        // tbsCertificate, and its issuer after version, serial and algorithm.
+        let cms = replaced(signed, &[1, 0, 3, 0, 0, 3], &name(octets));
+        let file = scratch.0.join(format!("{octets}.p7b"));
+        std::fs::write(&file, cms).unwrap();
+        let output = run_fixture(file.to_str().unwrap(), &["parse", "--format", "cms"]);
+        assert_eq!(output.exit_code, 1, "{octets}");
+        let error = output.failure();
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{octets}");
+        for (key, value) in details.as_object().unwrap() {
+            assert_eq!(&error.details[key], value, "{octets}, {key}");
+        }
+        let limit = details["resource"] == "certificate_name_bytes";
+        assert_eq!(error.stage == Stage::Cms, limit, "{octets}");
+    }
+}

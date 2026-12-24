@@ -299,20 +299,20 @@ fn purposes(octets: usize) -> x509_cert::ext::Extension {
 /// `count` of the smallest certificates rssig decodes, whose names, key and
 /// signature are empty.
 pub(super) fn minimal(count: usize) -> Vec<u8> {
-    issued_by(&[]).repeat(count)
+    names(&[], &[]).repeat(count)
 }
 
-/// The smallest certificate, but for an issuer's name of `rdns`.
-pub(super) fn issued_by(rdns: &[u8]) -> Vec<u8> {
+/// The smallest certificate, but for names of these RDNs.
+pub(super) fn names(issuer: &[u8], subject: &[u8]) -> Vec<u8> {
     let algorithm = seq(&[oid(&[42, 3, 4])]);
     let bits = vec![3, 1, 0];
     let time = tlv(0x17, b"270101000000Z");
     let tbs = seq(&[
         vec![2, 1, 1],
         algorithm.clone(),
-        tlv(0x30, rdns),
+        tlv(0x30, issuer),
         seq(&[time.clone(), time]),
-        vec![0x30, 0],
+        tlv(0x30, subject),
         seq(&[algorithm.clone(), bits.clone()]),
     ]);
     seq(&[tbs, algorithm, bits])
@@ -693,6 +693,18 @@ fn build(input: Input) -> (Vec<u8>, usize) {
         signed_over(id, content, &[id.cert.to_der().unwrap()], vec![])
     });
     (file, own + expanded * members)
+}
+
+/// The file of a row [`Holds::Payload`] or [`Holds::Xml`], for `held_memory_figures`.
+#[cfg(feature = "path-differential")]
+pub(super) fn expanding(xml: bool, members: Option<usize>) -> Vec<u8> {
+    let holds = if xml { Holds::Xml } else { Holds::Payload };
+    let input = Input {
+        holds,
+        members,
+        octets: PART,
+    };
+    build(input).0
 }
 
 /// Today's budget, or one with every counter but `reports` out of reach.

@@ -507,7 +507,7 @@ bytes do not match a signature fails in this mode as in any other.
 - **Note:** that each entry's check still runs in this mode is pinned, for
   every acceptance entry of a numbered format index (`PE-`), `CMS-`, `ALG-`,
   `TSA-`, `LIMIT-` and `CLI-` (which has none numbered yet), and for
-  TIME-004, PATH-033, PATH-034, PATH-040, POLICY-001, POLICY-002 and
+  TIME-004, PATH-033, PATH-034, PATH-040, PATH-041, POLICY-001, POLICY-002 and
   POLICY-010, by
   at least one integrity-only `verify` case. That is a case that names the
   entry, rejecting a file with an error code (the one the entry's other

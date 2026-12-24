@@ -7,6 +7,7 @@
 //! `from_der` reads through the one boundary that decodes a certificate or a
 //! CRL in the engine (`crate::oid`), so it accepts DER exactly when
 //! verification and trust loading decode it (PATH-033, PATH-034, PATH-040).
+//! It refuses, as they do, a certificate over a limit of PATH-041.
 //!
 //! A reader gives the value a report has for the field, in the report's type
 //! but for `sha256`, which lends the text made with the object, and for the
@@ -56,13 +57,15 @@ struct HeldCertificate {
 impl Certificate {
     /// The certificate `der` encodes: one DER certificate and nothing after
     /// it, not PEM. It fails on DER that does not decode, as verification
-    /// refuses a file's certificate and trust loading a root. It runs under
-    /// no budget and sets no limit of size of its own: the memory a decoding
-    /// takes grows with the DER, so a caller bounds the length of DER it
-    /// does not trust.
+    /// refuses a file's certificate and trust loading a root, and before
+    /// decoding a certificate whose issuer or subject is over 1 MiB or that
+    /// has more than 16,384 fields (PATH-041). It runs under no budget and
+    /// sets no limit on the length of the whole: the memory a decoding takes
+    /// grows with the DER, so a caller bounds the length of DER it does not
+    /// trust.
     pub fn from_der(der: &[u8]) -> Result<Self, DecodeError> {
         let certificate = crate::oid::certificate_from_der(der)
-            .map_err(|error| DecodeError::new(Decoded::Certificate, error))?;
+            .map_err(|error| DecodeError::new(Decoded::Certificate, error.into()))?;
         Ok(Self(Arc::new(HeldCertificate {
             der: der.to_vec(),
             sha256: hex(&Hash::Sha256.digest(der)),
@@ -187,10 +190,11 @@ impl Crl {
     /// fails on DER that does not decode, as trust loading refuses a CRL.
     /// Decoding checks syntax only, never the CRL's signature, issuer or
     /// dates. It runs under no budget and sets no limit of size of its own,
-    /// as [`Certificate::from_der`] does.
+    /// nor on its issuer's name, as [`Certificate::from_der`] does on a
+    /// certificate's (PATH-041).
     pub fn from_der(der: &[u8]) -> Result<Self, DecodeError> {
-        let crl =
-            crate::oid::crl_from_der(der).map_err(|error| DecodeError::new(Decoded::Crl, error))?;
+        let crl = crate::oid::crl_from_der(der)
+            .map_err(|error| DecodeError::new(Decoded::Crl, crate::compat_error(error)))?;
         let tbs = crl.tbs_cert_list;
         Ok(Self(Arc::new(HeldCrl {
             der: der.to_vec(),
@@ -328,11 +332,11 @@ pub struct DecodeError {
 }
 
 impl DecodeError {
-    fn new(decoded: Decoded, error: ::der::Error) -> Self {
-        Self {
-            decoded,
-            inner: crate::compat_error(error),
-        }
+    /// `inner` is the decoder's cause: a certificate's keeps its type in
+    /// every set of features, so that a limit stays one in a chain that holds
+    /// this error (PATH-041).
+    fn new(decoded: Decoded, inner: anyhow::Error) -> Self {
+        Self { decoded, inner }
     }
 }
 

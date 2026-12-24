@@ -34,6 +34,16 @@ tracking"); a release renames that section to its version.
   cRLDistributionPoints
   ([migration note](docs/library.md#a-certificate-extension-with-a-field-repeated-or-out-of-order-fails-the-path);
   PATH-013, PATH-T071).
+- A signature that carries a certificate, used or not, with an issuer or
+  subject name of more than 1 MiB, as OpenSSL refuses, or with more than 16,384
+  fields in its tbsCertificate, is refused: `resource_limit_exceeded` at `cms`,
+  in a timestamp token too, with the limit named in `details.resource`
+  (`certificate_name_bytes`, `certificate_fields`). It fails the file under
+  `--signatures any` too, as every such refusal does. The `parse` command
+  reports the same
+  ([PATH-041](docs/path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit),
+  [migration note](docs/library.md#a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused);
+  LIMIT-T056).
 - A timestamp's SHA-1 digest without `--allow-sha1` (an RFC 3161 token's
   messageImprint, or the digest of a token's or countersignature's signer) is
   now `weak_algorithm` at `timestamp`, where it was `invalid_timestamp`. An

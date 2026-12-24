@@ -595,17 +595,14 @@ fn lenient_envelope(der: &[u8]) -> Option<Lenient<'_>> {
 
 fn validate(bytes: &[u8], kind: Kind, index: usize) -> Result<(), TrustLoadError> {
     let parsed = match kind {
-        Kind::Crl => crate::oid::crl_from_der(bytes).map(|_| ()),
-        _ => crate::oid::certificate_from_der(bytes).map(|_| ()),
+        Kind::Crl => crate::oid::crl_from_der(bytes)
+            .map(|_| ())
+            .map_err(crate::compat_error),
+        _ => crate::oid::certificate_from_der(bytes)
+            .map(|_| ())
+            .map_err(anyhow::Error::from),
     };
-    parsed.map_err(|e| {
-        TrustLoadError::new(
-            kind,
-            Code::InvalidEncoding,
-            Some(index),
-            Some(crate::compat_error(e)),
-        )
-    })?;
+    parsed.map_err(|e| TrustLoadError::new(kind, Code::InvalidEncoding, Some(index), Some(e)))?;
     if kind != Kind::Crl {
         // The anchor rssig's path builder reads (PATH-011): a root it cannot
         // read is refused here, so no verification with the store fails on

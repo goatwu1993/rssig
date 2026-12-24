@@ -4,6 +4,7 @@
 use super::*;
 use crate::{
     domain::{KeyUsageName, OidName, UndecodedExtension},
+    parse::{CertificateError, CertificateLimit},
     report::DecodedCertificate,
 };
 use ::der::asn1::{ObjectIdentifier, OctetString};
@@ -296,4 +297,84 @@ fn a_crl_object_holds_the_header_the_engine_decodes() {
     }
     assert!(crls > 100, "only {crls} CRLs");
     assert!(others > 5, "only {others} files that are no DER CRL");
+}
+
+/// `from_der` refuses `der` for `limit`, by the error's source, its text and what a
+/// verification that met it would report, none of which its public shape names.
+fn assert_limit(der: &[u8], limit: CertificateLimit) {
+    use crate::domain::{ErrorCode, Stage, VerificationError};
+    use core::error::Error as _;
+    let error = Certificate::from_der(der).expect_err("a certificate over a limit");
+    let cause = error.source().and_then(|cause| cause.downcast_ref());
+    assert!(matches!(cause, Some(CertificateError::Limit(found)) if *found == limit));
+    assert_eq!(
+        alloc::format!("{error:#}"),
+        alloc::format!("invalid certificate encoding: {limit}")
+    );
+    let reported =
+        VerificationError::from_internal(error.into(), ErrorCode::InternalError, Stage::Input);
+    assert_eq!(reported.code, ErrorCode::ResourceLimitExceeded);
+}
+
+/// PATH-041: `from_der` refuses a certificate whose issuer or subject is over
+/// 1,048,576 octets, with the limit as the cause, and makes an object of one at
+/// it. A CRL's issuer has no such limit.
+#[test]
+fn a_certificate_object_has_names_of_at_most_a_mebibyte() {
+    use crate::trust::path_forge::tlv;
+    let name = |octets: usize| {
+        // Four headers of five octets, and the five of 2.5.4.12, a title.
+        let value = tlv(0x0c, &alloc::vec![b'a'; octets - 25]);
+        let attribute = tlv(0x30, &[&[6, 3, 0x55, 4, 12][..], &value].concat());
+        let name = tlv(0x30, &tlv(0x31, &attribute));
+        assert_eq!(name.len(), octets);
+        crate::universal_string::name_from_der(&name).unwrap()
+    };
+    let (most, over) = (
+        name(CertificateLimit::NAME_OCTETS),
+        name(CertificateLimit::NAME_OCTETS + 1),
+    );
+    let of = |issuer: &x509_cert::name::Name, subject: &x509_cert::name::Name| {
+        let mut certificate = crate::oid::certificate_from_der(ROOT).unwrap();
+        certificate.tbs_certificate.issuer = issuer.clone();
+        certificate.tbs_certificate.subject = subject.clone();
+        crate::universal_string::certificate_der(&certificate).unwrap()
+    };
+    assert!(Certificate::from_der(&of(&most, &most)).is_ok());
+    let limit = CertificateLimit::Name(CertificateLimit::NAME_OCTETS + 1);
+    assert_limit(&of(&over, &most), limit);
+    assert_limit(&of(&most, &over), limit);
+
+    let mut crl = crate::oid::crl_from_der(GOOD_CRL).unwrap();
+    crl.tbs_cert_list.issuer = over;
+    let der = crate::universal_string::crl_der(&crl).unwrap();
+    assert!(Crl::from_der(&der).is_ok());
+}
+
+/// PATH-041: `from_der` refuses a certificate of more than 16,384 fields, with
+/// the limit as the cause. One of as many is an object still, though all but
+/// eight are fields no certificate has (CMS-T018).
+#[test]
+fn a_certificate_object_has_at_most_16384_fields() {
+    use crate::trust::path_forge::tlv;
+    let outer = crate::der::one(ROOT, 0x30).unwrap().children().unwrap();
+    let fields = outer[0].children().unwrap();
+    let (extensions, before) = fields.split_last().unwrap();
+    assert_eq!(extensions.tag, 0xa3);
+    let of = |count: usize| {
+        let mut tbs: Vec<u8> = before
+            .iter()
+            .flat_map(|field| field.full)
+            .copied()
+            .collect();
+        tbs.extend([0x80, 0].repeat(count - fields.len()));
+        tbs.extend(extensions.full);
+        tlv(
+            0x30,
+            &[&tlv(0x30, &tbs)[..], outer[1].full, outer[2].full].concat(),
+        )
+    };
+    assert!(Certificate::from_der(&of(CertificateLimit::FIELDS)).is_ok());
+    let limit = CertificateLimit::Fields(CertificateLimit::FIELDS);
+    assert_limit(&of(CertificateLimit::FIELDS + 1), limit);
 }

@@ -184,6 +184,14 @@ pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
     let signature = cms(&content(&body, style, hash, ""));
     format!("{}{}{}", &body[..at], block(style, &signature), &body[at..]).into_bytes()
 }
+/// The WSF `body` signed by what `cms` makes of its SHA-256 content.
+#[cfg(feature = "path-differential")]
+pub(super) fn wsf_signed_by(body: &str, cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    let at = position(body, Style::Wsf);
+    let signature = cms(&content(body, Style::Wsf, crypto::Hash::Sha256, ""));
+    let signed = block(Style::Wsf, &signature);
+    format!("{}{signed}{}", &body[..at], &body[at..]).into_bytes()
+}
 pub(super) fn write(out: &mut Generated) {
     let h = crypto::Hash::Sha256;
     for style in [Style::Vb, Style::Js, Style::Wsf] {

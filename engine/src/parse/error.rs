@@ -88,10 +88,11 @@ impl Error {
     /// The first parser error in `error`'s chain, with the number of entries
     /// above it. Its kind is the kind of a parser error built on `error`, and
     /// `VerificationError::from_internal` converts the same entry, so `kind()`
-    /// names the code that conversion reports, unless a `VerificationError`
+    /// names the code that conversion reports, unless another typed layer
     /// decides inside that entry's own chain, with a code `kind()` need not
-    /// name (CLI-T010). A `VerificationError` has no source, so it never sits
-    /// above the entry.
+    /// name (CLI-T010): a `VerificationError`, or a `CertificateLimit`, whose
+    /// code is `resource_limit_exceeded` where the kind is `MalformedCms`
+    /// (PATH-041). Neither has a source, so neither sits above the entry.
     pub(crate) fn nested(error: &anyhow::Error) -> Option<(usize, &Self)> {
         chain_entry(error)
     }
@@ -200,6 +201,87 @@ impl fmt::Display for DecodeError {
 }
 
 impl error::Error for DecodeError {}
+
+/// Why a certificate is refused before it is decoded (PATH-041): not malformed
+/// but over a limit. Like `rdp::UnsupportedScope`, it is an entry of an error's
+/// chain that `VerificationError::from_internal` finds, there as a typed layer
+/// of its own: `resource_limit_exceeded`, which no signature policy sets aside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CertificateLimit {
+    /// Its issuer or subject takes this many octets, header included, over
+    /// [`Self::NAME_OCTETS`].
+    Name(usize),
+    /// Its tbsCertificate has more than [`Self::FIELDS`] elements, this many
+    /// read; or this many, and its names cannot be walked though `x509-cert`
+    /// decodes it.
+    Fields(usize),
+}
+
+impl CertificateLimit {
+    /// OpenSSL's `X509_NAME_MAX` (`crypto/x509/x_name.c`).
+    pub(crate) const NAME_OCTETS: usize = 1 << 20;
+    /// As many as `der::Node::children` reads of any element.
+    pub(crate) const FIELDS: usize = crate::der::MAX_CHILDREN;
+
+    /// `details.resource`, `limit`, `used` and `requested`, as a budget
+    /// counter names them.
+    #[cfg(feature = "verify-core")]
+    pub(crate) fn refusal(self) -> (&'static str, usize, usize, usize) {
+        match self {
+            Self::Name(octets) => ("certificate_name_bytes", Self::NAME_OCTETS, 0, octets),
+            Self::Fields(read) => ("certificate_fields", Self::FIELDS, read, 1),
+        }
+    }
+}
+
+impl fmt::Display for CertificateLimit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Name(octets) => write!(
+                f,
+                "a certificate's name of {octets} octets is over the limit of {}",
+                Self::NAME_OCTETS
+            ),
+            Self::Fields(read) if *read >= Self::FIELDS => {
+                write!(f, "a certificate has more than {} fields", Self::FIELDS)
+            }
+            Self::Fields(read) => write!(
+                f,
+                "the names of a certificate of {read} fields cannot be located"
+            ),
+        }
+    }
+}
+
+/// Why a certificate is not decoded: what `der` says of it, or a limit.
+#[derive(Debug)]
+pub(crate) enum CertificateError {
+    Der(::der::Error),
+    Limit(CertificateLimit),
+}
+
+impl From<::der::Error> for CertificateError {
+    fn from(error: ::der::Error) -> Self {
+        Self::Der(error)
+    }
+}
+
+impl From<CertificateLimit> for CertificateError {
+    fn from(limit: CertificateLimit) -> Self {
+        Self::Limit(limit)
+    }
+}
+
+impl fmt::Display for CertificateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Der(error) => error.fmt(f),
+            Self::Limit(limit) => limit.fmt(f),
+        }
+    }
+}
+
+impl error::Error for CertificateError {}
 
 /// For tests: an error that is not `E` but whose `source()` is one, so a
 /// chain can hold a parser error, or an unsupported signscope entry, below
