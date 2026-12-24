@@ -84,6 +84,7 @@ entries this file had until 2026-12-24 are in git: `git show 7a5aca1:CHANGELOG.m
 ### Others
 
 - record the owner's answer on names of a crl that only openssl finds equal (#429)
+- **doc:** hold each decision entry to a length and a shape, and give each index past the limit a trim task (#423)
 - **doc:** write the changelog as one line a pull request and refuse any other form (#421)
 - **build:** name two types in module comments without a link, as rustdoc 1.101 and older both read them (#426)
 - record the count of review findings of 2026-12-24 and widen the read before round 1 to a new task's text (#424)
