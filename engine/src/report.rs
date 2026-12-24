@@ -887,7 +887,8 @@ mod tests {
     }
 
     /// LIB-T015: the documented name of each tag `der` reads, beside the
-    /// `Debug` text the report wrote before, as the CHANGELOG's examples give them.
+    /// `Debug` text the report wrote before, of which its migration note in
+    /// docs/library.md gives examples.
     #[test]
     fn asn1_tag_names_replace_the_debug_text() {
         for (tag, debug, name) in [

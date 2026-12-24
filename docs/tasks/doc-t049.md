@@ -159,9 +159,9 @@ reading is enough.
   comparison with the remote's head works before the push of the rebase, and
   not in a later check of the same rebase.
 - **Where in a list an item stands.** A milestone line, a table row or, in a
-  renumbering, a task entry of that scope that moved, or a changelog entry now
-  under another heading of "Unreleased", gives no reason: the items are
-  compared as a set.
+  renumbering, a task entry of that scope that moved gives no reason: the items
+  are compared as a set. So is the changelog, where another check of the script
+  fails the pull request's own line under another group (DOC-T057).
 - **Blank lines and a last newline.** More of the first under "Unreleased",
   or a list's file without the second, gives no reason.
 - **The row of a renumbered task's scope.** It is not compared, so a title

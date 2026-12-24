@@ -174,7 +174,8 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more
 - A release with an incompatible change raises the minor version (0.2 to 0.3);
   a patch release (0.3.0 to 0.3.1) changes no public interface incompatibly.
   An MSRV rise is not counted as incompatible before 1.0, but is named in the
-  changelog.
+  release's section of
+  [From one version to the next](compatibility.md#from-one-version-to-the-next).
 - Every incompatible change is documented in the change that makes it: library
   changes under [library migration notes](library.md#migration-notes), and the
   specification and documentation it touches.
@@ -185,7 +186,8 @@ rssig follows Cargo's semver rules for 0.x versions and nothing more
   Supported versions and vulnerability reporting are in
   [SECURITY.md](../SECURITY.md) (DOC-T008, PR #145).
 - 0.2.0 (BUILD-T007) and 0.3.0 are tagged on GitHub only, with no binaries; binaries
-  (BUILD-T009) and publishing to crates.io are later decisions.
+  (BUILD-T009) and publishing to crates.io are later decisions. Install one with
+  `cargo install --locked --git https://github.com/goatwu1993/rssig --tag v<version> rssig`.
 
 ## Release checklist
 
@@ -201,19 +203,22 @@ check green, every required task of its milestone but the release task done
    `cargo test --locked` after `cargo update -w` refreshes the two workspace
    entries of `Cargo.lock`, and resynchronize `fuzz/Cargo.lock`
    ([fuzzing](fuzzing.md)), `limbo/Cargo.lock` and `pkits/Cargo.lock` (`cargo update -w` in each).
-2. **Changelog.** Rename `CHANGELOG.md`'s "## Unreleased" section to the
-   version and start a new, empty "## Unreleased" above it. Each PR that
-   changed something users can see added its own line (AGENTS.md, "Task
-   tracking"); read the squash-merge messages since the previous tag
-   (`git log --first-parent --reverse --format='%s%n%n%b' <previous-tag>..HEAD`)
-   only to add a line a PR missed, never to list internal work, and make
-   sure the section names every incompatible change (not additive by
-   [compatibility](compatibility.md#how-rssig-changes)), MSRV change and
-   migration note.
-   Put a short "Migrating from <previous version>" summary at the top of the
-   section that lists them by surface (JSON result, verdicts, CLI, library,
-   cases schema) and points to the entries, and check each library change
-   against [library migration notes](library.md#migration-notes).
+2. **Changelog and migration.** Rename `CHANGELOG.md`'s "## Unreleased"
+   section to `## <version> — <date>`, take out a group with no line, and start
+   a new "## Unreleased" above it with its three groups empty. Each PR added
+   its own line (AGENTS.md, "Task tracking"), and the release's PR adds its own
+   under the release; add one that a commit of
+   `git log --first-parent --format=%s <previous-tag>..HEAD` lacks. Then write
+   the release's section in
+   [From one version to the next](compatibility.md#from-one-version-to-the-next):
+   every incompatible change (not additive by
+   [compatibility](compatibility.md#how-rssig-changes)) and MSRV change, by
+   surface (JSON result, verdicts, CLI, library, the cases and their schema).
+   Read them from the squash-merge messages since the previous tag
+   (the same command with `--format='%s%n%n%b'`), the
+   [library migration notes](library.md#migration-notes) and, for cases added,
+   renamed or removed, `git diff <previous-tag> -- tests/cases.json`, and check
+   that each library change has its migration note.
 3. **Checks.** `cargo test --locked`, `make lint`, `make package-check`,
    `cargo package --list` for both crates (as above), and the measurement of
    [Supported toolchain](#supported-toolchain) on the MSRV toolchain:
@@ -246,7 +251,10 @@ check green, every required task of its milestone but the release task done
    fails before the step that fuzzes: read the log, fix the cause (the nightly toolchain, which is
    not pinned, can be one) and start the run again.
 6. **Tag.** Tag the release PR's squash commit with an annotated
-   tag `v<version>` whose message is the changelog section, and push the tag.
+   tag `v<version>`, and push the tag. Its message is the changelog section and the
+   release's part of [compatibility.md](compatibility.md#from-one-version-to-the-next);
+   make it with `git tag -a --cleanup=verbatim -F <file>`, since by default Git takes
+   the lines that start with `#`, the headings, for comments and drops them.
    The owner pushes the tag ("The tag is the owner's, after the merge.",
    in the squash commit of 0.3.0, f2cab79, PR #259); the session prepares
    the tag's message.
@@ -301,6 +309,20 @@ path. Keep the target directory inside the checkout, or add a
 label `rustls-pki-types` recognizes, not key material. macOS and other Linux
 hosts are not measured; the BUILD-T009 job would measure each released target
 on every release.
+
+## Runs over real signed files
+
+Each run is over Microsoft.Web.WebView2 1.0.4370.26 (not committed;
+proprietary) with `--fetch-crls`.
+
+- 0.2.0, on 2026-12-03, with the Microsoft roots: 22 of the 50 signed `.dll`
+  and `.exe` files verify.
+- 0.3.0, on 2026-12-15, with the Microsoft Root Certificate Authority 2001,
+  2010 and 2011 roots: 49 of the 50, and both `.winmd` files, verify with no
+  option. `tools/wv2winrt/System.Numerics.Vectors.dll` is `weak_algorithm`
+  without `--allow-sha1`; with it and `--allow-countersignature-content-type`
+  it is `certificate_chain_invalid`, since its chain carries SHA-1 signatures
+  (POLICY-T011).
 
 ## Proposed CI jobs
 

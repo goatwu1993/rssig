@@ -153,6 +153,91 @@ public struct, so a new one is caught with no list to update; one in an inline
 module or an item macro fails the vocabulary and null checks instead, which
 reject items the scan cannot read.
 
+## From one version to the next
+
+What a consumer changes when it moves to a release, by surface. The release's
+pull request writes its section from the sources the
+[release checklist](release.md#release-checklist) names; the
+[migration notes](library.md#migration-notes) describe each library change in full.
+The [changelog](../CHANGELOG.md) has the pull requests of each release.
+
+### From 0.2 to 0.3
+
+Released on 2026-12-15. The minimum supported Rust version stays 1.89.
+
+- **JSON result.** A value a report does not have is left out, never `null`
+  (certificate, CRL, signature, timestamp, revocation, parse, AppX and error
+  details). A certificate report's `der_hex`, `sha256` and every
+  `certificate_sha256` are the bytes the file holds. Digest algorithms are
+  `sha256`, not `Sha256`; `asn1_tag` and a `read_failed` error's `io_kind` are
+  snake-case names. Error `message`s of path and CRL failures are words, not
+  Rust `Debug` text: match `code` and the new `details.failure`, never prose.
+  The `resource` of the 65th path search is `path_searches` (`path_work` now
+  counts issuers tried). The codes
+  `invalid_arguments`, `invalid_test_suite` and `test_assertion_failed` and the
+  stages `arguments` and `test_suite` are gone. `missing_next_update` and the
+  `certificate_report_error` detail are no longer reported. New members:
+  `file_hex`, `allow_countersignature_content_type`,
+  `trust.revocation.decided_without_next_update`, `details.failure` (with
+  `structure`, `present_ekus`, `signature_algorithm` and
+  `public_key_algorithm`), the `name_constraint_comparisons` and
+  `policy_steps` counters, `details.failure` `repeated_extension` on an
+  `invalid_crl`, and the `details.reason` values
+  `countersignature_content_type_not_allowed`,
+  `countersignature_content_type_not_id_data`, `no_valid_policy`,
+  `any_policy_mapped` and `policy_tree_limit`. An OID is written from
+  its octets (`details.oid` of an `unsupported_algorithm` is left out for a
+  non-minimal arc, a `required_eku_not_found` purpose that is no OID has only
+  `hex`), and a `read_failed` message no longer repeats the path. A cabinet
+  with no signature reserve that is empty, or whose tables or reserve sizes
+  are malformed, is `invalid_cab` where it was `unsigned`, and so is one whose
+  file's folder index marks it continued.
+- **Verdicts.** Accepted that was rejected: a CRL without nextUpdate (and an
+  expired CRL's listing beside a CRL without nextUpdate, which no longer
+  revokes), a path with a critical
+  certificatePolicies, policyMappings, policyConstraints or inhibitAnyPolicy
+  (such as Microsoft Time-Stamp PCA 2010 timestamps), a TSTInfo or SignedData
+  OID const-oid refused, a name written as a UniversalString, a certificate its
+  issuer signed over the bytes written where they are not the canonical
+  encoding, an input path that is not UTF-8, a second candidate path after a
+  CRL body that did not load, a later file `--fetch-crls` can now fetch for after
+  a DNS timeout cut by the deadline, or a repeated-extension CRL a newer one
+  replaces. Rejected that was accepted: a CRL that repeats an extension, or a
+  padded OID or TSTInfo policy; a CRL body that does not load, is dropped
+  unread by a limit or is reported as a failure, beside a current CRL of its
+  issuer (`revocation_unknown`); a `removeFromCRL` listing in a newer CRL
+  beside an older CRL without nextUpdate, which no longer releases the
+  certificate; a certificate its issuer signed only over the canonical
+  encoding; a path whose policies leave no valid policy, map anyPolicy,
+  outgrow the policy limits or carry a malformed policy extension; a
+  self-issued key-rollover path whose CRLs tie; a signed cabinet of 0xFFFE or
+  more folders whose file's folder index marks it continued; an AppX Publisher
+  `CN=` where the signer's attribute type is a wide arc that was read as
+  commonName; a run whose dropped CRL bodies cost more to read than the work
+  budget holds (`resource_limit_exceeded`); a name under the private tag
+  0xDC (which can also move a timestamp's `tsa` match).
+- **CLI.** One new option, `--allow-countersignature-content-type`; no option
+  is removed or renamed. An input path that is not UTF-8 gives a JSON result
+  (exit 0 or 1) where it was a panic or exit 2, and a writer that fails to
+  flush is an error (exit 2).
+- **Library API** (`rssig-engine`): `VerifyOptions` gains
+  `allow_countersignature_content_type`; every report struct of `domain` is
+  `#[non_exhaustive]` (`FileSuccess`, `ParseFileSuccess`, `FileFailure` and
+  `CommandReport` have `new`); the closed vocabularies are enums
+  (`DigestAlgorithm`, `CommandName`, `AppxArchitecture`, ...);
+  `VerificationError::detail` and `CrlSourceError::detail` take a sealed
+  `DetailValue` (`detail_if_some` for an `Option`); `AlgorithmIdentifier::oid()`,
+  `SignedData::content_type()` and `TstInfo::policy` are dotted strings;
+  `CertificateChoice::x509()` holds a UniversalString under the private tag
+  0xDC; `CrlResponse::note_unread_body` is new; the members kept for
+  historical reports are removed.
+- **`tests/cases.json` and its schema.** One new optional property,
+  `crl_response_pad_to`; nothing is removed from the schema. The file grows
+  from 1,367 to 1,608 cases, 225 existing cases change their expectations
+  (such as `Sha256` to `sha256` and the new messages) and 2 are removed
+  (`crl-028-no-next-update-crl-remove-from-crl-listing-alone-is-invalid` and
+  `crl-028-no-next-update-crl-revocation-alone-is-invalid`, CRL-T098).
+
 ## Schema versions
 
 Four documents carry an integer `schema_version`; each is versioned on its

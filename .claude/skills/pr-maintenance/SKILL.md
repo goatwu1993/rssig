@@ -32,9 +32,12 @@ is how to keep them. The command for each GitHub step is in
   that scope has your number as taken, take the next one from main's row and
   rename the task everywhere in the PR, with `scripts/rename-task.sh` before
   the rebase (commands.md); git also reports a conflict there
-  when main changed only a row beside it, and then the number stays), and,
-  for a change users can see, adds a line under "Unreleased" in
-  `CHANGELOG.md` (AGENTS.md, "Task tracking").
+  when main changed only a row beside it, and then the number stays), and
+  adds the PR's line under "Unreleased" (the PR that makes a release, under
+  that release) in `CHANGELOG.md` (AGENTS.md, "Task
+  tracking"), at the top of its group. The line ends with the PR's number, so
+  it goes in with the first push after the PR is opened, and from then on
+  `make pr-check` fails without it.
 - Before the commit deletes the document, copy its task scope into the
   description with the "## Task scope" heading and the ```yaml fence, which
   `make pr-check` reads (that of another task the commit finishes goes under
@@ -92,8 +95,8 @@ A PR title is `<type>(<scope>): <TASK-ID> <description>`, for example
   it, except for a generic or infrastructure PR that belongs to no task and
   no subject: a change to `AGENTS.md`, `TODO.md`, `scopes.yml`, or repository
   housekeeping that an agent makes on its own, such as
-  `docs: group TODO tasks by scope`, and a coordinator's change to the
-  lines of a milestone file alone (the coordinate-release skill, section
+  `docs: group TODO tasks by scope`, and a coordinator's change to nothing but
+  the lines of a milestone file and its changelog line (the coordinate-release skill, section
   4). Those carry neither scope nor task ID.
 - **task ID**: first in the description, the exact `<SCOPE>-T<NNN>` from
   `TODO.md`. One PR is one task, so there is one ID. A PR with a scope but
@@ -198,7 +201,8 @@ marked ready and does not merge.
 
 ## Merge
 
-- Merge when AGENTS.md "Pre-1.0 flow" allows: one commit, on the latest main
+- Merge when AGENTS.md "Pre-1.0 flow" allows: one commit, which holds the PR's
+  changelog line, on the latest main
   and with the label `merge-turn` for a high-risk PR and, for a low-risk
   one, with no conflict GitHub reports (commands.md),
   checks green (the fuzz job may still be running),

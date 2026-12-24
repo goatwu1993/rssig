@@ -1,8 +1,8 @@
 //! Task tracking checks (AGENTS.md, "Task tracking"): `TODO.md` holds open
 //! tasks only, its "Next task numbers" table has a row per scope in
 //! `scopes.yml` and counts past every task ID named anywhere in the tree, each
-//! `docs/tasks/` document is of an open task, and `CHANGELOG.md` has the
-//! "Unreleased" section user-visible changes go to.
+//! `docs/tasks/` document is of an open task, and `CHANGELOG.md` has one line
+//! for each pull request, in one form.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -810,57 +810,173 @@ fn task_ids_are_read_whole() {
     );
 }
 
-/// What is wrong with the entries under "Unreleased", which git merges by
-/// union (`.gitattributes`). It keeps the lines both sides add at one place, so
-/// two entries that share their first or last lines come out as one, or as a
-/// piece and one; and an entry main edited stands beside its old lines. A piece
-/// ends with no full stop, and an entry put together from two has the end of
-/// both: a task ID, a bracket and a full stop, `CRL-T012).`.
-fn changelog_problems(changelog: &str) -> Vec<String> {
-    let unreleased = changelog
-        .lines()
-        .skip_while(|line| *line != "## Unreleased")
-        .skip(1)
-        .take_while(|line| !line.starts_with("## "));
-    let mut entries: Vec<Vec<&str>> = Vec::new();
-    let mut starts = true;
-    for line in unreleased.map(str::trim_end).filter(|l| !l.is_empty()) {
-        // A heading ends an entry and is none.
-        if line.starts_with('#') {
-            starts = true;
-            continue;
-        }
-        match entries.last_mut() {
-            Some(entry) if !starts && !line.starts_with("- ") => entry.push(line),
-            _ => entries.push(vec![line]),
-        }
-        starts = false;
+/// The most characters a line of the changelog holds.
+const CHANGELOG_LINE: usize = 120;
+const CHANGELOG_GROUPS: [&str; 3] = ["### Features", "### Fixes", "### Others"];
+
+/// What a changelog line ends with, `(#305)` or, for a commit of no pull
+/// request, `(aa738e50)`, or what is wrong with the line:
+/// `- **scope:** text (#305)`, the scope left out where the title has none.
+fn changelog_line<'a>(line: &'a str, scopes: &[String]) -> Result<&'a str, &'static str> {
+    if line.chars().count() > CHANGELOG_LINE {
+        return Err("is over 120 characters");
     }
-    let ends = |line: &&&str| {
-        line.strip_suffix(").").is_some_and(|text| {
-            let text = text.trim_end_matches(')');
-            let word = text.rsplit([' ', '(']).next().unwrap_or(text);
-            matches!(task_ids(word).as_slice(), [(scope, number)] if word == format!("{scope}-T{number:03}"))
+    let text = line
+        .strip_prefix("- ")
+        .ok_or("does not start with \"- \"")?;
+    let (text, end) = text
+        .rsplit_once(" (")
+        .and_then(|(text, end)| Some((text, end.strip_suffix(')')?)))
+        .ok_or("does not end with a pull request's number")?;
+    let is_number = |end: &str| {
+        end.strip_prefix('#').is_some_and(|digits| {
+            !digits.is_empty()
+                && !digits.starts_with('0')
+                && digits.bytes().all(|b| b.is_ascii_digit())
         })
     };
+    let is_commit = end.len() == 8 && end.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if !is_number(end) && !is_commit {
+        return Err("does not end with a pull request's number");
+    }
+    let text = match text.strip_prefix("**") {
+        None => text,
+        Some(rest) => match rest.split_once(":** ") {
+            Some((scope, text)) if scopes.iter().any(|s| s.to_lowercase() == scope) => text,
+            _ => return Err("does not start with a scope of scopes.yml, as in `**crl:** `"),
+        },
+    };
+    // A squash commit's subject pasted whole, with the number put after it.
+    if text
+        .rsplit_once(" (")
+        .and_then(|(_, end)| end.strip_suffix(')'))
+        .is_some_and(is_number)
+    {
+        return Err("ends with more than one number");
+    }
+    if text.is_empty() || text.trim() != text {
+        return Err("has no text, or a blank around it");
+    }
+    let first = text.split(' ').next().unwrap_or(text);
+    if !task_ids(first).is_empty() {
+        return Err("starts with its task's ID, which the pull request's title gives");
+    }
+    // A title pasted whole: `fix(crl): …`, `docs: …`.
+    if first.ends_with(':') {
+        return Err("starts with a title's type, which its group gives");
+    }
+    Ok(end)
+}
+
+/// Whether a section's heading is `## 0.3.0 — 2026-12-15`.
+fn is_release(heading: &str) -> bool {
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    heading
+        .strip_prefix("## ")
+        .and_then(|rest| rest.split_once(" — "))
+        .is_some_and(|(version, date)| {
+            version.split('.').count() == 3
+                && version.split('.').all(number)
+                && date.split('-').map(str::len).eq([4, 2, 2])
+                && date.split('-').all(number)
+        })
+}
+
+/// What in the changelog has another form than the one its first lines show
+/// (DOC-T057): under each section, "Unreleased" first, then the releases and
+/// the baseline, the groups in their order, and in a group one line for each
+/// pull request. "Unreleased" holds every group, the empty ones too, so that a
+/// merge by union (`.gitattributes`) never puts two headings together. Such a
+/// merge can still leave a line twice, or a line beside its reworded self:
+/// a number stands once in the whole file.
+fn changelog_problems(changelog: &str, scopes: &[String]) -> Vec<String> {
     let mut problems = Vec::new();
-    for (at, entry) in entries.iter().enumerate() {
-        let first = entry[0];
-        if entries[..at].contains(entry) {
-            problems.push(format!("an unreleased entry is repeated: {first}"));
+    // Above the sections one line stands, the one that shows the form.
+    let shown = changelog
+        .lines()
+        .take_while(|line| !line.starts_with("## "))
+        .filter(|line| line.starts_with("- "))
+        .count();
+    if shown != 1 {
+        problems.push(format!(
+            "{shown} changelog lines are above the first section, not the one that shows the form"
+        ));
+    }
+    // Each section: its heading, and each group's with its number of lines.
+    let mut sections: Vec<(&str, Vec<(&str, usize)>)> = Vec::new();
+    let mut ends = BTreeSet::new();
+    for line in changelog
+        .lines()
+        .skip_while(|line| !line.starts_with("## "))
+    {
+        if line.is_empty() {
+        } else if line.starts_with("## ") {
+            sections.push((line, Vec::new()));
+        } else if let Some((section, groups)) = sections.last_mut() {
+            if CHANGELOG_GROUPS.contains(&line) {
+                groups.push((line, 0));
+                continue;
+            }
+            match changelog_line(line, scopes) {
+                Err(problem) => problems.push(format!("a changelog line {problem}: {line}")),
+                Ok(end) => {
+                    if !ends.insert(end) {
+                        problems.push(format!("a changelog line repeats ({end}): {line}"));
+                    }
+                    if *section == "## Unreleased" && !end.starts_with('#') {
+                        problems.push(format!(
+                            "a changelog line does not end with a pull request's number: {line}"
+                        ));
+                    }
+                }
+            }
+            match groups.last_mut() {
+                Some((_, lines)) => *lines += 1,
+                None => problems.push(format!("a changelog line is under no group: {line}")),
+            }
         }
-        if !entry.last().is_some_and(|line| line.ends_with('.')) {
-            problems.push(format!("an unreleased entry is cut off: {first}"));
+    }
+    if sections.first().map(|(heading, _)| *heading) != Some("## Unreleased") {
+        problems.push("the changelog's first section is not \"## Unreleased\"".to_owned());
+    }
+    for (at, (heading, groups)) in sections.iter().enumerate() {
+        let known = match *heading {
+            "## Unreleased" => at == 0,
+            "## Baseline" => at + 1 == sections.len(),
+            _ => is_release(heading),
+        };
+        let version = |heading: &str| heading.split(" — ").next().map(str::to_owned);
+        if sections[..at]
+            .iter()
+            .any(|(earlier, _)| version(earlier) == version(heading))
+        {
+            problems.push(format!("a changelog section repeats: {heading}"));
         }
-        if entry.iter().filter(ends).count() > 1 {
-            problems.push(format!("an unreleased entry has two ends: {first}"));
+        if !known {
+            problems.push(format!(
+                "a changelog section is not `## <version> — <date>`: {heading}"
+            ));
+        }
+        let held: Vec<&str> = groups.iter().map(|(group, _)| *group).collect();
+        let every: Vec<&str> = CHANGELOG_GROUPS
+            .into_iter()
+            .filter(|group| at == 0 || held.contains(group))
+            .collect();
+        if held != every {
+            problems.push(format!(
+                "the groups under \"{heading}\" are not {}, each once, in this order",
+                every.join(", ")
+            ));
+        }
+        if at > 0 && (groups.is_empty() || groups.iter().any(|(_, lines)| *lines == 0)) {
+            problems.push(format!("a group under \"{heading}\" is empty"));
         }
     }
     problems
 }
 
 #[test]
-fn the_changelog_has_an_unreleased_section_of_whole_entries() {
+fn the_changelog_is_one_line_a_pull_request_in_three_groups() {
     let changelog = read("CHANGELOG.md");
     assert_eq!(
         changelog.lines().next(),
@@ -868,32 +984,199 @@ fn the_changelog_has_an_unreleased_section_of_whole_entries() {
         "CHANGELOG.md starts with its title"
     );
     assert!(
-        changelog.lines().any(|l| l == "## Unreleased"),
-        "CHANGELOG.md has an \"## Unreleased\" section for the next release"
-    );
-    assert!(
         read(".gitattributes")
             .lines()
             .any(|line| line == "CHANGELOG.md merge=union"),
-        "the changelog merges by union, which is what its entries are checked for"
+        "the changelog merges by union, which is what its lines are checked for"
     );
-    assert_eq!(changelog_problems(&changelog), Vec::<String>::new());
+    assert_eq!(
+        changelog_problems(&changelog, &scopes()),
+        Vec::<String>::new()
+    );
+    // The form its first lines show is the one the test holds.
+    let shown = changelog
+        .lines()
+        .take_while(|line| !line.starts_with("## "))
+        .find(|line| line.starts_with("- "))
+        .expect("the changelog's first lines show a line");
+    assert_eq!(changelog_line(shown, &scopes()), Ok("#305"));
+}
+
+/// The sample is right, and each change to it alone is named.
+#[test]
+fn each_other_form_of_a_changelog_line_is_named() {
+    let scopes = ["CRL".to_owned()];
+    let sample = "# Changelog\n\nWords.\n\n- **crl:** shown (#305)\n\n## Unreleased\n\n\
+        ### Features\n\n### Fixes\n\n- **crl:** read it once (#12)\n\n### Others\n\n\
+        - track (#3) and CRL-T001 in read() (#11)\n\n## 0.2.0 — 2026-01-02\n\n### Fixes\n\n- a fix (#9)\n\n\
+        ## Baseline\n\n### Others\n\n- init (0123abcd)\n";
+    let found = |text: &str| changelog_problems(text, &scopes);
+    assert_eq!(found(sample), Vec::<String>::new());
+    let long = |more: usize| {
+        let line = format!("- {}(#12)", "é ".repeat(56));
+        assert_eq!(line.chars().count(), 119);
+        line.replacen("- ", &format!("- {}", "x".repeat(more)), 1)
+    };
+    let fix = "- **crl:** read it once (#12)";
+    assert_eq!(found(&sample.replace(fix, &long(1))), Vec::<String>::new());
+    let number = "does not end with a pull request's number";
+    let groups = "the groups under";
+    for (from, to, says) in [
+        (fix, long(2).as_str(), "is over 120 characters"),
+        (
+            fix,
+            "* **crl:** read it once (#12)",
+            "does not start with \"- \"",
+        ),
+        (
+            fix,
+            "- **crl:** read it once (#12)\n  and more",
+            "does not start with",
+        ),
+        (fix, "- **crl:** read it once", number),
+        (fix, "- **crl:** read it once (#12).", number),
+        (fix, "- **crl:** read it once (#012)", number),
+        (fix, "- **crl:** read it once (#)", number),
+        (fix, "- **crl:** read it once (12)", number),
+        (fix, "- **crl:** read it once(#12)", number),
+        // A commit in place of a pull request, where every change has one.
+        (fix, "- **crl:** read it once (0123abce)", number),
+        (
+            fix,
+            "- **p7s:** read it once (#12)",
+            "a scope of scopes.yml",
+        ),
+        (
+            fix,
+            "- **CRL:** read it once (#12)",
+            "a scope of scopes.yml",
+        ),
+        (fix, "- **crl** read it once (#12)", "a scope of scopes.yml"),
+        (fix, "- **crl:**  read it once (#12)", "a blank around it"),
+        (fix, "- **crl:**  (#12)", "has no text"),
+        (
+            fix,
+            "- **crl:** CRL-T001 read it once (#12)",
+            "its task's ID",
+        ),
+        (
+            fix,
+            "- **crl:** CRL-T001: read it once (#12)",
+            "its task's ID",
+        ),
+        (
+            fix,
+            "- **crl:** (CRL-T001) read it once (#12)",
+            "its task's ID",
+        ),
+        // A title pasted whole.
+        (fix, "- fix: read it once (#12)", "a title's type"),
+        (
+            fix,
+            "- fix(crl)!: CRL-T001 read it once (#12)",
+            "a title's type",
+        ),
+        (fix, "- **crl:** fix: read it once (#12)", "a title's type"),
+        (fix, "- **crl:** read it once (#9)", "repeats (#9)"),
+        (
+            fix,
+            "- **crl:** read it once (#13) (#12)",
+            "more than one number",
+        ),
+        ("Words.", "- early (#3)", "2 changelog lines are above"),
+        (
+            "- **crl:** shown (#305)\n",
+            "",
+            "0 changelog lines are above",
+        ),
+        (
+            "### Fixes\n\n- **crl",
+            "### Fixed\n\n- **crl",
+            "does not start with",
+        ),
+        ("### Features\n\n### Fixes", "### Fixes", groups),
+        (
+            "### Features\n\n### Fixes",
+            "### Fixes\n\n### Features",
+            groups,
+        ),
+        (
+            "### Features\n\n### Fixes",
+            "### Features\n\n### Fixes\n\n### Fixes",
+            groups,
+        ),
+        (
+            "### Features",
+            "- early (#3)\n\n### Features",
+            "is under no group",
+        ),
+        ("### Fixes\n\n- a fix (#9)\n", "### Fixes\n", "is empty"),
+        ("### Fixes\n\n- a fix (#9)\n", "", "is empty"),
+        (
+            "## 0.2.0 — 2026-01-02",
+            "## 0.2.0",
+            "a changelog section is not",
+        ),
+        (
+            "## 0.2.0 — 2026-01-02",
+            "## 0.2 — 2026-01-02",
+            "a changelog section is not",
+        ),
+        (
+            "## 0.2.0 — 2026-01-02",
+            "## 0.2.0 — 2026-1-02",
+            "a changelog section is not",
+        ),
+        (
+            "## 0.2.0 — 2026-01-02",
+            "## Baseline",
+            "a changelog section is not",
+        ),
+        (
+            "## 0.2.0 — 2026-01-02",
+            "## Unreleased",
+            "a changelog section is not",
+        ),
+        (
+            "## Unreleased",
+            "## 0.3.0 — 2026-01-03",
+            "first section is not",
+        ),
+        (
+            "## Baseline",
+            "## 0.2.0 — 2026-01-01\n\n### Others\n\n- more (#8)\n\n## Baseline",
+            "a changelog section repeats",
+        ),
+    ] {
+        assert_eq!(sample.matches(from).count(), 1, "{from}");
+        let problems = found(&sample.replace(from, to));
+        assert!(!problems.is_empty(), "{to}: nothing found");
+        assert!(
+            problems.iter().any(|p| p.contains(says)),
+            "{to}: {problems:?}"
+        );
+    }
 }
 
 /// Each text is what `git merge-file --union` makes of two sides of one base.
 #[test]
-fn what_a_union_merge_leaves_of_two_entries_is_named() {
-    const OLD: &str = "- An old one\n  goes on (CRL-T001).\n";
-    const ONE: &str = "- One side\n  goes on (CRL-T002).\n";
-    const OTHER: &str = "- Another side\n  goes on (CRL-T003).\n";
+fn a_union_merge_of_two_changelog_lines_is_whole_or_named() {
     let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("repository-tasks-union-{}", std::process::id()));
     let _remove = crate::Scratch::new(&scratch);
+    // The lines of each group, under "Unreleased" and in a release.
+    let text = |groups: [&str; 3], released: &str| {
+        let mut text = "# Changelog\n\n- shown (#305)\n\n## Unreleased\n".to_owned();
+        for (group, lines) in CHANGELOG_GROUPS.iter().zip(groups) {
+            text += &format!("\n{group}\n");
+            if !lines.is_empty() {
+                text += &format!("\n{lines}");
+            }
+        }
+        text + &format!("\n{released}## 0.1.0 — 2026-01-01\n\n### Others\n\n- x (#1)\n")
+    };
     let merged = |base: &str, ours: &str, theirs: &str| {
-        for (name, unreleased) in [("ours", ours), ("base", base), ("theirs", theirs)] {
-            // A released section is not read.
-            let text =
-                format!("# Changelog\n\n## Unreleased\n\n{unreleased}\n## 0.1.0\n\n- x\n- x\n");
+        for (name, text) in [("ours", ours), ("base", base), ("theirs", theirs)] {
             std::fs::write(scratch.join(name), text).unwrap();
         }
         let output = std::process::Command::new("git")
@@ -905,51 +1188,57 @@ fn what_a_union_merge_leaves_of_two_entries_is_named() {
             .output()
             .expect("git runs");
         assert!(output.status.success(), "{output:?}");
-        changelog_problems(&String::from_utf8(output.stdout).unwrap())
+        let merged = String::from_utf8(output.stdout).unwrap();
+        let problems = changelog_problems(&merged, &[]);
+        (merged, problems)
     };
-    // Two entries at one place, and one that says no task.
-    let ours = format!("{ONE}{OLD}");
-    let theirs = format!("{OTHER}- No task, `a`.\n{OLD}");
-    assert_eq!(merged(OLD, &ours, &theirs), Vec::<String>::new());
-    let headed = format!("### Added\n\n{OLD}\n### Fixed\n\nA line of text.\n\n{ONE}");
-    assert_eq!(merged(OLD, &headed, OLD), Vec::<String>::new());
-    // The same entry, added at two places.
-    assert_eq!(
-        merged(OLD, &ours, &format!("{OLD}{ONE}")),
-        ["an unreleased entry is repeated: - One side"]
+    const OLD: &str = "- old (#2)\n";
+    // Each side adds its line at the top of a group, to groups that hold a
+    // line and to empty ones: both lines are there once, in their groups.
+    for old in ["", OLD] {
+        let base = text(["", old, ""], "");
+        for ours in 0..3 {
+            for theirs in 0..3 {
+                let side = |at: usize, line: &str| {
+                    let mut groups = ["", old, ""].map(str::to_owned);
+                    groups[at] = format!("{line}{}", groups[at]);
+                    text([&groups[0], &groups[1], &groups[2]], "")
+                };
+                let (merged, problems) = merged(
+                    &base,
+                    &side(ours, "- ours (#3)\n"),
+                    &side(theirs, "- theirs (#4)\n"),
+                );
+                assert_eq!(problems, Vec::<String>::new(), "{ours} {theirs}: {merged}");
+                for (at, line) in [(ours, "- ours (#3)"), (theirs, "- theirs (#4)")] {
+                    let times = merged.lines().filter(|found| *found == line).count();
+                    assert_eq!(times, 1, "{line}: {merged}");
+                    let group = merged
+                        .lines()
+                        .take_while(|found| *found != line)
+                        .filter(|found| found.starts_with('#'))
+                        .last();
+                    assert_eq!(group, Some(CHANGELOG_GROUPS[at]), "{line}: {merged}");
+                }
+            }
+        }
+    }
+    let base = text(["", OLD, ""], "");
+    // The same line at two places, and one that main rewords beside ours.
+    let (_, problems) = merged(
+        &base,
+        &text(["", "- ours (#3)\n- old (#2)\n", ""], ""),
+        &text(["", "- old (#2)\n- ours (#3)\n", ""], ""),
     );
-    // One last line, and then one first line, in both.
-    assert_eq!(
-        merged(
-            OLD,
-            &format!("- One side\n  goes on.\n{OLD}"),
-            &format!("- Another\n  goes on.\n{OLD}")
-        ),
-        ["an unreleased entry is cut off: - One side"]
+    assert_eq!(problems, ["a changelog line repeats (#3): - ours (#3)"]);
+    let (merged, problems) = merged(
+        &base,
+        &text(["", "- ours (#3)\n- old (#2)\n", ""], ""),
+        &text(["", "- an old one (#2)\n", ""], ""),
     );
-    assert_eq!(
-        merged(
-            OLD,
-            &ours,
-            &format!("- One side\n  differs (CRL-T003).\n{OLD}")
-        ),
-        ["an unreleased entry has two ends: - One side"]
-    );
-    // Main edits the old entry's first line, and then its last, beside ours.
-    assert_eq!(
-        merged(
-            OLD,
-            &OLD.replace("An old", "The old"),
-            &format!("{OTHER}{OLD}")
-        ),
-        ["an unreleased entry is cut off: - The old one"]
-    );
-    assert_eq!(
-        merged(
-            OLD,
-            &OLD.replace("goes on", "ends"),
-            &format!("{OLD}{OTHER}")
-        ),
-        ["an unreleased entry has two ends: - An old one"]
+    assert!(
+        problems == ["a changelog line repeats (#2): - an old one (#2)"]
+            || problems == ["a changelog line repeats (#2): - old (#2)"],
+        "{problems:?}: {merged}"
     );
 }

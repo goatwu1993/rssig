@@ -2678,6 +2678,86 @@ mod on_a_branch {
         );
     }
 
+    /// DOC-T057: once a pull request is open, one line in the changelog ends
+    /// with its number, under the group of its title's type, with its scope.
+    #[test]
+    fn the_pull_request_has_one_changelog_line_in_its_group() {
+        let groups = |features: &str, fixes: &str, others: &str| {
+            changelog(&format!(
+                "### Features\n\n{features}\n### Fixes\n\n{fixes}\n### Others\n\n{others}"
+            ))
+        };
+        let own = "- **crl:** read the list once (#7)\n";
+        let bare = "- read the list once (#7)\n";
+        let other = "- another (#17)\n- of (#7) in it (#8)\n";
+        let branch = Branch::based("own-line");
+        branch.git(&["checkout", "-q", "main"]);
+        branch.file("CHANGELOG.md", &groups("", other, ""));
+        branch.git(&["add", "-A"]);
+        branch.git(&["commit", "-q", "-m", "a changelog"]);
+        branch.git(&["push", "-q", "origin", "main"]);
+        branch.git(&["checkout", "-q", "-B", "a-task", "main"]);
+        let branch = Branch::of_documents_on(branch, LOW);
+        let body = "## Outcome\nOne read, not two.\n";
+        let missing = "CHANGELOG.md has no line that ends with (#7)";
+        fails(branch.check_pull(SUBJECT, body), missing);
+        // A branch with no pull request has no number yet.
+        passes(branch.check());
+        branch.amend_with("CHANGELOG.md", &groups("", &format!("{own}{other}"), ""));
+        passes(branch.check_pull(SUBJECT, body));
+        let elsewhere = "does not have one line that ends with (#7) under";
+        // Each place is named, joined by a command that macOS runs otherwise.
+        for (text, places) in [
+            (groups(own, other, ""), "### Features"),
+            (groups("", other, own), "### Others"),
+            (
+                groups("", &format!("{own}{own}"), ""),
+                "### Fixes,### Fixes",
+            ),
+            (groups(own, own, ""), "### Features,### Fixes"),
+            (
+                groups("", "- **tsa:** read the list once (#7)\n", ""),
+                "### Fixes with another scope",
+            ),
+            (
+                groups("", "- read the list once (#7)\n", ""),
+                "### Fixes with another scope",
+            ),
+        ] {
+            branch.amend_with("CHANGELOG.md", &text);
+            let (status, printed) = branch.check_pull(SUBJECT, body);
+            assert!(
+                printed.contains(&format!("but under: {places}\n")),
+                "{printed}"
+            );
+            fails((status, printed), elsewhere);
+        }
+        // The group of each other type, and of a title with no scope.
+        for (subject, text) in [
+            (
+                "feat(crl): CRL-T001 read the list once",
+                groups(own, other, ""),
+            ),
+            (
+                "docs(crl): CRL-T001 read the list once",
+                groups("", other, own),
+            ),
+            ("build: read the list once", groups("", other, bare)),
+            ("fix: read the list once", groups("", bare, other)),
+            ("feat: read the list once", groups(bare, "", other)),
+        ] {
+            branch.amend_with("CHANGELOG.md", &text);
+            branch.commit_message(&format!("{subject}\n\nOne read, not two.\n"));
+            passes(branch.check_pull(subject, body));
+        }
+        // The last title has no scope, and the line may not give one.
+        branch.amend_with("CHANGELOG.md", &groups(own, "", other));
+        fails(
+            branch.check_pull("feat: read the list once", body),
+            elsewhere,
+        );
+    }
+
     /// BUILD-T034: `CHANGELOG.md` merges by union, so a rebase past a release
     /// leaves the commit's entry under it with no conflict.
     #[test]

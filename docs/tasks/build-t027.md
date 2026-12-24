@@ -65,11 +65,13 @@ free. 0.4.0 adds no format, algorithm or network capability, and no option but
    finished or, when its decision accepts more, answered like the owner's
    calls of workstream B.
 4. Every task of [Workstream C](#c-contract-changes-before-the-10-freeze) is
-   finished, and the 0.4.0 changelog opens with "Migrating from 0.3".
+   finished, and [compatibility.md](../compatibility.md#from-one-version-to-the-next)
+   has a section "From 0.3 to 0.4".
 5. The [release checklist](../release.md#release-checklist) passes, with the
-   MSRV measured again and the WebView2 re-check that 0.3.0's "Known to fail"
-   list came from repeated on the same inputs (Microsoft.Web.WebView2
-   1.0.4370.26 against the Microsoft roots, `--fetch-crls`), so a rule that
+   MSRV measured again and the WebView2 re-check of 0.3.0
+   ([release](../release.md#runs-over-real-signed-files)) repeated on the same
+   inputs (Microsoft.Web.WebView2 1.0.4370.26 against the Microsoft roots,
+   `--fetch-crls`), so a rule that
    rejects more is seen on real files. The checklist has no such step today:
    BUILD-T027 adds it, with the inputs and commands, so later releases repeat
    it the same way.
@@ -160,7 +162,7 @@ all of them numbering tasks and has the exception for them.
 The figure is the cases `tests/decision-claims.json` claims for the index at
 `89ffdc43`:
 
-| Wave | Changelog place 1 | Changelog place 2 | Changelog place 3 |
+| Wave | Lane 1 | Lane 2 | Lane 3 |
 |---|---|---|---|
 | 1 | CAB-T001 (38) | RDP-T002 (51) | TSA-T003 (25) |
 | 2 | MSI-T001 (48) | PS-T001 (69) | TIME-T004 (27) |
@@ -210,18 +212,14 @@ then put each over each other one.
   PATH-T004, NAVX-T001 with PATH-T004 and WSH-T001 with TSA-T003 in
   `tests/decision-claims.json`, and CLI-T001 with PATH-T004 in the manifest.
   The second of such a pair to merge resolves that list by hand.
-- Changelog bullets put at one place always conflicted; those of wave 1, put
-  apart, did not.
 - Not tried: new cases that two PRs add at the same place, which are expected
   to conflict; prose that two tasks share; and `tests/spec.rs`.
 
-So each of these PRs puts its changelog bullet at the place of its column, in
-"Unreleased": 1 is directly above the bullet "The `POLICY-` index is
-numbered", 2 above the `LIMIT-` one and 3 above the `TRUST-` one. No two tasks
-of a column are open together. The bullet is due because `tests/cases.json` is
-a contract its users see ([compatibility.md](../compatibility.md)), and the
-earlier numbering PRs wrote one for their renamed cases. Its follow-ups' lines
-in the milestone file go beside its index's own lines, not at the end. When
+No two tasks of a lane are open together. Each PR adds its changelog line like
+any other, since the file merges by union, and the release's migration section
+names the renamed cases ([release checklist](../release.md#release-checklist)).
+Its follow-ups' lines in the milestone file go beside its index's own lines,
+not at the end. When
 another PR has merged first, a numbering PR also renames each case of its own
 index that the merged one added, and each of its own old IDs that the merged
 one wrote into a file: PR #401 names `cab-trusted` and `rdp-trusted` in its
@@ -432,5 +430,6 @@ other session takes a LIMIT task while it runs; the limits redesign's order is i
   decision's prefix and number), CLI-T018 renames two more, and TEST-T014
   and TEST-T047 remove or repurpose ten. A consumer of `tests/cases.json`
   sees new IDs
-  and no new verdicts; the 0.4.0 changelog's "Migrating from 0.3" names the
-  renames and removals under "cases schema".
+  and no new verdicts; "From 0.3 to 0.4" in
+  [compatibility.md](../compatibility.md#from-one-version-to-the-next) names
+  the renames and removals.

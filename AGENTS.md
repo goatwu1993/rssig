@@ -142,9 +142,9 @@ Claude conversation; nothing on GitHub is an approval.
 
 ## Task tracking
 
-Two files track work: `TODO.md` holds the open tasks and `CHANGELOG.md` the
-changes users can see. A task in `TODO.md` is one short entry: ID, title,
-checkbox and at most a few lines. An ID is `<SCOPE>-T<NNN>` (`CRL-T012`), from
+Two files track work: `TODO.md` holds the open tasks and `CHANGELOG.md` one
+line for each merged pull request. A task in `TODO.md` is one short entry: ID,
+title, checkbox and at most a few lines. An ID is `<SCOPE>-T<NNN>` (`CRL-T012`), from
 the closed scope list in [scopes.yml](scopes.yml) and the rules in
 [TODO.md](TODO.md#task-ids); a new task takes its scope's number from
 [Next task numbers](TODO.md#next-task-numbers) and raises it in the same
@@ -157,11 +157,15 @@ names each in the commit body). The
 same PR records any owner answer where its rule lives (a decision entry), and
 deletes the task's document, if it has one, after moving any fact only it
 holds to where its rule lives (a decision entry, or the document a user or
-agent reads for it) and any open gap to a task. If
-the change is one users can see (what is accepted or rejected, the CLI, the
-JSON result, the library API, the supported toolchain), the same commit adds a
-line under "Unreleased" in [CHANGELOG.md](CHANGELOG.md). A task is the scope of one PR: work found along the
-way becomes a new task, not a larger branch. Do not create or reference
+agent reads for it) and any open gap to a task. Every
+PR, one with no task included, adds one line under "Unreleased" (the PR that
+makes a release, under that release) in [CHANGELOG.md](CHANGELOG.md), in its
+own commit: under Features for a `feat`, Fixes for a `fix` and Others for every
+other type, at most 120 characters that end with the PR's number, in the form
+that file's first lines show. A fact a user needs about the change goes in its
+specification or its migration note ("Release status"), not in the line. A task
+is the scope of one PR: work found along the way becomes a new task, not a
+larger branch. Do not create or reference
 GitHub issues to track tasks or sub-items.
 
 ## Architecture and constraints

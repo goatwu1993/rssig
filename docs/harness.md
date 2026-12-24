@@ -1,6 +1,6 @@
 # The harness
 
-Version 14 of the harness; [its history](harness-history.md) has each one.
+Version 15 of the harness; [its history](harness-history.md) has each one.
 The number is whole. It rises when a change to AGENTS.md, a project skill or
 a checking script ([glossary](glossary.md)) changes what a session does. The
 pull request that makes the change raises it here and adds the version's
@@ -43,6 +43,7 @@ reads everything. So:
   | a task's entry | [TODO.md](../TODO.md#prioritized-roadmap): ID, type, title, at most three lines |
   | a task's scope | [scope.md](../.claude/skills/take-task/scope.md), checked by `tests/repository/harness.rs` |
   | a commit body, a description | the pr-maintenance skill, "Title and description" |
+  | a changelog line | the first lines of [CHANGELOG.md](../CHANGELOG.md), checked by `tests/repository/tasks.rs` |
   | a milestone's tasks | `milestones/<version>.txt`, checked by `tests/repository/milestones.rs` |
   | a count of progress | never written: `make status` |
 
