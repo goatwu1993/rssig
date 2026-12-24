@@ -93,7 +93,7 @@ that.
 | `APPX` | `APPX-T014` | APPX-T013 fix: Count a bundle's members against the bundle's expansion cap |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T061` | TEST-T060 test: Find, or record as accepted, what the scan of `details` cannot see |
+| `TEST` | `TEST-T062` | TEST-T061 test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T051` | DOC-T050 docs: Check a change's new sentences against the code before round 1 |
 | `BUILD` | `BUILD-T056` | BUILD-T055 build: Upload the crashing inputs of a fuzz run that is cancelled or times out |
@@ -168,6 +168,10 @@ that.
   [limit-t027.md](docs/tasks/limit-t027.md#nested-signatures-limit-t031).
   Owner decision (PR #324): read the primary's nested signatures only; one
   inside a nested signature fails the file (2026-12-16, option B).
+  Not yet said: whether it must find one below a nested signature that is set
+  aside whole (`failed_whole`) or whose unsigned attributes cannot be read
+  (`unread_nested`); if not, a rule that rejects such a signature sooner hides
+  it and the file can verify under `any`.
   Waits for LIMIT-T027.
 - [ ] **LIMIT-T032** fix: Bound `parse` by the limits of each structure, as verification is (owner decision).
   LIMIT-008's depth of eight, 64 objects, 16 MiB, 65,536 nodes and 97 DER
@@ -971,6 +975,9 @@ that.
   `product_code_reads_nothing_out_of_details` misses a read that never writes the word (an error serialized and walked), a name a macro
   builds, and what a listed use does with a copy or a result; the compiled-code check of TEST-T057 (`make lint-decoders`) may reach them.
   Detail in [limit-t055.md](docs/tasks/limit-t055.md).
+- [ ] **TEST-T061** test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names.
+  `tests/repository/fuzz_seed_exclude.rs` names it `rssig-seed-exclude`, so two runs in one checkout collide. Two more names are fixed: `rssig-msi-test-signing`
+  (`engine/src/tests/msi_fixtures.rs`, in the system's temporary directory) and `builds` in `tests/repository/name_decoders.rs`, kept on purpose so a later run compiles nothing again.
 
 ### BUILD
 
@@ -1376,7 +1383,7 @@ that.
   bundle documentation; if two entries of one Type, Architecture and
   ResourceId are invalid there, reject them and rebuild that fixture with
   distinct members. Found in LIMIT-T021's review.
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: the fixture verifies once `containers` goes, unless this task rejects it first.
+  Waits for LIMIT-T027 (limits redesign), which changes what refuses the fixture: it takes 65 reports, so `reports` refuses it once every other counter goes.
 
 ### DOC
 
