@@ -518,7 +518,7 @@ Rules for every step:
 - LIMIT-T043: the answer no longer grows with certificates times signers.
 - LIMIT-007's limits are 8 MiB a successful file, 32 MiB a command's
   successes, and a reserve of 64 KiB for a failing result.
-- LIMIT-T027 keeps its order (it waits for LIMIT-T053 and LIMIT-T058), and
+- LIMIT-T027 keeps its order (it waits for LIMIT-T053, LIMIT-T058 and LIMIT-T061), and
   the owner's count of 64 reports stays.
 - The budget's charges stay as they are until LIMIT-T027, those made for
   reports included (`reports`, `report_certificates`): dropping one with the
