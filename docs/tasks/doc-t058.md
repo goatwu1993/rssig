@@ -6,8 +6,8 @@ title and checkbox.
 ## Source
 
 What the sessions of PRs #403, #404, #406, #408, #416, #417 and #418 told the
-coordinating session when they finished. "(reported)" marks what only such a
-report says; the rest can be read in the pull request's "Review ledger" or in
+coordinating session when they finished, and PR #415's afterwards.
+"(reported)" marks what only such a report says; the rest can be read in the pull request's "Review ledger" or in
 the repository. Each item names where its change goes. An item another open
 task holds is under "Held elsewhere" and is not this task's.
 
@@ -81,6 +81,64 @@ as a repository test or a `make pr-check` step, or says why not:
 - a description's `open_points` against its own judgement lines (PR #408,
   reported).
 
+## The count of 2026-12-24
+
+The owner asked what the reviews pick at most. One agent read the "Review
+ledger" of each pull request merged from 2026-12-22 (#323 to #420) and placed
+each finding by hand; a second recounted the totals. No one checked the
+placing row by row; one finding in six has no clear place.
+
+- **The set:** 90 pull requests, 417 rounds, 1,431 findings (65 of them
+  dropped and 8 invalid).
+- **By place, the largest:** text about tasks (task documents, `TODO.md`, the milestone
+  file) 368; repository checks, scripts and workflows 261; the description
+  133; test code, cases and fixtures 107; `AGENTS.md` and skills 94; decision
+  entries 58; product code 16.
+- **Text about tasks, split:** pull requests that, by their title, open
+  tasks or record answers ("planning") 154, 97 of them in PRs #368, #373 and
+  #375; another existing task's entry or document 99; a new follow-up task
+  88; the pull request's own task 19; 8 others.
+- **False statements in those follow-up and planning rows:** 91; by a second
+  reader's sort, 27 about code, tests or checks, 60 about another task, a
+  document, history or the owner's words, 4 other.
+- **Rounds:** 353 of the 417 had findings; in 180 of those none was placed in
+  product code, tests or checks (46 of the 180 hold one with no clear place).
+  8 rounds had nothing but points in a new follow-up task and 18 nothing but
+  points in a planning pull request, 26 together; 40 had nothing but points
+  in text about tasks of any kind.
+- **After a round with findings only in task text, the description or the
+  commit message:** 45 pull requests had such a round; in 27 of them more
+  rounds followed, 75 in all. Those found 154 points: 116 in task text, the
+  description or the commit message; 9 in `AGENTS.md` or a skill (PRs #339,
+  #352 and #404); 6 in repository checks (2 fixed, 1 tracked, 2 dropped, 1
+  invalid); 10 in other documents and comments; 13 with no clear place; none
+  in tests or product code. One of the 9 is a real defect: round 8 of PR
+  #352 found that round 6's fix of wording had changed a limit in a skill,
+  "which is asked first and was not".
+
+What it suggests, from one reader's placing: a rule on how tasks are written
+would save few rounds, so none is proposed. The last item is weak evidence
+for the first item under "Ask first", and partly against it: not all 75
+rounds followed a push of documents alone (rounds 9 to 11 of PR #374 follow
+a fix to a repository check), 19 of them are in the planning pull requests
+#368, #369, #373 and #375, and a low-risk pull request now gets no round for
+its fix push.
+
+## From PR #415 (CAB-T001)
+
+- **A pull request that numbers entries of existing code changes no
+  function**, so BUILD-T035's mutation run over the functions a branch changes
+  has nothing to run on. Rounds 1, 2, 3 and 7 each found a CAB check that no
+  test held, by mutants made by hand (reported: 53 by the session, then 318
+  by a script). To add: for such a pull request, where the run goes; the
+  session suggests that BUILD-T035 also take named files or functions.
+- **A test that does not compile without `std`** was pushed after round 3;
+  round 4 found "Lint" and "Library features and no_std" red. `make quick`
+  does not build the reduced feature sets; `make lint` does. BUILD-T024
+  (open) is to add local commands for their tests. To add: the checks before
+  a push name `make lint-features` for a change to code or tests under
+  `engine/src` (the session's suggestion).
+
 ## Ask first
 
 - **Rounds after a push of documents alone: new evidence.** The owner answered
@@ -89,8 +147,9 @@ as a repository test or a `make pr-check` step, or says why not:
   #417, rounds 3 to 5 each followed a fix of text or a rebase and found one
   point in text, none and none; PR #408, round 3 followed a push of two
   sentences and a rebase and found nothing; PR #418, rounds 3 and 4 found no
-  real defect. Against it: round 12 of PR #298 and round 12 of PR #392 each
-  found a reject-to-accept effect late. The task puts this to the owner once,
+  real defect; the last item of "The count of 2026-12-24". Against it: round
+  12 of PR #298 and round 12 of PR #392 each found a reject-to-accept effect
+  late, and round 8 of PR #352 found a rule changed by a fix of wording. The task puts this to the owner once,
   with these figures, and changes nothing without the answer.
 - **"Dropped on purpose:".** The rule that deletes a finished task's document
   gives no place to list a fact left out on purpose, so a reviewer cannot tell
@@ -107,6 +166,6 @@ as a repository test or a `make pr-check` step, or says why not:
 Mutants before round 1: BUILD-T035, BUILD-T054 and [doc-t048.md](doc-t048.md).
 Breaking each rule of `scripts/pr-check.sh`: BUILD-T039. Two builds in one
 target directory: BUILD-T053 and [doc-t039.md](doc-t039.md). New sentences
-against the code: DOC-T050. A follow-up's class: [doc-t049.md](doc-t049.md).
+against the code, and a new task's text against its sources: DOC-T050. A follow-up's class: [doc-t049.md](doc-t049.md).
 No round for a renumbering: [doc-t048.md](doc-t048.md), "Ask first". That a
 behaviour is said in one place: [harness.md](../harness.md).
