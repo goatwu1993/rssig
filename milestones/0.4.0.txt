@@ -97,6 +97,7 @@ required DOC-T034
 required DOC-T038
 required DOC-T039
 required DOC-T040
+required DOC-T043
 required INSPECT-T001
 required INSPECT-T005
 required INSPECT-T006
@@ -262,3 +263,9 @@ required TEST-T058
 if-ready TEST-T059
 if-ready CRL-T146
 if-ready TEST-T060
+if-ready DOC-T044
+if-ready DOC-T045
+if-ready DOC-T046
+if-ready DOC-T047
+if-ready DOC-T048
+if-ready BUILD-T053

@@ -1,0 +1,291 @@
+# The harness's history
+
+For a session that coordinates, releases or changes the harness with no
+memory of how it got here. The harness is AGENTS.md, the project skills, the
+checking scripts and what they have a session do
+([glossary](glossary.md)). [harness.md](harness.md) says what each part is
+for today. This page says what each version changed and why, what was
+measured, and what was offered and not taken.
+
+## Picking it up
+
+1. Read [harness.md](harness.md), then this page.
+2. Run `make status` and list the open pull requests
+   ([commands](../.claude/skills/pr-maintenance/commands.md)). They show what
+   is in flight; this page does not.
+3. Read [Answered, not yet on main](#answered-not-yet-on-main). It holds what
+   was known when version 8 was written (2026-12-23) and is no live list; for
+   a later answer, `grep -n 'Owner decision (' TODO.md`.
+4. Before proposing a change, read [Offered and not
+   taken](#offered-and-not-taken) and the last version below. The list is there
+   so that an option comes back with new evidence, not by accident.
+5. AGENTS.md "Pre-1.0 flow" says which changes are asked first.
+
+## Where a figure comes from
+
+| Figure | Source |
+|---|---|
+| review rounds, and what each found | the "Review ledger" of the pull request's description |
+| time from claim to merge | when GitHub says the pull request was created and merged, where it was opened as the claim |
+| tasks done and open | `make status` |
+
+## Versions
+
+Versions 1 to 7 were numbered afterwards, by DOC-T043. Each groups the changes
+it names, and not every edit of AGENTS.md or a skill.
+
+### 1: a task list and a verdict report (2026-12-02)
+
+AGENTS.md with its "Pre-1.0 flow" and three skills already existed.
+
+- `make verdict-report` lists each case whose verdict a change moves. A pull
+  request that may change acceptance carries it, and the review keeps a ledger
+  (TEST-T031, PR #149). Why: a change that claimed to only reject more let a
+  rejected file verify, and six rounds read it as sound.
+- Open tasks are in `TODO.md`, changes users can see in `CHANGELOG.md`
+  (PR #151).
+- Already in force: the owner had reserved CI changes for themselves
+  (2026-12-01, [release](release.md#proposed-ci-jobs)).
+
+### 2: procedure in skills (2026-12-09 to 2026-12-10)
+
+- "Nothing ends as a note": what is noticed ends as a fix, a task, or invalid
+  with the test that guards it (PR #220). An audit of session reports had found
+  twelve items left as notes.
+- AGENTS.md went from 313 to 257 lines; procedure moved to the skills and
+  documents that use it (PR #224).
+- The reviewer's model follows what the pull request touches (PR #245). Why: in
+  two sessions the Opus rounds were 65% and 72% of the cost.
+
+### 3: every round reads the commit whole (2026-12-15 to 2026-12-16)
+
+- A round reviews the pull request's one commit whole, never a fix alone (PR
+  #286; owner, 2026-12-15: "never review the fix alone"). Why: the head that
+  PR #283 merged had never been reviewed.
+- Ten rounds at most, then at most two more for a push that changes the commit
+  (DOC-T024, PR #300).
+
+### 4: the review retrospective (2026-12-22)
+
+Measured over 75 pull requests merged before it
+([record of DOC-T026](tasks/doc-t026.md)):
+
+- 556 rounds, a mean of 7.4 a pull request.
+- 2,109 findings: 5.2% defects in product code, 41.2% wrong facts in
+  documents, entries, tasks and comments, 9.0% in commit messages and
+  descriptions.
+- 238 rounds followed a round with no finding in code or tests.
+- At least 220 findings were caused by an earlier fix.
+
+PR #339 told the reviewer what is not under review, had a wording fix add no
+unchecked claim, had the merge report say what the review cost, added
+"Measured figures" to [testing](testing.md#measured-figures) and had questions
+to the owner asked through a selection prompt.
+
+### 5: a task scope, and a session with no memory (2026-12-22 to 2026-12-23)
+
+The owner asked (2026-12-22): "if i start a whole brand new session for 0.5.0
+without memory, everything should still work smoothly".
+
+- A milestone's tasks are lines in a file, and `make status` computes where it
+  stands (BUILD-T036, PR #343).
+- A written scope for each task and the `take-task` and `coordinate-release`
+  skills (DOC-T027, PR #344). Its record holds the owner's answers
+  ([record](tasks/doc-t027.md#the-owners-answers)), among them:
+  - "Write less, check by machine" (its check of an entry's form is open:
+    TEST-T054);
+  - "Every push, as today" (version 7 changed this for a low-risk pull
+    request);
+  - "Short always-on list (Recommended)" (AGENTS.md has its "Start here"; the
+    rest is open: DOC-T034);
+  - "Draft PR at once (Recommended)" and "By effect (Recommended)".
+- The plan's order is "Waits for" clauses in the entries (DOC-T029, PR #347).
+- The names that documents and tasks give are checked against the tree
+  (TEST-T052, PR #348).
+- `make pr-check` checks a commit and its description before each push
+  (BUILD-T033, PR #349).
+
+Seven pull requests opened after PR #344 merged, measured on 2026-12-23
+(#347, #353, #358, #359, #354, #349, #348; not every pull request of those
+hours):
+
+| Kind of change | Tasks | Rounds | Claim to merge |
+|---|---|---|---|
+| documents | 2 | 3 and 4 | 51 and 66 minutes |
+| test code and comments | 3 | 1, 2 and 5 | 47 minutes to 3 hours 38 minutes |
+| a checking script or repository test | 2 | 9 and 10 | 3 hours 53 minutes and 4 hours 28 minutes |
+
+None changed what product code does. The mean was 4.9 rounds against 7.4
+before, on a different mix of changes.
+
+### 6: skill upkeep is the agent's (2026-12-23)
+
+- A change to a skill that only adds a check or a command or words a rule more
+  clearly and changes neither who decides, the review rounds nor what merges
+  needs no question. A question to the owner is checked by a second agent, and
+  a task asks what it has in one prompt (DOC-T038, PR #352).
+- Why: three prompts from two sessions within ten minutes. The owner typed
+  "updatw the harness so future afent wont prompt me again?" and chose "Skill
+  upkeep is the agent's (Recommended)" ([record](tasks/doc-t038.md)).
+
+### 7: risk decides the review, CI runs the heavy checks (2026-12-23)
+
+- A pull request's risk class decides its review rounds and whether it is
+  rebased before it merges. CI makes the verdict report, and a session runs
+  only the quick checks before a push (DOC-T040, PR #367).
+- Owner: "Risk decides both (Recommended)", "CI runs the heavy checks
+  (Recommended)", and typed "why still runni g locl check. remote check at ci
+  is enough" ([record](tasks/doc-t040.md)).
+- The costs the owner accepted are in
+  [harness.md](harness.md#risk-decides-the-review-and-ci-runs-the-heavy-checks).
+- Its own six rounds found 10, 3, 6, 2, 3 and 0 real points in the commit.
+
+Measured the same day on two pull requests of documents, most of whose rounds
+ran before PR #367 merged:
+
+| Pull request | What | Rounds | Real points, by round |
+|---|---|---|---|
+| #373 | the redesign's tasks, a new document of 979 lines among four files | 9 | 8, 11, 8, 2, 4, 1, 0, 1, 0 |
+| #375 | the owner's answers, in 35 files | 10 | 2, 5, 2, 4, 2, 6, 3, 1, 4, 0 |
+
+Both are merged, #375 as `015d32c`.
+
+In rounds 4 to 6 of #375, 10 of the 12 real points were a text that a task must
+change and that its task document did not name.
+
+Gaps found the same day, each a task: two sessions can share a build directory
+and read a stale result (BUILD-T053); nothing checks, in the merge itself, that
+a high-risk pull request is on the latest main (DOC-T045).
+
+### 8: a version number and this page (2026-12-23)
+
+- [harness.md](harness.md) gives the version and says when it rises; a
+  repository test compares it with this page (DOC-T043, PR #383).
+- Owner: "also for version the harness, so future new main/ochestator/release
+  session know the history and evolution of the harness in order to pickup and
+  update ( just as you do".
+- No skill names the rule yet (DOC-T046).
+
+CI answers of that day that reached `main` before this rule did have no
+version. They are written here, as what `main` held when the rule began.
+
+- The macOS tests run daily and when started by hand, not on each push to
+  `main` (BUILD-T040, PR #377, `3af6c6b`; owner: "Daily macOS run
+  (Recommended)"). Why: GitHub cancelled the job when no macOS runner took it,
+  and each such push showed as a failed run. A release session now starts the
+  `Rust verification` workflow by hand on the release commit and sees
+  `Verify (macos-latest)` pass before the tag
+  ([release checklist](release.md#release-checklist)).
+  `tests/repository/ci.rs` pins what starts the workflow and where its jobs
+  run. Opened BUILD-T044.
+- `main` is fuzzed every six hours, not on each push, and no run there is
+  cancelled while it runs (BUILD-T043, PR #378, `ac2bfdd`;
+  owner: "Every 6 hours (Recommended)", in place of "One nightly run"). Why:
+  each push cancelled the run before it, which then saved none of the inputs it
+  had found. No rule asks anything new of a session. A merge starts no fuzz run
+  any more, and nothing in the repository reports a failed scheduled one yet
+  (BUILD-T045). `tests/repository/fuzz_workflow.rs` pins the workflow. Opened
+  BUILD-T045 to BUILD-T047.
+- No pull request starts a fuzz run (BUILD-T048, PR #388, `6bd8a66`; owner,
+  typed: "fuzz only on main, not on pr"). Why: each push to a pull request
+  started a run, and most were cancelled by the next push. A session starts the
+  workflow by hand for no pull request and no push, and never without need
+  ([fuzzing](fuzzing.md#continuous-integration)). The one need BUILD-T048 read
+  from the owner's words is the new step of the
+  [release checklist](release.md#release-checklist): a run by hand on the
+  release commit, which passes before the tag. Asked whether to remove the
+  words that let a merge or a review round go ahead while a fuzz run is
+  unfinished, the owner typed "keep the word. make sure task add fuzz target.
+  and also make sure a agent do not run it unnecessary", so AGENTS.md and the
+  skills keep them. Opened BUILD-T049 and BUILD-T050.
+- CI's feature tests of the library run in two jobs side by side,
+  `library-features` and `verification-features`, and `cargo test` compiles the
+  dependencies optimised (BUILD-T051, PR #391, `c9f27df`; owner, to a prompt
+  headed "CI speed" where several options could be chosen: "Split the slow job
+  in two (Recommended)" and "Faster test builds (Recommended)", not "Nothing
+  more"). Why: the prompt asked what else should change to make CI faster.
+  For a session, a first test build takes longer, and `make lint-decoders`
+  takes the setting back with `--config`, so in a build directory that
+  `cargo test` also uses it builds the dependencies a second time, once after a
+  clean or a lockfile change ([testing](testing.md#decoders-of-names)). No rule
+  asks anything new of it.
+  What the jobs took is in [the record's table](tasks/build-t051.md#on-ci).
+  Opened BUILD-T052, an owner decision.
+
+## Answered, not yet on main
+
+The answers and instructions of the owner about the harness that were known
+when version 8 was written (2026-12-23) and that no version above holds: what
+each asks for is not on main. It is no live list. For a later answer, read the
+"Owner decision" lines of the open tasks
+(`grep -n 'Owner decision (' TODO.md`); a task may also keep an answer in its
+document alone. A row with no date is of 2026-12-23. PR #375 is merged
+(`015d32c`), and PR #382 was open when this was written. The pull request that
+builds one removes its row and says what it changed in its version's section,
+or in the last one where it raises none.
+
+| Answer | What it settles | Task | Recorded by |
+|---|---|---|---|
+| "Review it once (Recommended)" | an owner's answer pushed after the twelfth review round gets one round | DOC-T025 | PR #375 |
+| "Only when checks weaken (Recommended)" | which CI changes are asked first | DOC-T030 | PR #375 |
+| typed "say what change but keep task id in title" | a pull request's title says what changed and keeps the task ID | DOC-T033 | PR #375 |
+| "Skip list-only conflicts (Recommended)" | a low-risk pull request's rebase for a conflict in only the changelog, the task-number table or the release's task list gets no round, whether or not it renumbers a new task | DOC-T042 | PR #382 |
+| "One file per task (Recommended)" | each open task in a file of its own; the list and the next number are derived from the files, and the milestone file goes | DOC-T044 | PR #383, [its document](tasks/doc-t044.md) |
+| "Build only, every PR (Recommended)" | CI compiles both packages, their tests and the no_std builds on the MSRV, on every pull request | BUILD-T008 | PR #375 |
+| "Run the real binary (Recommended)" | CI runs the release program with its standard output closed | BUILD-T029 | PR #375 |
+| "Never: keep one at a time" | each high-risk pull request still merges from the latest main, in turns that the coordinating session hands out | DOC-T047 | PR #383, [its document](tasks/doc-t047.md) |
+| typed "keep the word. make sure task add fuzz target. and also make sure a agent do not run it unnecessary" | a check that a task adding a parser or a public parse or verify entry point adds its fuzz target; the rest of the answer is in version 8 | BUILD-T050 | PR #388 |
+| "Short always-on list (Recommended)" (2026-12-22) | AGENTS.md takes the shape shown with the question: where to start, what always holds, what to read when | DOC-T034 | PR #344 |
+| "Write less, check by machine" (2026-12-22) | shorter text of a fixed form, and checks in CI; the check of an entry's form is open | TEST-T054 | PR #344 |
+| decisions on the development cycle, relayed by a parent session (2026-12-09) | a runner for the checks, with `make check-all`, `make doctor`, a summary and a log for each step; what picks steps from the changed files is read as superseded | BUILD-T022 | PR #233, [its document](tasks/build-t022.md) |
+| on architecture decision records, chose to make them a task (2026-12-10) | an `ARCH-` index of architecture and process decisions; the task's steps change the repository tests and AGENTS.md | DOC-T020 | PR #237, [its document](tasks/doc-t020.md) |
+| answers in the Claude conversation (2026-11-27) | how a decision entry's status and "Decided by" are settled, as the starting point of the 1.0 gate | DOC-T012 | PR #101, [its document](tasks/doc-t012.md) |
+
+## Offered and not taken
+
+Not every option of every prompt: the record of an answered task has its own.
+Where no record on `main` held a prompt before this page, its labels come from
+the coordinating session's log of 2026-12-23: this page is the only record of
+"Description from the scope", "Follow-ups as pointers" and "Decision entries
+as files, after 0.4.0", and the merge-order options are recorded here and in
+[DOC-T047](tasks/doc-t047.md) alone.
+
+| Offered | When | The owner's answer |
+|---|---|---|
+| one spec for each session (the owner's own question) | 2026-12-22 | "each task should have a sepc not each session" |
+| subagents in place of sessions for tasks | 2026-12-22 | "i think nested session is still better as i can jump in" |
+| merging a Sonnet-reviewed pull request's last wording fix with no round; a rebase that moves only context lines as no change; the loop's counts in one place ([DOC-T026](tasks/doc-t026.md#the-questions-and-their-outcome)) | 2026-12-22 | "maybe keep only question 2": none of the three. Version 7 later freed a low-risk pull request's fixes |
+| risk deciding the review alone, or no change | 2026-12-23 | "Risk decides both (Recommended)" |
+| only the verdict report moving to CI, or no change | 2026-12-23 | "CI runs the heavy checks (Recommended)" |
+| "Description from the scope" | 2026-12-23 | not chosen |
+| "Follow-ups as pointers" | 2026-12-23 | not chosen |
+| "Decision entries as files, after 0.4.0" | 2026-12-23 | not chosen |
+| removing from AGENTS.md and two skills the words that let a merge or a review round go ahead while a fuzz run is unfinished, in PR #388 or later on their own | 2026-12-23 | typed "keep the word. make sure task add fuzz target. and also make sure a agent do not run it unnecessary" |
+| a high-risk pull request merging without a rebase when GitHub shows no conflict and main changed none of its files since its last rebase (the changelog, `TODO.md` and the release's task list aside), or whenever there is no conflict; with either, "While main is red only the fix merges" ([DOC-T047](tasks/doc-t047.md)) | 2026-12-23 | "Never: keep one at a time" |
+
+What the design of version 5 left out is in [harness.md](harness.md#not-taken).
+
+## How the owner works
+
+In their words:
+
+- "you start asking me to type again. you should research , list pros cons (
+  citation if normal tasks) and prompt me to select ( wht is the feature call"
+  (2026-12-22). The `owner-question` skill is the form.
+- "i think agent md should only kept very meta wordings( like code start
+  readyness, tdd, must read xxx when xxx, skills) etc?" (2026-12-22).
+- "maybe you should update skills and agents md instead sending them message"
+  (2026-12-22). A rule goes where the next session reads it.
+- "collect all followup, never drop" and "you should decide if task should be
+  in 0.4.0" ([coordinate-release](../.claude/skills/coordinate-release/SKILL.md),
+  "Following the work").
+
+## What changing the harness has shown
+
+- A fix in a harness change can move a rule that is asked first: in PR #352 a
+  round's fix changed a limit in a skill, and round 8 found it.
+- A reviewer not given a quotation of the owner reports that it cannot find it:
+  PR #339, round 6, two true quotations.
+- Breaking each rule of a checking script in turn finds rules no test guards:
+  PR #349, round 8. BUILD-T039 tracks doing it before review, for
+  `scripts/pr-check.sh` alone.

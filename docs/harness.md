@@ -1,11 +1,30 @@
 # The harness
 
+Version 8 of the harness; [its history](harness-history.md) has each one.
+The number is whole. It rises when a change to AGENTS.md, a project skill or
+a checking script ([glossary](glossary.md)) changes what a session does. The
+pull request that makes the change raises it here and adds the version's
+section to the history: a heading under "Versions",
+`### <number>: <title> (<date>)`, placed last. After a rebase that finds the
+number taken, it takes the next one. A pull request that was open when this
+rule landed follows it too, in the push that rebases it onto the rule.
+
+A change to a rule that another document holds, such as testing.md "Measured
+figures" or the release checklist, raises none today, though AGENTS.md or a
+skill sends a session there (DOC-T046 holds this open). A pull request that
+builds an answer listed under the history's "Answered, not yet on main"
+removes the row and says what it changed in its version's section, or in the
+last one where it raises none, as a CI change may that asks nothing new of a
+session. `tests/repository/harness.rs` fails when the version line and the
+history's last version differ.
+
 How work on rssig is kept, so that a session with no memory needs one line:
 "Take <ID>" or "Coordinate the next release". The steps are in the skills
 (AGENTS.md, "Start here") and the forms are checked by
-`tests/repository/harness.rs` and `tests/repository/milestones.rs`. This
-page holds only what neither says: what each part is for. The owner's words
-that set it are in [the record of DOC-T027](tasks/doc-t027.md).
+`tests/repository/harness.rs` and `tests/repository/milestones.rs`. Besides
+the rules above for the version and its history, this page holds only what
+neither says: what each part is for. The owner's words that set it are in
+[the record of DOC-T027](tasks/doc-t027.md).
 
 ## Write less, check by machine
 
@@ -104,6 +123,10 @@ is recorded in the description of the pull request it was run for, under
 ## Not taken
 
 Generating `TODO.md` from one file a task, a changelog of one fragment a
-change, and decision entries with checked fields. Each rewrites a file
-every open pull request edits; they wait for a milestone boundary and for
-evidence that the scope and the milestone file were not enough.
+change, and decision entries with checked fields were not taken when the task
+scope was designed (DOC-T027). Each rewrites a file every open pull request
+edits, so they waited for a milestone boundary and for evidence that the scope
+and the milestone file were not enough. On 2026-12-23 the owner chose one
+file a task (DOC-T044, not built) and did not choose decision entries as
+files. [The history](harness-history.md#offered-and-not-taken) has what was
+offered since.
