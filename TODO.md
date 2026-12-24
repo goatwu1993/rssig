@@ -92,10 +92,10 @@ that.
 | `APPX` | `APPX-T015` | APPX-T014 docs: Trim the APPX entries over the word limit |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T064` | TEST-T063 test: Give each gap `make break-conditions` lists for `cycle.rs` and `milestones.rs` a row, or a reason |
+| `TEST` | `TEST-T065` | TEST-T064 test: Compare main, the head and OpenSSL on generated inputs for a change to CRL or path handling |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T060` | DOC-T059 docs: Keep a low-risk pull request's changelog line out of a release that main made since |
-| `BUILD` | `BUILD-T061` | BUILD-T060 build: Tell a session when its stable toolchain is older than the one CI's Lint job ran |
+| `BUILD` | `BUILD-T063` | BUILD-T062 build: Take the changelog line out of each pull request, and have the release write its section |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1003,6 +1003,9 @@ that.
   BUILD-T054 made the run for changed checks; the checks already on main were never broken so. These two come first. Detail, with what the
   run lists for every check, in
   [test-t063.md](docs/tasks/test-t063.md).
+- [ ] **TEST-T064** test: Compare main, the head and OpenSSL on generated inputs for a change to CRL or path handling.
+  `make verdict-report` compares main and the head on what the cases run alone. Before round 1, show each difference
+  between the two that OpenSSL does not share. Detail in [test-t064.md](docs/tasks/test-t064.md).
 
 ### BUILD
 
@@ -1121,6 +1124,12 @@ that.
   CI installs a floating stable; a session's container can hold an older one, and `make quick`'s Clippy then passes what CI's fails
   (CLI-T021: a lint on `chunks_exact`, which Clippy 1.100 has and 1.97 has not). Say so in `make quick`, or have it run the newer Clippy
   where one is installed. Pinning the toolchain CI runs is asked first (AGENTS.md, "Pre-1.0 flow").
+- [ ] **BUILD-T061** build: Fail a pull request description and a task document over a word limit.
+  Owner (2026-12-24), asked which size limits to add as tests: "pr desription word count, task word count".
+  The limits, the checks and what must be on main before it starts are in [build-t061.md](docs/tasks/build-t061.md).
+- [ ] **BUILD-T062** build: Take the changelog line out of each pull request, and have the release write its section (owner decision: it changes AGENTS.md).
+  Owner decision (PR #433): "lets hand written when release" (2026-12-24), typed. The owner sees the words it changes in
+  AGENTS.md and the skills before they merge. The places, and what must be on main before it starts, are in [build-t062.md](docs/tasks/build-t062.md).
 
 ### CRL
 
@@ -1587,7 +1596,7 @@ that.
 - [ ] **DOC-T055** docs: Shorten AGENTS.md and the skills without changing a rule (owner decision: it changes AGENTS.md).
   Owner (2026-12-24): "not onlu tasks, can shrink all prose, keep only the facts and  essentials". The owner sees the text before it
   merges. Waits for DOC-T034.
-- [ ] **DOC-T058** docs: Add what the sessions of 2026-12-24 reported about review rounds and the merge turn (owner decision: three items change the review rounds or the description's form).
+- [ ] **DOC-T058** docs: Add what the sessions of 2026-12-24 reported about review rounds and the merge turn (owner decision: some items change the review rounds, what merges or the description's form).
   The last check before a merge does not look at CI; what a rule-text or workflow change does before round 1; what a
   reviewer subagent needs. The items are in [doc-t058.md](docs/tasks/doc-t058.md).
 - [ ] **DOC-T059** docs: Keep a low-risk pull request's changelog line out of a release that main made since.

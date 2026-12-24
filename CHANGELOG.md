@@ -83,6 +83,7 @@ entries this file had until 2026-12-24 are in git: `git show 7a5aca1:CHANGELOG.m
 
 ### Others
 
+- open tasks for word limits, changelog lines written at release and a three-way comparison (#433)
 - **build:** hold each outside action of the workflows to its pinned commit by a test (#428)
 - **build:** break each condition of a changed repository check before review (#407)
 - add tasks for a memory row at its bound and for a path name hashed again (#430)

@@ -320,3 +320,6 @@ if-ready PE-T008
 if-ready CAB-T010
 if-ready APPX-T014
 if-ready TEST-T063
+if-ready BUILD-T061
+if-ready BUILD-T062
+if-ready TEST-T064
