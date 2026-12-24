@@ -27,24 +27,43 @@ reservation itself never refuses CLI input; input at the ceiling leaves no
 `resource_limit_exceeded` (LIMIT-T014,
 [verification budgets](verification-budgets.md#format-detection)).
 
-A result's `path` lists and what `--include` adds to it, `certificates` and
-each CRL's `pem` (CLI rule `include`, [cli.md](cli.md#candidate-rules)), are
+The two report limits bound a successful file's result as it is written: the
+answer (`policy`, `signatures`, `warnings`, and `rdp`, `appx` and
+`crl_retrieval` where the file has them) with `file`, `file_hex` and `ok`,
+and with what `--include` adds. Without `--include` an answer holds no
+certificate and no CRL and has a bound of its own: outside `rdp`, `appx`,
+`crl_retrieval`, a signature's `digests.page_hashes` and each failed
+signature's `error`, its compact JSON takes
+at most 1 KiB, 1 KiB for each signature and 8 KiB for each certificate it
+names (`signer`, `timestamp.signer` and each element of a `path`). So it
+grows neither with the size of a certificate, nor with the number of
+certificates a signature carries, nor with the CRLs of the store. What can
+take a result without `--include` toward the 8 MiB of one file is what the
+file's own structure adds (`rdp`, `appx`, `page_hashes`), what a retrieval reports and the
+errors of signatures that `--signatures any` sets aside
+([verification budgets](verification-budgets.md),
+[LIMIT-007](limit.md#limit-007-a-result-is-kept-only-within-the-report-limits)).
+
+What `--include` adds, `certificates` and `crls`, each entry a `sha256` and
+a `pem` (CLI rule `include`, [cli.md](cli.md#candidate-rules)), are
 members of the result and count toward both report limits. PEM is four
 thirds of the DER and a line feed for each 64 characters, so beside CRLs of
 more than about 6 MiB in all, `--include crls` takes every result past the
 8 MiB of one file, and the file is refused as `report_bytes` (arithmetic;
 the case `cli-include-certificates-can-take-a-result-past-a-report-limit`
 pins the refusal at a lowered limit, and CRL-T142 tracks what a caller with
-such CRLs is given). Each file's result holds the PEM of every CRL the store
-held, and each counts it toward the 32 MiB of the batch: the results of a
-command of 128 files pass that beside CRLs of about 190 KB in all, less what
-each result holds besides. A file whose result does not fit what is left is
-then refused as `total_report_bytes` and spends none of it, so a later file
-with a smaller result is still accepted (LIMIT-007; arithmetic;
-`each_files_result_holds_the_stores_crls_toward_the_total_limit`
+such CRLs is given). With `--include crls` each file's result holds the PEM
+of every CRL the store held, and each counts it toward the 32 MiB of the
+batch: the results of a command of 128 files pass that beside CRLs of about
+190 KB in all, less what each result holds besides. A file whose result does
+not fit what is left is then refused as `total_report_bytes` and spends none
+of it, so a later file with a smaller result is still accepted (LIMIT-007;
+arithmetic; `each_files_result_holds_the_stores_crls_toward_the_total_limit`
 in `tests/cli/include.rs` pins a refusal at a lowered limit). A result is
-measured after the option is applied, and a refused file's failure holds no
-PEM.
+measured after the option is applied. A refused file's result is the limit's
+`error` alone, with `file`, `file_hex` and `ok`: it has no `policy`, no
+`signatures`, no `warnings` and no PEM, as no verification's answer stands
+beside a limit's error.
 
 The four options accept positive decimal byte counts up to their hard ceilings.
 A count/path/option violation is a configuration error: plain stderr, exit 2,
@@ -84,9 +103,16 @@ without allocating an encoded JSON buffer. Only admitted results are converted
 to JSON values. Each failure has a separate 64 KiB reserve, grown by the bytes that
 name an input whose path is not UTF-8 ([CLI candidate rule
 `input-names`](cli.md#candidate-rules)), so a small or exhausted
-success budget cannot prevent reporting a failure. Oversized failure evidence is
-replaced with a resource-limit error preserving `original_code` and
-`original_stage`. At most 128 such failure results plus one copied root problem
+success budget cannot prevent reporting a failure. The reserve bounds a
+rejected file's whole result: its `error`, and the `policy`, `signatures`
+and `warnings` its verification answered, a failed signature's own `error`
+among them; `--include` adds nothing to it. Oversized failure evidence is
+replaced with a resource-limit error (`failure_report_bytes`) preserving
+`original_code` and `original_stage`, and the result then has that `error`
+alone: what the verification answered goes with the error it stood beside
+(`failure_evidence_is_bounded_too` and
+`a_rejected_file_is_written_with_what_its_verification_answered` in
+`src/cli/batch/tests.rs`). At most 128 such failure results plus one copied root problem
 can be retained. The complete command is still emitted as exactly one JSON
 document, and first-failure/ordered-result semantics are preserved.
 
@@ -95,8 +121,11 @@ command envelope, JSON object overhead and transient domain objects are not
 included in that byte counter. Input/parser/verification limits bound transient
 work independently. This is a bound on input and retained report growth, not an
 exact peak-RSS guarantee or a wall-clock deadline. The final JSON conversion may
-briefly hold both bounded result collections. Library callers supplying byte
-slices retain ownership of their own input/report memory.
+briefly hold both bounded result collections. The command keeps the answer
+of each file and drops the verification and its objects before the next
+file is read. Library callers supplying byte slices retain ownership of
+their own input and of the result they are returned, which no host limit
+bounds ([what a verification holds](verification-budgets.md#what-a-verification-holds-and-takes)).
 
 Per-file exhaustion uses `resource_limit_exceeded` at stage `input`, with
 `resource`, `limit`, `used`, and `requested` details. Resource names are

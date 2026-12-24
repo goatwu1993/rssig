@@ -115,23 +115,28 @@ fn empty_and_wrong_label_inputs_are_rejected() {
 }
 
 fn loaded(root: &str, crl: &str) -> Output {
-    run_fixture(
-        "good-pe64.exe",
-        &[
-            "verify",
-            "--no-system-roots",
-            "--time",
-            "1800000000",
-            "--roots",
-            root,
-            "--crl",
-            crl,
-        ],
-    )
+    loaded_with(root, crl, &[])
+}
+
+/// [`loaded`] with more arguments.
+fn loaded_with(root: &str, crl: &str, more: &[&str]) -> Output {
+    let arguments = [
+        "verify",
+        "--no-system-roots",
+        "--time",
+        "1800000000",
+        "--roots",
+        root,
+        "--crl",
+        crl,
+    ];
+    run_fixture("good-pe64.exe", &[&arguments, more].concat())
 }
 
 #[test]
 fn valid_pem_and_duplicates_preserve_exact_reports() {
+    // With the CRLs the store held, which a result lists when asked.
+    let loaded = |root, crl| loaded_with(root, crl, &["--include", "crls"]);
     let baseline = loaded("fixtures/root.der", "fixtures/good.crl");
     expect_success(&baseline);
     for (root, crl) in [
@@ -148,14 +153,20 @@ fn valid_pem_and_duplicates_preserve_exact_reports() {
         let out = loaded(root, crl);
         expect_success(&out);
         assert_eq!(out.json, baseline.json);
-        let sig = &out.json["results"][0]["signatures"][0];
-        assert_eq!(sig["chain_trusted"], true);
-        assert_eq!(sig["revocation_checked"], true);
-        assert!(sig["trust"]["revocation"].get("crls").is_none());
-        let crls = out.json["results"][0]["crls"].as_array().unwrap();
+        let result = &out.json["results"][0];
+        let sig = &result["signatures"][0];
+        assert_eq!(sig["verified"], true);
+        assert_eq!(result["policy"]["trust"], "roots");
+        assert_eq!(result["policy"]["revocation"], "crl");
+        // The CRLs are the result's, not a signature's.
+        assert!(sig.get("crls").is_none());
+        let crls = result["crls"].as_array().unwrap();
         assert_eq!(crls.len(), 1);
-        assert_eq!(crls[0]["role"], "supplied");
-        assert!(crls[0].get("signature_verified").is_none());
+        // A listed CRL is its SHA-256 and its PEM: it has no role and no
+        // `signature_verified`.
+        assert_eq!(crls[0]["sha256"], fixture_sha256("good.crl"));
+        let members: Vec<_> = crls[0].as_object().unwrap().keys().collect();
+        assert_eq!(members, ["pem", "sha256"]);
         assert_eq!(out.success().crls.len(), 1);
     }
 }
@@ -837,9 +848,10 @@ fn whitespace_between_blocks_is_ascii_whitespace_without_the_vertical_tab() {
         let out = loaded(&format!("fixtures/{file}"), "fixtures/good.crl");
         expect_success(&out);
         assert_eq!(
-            out.json["results"][0]["signatures"][0]["chain_trusted"], true,
+            out.json["results"][0]["signatures"][0]["verified"], true,
             "{file}"
         );
+        assert_eq!(out.json["results"][0]["policy"]["trust"], "roots", "{file}");
     }
 }
 
@@ -885,9 +897,10 @@ fn a_space_after_an_end_marker_loads_the_block() {
         "fixtures/crl-bundle-end-space.pem",
     );
     expect_success(&out);
-    let sig = &out.json["results"][0]["signatures"][0];
-    assert_eq!(sig["chain_trusted"], true);
-    assert_eq!(sig["trust"]["revocation"]["status"], "good");
+    let result = &out.json["results"][0];
+    assert_eq!(result["signatures"][0]["verified"], true);
+    assert_eq!(result["policy"]["trust"], "roots");
+    assert_eq!(result["policy"]["revocation"], "crl");
 }
 
 /// TRUST-004 (TRUST-T004): a file of ASCII whitespace alone is refused as
@@ -920,13 +933,33 @@ fn a_version_1_root_is_loaded_and_anchors_the_chain() {
     );
     let out = loaded("fixtures/root-v1.der", "fixtures/good.crl");
     expect_success(&out);
-    let trust = &out.json["results"][0]["signatures"][0]["trust"];
+    let result = &out.json["results"][0];
+    assert_eq!(result["signatures"][0]["verified"], true);
+    assert_eq!(result["policy"]["trust"], "roots");
+    assert_eq!(result["policy"]["revocation"], "crl");
+    // The command's JSON names the path's certificates; the library gives
+    // them.
+    let verification = verify_library(
+        "good-pe64.exe",
+        &["root-v1.der"],
+        &["good.crl"],
+        1_800_000_000,
+    )
+    .unwrap();
+    let path = verification.signatures()[0]
+        .result()
+        .unwrap()
+        .path()
+        .unwrap();
     assert_eq!(
-        out.json["results"][0]["signatures"][0]["chain_trusted"],
-        true
+        result["signatures"][0]["path"][1]["sha256"],
+        path.certificates()[1].sha256()
     );
-    assert_eq!(trust["chain"][1]["version"], 1);
-    assert_eq!(trust["revocation"]["status"], "good");
+    assert_eq!(path.certificates()[1].version(), 1);
+    assert_eq!(
+        path.revocation().status,
+        rssig_engine::domain::RevocationStatus::Good
+    );
 }
 
 /// TRUST-003 and PATH-045 (PATH-T052): a root that carries an issuerUniqueID,
@@ -938,9 +971,10 @@ fn a_root_with_a_unique_identifier_is_loaded_and_anchors_the_chain() {
     assert_eq!(root, fixture_certificate("root.der").tbs_certificate);
     let out = loaded("fixtures/root-unique-id.der", "fixtures/good.crl");
     expect_success(&out);
-    let signature = &out.json["results"][0]["signatures"][0];
-    assert_eq!(signature["chain_trusted"], true);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+    let result = &out.json["results"][0];
+    assert_eq!(result["policy"]["trust"], "roots");
+    assert_eq!(result["policy"]["revocation"], "crl");
+    assert_eq!(result["signatures"][0]["verified"], true);
 }
 
 /// TRUST-003 (TRUST-T004): roots that decode as X.509 but break the path
@@ -1042,7 +1076,8 @@ fn repeats_still_spend_the_bytes_read() {
     let five = run(5);
     assert_eq!(four.0, 0, "{}", four.2);
     let json: serde_json::Value = serde_json::from_slice(&four.1).unwrap();
-    assert_eq!(json["results"][0]["signatures"][0]["chain_trusted"], true);
+    assert_eq!(json["results"][0]["signatures"][0]["verified"], true);
+    assert_eq!(json["results"][0]["policy"]["trust"], "roots");
     assert_eq!(five.0, 2);
     assert!(five.1.is_empty());
     assert!(five.2.starts_with("error:"), "{}", five.2);
@@ -1088,7 +1123,8 @@ fn a_failing_system_root_enumeration_stops_the_cli() {
     let (code, stdout, stderr) = run(vec![root.clone()], Vec::new());
     assert_eq!(code, 0, "{stderr}");
     let json: serde_json::Value = serde_json::from_slice(&stdout).unwrap();
-    assert_eq!(json["results"][0]["signatures"][0]["chain_trusted"], true);
+    assert_eq!(json["results"][0]["signatures"][0]["verified"], true);
+    assert_eq!(json["results"][0]["policy"]["trust"], "roots");
     for (roots, errors, fragments) in [
         (
             vec![root.clone()],

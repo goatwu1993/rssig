@@ -2,7 +2,7 @@
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
 use rssig_engine::{
-    VerifyOptions,
+    Include, VerifyOptions,
     domain::{ErrorCode, Stage},
     format::{self, Format},
 };
@@ -34,6 +34,7 @@ fn public_selection_preserves_magic_hints_and_explicit_dispatch() {
     assert_eq!(
         rssig_engine::verify::verify_with_hint(bytes, Some("wrong.rdp"), &options)
             .unwrap_err()
+            .error()
             .stage,
         rssig_engine::domain::Stage::Rdp
     );
@@ -53,9 +54,10 @@ fn library_dispatch_uses_the_msi_family_without_a_filename() {
     };
     let auto = rssig_engine::verify(bytes, &options).unwrap();
     let explicit = rssig_engine::verify_msi(bytes, &options).unwrap();
+    let everything = Include::none().certificates(true).crls(true);
     assert_eq!(
-        serde_json::to_value(auto).unwrap(),
-        serde_json::to_value(explicit).unwrap()
+        serde_json::to_value(auto.answer(everything)).unwrap(),
+        serde_json::to_value(explicit.answer(everything)).unwrap()
     );
 }
 
@@ -75,19 +77,22 @@ fn unsupported_input_is_reported_by_detection_not_by_an_explicit_parser() {
     };
     let catalog = include_bytes!("../../tests/fixtures/unsupported-format-catalog.cat");
     let detected = rssig_engine::verify(catalog, &options).unwrap_err();
-    assert_eq!(detected.code, ErrorCode::UnsupportedFormat);
-    assert_eq!(detected.stage, Stage::Input);
-    assert_eq!(detected.details["recognized_format"], "security_catalog");
+    assert_eq!(detected.error().code, ErrorCode::UnsupportedFormat);
+    assert_eq!(detected.error().stage, Stage::Input);
+    assert_eq!(
+        detected.error().details["recognized_format"],
+        "security_catalog"
+    );
     let text = include_bytes!("../../tests/fixtures/unsupported-format.mof");
     let detected =
         rssig_engine::verify::verify_with_hint(text, Some("hello.mof"), &options).unwrap_err();
-    assert_eq!(detected.code, ErrorCode::UnsupportedFormat);
-    assert!(detected.details.is_empty());
+    assert_eq!(detected.error().code, ErrorCode::UnsupportedFormat);
+    assert!(detected.error().details.is_empty());
     for bytes in [&catalog[..], &text[..]] {
         let explicit = rssig_engine::verify_pe(bytes, &options).unwrap_err();
-        assert_eq!(explicit.code, ErrorCode::InvalidPe);
-        assert_eq!(explicit.stage, Stage::Pe);
-        assert!(explicit.message.contains("missing MZ"));
+        assert_eq!(explicit.error().code, ErrorCode::InvalidPe);
+        assert_eq!(explicit.error().stage, Stage::Pe);
+        assert!(explicit.error().message.contains("missing MZ"));
     }
 }
 
@@ -105,24 +110,27 @@ fn detection_decides_before_the_container_reservation() {
     let len = 128 * 1024 * 1024 + 1;
     let mut bytes = vec![0; len];
     let unsupported = rssig_engine::verify(&bytes, &options).unwrap_err();
-    assert_eq!(unsupported.code, ErrorCode::UnsupportedFormat);
-    assert_eq!(unsupported.stage, Stage::Input);
+    assert_eq!(unsupported.error().code, ErrorCode::UnsupportedFormat);
+    assert_eq!(unsupported.error().stage, Stage::Input);
     // `# SIG #` makes detection name PowerShell, so the reservation decides.
     bytes[..7].copy_from_slice(b"# SIG #");
     let reserved = rssig_engine::verify(&bytes, &options).unwrap_err();
-    assert_eq!(reserved.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(reserved.details["resource"], "decoded_bytes");
-    assert_eq!(reserved.details["limit"], 512 * 1024 * 1024);
+    assert_eq!(reserved.error().code, ErrorCode::ResourceLimitExceeded);
+    assert_eq!(reserved.error().details["resource"], "decoded_bytes");
+    assert_eq!(reserved.error().details["limit"], 512 * 1024 * 1024);
     // Nothing else is charged to `decoded_bytes` first, so the reservation
     // is exactly a quarter of the limit, the CLI's per-file ceiling.
-    assert_eq!(reserved.details["used"], 3 * len);
-    assert_eq!(reserved.details["requested"], len);
+    assert_eq!(reserved.error().details["used"], 3 * len);
+    assert_eq!(reserved.error().details["requested"], len);
     // Detection's own failure wins too: mixed WSH styles are `invalid_wsh`.
     bytes[..22].copy_from_slice(b"'' SIG ''\r\n// SIG //\r\n");
     let mixed = rssig_engine::verify(&bytes, &options).unwrap_err();
-    assert_eq!(mixed.code, ErrorCode::InvalidWsh);
-    assert_eq!(mixed.stage, Stage::Wsh);
+    assert_eq!(mixed.error().code, ErrorCode::InvalidWsh);
+    assert_eq!(mixed.error().stage, Stage::Wsh);
     // So does `verify_wsh`'s own style detection, the same uncharged scan.
     let explicit = rssig_engine::verify_wsh(&bytes, &options).unwrap_err();
-    assert_eq!((explicit.code, explicit.stage), (mixed.code, mixed.stage));
+    assert_eq!(
+        (explicit.error().code, explicit.error().stage),
+        (mixed.error().code, mixed.error().stage)
+    );
 }

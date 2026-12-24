@@ -358,17 +358,19 @@ manifest read both columns:
 An optional CodeIntegrity catalog is authenticated as package content through
 `AXPC`/`AXCI`, but its own catalog signature, membership, and Windows code-integrity
 policy are not independently verified. Its report explicitly sets
-`signature_verified: false`. This feature does not implement standalone/detached
+`signature_verified: false`, and the file's `warnings` then hold
+`{"code": "catalog_not_verified"}`. This feature does not implement standalone/detached
 catalog verification, automatic catalog discovery, Windows publisher policy,
 Microsoft Store acceptance, installation checks, OCSP, or Windows policy parity.
 
 ## JSON and errors
 
-Success returns `format: "appx_authenticode"`. Every signature includes the existing
-`package_digest` with the algorithm and expected/computed component-bundle hex.
-Certificate names/RDNs, EKUs, key usage, validity, selected chain, timestamps, and
-supplied CRL artifacts retain their existing domain types and trust-mode fields.
-Image/script/extended digests and `rdp` are omitted; `page_hashes` is left out.
+Success returns `format: "appx_authenticode"`. Every verified signature has
+`digests.package`, with the `algorithm` and, as `value`, the component-bundle hex:
+the signed digest, which the package was found to have. The signer, its path, the
+time, the timestamp, `policy` and `warnings` are those of every format
+([output contract](cli.md#output-contract)). `digests` has no `image`, `script`, `extended` or
+`page_hashes`, and the result has no `rdp`.
 
 The optional `appx` domain object contains:
 
@@ -379,14 +381,18 @@ The optional `appx` domain object contains:
   `uncompressed_bytes`.
 - `components`: ordered entries with `component` and `digest` (algorithm,
   expected/computed hex). All reported digests match on success.
-- Optional `code_integrity_catalog`: `sha256` and `signature_verified: false`.
+- Optional `code_integrity_catalog`: `sha256` and `signature_verified: false`,
+  which the file's warning `catalog_not_verified` says beside it.
 - For bundles, `bundle_packages`: entries in manifest order, each with `file_name`,
   `package_type`, `architecture` (the entry's `Architecture`, `neutral` when it has none, so
   always written by a verification; the member is optional so that a missing one reads as `None`,
   and is never `null`, APPX-T004), optional `resource_id`, `version`, `offset`, `size`,
-  and `verification`. Each `verification` is a complete package verification bundle,
-  including its own signature/certificate/trust/timestamp and AppX reports. It uses
-  `kind: "package"` and omits `bundle_packages`.
+  and `verification`. Each `verification` is that package's own answer: `format`,
+  `file_sha256`, `policy`, `signatures`, `warnings` and `appx`, as an accepted
+  file's result has them, and never `certificates` or `crls`, which the bundle's
+  result lists when asked. Its `appx` has `kind: "package"` and no
+  `bundle_packages`. In the library `Verification::bundle_members` gives each
+  package's `Verification`, in the same order.
 
 `kind` is required: a report without it does not deserialize, and every
 verification writes it ([migration note](library.md#required-appxreportkind)).

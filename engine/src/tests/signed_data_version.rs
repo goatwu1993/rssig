@@ -337,15 +337,16 @@ fn each_signed_data_version_fixture_verifies_at_version_1() {
         assert_eq!(at_1, committed(good), "{name}");
         let report =
             run(&at_1, format).unwrap_or_else(|error| panic!("{name} at version 1: {error:#}"));
-        assert_eq!(report.signatures.len(), 1, "{name}");
+        assert_eq!(report.verified().count(), 1, "{name}");
     }
     for (version, choice) in derived_choices(&inputs) {
         let name = format!("cms-010-signeddata-v{version}.exe");
         assert_eq!(pe_at(version, &choice), committed(&name), "{name}");
         let report = run(&pe_at(1, &choice), Format::Pe)
             .unwrap_or_else(|error| panic!("{name} at version 1: {error:#}"));
-        assert_eq!(report.signatures.len(), 1, "{name}");
-        assert_eq!(report.signatures[0].unverified_certificate_choices.len(), 1);
+        assert_eq!(report.verified().count(), 1, "{name}");
+        let signature = report.signatures[0].result().unwrap();
+        assert_eq!(signature.other_certificate_choices().len(), 1);
     }
     // The nested fixture's primary is version 1 and verifies; its nested
     // signature is `cms-010-signeddata-v3.exe`'s SignedData as it is.
@@ -365,7 +366,7 @@ fn each_signed_data_version_fixture_verifies_at_version_1() {
     ] {
         let at_1 = appx(&inputs, bundle, fault);
         assert_eq!(at_1, committed(good), "{fault}");
-        assert!(!run(&at_1, Format::Appx).unwrap().signatures.is_empty());
+        assert!(run(&at_1, Format::Appx).unwrap().verified().count() > 0);
     }
     // The token fixture is `good-rfc3161.exe` with its token at version 3.
     assert_eq!(
@@ -403,8 +404,8 @@ fn each_signed_data_version_fixture_verifies_at_version_1() {
         &crate::verify::budget::Budget::default(),
     )
     .unwrap();
-    assert_eq!(report.signatures.len(), 1);
-    assert_eq!(report.signature_outcomes.len(), 2);
+    assert_eq!(report.verified().count(), 1);
+    assert_eq!(report.signatures.len(), 2);
 }
 
 /// CMS-010 (owner, CMS-T010): an Authenticode SignedData of version 3, or of
@@ -519,7 +520,8 @@ fn the_version_is_checked_before_the_digest_algorithms() {
     let code = |version| {
         let error =
             crate::verify::verify_pe(&unknown(version), &VerifyOptions::integrity_only(NOW))
-                .unwrap_err();
+                .unwrap_err()
+                .into_error();
         (error.code, error.stage)
     };
     for version in [3, 9] {
@@ -547,7 +549,8 @@ fn a_detached_rdp_signed_data_has_version_1() {
     };
     verify(1).unwrap();
     for version in [0, 2, 3, 4, 5] {
-        let error = verify(version).unwrap_err();
+        let rejection = verify(version).unwrap_err();
+        let error = rejection.error();
         assert_eq!(
             (error.code, error.stage),
             (ErrorCode::MalformedCms, Stage::Cms),
@@ -632,7 +635,8 @@ fn a_timestamp_token_takes_only_1_or_the_version_rfc_5652_derives() {
         &committed("cms-010-timestamp-token-v9.exe"),
         &opts(Some(&store), false),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .into_error();
     assert_eq!(
         (error.code, error.stage),
         (ErrorCode::InvalidTimestamp, Stage::Timestamp)
@@ -650,6 +654,6 @@ fn a_timestamp_token_keeps_the_version_rfc_5652_derives() {
         std::fs::read(generated_fixtures::fixtures_dir().join("cms-010-timestamp-token-v3.exe"))
             .unwrap();
     let report = crate::verify::verify_pe(&bytes, &opts(Some(&store), false)).unwrap();
-    assert_eq!(report.signatures.len(), 1);
-    assert!(report.signatures[0].timestamp.is_some());
+    assert_eq!(report.verified().count(), 1);
+    assert!(report.signatures[0].result().unwrap().timestamp().is_some());
 }

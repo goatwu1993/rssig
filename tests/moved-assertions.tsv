@@ -1,4 +1,4 @@
-case	kind	pointer	home
+case	kind	pointer	home	value
 pe-006-pe64	length	/results/0/signatures/0/trust/chain	case:pe-006-pe64:/results/0/signatures/0/path
 pe-006-pe64	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:pe-006-pe64:/results/0/signatures/0/path/0/subject
 pe-006-pe64	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:pe-006-pe64:/results/0/signatures/0/path/0/subject
@@ -327,23 +327,23 @@ time-005-rdp-intermediate-not-after-fraction-rollover	json	/results/0/signatures
 time-005-rdp-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/trust/chain/1/not_after	test:tests/cli/signer_certificates.rs::an_rdp_path_certificate_gives_its_not_after_without_the_fraction
 time-005-rdp-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/trust/chain/1/sha256	case:time-005-rdp-intermediate-not-after-fraction-rollover:/results/0/signatures/0/path/1/sha256
 time-005-rdp-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/trust/chain/2	case:time-005-rdp-intermediate-not-after-fraction-rollover:/results/0/signatures/0/path/2
-time-005-tsa-intermediate-not-after-fraction-rollover	length	/results/0/signatures/0/timestamp_verification/trust/chain	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp_verification/path
-time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/chain/0/subject/display	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp_verification/path/0/subject
-time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/chain/1/subject/display	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp_verification/path/1/subject
+time-005-tsa-intermediate-not-after-fraction-rollover	length	/results/0/signatures/0/timestamp_verification/trust/chain	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp/path
+time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/chain/0/subject/display	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp/path/0/subject
+time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/chain/1/subject/display	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp/path/1/subject
 time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/chain/1/not_after	case:inspect-006-time-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/certificate_choices/4/certificate/not_after
-time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/chain/1/sha256	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp_verification/path/1/sha256
-time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/chain/2	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp_verification/path/2
+time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/chain/1/sha256	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp/path/1/sha256
+time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/chain/2	case:time-005-tsa-intermediate-not-after-fraction-rollover:/results/0/signatures/0/timestamp/path/2
 time-005-root-not-after-fraction	length	/results/0/signatures/0/trust/chain	case:time-005-root-not-after-fraction:/results/0/signatures/0/path
 time-005-root-not-after-fraction	json	/results/0/signatures/0/trust/chain/0	case:time-005-root-not-after-fraction:/results/0/signatures/0/path/0
 time-005-root-not-after-fraction	json	/results/0/signatures/0/trust/chain/1/subject/display	case:time-005-root-not-after-fraction:/results/0/signatures/0/path/1/subject
 time-005-root-not-after-fraction	json	/results/0/signatures/0/trust/chain/1/not_after	case:inspect-006-time-root-not-after-fraction:/results/0/signatures/0/certificate_choices/1/certificate/not_after
 time-005-root-not-after-fraction	json	/results/0/signatures/0/trust/chain/1/sha256	case:time-005-root-not-after-fraction:/results/0/signatures/0/path/1/sha256
-time-005-root-not-after-fraction	length	/results/0/signatures/0/timestamp_verification/trust/chain	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp_verification/path
-time-005-root-not-after-fraction	json	/results/0/signatures/0/timestamp_verification/trust/chain/0	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp_verification/path/0
-time-005-root-not-after-fraction	json	/results/0/signatures/0/timestamp_verification/trust/chain/1	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp_verification/path/1
-time-005-root-not-after-fraction	json	/results/0/signatures/0/timestamp_verification/trust/chain/2/subject/display	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp_verification/path/2/subject
+time-005-root-not-after-fraction	length	/results/0/signatures/0/timestamp_verification/trust/chain	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp/path
+time-005-root-not-after-fraction	json	/results/0/signatures/0/timestamp_verification/trust/chain/0	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp/path/0
+time-005-root-not-after-fraction	json	/results/0/signatures/0/timestamp_verification/trust/chain/1	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp/path/1
+time-005-root-not-after-fraction	json	/results/0/signatures/0/timestamp_verification/trust/chain/2/subject/display	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp/path/2/subject
 time-005-root-not-after-fraction	json	/results/0/signatures/0/timestamp_verification/trust/chain/2/not_after	case:inspect-006-time-root-not-after-fraction:/results/0/signatures/0/certificate_choices/1/certificate/not_after
-time-005-root-not-after-fraction	json	/results/0/signatures/0/timestamp_verification/trust/chain/2/sha256	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp_verification/path/2/sha256
+time-005-root-not-after-fraction	json	/results/0/signatures/0/timestamp_verification/trust/chain/2/sha256	case:time-005-root-not-after-fraction:/results/0/signatures/0/timestamp/path/2/sha256
 time-008-lifetime-intermediate-rollover	length	/results/0/signatures/0/trust/chain	case:time-008-lifetime-intermediate-rollover:/results/0/signatures/0/path
 time-008-lifetime-intermediate-rollover	json	/results/0/signatures/0/trust/chain/0	case:time-008-lifetime-intermediate-rollover:/results/0/signatures/0/path/0
 time-008-lifetime-intermediate-rollover	json	/results/0/signatures/0/trust/chain/1/subject/display	case:time-008-lifetime-intermediate-rollover:/results/0/signatures/0/path/1/subject
@@ -529,3 +529,481 @@ crl-065-a-failure-of-two-signatures-fits-the-reserve	json	/results/0/error/detai
 crl-065-a-failure-of-two-signatures-fits-the-reserve	json	/results/0/error/details/limit	case:limit-007-failure-over-the-reserve:/results/0/error/details/limit
 crl-065-a-failure-of-two-signatures-fits-the-reserve	json	/results/0/error/details/original_code	case:limit-007-failure-over-the-reserve:/results/0/error/details/original_code
 crl-065-a-failure-of-two-signatures-fits-the-reserve	json	/results/0/error/details/original_stage	case:limit-007-failure-over-the-reserve:/results/0/error/details/original_stage
+pe-006-pe64	length	/results/0/signatures/0/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+pe-006-pe64	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/oid	case:cli-report-vocabulary-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/0/oid
+pe-006-pe64	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/name	case:cli-report-vocabulary-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/0/name
+crl-012-current-crl	length	/results/0/crls/0/issuer/common_names	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+crl-012-current-crl	json	/results/0/crls/0/issuer/common_names/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"rssig test root"
+crl-012-current-crl	json	/results/0/crls/0/this_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1799999900
+crl-012-current-crl	json	/results/0/crls/0/next_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1800001000
+cms-004-signer-held-twice-reports-the-smaller-encoding	length	/results/0/signatures/0/embedded_certificates	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	3
+cms-004-signer-held-twice-reports-the-smaller-encoding	json	/results/0/signatures/0/embedded_certificates/0/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+cms-004-signer-held-twice-reports-the-smaller-encoding	json	/results/0/signatures/0/embedded_certificates/1/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+cms-004-signer-held-twice-reports-the-smaller-encoding	json	/results/0/signatures/0/embedded_certificates/2/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+cms-004-signer-held-twice-reports-the-smaller-encoding-reversed	length	/results/0/signatures/0/embedded_certificates	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	3
+cms-004-signer-held-twice-reports-the-smaller-encoding-reversed	json	/results/0/signatures/0/embedded_certificates/0/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"d81cb92249166b39c2b6b6f9705eae00637bca31319bec0e6e88774fe6174f55"
+cms-004-signer-held-twice-reports-the-smaller-encoding-reversed	json	/results/0/signatures/0/embedded_certificates/1/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"559e49cc39ced81fa2101029f5cf335a4c63fc36c158f6507180c2d9cb0df8d9"
+cms-004-signer-held-twice-reports-the-smaller-encoding-reversed	json	/results/0/signatures/0/embedded_certificates/2/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"faec9f4b7eb97505d6e623c0b76f8f1814069f185f17cd4c968f97d4a6fb8d96"
+path-031-certificate-report-holds-the-input-bytes	length	/results/0/signatures/0/embedded_certificates	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+path-031-certificate-report-holds-the-input-bytes	json	/results/0/signatures/0/embedded_certificates/0/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
+path-031-certificate-report-holds-the-input-bytes	json	/results/0/signatures/0/embedded_certificates/1/sha256	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
+msi-pe64	length	/results/0/signatures/0/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+msi-pe64	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/oid	test:tests/cli/signer_certificates.rs::an_msi_and_a_powershell_signer_name_the_code_signing_purpose
+msi-pe64	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/name	test:tests/cli/signer_certificates.rs::an_msi_and_a_powershell_signer_name_the_code_signing_purpose
+crl-012-msi-current-crl	length	/results/0/crls/0/issuer/common_names	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+crl-012-msi-current-crl	json	/results/0/crls/0/issuer/common_names/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"rssig test root"
+crl-012-msi-current-crl	json	/results/0/crls/0/this_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1799999900
+crl-012-msi-current-crl	json	/results/0/crls/0/next_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1800001000
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	21
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/0/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/0/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/1	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/1/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/1/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/2	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/2/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/2/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/3	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/3/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/3/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/4	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/4/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/4/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/5	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/5/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/5/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/6	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/6/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/6/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/7	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/7/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/7/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/8	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/8/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/8/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/9	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/9/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/9/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/10	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/10/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/10/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/11	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/11/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/11/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/12	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/12/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/12/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/13	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/13/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/13/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/14	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/14/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/14/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/15	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/15/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/15/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/16	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/16/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/16/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/17	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/17/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/17/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/18	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/18/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/18/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/19	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/19/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/19/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	length	/results/0/signatures/0/certificate/subject/rdns/20	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/20/0/oid	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tags-of-a-signer-subject	json	/results/0/signatures/0/certificate/subject/rdns/20/0/asn1_tag	test:tests/cli/signer_certificates.rs::an_msix_signer_subject_keeps_the_string_type_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-bmp-string-crl-issuer	length	/results/0/crls/0/issuer/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tag-of-a-bmp-string-crl-issuer	length	/results/0/crls/0/issuer/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tag-of-a-bmp-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/oid	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-bmp-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/asn1_tag	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-bmp-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/value	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer	length	/results/0/crls/0/issuer/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer	length	/results/0/crls/0/issuer/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/oid	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/asn1_tag	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/raw_value_hex	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer	json_absent	/results/0/crls/0/issuer/rdns/0/0/value	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-visible-string-crl-issuer	length	/results/0/crls/0/issuer/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tag-of-a-visible-string-crl-issuer	length	/results/0/crls/0/issuer/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-asn1-tag-of-a-visible-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/oid	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-visible-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/asn1_tag	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-asn1-tag-of-a-visible-string-crl-issuer	json	/results/0/crls/0/issuer/rdns/0/0/value	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-report-vocabulary-digest-algorithm-and-asn1-tag-names	length	/results/0/signatures/0/certificate/subject/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-digest-algorithm-and-asn1-tag-names	length	/results/0/signatures/0/certificate/subject/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-report-vocabulary-digest-algorithm-and-asn1-tag-names	json	/results/0/signatures/0/certificate/subject/rdns/0/0/oid	case:cli-report-vocabulary-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/0/0/oid
+cli-report-vocabulary-digest-algorithm-and-asn1-tag-names	json	/results/0/signatures/0/certificate/subject/rdns/0/0/name	case:cli-report-vocabulary-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/0/0/name
+cli-report-vocabulary-digest-algorithm-and-asn1-tag-names	json	/results/0/signatures/0/certificate/subject/rdns/0/0/value	case:cli-report-vocabulary-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/0/0/value
+cli-report-vocabulary-digest-algorithm-and-asn1-tag-names	json	/results/0/signatures/0/certificate/subject/rdns/0/0/asn1_tag	case:cli-report-vocabulary-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/0/0/asn1_tag
+cli-report-vocabulary-digest-algorithm-and-asn1-tag-names	json	/results/0/signatures/0/certificate/subject/rdns/0/0/raw_value_hex	case:cli-report-vocabulary-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/0/0/raw_value_hex
+cli-absent-values-name-attribute-without-a-short-name	json	/results/0/crls/0/role	reason:one-role
+cli-absent-values-name-attribute-without-a-short-name	json	/results/0/crls/1/role	reason:one-role
+cli-absent-values-name-attribute-without-a-short-name	length	/results/0/crls/1/issuer/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+cli-absent-values-name-attribute-without-a-short-name	length	/results/0/crls/1/issuer/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-absent-values-name-attribute-without-a-short-name	json	/results/0/crls/1/issuer/rdns/0/0/oid	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-absent-values-name-attribute-without-a-short-name	json	/results/0/crls/1/issuer/rdns/0/0/name	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-absent-values-name-attribute-without-a-short-name	json	/results/0/crls/1/issuer/rdns/0/0/value	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-absent-values-name-attribute-without-a-short-name	length	/results/0/crls/1/issuer/rdns/1	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cli-absent-values-name-attribute-without-a-short-name	json	/results/0/crls/1/issuer/rdns/1/0/oid	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-absent-values-name-attribute-without-a-short-name	json	/results/0/crls/1/issuer/rdns/1/0/value	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-absent-values-name-attribute-without-a-short-name	json	/results/0/crls/1/issuer/rdns/1/0/asn1_tag	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-absent-values-name-attribute-without-a-short-name	json	/results/0/crls/1/issuer/rdns/1/0/raw_value_hex	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-absent-values-name-attribute-without-a-short-name	json_absent	/results/0/crls/1/issuer/rdns/1/0/name	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+cli-absent-values-required-eku-without-a-name	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.4.1.311.54.1.2"
+cli-absent-values-required-eku-without-a-name	json_absent	/results/0/signatures/0/trust/required_eku/name	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out
+cli-absent-values-crl-without-next-update	json	/results/0/crls/0/next_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1800001000
+cli-absent-values-crl-without-next-update	json	/results/0/crls/1/role	reason:one-role
+cli-absent-values-crl-without-next-update	json_absent	/results/0/crls/1/next_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out
+cli-absent-values-certificate-without-eku-or-path-length	json	/results/0/signatures/0/certificate/basic_constraints/critical	case:cli-absent-values-parse-certificate-without-eku-or-path-length:/results/0/signatures/0/certificate_choices/0/certificate/basic_constraints/critical
+cli-absent-values-certificate-without-eku-or-path-length	json	/results/0/signatures/0/certificate/basic_constraints/ca	case:cli-absent-values-parse-certificate-without-eku-or-path-length:/results/0/signatures/0/certificate_choices/0/certificate/basic_constraints/ca
+cli-absent-values-certificate-without-eku-or-path-length	json_absent	/results/0/signatures/0/certificate/basic_constraints/path_length	case:cli-absent-values-parse-certificate-without-eku-or-path-length:/results/0/signatures/0/certificate_choices/0/certificate/basic_constraints/path_length
+cli-absent-values-extended-key-usage-without-a-name	json	/results/0/signatures/0/certificate/extended_key_usage/critical	case:cli-absent-values-parse-extended-key-usage-without-a-name:/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/critical
+cli-absent-values-extended-key-usage-without-a-name	length	/results/0/signatures/0/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+cli-absent-values-extended-key-usage-without-a-name	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/oid	case:cli-absent-values-parse-extended-key-usage-without-a-name:/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/0/oid
+cli-absent-values-extended-key-usage-without-a-name	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/name	case:cli-absent-values-parse-extended-key-usage-without-a-name:/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/0/name
+cli-absent-values-extended-key-usage-without-a-name	json	/results/0/signatures/0/certificate/extended_key_usage/usages/1/oid	case:cli-absent-values-parse-extended-key-usage-without-a-name:/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/1/oid
+cli-absent-values-extended-key-usage-without-a-name	json_absent	/results/0/signatures/0/certificate/extended_key_usage/usages/1/name	case:cli-absent-values-parse-extended-key-usage-without-a-name:/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/1/name
+ps-007-script	length	/results/0/signatures/0/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+ps-007-script	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/oid	test:tests/cli/signer_certificates.rs::an_msi_and_a_powershell_signer_name_the_code_signing_purpose
+ps-007-script	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/name	test:tests/cli/signer_certificates.rs::an_msi_and_a_powershell_signer_name_the_code_signing_purpose
+rdp-009-trusted	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+cms-012-good-pe-certificate-choice	length	/results/0/signatures/0/unverified_certificate_choices	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cms-012-good-pe-certificate-choice	json	/results/0/signatures/0/unverified_certificate_choices/0/tag	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	161
+cms-012-good-pe-certificate-choice	json	/results/0/signatures/0/unverified_certificate_choices/0/der	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"a181f730819da123a421301f311d301b06035504030c1472737369672074657374207075626c69736865723023a421301f311d301b06035504030c1472737369672074657374207075626c6973686572300a06082a8648ce3d04030202012a3022180f32303237303131353037353832305a180f32303237303131353038303134305a301e301c06032a030431150c13746573742d6f6e6c7920617474726962757465300a06082a8648ce3d04030203490030460221009be5a43587ec1a3989870458b9a8f717e1ec7ce253b7bee88df904d30824791a022100d00e9e5371f1628aa201593e744bf5fcdc0b5cae5d30d35240b7eca0a03b7a09"
+cms-012-good-rfc3161-certificate-choice	length	/results/0/signatures/0/timestamp_verification/unverified_certificate_choices	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+cms-012-good-rfc3161-certificate-choice	json	/results/0/signatures/0/timestamp_verification/unverified_certificate_choices/0/tag	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	161
+cms-012-good-rfc3161-certificate-choice	json	/results/0/signatures/0/timestamp_verification/unverified_certificate_choices/0/der	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"a181f730819da123a421301f311d301b06035504030c1472737369672074657374207075626c69736865723023a421301f311d301b06035504030c1472737369672074657374207075626c6973686572300a06082a8648ce3d04030202012a3022180f32303237303131353037353832305a180f32303237303131353038303134305a301e301c06032a030431150c13746573742d6f6e6c7920617474726962757465300a06082a8648ce3d04030203490030460221009be5a43587ec1a3989870458b9a8f717e1ec7ce253b7bee88df904d30824791a022100d00e9e5371f1628aa201593e744bf5fcdc0b5cae5d30d35240b7eca0a03b7a09"
+time-004-fraction-before-the-validation-second	length	/results/0/signatures/0/timestamp_verification/unverified_certificate_choices	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+time-004-fraction-before-the-validation-second	json	/results/0/signatures/0/timestamp_verification/unverified_certificate_choices/0/tag	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	161
+time-004-fraction-before-the-validation-second	json	/results/0/signatures/0/timestamp_verification/unverified_certificate_choices/0/der	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"a181f730819da123a421301f311d301b06035504030c1472737369672074657374207075626c69736865723023a421301f311d301b06035504030c1472737369672074657374207075626c6973686572300a06082a8648ce3d04030202012a3022180f32303237303131353037353832305a180f32303237303131353038303134305a301e301c06032a030431150c13746573742d6f6e6c7920617474726962757465300a06082a8648ce3d04030203490030460221009be5a43587ec1a3989870458b9a8f717e1ec7ce253b7bee88df904d30824791a022100d00e9e5371f1628aa201593e744bf5fcdc0b5cae5d30d35240b7eca0a03b7a09"
+policy-007-trusted-pe	length	/results/0/signatures/0/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+policy-007-trusted-pe	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/oid	case:cli-report-vocabulary-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/0/oid
+policy-007-trusted-pe	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/name	case:cli-report-vocabulary-parse-purpose-and-attribute-names:/results/0/signatures/0/certificate_choices/0/certificate/extended_key_usage/usages/0/name
+rdp-003-code-signing-and-server-auth	json	/results/0/signatures/0/certificate/extended_key_usage/critical	test:tests/cli/signer_certificates.rs::an_rdp_signer_lists_its_purposes_in_the_order_of_the_extension
+rdp-003-code-signing-and-server-auth	length	/results/0/signatures/0/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+rdp-003-code-signing-and-server-auth	json	/results/0/signatures/0/certificate/extended_key_usage/usages/0/oid	test:tests/cli/signer_certificates.rs::an_rdp_signer_lists_its_purposes_in_the_order_of_the_extension
+rdp-003-code-signing-and-server-auth	json	/results/0/signatures/0/certificate/extended_key_usage/usages/1/oid	test:tests/cli/signer_certificates.rs::an_rdp_signer_lists_its_purposes_in_the_order_of_the_extension
+path-003-good-basic	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-013-good-integrity-only-leaf-malformed-bc	length	/results/0/signatures/0/certificate/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-leaf-malformed-bc	json	/results/0/signatures/0/certificate/undecoded_extensions/0/oid	case:path-015-good-parse-leaf-malformed-bc:/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-leaf-malformed-bc	json	/results/0/signatures/0/certificate/undecoded_extensions/0/reason	case:path-015-good-parse-leaf-malformed-bc:/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-leaf-malformed-ku	length	/results/0/signatures/0/certificate/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-leaf-malformed-ku	json	/results/0/signatures/0/certificate/undecoded_extensions/0/oid	case:path-015-good-parse-leaf-malformed-ku:/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-leaf-malformed-ku	json	/results/0/signatures/0/certificate/undecoded_extensions/0/reason	case:path-015-good-parse-leaf-malformed-ku:/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-leaf-malformed-eku	length	/results/0/signatures/0/certificate/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-leaf-malformed-eku	json	/results/0/signatures/0/certificate/undecoded_extensions/0/oid	case:path-015-good-parse-leaf-malformed-eku:/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-leaf-malformed-eku	json	/results/0/signatures/0/certificate/undecoded_extensions/0/reason	case:path-015-good-parse-leaf-malformed-eku:/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-ca-malformed-bc	length	/results/0/signatures/0/embedded_certificates	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+path-013-good-integrity-only-ca-malformed-bc	json	/results/0/signatures/0/embedded_certificates/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	{}
+path-013-good-integrity-only-ca-malformed-bc	length	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-ca-malformed-bc	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/oid	case:path-015-good-parse-ca-malformed-bc:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-ca-malformed-bc	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/reason	case:path-015-good-parse-ca-malformed-bc:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-ca-malformed-ku	length	/results/0/signatures/0/embedded_certificates	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+path-013-good-integrity-only-ca-malformed-ku	json	/results/0/signatures/0/embedded_certificates/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	{}
+path-013-good-integrity-only-ca-malformed-ku	length	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-ca-malformed-ku	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/oid	case:path-015-good-parse-ca-malformed-ku:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-ca-malformed-ku	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/reason	case:path-015-good-parse-ca-malformed-ku:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-ca-malformed-eku	length	/results/0/signatures/0/embedded_certificates	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+path-013-good-integrity-only-ca-malformed-eku	json	/results/0/signatures/0/embedded_certificates/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	{}
+path-013-good-integrity-only-ca-malformed-eku	length	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-ca-malformed-eku	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/oid	case:path-015-good-parse-ca-malformed-eku:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-ca-malformed-eku	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/reason	case:path-015-good-parse-ca-malformed-eku:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-rdp-leaf-malformed-eku	length	/results/0/signatures/0/certificate/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-rdp-leaf-malformed-eku	json	/results/0/signatures/0/certificate/undecoded_extensions/0/oid	test:tests/cli/signer_certificates.rs::an_rdp_signer_marks_the_extended_key_usage_it_cannot_decode
+path-013-good-integrity-only-rdp-leaf-malformed-eku	json	/results/0/signatures/0/certificate/undecoded_extensions/0/reason	test:tests/cli/signer_certificates.rs::an_rdp_signer_marks_the_extended_key_usage_it_cannot_decode
+path-013-good-ca-malformed-first	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-013-good-ca-malformed-bc-first	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-013-good-ca-malformed-bc-first	length	/results/0/signatures/0/embedded_certificates	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	3
+path-013-good-ca-malformed-bc-first	json	/results/0/signatures/0/embedded_certificates/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	{}
+path-013-good-ca-malformed-bc-first	length	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-ca-malformed-bc-first	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/oid	case:path-015-good-parse-ca-malformed-bc-first:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/oid
+path-013-good-ca-malformed-bc-first	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/reason	case:path-015-good-parse-ca-malformed-bc-first:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/reason
+path-013-good-ca-malformed-bc-first	json	/results/0/signatures/0/embedded_certificates/2	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	{}
+path-013-good-integrity-only-tsa-malformed-ski	json	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/ca	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/ca
+path-013-good-integrity-only-tsa-malformed-ski	json	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/critical	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/critical
+path-013-good-integrity-only-tsa-malformed-ski	json	/results/0/signatures/0/timestamp_verification/certificate/key_usage/critical	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/key_usage/critical
+path-013-good-integrity-only-tsa-malformed-ski	length	/results/0/signatures/0/timestamp_verification/certificate/key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+path-013-good-integrity-only-tsa-malformed-ski	json	/results/0/signatures/0/timestamp_verification/certificate/key_usage/usages/0	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/key_usage/usages/0
+path-013-good-integrity-only-tsa-malformed-ski	json	/results/0/signatures/0/timestamp_verification/certificate/key_usage/usages/1	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/key_usage/usages/1
+path-013-good-integrity-only-tsa-malformed-ski	json	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/critical	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage/critical
+path-013-good-integrity-only-tsa-malformed-ski	length	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-tsa-malformed-ski	json	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/usages/0/name	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage/usages/0/name
+path-013-good-integrity-only-tsa-malformed-ski	json	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/usages/0/oid	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage/usages/0/oid
+path-013-good-integrity-only-tsa-malformed-ski	json_absent	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions
+path-013-good-integrity-only-tsa-malformed-ski	json_absent	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/path_length	case:path-015-good-parse-tsa-malformed-ski:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/path_length
+path-013-good-integrity-only-tsa-malformed-eku	length	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-tsa-malformed-eku	json	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions/0/oid	case:path-015-good-parse-tsa-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-tsa-malformed-eku	json	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions/0/reason	case:path-015-good-parse-tsa-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-tsa-malformed-eku	json_absent	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage	case:path-015-good-parse-tsa-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage
+path-013-good-integrity-only-tsa-malformed-bc	json	/results/0/signatures/0/timestamp_verification/certificate/key_usage/critical	case:path-015-good-parse-tsa-malformed-bc:/results/0/signatures/0/certificate_choices/2/certificate/key_usage/critical
+path-013-good-integrity-only-tsa-malformed-bc	length	/results/0/signatures/0/timestamp_verification/certificate/key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+path-013-good-integrity-only-tsa-malformed-bc	json	/results/0/signatures/0/timestamp_verification/certificate/key_usage/usages/0	case:path-015-good-parse-tsa-malformed-bc:/results/0/signatures/0/certificate_choices/2/certificate/key_usage/usages/0
+path-013-good-integrity-only-tsa-malformed-bc	json	/results/0/signatures/0/timestamp_verification/certificate/key_usage/usages/1	case:path-015-good-parse-tsa-malformed-bc:/results/0/signatures/0/certificate_choices/2/certificate/key_usage/usages/1
+path-013-good-integrity-only-tsa-malformed-bc	json	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/critical	case:path-015-good-parse-tsa-malformed-bc:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage/critical
+path-013-good-integrity-only-tsa-malformed-bc	length	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-tsa-malformed-bc	json	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/usages/0/name	case:path-015-good-parse-tsa-malformed-bc:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage/usages/0/name
+path-013-good-integrity-only-tsa-malformed-bc	json	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/usages/0/oid	case:path-015-good-parse-tsa-malformed-bc:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage/usages/0/oid
+path-013-good-integrity-only-tsa-malformed-bc	length	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-tsa-malformed-bc	json	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions/0/oid	case:path-015-good-parse-tsa-malformed-bc:/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-tsa-malformed-bc	json	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions/0/reason	case:path-015-good-parse-tsa-malformed-bc:/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-tsa-malformed-bc	json_absent	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints	case:path-015-good-parse-tsa-malformed-bc:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints
+path-013-good-integrity-only-tsa-malformed-ku	json	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/ca	case:path-015-good-parse-tsa-malformed-ku:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/ca
+path-013-good-integrity-only-tsa-malformed-ku	json	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/critical	case:path-015-good-parse-tsa-malformed-ku:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/critical
+path-013-good-integrity-only-tsa-malformed-ku	json	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/critical	case:path-015-good-parse-tsa-malformed-ku:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage/critical
+path-013-good-integrity-only-tsa-malformed-ku	length	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-tsa-malformed-ku	json	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/usages/0/name	case:path-015-good-parse-tsa-malformed-ku:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage/usages/0/name
+path-013-good-integrity-only-tsa-malformed-ku	json	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage/usages/0/oid	case:path-015-good-parse-tsa-malformed-ku:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage/usages/0/oid
+path-013-good-integrity-only-tsa-malformed-ku	length	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-tsa-malformed-ku	json	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions/0/oid	case:path-015-good-parse-tsa-malformed-ku:/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-tsa-malformed-ku	json	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions/0/reason	case:path-015-good-parse-tsa-malformed-ku:/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-tsa-malformed-ku	json_absent	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/path_length	case:path-015-good-parse-tsa-malformed-ku:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/path_length
+path-013-good-integrity-only-tsa-malformed-ku	json_absent	/results/0/signatures/0/timestamp_verification/certificate/key_usage	case:path-015-good-parse-tsa-malformed-ku:/results/0/signatures/0/certificate_choices/2/certificate/key_usage
+path-013-good-integrity-only-tsa-counter-malformed-eku	json	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/ca	case:path-015-good-parse-tsa-counter-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/ca
+path-013-good-integrity-only-tsa-counter-malformed-eku	json	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/critical	case:path-015-good-parse-tsa-counter-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/critical
+path-013-good-integrity-only-tsa-counter-malformed-eku	json	/results/0/signatures/0/timestamp_verification/certificate/key_usage/critical	case:path-015-good-parse-tsa-counter-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/key_usage/critical
+path-013-good-integrity-only-tsa-counter-malformed-eku	length	/results/0/signatures/0/timestamp_verification/certificate/key_usage/usages	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+path-013-good-integrity-only-tsa-counter-malformed-eku	json	/results/0/signatures/0/timestamp_verification/certificate/key_usage/usages/0	case:path-015-good-parse-tsa-counter-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/key_usage/usages/0
+path-013-good-integrity-only-tsa-counter-malformed-eku	json	/results/0/signatures/0/timestamp_verification/certificate/key_usage/usages/1	case:path-015-good-parse-tsa-counter-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/key_usage/usages/1
+path-013-good-integrity-only-tsa-counter-malformed-eku	length	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-013-good-integrity-only-tsa-counter-malformed-eku	json	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions/0/oid	case:path-015-good-parse-tsa-counter-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions/0/oid
+path-013-good-integrity-only-tsa-counter-malformed-eku	json	/results/0/signatures/0/timestamp_verification/certificate/undecoded_extensions/0/reason	case:path-015-good-parse-tsa-counter-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/undecoded_extensions/0/reason
+path-013-good-integrity-only-tsa-counter-malformed-eku	json_absent	/results/0/signatures/0/timestamp_verification/certificate/basic_constraints/path_length	case:path-015-good-parse-tsa-counter-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/basic_constraints/path_length
+path-013-good-integrity-only-tsa-counter-malformed-eku	json_absent	/results/0/signatures/0/timestamp_verification/certificate/extended_key_usage	case:path-015-good-parse-tsa-counter-malformed-eku:/results/0/signatures/0/certificate_choices/2/certificate/extended_key_usage
+path-014-good-integrity-only-leaf-repeated-eku	length	/results/0/signatures/0/certificate/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-014-good-integrity-only-leaf-repeated-eku	json	/results/0/signatures/0/certificate/undecoded_extensions/0/oid	case:path-015-good-parse-leaf-repeated-eku:/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions/0/oid
+path-014-good-integrity-only-leaf-repeated-eku	json	/results/0/signatures/0/certificate/undecoded_extensions/0/reason	case:path-015-good-parse-leaf-repeated-eku:/results/0/signatures/0/certificate_choices/0/certificate/undecoded_extensions/0/reason
+path-014-good-integrity-only-ca-repeated-bc	length	/results/0/signatures/0/embedded_certificates	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	2
+path-014-good-integrity-only-ca-repeated-bc	json	/results/0/signatures/0/embedded_certificates/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	{}
+path-014-good-integrity-only-ca-repeated-bc	length	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-014-good-integrity-only-ca-repeated-bc	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/oid	case:path-015-good-parse-ca-repeated-bc:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/oid
+path-014-good-integrity-only-ca-repeated-bc	json	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/reason	case:path-015-good-parse-ca-repeated-bc:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/reason
+path-014-good-ca-repeated-first	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-014-good-ca-repeated-san-first	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-003-good-leaf-no-bc	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-008-good-leaf-no-ku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-006-good-leaf-noncritical	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-006-good-ca-noncritical	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-008-good-ca-no-ku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-good-ca-good-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-033-ca-extension-oid-wide-arc	contains	/results/0/signatures/0/embedded_certificates/1/extensions/4/oid	case:path-033-parse-ca-extension-oid-wide-arc:/results/0/signatures/0/certificate_choices/1/certificate/extensions/4/oid
+path-033-leaf-name-oid-wide-arc	json_absent	/results/0/signatures/0/certificate/subject/rdns/1/0/name	case:path-033-parse-leaf-name-oid-wide-arc:/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/1/0/name
+path-033-leaf-name-oid-wide-arc	contains	/results/0/signatures/0/certificate/subject/rdns/1/0/oid	case:path-033-parse-leaf-name-oid-wide-arc:/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/1/0/oid
+path-033-ca-eku-padded-purpose-is-not-reported-as-another-oid	json_absent	/results/0/signatures/0/embedded_certificates/1/extended_key_usage	case:path-033-parse-ca-eku-padded-purpose:/results/0/signatures/0/certificate_choices/1/certificate/extended_key_usage
+path-033-ca-eku-padded-purpose-is-not-reported-as-another-oid	contains	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/oid	case:path-033-parse-ca-eku-padded-purpose:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/oid
+path-033-ca-eku-padded-purpose-is-not-reported-as-another-oid	contains	/results/0/signatures/0/embedded_certificates/1/undecoded_extensions/0/reason	case:path-033-parse-ca-eku-padded-purpose:/results/0/signatures/0/certificate_choices/1/certificate/undecoded_extensions/0/reason
+path-007-good-leaf-no-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-good-leaf-no-eku-cross-root-under-other-root	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-good-leaf-no-eku-cross-root-under-other-root-and-root	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-good-leaf-no-eku-eku-issuer-first	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-msi-good-leaf-no-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-cab-good-leaf-no-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-msp-good-leaf-no-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-navx-good-leaf-no-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-powershell-good-leaf-no-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-psxml-good-leaf-no-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-wsh-good-leaf-no-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-good-leaf-no-eku-under-constrained-root	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-good-leaf-no-eku-under-ca-app-policies	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-good-leaf-no-eku-under-root-app-policies	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-007-good-leaf-app-policies-no-eku	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-004-good-pathlen	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-005-good-name-good	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-002-good-wrong-key-first	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-002-good-wrong-key-last	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-010-good-cross-first	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-010-good-cross-last	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-010-good-cycle-escape	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-010-good-cycle-escape-reversed	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-009-good-ca-ku-first	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-009-good-ca-ku-last	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-010-good-cross-other-root	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-011-good-root-expired	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-011-good-root-profile	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-005-good-root-name	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-022-good-email-subject	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-022-good-email-subject-beside-dns-name	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-022-good-smtp-utf8-mailbox	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-022-good-no-email-under-email-constraint	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-012-good-root-selection	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+trust-006-good	json	/results/0/crls/0/role	reason:one-role
+trust-007-duplicates	json	/results/0/crls/0/role	reason:one-role
+trust-006-whitespace	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-76-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-crls-76-crl	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-40-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-one-line-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-ragged-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-begin-space-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-body-leading-space-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-body-trailing-space-roots	json	/results/0/crls/0/role	reason:one-role
+trust-006-roots-ff-between-roots	json	/results/0/crls/0/role	reason:one-role
+trust-006-roots-tab-between-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-crls-begin-space-crl	json	/results/0/crls/0/role	reason:one-role
+trust-009-crls-body-leading-space-crl	json	/results/0/crls/0/role	reason:one-role
+trust-009-crls-body-trailing-space-crl	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-body-inner-space-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-begin-blank-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-body-lead-253-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-begin-blank-lead-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-begin-blank-inner-tab-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-body-cr-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-body-mid-cr-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-crcrlf-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-crlf-begin-blank-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-begin-253-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-begin-blank-trail-tab-roots	json	/results/0/crls/0/role	reason:one-role
+trust-009-roots-begin-blank-trail-space-roots	json	/results/0/crls/0/role	reason:one-role
+trust-006-end-space	json	/results/0/crls/0/role	reason:one-role
+trust-006-end-space	json	/results/0/crls/1/role	reason:one-role
+trust-003-root-v1	json	/results/0/crls/0/role	reason:one-role
+trust-007-repeats-over-limits	json	/results/0/crls/0/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/0/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/1/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/2/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/3/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/4/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/5/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/6/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/7/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/8/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/9/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/10/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/11/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/12/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/13/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/14/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/15/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/16/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/17/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/18/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/19/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/20/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/21/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/22/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/23/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/24/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/25/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/26/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/27/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/28/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/29/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/30/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/31/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/32/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/33/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/34/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/35/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/36/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/37/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/38/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/39/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/40/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/41/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/42/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/43/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/44/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/45/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/46/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/47/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/48/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/49/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/50/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/51/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/52/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/53/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/54/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/55/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/56/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/57/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/58/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/59/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/60/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/61/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/62/role	reason:one-role
+limit-002-64-fetched-crls-load	json	/results/0/crls/63/role	reason:one-role
+time-003-expired-timestamped	json	/results/0/signatures/0/timestamp_verification/trust/lifetime_signing	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	false
+time-001-lifetime-valid	json	/results/0/signatures/0/timestamp_verification/trust/lifetime_signing	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	false
+time-001-lifetime-untimestamped	json	/results/0/signatures/0/trust/lifetime_signing	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	true
+time-006-untimestamped-at-not-before	json	/results/0/signatures/0/trust/lifetime_signing	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	false
+time-006-untimestamped-at-not-after	json	/results/0/signatures/0/trust/lifetime_signing	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	false
+time-003-nested-expired-timestamped	json	/results/0/signatures/0/trust/lifetime_signing	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	false
+crl-041-universal-string-issuer-matches-a-utf8-subject	length	/results/0/crls/0/issuer/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+crl-041-universal-string-issuer-matches-a-utf8-subject	length	/results/0/crls/0/issuer/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+crl-041-universal-string-issuer-matches-a-utf8-subject	json	/results/0/crls/0/issuer/rdns/0/0/oid	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+crl-041-universal-string-issuer-matches-a-utf8-subject	json	/results/0/crls/0/issuer/rdns/0/0/asn1_tag	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+crl-041-universal-string-issuer-matches-a-utf8-subject	json	/results/0/crls/0/issuer/rdns/0/0/value	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+crl-041-universal-string-issuer-matches-a-utf8-subject	json	/results/0/crls/0/issuer/rdns/0/0/raw_value_hex	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good	length	/results/0/crls/0/issuer/rdns	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good	length	/results/0/crls/0/issuer/rdns/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good	json	/results/0/crls/0/issuer/rdns/0/0/oid	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good	json	/results/0/crls/0/issuer/rdns/0/0/asn1_tag	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+path-034-crl-without-next-update-with-a-universal-string-issuer-decides-good	json	/results/0/crls/0/issuer/rdns/0/0/value	test:engine/tests/x509.rs::a_crl_issuer_keeps_the_string_type_and_the_value_of_each_attribute
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	length	/results/0/crls/0/issuer/common_names	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json	/results/0/crls/0/issuer/common_names/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"unrelated test root"
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json	/results/0/crls/0/this_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1799999900
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json	/results/0/crls/0/next_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1800001000
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json	/results/0/crls/0/role	reason:one-role
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	length	/results/0/crls/1/issuer/common_names	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json	/results/0/crls/1/issuer/common_names/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"rssig test root"
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json	/results/0/crls/1/this_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1799999900
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json	/results/0/crls/1/next_update	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1800001000
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json	/results/0/crls/1/signature_algorithm/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json	/results/0/crls/1/role	reason:one-role
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json_absent	/results/0/crls/0/der_hex	test:tests/cli/include.rs::the_options_add_only_certificates_and_pem
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json_absent	/results/0/crls/0/revoked_certificates	test:tests/cli/include.rs::the_options_add_only_certificates_and_pem
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json_absent	/results/0/crls/1/der_hex	test:tests/cli/include.rs::the_options_add_only_certificates_and_pem
+crl-065-a-result-lists-each-crl-once-by-digest-and-header	json_absent	/results/0/crls/1/revoked_certificates	test:tests/cli/include.rs::the_options_add_only_certificates_and_pem
+crl-065-a-revocation-set-aside-under-any-keeps-its-crl-and-entries	json	/results/0/crls/0/role	reason:one-role
+crl-065-a-revocation-set-aside-under-any-keeps-its-crl-and-entries	json_absent	/results/0/crls/0/der_hex	test:tests/cli/include.rs::the_options_add_only_certificates_and_pem
+crl-065-a-revocation-set-aside-under-any-keeps-its-crl-and-entries	json_absent	/results/0/crls/0/revoked_certificates	test:tests/cli/include.rs::the_options_add_only_certificates_and_pem
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	length	/results/0/crls/0/issuer/common_names	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	1
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/issuer/common_names/0	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"rssig test                                                                                                                                                                                                                                  root"
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/role	reason:one-role
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	length	/results/0/crls/0/extensions	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	9
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/0/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/0/critical	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/0/value_der_hex	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/1/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/1/critical	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/1/value_der_hex	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/2/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/2/critical	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/2/value_der_hex	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/3/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/3/critical	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/3/value_der_hex	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/4/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/4/critical	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/4/value_der_hex	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/5/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/5/critical	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/5/value_der_hex	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/6/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/6/critical	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/6/value_der_hex	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/7/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/7/critical	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/7/value_der_hex	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/8/oid	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/8/critical	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json	/results/0/crls/0/extensions/8/value_der_hex	test:engine/tests/x509.rs::a_crl_gives_its_signature_algorithm_and_each_extension_whole
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json_absent	/results/0/crls/0/issuer_length	test:tests/cli/include.rs::the_options_add_only_certificates_and_pem
+crl-065-a-result-lists-in-full-the-crl-a-failure-cuts	json_absent	/results/0/crls/0/extensions_omitted	test:tests/cli/include.rs::the_options_add_only_certificates_and_pem
+cli-include-certificates-lists-each-certificate-once-as-pem	length	/results/0/crls	case:cli-include-crls-gives-each-crl-its-pem:/results/0/crls
+cli-include-certificates-lists-each-certificate-once-as-pem	json	/results/0/crls/0/sha256	case:cli-include-crls-gives-each-crl-its-pem:/results/0/crls/0/sha256
+cli-include-without-the-option-a-result-holds-no-pem	length	/results/0/crls	case:cli-include-crls-gives-each-crl-its-pem:/results/0/crls
+cli-include-without-the-option-a-result-holds-no-pem	json	/results/0/crls/0/sha256	case:cli-include-crls-gives-each-crl-its-pem:/results/0/crls/0/sha256
+path-022-good-email-name-permitted	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-022-good-email-name-not-excluded	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-022-good-email-subject-permitted	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+path-022-good-smtp-utf8-mailbox-permitted	json	/results/0/signatures/0/trust/required_eku/oid	test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out	"1.3.6.1.5.5.7.3.3"
+time-003-expired-timestamped	json	/results/0/signatures/0/timestamp_verification/trust/validation_time	test:tests/cli/validation_time.rs::time_expired_timestamped_signer_is_validated_at_timestamp
+time-001-lifetime-valid	json	/results/0/signatures/0/timestamp_verification/trust/validation_time	test:tests/cli/validation_time.rs::time_lifetime_signing_valid_signer_is_validated_at_validation_time
+time-005-tsa-intermediate-not-after-fraction-rollover	json	/results/0/signatures/0/timestamp_verification/trust/validation_time	test:tests/cli/validation_time.rs::time_tsa_fraction_after_not_after_selects_the_issuer_still_valid
+tsa-007-good-integrity-only	json_absent	/results/0/signatures/0/timestamp_verification/trust	case:cli-path-list-an-integrity-only-result-names-no-path:/results/0/signatures/0/timestamp/path
+cli-absent-values-integrity-only-signature-without-trust-or-timestamp-trust	json_absent	/results/0/signatures/0/timestamp_verification/trust	case:cli-path-list-an-integrity-only-result-names-no-path:/results/0/signatures/0/timestamp/path

@@ -653,16 +653,86 @@ fn check_no_null(actual: &Value, pointer: &str, failures: &mut Vec<String>) {
     }
 }
 
+/// What an accepted file's answer may take, in octets of compact JSON, when
+/// the command has no `--include`: [`ANSWER_BYTES`], and for each signature
+/// [`SIGNATURE_BYTES`], and for each certificate the answer names (a
+/// signature's `signer`, each element of its `path`, and the same of its
+/// `timestamp`) [`NAME_BYTES`], which holds a subject of 1,024 octets as text
+/// and the warnings about the certificate (docs/limit.md, LIMIT-007).
+/// Outside the bound: the command's own `file`, `file_hex` and `ok`; `rdp`,
+/// `appx` and `crl_retrieval`, which grow with the file or the retrieval;
+/// a signature's `digests.page_hashes`, which has an entry for each page of a
+/// PE; and the `error` of a signature that failed under `--signatures any`,
+/// which is an error object of its own size, as a rejected file's is.
+const ANSWER_BYTES: usize = 1024;
+const SIGNATURE_BYTES: usize = 1024;
+const NAME_BYTES: usize = 8 * 1024;
+
+/// The octets of an accepted result that [`ANSWER_BYTES`] and the two
+/// allowances bound, and the bound.
+fn answer_size(result: &Value) -> (usize, usize) {
+    let mut answer = result.clone();
+    let members = answer.as_object_mut().expect("a result is an object");
+    for outside in ["file", "file_hex", "ok", "rdp", "appx", "crl_retrieval"] {
+        members.remove(outside);
+    }
+    let names = |named: &Value| {
+        usize::from(named.get("signer").is_some()) + named["path"].as_array().map_or(0, Vec::len)
+    };
+    let (mut signatures, mut named) = (0, 0);
+    for signature in answer["signatures"].as_array_mut().into_iter().flatten() {
+        signatures += 1;
+        named += names(signature) + signature.get("timestamp").map_or(0, names);
+        if signature["verified"] == false {
+            signature.as_object_mut().unwrap().remove("error");
+        }
+        if let Some(digests) = signature["digests"].as_object_mut() {
+            digests.remove("page_hashes");
+        }
+    }
+    let size = serde_json::to_vec(&answer).unwrap().len();
+    (
+        size,
+        ANSWER_BYTES + SIGNATURE_BYTES * signatures + NAME_BYTES * named,
+    )
+}
+
+/// Every accepted result of a `verify` command without `--include` is
+/// within the bound of [`answer_size`].
+fn check_answer_size(command: &[String], output: &Value, failures: &mut Vec<String>) {
+    if command.first().map(String::as_str) != Some("verify")
+        || command.iter().any(|a| a.starts_with("--include"))
+    {
+        return;
+    }
+    let results = output["results"].as_array().into_iter().flatten();
+    for (number, result) in results.enumerate().filter(|(_, r)| r["ok"] == true) {
+        let (size, bound) = answer_size(result);
+        if size > bound {
+            failures.push(format!(
+                "/results/{number}: the answer takes {size} octets, over the {bound} its \
+                 signatures and the certificates it names allow"
+            ));
+        }
+    }
+}
+
 /// Every error object in the output (one with a `code` or a `message`), a
 /// per-file error or a `crl_retrieval.failures` entry, has a `detail` equal
 /// to its `message`, as docs/problems.md states for emitted errors (CLI
 /// candidate rule `problem-detail`, CRL-T060). A command document's own
-/// `type`, `title` and `detail` carry no `code` and are not error objects.
+/// `type`, `title` and `detail` carry no `code` and are not error objects,
+/// and neither is an entry of a `warnings` list, whose `code` says what
+/// qualifies an answer and which has no prose (LIMIT-T043).
 fn check_detail_is_message(actual: &Value, pointer: &str, failures: &mut Vec<String>) {
     match actual {
         Value::Object(object) => {
             let detail = object.get("detail").and_then(Value::as_str);
-            if (object.contains_key("code") || object.contains_key("message"))
+            let warning = pointer.rsplit_once('/').is_some_and(|(list, index)| {
+                list.ends_with("/warnings") && index.bytes().all(|b| b.is_ascii_digit())
+            });
+            if !warning
+                && (object.contains_key("code") || object.contains_key("message"))
                 && (detail.is_none() || detail != object.get("message").and_then(Value::as_str))
             {
                 failures.push(format!(
@@ -1704,6 +1774,7 @@ fn execute(case: &Case, parent: &Path, fixtures: &Path, fixture_prefix: &Path) -
         ));
     }
     check_detail_is_message(&output, "", &mut failures);
+    check_answer_size(&case.command, &output, &mut failures);
     check_no_debug_text(&output, error_variant_names(), "", &mut failures);
     for message in records.0.into_inner().unwrap() {
         RECORDS_CHECKED.set(RECORDS_CHECKED.get() + 1);
@@ -3011,42 +3082,25 @@ fn input_kind(fixtures: &Path, input: &str) -> String {
 /// Whether a case pins that its file verifies under `--no-revocation` with
 /// the mode reported (POLICY-008, POLICY-011): a `verify` command with
 /// `--no-revocation` and exit code 0 whose expected JSON gives every result
-/// `ok: true` and every signature it lists, a bundle member's included,
-/// `chain_trusted: true` and `revocation_checked: false`, with at least one
-/// signature per result. For a bundle (`bundle`), every result also lists
-/// at least one member (`appx.bundle_packages`), each with at least one
-/// signature.
+/// `ok: true`, a `policy` whose `trust` is `roots` and whose `revocation` is
+/// `none`, and at least one signature, each `verified: true`; and the same
+/// `policy` and signatures of every bundle member the result lists
+/// (`appx.bundle_packages[].verification`). For a bundle (`bundle`), every
+/// result also lists at least one member.
 fn pins_an_acceptance_without_revocation(case: &Case, bundle: bool) -> bool {
-    fn signatures_report_the_mode(value: &Value) -> bool {
-        match value {
-            Value::Object(map) => map.iter().all(|(key, value)| match key.as_str() {
-                "signatures" => value.as_array().is_some_and(|signatures| {
-                    signatures.iter().all(|s| {
-                        s["chain_trusted"] == true
-                            && s["revocation_checked"] == false
-                            && signatures_report_the_mode(s)
-                    })
-                }),
-                _ => signatures_report_the_mode(value),
-            }),
-            Value::Array(values) => values.iter().all(signatures_report_the_mode),
-            _ => true,
-        }
+    /// An answer, a file's or a bundle member's, that reports the mode.
+    fn reports_the_mode(answer: &Value) -> bool {
+        answer["policy"]["trust"] == "roots"
+            && answer["policy"]["revocation"] == "none"
+            && answer["signatures"].as_array().is_some_and(|signatures| {
+                !signatures.is_empty() && signatures.iter().all(|s| s["verified"] == true)
+            })
     }
-    let lists_signatures = |value: &Value| {
-        value["signatures"]
-            .as_array()
-            .is_some_and(|s| !s.is_empty())
-    };
-    let lists_members = |result: &Value| {
+    let members = |result: &Value| -> Vec<Value> {
         result["appx"]["bundle_packages"]
             .as_array()
-            .is_some_and(|members| {
-                !members.is_empty()
-                    && members
-                        .iter()
-                        .all(|member| lists_signatures(&member["verification"]))
-            })
+            .cloned()
+            .unwrap_or_default()
     };
     case.command.first().map(String::as_str) == Some("verify")
         && case.command.iter().any(|a| a == "--no-revocation")
@@ -3059,10 +3113,13 @@ fn pins_an_acceptance_without_revocation(case: &Case, bundle: bool) -> bool {
             .is_some_and(|results| {
                 !results.is_empty()
                     && results.iter().all(|result| {
+                        let members = members(result);
                         result["ok"] == true
-                            && lists_signatures(result)
-                            && (!bundle || lists_members(result))
-                            && signatures_report_the_mode(result)
+                            && reports_the_mode(result)
+                            && (!bundle || !members.is_empty())
+                            && members
+                                .iter()
+                                .all(|member| reports_the_mode(&member["verification"]))
                     })
             })
 }
@@ -3178,15 +3235,24 @@ fn mode_case(id: &str, command: &[&str], exit: u8, json: Value) -> Case {
     .unwrap()
 }
 
-/// The expected JSON of one result with these signatures.
-fn mode_result(signatures: &[(bool, bool)]) -> Value {
-    let signatures: Vec<Value> = signatures
-        .iter()
-        .map(|(trusted, checked)| {
-            serde_json::json!({ "chain_trusted": trusted, "revocation_checked": checked })
-        })
-        .collect();
-    serde_json::json!({ "results": [{ "ok": true, "signatures": signatures }] })
+/// The expected JSON of an answer with one verified signature, of a file
+/// whose path is anchored or not (`trusted`) and whose revocation is checked
+/// or not (`checked`).
+fn mode_answer(trusted: bool, checked: bool) -> Value {
+    serde_json::json!({
+        "policy": {
+            "trust": if trusted { "roots" } else { "none" },
+            "revocation": if checked { "crl" } else { "none" },
+        },
+        "signatures": [{ "verified": true }],
+    })
+}
+
+/// The expected JSON of one result that is such an answer.
+fn mode_result(trusted: bool, checked: bool) -> Value {
+    let mut result = mode_answer(trusted, checked);
+    result["ok"] = Value::Bool(true);
+    serde_json::json!({ "results": [result] })
 }
 
 /// [`kinds_unpinned_without_revocation`] counts a kind pinned only by an
@@ -3198,28 +3264,26 @@ fn mode_result(signatures: &[(bool, bool)]) -> Value {
 fn a_kind_is_pinned_without_revocation_only_by_an_acceptance_reporting_the_mode() {
     let no_revocation = ["verify", "--no-revocation"];
     let member = |members: Value| {
-        let mut json = mode_result(&[(true, false)]);
+        let mut json = mode_result(true, false);
         json["results"][0]["appx"] = serde_json::json!({ "bundle_packages": members });
         json
     };
     let listed = |trusted: bool, checked: bool| {
-        member(serde_json::json!([{ "verification": { "signatures": [
-            { "chain_trusted": trusted, "revocation_checked": checked }
-        ] } }]))
+        member(serde_json::json!([{ "verification": mode_answer(trusted, checked) }]))
+    };
+    let with_signatures = |signatures: Value| {
+        let mut json = mode_result(true, false);
+        json["results"][0]["signatures"] = signatures;
+        json
     };
     for kind in ["kind", "kind (bundle)"] {
-        let full = mode_case(
-            "full",
-            &["verify", "--time"],
-            0,
-            mode_result(&[(true, true)]),
-        );
+        let full = mode_case("full", &["verify", "--time"], 0, mode_result(true, true));
         let unpinned = |pin: Case| {
             kinds_unpinned_without_revocation(&[full.clone(), pin], |_| kind.to_owned())
         };
         let bundle = kind.ends_with(BUNDLE_KIND);
         let all = BTreeSet::from([kind.to_owned()]);
-        let good = mode_result(&[(true, false)]);
+        let good = mode_result(true, false);
         let expect = |pins: bool| if pins { BTreeSet::new() } else { all.clone() };
         for (pin, pins) in [
             (mode_case("pin", &no_revocation, 0, good.clone()), !bundle),
@@ -3254,20 +3318,40 @@ fn a_kind_is_pinned_without_revocation_only_by_an_acceptance_reporting_the_mode(
                 false,
             ),
             (
-                mode_case("empty", &no_revocation, 0, mode_result(&[])),
+                mode_case(
+                    "empty",
+                    &no_revocation,
+                    0,
+                    with_signatures(serde_json::json!([])),
+                ),
                 false,
             ),
+            // A signature that failed and was set aside, or one whose
+            // outcome the case does not give.
             (
-                mode_case("checked", &no_revocation, 0, mode_result(&[(true, true)])),
+                mode_case(
+                    "set-aside",
+                    &no_revocation,
+                    0,
+                    with_signatures(serde_json::json!([{"verified": true}, {"verified": false}])),
+                ),
                 false,
             ),
             (
                 mode_case(
-                    "untrusted",
+                    "outcome-unlisted",
                     &no_revocation,
                     0,
-                    mode_result(&[(false, false)]),
+                    with_signatures(serde_json::json!([{}])),
                 ),
+                false,
+            ),
+            (
+                mode_case("checked", &no_revocation, 0, mode_result(true, true)),
+                false,
+            ),
+            (
+                mode_case("untrusted", &no_revocation, 0, mode_result(false, false)),
                 false,
             ),
             (
@@ -3275,12 +3359,16 @@ fn a_kind_is_pinned_without_revocation_only_by_an_acceptance_reporting_the_mode(
                     "unpinned",
                     &no_revocation,
                     0,
-                    serde_json::json!({ "results": [{ "ok": true, "signatures": [{}] }] }),
+                    serde_json::json!({ "results": [{ "ok": true, "signatures": [{"verified": true}] }] }),
                 ),
                 false,
             ),
             (
                 mode_case("member-checked", &no_revocation, 0, listed(true, true)),
+                false,
+            ),
+            (
+                mode_case("member-untrusted", &no_revocation, 0, listed(false, false)),
                 false,
             ),
             (
@@ -3325,7 +3413,7 @@ fn a_kind_is_pinned_without_revocation_only_by_an_acceptance_reporting_the_mode(
                     0,
                     member(serde_json::json!([{ "verification": {} }])),
                 ),
-                !bundle,
+                false,
             ),
         ] {
             let id = pin.id.clone();
@@ -3348,7 +3436,7 @@ fn only_trusted_verification_with_revocation_asks_for_a_kind_to_be_pinned() {
         }))
         .unwrap()
     };
-    let checked = mode_result(&[(true, true)]);
+    let checked = mode_result(true, true);
     let cases = [
         mode_case("full", &["verify", "--time"], 0, checked.clone()),
         mode_case(
@@ -3370,7 +3458,7 @@ fn only_trusted_verification_with_revocation_asks_for_a_kind_to_be_pinned() {
             "pin-several",
             &["first", "other"],
             "--no-revocation",
-            mode_result(&[(true, false)]),
+            mode_result(true, false),
         ),
     ];
     assert_eq!(
@@ -3379,6 +3467,12 @@ fn only_trusted_verification_with_revocation_asks_for_a_kind_to_be_pinned() {
     );
 }
 
+/// The longest path of the fixtures directory the cases hold for. A result
+/// names its file by the path the command was given, so a case that a
+/// report limit decides (LIMIT-007) depends on that path's length: each has
+/// room for this one and no more is promised.
+const FIXTURES_PATH: usize = 160;
+
 #[test]
 fn cli_conforms_to_committed_json_specification() {
     let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
@@ -3386,6 +3480,12 @@ fn cli_conforms_to_committed_json_specification() {
         serde_json::from_slice(&std::fs::read(parent.join("cases.json")).unwrap()).unwrap();
     suite.validate().unwrap();
     let fixtures = parent.join(&suite.fixtures);
+    assert!(
+        fixtures.as_os_str().len() <= FIXTURES_PATH,
+        "the fixtures are {} octets of path deep; the cases a report limit decides hold up to \
+         {FIXTURES_PATH} (docs/testing.md, \"Portable CLI specification\")",
+        fixtures.as_os_str().len()
+    );
     let before = rssig_engine::path_differential_thread_counts();
     let crls_before = rssig_engine::crl_differential_thread_counts();
     let crosscheck_before = rssig_engine::revocation_crosscheck_thread_counts();
@@ -3939,6 +4039,72 @@ fn specification_a_problem_whose_detail_differs_from_its_message_fails() {
         check_detail_is_message(&object, "", &mut failures);
         assert_eq!(failures.len(), 1, "{object}");
     }
+    // A warning has a `code` and no prose, and is no error object; an error
+    // beside it, or under a member that only ends like the list, still is.
+    failures.clear();
+    check_detail_is_message(
+        &serde_json::json!({"results": [{
+            "warnings": [{"code": "trust_not_checked"}],
+            "signatures": [{"warnings": [{"code": "c", "path": "signer"}], "error": {"code": "c"}}],
+            "other_warnings": {"0": {"code": "c"}},
+        }]}),
+        "",
+        &mut failures,
+    );
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(failures[0].starts_with("/results/0/other_warnings/0: "));
+    assert!(failures[1].starts_with("/results/0/signatures/0/error: "));
+}
+
+#[test]
+fn specification_an_answer_over_its_size_bound_fails() {
+    let name = |subject: String| serde_json::json!({"sha256": "ab", "subject": subject});
+    let result = |filler: usize, error: usize| {
+        serde_json::json!({
+            "file": "f".repeat(4096), "ok": true, "format": "pe_authenticode",
+            "policy": {"trust": "roots"}, "warnings": [],
+            "rdp": {"unsigned_settings": ["s".repeat(4096)]},
+            "appx": {"components": ["c".repeat(4096)]},
+            "crl_retrieval": {"failures": ["r".repeat(4096)]},
+            "signatures": [
+                {"verified": true, "signer": name("CN=a".into()), "warnings": [],
+                 "path": [name("n".repeat(filler)), name("CN=root".into())],
+                 "digests": {"page_hashes": {"algorithm": "sha256", "value": "p".repeat(4096)}},
+                 "timestamp": {"signer": name("CN=tsa".into()), "path": [name("CN=tsa".into())]}},
+                {"verified": false, "warnings": [], "error": {"details": "e".repeat(error)}},
+            ],
+        })
+    };
+    // Two signatures and five named certificates; the command's members,
+    // those that grow with the file or the retrieval, and a failed
+    // signature's error are outside it.
+    let bound = ANSWER_BYTES + 2 * SIGNATURE_BYTES + 5 * NAME_BYTES;
+    let (empty, allowed) = answer_size(&result(0, 0));
+    assert_eq!(allowed, bound);
+    assert!(empty < 1024, "{empty}");
+    assert_eq!(answer_size(&result(0, 50_000)), (empty, bound));
+    assert_eq!(answer_size(&result(100, 0)).0, empty + 100);
+    let command = |words: &[&str]| words.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+    let failures = |words: &[&str], filler: usize, ok: bool| {
+        let mut one = result(filler, 0);
+        one["ok"] = Value::Bool(ok);
+        let mut failures = Vec::new();
+        let output = serde_json::json!({"results": [result(0, 0), one]});
+        check_answer_size(&command(words), &output, &mut failures);
+        failures
+    };
+    assert!(failures(&["verify"], bound - empty, true).is_empty());
+    let over = failures(&["verify"], bound - empty + 1, true);
+    assert_eq!(over.len(), 1, "{over:?}");
+    assert!(
+        over[0].starts_with("/results/1: the answer takes "),
+        "{over:?}"
+    );
+    // A rejected file, another command, and a result asked to hold more.
+    assert!(failures(&["verify"], bound, false).is_empty());
+    assert!(failures(&["parse"], bound, true).is_empty());
+    assert!(failures(&["verify", "--include", "crls"], bound, true).is_empty());
+    assert!(failures(&["verify", "--include=crls"], bound, true).is_empty());
 }
 
 #[test]

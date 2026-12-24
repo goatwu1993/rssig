@@ -36,7 +36,7 @@ opaque certificate metadata copies are charged separately. Candidate CA decoding
 in rssig's path check also consumes the shared byte allowance before parsing. Container integrity
 passes reserve four times stored input length, plus four times expanded ZIP entry
 lengths. The reservation is made for each signature, though a container is digested once
-for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028), whose reports also hold one list of its certificates (LIMIT-T037) and one report of each certificate of the SignedData that they, their timestamps and their paths name (LIMIT-T039), the one that list holds (LIMIT-T049), between them, though each is charged for its own. CMS content and SignerInfo bytes are additionally charged for each signer;
+for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028), whose results also hold one list of its certificates (LIMIT-T037) and one object of each certificate of the SignedData that they, their timestamps and their paths give (LIMIT-T039), the one that list holds (LIMIT-T049), between them, though each is charged for its own. CMS content and SignerInfo bytes are additionally charged for each signer;
 The path builder's algorithm adapter charges actual signed message bytes before each primitive.
 Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
 Every path search makes that reservation for the loaded roots and CRLs, though a verification's searches
@@ -47,14 +47,14 @@ tbsCertList once for its signature's digest algorithm, a check under another key
 It also sorts a CRL's entries by serial number once, when a certificate is first looked up in it, and
 each lookup then finds that serial's entries alone (LIMIT-T041), which the revocation rules read once
 for the verification, however often a CRL lists the serial (LIMIT-T044).
-A CRL its searches' results name is hashed once for them all, and reported without decoding it again (LIMIT-T044).
+A CRL its searches' results name is hashed once for them all, and given by the result without decoding it again (LIMIT-T044).
 What its extensions say of the certificates it covers is read once too, with the names of its issuingDistributionPoint and
 authorityKeyIdentifier sorted, so that a certificate's name is looked up among them, not compared with each; and two
 CRLs that only their bytes order are compared once (LIMIT-T046).
 No counter holds the order of a name's attributes: rssig puts those of each RDN in DER order before `der` reads them,
 in n log n, as `der` sorts a SET OF by insertion, in time quadratic in its members (LIMIT-T051).
 What a failed search's error holds of a CRL is bounded by no counter but by
-[CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)'s
+[CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem)'s
 figures, whatever the CRL holds: 16 entries, eight extensions of the CRL and three of an entry, and values
 and an issuer in full only up to 256 octets (32 in an entry), under 32 KiB of JSON in all (LIMIT-T045). A verification makes that part, the digests of
 the values not in full included, once for a CRL and once for each serial number whose entries a failure names.
@@ -73,29 +73,38 @@ over those of a certificate's own key together, which no try or count of signatu
 of a key and 18 in all, 4 octets each: whichever key is the own one, nine others are among them, and the ninth try is refused (LIMIT-011, LIMIT-T077). The bound on time: with 15,000 of them and
 60 CRLs, 50 paths and four RDP signers verify in at most 2.06 s, what LIMIT-012's costliest search takes
 (`certificates_of_the_signers_own_key_are_passed_over_together` prints the time, and asserts the memory below, with 1,000 CRLs too).
-What is decoded and reported is kept in lists with the room they need, and the certificates of a signature are dropped
-decoded once it is judged, before those nested in it are read.
-[What a verification holds and takes](#what-a-verification-holds-and-takes) states the bound.
-A `path` is within the bound: it holds a digest for each certificate of a path, and one text of the subject of each certificate of a
-SignedData, and of each configured root, whatever number of that SignedData's paths, or for a root of the verification's, name it. So that it can be asked for them, a result also keeps, asked or not, the octets of the certificates each
-RFC 3161 token carried, once for each token, and those of its store's CRLs, which are the store's own and outlive it with the result
-([library.md](library.md#a-result-names-each-path-and-holds-pem-when-asked)). A result asked for its certificates or its CRLs whole
-(`VerificationBundle::include_certificates` and `include_crls`, the command's `--include`) holds their PEM beside what the bound counts:
-at most seven fifths of the octets of each distinct certificate and of each CRL, and 64 octets for each; while a certificate read from
-its report is written, its own octets once more; and a digest, an entry and the markers for each.
-`what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes` pins the room of each PEM and that `unhex`, which reads a report's
-octets, takes exactly their room, and `a_pem_block_is_written_in_exactly_its_room` that a PEM's text has exactly its room; that the
+What is decoded is kept in lists with the room they need. Of a signature's certificates a result keeps the octets and the decoding;
+what the trust checks have read of them beside is dropped once the signature is judged, before those nested in it are read.
+[What a verification holds and takes](#what-a-verification-holds-and-takes) states the bound, which covers the result
+(a `Verification` or a `Rejection`) and the answer made of it (`Verification::answer` with `Include::none`, `Rejection::answer`).
+A result holds, for each certificate it gives (a signer, the certificates a SignedData carries, a path's, a timestamp's), its octets and
+its decoding once, shared by every signature, path and timestamp that gives it, and a configured root's once for the verification; it
+holds no report of a certificate, which `inspect::certificate` builds when asked. It keeps the octets and the decoding of the
+certificates each RFC 3161 token carried, once for each token, without their digests, which `Timestamp::certificates` makes when
+called, and the octets of its store's CRLs, which are the store's own and outlive it with the result.
+The answer names a certificate by its SHA-256 and its subject, a subject over PATH-042's cut by its length, and holds no certificate
+and no CRL: as compact JSON, outside `rdp`, `appx`, `crl_retrieval`, a signature's `digests.page_hashes` (the hash of each page of a PE) and each
+failed signature's `error`, it takes at most 1 KiB, 1 KiB
+for each signature and 8 KiB for each certificate it names (`signer`, `timestamp.signer` and each element of a `path`), so it does not
+grow with the size of a certificate, with the number of certificates a signature carries or with the CRLs of the store
+(`check_answer_size` in `tests/spec.rs` holds every accepted case to it, [testing.md](testing.md#portable-cli-specification)).
+An answer asked for its certificates or its CRLs whole
+(`Include::certificates` and `Include::crls`, the command's `--include`) holds their PEM beside what the bound counts:
+at most seven fifths of the octets of each distinct certificate and of each CRL, and 64 octets for each; and a digest, an entry and the
+markers for each. Each PEM is written from the octets its object holds, which asking copies nowhere else.
+`what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes` pins the room of each PEM and that it is of its object's own
+octets, and `a_pem_block_is_written_in_exactly_its_room` that a PEM's text has exactly its room; that the
 writer makes no other text of it, and a call no other copy, is the code's, and no test's yet (LIMIT-T063). So with both it
 holds, more than the bound, at most 3 times the octets of the file and its roots, a package's signature counted as it expands as the
 bound counts it, 2 times those of the store's CRLs, and 1 KiB for each certificate and CRL listed
 (CLI-T021, PR #401, whose description has the judged figures; the rows (j) of `held_memory_figures` print a process's peak with both, so a row shows the options only where they raise that peak).
-Each result that is asked counts for itself: a bundle member's `verification` is a result too, and a caller that asks it and then the bundle holds the member's certificates as PEM in both.
-Time has no bound of its own for these: a `path` is made from what a path's check has read, and the two methods read each octet a result holds of its certificates and CRLs a fixed number of times, one that tokens carry being hashed once for each copy carried and written once.
+Each answer that is asked counts for itself: a bundle member's result (`Verification::bundle_members`) gives an answer too, and a caller that asks it and then the bundle's holds the member's certificates as PEM in both.
+Time has no bound of its own for these: an answer's names are made from what a path's check has read, and `Verification::answer` reads each octet a result holds of its certificates and CRLs a fixed number of times, one that tokens carry being hashed once for each copy carried and written once.
 Two values of `details.resource` are no counter of this budget but limits of one certificate, each from none:
 `certificate_name_bytes`, 1,048,576 octets of its issuer or subject, and `certificate_fields`, 16,384 elements of its tbsCertificate
 ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)). They stay when a counter goes.
-A result lists the store's CRLs once, by digest and header (CRL-065); decoding for
-that one listing each that no search judged is within the reservation every path search of the verification made for the loaded CRLs,
+A result gives the store's CRLs once, each an object of its digest and header (CRL-065); decoding for
+that one list each that no search judged is within the reservation every path search of the verification made for the loaded CRLs,
 so it is charged nothing more.
 The final file SHA-256 is charged too. This bounds repeated work without treating
 these reservations as an exact allocation or instruction counter.
@@ -153,8 +162,9 @@ See also the [structural audit](parser-bounds.md).
 New exhaustion failures use `resource_limit_exceeded` at stage `cms`, with
 a string `resource` and integer `limit`, `used`, and `requested` details.
 Depth exhaustion retains the existing `malformed_cms` code/message and now carries
-the same details. An exhausted input returns a failure, without partial signature
-or bundle reports. The CLI still emits exactly one JSON document and processes
+the same details. An exhausted input returns a failure: a fatal error, whose result
+lists no signature but where [POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)
+lists a failed primary's, and no bundle member's result. The CLI still emits exactly one JSON document and processes
 other inputs independently. Certificate-table framing/collection is bounded
 before CMS verification; within a CMS object nested children are visited only
 after their parent signer verifies. Malformed deep children are never decoded
@@ -197,7 +207,7 @@ by PR #294, since a second entry is now PE-008's
 `duplicate_certificate_entry`. Before the aggregate budget (LIMIT-T002), that
 removed 63-signers-plus-two file was observed returning success with 65
 reports. Named CLI tests assert successful boundaries, typed serialized failures
-and absence of partial reports. Focused unit tests exercise overflow, each work
+and that a failure's result has no `signatures`. Focused unit tests exercise overflow, each work
 counter, inherited timestamp/nested/RDP budgets, bundle sharing, and crypto/path
 exhaustion. An RDP fixture whose CA admits serverAuth only covers a failed first
 EKU followed by budget exhaustion on a retry: exhaustion propagates immediately
@@ -259,7 +269,7 @@ reported `resource_limit_exceeded` (`path_searches`) for the retry instead.
 
 CLI file/root/CRL reads, batch/report buffering, and nonregular/changing inputs
 are covered by [LIMIT-T003 host limits](host-limits.md). Library callers own their
-input and returned report memory. This is not a wall-clock deadline,
+input and the memory of the result they are returned. This is not a wall-clock deadline,
 fuzzing audit, Windows policy equivalence, or independent interoperability proof.
 
 ## What a verification holds and takes
@@ -307,7 +317,9 @@ for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   in turn).
 
 `held_memory_figures` (`engine/src/tests/held_memory.rs`) prints every row and
-asserts the memory of each the bound covers. A row near the bound of each kind,
+asserts the memory of each the bound covers. A row's peak holds the result as
+the library gives it, a `Verification` or a `Rejection`, and the answer made of
+it, without its certificates and CRLs but in the rows (j), which ask for both. A row near the bound of each kind,
 its names filled as `Pairs`, the costliest filling of a certificate's name found
 (the search is in `docs/tasks/limit-t056.md` at commit `019386d`), on
 2026-12-23:

@@ -18,16 +18,33 @@ fn cms_signer_selection_is_independent_of_certificate_order() {
     ] {
         let out = run_fixture(name, &args);
         assert_eq!(out.exit_code, 0);
+        // The signer selected and the path it was trusted through: what the
+        // answer names, and the certificates and the judgement the library's
+        // result holds.
         let signature = &out.json["results"][0]["signatures"][0];
-        let current = (signature["certificate"].clone(), signature["trust"].clone());
+        let verification = verify_library_as(name, &args).unwrap();
+        let verified = first_verified(&verification);
+        let path = verified.path().unwrap();
+        let current = (
+            (signature["signer"].clone(), signature["path"].clone()),
+            certificate_report(verified.signer()),
+            path.certificates()
+                .iter()
+                .map(certificate_report)
+                .collect::<Vec<_>>(),
+            (
+                path.validation_time(),
+                path.lifetime_signing(),
+                serde_json::to_value(path.required_eku()).unwrap(),
+                *path.revocation(),
+            ),
+        );
+        assert!(current.0.0.is_object() && current.0.1.is_array());
         if let Some(previous) = &selected {
             assert_eq!(previous, &current);
         }
         selected = Some(current);
-        assert_eq!(
-            out.json["results"][0]["signatures"][0]["revocation_checked"],
-            true
-        );
+        assert_eq!(out.json["results"][0]["policy"]["revocation"], "crl");
     }
     for name in [
         "bad-cms-signer-key-last.exe",

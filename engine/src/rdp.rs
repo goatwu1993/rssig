@@ -5,6 +5,7 @@ use crate::{
     cms::{self, DetachedData},
     crypto::Hash,
     domain::*,
+    result::{Signature, Verification, VerifiedSignature},
     verify::{VerifyOptions, budget::Budget, timestamp::verify_timestamp},
 };
 use alloc::{sync::Arc, vec, vec::Vec};
@@ -111,7 +112,7 @@ pub(crate) fn has_extension(path: &Path) -> bool {
 fn at<T>(result: Result<T>, code: ErrorCode, stage: Stage) -> Result<T> {
     result.map_err(|e| VerificationError::from_internal(e, code, stage).into())
 }
-pub(crate) fn verify(bytes: &[u8], options: &VerifyOptions<'_>) -> Result<VerificationBundle> {
+pub(crate) fn verify(bytes: &[u8], options: &VerifyOptions<'_>) -> Result<Verification> {
     let budget = Budget::default();
     budget.container(bytes)?;
     crate::verify::with_crls(verify_budget(bytes, options, &budget)?, options, &budget)
@@ -120,7 +121,7 @@ pub(crate) fn verify_budget(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
     budget: &Budget,
-) -> Result<VerificationBundle> {
+) -> Result<Verification> {
     let rdp = at(Rdp::parse(bytes), ErrorCode::InvalidRdp, Stage::Rdp)?;
     at(
         budget.cms(&rdp.signature),
@@ -132,15 +133,14 @@ pub(crate) fn verify_budget(
         ErrorCode::MalformedCms,
         Stage::Cms,
     )?;
-    let mut signatures: Vec<SignatureReport> = Vec::new();
-    let mut outcomes = Vec::new();
+    let mut signatures: Vec<Signature> = Vec::new();
     // Every signer signs the same settings: digested once for each
     // algorithm the signers name (LIMIT-T028).
     let content = cms::Content::new(&rdp.canonical);
     for si in &sd.signers {
         // Every signer is a primary with no nested signatures, so it must
         // verify on its own under either policy (POLICY-012).
-        let report = (|| -> Result<SignatureReport> {
+        let verified = (|| -> Result<VerifiedSignature> {
             budget.report(sd.certs.len() + 1)?;
             budget.certificate_bytes(&sd.certs)?;
             for choice in sd.unverified_certificate_choices.iter() {
@@ -162,104 +162,92 @@ pub(crate) fn verify_budget(
                 )
                 .into());
             }
-            let timestamp_verification = at(
+            let timestamp = at(
                 verify_timestamp(&sd.certs, &signer, options, budget, false),
                 ErrorCode::InvalidTimestamp,
                 Stage::Timestamp,
             )?;
-            let timestamp = timestamp_verification.as_ref().map(|t| t.signing_time);
-            let (trust, path) = if let Some(store) = options.trust {
+            let path = if let Some(store) = options.trust {
                 let trusted = at(
                     verify_trust(
                         store,
                         signer.cert,
                         &sd.certs,
-                        timestamp_verification
-                            .as_ref()
-                            .map(crate::trust::SigningTime::of),
+                        timestamp.as_ref().map(crate::trust::SigningTime::of),
                         options,
                         budget,
                     ),
                     ErrorCode::CertificateChainInvalid,
                     Stage::CertificateChain,
                 )?;
-                (Some(trusted.report), trusted.path)
+                Some(trusted.path)
             } else {
-                (None, Vec::new())
+                None
             };
-            // One report for every signer that names this certificate, built
+            // One object for every signer that names this certificate, built
             // after the first one's charges (LIMIT-T039).
-            let certificate = signer.cert.report();
-            crate::verify::log_signer(budget, &certificate, timestamp, trust.as_ref());
-            Ok(SignatureReport {
-                unverified_certificate_choices: Arc::clone(&sd.unverified_certificate_choices),
-                subject: signer.cert.subject(),
+            let certificate = signer.cert.object();
+            crate::verify::log_signer(
+                budget,
+                &certificate,
+                &signer.cert.subject(),
+                timestamp.as_ref().map(|t| t.signing_time),
+                path.as_ref(),
+            );
+            Ok(VerifiedSignature {
                 digest_algorithm: signer.hash.algorithm(),
-                certificate_sha256: certificate.sha256.clone(),
-                timestamp,
-                chain_trusted: options.trust.is_some(),
-                revocation_checked: options.trust.is_some() && options.check_revocation,
-                nested_depth: 0,
-                certificate,
-                // Listed below, once nothing reads them decoded.
-                embedded_certificates: [].into(),
-                image_digest: None,
-                package_digest: None,
-                script_digest: None,
-                extended_digest: None,
-                page_hashes: None,
-                trust,
+                digests: Digests::default(),
+                signer: certificate,
+                // Listed once nothing reads them decoded (`list_certificates`).
+                certificates: [].into(),
+                other_certificate_choices: Arc::clone(&sd.unverified_certificate_choices),
                 path,
-                timestamp_verification,
+                timestamp,
             })
         })();
-        match report {
-            Ok(report) => {
-                outcomes.push(SignatureOutcome {
-                    nested_depth: 0,
-                    parent: None,
-                    verified: true,
-                    error: None,
-                });
-                signatures.push(report);
-            }
+        match verified {
+            Ok(signature) => signatures.push(Signature::verified(0, None, signature)),
             Err(error) => {
+                list_certificates(&mut signatures, core::mem::take(&mut sd.certs));
                 return Err(crate::verify::primary_signer_failure(
                     error,
                     options.signatures,
-                    outcomes,
+                    signatures,
                 ));
             }
         }
     }
     budget.hash_bytes.charge(bytes.len())?;
-    // The signers share one certificate set, for which each was charged
-    // (RDP-T007), so every signer's report holds the one list (LIMIT-T037),
-    // of the reports the signers and their paths hold, each certificate
-    // dropped decoded as it is listed (LIMIT-T049).
-    let listed: Arc<[_]> = core::mem::take(&mut sd.certs)
-        .into_iter()
-        .map(|certificate| certificate.report())
-        .collect();
-    for signature in &mut signatures {
-        signature.embedded_certificates = Arc::clone(&listed);
-    }
-    Ok(VerificationBundle {
-        crl_retrieval: None,
+    list_certificates(&mut signatures, core::mem::take(&mut sd.certs));
+    Ok(Verification {
         format: VerifiedFormat::RdpSignedSettings,
-        validation_time: options.now,
         file_sha256: hex(&Hash::Sha256.digest(bytes)),
-        signature_policy: options.signatures,
-        require_critical_tsa_eku: options.trust.is_some() && options.require_critical_tsa_eku,
-        allow_countersignature_content_type: false,
-        signature_outcomes: outcomes,
+        policy: Policy::of(options, true),
         signatures,
         // Listed by the entry point (`with_crls`).
         crls: Vec::new(),
-        certificates: Vec::new(),
         rdp: Some(rdp.coverage),
         appx: None,
+        members: Vec::new(),
+        crl_retrieval: None,
     })
+}
+/// Give each signer that verified the `certificates` of the SignedData. The
+/// signers share the one set, for which each was charged (RDP-T007), so every
+/// signer's result holds the one list (LIMIT-T037), of the objects the signers
+/// and their paths hold; what the checks read of each certificate is dropped
+/// as it is listed (LIMIT-T049). Without a signer nothing is listed.
+fn list_certificates(signatures: &mut [Signature], certificates: Vec<DecodedCertificate>) {
+    if signatures.is_empty() {
+        return;
+    }
+    let listed: Arc<[_]> = certificates
+        .into_iter()
+        .map(|certificate| certificate.object())
+        .collect();
+    for signature in signatures.iter_mut().filter_map(Signature::verified_mut) {
+        signature.certificates = Arc::clone(&listed);
+    }
 }
 /// The usages an RDP signer is tried under, in order: codeSigning,
 /// serverAuth and Remote Desktop Authentication.
@@ -581,7 +569,7 @@ mod tests {
         let bytes = include_bytes!("../../tests/fixtures/limit-rdp-signers-64.rdp");
         cms::CONTENT_DIGESTS.with(|count| count.set(0));
         let bundle = verify(bytes, &VerifyOptions::integrity_only(1_800_000_000)).unwrap();
-        assert_eq!(bundle.signatures.len(), 64);
+        assert_eq!(bundle.verified().count(), 64);
         assert_eq!(cms::CONTENT_DIGESTS.with(core::cell::Cell::take), 1);
     }
     #[test]
@@ -1141,8 +1129,9 @@ mod tests {
         let mut store = crate::TrustStore::default();
         store.add_roots(&fixture("root.der")).unwrap();
         let options = VerifyOptions::trusted(&store, 1_800_000_000);
-        let error =
-            verify_with_crl_source(&fixture("good.rdp"), None, &options, &mut Stops).unwrap_err();
+        let error = verify_with_crl_source(&fixture("good.rdp"), None, &options, &mut Stops)
+            .unwrap_err()
+            .into_error();
         assert_eq!(error.code, ErrorCode::CrlFetchAborted, "{error:?}");
         let listed = error.details[Gap::WithoutCrl.key()].as_array().unwrap();
         assert!(!listed.is_empty());
@@ -1302,6 +1291,25 @@ mod tests {
             }
             value
         };
+        // Everything an accepted path gives, the usage it was judged for
+        // under `required_eku`.
+        let path_json = |path: &crate::result::CertificatePath| {
+            let chain: Vec<_> = path.certificates().iter().map(|c| c.report()).collect();
+            serde_json::json!({
+                "validation_time": path.validation_time(),
+                "time_from": path.time_from(),
+                "lifetime_signing": path.lifetime_signing(),
+                "required_eku": path.required_eku(),
+                "chain": chain,
+                "revocation": {
+                    "status": path.revocation().status,
+                    "method": path.revocation().method,
+                    "decided_without_next_update":
+                        alloc::format!("{:?}", path.decided_without_next_update),
+                    "revoked_after_signing": alloc::format!("{:?}", path.revoked_after_signing),
+                },
+            })
+        };
         let every = DecodedCertificate::from_certificate(every);
         for (leaf, usages) in [(original, &USAGES[..2]), (&every, USAGES)] {
             assert!(!usage_steers_the_path(leaf, &certificates, &Budget::default()).unwrap());
@@ -1339,7 +1347,7 @@ mod tests {
                             &Budget::default(),
                         );
                         without_usage(match result {
-                            Ok(trusted) => serde_json::to_value(trusted.report).unwrap(),
+                            Ok(trusted) => path_json(&trusted.path),
                             Err(error) => json(error),
                         })
                     })
@@ -1597,8 +1605,8 @@ mod tests {
         let options = disabled_revocation(&store);
         let budget = Budget::default();
         let report = verify_budget(&bytes, &options, &budget).unwrap();
-        let trust = report.signatures[0].trust.as_ref().unwrap();
-        assert_eq!(trust.required_eku.oid, "1.3.6.1.5.5.7.3.1");
+        let path = report.signatures[0].result().unwrap().path().unwrap();
+        assert_eq!(path.required_eku().oid, "1.3.6.1.5.5.7.3.1");
         assert_eq!(budget.path_searches.used(), 2);
 
         // The first accepted EKU fails on its path; the second must
@@ -1860,15 +1868,16 @@ mod tests {
                 );
                 assert_eq!(rdp.signed_settings[0].name, "full address");
                 assert_eq!(rdp.unsigned_settings[0].name, "desktopwidth");
-                let json = serde_json::to_value(report).unwrap();
+                let json = serde_json::to_value(report.answer(crate::Include::none())).unwrap();
                 assert_eq!(json["rdp"]["signed_settings"][1]["value_type"], "i");
-                assert_eq!(json["signatures"][0]["trust"]["required_eku"]["oid"], usage);
-                let roundtrip: VerificationBundle = serde_json::from_value(json.clone()).unwrap();
+                let path = report.signatures[0].result().unwrap().path().unwrap();
+                assert_eq!(path.required_eku().oid, usage);
+                let roundtrip: Answer = serde_json::from_value(json.clone()).unwrap();
                 assert_eq!(serde_json::to_value(roundtrip).unwrap(), json);
             }
         }
         let err = crate::verify_rdp(&fixture("unsigned.rdp"), &options).unwrap_err();
-        let json = serde_json::to_value(err).unwrap();
+        let json = serde_json::to_value(err.error()).unwrap();
         assert_eq!(json["code"], "unsigned");
         assert_eq!(json["stage"], "rdp");
     }

@@ -1,9 +1,48 @@
 //! TIME-T001 lifetime-signing and certificate/validation-time boundary cases.
 
 use super::support::*;
+use rssig_engine::domain::{RevocationStatus, WarnedPath, Warning};
+use rssig_engine::{CertificatePath, Verification, VerifiedSignature};
 use serde_json::{Value, json};
 
 const T: u64 = 1_800_000_000;
+
+/// What the library returns for the file and CRLs [`run_file_at`] gives the
+/// command, at the same time: the objects of an accepted file, for what the
+/// command's JSON names and does not print.
+fn library_file_at(file: &str, time: u64, crls: &[&str]) -> Verification {
+    verify_library(&format!("time-{file}"), &["root.der"], crls, time).unwrap()
+}
+
+fn library_file(file: &str, crls: &[&str]) -> Verification {
+    library_file_at(file, T, crls)
+}
+
+/// The library's result of what [`run`] runs.
+fn library(label: &str, time: u64, revocation: bool) -> Verification {
+    let crls: &[&str] = if revocation { &["good.crl"] } else { &[] };
+    library_file_at(&format!("{label}.exe"), time, crls)
+}
+
+/// The first signature of an accepted file, which verified.
+fn first(verification: &Verification) -> &VerifiedSignature {
+    verification.signatures()[0].result().unwrap()
+}
+
+/// The path of the first signature's signer.
+fn signer_path(verification: &Verification) -> &CertificatePath {
+    first(verification).path().unwrap()
+}
+
+/// The path of the first signature's timestamp.
+fn tsa_path(verification: &Verification) -> &CertificatePath {
+    first(verification).timestamp().unwrap().path().unwrap()
+}
+
+/// How the result says revocation was checked: `crl` or `none`.
+fn policy_revocation(output: &Output) -> &Value {
+    &output.json["results"][0]["policy"]["revocation"]
+}
 
 /// Run a `time-` fixture file at the pinned time with these CRL fixtures;
 /// no CRLs selects `--no-revocation`.
@@ -71,27 +110,30 @@ fn not_yet_valid(output: &Output, fragment: Option<&str>) {
 fn time_expired_timestamped_signer_is_validated_at_timestamp() {
     let output = run("expired-timestamped", T, true);
     let signature = signature(&output);
-    assert_eq!(signature["timestamp"], T - 5000);
-    assert_eq!(signature["trust"]["validation_time"], T - 5000);
-    assert_eq!(signature["trust"]["lifetime_signing"], false);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
-    let tsa = &signature["timestamp_verification"]["trust"];
-    assert_eq!(tsa["validation_time"], T - 5000);
-    assert_eq!(tsa["lifetime_signing"], false);
-    let trust = output.success().signatures[0].trust.as_ref().unwrap();
-    assert!(!trust.lifetime_signing);
-    assert_eq!(trust.validation_time, T - 5000);
+    assert_eq!(signature["timestamp"]["signing_time"], T - 5000);
+    assert_eq!(
+        signature["time"],
+        json!({"at": T - 5000, "from": "timestamp"})
+    );
+    assert_eq!(policy_revocation(&output), "crl");
+    let verification = library("expired-timestamped", T, true);
+    let path = signer_path(&verification);
+    assert_eq!(path.validation_time(), T - 5000);
+    assert!(!path.lifetime_signing());
+    assert_eq!(path.revocation().status, RevocationStatus::Good);
+    let tsa = tsa_path(&verification);
+    assert_eq!(tsa.validation_time(), T - 5000);
+    assert!(!tsa.lifetime_signing());
+    let time = output.success().signatures[0].time.unwrap();
+    assert_eq!(time.at, T - 5000);
 }
 
 #[test]
 fn time_timestamp_equal_to_validation_time_is_not_future() {
     let output = run("expired-timestamped", T - 5000, false);
     let signature = signature(&output);
-    assert_eq!(
-        signature["timestamp_verification"]["signing_time"],
-        T - 5000
-    );
-    assert_eq!(signature["trust"]["validation_time"], T - 5000);
+    assert_eq!(signature["timestamp"]["signing_time"], T - 5000);
+    assert_eq!(signature["time"]["at"], T - 5000);
 }
 
 #[test]
@@ -136,19 +178,23 @@ fn time_lifetime_signing_expired_signer_rejects_valid_countersignature() {
 fn time_lifetime_signing_valid_signer_is_validated_at_validation_time() {
     let output = run("lifetime-valid", T, true);
     let signature = signature(&output);
-    assert_eq!(signature["timestamp"], T - 5000);
-    assert_eq!(signature["trust"]["validation_time"], T);
-    assert_eq!(signature["trust"]["lifetime_signing"], true);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+    assert_eq!(signature["timestamp"]["signing_time"], T - 5000);
+    assert_eq!(
+        signature["time"],
+        json!({"at": T, "from": "validation_time"})
+    );
+    assert_eq!(policy_revocation(&output), "crl");
+    let verification = library("lifetime-valid", T, true);
+    let path = signer_path(&verification);
+    assert_eq!(path.validation_time(), T);
+    assert!(path.lifetime_signing());
+    assert_eq!(path.revocation().status, RevocationStatus::Good);
     // The TSA chain still uses the timestamp time and is not lifetime signed.
-    let tsa = &signature["timestamp_verification"]["trust"];
-    assert_eq!(tsa["validation_time"], T - 5000);
-    assert_eq!(tsa["lifetime_signing"], false);
-    let report = &output.success().signatures[0];
-    assert!(report.trust.as_ref().unwrap().lifetime_signing);
-    assert_eq!(report.trust.as_ref().unwrap().validation_time, T);
-    let tsa = report.timestamp_verification.as_ref().unwrap();
-    assert!(!tsa.trust.as_ref().unwrap().lifetime_signing);
+    let tsa = tsa_path(&verification);
+    assert_eq!(tsa.validation_time(), T - 5000);
+    assert!(!tsa.lifetime_signing());
+    let time = output.success().signatures[0].time.unwrap();
+    assert_eq!(time.at, T);
 }
 
 #[test]
@@ -196,9 +242,13 @@ fn time_lifetime_signing_without_timestamp_is_reported() {
     let output = run("lifetime-untimestamped", T, true);
     let signature = signature(&output);
     assert!(signature.get("timestamp").is_none());
-    assert!(signature.get("timestamp_verification").is_none());
-    assert_eq!(signature["trust"]["validation_time"], T);
-    assert_eq!(signature["trust"]["lifetime_signing"], true);
+    assert_eq!(
+        signature["time"],
+        json!({"at": T, "from": "validation_time"})
+    );
+    let verification = library("lifetime-untimestamped", T, true);
+    assert!(first(&verification).timestamp().is_none());
+    assert!(signer_path(&verification).lifetime_signing());
 }
 
 /// TIME-004 on a PKCS#9 countersignature: its signingTime is T - 5000, so it
@@ -221,7 +271,7 @@ fn time_countersignature_after_the_validation_time_is_future() {
     assert!(details.get("fractional_seconds").is_none());
 
     let output = run_file_at(file, T - 5000, &[]);
-    let timestamp = &signature(&output)["timestamp_verification"];
+    let timestamp = &signature(&output)["timestamp"];
     assert_eq!(timestamp["kind"], "pkcs9_countersignature");
     assert_eq!(timestamp["signing_time"], T - 5000);
 }
@@ -250,13 +300,14 @@ fn time_countersignature_with_a_fraction_is_invalid() {
 fn time_leaf_not_after_is_inclusive_at_whole_seconds() {
     let output = run("leaf-not-after-exact", T, true);
     let signature = signature(&output);
-    assert_eq!(signature["trust"]["validation_time"], T - 2000);
-    assert_eq!(signature["trust"]["chain"][0]["not_after"], T - 2000);
-    assert!(
-        signature["timestamp_verification"]
-            .get("fractional_seconds")
-            .is_none()
+    assert_eq!(signature["time"]["at"], T - 2000);
+    let verification = library("leaf-not-after-exact", T, true);
+    assert_eq!(
+        signer_path(&verification).certificates()[0].not_after(),
+        T - 2000
     );
+    assert_eq!(signature["timestamp"]["signing_time"], T - 2000);
+    assert!(signature["timestamp"].get("fractional_seconds").is_none());
 }
 
 #[test]
@@ -290,9 +341,13 @@ fn time_leaf_fraction_after_not_after_is_expired() {
 fn time_leaf_fraction_inside_not_before_second_is_valid() {
     let output = run("leaf-not-before-fraction-inside", T, true);
     let signature = signature(&output);
-    assert_eq!(signature["trust"]["validation_time"], T - 3000);
-    assert_eq!(signature["trust"]["chain"][0]["not_before"], T - 3000);
-    let timestamp = &signature["timestamp_verification"];
+    assert_eq!(signature["time"]["at"], T - 3000);
+    let verification = library("leaf-not-before-fraction-inside", T, true);
+    assert_eq!(
+        signer_path(&verification).certificates()[0].not_before(),
+        T - 3000
+    );
+    let timestamp = &signature["timestamp"];
     assert_eq!(timestamp["signing_time"], T - 3000);
     assert_eq!(timestamp["fractional_seconds"], "5");
 }
@@ -306,11 +361,11 @@ fn time_leaf_fraction_before_not_before_is_not_yet_valid() {
 }
 
 fn intermediate_chain(signature: &Value) {
-    let subjects: Vec<_> = signature["trust"]["chain"]
+    let subjects: Vec<_> = signature["path"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|c| c["subject"]["display"].clone())
+        .map(|c| c["subject"].clone())
         .collect();
     assert_eq!(subjects.len(), 3);
     assert_eq!(
@@ -324,9 +379,12 @@ fn time_intermediate_not_after_is_inclusive_at_whole_seconds() {
     let output = run("intermediate-not-after-exact", T, false);
     let signature = signature(&output);
     intermediate_chain(signature);
-    assert_eq!(signature["trust"]["validation_time"], T - 2000);
-    assert_eq!(signature["trust"]["chain"][1]["not_after"], T - 2000);
-    assert_eq!(signature["trust"]["revocation"]["status"], "not_checked");
+    assert_eq!(signature["time"]["at"], T - 2000);
+    let verification = library("intermediate-not-after-exact", T, false);
+    let path = signer_path(&verification);
+    assert_eq!(path.certificates()[1].not_after(), T - 2000);
+    assert_eq!(path.revocation().status, RevocationStatus::NotChecked);
+    assert_eq!(policy_revocation(&output), "none");
 }
 
 #[test]
@@ -355,22 +413,19 @@ fn time_fraction_after_not_after_selects_the_issuer_still_valid() {
         let output = run_file(file, &[]);
         let signature = signature(&output);
         intermediate_chain(signature);
-        assert_eq!(signature["trust"]["validation_time"], T - 2000, "{file}");
+        assert_eq!(signature["time"]["at"], T - 2000, "{file}");
+        let verification = library_file(file, &[]);
         assert_eq!(
-            signature["trust"]["chain"][1]["not_after"],
+            signer_path(&verification).certificates()[1].not_after(),
             T + 9000,
             "{file}"
         );
-        assert_eq!(
-            signature["timestamp_verification"]["fractional_seconds"], "5",
-            "{file}"
-        );
+        assert_eq!(signature["timestamp"]["fractional_seconds"], "5", "{file}");
         // Both issuers are embedded: one expires in the timestamp's second.
-        let expiring = signature["embedded_certificates"]
-            .as_array()
-            .unwrap()
+        let expiring = first(&verification)
+            .certificates()
             .iter()
-            .filter(|c| c["not_after"] == T - 2000)
+            .filter(|c| c.not_after() == T - 2000)
             .count();
         assert_eq!(expiring, 1, "{file}");
     }
@@ -378,14 +433,16 @@ fn time_fraction_after_not_after_selects_the_issuer_still_valid() {
 
 #[test]
 fn time_fraction_after_not_after_selects_the_issuer_still_valid_with_revocation() {
-    let output = run_file(
-        "intermediate-not-after-fraction-rollover.exe",
-        &["good.crl", "time-intermediate.crl"],
-    );
+    let file = "intermediate-not-after-fraction-rollover.exe";
+    let crls = ["good.crl", "time-intermediate.crl"];
+    let output = run_file(file, &crls);
     let signature = signature(&output);
     intermediate_chain(signature);
-    assert_eq!(signature["trust"]["chain"][1]["not_after"], T + 9000);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+    let verification = library_file(file, &crls);
+    let path = signer_path(&verification);
+    assert_eq!(path.certificates()[1].not_after(), T + 9000);
+    assert_eq!(path.revocation().status, RevocationStatus::Good);
+    assert_eq!(policy_revocation(&output), "crl");
 }
 
 /// A configured anchor is not checked against the fraction: the timestamp is
@@ -394,18 +451,17 @@ fn time_fraction_after_not_after_selects_the_issuer_still_valid_with_revocation(
 fn time_fraction_after_root_not_after_is_valid() {
     let output = run_file_at("root-not-after-fraction.exe", T + 10001, &[]);
     let signature = signature(&output);
-    assert_eq!(signature["timestamp"], T + 10000);
-    assert_eq!(
-        signature["timestamp_verification"]["fractional_seconds"],
-        "5"
-    );
-    for chain in [
-        &signature["trust"]["chain"],
-        &signature["timestamp_verification"]["trust"]["chain"],
-    ] {
-        let root = chain.as_array().unwrap().last().unwrap();
-        assert_eq!(root["subject"]["display"], "CN=rssig test root");
-        assert_eq!(root["not_after"], T + 10000);
+    assert_eq!(signature["timestamp"]["signing_time"], T + 10000);
+    assert_eq!(signature["timestamp"]["fractional_seconds"], "5");
+    for path in [&signature["path"], &signature["timestamp"]["path"]] {
+        let root = path.as_array().unwrap().last().unwrap();
+        assert_eq!(root["subject"], "CN=rssig test root");
+    }
+    let verification = library_file_at("root-not-after-fraction.exe", T + 10001, &[]);
+    for path in [signer_path(&verification), tsa_path(&verification)] {
+        let root = path.anchor().unwrap();
+        assert_eq!(root.subject().display, "CN=rssig test root");
+        assert_eq!(root.not_after(), T + 10000);
     }
 }
 
@@ -513,14 +569,14 @@ fn time_tsa_intermediate_fraction_after_not_after_is_expired() {
 #[test]
 fn time_tsa_fraction_after_not_after_selects_the_issuer_still_valid() {
     let output = run("tsa-intermediate-not-after-fraction-rollover", T, false);
-    let trust = &signature(&output)["timestamp_verification"]["trust"];
-    assert_eq!(trust["validation_time"], T - 2000);
-    assert_eq!(trust["chain"].as_array().unwrap().len(), 3);
-    assert_eq!(
-        trust["chain"][1]["subject"]["display"],
-        "CN=SEC-09 TSA intermediate"
-    );
-    assert_eq!(trust["chain"][1]["not_after"], T + 9000);
+    let path = &signature(&output)["timestamp"]["path"];
+    assert_eq!(path.as_array().unwrap().len(), 3);
+    assert_eq!(path[1]["subject"], "CN=SEC-09 TSA intermediate");
+    let verification = library("tsa-intermediate-not-after-fraction-rollover", T, false);
+    let tsa = tsa_path(&verification);
+    assert_eq!(tsa.validation_time(), T - 2000);
+    assert_eq!(tsa.certificates().len(), 3);
+    assert_eq!(tsa.certificates()[1].not_after(), T + 9000);
 }
 
 #[test]
@@ -536,12 +592,13 @@ fn time_intermediate_fraction_inside_not_before_second_is_valid() {
     let output = run("intermediate-not-before-fraction-inside", T, false);
     let signature = signature(&output);
     intermediate_chain(signature);
-    assert_eq!(signature["trust"]["validation_time"], T - 3000);
-    assert_eq!(signature["trust"]["chain"][1]["not_before"], T - 3000);
+    assert_eq!(signature["time"]["at"], T - 3000);
+    let verification = library("intermediate-not-before-fraction-inside", T, false);
     assert_eq!(
-        signature["timestamp_verification"]["fractional_seconds"],
-        "5"
+        signer_path(&verification).certificates()[1].not_before(),
+        T - 3000
     );
+    assert_eq!(signature["timestamp"]["fractional_seconds"], "5");
 }
 
 #[test]
@@ -562,8 +619,12 @@ fn time_untimestamped_signer_validity_is_inclusive_at_validation_time() {
         let output = run("untimestamped", time, false);
         let signature = signature(&output);
         assert!(signature.get("timestamp").is_none());
-        assert_eq!(signature["trust"]["validation_time"], time);
-        assert_eq!(signature["trust"]["lifetime_signing"], false);
+        assert_eq!(
+            signature["time"],
+            json!({"at": time, "from": "validation_time"})
+        );
+        let verification = library("untimestamped", time, false);
+        assert!(!signer_path(&verification).lifetime_signing());
     }
     let output = run("untimestamped", T + 101, false);
     expired(&output, None);
@@ -575,12 +636,13 @@ fn time_untimestamped_signer_validity_is_inclusive_at_validation_time() {
 fn time_expired_signer_with_countersignature_is_validated_at_timestamp() {
     let output = run("counter-expired-timestamped", T, true);
     let signature = signature(&output);
+    assert_eq!(signature["timestamp"]["kind"], "pkcs9_countersignature");
     assert_eq!(
-        signature["timestamp_verification"]["kind"],
-        "pkcs9_countersignature"
+        signature["time"],
+        json!({"at": T - 5000, "from": "timestamp"})
     );
-    assert_eq!(signature["trust"]["validation_time"], T - 5000);
-    assert_eq!(signature["trust"]["lifetime_signing"], false);
+    let verification = library("counter-expired-timestamped", T, true);
+    assert!(!signer_path(&verification).lifetime_signing());
 }
 
 #[test]
@@ -615,13 +677,15 @@ fn time_lifetime_signing_selects_issuer_valid_at_signing_time() {
     let output = run("lifetime-intermediate-rollover", T, false);
     let signature = signature(&output);
     intermediate_chain(signature);
-    assert_eq!(signature["trust"]["validation_time"], T);
-    assert_eq!(signature["trust"]["lifetime_signing"], true);
+    assert_eq!(signature["time"]["at"], T);
+    let verification = library("lifetime-intermediate-rollover", T, false);
+    let path = signer_path(&verification);
+    assert!(path.lifetime_signing());
     // The first embedded issuer postdates signing; the path uses the second.
-    assert_eq!(signature["trust"]["chain"][1]["not_before"], T - 9000);
-    let embedded = signature["embedded_certificates"].as_array().unwrap();
-    assert_eq!(embedded[2]["not_before"], T - 4000);
-    assert_eq!(embedded[3]["not_before"], T - 9000);
+    assert_eq!(path.certificates()[1].not_before(), T - 9000);
+    let embedded = first(&verification).certificates();
+    assert_eq!(embedded[2].not_before(), T - 4000);
+    assert_eq!(embedded[3].not_before(), T - 9000);
 }
 
 #[test]
@@ -673,10 +737,16 @@ fn time_rdp_expired_signer_is_validated_at_timestamp() {
     let output = run_file("rdp-expired-timestamped.rdp", &["good.crl"]);
     let signature = signature(&output);
     assert_eq!(output.json["results"][0]["format"], "rdp_signed_settings");
-    assert_eq!(signature["timestamp"], T - 5000);
-    assert_eq!(signature["trust"]["validation_time"], T - 5000);
-    assert_eq!(signature["trust"]["lifetime_signing"], false);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+    assert_eq!(signature["timestamp"]["signing_time"], T - 5000);
+    assert_eq!(
+        signature["time"],
+        json!({"at": T - 5000, "from": "timestamp"})
+    );
+    assert_eq!(policy_revocation(&output), "crl");
+    let verification = library_file("rdp-expired-timestamped.rdp", &["good.crl"]);
+    let path = signer_path(&verification);
+    assert!(!path.lifetime_signing());
+    assert_eq!(path.revocation().status, RevocationStatus::Good);
 }
 
 #[test]
@@ -699,13 +769,18 @@ fn time_nested_expired_signer_is_validated_at_timestamp() {
     assert_eq!(signatures.len(), 2);
     assert_eq!(signatures[0]["nested_depth"], 0);
     assert!(signatures[0].get("timestamp").is_none());
-    assert_eq!(signatures[0]["trust"]["validation_time"], T);
+    assert_eq!(signatures[0]["time"]["at"], T);
     assert_eq!(signatures[1]["nested_depth"], 1);
-    assert_eq!(signatures[1]["timestamp"], T - 5000);
-    assert_eq!(signatures[1]["trust"]["validation_time"], T - 5000);
-    assert_eq!(signatures[1]["trust"]["lifetime_signing"], false);
+    assert_eq!(signatures[1]["timestamp"]["signing_time"], T - 5000);
     assert_eq!(
-        signatures[1]["subject"],
+        signatures[1]["time"],
+        json!({"at": T - 5000, "from": "timestamp"})
+    );
+    let verification = library_file("nested-expired-timestamped.exe", &["good.crl"]);
+    let nested = verification.signatures()[1].result().unwrap();
+    assert!(!nested.path().unwrap().lifetime_signing());
+    assert_eq!(
+        signatures[1]["signer"]["subject"],
         "CN=SEC-09 nested-expired-timestamped"
     );
 }
@@ -727,17 +802,20 @@ fn time_nested_lifetime_signing_expired_signer_rejects_file() {
 
 #[test]
 fn time_lifetime_signing_through_intermediate_checks_revocation() {
-    let output = run_file(
-        "lifetime-intermediate-rollover.exe",
-        &["good.crl", "time-intermediate.crl"],
-    );
+    let crls = ["good.crl", "time-intermediate.crl"];
+    let output = run_file("lifetime-intermediate-rollover.exe", &crls);
     let signature = signature(&output);
     intermediate_chain(signature);
-    assert_eq!(signature["revocation_checked"], true);
-    assert_eq!(signature["trust"]["validation_time"], T);
-    assert_eq!(signature["trust"]["lifetime_signing"], true);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
-    assert_eq!(signature["trust"]["chain"][1]["not_before"], T - 9000);
+    assert_eq!(policy_revocation(&output), "crl");
+    assert_eq!(
+        signature["time"],
+        json!({"at": T, "from": "validation_time"})
+    );
+    let verification = library_file("lifetime-intermediate-rollover.exe", &crls);
+    let path = signer_path(&verification);
+    assert!(path.lifetime_signing());
+    assert_eq!(path.revocation().status, RevocationStatus::Good);
+    assert_eq!(path.certificates()[1].not_before(), T - 9000);
 
     // Without a CRL from the intermediate, the leaf's status is unknown.
     let output = run_file("lifetime-intermediate-rollover.exe", &["good.crl"]);
@@ -815,10 +893,16 @@ fn time_crl_freshness_is_reported_before_signer_time_checks() {
 fn time_lifetime_leaf_not_before_is_inclusive_at_signing_time() {
     let output = run("lifetime-leaf-not-before-exact", T, true);
     let signature = signature(&output);
-    assert_eq!(signature["timestamp"], T - 5000);
-    assert_eq!(signature["trust"]["lifetime_signing"], true);
-    assert_eq!(signature["trust"]["validation_time"], T);
-    assert_eq!(signature["trust"]["chain"][0]["not_before"], T - 5000);
+    assert_eq!(signature["timestamp"]["signing_time"], T - 5000);
+    assert_eq!(
+        signature["time"],
+        json!({"at": T, "from": "validation_time"})
+    );
+    let verification = library("lifetime-leaf-not-before-exact", T, true);
+    let path = signer_path(&verification);
+    assert!(path.lifetime_signing());
+    assert_eq!(path.validation_time(), T);
+    assert_eq!(path.certificates()[0].not_before(), T - 5000);
 
     let output = run("lifetime-leaf-not-before-early", T, true);
     not_yet_valid(
@@ -835,9 +919,12 @@ fn time_lifetime_intermediate_not_before_is_inclusive_at_signing_time() {
     let output = run_file("lifetime-intermediate-not-before-exact.exe", &crls);
     let signature = signature(&output);
     intermediate_chain(signature);
-    assert_eq!(signature["trust"]["lifetime_signing"], true);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
-    assert_eq!(signature["trust"]["chain"][1]["not_before"], T - 5000);
+    let verification = library_file("lifetime-intermediate-not-before-exact.exe", &crls);
+    let path = signer_path(&verification);
+    assert!(path.lifetime_signing());
+    assert_eq!(path.revocation().status, RevocationStatus::Good);
+    assert_eq!(policy_revocation(&output), "crl");
+    assert_eq!(path.certificates()[1].not_before(), T - 5000);
 
     let output = run_file("lifetime-intermediate-not-before-early.exe", &crls);
     not_yet_valid(
@@ -986,7 +1073,8 @@ fn time_ambiguous_issuer_keys_keeps_the_lifetime_signing_details() {
     ] {
         // Only the CRLs, which name no key, stand against the path.
         let output = run_file(file, &[]);
-        assert_eq!(signature(&output)["trust"]["lifetime_signing"], true);
+        signature(&output);
+        assert!(signer_path(&library_file(file, &[])).lifetime_signing());
 
         let output = run_file(file, &["time-root.crl", "time-self-issued-rollover.crl"]);
         expect_failure(
@@ -1029,55 +1117,53 @@ fn time_ambiguous_issuer_keys_keeps_the_lifetime_signing_details() {
 }
 
 /// TIME-017 and TIME-016 (TSA-T013): a TSA whose CRL lists it after its
-/// token's genTime for superseded keeps the token valid, and the timestamp's
-/// trust report names the listing: the TSA, the CRL as the result's `crls`
-/// report it, the revocationDate and the reason, typed in
-/// the library result too. The signer's report names nothing, and the same
-/// listing at the genTime revokes the TSA.
+/// token's genTime for superseded keeps the token valid, and a warning of
+/// the signature names the listing on the timestamp's path: the TSA, the CRL
+/// by the SHA-256 the result's `crls` give, the revocationDate and the
+/// reason, typed in the library result too. The signer's path has no
+/// warning, and the same listing at the genTime revokes the TSA.
 #[test]
 fn time_017_a_tsa_revoked_after_its_token_time_is_valid_and_named() {
-    let output = run_file(
-        "expired-timestamped.exe",
-        &["time-root-revoked-tsa-superseded-after.crl"],
-    );
+    let crl = "time-root-revoked-tsa-superseded-after.crl";
+    let output = run_file("expired-timestamped.exe", &[crl]);
     let signer = signature(&output);
-    let tsa = &signer["timestamp_verification"]["trust"];
-    let crls = &output.json["results"][0]["crls"];
-    assert_eq!(crls.as_array().unwrap().len(), 1);
-    assert_eq!(tsa["chain"][0]["subject"]["display"], "CN=rssig test TSA");
+    let tsa = &signer["timestamp"]["path"];
+    let verification = library_file("expired-timestamped.exe", &[crl]);
+    let crls = verification.crls();
+    assert_eq!(crls.len(), 1);
+    assert_eq!(tsa[0]["subject"], "CN=rssig test TSA");
+    // The one warning is of the timestamp's path: the signer's has none.
     assert_eq!(
-        tsa["revocation"]["revoked_after_signing"],
+        signer["warnings"],
         json!([{
-            "certificate_sha256": tsa["chain"][0]["sha256"],
-            "crl_sha256": crls[0]["sha256"],
+            "code": "revoked_after_signing",
+            "path": "timestamp",
+            "certificate_sha256": tsa[0]["sha256"],
+            "crl_sha256": crls[0].sha256(),
             "revocation_time": 1_799_995_001u64,
             "reason": "superseded",
         }])
     );
-    assert_eq!(
-        signer["timestamp_verification"]["signing_time"],
-        1_799_995_000u64
-    );
-    assert!(
-        signer["trust"]["revocation"]
-            .get("revoked_after_signing")
-            .is_none()
-    );
-    let typed = output.success().signatures[0]
-        .timestamp_verification
-        .as_ref()
-        .unwrap()
-        .trust
-        .as_ref()
-        .unwrap();
-    let named = &typed.revocation.revoked_after_signing;
+    assert_eq!(signer["timestamp"]["signing_time"], 1_799_995_000u64);
+    let named = first(&verification).warnings();
     assert_eq!(named.len(), 1);
+    let Warning::RevokedAfterSigning {
+        path,
+        crl_sha256,
+        revocation_time,
+        reason,
+        ..
+    } = &named[0]
+    else {
+        panic!("{:?}", named[0]);
+    };
+    assert_eq!(*path, WarnedPath::Timestamp);
     assert_eq!(
-        named[0].reason,
+        *reason,
         rssig_engine::domain::DatedRevocationReason::Superseded
     );
-    assert_eq!(named[0].revocation_time, 1_799_995_001);
-    assert_eq!(named[0].crl_sha256, crls[0]["sha256"].as_str().unwrap());
+    assert_eq!(*revocation_time, 1_799_995_001);
+    assert_eq!(crl_sha256, crls[0].sha256());
     let at = run_file(
         "expired-timestamped.exe",
         &["time-root-revoked-tsa-superseded-at-gen-time.crl"],
@@ -1087,86 +1173,78 @@ fn time_017_a_tsa_revoked_after_its_token_time_is_valid_and_named() {
 }
 
 /// TIME-015 and TIME-016 (TIME-T012): a timestamped signer whose CRL lists it
-/// after the signing time for superseded verifies, and the trust report
-/// names the listing: the signer, the CRL as the result's `crls` report it,
-/// the revocationDate and the reason, typed in the library result too. The
-/// TSA's report, a listing that revokes, and an ordinary success leave the
-/// member out.
+/// after the signing time for superseded verifies, and a warning of the
+/// signature names the listing on the signer's path: the signer, the CRL by
+/// the SHA-256 the result's `crls` give, the revocationDate and the reason,
+/// typed in the library result too. The TSA's path, a listing that revokes,
+/// and an ordinary success have no such warning.
 #[test]
 fn time_015_a_signer_revoked_after_signing_is_valid_and_named() {
-    let output = run_file(
-        "expired-timestamped.exe",
-        &["time-root-revoked-leaf-superseded-after.crl"],
-    );
+    let crl = "time-root-revoked-leaf-superseded-after.crl";
+    let output = run_file("expired-timestamped.exe", &[crl]);
     let signer = signature(&output);
-    let trust = &signer["trust"];
-    let crls = &output.json["results"][0]["crls"];
-    assert_eq!(crls.as_array().unwrap().len(), 1);
+    let verification = library_file("expired-timestamped.exe", &[crl]);
+    let crls = verification.crls();
+    assert_eq!(crls.len(), 1);
+    // The one warning is of the signer's path: the TSA is not listed, so
+    // the timestamp's path has none.
     assert_eq!(
-        trust["revocation"]["revoked_after_signing"],
+        signer["warnings"],
         json!([{
-            "certificate_sha256": trust["chain"][0]["sha256"],
-            "crl_sha256": crls[0]["sha256"],
+            "code": "revoked_after_signing",
+            "path": "signer",
+            "certificate_sha256": signer["path"][0]["sha256"],
+            "crl_sha256": crls[0].sha256(),
             "revocation_time": 1_799_995_001u64,
             "reason": "superseded",
         }])
     );
+    assert_eq!(signer["timestamp"]["signing_time"], 1_799_995_000u64);
+    // The library's result carries the same.
+    let named = first(&verification).warnings();
+    assert_eq!(named.len(), 1);
+    let Warning::RevokedAfterSigning {
+        path,
+        crl_sha256,
+        revocation_time,
+        invalidity_time,
+        reason,
+        ..
+    } = &named[0]
+    else {
+        panic!("{:?}", named[0]);
+    };
+    assert_eq!(*path, WarnedPath::Signer);
     assert_eq!(
-        signer["timestamp_verification"]["signing_time"],
-        1_799_995_000u64
-    );
-    // The TSA is not listed, so its report names nothing.
-    assert!(
-        signer["timestamp_verification"]["trust"]["revocation"]
-            .get("revoked_after_signing")
-            .is_none()
-    );
-    // The typed report carries the same.
-    let revocation = &output.success().signatures[0]
-        .trust
-        .as_ref()
-        .unwrap()
-        .revocation;
-    assert_eq!(revocation.revoked_after_signing.len(), 1);
-    let named = &revocation.revoked_after_signing[0];
-    assert_eq!(
-        named.reason,
+        *reason,
         rssig_engine::domain::DatedRevocationReason::Superseded
     );
-    assert_eq!(named.revocation_time, 1_799_995_001);
-    assert_eq!(named.crl_sha256, crls[0]["sha256"].as_str().unwrap());
+    assert_eq!(*revocation_time, 1_799_995_001);
+    assert_eq!(crl_sha256, crls[0].sha256());
     // `invalidity_time` is left out without an invalidityDate, and written
-    // when the entry has one, in JSON and in the typed report.
-    assert!(
-        trust["revocation"]["revoked_after_signing"][0]
-            .get("invalidity_time")
-            .is_none()
-    );
-    assert_eq!(named.invalidity_time, None);
-    let invalid = run_file(
-        "expired-timestamped.exe",
-        &["time-root-revoked-leaf-superseded-after-invalid-after.crl"],
-    );
-    let listed = &signature(&invalid)["trust"]["revocation"]["revoked_after_signing"][0];
+    // when the entry has one, in JSON and in the library's result.
+    assert!(signer["warnings"][0].get("invalidity_time").is_none());
+    assert_eq!(*invalidity_time, None);
+    let crl = "time-root-revoked-leaf-superseded-after-invalid-after.crl";
+    let invalid = run_file("expired-timestamped.exe", &[crl]);
+    let listed = &signature(&invalid)["warnings"][0];
+    assert_eq!(listed["code"], "revoked_after_signing");
+    assert_eq!(listed["path"], "signer");
     assert_eq!(listed["revocation_time"], 1_799_995_002u64);
     assert_eq!(listed["invalidity_time"], 1_799_995_001u64);
-    assert_eq!(
-        invalid.success().signatures[0]
-            .trust
-            .as_ref()
-            .unwrap()
-            .revocation
-            .revoked_after_signing[0]
-            .invalidity_time,
-        Some(1_799_995_001)
-    );
-    // Without a listing, the member is left out (absent, not empty).
+    let verification = library_file("expired-timestamped.exe", &[crl]);
+    let named = first(&verification).warnings();
+    assert!(matches!(
+        named[0],
+        Warning::RevokedAfterSigning {
+            path: WarnedPath::Signer,
+            invalidity_time: Some(1_799_995_001),
+            ..
+        }
+    ));
+    // Without a listing, the signature has no warning.
     let good = run_file("expired-timestamped.exe", &["good.crl"]);
-    assert!(
-        signature(&good)["trust"]["revocation"]
-            .get("revoked_after_signing")
-            .is_none()
-    );
+    assert_eq!(signature(&good)["warnings"], json!([]));
     // The same listing of an untimestamped signer revokes.
     let untimestamped = run_file(
         "untimestamped.exe",
@@ -1191,25 +1269,29 @@ fn time_015_a_signer_revoked_after_signing_is_valid_and_named() {
 #[test]
 fn time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice() {
     // Each discounted CRL holds both entries for the one serial it names.
-    for (crl, report, serial, reason) in [
+    for (crl, which, path, serial, reason) in [
         (
             "time-root-revoked-leaf-twice-superseded-and-cessation-after.crl",
-            "/trust",
+            "signer",
+            "/path",
             "0386",
             "superseded",
         ),
         (
             "time-root-revoked-tsa-twice-unspecified-and-superseded-after.crl",
-            "/timestamp_verification/trust",
+            "timestamp",
+            "/timestamp/path",
             "03",
             "unspecified",
         ),
     ] {
         let output = run_file("expired-timestamped.exe", &[crl]);
-        let trust = signature(&output).pointer(report).unwrap();
-        let crls = &output.json["results"][0]["crls"];
-        assert_eq!(crls.as_array().unwrap().len(), 1, "{crl}");
-        assert_eq!(crls[0]["sha256"], fixture_sha256(crl), "{crl}");
+        let signer = signature(&output);
+        let path = signer.pointer(path).unwrap();
+        let verification = library_file("expired-timestamped.exe", &[crl]);
+        let crls = verification.crls();
+        assert_eq!(crls.len(), 1, "{crl}");
+        assert_eq!(crls[0].sha256(), fixture_sha256(crl), "{crl}");
         // The fixture is what the case assumes: two entries for the serial.
         let entries = fixture_crl(crl).tbs_cert_list.revoked_certificates.unwrap();
         assert_eq!(entries.len(), 2, "{crl}");
@@ -1234,10 +1316,12 @@ fn time_015_and_time_017_read_every_entry_of_a_certificate_listed_twice() {
             "{crl}"
         );
         assert_eq!(
-            trust["revocation"]["revoked_after_signing"],
+            signer["warnings"],
             json!([{
-                "certificate_sha256": trust["chain"][0]["sha256"],
-                "crl_sha256": crls[0]["sha256"],
+                "code": "revoked_after_signing",
+                "path": which,
+                "certificate_sha256": path[0]["sha256"],
+                "crl_sha256": crls[0].sha256(),
                 "revocation_time": 1_799_995_001u64,
                 "reason": reason,
             }]),

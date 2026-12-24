@@ -6,10 +6,8 @@ fn preserves_extended_metadata_publisher_and_bundle_identity_failures() {
     let good = run_fixture("msi-good-pe64.msi", INTEGRITY);
     expect_success(&good);
     let signature = &good.json["results"][0]["signatures"][0];
-    assert_eq!(
-        signature["extended_digest"]["expected"],
-        signature["extended_digest"]["computed"]
-    );
+    assert_eq!(signature["verified"], true);
+    assert!(signature["digests"]["extended"]["value"].is_string());
     for (name, code, stage) in [
         (
             "msi-bad-empty-extended.msi",

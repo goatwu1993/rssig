@@ -221,8 +221,7 @@ size is the caller's.
 
 The last three rows are not the budget's. Every signature's report, and
 every timestamp's, lists every configured CRL with its DER in hex and every
-entry it holds (`TrustStore::revocation_report`,
-[compatibility](../compatibility.md)). One listing of the CRL of 1.1 MiB,
+entry it holds ([compatibility](../compatibility.md)). One listing of the CRL of 1.1 MiB,
 which holds 30,000 entries, is 5.5 MB of compact JSON, so a result grows
 with signatures times configuration, and a single listing of a CRL over
 4 MiB, whose hex alone is over 8 MiB, passes the 8 MiB a result may hold
@@ -588,7 +587,7 @@ moves in `verdict_moves`. A step after 5 waits only for the tasks its entry name
 | 4j | LIMIT-T048: prepare a path certificate's names once for a verification (done) | no |
 | 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together (done) | rejects more: a bundle whose signature parts, its packages' included, expand to more than 4 MiB together (APPX-014) |
 | 4l | LIMIT-T049: keep what a verification decodes and reports in lists with the room they need, and one report of each certificate (done) | no |
-| 4m | LIMIT-T053: keep what a set-aside failure holds of its certificates in fewer octets (done, before step 4 of the redesigned result) | accepts more: a file that verifies under `--signatures any` and was refused only because a set-aside failure's certificates made its result too large (LIMIT-007; approved with the redesign, [limit-t043.md](limit-t043.md#rssig-accepts-more-in-one-way)). A later file of the same command can then be refused for `total_report_bytes` |
+| 4m | LIMIT-T053: keep what a set-aside failure holds of its certificates in fewer octets (done, before step 4 of the redesigned result) | accepts more: a file that verifies under `--signatures any` and was refused only because a set-aside failure's certificates made its result too large (LIMIT-007; approved with the redesigned result, 2026-12-23). A later file of the same command can then be refused for `total_report_bytes` |
 | 4n | LIMIT-T052: charge a report for each nested signature set aside whole, one that does not parse or holds several SignerInfos (done) | rejects more: a file with such a signature and a PKCS#9 countersignature, whose signatures and timestamps are more than 64 together |
 | 4o | LIMIT-T056: refuse a certificate whose issuer or subject is over 1 MiB, or of more than 16,384 fields, so that no file's signatures, certificates and CRLs hold more than the bound (done) | rejects more: a file whose signature or timestamp token carries such a certificate (PATH-041) |
 | 4p | LIMIT-T058: bound what the namespaces and attributes of a package's or WSF's XML cost to read (done). LIMIT-T027 does not wait for LIMIT-T059 (an MSI's directory) or LIMIT-T060 (the formats not measured): a file has one directory, and no counter holds its cost down today | rejects more (APPX-015, WSH-010) |

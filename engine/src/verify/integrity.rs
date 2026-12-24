@@ -16,6 +16,25 @@ pub(super) struct Integrity {
     pub page_hashes: Option<DigestReport>,
 }
 
+impl Integrity {
+    /// What a verified signature gives of them: each digest once, the
+    /// computed one, which equals the one the signature states.
+    pub(super) fn digests(&self) -> crate::domain::Digests {
+        let of = |digest: &Option<DigestReport>| {
+            digest
+                .as_ref()
+                .map(|digest| Digest::new(digest.algorithm, digest.computed.clone()))
+        };
+        crate::domain::Digests {
+            image: of(&self.image_digest),
+            package: of(&self.package_digest),
+            script: of(&self.script_digest),
+            extended: of(&self.extended_digest),
+            page_hashes: of(&self.page_hashes),
+        }
+    }
+}
+
 /// A failure as the verification's boundary converts it, and whether it had
 /// a typed layer (`Walk::convert`).
 pub(super) type Failure = (Box<VerificationError>, bool);
@@ -337,31 +356,34 @@ mod tests {
     use crate::{
         domain::*,
         format::Format,
+        result::VerifiedSignature,
         verify::{VerifyOptions, verify_inner},
     };
     use alloc::{boxed::Box, collections::BTreeSet, string::String, vec::Vec};
 
-    /// The signatures `bytes` verifies to under integrity-only checks with
+    /// The verified signatures `bytes` has under integrity-only checks with
     /// SHA-1 allowed, and how often the container was digested, its page
     /// hashes computed and its AppX package validated on the way.
-    fn digested(bytes: &[u8], format: Format) -> (Vec<SignatureReport>, (usize, usize, usize)) {
+    fn digested(bytes: &[u8], format: Format) -> (Vec<VerifiedSignature>, (usize, usize, usize)) {
         counts::take();
         let mut options = VerifyOptions::integrity_only(1_800_000_000);
         options.allow_sha1 = true;
-        let signatures = verify_inner(bytes, &options, format).unwrap().signatures;
+        let verification = verify_inner(bytes, &options, format).unwrap();
+        let signatures = verification.verified().cloned().collect();
         (signatures, counts::take())
     }
 
     /// The digest algorithms `signatures` bind their container by.
-    fn algorithms(signatures: &[SignatureReport]) -> BTreeSet<String> {
+    fn algorithms(signatures: &[VerifiedSignature]) -> BTreeSet<String> {
         signatures
             .iter()
             .map(|signature| {
-                let digest = signature
-                    .image_digest
+                let digests = signature.digests();
+                let digest = digests
+                    .image
                     .as_ref()
-                    .or(signature.package_digest.as_ref())
-                    .or(signature.script_digest.as_ref())
+                    .or(digests.package.as_ref())
+                    .or(digests.script.as_ref())
                     .expect("a verified signature reports its container's digest");
                 alloc::format!("{:?}", digest.algorithm)
             })

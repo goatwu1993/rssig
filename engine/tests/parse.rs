@@ -1,12 +1,15 @@
 //! Parsing gives untrusted structure; only verification establishes integrity/trust.
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
+#[path = "common/whole.rs"]
+mod whole;
 use rssig_engine::{
     VerifyOptions,
-    domain::ErrorCode,
+    domain::{ErrorCode, PolicyTrust},
     parse::{Pe, SignedData},
     verify_parsed_pe,
 };
+use whole::Whole;
 
 const GOOD: &[u8] = include_bytes!("../../tests/fixtures/good-pe64.exe");
 
@@ -36,10 +39,11 @@ fn parsing_does_not_claim_integrity_and_verification_reuses_the_parsed_pe() {
     assert_eq!(cms.signer_infos().len(), 1);
     assert!(cms.content_der().is_some());
     let report = verify_parsed_pe(good, &options()).unwrap();
-    assert!(!report.signatures[0].chain_trusted);
+    assert_eq!(report.policy().trust, PolicyTrust::None);
+    assert!(report.signatures()[0].result().unwrap().path().is_none());
     assert_eq!(
-        serde_json::to_value(report).unwrap(),
-        serde_json::to_value(rssig_engine::verify_pe(GOOD, &options()).unwrap()).unwrap()
+        report.whole(),
+        rssig_engine::verify_pe(GOOD, &options()).unwrap().whole()
     );
     for (bytes, code) in [
         (
@@ -53,7 +57,10 @@ fn parsing_does_not_claim_integrity_and_verification_reuses_the_parsed_pe() {
     ] {
         let pe = Pe::parse(bytes).unwrap();
         SignedData::parse(pe.signature().unwrap()).unwrap();
-        assert_eq!(verify_parsed_pe(pe, &options()).unwrap_err().code, code);
+        assert_eq!(
+            verify_parsed_pe(pe, &options()).unwrap_err().error().code,
+            code
+        );
     }
 }
 
@@ -69,7 +76,7 @@ fn parser_preserves_unknown_algorithms_but_verifier_rejects_them() {
             .any(|b| b == [6, 9, 96, 134, 72, 1, 101, 3, 4, 2, 127])
     );
     assert_eq!(
-        verify_parsed_pe(pe, &options()).unwrap_err().code,
+        verify_parsed_pe(pe, &options()).unwrap_err().error().code,
         ErrorCode::UnsupportedAlgorithm
     );
 }
@@ -169,25 +176,33 @@ fn parsed_cab_and_navx_preserve_all_fixture_reports_and_policy() {
         for policy in &policies {
             let (parsed, raw) = if extension == "cab" {
                 (
-                    Cab::parse(&bytes)
-                        .map_err(rssig_engine::VerificationError::from)
-                        .and_then(|cab| verify_parsed_cab(cab, policy)),
+                    Cab::parse(&bytes).map(|cab| verify_parsed_cab(cab, policy)),
                     rssig_engine::verify_cab(&bytes, policy),
                 )
             } else {
                 (
-                    Navx::parse(&bytes)
-                        .map_err(rssig_engine::VerificationError::from)
-                        .and_then(|navx| verify_parsed_navx(navx, policy)),
+                    Navx::parse(&bytes).map(|navx| verify_parsed_navx(navx, policy)),
                     rssig_engine::verify_navx(&bytes, policy),
                 )
             };
-            assert_eq!(
-                serde_json::to_value(parsed).unwrap(),
-                serde_json::to_value(raw).unwrap(),
-                "{}",
-                path.display()
-            );
+            let whole = |result: &Result<rssig_engine::Verification, rssig_engine::Rejection>| {
+                result.as_ref().map(Whole::whole).map_err(Whole::whole)
+            };
+            match parsed {
+                Ok(parsed) => assert_eq!(whole(&parsed), whole(&raw), "{}", path.display()),
+                // The bytes do not parse: verifying them gives the parser's
+                // error, which is no signature's.
+                Err(error) => {
+                    let raw = raw.unwrap_err();
+                    assert_eq!(
+                        serde_json::to_value(rssig_engine::VerificationError::from(error)).unwrap(),
+                        serde_json::to_value(raw.error()).unwrap(),
+                        "{}",
+                        path.display()
+                    );
+                    assert!(raw.signatures().is_empty(), "{}", path.display());
+                }
+            }
         }
     }
     assert!(
@@ -218,7 +233,10 @@ fn parsed_cab_and_navx_do_not_bypass_integrity_or_trust_checks() {
     ] {
         let parsed = Cab::parse(bytes).unwrap();
         assert_eq!(
-            verify_parsed_cab(parsed, &options()).unwrap_err().code,
+            verify_parsed_cab(parsed, &options())
+                .unwrap_err()
+                .error()
+                .code,
             expected
         );
     }
@@ -238,7 +256,10 @@ fn parsed_cab_and_navx_do_not_bypass_integrity_or_trust_checks() {
     ] {
         let parsed = Navx::parse(bytes).unwrap();
         assert_eq!(
-            verify_parsed_navx(parsed, &options()).unwrap_err().code,
+            verify_parsed_navx(parsed, &options())
+                .unwrap_err()
+                .error()
+                .code,
             expected
         );
     }
@@ -254,6 +275,7 @@ fn parsed_cab_and_navx_do_not_bypass_integrity_or_trust_checks() {
             &policy
         )
         .unwrap_err()
+        .error()
         .code,
         ErrorCode::UntrustedRoot
     );
@@ -263,6 +285,7 @@ fn parsed_cab_and_navx_do_not_bypass_integrity_or_trust_checks() {
             &policy
         )
         .unwrap_err()
+        .error()
         .code,
         ErrorCode::UntrustedRoot
     );

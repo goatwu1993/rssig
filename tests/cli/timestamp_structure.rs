@@ -50,10 +50,10 @@ fn tsa_policy_nonminimal() {
 fn tsa_good_policy_short() {
     let output = run_fixture("tsa-good-policy-short.exe", TRUSTED);
     expect_success(&output);
-    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(ts["signing_time"], 1800000000u64);
     assert_eq!(ts["kind"], "rfc3161");
-    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
 }
 
 /// TSA-005 (TSA-T011): a policy that is a DER OID but has an arc of 2^128 is
@@ -73,7 +73,7 @@ fn tsa_policy_arc_past_128_bits() {
 fn tsa_good_policy_long() {
     let output = run_fixture("tsa-good-policy-long.exe", TRUSTED);
     expect_success(&output);
-    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(ts["signing_time"], 1800000000u64);
     assert_eq!(ts["kind"], "rfc3161");
 }
@@ -84,7 +84,7 @@ fn tsa_good_policy_long() {
 fn tsa_good_policy_wide_arc() {
     let output = run_fixture("tsa-good-policy-wide-arc.exe", TRUSTED);
     expect_success(&output);
-    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(ts["signing_time"], 1800000000u64);
     assert_eq!(ts["kind"], "rfc3161");
 }
@@ -95,7 +95,7 @@ fn tsa_good_policy_wide_arc() {
 fn tsa_good_policy_root_arc_two() {
     let output = run_fixture("tsa-good-policy-root-2.exe", TRUSTED);
     expect_success(&output);
-    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(ts["signing_time"], 1800000000u64);
     assert_eq!(ts["kind"], "rfc3161");
 }
@@ -319,14 +319,14 @@ fn tsa_san_mismatch() {
 fn expect_tsa_name_match(fixture: &str) {
     let output = run_fixture(fixture, TRUSTED);
     expect_success(&output);
-    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(ts["signing_time"], 1800000000u64, "{fixture}");
     assert_eq!(ts["kind"], "rfc3161", "{fixture}");
+    assert_eq!(ts["signer"]["subject"], "CN=rssig test TSA", "{fixture}");
     assert_eq!(
-        ts["certificate"]["subject"]["display"], "CN=rssig test TSA",
+        output.json["results"][0]["policy"]["revocation"], "crl",
         "{fixture}"
     );
-    assert_eq!(ts["trust"]["revocation"]["status"], "good", "{fixture}");
 }
 
 #[test]
@@ -447,10 +447,10 @@ fn tsa_eku_noncritical() {
     let output = run_fixture("tsa-eku-noncritical.exe", TRUSTED);
     expect_success(&output);
     let result = &output.json["results"][0];
-    assert_eq!(result["require_critical_tsa_eku"], false);
-    let ts = &result["signatures"][0]["timestamp_verification"];
+    assert_eq!(result["policy"]["require_critical_tsa_eku"], false);
+    let ts = &result["signatures"][0]["timestamp"];
     assert_eq!(ts["kind"], "rfc3161");
-    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
 }
 
 /// TSA-003 under the critical-TSA-EKU policy: the same certificate fails
@@ -560,10 +560,10 @@ fn tsa_counter_eku_noncritical() {
     let output = run_fixture("tsa-counter-eku-noncritical.exe", TRUSTED);
     expect_success(&output);
     let result = &output.json["results"][0];
-    assert_eq!(result["require_critical_tsa_eku"], false);
-    let ts = &result["signatures"][0]["timestamp_verification"];
+    assert_eq!(result["policy"]["require_critical_tsa_eku"], false);
+    let ts = &result["signatures"][0]["timestamp"];
     assert_eq!(ts["kind"], "pkcs9_countersignature");
-    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
 }
 
 /// TSA-003 under the critical-TSA-EKU policy: the same certificate fails
@@ -642,32 +642,38 @@ fn tsa_counter_key_usage() {
 fn tsa_good() {
     let output = run_fixture("tsa-good.exe", TRUSTED);
     expect_success(&output);
-    assert_eq!(output.json["results"][0]["require_critical_tsa_eku"], false);
-    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    assert_eq!(
+        output.json["results"][0]["policy"]["require_critical_tsa_eku"],
+        false
+    );
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(ts["signing_time"], 1800000000u64);
     assert_eq!(ts["kind"], "rfc3161");
-    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
 }
 
 #[test]
 fn tsa_good_optional() {
     let output = run_fixture("tsa-good-optional.exe", TRUSTED);
     expect_success(&output);
-    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(ts["signing_time"], 1800000000u64);
     assert_eq!(ts["kind"], "rfc3161");
-    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
 }
 
 #[test]
 fn tsa_good_counter() {
     let output = run_fixture("tsa-good-counter.exe", TRUSTED);
     expect_success(&output);
-    assert_eq!(output.json["results"][0]["require_critical_tsa_eku"], false);
-    let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    assert_eq!(
+        output.json["results"][0]["policy"]["require_critical_tsa_eku"],
+        false
+    );
+    let ts = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(ts["signing_time"], 1800000000u64);
     assert_eq!(ts["kind"], "pkcs9_countersignature");
-    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
 }
 
 /// TSA-003 under the critical-TSA-EKU policy: a critical extKeyUsage holding
@@ -678,10 +684,10 @@ fn tsa_strict_good() {
     let output = run_fixture("tsa-good.exe", &strict());
     expect_success(&output);
     let result = &output.json["results"][0];
-    assert_eq!(result["require_critical_tsa_eku"], true);
-    let ts = &result["signatures"][0]["timestamp_verification"];
+    assert_eq!(result["policy"]["require_critical_tsa_eku"], true);
+    let ts = &result["signatures"][0]["timestamp"];
     assert_eq!(ts["kind"], "rfc3161");
-    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
 }
 
 /// TSA-003 under the critical-TSA-EKU policy: a critical extKeyUsage holding
@@ -692,10 +698,10 @@ fn tsa_strict_good_counter() {
     let output = run_fixture("tsa-good-counter.exe", &strict());
     expect_success(&output);
     let result = &output.json["results"][0];
-    assert_eq!(result["require_critical_tsa_eku"], true);
-    let ts = &result["signatures"][0]["timestamp_verification"];
+    assert_eq!(result["policy"]["require_critical_tsa_eku"], true);
+    let ts = &result["signatures"][0]["timestamp"];
     assert_eq!(ts["kind"], "pkcs9_countersignature");
-    assert_eq!(ts["trust"]["revocation"]["status"], "good");
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
 }
 
 /// CMS-016 (INSPECT-T004): a messageImprint hashAlgorithm OID is read as a DER
@@ -746,7 +752,7 @@ fn a_sha1_timestamp_digest_is_weak_without_the_opt_in() {
         expect_success(&output);
         let signature = &output.json["results"][0]["signatures"][0];
         assert_eq!(signature["digest_algorithm"], "sha256", "{file}");
-        let timestamp = &signature["timestamp_verification"];
+        let timestamp = &signature["timestamp"];
         assert_eq!(timestamp["kind"], kind, "{file}");
         assert_eq!(timestamp["signing_time"], 1800000000u64, "{file}");
     }
@@ -759,7 +765,7 @@ fn a_sha1_timestamp_digest_is_weak_without_the_opt_in() {
 fn a_sha1_digest_a_timestamp_token_only_lists_needs_no_opt_in() {
     let output = run_fixture("alg-sha1-listed-by-timestamp-token.exe", TRUSTED);
     expect_success(&output);
-    let timestamp = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    let timestamp = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(timestamp["kind"], "rfc3161");
     assert_eq!(timestamp["signing_time"], 1800000000u64);
 }

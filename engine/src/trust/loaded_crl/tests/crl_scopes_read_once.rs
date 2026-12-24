@@ -2,7 +2,7 @@
 //! read once for a verification, and two CRLs' bytes compared once, however
 //! many paths and searches judge them; what is kept answers as a fresh
 //! reading does.
-use super::crls_read_whole_once::{extension, fixture, searched, store};
+use super::crls_read_whole_once::{extension, fixture, path_json, searched, store};
 use super::fresh_crl_scope as fresh;
 use crate::trust::counts;
 use crate::trust::loaded_crl::*;
@@ -264,9 +264,8 @@ fn two_crls_are_compared_once_for_every_path_and_search() {
                 let named = match &result {
                     Ok(report) => {
                         assert!(failure.is_none());
-                        let revocation = &report.revocation;
-                        let without = &revocation.decided_without_next_update;
-                        let after = &revocation.revoked_after_signing;
+                        let without = &report.decided_without_next_update;
+                        let after = &report.revoked_after_signing;
                         assert_eq!(without.len() + after.len(), 1);
                         let without = without.iter().map(|decided| &decided.crl_sha256);
                         let after = after.iter().map(|listed| &listed.crl_sha256);
@@ -365,7 +364,7 @@ fn a_point_that_cannot_be_read_is_reported_alike_every_time() {
             let store = store(&root, &[&scoped, &crl("R", 3, vec![], |_| {})]);
             let json = |budget: &Budget| {
                 searched(&store, &leaf, &issuers, None, budget)
-                    .map(|report| serde_json::to_value(report).unwrap())
+                    .map(|report| path_json(&report))
                     .map_err(|error| serde_json::to_value(error).unwrap())
             };
             let budget = Budget::default();

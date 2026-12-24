@@ -205,19 +205,29 @@ InformationReport
 InvalidArguments
 InvalidTestSuite
 MAX_REQUESTS
+RevocationReport
 SEARCH_WORK
+SignatureOutcome
+SignatureReport
 TestAssertionFailed
 TestSuite
+TimestampReport
+TrustReport
+VerificationBundle
 add_crl_typed
 add_roots_typed
 asked_issuers
 certificate_entries
 certificate_report_error
+chain_trusted
 check_host_limits
 from_system
 from_system_typed
 in_flight
+include_certificates
+include_crls
 missing_next_update
+revocation_checked
 
 # the frontmatter of a skill
 when_to_use

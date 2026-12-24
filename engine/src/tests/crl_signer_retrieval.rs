@@ -191,7 +191,13 @@ fn searched(
         ..opts(Some(&store), true)
     };
     let budget = Budget::default();
-    let result = retrieve(&file, None, &options, &mut source, &budget);
+    let result = retrieve(
+        &file,
+        crate::format::detect(&file, None),
+        &options,
+        &mut source,
+        &budget,
+    );
     let result = result.map(|_| ()).map_err(|error| error.code);
     (result, source.asked, budget.path_searches.used())
 }
@@ -254,7 +260,14 @@ fn a_crl_of_the_roots_key_counts_after_the_source() {
         asked: vec![],
     };
     let options = opts(Some(&store), true);
-    retrieve(&file, None, &options, &mut source, &Budget::default()).unwrap();
+    retrieve(
+        &file,
+        crate::format::detect(&file, None),
+        &options,
+        &mut source,
+        &Budget::default(),
+    )
+    .unwrap();
     assert_eq!(source.asked.len(), 1);
 }
 
@@ -330,7 +343,13 @@ fn a_limit_ends_the_run_before_other_keys_crls_are_read() {
         let mut source = Stops(own, vec![]);
         let budget = Budget::default();
         let options = opts(Some(&store), true);
-        let asking = retrieve(&file, None, &options, &mut source, &budget);
+        let asking = retrieve(
+            &file,
+            crate::format::detect(&file, None),
+            &options,
+            &mut source,
+            &budget,
+        );
         assert_eq!(asking.unwrap_err().code, ErrorCode::ResourceLimitExceeded);
         assert_eq!(source.1, asked);
         assert_eq!(budget.path_searches.used(), searches);
@@ -390,7 +409,13 @@ fn a_signer_of_too_many_relative_points_waits_for_no_source() {
         };
         let budget = Budget::default();
         let file = pe_of(&signature(0, Whole, &[signature(1, is, &[])]));
-        let verified = retrieve(&file, None, &options, &mut source, &budget);
+        let verified = retrieve(
+            &file,
+            crate::format::detect(&file, None),
+            &options,
+            &mut source,
+            &budget,
+        );
         let code = verified.map(|_| ()).map_err(|error| error.code);
         let searched = budget.path_searches.used();
         assert_eq!((code, source.asked, searched), (result, vec![0], 2 + 2 + 3));
@@ -433,7 +458,13 @@ fn another_keys_partition_keeps_no_source_from_being_asked() {
                 asked: vec![],
             };
             let options = opts(Some(&store), true);
-            let verified = retrieve(&file, None, &options, &mut source, &Budget::default());
+            let verified = retrieve(
+                &file,
+                crate::format::detect(&file, None),
+                &options,
+                &mut source,
+                &Budget::default(),
+            );
             let code = verified.map(|_| ()).map_err(|error| error.code);
             assert_eq!((code, source.asked), (result, vec![0]), "{beside}");
         }
@@ -457,7 +488,13 @@ fn another_keys_partition_keeps_no_source_from_being_asked() {
         asked: vec![],
     };
     let options = opts(Some(&store), true);
-    let asking = retrieve(&file, None, &options, &mut source, &Budget::default());
+    let asking = retrieve(
+        &file,
+        crate::format::detect(&file, None),
+        &options,
+        &mut source,
+        &Budget::default(),
+    );
     assert_eq!(
         asking.unwrap_err().details["reason"],
         "certificate_distribution_points"
@@ -528,7 +565,13 @@ fn a_limit_leaves_nothing_to_ask() {
                 signatures: policy,
                 ..opts(Some(&store), true)
             };
-            let result = retrieve(file, None, &options, &mut source, &budget);
+            let result = retrieve(
+                file,
+                crate::format::detect(file, None),
+                &options,
+                &mut source,
+                &budget,
+            );
             let code = result.unwrap_err().code;
             (code, source.asked.len(), budget.path_searches.used())
         };
@@ -615,11 +658,18 @@ fn under_any_a_waiting_signature_is_reported_without_a_status_beside_one_that_ve
         answers: &[],
         asked: vec![],
     };
-    let asking = retrieve(&file, None, &options, &mut source, &Budget::default()).unwrap();
-    let codes = |bundle: &crate::domain::VerificationBundle| {
-        let outcomes = bundle.signature_outcomes.iter();
-        outcomes
-            .map(|outcome| outcome.error.as_ref().map(|error| error.code))
+    let asking = retrieve(
+        &file,
+        crate::format::detect(&file, None),
+        &options,
+        &mut source,
+        &Budget::default(),
+    )
+    .unwrap();
+    let codes = |verification: &crate::Verification| {
+        let signatures = verification.signatures().iter();
+        signatures
+            .map(|signature| signature.result().err().map(|error| error.code))
             .collect::<Vec<_>>()
     };
     assert_eq!(codes(&asking), [Some(ErrorCode::RevocationUnknown), None]);
@@ -715,7 +765,14 @@ fn a_revocation_keeps_its_code_where_other_keys_crls_exhaust_the_budget() {
                 path_searches: Counter::new("path_searches", searches),
                 ..Budget::default()
             };
-            let failure = retrieve(&file, None, &options, &mut source, &budget).unwrap_err();
+            let failure = retrieve(
+                &file,
+                crate::format::detect(&file, None),
+                &options,
+                &mut source,
+                &budget,
+            )
+            .unwrap_err();
             assert_eq!(failure.code, ErrorCode::CertificateRevoked);
             assert_eq!(source.asked, asked);
             assert_eq!(budget.path_searches.used(), searches);
@@ -771,7 +828,14 @@ fn a_limit_is_the_result_where_no_revocation_keeps_its_code() {
             path_searches: Counter::new("path_searches", searches),
             ..Budget::default()
         };
-        let failure = retrieve(file, None, &options, &mut source, &budget).unwrap_err();
+        let failure = retrieve(
+            file,
+            crate::format::detect(file, None),
+            &options,
+            &mut source,
+            &budget,
+        )
+        .unwrap_err();
         assert_eq!(failure.code, ErrorCode::ResourceLimitExceeded);
         assert_eq!(failure.details["resource"], resource);
     }
@@ -827,7 +891,14 @@ fn retrieved(count: u16, revoked: bool) -> (VerificationError, Vec<u8>) {
         ..Budget::default()
     };
     let options = opts(Some(&store), true);
-    let failure = retrieve(&file, None, &options, &mut source, &budget).unwrap_err();
+    let failure = retrieve(
+        &file,
+        crate::format::detect(&file, None),
+        &options,
+        &mut source,
+        &budget,
+    )
+    .unwrap_err();
     (failure, source.asked)
 }
 
@@ -915,7 +986,13 @@ fn a_body_of_the_issuers_own_that_does_not_load_keeps_another_key_from_clearing(
         for code in [loads, ErrorCode::RevocationUnknown] {
             let options = opts(Some(&store), true);
             let mut source = Fixed(body.clone());
-            let result = retrieve(&file, None, &options, &mut source, &Budget::default());
+            let result = retrieve(
+                &file,
+                crate::format::detect(&file, None),
+                &options,
+                &mut source,
+                &Budget::default(),
+            );
             assert_eq!(result.map(|_| ()).map_err(|e| e.code), Err(code));
             // An octet after the CRL keeps it from loading.
             body.push(0);
@@ -964,7 +1041,13 @@ fn a_body_that_does_not_load_keeps_no_other_signer_from_being_asked_about() {
             ..opts(Some(&store), true)
         };
         let mut source = Answers(refused.clone(), 0);
-        let result = retrieve(&file, None, &options, &mut source, &Budget::default());
+        let result = retrieve(
+            &file,
+            crate::format::detect(&file, None),
+            &options,
+            &mut source,
+            &Budget::default(),
+        );
         assert_eq!(result.map(|_| ()).map_err(|error| error.code), Ok(()));
         assert_eq!(source.1, 2);
     }
@@ -1008,7 +1091,14 @@ fn an_unused_point_of_another_signatures_signer_is_reported() {
         ..opts(Some(&store), true)
     };
     let budget = Budget::default();
-    let error = retrieve(&file, None, &options, &mut Expired, &budget).unwrap_err();
+    let error = retrieve(
+        &file,
+        crate::format::detect(&file, None),
+        &options,
+        &mut Expired,
+        &budget,
+    )
+    .unwrap_err();
     assert_eq!(error.code, ErrorCode::CertificateRevoked);
     let failures = error.details["crl_retrieval"]["failures"]
         .as_array()

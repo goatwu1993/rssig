@@ -5,6 +5,7 @@ use crate::{
     crypto::Hash,
     der::{self, Node},
     domain::*,
+    result::Timestamp,
     trust,
 };
 #[cfg(test)]
@@ -35,7 +36,7 @@ pub(crate) fn verify_timestamp(
     options: &VerifyOptions<'_>,
     budget: &Budget,
     authenticode: bool,
-) -> Result<Option<TimestampReport>> {
+) -> Result<Option<Timestamp>> {
     // TSA-004: a signer has at most one timestamp. Count them before judging any,
     // so a second timestamp is never masked by the first one's own failure.
     let timestamps: usize = signer
@@ -60,15 +61,14 @@ pub(crate) fn verify_timestamp(
             budget.cms(values[0].full)?;
             let mut token = SignedData::parse_timestamp_token(values[0].full)?;
             // The token's own certificates, before the signature's join them
-            // as path candidates: what a result can be asked to include
-            // (CLI-T021). The octets are shared, not copied.
-            let token_certificates = crate::domain::HeldDer(
-                token
-                    .certs
-                    .iter()
-                    .map(crate::report::DecodedCertificate::shared_der)
-                    .collect(),
-            );
+            // as path candidates: what a result gives of the token. The
+            // octets and the decoding are shared, not copied, and none is
+            // hashed until it is asked for.
+            let token_certificates = token
+                .certs
+                .iter()
+                .map(crate::result::TokenCertificate::of)
+                .collect();
             budget.certificates.charge(certificates.len())?;
             budget.certificate_bytes(certificates)?;
             token.certs.extend(certificates.iter().cloned());
@@ -137,7 +137,7 @@ pub(crate) fn verify_timestamp(
                 crate::tests::tsa_name_seeds::record(field, tsa.cert, &checked);
                 checked?;
             }
-            let (trust_report, path) = if let Some(trust) = options.trust {
+            let path = if let Some(trust) = options.trust {
                 let trusted = trust.verify(
                     trust::ChainRequest {
                         leaf: tsa.cert,
@@ -154,21 +154,19 @@ pub(crate) fn verify_timestamp(
                     },
                     budget,
                 )?;
-                (Some(trusted.report), trusted.path)
+                Some(trusted.path)
             } else {
-                (None, Vec::new())
+                None
             };
             budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
-            let certificate = tsa.cert.report();
-            timestamp = Some(TimestampReport {
-                fractional_seconds,
+            timestamp = Some(Timestamp {
                 kind: TimestampKind::Rfc3161,
-                unverified_certificate_choices: token.unverified_certificate_choices,
                 signing_time: at,
-                certificate,
-                trust: trust_report,
-                path,
+                fractional_seconds,
+                signer: tsa.cert.object(),
                 token_certificates,
+                other_certificate_choices: token.unverified_certificate_choices,
+                path,
             });
         } else if oid.as_slice() == cms::COUNTERSIGN {
             ensure!(
@@ -193,7 +191,7 @@ pub(crate) fn verify_timestamp(
             if at > options.now {
                 return Err(timestamp_in_future(at, None, options.now).into());
             }
-            let (trust_report, path) = if let Some(trust) = options.trust {
+            let path = if let Some(trust) = options.trust {
                 let trusted = trust.verify(
                     trust::ChainRequest {
                         leaf: tsa.cert,
@@ -210,20 +208,19 @@ pub(crate) fn verify_timestamp(
                     },
                     budget,
                 )?;
-                (Some(trusted.report), trusted.path)
+                Some(trusted.path)
             } else {
-                (None, Vec::new())
+                None
             };
             budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
-            timestamp = Some(TimestampReport {
-                fractional_seconds: None,
+            timestamp = Some(Timestamp {
                 kind: TimestampKind::Pkcs9Countersignature,
-                unverified_certificate_choices: Vec::new(),
                 signing_time: at,
-                certificate: tsa.cert.report(),
-                trust: trust_report,
+                fractional_seconds: None,
+                signer: tsa.cert.object(),
+                token_certificates: Vec::new(),
+                other_certificate_choices: Vec::new(),
                 path,
-                token_certificates: Default::default(),
             });
         }
     }

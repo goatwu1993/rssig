@@ -35,21 +35,24 @@ use x509_cert::{Certificate, name::Name};
 ///
 /// A clone shares both: an RFC 3161 token is given every certificate of the
 /// signature it stamps, and an RDP signature may carry a token for each of its
-/// signers (LIMIT-T037). It shares the certificate's report too, so whatever
-/// reports the certificate, a signer, a timestamp or a path, holds one report
-/// of it (LIMIT-T039), and what the trust checks have read of it (LIMIT-T018,
-/// LIMIT-T048).
+/// signers (LIMIT-T037). It shares the certificate's object too
+/// ([`crate::x509::Certificate`]), so whatever gives the certificate to a
+/// result, a signer, a timestamp or a path, gives one decoding of it
+/// (LIMIT-T039, LIMIT-T043), and what the trust checks have read of it
+/// (LIMIT-T018, LIMIT-T048).
 #[derive(Clone, Debug)]
 pub(crate) struct DecodedCertificate(Rc<Held>);
 
 /// What every clone of a [`DecodedCertificate`] shares.
 #[derive(Debug)]
 struct Held {
-    certificate: Certificate,
-    /// Shared with the errors that ask about it (`asked`, LIMIT-T055).
+    /// Shared with the object a result gives of it.
+    certificate: Arc<Certificate>,
+    /// Shared with the errors that ask about it (`asked`, LIMIT-T055) and
+    /// with the object.
     der: Arc<[u8]>,
-    /// The certificate's report, once it has been asked for.
-    report: OnceCell<Arc<CertificateReport>>,
+    /// The certificate as a result gives it, once it has been asked for.
+    object: OnceCell<crate::x509::Certificate>,
     /// Its subject as the report writes it, once it has been asked for.
     subject: OnceCell<Arc<str>>,
     /// What the trust checks have read of it (LIMIT-T018, LIMIT-T048).
@@ -87,9 +90,9 @@ impl Drop for Counted {
 impl Held {
     fn new(certificate: Certificate, der: Arc<[u8]>) -> Self {
         Self {
-            certificate,
+            certificate: Arc::new(certificate),
             der,
-            report: OnceCell::new(),
+            object: OnceCell::new(),
             subject: OnceCell::new(),
             scope: Default::default(),
             #[cfg(test)]
@@ -121,18 +124,27 @@ impl DecodedCertificate {
         Self(Rc::new(Held::new(certificate, der.into())))
     }
 
-    /// Its report, which every clone shares, built when it is first asked for:
-    /// the caller has made the charges that guard it (LIMIT-003).
-    pub(crate) fn report(&self) -> Arc<CertificateReport> {
-        Arc::clone(
-            self.0
-                .report
-                .get_or_init(|| Arc::new(CertificateReport::parse(self))),
-        )
+    /// The certificate as a result gives it, which every clone shares: it
+    /// holds these octets and this decoding, and the digest the trust
+    /// checks made or make of the octets, so that a certificate is decoded
+    /// once and hashed once however many signatures, paths and timestamps
+    /// give it (LIMIT-T043). The caller has made the charges that guard it
+    /// (LIMIT-003).
+    pub(crate) fn object(&self) -> crate::x509::Certificate {
+        self.0
+            .object
+            .get_or_init(|| {
+                crate::x509::Certificate::shared(
+                    Arc::clone(&self.0.der),
+                    Arc::clone(&self.0.certificate),
+                    self.0.scope.sha256(self),
+                )
+            })
+            .clone()
     }
 
-    /// Its subject as its report writes it, shared as the report is, and made
-    /// without it: an error that names the certificate builds no report.
+    /// Its subject as a report writes it, shared by every clone: an error
+    /// or a result that names the certificate builds no report.
     pub(crate) fn subject(&self) -> Arc<str> {
         Arc::clone(
             self.0
@@ -152,8 +164,12 @@ impl DecodedCertificate {
         &self.0.der
     }
 
-    /// [`Self::der`], shared: what holds it keeps the octets and not the
-    /// decoded certificate.
+    /// The decoded certificate, shared with what a result holds of it.
+    pub(crate) fn shared_certificate(&self) -> Arc<Certificate> {
+        Arc::clone(&self.0.certificate)
+    }
+
+    /// [`Self::der`], shared: what holds it keeps the octets.
     pub(crate) fn shared_der(&self) -> Arc<[u8]> {
         Arc::clone(&self.0.der)
     }
@@ -547,6 +563,7 @@ impl CertificateReport {
     /// certificate's extensions only when it validates a path (PATH-013): an
     /// extension it cannot decode is listed in `undecoded_extensions`, never
     /// an error.
+    #[cfg(test)]
     pub(crate) fn parse(cert: &DecodedCertificate) -> Self {
         Self::new(cert, cert.der())
     }
@@ -722,39 +739,6 @@ impl FailureCrlReport {
     }
 }
 
-impl CrlReport {
-    pub(crate) fn parse(bytes: &[u8]) -> anyhow::Result<Self> {
-        #[cfg(test)]
-        CRLS_DECODED.with(|decoded| decoded.set(decoded.get() + 1));
-        let crl = crate::oid::crl_from_der(bytes).map_err(crate::compat_error)?;
-        Ok(Self::of(
-            &crl.tbs_cert_list,
-            &crl.signature_algorithm.oid,
-            hex(&Hash::Sha256.digest(bytes)),
-        ))
-    }
-
-    /// The report of a CRL already decoded, whose DER has the SHA-256
-    /// `sha256`, in hex.
-    pub(crate) fn of(
-        tbs: &x509_cert::crl::TbsCertList,
-        signature_algorithm: &::der::asn1::ObjectIdentifier,
-        sha256: alloc::string::String,
-    ) -> Self {
-        Self {
-            sha256,
-            issuer: DistinguishedName::parse(&tbs.issuer),
-            this_update: tbs.this_update.to_unix_duration().as_secs(),
-            next_update: tbs.next_update.map(|t| t.to_unix_duration().as_secs()),
-            signature_algorithm: OidReport::new(signature_algorithm),
-            role: CrlRole::Supplied,
-            extensions: extensions(tbs.crl_extensions.as_deref().unwrap_or_default()),
-            pem: None,
-            der: Default::default(),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -790,9 +774,9 @@ mod tests {
     }
 
     /// CRL-065: a CRL the store loads is one a result can list. Loading
-    /// decodes a CRL with the reader its report uses, so `crl_reports`, which
+    /// decodes a CRL with the reader its object uses, so `crl_objects`, which
     /// a result's `crls` is built from, fails for no CRL a store holds: for
-    /// every committed CRL file that loads, the store reports each CRL it
+    /// every committed CRL file that loads, the store gives each CRL it
     /// took, by the digest of its DER.
     #[test]
     fn every_crl_that_loads_is_reported_by_its_digest() {
@@ -810,14 +794,14 @@ mod tests {
                 refused += 1;
                 continue;
             }
-            let reports = store
-                .crl_reports(&Default::default())
+            let objects = store
+                .crl_objects(&Default::default())
                 .unwrap_or_else(|error| panic!("{}: {error:#}", path.display()));
-            assert!(!reports.is_empty(), "{}", path.display());
+            assert!(!objects.is_empty(), "{}", path.display());
             // A DER file is one CRL, named by the file's own digest.
             if bytes.first() == Some(&0x30) {
-                assert_eq!(reports.len(), 1, "{}", path.display());
-                assert_eq!(reports[0].sha256, hex(&Hash::Sha256.digest(&bytes)));
+                assert_eq!(objects.len(), 1, "{}", path.display());
+                assert_eq!(objects[0].sha256(), hex(&Hash::Sha256.digest(&bytes)));
             }
             loaded += 1;
         }

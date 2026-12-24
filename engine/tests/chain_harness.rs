@@ -29,10 +29,10 @@ fn store() -> TrustStore {
 fn a_code_signing_path_verifies_through_its_intermediate() {
     let (leaf, ca) = (fixture("path-leaf.der"), fixture("path-ca-good-eku.der"));
     let report = verify_chain(&store(), &leaf, &[&ca], Usage::CodeSigning, NOW, false).unwrap();
-    assert_eq!(report.chain.len(), 3);
-    assert_eq!(report.required_eku.oid, "1.3.6.1.5.5.7.3.3");
+    assert_eq!(report.certificates().len(), 3);
+    assert_eq!(report.required_eku().oid, "1.3.6.1.5.5.7.3.3");
     assert!(matches!(
-        report.revocation.status,
+        report.revocation().status,
         RevocationStatus::NotChecked
     ));
 }
@@ -70,21 +70,39 @@ fn a_leaf_that_is_not_a_certificate_is_rejected() {
 }
 
 /// `good-path-ca-good-eku.exe` is signed by `path-leaf.der` and embeds
-/// `path-ca-good-eku.der`: its signature's trust report and the harness's
-/// report on the same chain are the same.
+/// `path-ca-good-eku.der`: its signature's path and the harness's path of
+/// the same chain are the same, in every member a path gives and in every
+/// field it holds, which `Debug` writes.
 #[test]
 fn the_chain_of_a_signed_file_gets_the_trust_report_its_signature_gets() {
     use rssig_engine::verify::{RevocationPolicy, VerifyOptions, verify};
     let store = store();
     let options = VerifyOptions::trusted_with_revocation(&store, NOW, RevocationPolicy::Disabled);
-    let bundle = verify(&fixture("good-path-ca-good-eku.exe"), &options).unwrap();
-    let signed = bundle.signatures[0].trust.as_ref().unwrap();
+    let verification = verify(&fixture("good-path-ca-good-eku.exe"), &options).unwrap();
+    let signature = verification.signatures()[0].result().unwrap();
+    let signed = signature.path().unwrap();
     let (leaf, ca) = (fixture("path-leaf.der"), fixture("path-ca-good-eku.der"));
     let harness = verify_chain(&store, &leaf, &[&ca], Usage::CodeSigning, NOW, false).unwrap();
+    assert_eq!(harness.certificates(), signed.certificates());
+    let reports = |path: &rssig_engine::CertificatePath| {
+        let certificates = path.certificates().iter();
+        let reports: Vec<_> = certificates
+            .map(rssig_engine::inspect::certificate)
+            .collect();
+        serde_json::to_value(reports).unwrap()
+    };
+    assert_eq!(reports(&harness), reports(signed));
+    assert_eq!(harness.anchor(), signed.anchor());
+    assert_eq!(harness.validation_time(), signed.validation_time());
+    assert_eq!(harness.time_from(), signed.time_from());
+    assert_eq!(harness.lifetime_signing(), signed.lifetime_signing());
     assert_eq!(
-        serde_json::to_value(&harness).unwrap(),
-        serde_json::to_value(signed).unwrap()
+        serde_json::to_value(harness.required_eku()).unwrap(),
+        serde_json::to_value(signed.required_eku()).unwrap()
     );
+    assert_eq!(harness.revocation(), signed.revocation());
+    assert_eq!(signature.warnings(), []);
+    assert_eq!(format!("{harness:?}"), format!("{signed:?}"));
 }
 
 /// docs/limbo.md judges limbo's peer-name and `max_chain_depth` cases not
@@ -199,15 +217,15 @@ fn signer_without_eku() -> (Vec<u8>, Vec<u8>) {
 fn only_codesigning_and_the_harness_without_signer_usage_take_a_signer_without_an_eku() {
     let (leaf, ca) = signer_without_eku();
     let report = verify_chain(&store(), &leaf, &[&ca], Usage::CodeSigning, NOW, false).unwrap();
-    assert_eq!(report.chain.len(), 3);
-    assert_eq!(report.required_eku.oid, "1.3.6.1.5.5.7.3.3");
+    assert_eq!(report.certificates().len(), 3);
+    assert_eq!(report.required_eku().oid, "1.3.6.1.5.5.7.3.3");
     for usage in [Usage::ServerAuth, Usage::ClientAuth] {
         let error = verify_chain(&store(), &leaf, &[&ca], usage, NOW, false).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidEku, "{usage:?}");
     }
     let report = verify_chain_without_signer_usage(&store(), &leaf, &[&ca], NOW, false).unwrap();
-    assert_eq!(report.chain.len(), 3);
-    assert_eq!(report.required_eku.oid, "2.5.29.37.0");
+    assert_eq!(report.certificates().len(), 3);
+    assert_eq!(report.required_eku().oid, "2.5.29.37.0");
     // The rest of the trust step is asked as ever: without the CA there is
     // no path, and with revocation on nothing covers the signer.
     let error = verify_chain_without_signer_usage(&store(), &leaf, &[], NOW, false).unwrap_err();
@@ -275,7 +293,7 @@ impl FuzzVerdicts {
         &self,
         usage: Option<Usage>,
         revocation: bool,
-    ) -> &Result<rssig_engine::domain::TrustReport, rssig_engine::domain::VerificationError> {
+    ) -> &Result<rssig_engine::CertificatePath, rssig_engine::domain::VerificationError> {
         self.find(usage, revocation, false)
     }
 
@@ -284,7 +302,7 @@ impl FuzzVerdicts {
     fn with_policy_inputs(
         &self,
         revocation: bool,
-    ) -> &Result<rssig_engine::domain::TrustReport, rssig_engine::domain::VerificationError> {
+    ) -> &Result<rssig_engine::CertificatePath, rssig_engine::domain::VerificationError> {
         self.find(None, revocation, true)
     }
 
@@ -293,7 +311,7 @@ impl FuzzVerdicts {
         usage: Option<Usage>,
         revocation: bool,
         policy: bool,
-    ) -> &Result<rssig_engine::domain::TrustReport, rssig_engine::domain::VerificationError> {
+    ) -> &Result<rssig_engine::CertificatePath, rssig_engine::domain::VerificationError> {
         let found: Vec<_> = self
             .0
             .iter()
@@ -305,8 +323,9 @@ impl FuzzVerdicts {
 }
 
 /// The DER of each certificate on `report`'s chain, signer first.
-fn chain_der(report: &rssig_engine::domain::TrustReport) -> Vec<String> {
-    report.chain.iter().map(|c| c.der_hex.clone()).collect()
+fn chain_der(report: &rssig_engine::CertificatePath) -> Vec<String> {
+    let certificates = report.certificates().iter();
+    certificates.map(|c| hex(c.der())).collect()
 }
 
 fn hex(der: &[u8]) -> String {
@@ -380,7 +399,7 @@ fn the_chain_seed_without_an_eku_is_an_accepted_path() {
         chain_der(report),
         [hex(&signer), hex(&issuer), hex(&fixture("path-root.der"))]
     );
-    assert_eq!(report.required_eku.oid, "2.5.29.37.0");
+    assert_eq!(report.required_eku().oid, "2.5.29.37.0");
     let error = verdicts.get(None, true).as_ref().unwrap_err();
     assert_eq!(error.code, ErrorCode::RevocationUnknown);
     let report = verdicts
@@ -391,7 +410,7 @@ fn the_chain_seed_without_an_eku_is_an_accepted_path() {
         chain_der(report),
         [hex(&signer), hex(&issuer), hex(&fixture("path-root.der"))]
     );
-    assert_eq!(report.required_eku.oid, "1.3.6.1.5.5.7.3.3");
+    assert_eq!(report.required_eku().oid, "1.3.6.1.5.5.7.3.3");
     let error = verdicts
         .get(Some(Usage::CodeSigning), true)
         .as_ref()

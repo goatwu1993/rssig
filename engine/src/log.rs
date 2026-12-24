@@ -2,9 +2,9 @@
 //! no stream, and emits nothing unless a [`Logger`] is supplied.
 //!
 //! Records are diagnostics for people. They never carry a verdict: only the
-//! returned [`VerificationBundle`](crate::VerificationBundle) or
-//! [`VerificationError`](crate::VerificationError) states an outcome, and a
-//! logger cannot change it. Match error codes and report fields, never messages.
+//! returned [`Verification`](crate::Verification) or
+//! [`Rejection`](crate::Rejection) states an outcome, and a logger cannot
+//! change it. Match error codes and a result's members, never messages.
 use crate::domain::Stage;
 use core::fmt;
 

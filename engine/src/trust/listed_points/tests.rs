@@ -1377,14 +1377,15 @@ fn a_path_certificates_names_are_read_once_for_every_path_and_search() {
             let paths = usize::from(PATHS);
             // The signer's issuer, and it and its subject to tell whether
             // it is self-issued; the same and its subject, for the CRLs
-            // that may apply, of each issuer; the root's two. Each but the
-            // root is hashed; each issuer encoded whole; the key of each
+            // that may apply, of each issuer; the root's two. Each is
+            // hashed, the root for the object the accepted path gives of
+            // it; each issuer encoded whole; the key of each
             // and of the root read; each but the root compared
             // with every CRL, the partitions, the full one and the root's.
             let once = if search == 0 {
                 [
                     3 + 4 * paths + 2,
-                    1 + paths,
+                    2 + paths,
                     paths,
                     paths + 1,
                     (1 + paths) * (CRLS + 2),

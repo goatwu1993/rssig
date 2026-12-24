@@ -35,9 +35,9 @@ Bounded already, and not in the list: an MSIX's `digest.expected` (four or five 
 - Write each value over a length of its own by `length` and `sha256`, as CRL-065 does with a CRL's issuer and PATH-026 with a CA's purpose, in
   `details`, in the message and in the cause. A digest of the length its algorithm has is always written in full: it is what a reader compares.
   Run the rows marked as read first.
-- Settle it with step 4 of the redesigned result ([limit-t043.md](limit-t043.md#order-of-work)) or before it: both change the same errors.
+- Settle it with LIMIT-T079 or before it: both change the same errors.
 - **What is accepted.** Shorter errors can let a file pass LIMIT-007 that a set-aside failure's size refuses, the effect the owner approved for
-  the redesign (2026-12-23, [rssig accepts more in one way](limit-t043.md#rssig-accepts-more-in-one-way)).
+  the redesigned result (2026-12-23; [LIMIT-007](../limit.md#limit-007-a-result-is-kept-only-within-the-report-limits)).
 - `limit-007-failure-over-the-reserve` depends on a `tsa_name` of 36 KB: give it another input, so that a failure over the 64 KiB stays pinned.
 - State the bound before the figures are run ([Measured figures](../testing.md#measured-figures)); the rows "a messageDigest of 10 MB" of
   `held_memory_figures` are LIMIT-T053's and measure the first member.

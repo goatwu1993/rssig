@@ -23,6 +23,8 @@ struct ErrorEvidence {
     cases: Vec<String>,
     gap: String,
 }
+/// Every error code under `value`. A warning has a `code` too, of another
+/// vocabulary, so `warnings` is not read.
 fn codes(value: &Value, out: &mut BTreeSet<String>) {
     match value {
         Value::Object(map) => {
@@ -31,7 +33,7 @@ fn codes(value: &Value, out: &mut BTreeSet<String>) {
                     if let Some(code) = value.as_str() {
                         out.insert(code.to_owned());
                     }
-                } else {
+                } else if key != "warnings" {
                     codes(value, out);
                 }
             }

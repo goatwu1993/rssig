@@ -6,12 +6,12 @@
 //! and `the_chain_seed_without_an_eku_is_an_accepted_path`, TEST-T037) run
 //! exactly what the target runs.
 
-use rssig_engine::TrustStore;
-use rssig_engine::domain::{TrustReport, VerificationError};
+use rssig_engine::domain::VerificationError;
 use rssig_engine::harness::{
     PolicyInputs, Usage, verify_chain, verify_chain_without_signer_usage,
     verify_chain_without_signer_usage_with_policy_inputs,
 };
+use rssig_engine::{CertificatePath, TrustStore};
 
 /// Fixed validation time (2027-01-15T07:59:59Z), matching the pinned test clock.
 const NOW: u64 = 1_799_999_999;
@@ -78,7 +78,7 @@ pub type Verdict = (
     Option<Usage>,
     bool,
     bool,
-    Result<TrustReport, VerificationError>,
+    Result<CertificatePath, VerificationError>,
 );
 
 /// The policy inputs `data` asks for (PATH-T039): bits 0 to 2 of its last

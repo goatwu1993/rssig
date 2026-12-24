@@ -101,8 +101,8 @@ let options = VerifyOptions {
     signatures: SignaturePolicy::All, require_critical_tsa_eku: false,
     allow_countersignature_content_type: false,
 };
-let report = verify_parsed_appx(&package, &options)?;
-assert!(!report.signatures[0].chain_trusted);
+let verification = verify_parsed_appx(&package, &options)?;
+assert!(verification.verified().all(|signature| signature.path().is_none()));
 # }
 # Ok::<(), rssig_engine::VerificationError>(())
 ```
@@ -114,7 +114,8 @@ structures. AppX reports and digest components are per-call results; hashing
 cannot confer verification state on the parsed package. The signer pipeline
 still checks component digests before metadata/block hashes, then CMS, Publisher,
 timestamps and configured trust; bundle identity and child signer binding remain
-mandatory. Catalog reports retain `signature_verified: false`.
+mandatory. Catalog reports retain `signature_verified: false`, and the result
+warns of it (`Warning::CatalogNotVerified`).
 
 `rssig_engine::parse::SignedData` parses attached CMS, legacy PKCS#7, and detached CMS
 envelopes. It exposes content type, encoded content, digest algorithm OIDs and
@@ -333,7 +334,8 @@ supported by this command. The selected format applies to all files in the
 invocation. Signed-PE layout restrictions still apply, so an unsigned PE
 returns `unsigned` rather than an empty signature list.
 
-Parsing emits one JSON document on stdout, with `schema_version: 1`,
+Parsing emits one JSON document on stdout, with `schema_version: 2` (the
+constant `verify` shares, `domain::SCHEMA_VERSION`),
 `command: "parse"`, `ok`, and ordered per-file `results`. Each successful file
 has `file` (and `file_hex` for a path that is not UTF-8, as for `verify`:
 [CLI candidate rule `input-names`](cli.md#candidate-rules)), `ok: true`,
@@ -420,30 +422,34 @@ with a limit of 32 nesting levels and 16,384 elements per opaque choice.
 Their internal semantics and signatures are not verified. Unknown choice tags,
 truncated encodings, and malformed envelopes are rejected.
 
-Successful signature and RFC 3161 timestamp reports include the following
-field when such entries are present:
+A verified signature and a verified RFC 3161 timestamp give such entries in
+the library, as `VerifiedSignature::other_certificate_choices` and
+`Timestamp::other_certificate_choices`: a list of
+`UnverifiedCertificateChoice`, each with `tag` and `der`, empty when the
+SignedData has none. `rssig verify` prints none of them, and
+`--include certificates` lists X.509 certificates only. `rssig parse` prints
+every choice of a file in `certificate_choices`, an opaque one without a
+`certificate` member:
 
 ```json
-"unverified_certificate_choices": [
-  { "tag": 161, "der": "a1..." }
-]
+{ "tag": 161, "der": "a181f730819da123..." }
 ```
 
 `tag` includes the ASN.1 class and constructed bits: 160 is `[0]`, 161 is `[1]`,
 162 is `[2]`, and 163 is `[3]`. `der` is the complete original hex encoding
 (abbreviated above). These entries cannot replace a missing X.509 signer or
-issuer, become trust anchors, or bypass a failed signature check. The field is
-omitted when empty; older reports deserialize with an empty list.
+issuer, become trust anchors, or bypass a failed signature check.
 
 ## Certificate and CRL objects (LIB-T037)
 
 `rssig_engine::x509::Certificate` and `rssig_engine::x509::Crl` are a
 certificate and a CRL decoded from DER, each with the bytes it was decoded
-from. They are step 1 of the redesigned result
-([limit-t043.md](tasks/limit-t043.md#the-library)): no verification returns
-them yet, and a caller makes one from DER of its own, such as the `der_hex`
-of a certificate report, what `VerificationError::certificate_der` gives of a
-certificate an error names, or a CRL it supplied.
+from. A verification returns them ([the verification result](#the-verification-result)):
+a signer, the certificates a SignedData carries, a path, a timestamp's signer
+and the CRLs of the trust store. A caller also makes one from DER of its own,
+such as the `der_hex` of a certificate `rssig parse` reports, what
+`VerificationError::certificate_der` gives of a certificate an error names,
+or a CRL it supplied.
 
 `from_der` takes one DER object and nothing after it, not PEM. It decodes
 through the boundary verification and trust loading decode through, so it
@@ -495,16 +501,16 @@ decodes DER it does not trust bounds its length first.
   Each instance stays in `extensions()` as DER. Nothing else can fail once
   `from_der` has returned.
 - Beside its bytes a `Crl` holds the CRL's header, decoded, and not its
-  entries: it says which CRL this is, as a result's `crls` does (CRL-065), and has no reader of who is listed.
-  `role`, which a `crls` entry has, says that the trust store held the CRL,
-  not that it was used, and is no property of one.
+  entries: it says which CRL this is, as `Verification::crls` gives it
+  (CRL-065), and has no reader of who is listed. That the trust store held a
+  CRL does not say that it was used, and is no property of one.
 - Both are `Send` and `Sync`. A clone shares the bytes. Two objects are equal,
   and hash alike, when their DER is: a certificate written two ways (an
   extension's `critical FALSE` written out) decodes to the same fields and is
   two objects. `Debug` prints the SHA-256 alone.
 
 `inspect::certificate(&certificate)` is the `CertificateReport` of an object,
-the one a result or `rssig parse` prints for the same bytes, with
+the one `rssig parse` prints for the same bytes, with
 `undecoded_extensions` for what the three readers refuse. It verifies nothing.
 
 ```rust
@@ -543,11 +549,11 @@ including leading fractional zeroes such as `.009Z`. The parser accepts up to
 64 fractional digits, preserves them as a string, and rejects empty fractions,
 trailing zeroes, comma separators, offsets, and invalid dates/times.
 
-`TimestampReport.signing_time` and the signature's existing `timestamp` field
-remain whole Unix seconds. The optional `fractional_seconds` field supplies
-the exact decimal digits: `1790974170` with `"009"` means `1790974170.009`.
-It is omitted for timestamps without a fraction and defaults to absent when
-reading older reports. No floating-point rounding is used.
+`Timestamp::signing_time` (`timestamp.signing_time` in the JSON) is whole
+Unix seconds. `Timestamp::fractional_seconds` (`timestamp.fractional_seconds`)
+supplies the exact decimal digits: `1790974170` with `"009"` means
+`1790974170.009`. It is `None`, and left out of the JSON, for a timestamp
+without a fraction. No floating-point rounding is used.
 
 Validation time is supplied in whole seconds. A timestamp with a nonzero
 fraction in that same second is in the future and is rejected. Certificate
@@ -556,12 +562,13 @@ building the leaf and intermediates of each candidate path are checked against
 the fractional expiry boundary, so another valid issuer is still found.
 A timestamp even slightly after notAfter is rejected for both the TSA and the
 publisher chain. Configured trust anchors retain the existing validity rules
-(PATH-011: an anchor's validity is not checked). For a timestamped signer without lifetime signing, and for TSA reports,
-`TrustReport.validation_time` is the timestamp's whole-second part; consult the
+(PATH-011: an anchor's validity is not checked). For a timestamped signer without lifetime signing, and for a TSA's path,
+`CertificatePath::validation_time` (a signature's `time.at` in the JSON) is the timestamp's whole-second part; consult the
 timestamp's `fractional_seconds` for its full precision.
 
 A signer with the lifetime-signing EKU is validated at `VerifyOptions.now`
-rather than the timestamp, and `TrustReport.lifetime_signing` is `true`. See
+rather than the timestamp: `CertificatePath::lifetime_signing` is `true`, and
+`time.from` is `validation_time`. See
 [validation time](validation-time.md) for every time boundary.
 
 ## Regression evidence
@@ -672,8 +679,11 @@ system roots or switches to integrity-only verification.
 `VerifyOptions::trusted_with_revocation(&store, unix_seconds,
 RevocationPolicy::Disabled)` explicitly disables revocation while retaining
 certificate-chain validation. Use `RevocationPolicy::Required` to require CRLs.
-Successful reports reflect this decision in `chain_trusted` and
-`revocation_checked`. Supplied CRLs are not thereby individually authenticated.
+Every result of a verification names this decision in its policy
+(`Verification::policy`, `Rejection::policy`): `trust` is `PolicyTrust::Roots`
+and `revocation` is `PolicyRevocation::Crl` or `None`, and a result whose
+revocation was not checked warns of it. Supplied CRLs are not thereby
+individually authenticated.
 
 `VerifyOptions::integrity_only(unix_seconds)` explicitly selects integrity checks
 without configured-root or revocation claims. Every constructor requires time
@@ -683,15 +693,15 @@ Every constructor also leaves `require_critical_tsa_eku` false: a TSA
 certificate then needs an extKeyUsage holding only timeStamping, critical or
 not. A caller may set it true to require the extension to be critical as well,
 as RFC 3161 does (the critical-TSA-EKU policy); it applies to RFC 3161 tokens
-and countersignatures, is ignored without `trust`, and the bundle reports the
-requirement in force in `require_critical_tsa_eku` (TSA-003, POLICY-005).
+and countersignatures, is ignored without `trust`, and the result's policy
+names the requirement in force in `require_critical_tsa_eku` (TSA-003, POLICY-005).
 Every constructor also leaves `allow_countersignature_content_type` false: a
 legacy countersignature then must omit contentType, as RFC 5652 section 11.4
 requires. A caller may set it true to let a legacy Authenticode
 countersignature (not an RDP one, not an RFC 3161 token) carry contentType
 id-data, as Microsoft's legacy timestamps do; any other value still fails, and
-it applies with or without `trust`. The bundle reports the allowance in force
-in `allow_countersignature_content_type` (CMS-006, POLICY-006).
+it applies with or without `trust`. The result's policy names the allowance
+in force in `allow_countersignature_content_type` (CMS-006, POLICY-006).
 Constructors perform no I/O, load no roots, fetch no revocation data, and read no
 clock. The CLI remains responsible for root/CRL loading and its documented
 current-time default, and constructs the same explicit library policies.
@@ -699,8 +709,9 @@ current-time default, and constructs the same explicit library policies.
 Public fields and these entry points remain source-compatible; the trust-loading
 signature changes are listed under [Migration notes](#migration-notes). For legacy
 struct literals, `trust: None` means integrity-only regardless of
-`check_revocation`; a true flag in that combination is ignored and reports never
-claim revocation was checked. Prefer the integrity-only constructor to express
+`check_revocation`; a true flag in that combination is ignored and a result
+never claims revocation was checked: its policy's `revocation` is
+`PolicyRevocation::None`. Prefer the integrity-only constructor to express
 that policy without redundant flags. A configured store with revocation disabled
 still validates certificate chains. No implicit `Default` policy is provided.
 CLI integrity-only flags continue to conflict with roots, CRLs, and revocation
@@ -726,9 +737,9 @@ holds one entry: a second that repeats its revision and type is
 `DuplicateCertificateEntry` at `CertificateTable`, under both (PE-008). A
 bundle member binds to the
 bundle through a signing certificate verified on both sides (POLICY-002),
-compared by the SHA-256 of its re-encoded DER (its `certificate_sha256` unless it
+compared by the SHA-256 of its re-encoded DER (its signer's `sha256` unless it
 does not re-encode to itself, PATH-031): the one primary of each side under
-`All`, any of the `signatures` of each under `Any`.
+`All`, any of the verified signatures of each under `Any`.
 
 ```rust
 # #[cfg(feature = "verify")] {
@@ -738,31 +749,285 @@ let options = VerifyOptions {
     signatures: SignaturePolicy::Any,
     ..VerifyOptions::integrity_only(1800000000)
 };
-let report = rssig_engine::verify(bytes, &options)?;
-assert_eq!(report.signature_policy, SignaturePolicy::Any);
-assert!(!report.signature_outcomes[0].verified); // the primary failed
-assert_eq!(report.signatures[0].nested_depth, 1); // the nested one verified
+let verification = rssig_engine::verify(bytes, &options)?;
+assert_eq!(verification.policy().signatures, SignaturePolicy::Any);
+let signatures = verification.signatures();
+assert!(!signatures[0].is_verified()); // the primary failed
+assert!(signatures[1].is_verified() && signatures[1].nested_depth() == 1); // the nested one verified
+assert_eq!(verification.verified().count(), 1);
 # }
 # Ok::<(), rssig_engine::VerificationError>(())
 ```
 
-A `VerificationBundle` names the policy in `signature_policy` and lists every
-signature in `signature_outcomes`, in file order (a primary, then its nested
+A `Verification` names the policy in `policy().signatures` and lists every
+signature in `signatures()`, in file order (a primary, then its nested
 signatures depth first): `nested_depth`, `parent` (the position of the
-signature that carries it, absent for a primary), `verified`, and the
-signature's own `error` when it failed. `signatures` holds the verified ones,
-in the same order. A `VerificationError` that is a signature's failure carries
-the same `signature_policy` and `signature_outcomes`; under `any` it is the
-primary's failure (POLICY-003). A fatal error carries neither, unless under
-`any` it follows a primary that failed alone: then the primary's failure is
-reported and the fatal error is only an outcome (POLICY-004).
+signature that carries it, `None` for a primary), whether it verified, and the
+signature's own error when it failed ([the verification
+result](#the-verification-result)). `verified()` gives the verified ones, in
+the same order. A `Rejection` whose error is a signature's failure gives the
+signatures checked until verification stopped in the same form, and its
+policy; under `any` the error is the primary's failure (POLICY-003). A fatal
+error comes with no signatures, unless under `any` it follows a primary that
+failed alone: then the primary's failure is the file's error and the fatal
+error is only the error of the signature it stopped (POLICY-004).
+
+## The verification result
+
+Every verify function, and every method of `Verifier`, returns
+`Result<Verification, Rejection>`: an accepted file is the `Ok` and a
+rejected one the `Err`, so a rejected file is never a value that reads as
+success. Neither has a public field and neither serializes. A caller reads
+them through the methods below, which give objects (`x509::Certificate`,
+`x509::Crl`) and no decoded report of a certificate; `inspect::certificate`
+builds that report of any object when asked. What `rssig verify` prints is an
+answer, made from the result when it is asked for (`Verification::answer`,
+`Rejection::answer`): who signed, by subject and SHA-256, and no certificate
+or CRL but those asked for.
+
+```rust
+# #[cfg(feature = "verify")] {
+use rssig_engine::{domain::PolicyTrust, verify::VerifyOptions, Include, TrustStore};
+# let bytes = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/tsa-good.exe"));
+# let root = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/root.der"));
+# let crl = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/fixtures/good.crl"));
+let mut store = TrustStore::default();
+store.add_roots(root)?;
+store.add_crl(crl)?;
+let options = VerifyOptions::trusted(&store, 1800000000);
+match rssig_engine::verify(bytes, &options) {
+    Ok(verification) => {
+        assert_eq!(verification.policy().trust, PolicyTrust::Roots);
+        assert!(verification.warnings().is_empty());
+        for signature in verification.verified() {
+            // Objects: read from each what you want to know.
+            assert_eq!(signature.signer().subject().common_names, ["rssig test publisher"]);
+            let path = signature.path().expect("trust was required");
+            assert_eq!(path.anchor().map(|root| root.der()), Some(&root[..]));
+            let timestamp = signature.timestamp().expect("the file is timestamped");
+            assert_eq!(path.validation_time(), timestamp.signing_time());
+        }
+        // What `rssig verify` prints of the file, beside its name.
+        let answer = serde_json::to_value(verification.answer(Include::none())).unwrap();
+        assert_eq!(answer["signatures"][0]["signer"]["subject"], "CN=rssig test publisher");
+    }
+    // The error, the signatures checked until verification stopped, and
+    // the policy: nothing of a rejected file reads as a verified one.
+    Err(rejection) => panic!("{} at {}", rejection.error().code, rejection.error().stage),
+}
+# }
+# Ok::<(), rssig_engine::TrustLoadError>(())
+```
+
+### An accepted file: `Verification`
+
+| Method | Gives |
+| --- | --- |
+| `format()`, `file_sha256()` | The format the file was verified as (`VerifiedFormat`) and the SHA-256 of the file, in lowercase hex. |
+| `policy()` | The mode the verification judged in, a `domain::Policy`: `signatures` (`SignaturePolicy`), `trust` (`PolicyTrust::Roots`, or `None` for integrity only), `revocation` (`PolicyRevocation::Crl`, or `None` when it was disabled or no path was required), `validation_time`, `require_critical_tsa_eku` (false when no path was required, POLICY-005) and `allow_countersignature_content_type` (false for an RDP file, POLICY-006). |
+| `signatures()` | Every signature, primary and nested, in file order (a primary, then its nested signatures depth first), the failed ones included (POLICY-003). Under `SignaturePolicy::Any` some may have failed. |
+| `verified()` | The verified signatures, in file order: those a caller may rely on. |
+| `warnings()` | What qualifies the file's answer ([warnings](#warnings)). |
+| `crls()` | Every CRL the trust store held when revocation was checked, used or not, in the store's order, a retrieved one after the supplied (CRL-065). Empty when revocation was not checked, and for an AppX bundle's member, which was verified under its bundle's store. |
+| `rdp()` | What an RDP file's signature covers (`RdpCoverage`); `None` for any other format. |
+| `appx()` | A package's or a bundle's own report (`AppxReport`). Each entry of its `bundle_packages` holds the answer of that member in `verification`. |
+| `bundle_members()` | The `Verification` of each member a bundle's verification verified, in the order of `appx().bundle_packages`; empty for any other file. |
+| `crl_retrieval()` | What CRL retrieval did (`CrlRetrievalReport`), when the verification retrieved CRLs. |
+| `answer(Include)` | The answer `rssig verify` prints ([the answer](#the-answer)). |
+
+A `Signature` is one signature of the file, verified or failed:
+`nested_depth()` (0 for a primary), `parent()` (the position, in the same
+list, of the signature whose nested-signature attribute carries it; `None`
+for a primary), `is_verified()`, `warnings()` (a failed one has none) and
+`result()`, which is `Ok(&VerifiedSignature)` or `Err(&VerificationError)`. A
+signer is reached only through that `Ok`: a failed signature has none to read
+as good.
+
+A `VerifiedSignature` verified completely under the policy: its content
+digest matches the file, its signer signed it, and, unless the policy
+required no trust, its path ends at a configured root.
+
+| Method | Gives |
+| --- | --- |
+| `digest_algorithm()` | The algorithm of the content digest the signature signs. |
+| `digests()` | The digests of the file the signature signs (`domain::Digests`): `image`, `package`, `script`, `extended` and `page_hashes`, each a `Digest` with `algorithm` and `value`, the signed value that the file's content was found to have, and each `None` when the format or the signature has none. |
+| `signer()` | The signer's certificate. |
+| `certificates()` | Every certificate the signature's SignedData carries, the signer's among them: untrusted path candidates. The signers of one SignedData share the list. |
+| `other_certificate_choices()` | The SignedData's certificates of other forms ([CertificateChoices](#certificatechoices), CMS-012), each an `UnverifiedCertificateChoice` with `tag` and `der`: not decoded, not authenticated and not used for trust. |
+| `path()` | The signer's `CertificatePath`; `None` when the policy required none (integrity only). |
+| `timestamp()` | The verified `Timestamp`; `None` for an untimestamped signature. |
+| `time()` | The time the path was judged at and what gave it, a `SignatureTime` with `at` and `from` (`TimeSource::Timestamp` or `ValidationTime`); `None` when no path was required. |
+| `warnings()` | What qualifies this signature ([warnings](#warnings)). |
+
+A `CertificatePath` is a path that was accepted:
+
+| Method | Gives |
+| --- | --- |
+| `certificates()` | The path, the signer or TSA first and the configured root last (PATH-012). |
+| `anchor()` | The configured root the path ends at, the last of `certificates()`. |
+| `validation_time()`, `time_from()` | The whole second the path was validated at, and what gave it: the signature's timestamp, or the validation time (an untimestamped signature, or a signer with the lifetime-signing EKU; [validation time](validation-time.md)). |
+| `lifetime_signing()` | Whether the signer has the lifetime-signing EKU, so that its path was validated at the validation time rather than at the timestamp. |
+| `required_eku()` | The purpose the path was judged for, an `OidReport`. |
+| `revocation()` | How the revocation of the path's certificates was decided, a `Revocation`: `status` (`RevocationStatus::Good` or `NotChecked`) and `method` (`RevocationMethod::Crl`; `None` when revocation was not checked). |
+| `warnings(WarnedPath)` | This path's own warnings, as a signature that has it as that path gives them. |
+
+A `Timestamp` is a verified RFC 3161 token or legacy countersignature:
+`kind()` (`TimestampKind`), `signing_time()` in whole seconds since the Unix
+epoch, `fractional_seconds()` (the exact digits after the seconds, when the
+timestamp states any; [fractional timestamps](#fractional-timestamps)),
+`signer()` (the TSA's certificate), `certificates()` (those an RFC 3161 token
+carries, built when called; empty for a countersignature, whose certificates
+are the signature's own), `other_certificate_choices()` and `path()` (the
+TSA's `CertificatePath`; `None` when the policy required none).
+
+### A rejected file: `Rejection`
+
+| Method | Gives |
+| --- | --- |
+| `error()` | Why the file was rejected: the deciding signature's `VerificationError`, or the file's own (POLICY-003). |
+| `signatures()` | Every signature checked before verification stopped, in file order, or those of the bundle member whose failure the error is; empty when the error is no signature's (POLICY-004). A verified signature among them says nothing for the file. |
+| `policy()` | The mode the verification judged in. |
+| `warnings()` | What the policy left unchecked: `Warning::TrustNotChecked`, `Warning::RevocationNotChecked`, or neither. |
+| `into_error()` | The error alone, without the signatures. |
+| `answer()` | What `rssig verify` prints of the file ([the answer](#the-answer)). |
+
+A `Rejection` is an error: it implements `Display` (the error's message) and
+`core::error::Error`, and `VerificationError` implements `From<Rejection>`,
+so a function that returns `VerificationError` applies `?` to a verify call.
+No method of a `Rejection` returns a `Verification`.
+
+### Warnings
+
+A warning is a fact about an accepted file or a verified signature that a
+reader of `verified` would otherwise not see. `domain::Warning` is an open
+vocabulary: a caller keeps a wildcard arm, and a reader of the JSON ignores a
+`code` it does not know.
+
+| `Warning` | JSON `code` | Of | Says |
+| --- | --- | --- | --- |
+| `TrustNotChecked` | `trust_not_checked` | a file | No path to a configured root was required (`policy.trust` is `none`): the signatures say nothing about who signed (POLICY-011). |
+| `RevocationNotChecked` | `revocation_not_checked` | a file | Revocation was not checked (`policy.revocation` is `none`; POLICY-008, POLICY-011). |
+| `UnsignedSettings` | `unsigned_settings` | an RDP file | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. |
+| `CatalogNotVerified` | `catalog_not_verified` | a package | The package's code-integrity catalog was not verified (`appx.code_integrity_catalog.signature_verified` is false). |
+| `DecidedWithoutNextUpdate` | `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's status; such a CRL claims no expiry, so it is current however old it is (CRL-002). With `path` (`WarnedPath::Signer` or `Timestamp`, the path the certificate is on), `certificate_sha256` and `crl_sha256`. |
+| `RevokedAfterSigning` | `revoked_after_signing` | a signature | A CRL lists a certificate that was accepted: a timestamped signer listed after the signing time for a reason that states no compromise (TIME-015, TIME-016), or a TSA listed after its token's time (TIME-017). With `path`, `certificate_sha256`, `crl_sha256`, `revocation_time`, `invalidity_time` when the listing has one, and `reason` (`DatedRevocationReason`). |
+
+A file's warnings come in the order of the first four rows. A signature's are
+those of its signer's path and then those of its timestamp's path, and of each
+path the `decided_without_next_update` entries before the
+`revoked_after_signing` ones, each kind in the order of the path's
+certificates. A failed signature has none, and a rejected file has the
+policy's two only. A listing that did not count and a release by
+removeFromCRL (CRL-016), a weak algorithm the policy permitted (ALG-001) and
+nested signatures that were not examined are [log records](logging.md) and no
+warning (CLI-T022).
+
+### The answer
+
+`Verification::answer(Include)` returns a `domain::Answer` and
+`Rejection::answer()` a `domain::RejectedAnswer`. Both are Serde types, built
+when asked; `rssig verify` writes each beside `file` and `ok`
+(`FileSuccess::new`, `FileFailure::rejected`), and
+[cli.md](cli.md#output-contract) describes every member. `Include::none()`
+asks for nothing; `.certificates(true)` adds `certificates` and `.crls(true)`
+adds `crls`, each object once, by SHA-256 and as PEM, in the order
+`Verification::answer` documents and the CLI rule `include` repeats. A
+rejected file's answer holds no certificate or CRL, whatever is asked: it
+names them. An answer read back from JSON is an `Answer`, not a
+`Verification`, and gives what it prints and no object.
+
+| Member of an answer | In the library |
+| --- | --- |
+| `format`, `file_sha256`, `policy`, `warnings` | `Verification::format`, `file_sha256`, `policy`, `warnings` |
+| `signatures[]`: `verified`, `nested_depth`, `parent`, `error`, `warnings` | `Signature::is_verified`, `nested_depth`, `parent`, `result` (its `Err`), `warnings` |
+| `signatures[].digest_algorithm`, `digests` | `VerifiedSignature::digest_algorithm`, `digests` |
+| `signatures[].signer` (`sha256`, `subject`) | `VerifiedSignature::signer`: `sha256()` and `subject().display` of the object |
+| `signatures[].path` | `VerifiedSignature::path`: `CertificatePath::certificates` |
+| `signatures[].time` (`at`, `from`) | `VerifiedSignature::time`; `CertificatePath::validation_time` and `time_from` |
+| `signatures[].timestamp`: `kind`, `signing_time`, `fractional_seconds`, `signer`, `path` | `VerifiedSignature::timestamp`: `Timestamp::kind`, `signing_time`, `fractional_seconds`, `signer`, `path` |
+| `certificates`, `crls` (asked for) | the objects themselves: `signer`, `certificates`, `path` and `Verification::crls`, each with `der()`, `to_pem()` and `sha256()` |
+| `rdp`, `appx`, `crl_retrieval` | `Verification::rdp`, `appx`, `crl_retrieval` |
+| `appx.bundle_packages[].verification` | the member's answer; its result is `Verification::bundle_members` |
+| a rejected file's `error`, `policy`, `signatures`, `warnings` | `Rejection::error`, `policy`, `signatures`, `warnings` |
+
+What the library gives and an answer does not print:
+
+| Not printed | Where it is |
+| --- | --- |
+| The decoded fields of a certificate: names by attribute, validity, EKUs, key usage, extensions, DER | The readers of the `x509::Certificate` objects ([below](#certificate-and-crl-objects-lib-t037)), or `inspect::certificate` for the whole `CertificateReport`; `rssig parse` prints that report of each certificate a file carries, and `--include certificates` the octets as PEM |
+| The certificates a SignedData carries that are on no path | `VerifiedSignature::certificates`, `Timestamp::certificates`; `--include certificates` |
+| Certificates of other forms | `VerifiedSignature::other_certificate_choices`, `Timestamp::other_certificate_choices`; `rssig parse` prints them in `certificate_choices` |
+| The purpose a path was judged for, and whether the signer has the lifetime-signing EKU | `CertificatePath::required_eku`, `lifetime_signing`; `time.from` is `validation_time` for such a signer |
+| The time a timestamp's path was judged at | `Timestamp::path`: `CertificatePath::validation_time` |
+| A path's revocation status and method | `CertificatePath::revocation`; `policy.revocation` says it once for the result |
+| A CRL's issuer, thisUpdate, nextUpdate, signature algorithm and extensions | The readers of the `x509::Crl` objects `Verification::crls` gives; `--include crls` prints the octets as PEM |
+| Everything of a verified signature of a rejected file but `verified`, `nested_depth` and `parent` | `Rejection::signatures`: `Signature::result` |
+| The octets of a certificate an error names | `VerificationError::certificate_der` |
+
+An accepted file's answer without `Include` does not grow with the size of a
+certificate, the number of certificates a signature carries or the CRLs of
+the store: outside `rdp`, `appx`, `crl_retrieval`, a signature's
+`digests.page_hashes` and the `error` of each failed signature, its compact JSON is at most 1 KiB, and 1 KiB for each
+signature, and 8 KiB for each certificate it names (a `signer` and each
+element of a `path`, a timestamp's included), which holds a subject of 1,024
+octets and the warnings about the certificate. A subject over 1,024 octets of
+DER is left out and `subject_length` gives its length (PATH-042).
+`check_answer_size` in `tests/spec.rs` holds every accepted result of a case
+to that bound.
+
+A `Verification` owns what it gives and can outlive the input, the options
+and the trust store. It shares rather than copies: the signers of one
+SignedData share its certificates, the paths of one verification a root they
+end at, and `crls()` the trust store's own octets, so a result that is kept
+keeps the CRLs of the store it was verified with, those a `CrlSource`
+retrieved among them, after the store is dropped. A caller that keeps many
+results and not these keeps their answers. `Verification`, `Rejection`, their
+parts, the objects and the answers are `Send` and `Sync`.
+
+### What the shape follows
+
+The result follows what OpenSSL and Bouncy Castle give a caller: a small
+answer, and objects to read detail from. Lines are of OpenSSL 3a3f1356 and
+bc-java e03fee0b ([decisions.md](decisions.md#entry-format)); paths of Bouncy
+Castle are under `pkix/src/main/java/org/bouncycastle/`, its path builder
+under `prov/src/main/java/org/bouncycastle/jce/provider/`.
+
+| Question | Where OpenSSL or Bouncy Castle answers it |
+| --- | --- |
+| What does verifying return? | OpenSSL `CMS_verify` returns an `int` (include/openssl/cms.h.in:184); Bouncy Castle `SignerInformation.verify` a boolean (cms/SignerInformation.java:647) |
+| Who signed? | OpenSSL `CMS_get0_signers` (include/openssl/cms.h.in:190), only signers whose verification result is set (crypto/cms/cms_sd.c:850); Bouncy Castle `getSID` (cms/SignerInformation.java:159) |
+| How did each signer do? | OpenSSL with partial verification (include/openssl/cms.h.in:112; crypto/cms/cms_smime.c:356, :561) keeps a result for each signer (crypto/cms/cms_local.h:118-121), which `CMS_SignerInfo_get_verification_result` reads (include/openssl/cms.h.in:311; crypto/cms/cms_sd.c:1061); when the whole call fails it clears them (crypto/cms/cms_smime.c:570-573) |
+| What does the message carry? | OpenSSL `CMS_get1_certs`, `CMS_get1_crls` (include/openssl/cms.h.in:284, :289); Bouncy Castle `getCertificates`, `getCRLs` (cms/CMSSignedData.java:387, :397) |
+| Which path, error and depth? | OpenSSL `X509_STORE_CTX_get0_chain`, `X509_STORE_CTX_get_error` and `X509_STORE_CTX_get_error_depth` (crypto/x509/x509_vfy.c:2971, :2941, :2951), and the current certificate and CRL (:2961, :2988); Bouncy Castle's builder result holds the path and anchor (PKIXCertPathBuilderSpi.java:216), and its path validator's exception the path and index (PKIXCertPathValidatorSpi.java:332) |
+| A certificate's fields? | OpenSSL readers on `X509` (include/openssl/x509.h.in:660-674, :917), printing apart (`X509_print`, :838); Bouncy Castle's certificate holder getters and `getEncoded` (cert/X509CertificateHolder.java:117, :195, :405) |
+| A timestamp? | Bouncy Castle `validate` returns nothing or throws; `getSID`, `getCertificates`, `getTimeStampInfo` are apart (tsp/TimeStampToken.java:309, :240, :264, :232) |
+| Printing certificates? | OpenSSL commands, on request, as PEM: `-certsout` before verifying (apps/cms.c:1073-1083), `-signer` after (apps/cms.c:1433-1443), `pkcs7 -print_certs` (apps/pkcs7.c:150-200) |
+
+| Part of the design | Basis |
+| --- | --- |
+| A small answer; detail through accessors on objects | both references |
+| A certificate is one object with its DER | both |
+| One list of signatures, each with its own result, failed ones beside good ones | OpenSSL, partial verification |
+| Certificates printed only on request, as PEM | OpenSSL's commands |
+| The logger only narrates | OpenSSL's verify callback, without its power to change the answer |
+| Path and anchor on the result | argued: OpenSSL's `CMS_verify` turns the error into text and frees its context (crypto/cms/cms_smime.c:326-339), so its caller gets signers and certificates but not the chain, error or depth unless it sets a verify callback on the store (apps/cms.c:1109 sets one); `X509_verify_cert`'s caller and Bouncy Castle's builder result get the path |
+| A JSON document, its members and size | argued: neither reference has one |
+| The warnings that qualify a yes | argued: neither reports a revocation status for each certificate, a CRL without nextUpdate, a listing after signing or the policy in force, and OpenSSL checks CRLs only when told to (crypto/x509/x509_vfy.c:1186) |
+
+A small answer that dropped those warnings would be less safe, not more like
+OpenSSL. Not copied from OpenSSL's command: a verdict as text on stderr
+(apps/cms.c:1395); silence when revocation was not checked; certificates
+written over an existing file before anything is verified
+(apps/cms.c:1073-1083, :1549-1562); and a path that a caller keeps only by
+setting a callback.
 
 ## Ownership, reuse, and API stability (LIB-T008)
 
 Input bytes must remain alive and immutable for the lifetime of a parser view.
 No parser or verifier retains a reference after its returned view/report is
-released. Verification reports own their data and can outlive the input,
-parsed value, options, and trust store. Parsing is not necessarily allocation-free:
+released. A verification's result owns its data and can outlive the input,
+parsed value, options, and trust store ([the verification
+result](#the-verification-result) says what it shares). Parsing is not necessarily allocation-free:
 
 | View | Borrowed storage | Owned storage |
 | --- | --- | --- |
@@ -852,6 +1117,13 @@ errors are not JSON verification errors; the verifier maps them at its existing
 stage boundaries into `domain::VerificationError` with stable code, stage,
 details and causes. No JSON schema fields or verification claims change in LIB-T008.
 
+A verify function's `Err` is a `Rejection`, which holds that
+`VerificationError` with the signatures checked until verification stopped
+and the policy ([a rejected file](#a-rejected-file-rejection)).
+`VerificationError` implements `From<Rejection>` and `From<parse::Error>`, so
+a function that returns `VerificationError` applies `?` to both a parser and
+a verify call.
+
 Trust loading is `add_roots`, `add_crl`, and `from_system_roots` for the
 roots an OS adapter enumerated (the application's `rssig::roots::system_roots`).
 They return `TrustLoadError`, whose
@@ -873,6 +1145,109 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A verification returns a `Verification` or a `Rejection`, and the command prints an answer
+
+This changes the library's result types, the CLI's JSON result and its
+`schema_version`, which is 2 for `verify` and for `parse`, where it was 1
+(LIMIT-T043). [The verification result](#the-verification-result) and
+[cli.md](cli.md#output-contract) describe the result as it is; this note says
+what a caller of the library and a reader of the JSON change. No signature is
+judged by another rule. A file the command refused only because its result
+was over a report limit is accepted where its answer fits
+([LIMIT-007](limit.md#limit-007-a-result-is-kept-only-within-the-report-limits)).
+
+**The library.** Every verify function and every method of `Verifier`
+returned `Result<VerificationBundle, VerificationError>` and returns
+`Result<Verification, Rejection>`. The report types `VerificationBundle`,
+`SignatureReport`, `SignatureOutcome`, `TrustReport`, `RevocationReport`,
+`TimestampReport` and `CrlReport` are removed; a result has no public field,
+and neither result serializes.
+
+| Was | Is |
+| --- | --- |
+| `Err(error)`: `error.code`, `stage`, `details`, `message`, `certificate_der(..)` | `Err(rejection)`: `rejection.error().code` and the rest, or `rejection.into_error()` for the `VerificationError`. A function that returns `VerificationError` keeps its `?` on a verify call (`From<Rejection>`) |
+| `error.signature_policy`, `error.signature_outcomes` | `rejection.policy().signatures`, `rejection.signatures()` |
+| `bundle.format`, `file_sha256`, `rdp`, `appx`, `crl_retrieval` (fields) | `verification.format()`, `file_sha256()`, `rdp()`, `appx()`, `crl_retrieval()` |
+| `bundle.signatures` (the verified) and `bundle.signature_outcomes` (all) | one list, `verification.signatures()`, of `Signature`: `result()` is `Ok(&VerifiedSignature)` or `Err(&VerificationError)`, beside `is_verified()`, `nested_depth()` and `parent()`. `verification.verified()` gives the verified ones in order, so `bundle.signatures[0]` is `verification.verified().next()` |
+| `bundle.signature_policy`, `validation_time`, `require_critical_tsa_eku`, `allow_countersignature_content_type` | `verification.policy()`: `signatures`, `validation_time` and the two under their names |
+| `signature.chain_trusted`, `signature.revocation_checked` | `policy().trust == PolicyTrust::Roots`, `policy().revocation == PolicyRevocation::Crl`, once for the result |
+| `signature.subject`, `certificate_sha256`, `certificate` (a `CertificateReport`) | `verified.signer()`, an `x509::Certificate`: `subject()`, `sha256()`, `der()` and its other readers; `inspect::certificate(verified.signer())` builds the `CertificateReport` |
+| `signature.embedded_certificates` | `verified.certificates()` |
+| `signature.unverified_certificate_choices` | `verified.other_certificate_choices()` |
+| `signature.image_digest`, `package_digest`, `script_digest`, `extended_digest`, `page_hashes` (each `expected` and `computed`) | `verified.digests()`: `image`, `package`, `script`, `extended`, `page_hashes`, each a `Digest` with one `value`, as the two were equal for a signature that verified |
+| `signature.trust` (`validation_time`, `lifetime_signing`, `required_eku`, `chain`, `revocation`) | `verified.path()`, a `CertificatePath`: `validation_time()`, `time_from()`, `lifetime_signing()`, `required_eku()`, `certificates()` with `anchor()`, `revocation()` |
+| `signature.path` (names) | `verified.path()`: `certificates()`, the objects |
+| `signature.timestamp` (a number), `signature.timestamp_verification` | `verified.timestamp()`, a `Timestamp`: `signing_time()`, `kind()`, `fractional_seconds()`, `signer()`, `certificates()`, `other_certificate_choices()`, `path()` |
+| `trust.revocation.decided_without_next_update`, `revoked_after_signing` | `Warning::DecidedWithoutNextUpdate`, `Warning::RevokedAfterSigning` among `verified.warnings()`, each with the `path` it is about |
+| `bundle.crls` (reports with `role`) | `verification.crls()`, `x509::Crl` objects; `role` had one value and is gone |
+| `bundle.include_certificates()`, `bundle.include_crls()` | `verification.answer(Include::none().certificates(true).crls(true))` |
+| `serde_json::to_value(&bundle)` | `serde_json::to_value(verification.answer(Include::none()))` |
+| `serde_json::to_value(&error)` of an `Err` | `to_value(rejection.error())` for the error object, `to_value(rejection.answer())` for what the command prints |
+| `serde_json::from_value::<VerificationBundle>(..)` | `from_value::<domain::Answer>(..)`: an answer read back gives what it prints and no object |
+| a bundle member's `verification` (a `VerificationBundle`) | `appx.bundle_packages[i].verification` is the member's `Answer`, and `verification.bundle_members()[i]` its `Verification` |
+
+A result holds, for each certificate it gives, the DER and its decoding once,
+shared by every signature, path and timestamp that gives it, and builds no
+`CertificateReport`. `FileSuccess::new` takes an `Answer`, and
+`FileFailure::rejected` (beside `FileFailure::new`) a `RejectedAnswer`.
+
+**The JSON of an accepted file.** `file`, `file_hex`, `ok`, `format`,
+`file_sha256`, `rdp`, `appx` and `crl_retrieval` are as they were.
+
+| Was (`schema_version` 1) | Is (`schema_version` 2) |
+| --- | --- |
+| `validation_time`, `signature_policy`, `require_critical_tsa_eku`, `allow_countersignature_content_type` | `policy.validation_time`, `policy.signatures`, `policy.require_critical_tsa_eku`, `policy.allow_countersignature_content_type` |
+| `signatures[].chain_trusted` | `policy.trust`: `roots`, or `none` with the file's warning `trust_not_checked` |
+| `signatures[].revocation_checked`, `trust.revocation.status` and `method` of a signature and of its timestamp | `policy.revocation`: `crl` (a status of `good`), or `none` (`not_checked`) with the file's warning `revocation_not_checked` |
+| `signature_outcomes` (all) and `signatures` (the verified) | `signatures`: every signature in file order, each with `verified`, `nested_depth`, `parent` (absent for a primary) and `warnings`, a failed one with `error`. Its length counts the failed ones too: read `verified` on each |
+| `signatures[].subject`, `certificate_sha256` | `signatures[].signer`: `{subject, sha256}`, with `subject_length` in place of a subject over 1,024 octets of DER |
+| `image_digest`, `package_digest`, `script_digest`, `extended_digest`, `page_hashes`, each `{algorithm, expected, computed}` | `digests.image`, `.package`, `.script`, `.extended`, `.page_hashes`, each `{algorithm, value}`; `digests` is absent where a signature has none, as an RDP file's |
+| `trust.validation_time` | `time.at`, with `time.from` (`timestamp` or `validation_time`); `time` is absent when no path was judged |
+| `timestamp` (a number), `timestamp_verification.signing_time` | `timestamp.signing_time` |
+| `timestamp_verification.kind`, `fractional_seconds`, `path` | `timestamp.kind`, `timestamp.fractional_seconds`, `timestamp.path` |
+| `timestamp_verification.certificate` (`sha256`, `subject.display`) | `timestamp.signer` (`sha256`, `subject`) |
+| `trust.revocation.decided_without_next_update[]`, of a signature or of its timestamp | a warning of the signature: `{code: decided_without_next_update, path, certificate_sha256, crl_sha256}`, `path` being `signer` or `timestamp` |
+| `trust.revocation.revoked_after_signing[]` | a warning of the signature: `{code: revoked_after_signing, path, certificate_sha256, crl_sha256, revocation_time, invalidity_time, reason}` |
+| `rdp.unsigned_settings`, not empty | the same, and the file's warning `unsigned_settings` |
+| `appx.code_integrity_catalog.signature_verified: false` | the same, and the file's warning `catalog_not_verified` |
+| `crls[]` by SHA-256 and header, with `pem` under `--include crls` | `crls[]`: `{sha256, pem}`, written only under `--include crls` |
+| `appx.bundle_packages[].verification` | the member's answer: `format`, `file_sha256`, `policy`, `signatures`, `warnings`, `appx` |
+| `signatures[].digest_algorithm`, `nested_depth`, `path`; `certificates[]` under `--include certificates` | the same |
+
+Not printed, and where each is:
+
+| Was | Is |
+| --- | --- |
+| `signatures[].certificate` and `timestamp_verification.certificate` (a certificate report), `trust.chain` | the readers of `VerifiedSignature::signer`, `Timestamp::signer` and `CertificatePath::certificates`; `rssig parse` prints the report of each certificate a file carries, and `--include certificates` the octets |
+| `signatures[].embedded_certificates` | `VerifiedSignature::certificates`; `--include certificates` |
+| `unverified_certificate_choices` | `VerifiedSignature::other_certificate_choices`, `Timestamp::other_certificate_choices`; `rssig parse` prints them in `certificate_choices` |
+| `trust.required_eku`, `trust.lifetime_signing` | `CertificatePath::required_eku`, `lifetime_signing`; `time.from` is `validation_time` for a signer with the lifetime-signing EKU |
+| `timestamp_verification.trust.validation_time` | `Timestamp::path`: `CertificatePath::validation_time` |
+| a `crls[]` entry's `issuer`, `this_update`, `next_update`, `signature_algorithm`, `extensions` | the readers of `Verification::crls`; `--include crls` prints the octets |
+| a `crls[]` entry's `role` | nowhere: it had one value, `supplied` |
+
+**The JSON of a rejected file.** `file`, `file_hex`, `ok` and `error` are as
+they were, and `error` keeps every member but two.
+
+| Was | Is |
+| --- | --- |
+| `error.signature_policy` | `policy.signatures`, in `policy` beside `error`, which every result of a verification has |
+| `error.signature_outcomes`, present when the error is a signature's | `signatures`, beside `error`, present in the same results |
+| an outcome that verified: `verified`, `nested_depth`, `parent` | the same three members and no other |
+| an outcome that failed: those and `error` | the same, and `warnings`, which is empty |
+| nothing | `warnings`: `trust_not_checked` and `revocation_not_checked` where the policy left them unchecked |
+
+A result with no verification behind it (an unreadable file, or one whose
+result a host limit replaced) has `error` alone, as it had. `--include` adds
+nothing to a rejected file's result.
+
+A reader of the JSON that tested `chain_trusted` and `revocation_checked` on a
+signature tests `policy.trust` and `policy.revocation` on the result; one that
+counted `signatures` counts the entries whose `verified` is `true`; one that
+compared `expected` with `computed` reads `value`; and one that took a
+certificate's fields from the result asks for `--include certificates` and
+decodes the PEM of the `sha256` it wants, or runs `rssig parse`.
 
 #### An error names a certificate by its subject and SHA-256
 
@@ -987,8 +1362,9 @@ well as its bundle holds its certificates as PEM a second time.
 
 The report types are `#[non_exhaustive]`, so the new members change no
 caller's code, and nothing is removed or renamed: `trust.chain` stays beside
-`path` until step 4 of [the redesigned result](tasks/limit-t043.md#order-of-work)
-(CLI-T021).
+`path` (CLI-T021). The note
+[above](#a-verification-returns-a-verification-or-a-rejection-and-the-command-prints-an-answer)
+replaces these types and the two methods.
 
 #### An embedded certificate on no path is not blamed
 
@@ -1206,7 +1582,7 @@ reported by its `sha256`,
 and `role`, in a result's `crls` and in an error's `details.crl` (and
 `unusable_crl.details.crl`) alike, an error's within
 [bounds of its own](#an-error-holds-a-bounded-part-of-the-crl-it-names)
-([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),
+([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem),
 CRL-T140). A consumer that read a CRL's bytes or entries from a result
 matches the CRL it supplied by `sha256` and reads that, or asks an accepted
 file's result for the bytes with `--include crls` (CLI-T021). The entries a result
@@ -1240,7 +1616,7 @@ from 32 KiB of DER at most and from about 13 KiB for a CRL full of entries.
 
 `details.crl` (and `unusable_crl.details.crl`) is now a `FailureCrlReport`,
 where it was a `CrlReport`, and `details.crl_entries` lists at most 16 entries
-([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header),
+([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem),
 LIMIT-T045). For a CRL over none of the bounds the JSON is unchanged. Past one:
 
 | Part | In full up to | Past it |
@@ -2300,7 +2676,7 @@ ignores like any other. A failed command document is
 problem members and never an `error` member. `ErrorCode::Configuration` and
 `Stage::Configuration` stay: the library still reports a compiled-out MSI or
 AppX verification feature with both, and an unusable retrieval setup (no
-trust, revocation off) with the code at stage `revocation`. `domain::SCHEMA_VERSION` (1) is the
+trust, revocation off) with the code at stage `revocation`. `domain::SCHEMA_VERSION` is the
 one place the `schema_version` of a report is written. A `match` on `ErrorCode`
 or `Stage` drops the removed arms. No verification result changes (LIB-T017).
 
@@ -2683,7 +3059,8 @@ Call `TrustStore::add_roots`/`add_crl` with DER/PEM bytes and construct
 `VerifyOptions::trusted(&store, unix_seconds)`. These APIs never read files,
 load platform roots, fetch revocation data, or read a clock. An empty root store
 and unknown revocation status still fail closed. Integrity-only verification
-remains an explicit policy and reports `chain_trusted: false`.
+remains an explicit policy: the result's policy has `trust` `PolicyTrust::None`,
+and the result warns `Warning::TrustNotChecked`.
 
 ### Dependency and std inventory
 
@@ -2692,7 +3069,7 @@ remains an explicit policy and reports `chain_trusted: false`.
 | Crypto/CMS | RustCrypto hashes, RSA, ECDSA, DER/X.509; owned data uses `alloc`. No RNG or OS entropy is needed for verification. |
 | Trust/CRLs | rssig's path builder and CRL reader, and rustls-pki-types with defaults disabled, use `alloc`; webpki is compiled only by the test-only features (CRL-T093). The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. A `TrustStore` shares its roots and CRLs through `alloc::sync::Arc`, so that a verification's path searches read each once (LIMIT-T029); like the budget's atomic counters, that needs a target with atomic pointers, which `thumbv7em-none-eabi` is. |
 | Timestamps | Pure DER parsing, digest/signature checks and caller-supplied Unix seconds. No clock or time-zone integration. |
-| Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`, and a signature's shared certificate lists, reports and subject from `alloc::sync::Arc` (LIMIT-T037, LIMIT-T039), which the trust store needs already. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
+| Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`, and a result's shared certificates and certificate lists from `alloc::sync::Arc` (LIMIT-T037, LIMIT-T039), which the trust store needs already. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
 | Dispatch | Bytes and optional UTF-8 filename hints require no filesystem. CLI path-extension handling lives in the application's `src/cli/verify.rs`. Disabled MSI/AppX dispatch returns `configuration` at `configuration`, never a successful integrity report. |
 | MSI/AppX | CFB cursor I/O and ZIP/DEFLATE package adapters remain behind `msi`/`appx`, each enabling `std`. |
 | Host | CLI filesystem I/O and clocks, path-based command reports, and optional native-root enumeration stay outside the alloc-only feature graph. |
@@ -2722,7 +3099,7 @@ thumbv7em-none-eabi -- -D warnings` compiles the verifier on a target without
 the shared code on the host using committed inert artifacts, fixed time, explicit
 roots and local CRLs. `engine/tests/verification_core.rs` checks supported containers,
 both timestamp types, trusted and revoked chains, image/timestamp tampering,
-serialized trust/revocation flags, and disabled package dispatch. The portable
+the serialized policy's trust and revocation, and disabled package dispatch. The portable
 `policy-007-trusted-pe` case and named CLI test check the same public verification options.
 Existing fixture bytes and manifest provenance are reused unchanged.
 

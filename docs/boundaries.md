@@ -70,7 +70,8 @@ A bundle member binds to the bundle through the signing certificates of
 the one primary of each side under `all`, and under `any` through any signing certificate
 that verified on both sides
 ([POLICY-002](policy.md#policy-002-a-bundles-package-binds-to-the-bundle-by-a-signing-certificate-that-verified-on-both-sides)).
-Reports name the policy and list every checked signature's outcome
+A result names the policy in `policy.signatures` and lists every checked
+signature in `signatures`, verified or failed
 ([POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)).
 There is no mode that verifies one chosen signature (SignTool `/ds`), and
 `any` is not claimed to match Windows' default. With `--fetch-crls`, every
@@ -92,7 +93,8 @@ shared verification engine as hash-comment scripts, not XMLDSig.
 Windows Script Host `.vbs`/`.vbe`/`.js`/`.jse` and single-job `.wsf` signatures are supported;
 see `docs/wsh.md` for strict encoding/block limits and opaque encoded-text handling.
 RDP detached CMS over selected settings is supported; `rdp` JSON reports signed and
-unsigned settings explicitly. See `docs/rdp.md` for canonicalization and trust limits.
+unsigned settings explicitly, and a result with unsigned settings warns of them
+(`unsigned_settings`). See `docs/rdp.md` for canonicalization and trust limits.
 MSIX/AppX package and bundle embedded signatures, package components, block maps,
 Publisher binding, and embedded package verification are supported; see `docs/appx.md`
 for ZIP/compression and bundle limits (a bundle's signatures and its packages' expand
@@ -103,7 +105,8 @@ Identity Publisher grammar only (`, ` separators, `"`-quoted values, schema keyw
 not RFC 4514. A Publisher value may not hold a backslash or a newline (LF), nor
 a carriage return if Windows would quote the value (APPX-T007). Flat/external, stub, and nested bundles are
 unsupported. Embedded CodeIntegrity catalogs are package-hashed but not independently
-signature-verified; JSON must report this explicitly.
+signature-verified; JSON must report this explicitly, and does: the catalog's
+`signature_verified` is `false` and the result warns `catalog_not_verified`.
 `verify` detects formats; `verify_pe`, `verify_msi`, `verify_cab`, `verify_navx`, `verify_powershell`, `verify_powershell_xml`, `verify_rdp`, `verify_appx`, and `verify_wsh` select formats explicitly (WSH detects its comment style).
 
 CRLs are supplied as local PEM/DER files, checked for signature, authority,
@@ -174,8 +177,8 @@ to replace it, however old it is, unless another key of the issuer signed it
 (CRL-007)
 ([CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current)). Retrieval is
 plain HTTP, so an old CRL of this shape replayed by an on-path attacker is
-current too; `trust.revocation.decided_without_next_update` names each
-certificate whose status such a CRL decided.
+current too; a signature's `decided_without_next_update` warning names each
+certificate whose status such a CRL decided, and the CRL.
 A CRL that has other extensions but no cRLNumber is usable like one with it,
 as OpenSSL, Bouncy Castle and webpki use it, though RFC 5280 section 5.2.3
 requires its issuer to include the extension: rssig never uses the number's
@@ -337,7 +340,7 @@ too, each such CRL is usable, no entry is dated after its own CRL's
 thisUpdate, no CRL of its issuer that cannot be authenticated lists it, and no
 current CRL body that did not load claims its issuer (nor any such body, current
 or not, where a CRL of another key decides, CRL-007);
-`trust.revocation.revoked_after_signing` then names it
+the signature's `revoked_after_signing` warning then names it
 ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)).
 Any other reason, or none, revokes whatever the date, though Microsoft's
 Authenticode specification documents a signature timestamped before any
@@ -345,7 +348,7 @@ revocation date as valid. A TSA's own certificate is read by the same rule
 against its token's time, with unspecified (0) read by date too, as RFC 3161
 section 4 keeps it, so a token keeps verifying after its TSA is revoked later
 for one of those four reasons, and
-`timestamp_verification.trust.revocation.revoked_after_signing` names the
+a `revoked_after_signing` warning whose `path` is `timestamp` names the
 listing ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid));
 Windows does not check the TSA certificate's revocation by default. An
 intermediate's entry, on the signer's or the TSA's chain, revokes whatever its
@@ -361,13 +364,17 @@ Diagnostic logging is opt-in through an injected `rssig_engine::log::Logger` (`v
 `rssig::cli::Host`); see `docs/logging.md`. There is no global logger, the binary injects none,
 and a logger must never change a result or write to stdout/stderr.
 
+A result names each certificate by its subject and SHA-256 and holds no
+decoded certificate and no CRL; four facts that qualify an accepted signature
+are log records and no warning (CLI-T022; [cli.md](cli.md#warnings)).
 `verify --include certificates` and `--include crls` add PEM to the result
 of a file that verifies, inside the JSON; rssig writes no certificate or CRL
 file. The result of a rejected file holds no PEM, so the CRLs retrieved for
 it are named and not given (CRL-T142), and neither are the certificates its
 error names; `certificates` leaves out a certificate of
-another form (`unverified_certificate_choices`), and what the options add
+another form (CMS-012), and what the options add
 counts toward the report limits ([host limits](host-limits.md)). See the
+[output contract](cli.md#output-contract) and the
 rules `include` and `path-list` in [cli.md](cli.md#candidate-rules).
 
 NAVX embedded signatures use the shared verification engine; see `docs/navx.md` for envelope, SIP, hashing, and interoperability limits.

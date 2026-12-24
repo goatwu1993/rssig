@@ -1689,9 +1689,9 @@ fn a_verification_that_discounts_a_listing_has_it_proved() {
         &crate::verify::budget::Budget::default(),
     )
     .unwrap();
-    let trust = bundle.signatures[0].trust.as_ref().unwrap();
-    assert!(trust.validation_time < NOW - 100);
-    assert_eq!(trust.revocation.revoked_after_signing.len(), 1);
+    let path = bundle.signatures[0].result().unwrap().path().unwrap();
+    assert!(path.validation_time() < NOW - 100);
+    assert_eq!(path.revoked_after_signing.len(), 1);
     assert_eq!(DISCOUNTS.take(), [(NOW, 1)]);
 }
 

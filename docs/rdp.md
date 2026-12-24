@@ -36,17 +36,23 @@ fixtures. `canonical_sha256` is diagnostic, not an independently signed expected
 digest. `file_sha256` covers the original bytes but is also diagnostic.
 
 An unsigned setting can change without invalidating the signature. Its new value
-remains in `unsigned_settings`; it is never presented as authenticated. Even when
+remains in `unsigned_settings`; it is never presented as authenticated. A result
+whose `unsigned_settings` is not empty has `{"code": "unsigned_settings"}` in
+the file's `warnings`, so that a reader of `ok` alone is told. Even when
 all application settings are scoped, `full_file_signed` remains false because
 canonicalization and signature metadata exclude parts of the original file.
 Signature verification does not decide whether a connection or its settings are
 safe or enforce Windows RDP client policy.
 
-Signatures retain the existing certificate names/RDNs, EKUs, key usage, validity,
-selected trust chain, timestamp signer, and CRL domain reports. RDP signatures
-omit `image_digest`, `package_digest`, `script_digest`, and `extended_digest`;
-`page_hashes` is left out. Other formats omit `rdp` entirely. Integrity-only and
-revocation-disabled modes remain explicit in the existing JSON fields.
+Each signer is one entry of `signatures`, with the signer, its path, the time
+and the timestamp of every format ([output contract](cli.md#output-contract)).
+An RDP signature signs no digest of a file, so its entry has no `digests`.
+Other formats omit `rdp` entirely. Integrity-only and revocation-disabled modes
+are explicit in the result's `policy` (`trust`, `revocation`) and in the file's
+warnings `trust_not_checked` and `revocation_not_checked`, which come before
+`unsigned_settings`. `policy.allow_countersignature_content_type` is `false`
+for an RDP file whatever the option, as the allowance does not apply to its
+signers.
 
 ## Parsing and canonical content
 
@@ -119,7 +125,8 @@ For trusted RDP verification, the signer must explicitly contain at least one of
 codeSigning (`1.3.6.1.5.5.7.3.3`), serverAuth (`1.3.6.1.5.5.7.3.1`), or Remote
 Desktop Authentication (`1.3.6.1.4.1.311.54.1.2`). The verifier tries applicable
 purposes in that order, validates the whole selected path for that purpose, and
-reports it in `trust.required_eku`. It stops after a failure no other purpose can
+keeps it with the path: `CertificatePath::required_eku` gives it in the
+library, and the command's result does not print it. It stops after a failure no other purpose can
 change: one of the signer alone, or any failure while no embedded certificate
 other than the signer that can be on its path carries an extKeyUsage
 ([verification budgets](verification-budgets.md), LIMIT-T007); the result is the

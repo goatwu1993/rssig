@@ -1,6 +1,6 @@
 //! MSP uses the MSI SIP and JSON contract; no original MSI is supplied.
 use super::support::*;
-use rssig_engine::domain::DigestAlgorithm;
+use rssig_engine::domain::{DigestAlgorithm, PolicyRevocation, PolicyTrust};
 
 fn successful_patch(name: &str, extended: bool) {
     let output = run_fixture(name, TRUSTED);
@@ -8,24 +8,29 @@ fn successful_patch(name: &str, extended: bool) {
     let bundle = output.success();
     assert_eq!(bundle.format.as_str(), "msi_authenticode");
     assert_eq!(bundle.signatures.len(), 1);
-    let sig = &bundle.signatures[0];
-    assert!(sig.chain_trusted);
-    assert!(sig.revocation_checked);
+    assert_eq!(bundle.policy.trust, PolicyTrust::Roots);
+    assert_eq!(bundle.policy.revocation, PolicyRevocation::Crl);
+    let verification = verify_library_as(name, TRUSTED).unwrap();
+    let verified = verification.verified().next().unwrap();
     assert_eq!(
-        sig.certificate.subject.common_names,
+        verified.signer().subject().common_names,
         ["rssig test publisher"]
     );
-    assert_eq!(sig.trust.as_ref().unwrap().chain.len(), 2);
-    let digest = sig.package_digest.as_ref().unwrap();
+    assert_eq!(verified.path().unwrap().certificates().len(), 2);
+    let sig = &bundle.signatures[0];
+    assert!(sig.verified);
+    let digests = sig.digests.as_ref().unwrap();
+    let digest = digests.package.as_ref().unwrap();
     assert_eq!(digest.algorithm, DigestAlgorithm::Sha256);
-    assert_eq!(digest.expected, digest.computed);
-    assert_eq!(sig.extended_digest.is_some(), extended);
-    assert!(sig.image_digest.is_none());
+    assert!(!digest.value.is_empty());
+    assert_eq!(digests.extended.is_some(), extended);
+    assert!(digests.image.is_none());
     let json = &output.json["results"][0];
     assert_eq!(json["format"], "msi_authenticode");
-    assert_eq!(json["signatures"][0]["chain_trusted"], true);
-    assert_eq!(json["signatures"][0]["revocation_checked"], true);
-    assert!(json["signatures"][0].get("image_digest").is_none());
+    assert_eq!(json["policy"]["trust"], "roots");
+    assert_eq!(json["policy"]["revocation"], "crl");
+    assert!(json["signatures"][0]["digests"].is_object());
+    assert!(json["signatures"][0]["digests"].get("image").is_none());
 }
 
 #[test]
@@ -145,12 +150,9 @@ fn untrusted() {
 fn rfc3161() {
     let output = run_fixture("msp-good-rfc3161.msp", INTEGRITY);
     expect_success(&output);
-    let sig = &output.success().signatures[0];
-    assert_eq!(sig.timestamp, Some(1800000000));
-    assert_eq!(
-        sig.timestamp_verification.as_ref().unwrap().kind.as_str(),
-        "rfc3161"
-    );
+    let timestamp = output.success().signatures[0].timestamp.as_ref().unwrap();
+    assert_eq!(timestamp.signing_time, 1800000000);
+    assert_eq!(timestamp.kind.as_str(), "rfc3161");
 }
 #[test]
 fn nested() {
@@ -164,18 +166,25 @@ fn nested() {
 fn independent_jsign() {
     let output = run_fixture("msp-independent-jsign.msp", INTEGRITY);
     expect_success(&output);
-    let sig = &output.success().signatures[0];
-    assert!(!sig.chain_trusted);
-    assert!(!sig.revocation_checked);
+    let policy = &output.success().policy;
+    assert_eq!(policy.trust, PolicyTrust::None);
+    assert_eq!(policy.revocation, PolicyRevocation::None);
+    let verification = verify_library_as("msp-independent-jsign.msp", INTEGRITY).unwrap();
     assert_eq!(
-        sig.certificate.subject.common_names,
+        verification
+            .verified()
+            .next()
+            .unwrap()
+            .signer()
+            .subject()
+            .common_names,
         ["rssig independent MSI test signer"]
     );
-    assert_eq!(
-        sig.package_digest.as_ref().unwrap().expected,
-        sig.package_digest.as_ref().unwrap().computed
-    );
-    assert!(sig.extended_digest.is_none());
+    let sig = &output.success().signatures[0];
+    assert!(sig.verified);
+    let digests = sig.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.extended.is_none());
 }
 #[test]
 fn independent_jsign_tampered() {

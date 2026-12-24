@@ -1,6 +1,7 @@
 //! Deterministic, inert RDP fixtures. Never open these in an RDP client.
 use super::*;
-use crate::domain::{ErrorCode, Stage, VerificationBundle, VerificationError};
+use crate::Verification;
+use crate::domain::{ErrorCode, Stage, VerificationError};
 use base64ct::{Base64, Encoding};
 use rand::SeedableRng;
 
@@ -800,7 +801,7 @@ fn regenerate_rdp_eku_retry_fixture() {
     regenerate("rdp_fixtures::write_eku_retry_fixtures");
 }
 
-fn verified(bytes: &[u8], format: crate::format::Format) -> anyhow::Result<VerificationBundle> {
+fn verified(bytes: &[u8], format: crate::format::Format) -> anyhow::Result<Verification> {
     let budget = crate::verify::budget::Budget::default();
     crate::verify::verify_inner_budget(bytes, &opts(None, false), format, &budget)
 }
@@ -1003,7 +1004,7 @@ fn the_report_certificates_fixtures_mark_the_allowance() {
         &budget,
     )
     .unwrap();
-    assert_eq!(report.signatures.len(), 64);
+    assert_eq!(report.verified().count(), 64);
     assert_eq!(budget.report_certificates.used(), 4096);
     let budget = Budget {
         report_certificates: Counter::new("report_certificates", 64 * 66),
@@ -1016,17 +1017,52 @@ fn the_report_certificates_fixtures_mark_the_allowance() {
         &budget,
     )
     .unwrap();
-    assert_eq!(report.signatures.len(), 64);
+    assert_eq!(report.verified().count(), 64);
     assert_eq!(budget.report_certificates.used(), 64 * 66);
 }
 
-/// The signers of an RDP signature share one certificate set, whose reports
+/// Where the object `certificate` is held: the text of its SHA-256 is the
+/// object's own, so two certificates that give one address are one object,
+/// and two made of the same octets apart give two.
+pub(super) fn held_at(certificate: &crate::x509::Certificate) -> *const u8 {
+    certificate.sha256().as_ptr()
+}
+
+/// Whether the two are one object.
+pub(super) fn one_object(a: &crate::x509::Certificate, b: &crate::x509::Certificate) -> bool {
+    held_at(a) == held_at(b)
+}
+
+/// How many certificate objects the verified signatures of `verification`
+/// hold between them: their signers, the certificates of their SignedData,
+/// their paths, and their timestamps' signers and paths.
+pub(super) fn objects_held(verification: &crate::Verification) -> usize {
+    let mut held = alloc::collections::BTreeSet::new();
+    for signature in verification.verified() {
+        held.insert(held_at(signature.signer()));
+        held.extend(signature.certificates().iter().map(held_at));
+        let paths = [
+            signature.path(),
+            signature.timestamp().and_then(|timestamp| timestamp.path()),
+        ];
+        for path in paths.into_iter().flatten() {
+            held.extend(path.certificates().iter().map(held_at));
+        }
+        if let Some(timestamp) = signature.timestamp() {
+            held.insert(held_at(timestamp.signer()));
+        }
+    }
+    held.len()
+}
+
+/// The signers of an RDP signature share one certificate set, whose objects
 /// are built once, not once a signer: `limit-rdp-report-certificates-31.rdp`
 /// is `limit-rdp-signers-64.rdp`'s 64 signers with 29 more copies of the
-/// signer's certificate, and verifying it builds exactly 29 more certificate
-/// reports. Built for every signer, they made the 31-certificate file cost
-/// twice as much as the 64-signer one and time out the `verify_trusted` fuzz
-/// target as a seed (RDP-T007).
+/// signer's certificate, and its result holds exactly 29 more certificate
+/// objects, and no verification builds a report of one. Reports built for
+/// every signer made the 31-certificate file cost twice as much as the
+/// 64-signer one and time out the `verify_trusted` fuzz target as a seed
+/// (RDP-T007).
 #[test]
 fn rdp_signers_share_one_report_of_each_certificate() {
     use crate::report::REPORTS_BUILT;
@@ -1042,15 +1078,16 @@ fn rdp_signers_share_one_report_of_each_certificate() {
             &crate::verify::budget::Budget::default(),
         )
         .unwrap();
-        assert_eq!(report.signatures.len(), 64);
-        REPORTS_BUILT.with(core::cell::Cell::get)
+        assert_eq!(report.verified().count(), 64);
+        assert_eq!(REPORTS_BUILT.with(core::cell::Cell::get), 0, "{name}");
+        objects_held(&report)
     };
     let two = built("limit-rdp-signers-64.rdp");
     let thirty_one = built("limit-rdp-report-certificates-31.rdp");
     assert_eq!(
         thirty_one - two,
         29,
-        "the 29 extra copies of the signer's certificate are reported once, \
+        "the 29 extra copies of the signer's certificate are held once, \
          not once a signer (64 * 29 = 1,856 more when built for each)"
     );
 }
@@ -1090,7 +1127,7 @@ fn rdp_certificate_reports_are_built_after_their_charges() {
 }
 
 /// The signers of an RDP signature hold one copy of the lists their one
-/// SignedData gives them all, the certificate reports and the certificates
+/// SignedData gives them all, the certificates and the certificates
 /// of other forms, not a copy each (LIMIT-T037): with a copy for each, and
 /// the budget's counters out of reach, 64 signers over 2,048 certificates
 /// took hundreds of MB. Compared by address on a signature like
@@ -1116,22 +1153,47 @@ fn rdp_signers_hold_one_copy_of_what_their_signed_data_gives_them_all() {
         &crate::verify::budget::Budget::default(),
     )
     .unwrap();
-    assert_eq!(report.signatures.len(), 64);
-    let first = &report.signatures[0];
-    assert_eq!(first.embedded_certificates.len(), 30);
-    assert_eq!(first.unverified_certificate_choices.len(), 1);
-    for (index, signer) in report.signatures.iter().enumerate() {
+    assert_eq!(report.verified().count(), 64);
+    let first = report.signatures[0].result().unwrap();
+    assert_eq!(first.certificates().len(), 30);
+    assert_eq!(first.other_certificate_choices().len(), 1);
+    for (index, signer) in report.verified().enumerate() {
         assert_eq!(
-            signer.embedded_certificates.as_ptr(),
-            first.embedded_certificates.as_ptr(),
-            "signer {index} holds its own certificate reports"
+            signer.certificates().as_ptr(),
+            first.certificates().as_ptr(),
+            "signer {index} holds its own certificates"
         );
         assert_eq!(
-            signer.unverified_certificate_choices.as_ptr(),
-            first.unverified_certificate_choices.as_ptr(),
+            signer.other_certificate_choices().as_ptr(),
+            first.other_certificate_choices().as_ptr(),
             "signer {index} holds its own certificates of other forms"
         );
     }
+}
+
+/// The signer that verified before another failed gives every certificate of
+/// the SignedData the two share, itself among them, as in a file that
+/// verifies.
+#[test]
+fn a_rejected_rdp_files_verified_signer_gives_its_certificates() {
+    let file = include_bytes!("../../../tests/fixtures/bad-rdp-good-then-bad-signers.rdp");
+    let options = VerifyOptions::integrity_only(NOW);
+    let rejection = crate::verify::verify(file, &options).unwrap_err();
+    let [verified, failed] = rejection.signatures() else {
+        panic!("{:?}", rejection.signatures());
+    };
+    assert!(failed.result().is_err());
+    let verified = verified.result().unwrap();
+    let rdp = crate::parse::Rdp::parse(file).unwrap();
+    let carried = cms::DetachedData::parse(rdp.signature()).unwrap().certs;
+    let carried: Vec<_> = carried.iter().map(|c| c.object()).collect();
+    assert!(!carried.is_empty());
+    let digests = |list: &[crate::x509::Certificate]| {
+        let digests = list.iter().map(|c| c.sha256().to_owned());
+        digests.collect::<Vec<_>>()
+    };
+    assert_eq!(digests(verified.certificates()), digests(&carried));
+    assert!(digests(&carried).contains(&verified.signer().sha256().to_owned()));
 }
 
 /// An RFC 3161 token is given its signer's certificates as candidates, which
@@ -1149,8 +1211,9 @@ fn a_decoded_certificate_handed_on_is_not_copied() {
     );
 }
 
-/// The signatures of `file`, an RDP signature that verifies trusted.
-fn trusted_signatures(file: &str) -> Vec<crate::domain::SignatureReport> {
+/// The verified signatures of `file`, an RDP signature that verifies
+/// trusted. Each holds the objects the result does.
+fn trusted_signatures(file: &str) -> Vec<crate::VerifiedSignature> {
     let store = trust();
     crate::verify::verify_inner_budget(
         file.as_bytes(),
@@ -1159,17 +1222,18 @@ fn trusted_signatures(file: &str) -> Vec<crate::domain::SignatureReport> {
         &crate::verify::budget::Budget::default(),
     )
     .unwrap()
-    .signatures
+    .verified()
+    .cloned()
+    .collect()
 }
 
-/// The signers of an RDP signature that name one certificate hold one report
-/// of it and one copy of its subject, and so do their paths, whose first
+/// The signers of an RDP signature that name one certificate hold one object
+/// of it, which gives its subject, and so do their paths, whose first
 /// certificate it is and which end at one root (LIMIT-T039): with a report
 /// for each, and the budget's counters out of reach, 64 signers naming one
 /// certificate of 8 MB held 2 GB.
 #[test]
 fn rdp_signers_naming_one_certificate_hold_one_report_of_it() {
-    use alloc::sync::Arc;
     let id = identity();
     let signatures = trusted_signatures(&frame(&envelope(
         &id.cert,
@@ -1179,41 +1243,34 @@ fn rdp_signers_naming_one_certificate_hold_one_report_of_it() {
     )));
     assert_eq!(signatures.len(), 64);
     let first = &signatures[0];
-    assert_eq!(
-        first.certificate.der_hex,
-        crate::domain::hex(&id.cert.to_der().unwrap())
-    );
-    assert_eq!(&*first.subject, "CN=rssig test publisher");
-    let root = &first.trust.as_ref().unwrap().chain[1];
-    assert_eq!(root.der_hex, crate::domain::hex(&id.root.to_der().unwrap()));
+    assert_eq!(first.signer().der(), id.cert.to_der().unwrap());
+    assert_eq!(first.signer().subject().display, "CN=rssig test publisher");
+    let root = &first.path().unwrap().certificates()[1];
+    assert_eq!(root.der(), id.root.to_der().unwrap());
     for (index, signer) in signatures.iter().enumerate() {
+        // The subject is read from the object, so one object is one subject.
         assert!(
-            Arc::ptr_eq(&signer.certificate, &first.certificate),
-            "signer {index} holds its own report of its certificate"
+            one_object(signer.signer(), first.signer()),
+            "signer {index} holds its own object of its certificate"
         );
-        assert!(
-            Arc::ptr_eq(&signer.subject, &first.subject),
-            "signer {index} holds its own copy of its subject"
-        );
-        let chain = &signer.trust.as_ref().unwrap().chain;
+        let chain = signer.path().unwrap().certificates();
         assert_eq!(chain.len(), 2);
         assert!(
-            Arc::ptr_eq(&chain[0], &first.certificate),
-            "the path of signer {index} holds its own report of the signer"
+            one_object(&chain[0], first.signer()),
+            "the path of signer {index} holds its own object of the signer"
         );
         assert!(
-            Arc::ptr_eq(&chain[1], root),
-            "the path of signer {index} holds its own report of the root"
+            one_object(&chain[1], root),
+            "the path of signer {index} holds its own object of the root"
         );
     }
 }
 
-/// Signers that name different certificates of one SignedData each report
+/// Signers that name different certificates of one SignedData each give
 /// their own, here two that differ in serial number alone, so that neither a
 /// shared subject, key nor issuer makes them one (LIMIT-T039).
 #[test]
 fn rdp_signers_naming_different_certificates_do_not_share_a_report() {
-    use alloc::sync::Arc;
     let id = identity();
     let mut other = id.cert.clone();
     other.tbs_certificate.serial_number = SerialNumber::from(77u32);
@@ -1228,28 +1285,22 @@ fn rdp_signers_naming_different_certificates_do_not_share_a_report() {
     )));
     assert_eq!(signatures.len(), 3);
     for (signer, cert) in signatures.iter().zip([&id.cert, &other, &id.cert]) {
-        let der_hex = crate::domain::hex(&cert.to_der().unwrap());
-        assert_eq!(signer.certificate.der_hex, der_hex);
-        assert_eq!(signer.certificate_sha256, signer.certificate.sha256);
-        assert_eq!(signer.trust.as_ref().unwrap().chain[0].der_hex, der_hex);
+        let der = cert.to_der().unwrap();
+        assert_eq!(signer.signer().der(), der);
+        assert_eq!(
+            signer.signer().sha256(),
+            crate::domain::hex(&crypto::Hash::Sha256.digest(&der))
+        );
+        assert_eq!(signer.path().unwrap().certificates()[0].der(), der);
     }
     // Each lists the certificates in the order the SignedData holds them.
-    let listed = signatures[0].embedded_certificates.iter();
+    let listed = signatures[0].certificates().iter();
     assert_eq!(
-        listed.map(|report| &report.der_hex).collect::<Vec<_>>(),
-        [&id.cert, &id.root, &other]
-            .map(|cert| crate::domain::hex(&cert.to_der().unwrap()))
-            .iter()
-            .collect::<Vec<_>>()
+        listed.map(|held| held.der().to_vec()).collect::<Vec<_>>(),
+        [&id.cert, &id.root, &other].map(|cert| cert.to_der().unwrap())
     );
-    assert!(!Arc::ptr_eq(
-        &signatures[0].certificate,
-        &signatures[1].certificate
-    ));
-    assert!(Arc::ptr_eq(
-        &signatures[0].certificate,
-        &signatures[2].certificate
-    ));
+    assert!(!one_object(signatures[0].signer(), signatures[1].signer()));
+    assert!(one_object(signatures[0].signer(), signatures[2].signer()));
 }
 
 /// A certificate of `profile` for a serial number, subject and key, signed by
@@ -1292,14 +1343,13 @@ fn countersignature(tsa: &Identity, signature: &[u8]) -> Vec<u8> {
 /// The signers of an RDP signature may also share the certificates above
 /// theirs, and a TSA whose certificate the SignedData carries, named by a
 /// countersignature or by an RFC 3161 token that does not carry it. Each has
-/// one report between all their paths and timestamps (LIMIT-T039): with a
+/// one object between all their paths and timestamps (LIMIT-T039): with a
 /// report for each, and the budget's counters out of reach, 64
 /// countersignatures naming one certificate of 8 MB held 2 GB, and 64
 /// timestamped signers over one path of seven certificates of 60 KB,
 /// a file of 0.7 MB, 247 MB.
 #[test]
 fn rdp_signers_hold_one_report_of_a_shared_issuer_and_authority() {
-    use alloc::sync::Arc;
     let id = identity();
     let tsa = tsa_identity();
     let ca_key = SigningKey::from_bytes((&[60u8; 32]).into()).unwrap();
@@ -1368,65 +1418,47 @@ fn rdp_signers_hold_one_report_of_a_shared_issuer_and_authority() {
         &[ca.to_der().unwrap(), tsa.cert.to_der().unwrap()],
     )));
     assert_eq!(signatures.len(), 4);
-    let stamp = |index: usize| signatures[index].timestamp_verification.as_ref().unwrap();
-    assert_ne!(stamp(0).kind, stamp(1).kind);
+    let stamp = |index: usize| signatures[index].timestamp().unwrap();
+    assert_ne!(stamp(0).kind(), stamp(1).kind());
     let [leaf, ca, authority, root] =
-        [&leaf, &ca, &tsa.cert, &id.root].map(|cert| crate::domain::hex(&cert.to_der().unwrap()));
-    let path = &signatures[0].trust.as_ref().unwrap().chain;
+        [&leaf, &ca, &tsa.cert, &id.root].map(|cert| cert.to_der().unwrap());
+    let path = signatures[0].path().unwrap().certificates();
     let first = stamp(0);
-    assert_eq!(first.certificate.der_hex, authority);
+    assert_eq!(first.signer().der(), authority);
     for (index, signer) in signatures.iter().enumerate() {
-        let chain = &signer.trust.as_ref().unwrap().chain;
-        let above = &stamp(index).trust.as_ref().unwrap().chain;
-        let hex = |chain: &[Arc<crate::domain::CertificateReport>]| {
-            chain.iter().map(|c| c.der_hex.clone()).collect::<Vec<_>>()
+        let chain = signer.path().unwrap().certificates();
+        let above = stamp(index).path().unwrap().certificates();
+        let der = |chain: &[crate::x509::Certificate]| {
+            chain.iter().map(|c| c.der().to_vec()).collect::<Vec<_>>()
         };
-        assert_eq!(hex(chain), [&*leaf, &*ca, &*root]);
-        assert_eq!(hex(above), [&*authority, &*ca, &*root]);
+        assert_eq!(der(chain), [&*leaf, &*ca, &*root]);
+        assert_eq!(der(above), [&*authority, &*ca, &*root]);
         for (what, held, shared) in [
             ("the signer's issuer", &chain[1], &path[1]),
-            ("the TSA", &stamp(index).certificate, &first.certificate),
-            ("the TSA on its path", &above[0], &first.certificate),
+            ("the TSA", stamp(index).signer(), first.signer()),
+            ("the TSA on its path", &above[0], first.signer()),
             ("the TSA's issuer", &above[1], &path[1]),
             ("the TSA's root", &above[2], &path[2]),
         ] {
             assert!(
-                Arc::ptr_eq(held, shared),
-                "signer {index} holds its own report of {what}"
+                one_object(held, shared),
+                "signer {index} holds its own object of {what}"
             );
         }
-        // Each `path` names its chain, and within this file's one SignedData
-        // the subject of a certificate is one text for every path that names
-        // it (CLI-T021).
-        let named = &signer.path;
-        let named_above = &stamp(index).path;
-        for (names, reports) in [(named, chain), (named_above, above)] {
+        // Each path is named by its certificates, in their order, each by
+        // the subject and the SHA-256 its object gives (CLI-T021).
+        let named: Vec<_> = signer.path().unwrap().named().collect();
+        let named_above: Vec<_> = stamp(index).path().unwrap().named().collect();
+        for (names, objects) in [(&named, chain), (&named_above, above)] {
             let of_names: Vec<_> = names
                 .iter()
-                .map(|n| (n.subject.as_deref(), &*n.sha256))
+                .map(|n| (n.subject.as_deref().map(str::to_owned), &*n.sha256))
                 .collect();
-            let of_reports: Vec<_> = reports
+            let of_objects: Vec<_> = objects
                 .iter()
-                .map(|c| (Some(&*c.subject.display), &*c.sha256))
+                .map(|c| (Some(c.subject().display), c.sha256()))
                 .collect();
-            assert_eq!(of_names, of_reports);
-        }
-        let (first_named, first_above) = (&signatures[0].path, &stamp(0).path);
-        for (what, held, shared) in [
-            ("the signer", &named[0], &first_named[0]),
-            ("the signer's issuer", &named[1], &first_named[1]),
-            ("the signer's root", &named[2], &first_named[2]),
-            ("the TSA", &named_above[0], &first_above[0]),
-            ("the TSA's issuer", &named_above[1], &first_named[1]),
-            ("the TSA's root", &named_above[2], &first_named[2]),
-        ] {
-            assert!(
-                Arc::ptr_eq(
-                    held.subject.as_ref().unwrap(),
-                    shared.subject.as_ref().unwrap()
-                ),
-                "signer {index} holds its own subject text of {what}"
-            );
+            assert_eq!(of_names, of_objects);
         }
     }
 }
@@ -1472,15 +1504,15 @@ fn each_path_reports_the_root_it_ends_at() {
         &crate::verify::budget::Budget::default(),
     )
     .unwrap();
-    let signer = &bundle.signatures[0];
-    let stamp = signer.timestamp_verification.as_ref().unwrap();
-    for (what, trust, root) in [
-        ("signer", &signer.trust, &id.root),
-        ("TSA", &stamp.trust, &tsa_root),
+    let signer = bundle.signatures[0].result().unwrap();
+    let stamp = signer.timestamp().unwrap();
+    for (what, path, root) in [
+        ("signer", signer.path(), &id.root),
+        ("TSA", stamp.path(), &tsa_root),
     ] {
         assert_eq!(
-            trust.as_ref().unwrap().chain.last().unwrap().der_hex,
-            crate::domain::hex(&root.to_der().unwrap()),
+            path.unwrap().anchor().unwrap().der(),
+            root.to_der().unwrap(),
             "the {what}'s path ends at its own root"
         );
     }

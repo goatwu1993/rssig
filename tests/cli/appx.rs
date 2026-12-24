@@ -1,4 +1,15 @@
 use super::support::*;
+use rssig_engine::domain::PolicyTrust;
+
+/// The subject of the first signature's signer, decoded, as the library gives
+/// it for the fixture under the command's `arguments`: the command's JSON
+/// prints the subject's text alone.
+fn signer_subject(file: &str, arguments: &[&str]) -> rssig_engine::domain::DistinguishedName {
+    let verification = verify_library_as(file, arguments).unwrap();
+    let signature = verification.signatures()[0].result().unwrap();
+    signature.signer().subject()
+}
+
 fn expect_appx(output: &Output) {
     expect_success(output);
     assert_eq!(output.success().format.as_str(), "appx_authenticode");
@@ -18,10 +29,12 @@ fn expect_appx(output: &Output) {
     let value = &output.json["results"][0];
     assert!(value.get("appx").is_some());
     assert!(value.get("rdp").is_none());
-    for s in &output.success().signatures {
-        let digest = s.package_digest.as_ref().unwrap();
-        assert_eq!(digest.expected, digest.computed);
-        assert!(s.image_digest.is_none() && s.script_digest.is_none());
+    let signatures = &output.success().signatures;
+    for s in signatures.iter().filter(|s| s.verified) {
+        // A verified signature's digest is the file's: one value.
+        let digests = s.digests.as_ref().unwrap();
+        assert!(digests.package.is_some());
+        assert!(digests.image.is_none() && digests.script.is_none());
     }
 }
 
@@ -643,19 +656,7 @@ fn appx_block_algorithm() {
 /// OID the signer's subject carries it under.
 #[test]
 fn appx_publisher_keywords() {
-    let output = run_fixture(
-        "good-appx-publisher-keywords.msix",
-        &[
-            "verify",
-            "--no-system-roots",
-            "--roots",
-            "fixtures/root.der",
-            "--crl",
-            "fixtures/good.crl",
-            "--time",
-            "1800000000",
-        ],
-    );
+    let output = run_fixture("good-appx-publisher-keywords.msix", PINNED);
     expect_appx(&output);
     let success = output.success();
     let publisher = &success.appx.as_ref().unwrap().identity.publisher;
@@ -664,7 +665,7 @@ fn appx_publisher_keywords() {
     assert!(publisher.ends_with(
         ", S=rssig state, L=rssig locality, C=CC, SERIALNUMBER=1234, CN=rssig keyword publisher"
     ));
-    let subject = &success.signatures[0].certificate.subject;
+    let subject = signer_subject("good-appx-publisher-keywords.msix", PINNED);
     let oids: Vec<_> = subject
         .rdns
         .iter()
@@ -986,7 +987,7 @@ fn appx_publisher_relic() {
          STREET=rssig street, S=rssig state, L=rssig locality, C=CC, \
          SERIALNUMBER=1234, CN=rssig relic publisher"
     );
-    let subject = &success.signatures[0].certificate.subject;
+    let subject = signer_subject("good-appx-publisher-relic.msix", PINNED);
     assert_eq!(subject.rdns.len(), 10);
 }
 
@@ -1001,9 +1002,8 @@ fn appx_publisher_quoted() {
         success.appx.as_ref().unwrap().identity.publisher,
         r#"CN="rssig ""quoted"" publisher", OU=" rssig unit ", O="rssig, Inc.""#
     );
-    let values: Vec<_> = success.signatures[0]
-        .certificate
-        .subject
+    let subject = signer_subject("good-appx-publisher-quoted.msix", PINNED);
+    let values: Vec<_> = subject
         .rdns
         .iter()
         .flatten()
@@ -1389,8 +1389,10 @@ fn appx_bundle_trusted() {
     );
     assert_eq!(packages[0].offset, 42);
     assert_eq!(packages[0].size, 2928);
-    assert!(output.success().signatures[0].chain_trusted);
-    assert!(packages[0].verification.signatures[0].chain_trusted);
+    assert_eq!(output.success().policy.trust, PolicyTrust::Roots);
+    assert!(output.success().signatures[0].verified);
+    assert_eq!(packages[0].verification.policy.trust, PolicyTrust::Roots);
+    assert!(packages[0].verification.signatures[0].verified);
     assert!(matches!(
         &packages[0].verification.appx.as_ref().unwrap().kind,
         rssig_engine::domain::AppxKind::Package

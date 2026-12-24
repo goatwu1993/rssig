@@ -101,14 +101,14 @@ the next free number.
 | [POLICY-001](#policy-001-the-signature-policy-selects-which-signatures-must-verify) | The signature policy selects which signatures must verify | Decided | acceptance |
 | [POLICY-002](#policy-002-a-bundles-package-binds-to-the-bundle-by-a-signing-certificate-that-verified-on-both-sides) | A bundle's package binds to the bundle by a signing certificate that verified on both sides | Decided | acceptance |
 | [POLICY-003](#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome) | A result names the signature policy and every signature's outcome | Decided | diagnostics |
-| [POLICY-004](#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none) | A signature's failure carries the outcomes checked so far, and a fatal error carries none | Observed | diagnostics |
+| [POLICY-004](#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none) | A signature's failure comes with the signatures checked so far, and a fatal error with none | Observed | diagnostics |
 | [POLICY-005](#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical) | A result reports whether the TSA EKU had to be critical | Observed | diagnostics |
 | [POLICY-006](#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data) | A result reports whether a countersignature could carry contentType id-data | Observed | diagnostics |
 | [POLICY-007](#policy-007-without-an-option-verification-builds-a-path-to-a-configured-root-and-checks-revocation) | Without an option, verification builds a path to a configured root and checks revocation | Observed | acceptance |
 | [POLICY-008](#policy-008-revocation-disabled-verification-still-builds-the-path-and-checks-no-revocation) | Revocation-disabled verification still builds the path, and checks no revocation | Observed | acceptance |
 | [POLICY-009](#policy-009-integrity-only-verification-checks-what-needs-no-path-and-builds-none) | Integrity-only verification checks what needs no path, and builds none | Observed | acceptance |
 | [POLICY-010](#policy-010-verifying-again-gives-the-same-result) | Verifying again gives the same result | Observed | acceptance |
-| [POLICY-011](#policy-011-each-signature-reports-whether-its-path-and-its-revocation-were-checked) | Each signature reports whether its path and its revocation were checked | Observed | diagnostics |
+| [POLICY-011](#policy-011-a-result-reports-whether-paths-and-revocation-were-checked) | A result reports whether paths and revocation were checked | Observed | diagnostics |
 | [POLICY-012](#policy-012-each-primary-signature-verifies-on-its-own) | Each primary signature verifies on its own | Decided | acceptance |
 | [POLICY-013](#policy-013-under-any-only-a-typed-failure-with-a-signatures-own-code-is-set-aside) | Under `any`, only a typed failure with a signature's own code is set aside | Observed | acceptance |
 
@@ -195,10 +195,10 @@ have the signing certificate of a verified signature of the bundle, primary or
 nested.
 
 Certificates are compared by the SHA-256 of their DER as rssig re-encodes it,
-which is `certificate_sha256` unless the certificate does not re-encode to
-itself (PATH-031): one certificate written two ways binds. Only signatures in
-`signatures` take part: each verified completely on its own side, under the
-caller's options. A certificate only embedded on a side, or whose signature
+which is the signer's `sha256` unless the certificate does not re-encode to
+itself (PATH-031): one certificate written two ways binds. Only the verified
+signatures of `signatures` take part: each verified completely on its own
+side, under the caller's options. A certificate only embedded on a side, or whose signature
 failed there, never binds.
 
 - **Status:** Decided
@@ -336,10 +336,10 @@ it (`CLI-`).
   revocation (a format as detection gives it, with an MSP patch, an encoded
   WSH script and an MSIX/AppX bundle counted apart from the MSI, plain
   script and package of the same format) is accepted under
-  `--no-revocation` by at least one case whose result reports every
-  signature it lists, a bundle member's included, with `chain_trusted`
-  true and `revocation_checked` false, and, for a bundle, lists its
-  members' signatures.
+  `--no-revocation` by at least one case whose result, and each bundle
+  member's, reports `policy.trust` `roots` and `policy.revocation` `none`
+  and lists a signature, every one it lists verified, and, for a bundle,
+  lists its members' signatures.
 
 ### POLICY-009: Integrity-only verification checks what needs no path, and builds none
 
@@ -557,12 +557,16 @@ placed as a signature's own, fails the file.
 
 ### POLICY-003: A result names the signature policy and every signature's outcome
 
-A verification result names the policy in `signature_policy` (`all` or
-`any`) and lists in `signature_outcomes` one entry per signature, in file
-order: its `nested_depth`, the position in the list of the signature whose
-attribute carries it (`parent`, absent for a primary), `verified`, and, when
-it failed, its own `error`. Verified outcomes are, in order, the entries of
-`signatures`; a bundle member's result names its own. Under `all` the file's
+A verification result names the policy in `policy.signatures` (`all` or
+`any`) and lists in `signatures` one entry per signature, verified and
+failed, in file order: its `nested_depth`, the position in the list of the
+signature whose attribute carries it (`parent`, absent for a primary),
+`verified`, and, when it failed, its own `error`. Each signature has its own
+result in the one list: an accepted file's answer has it, and a rejected
+file's has it beside `error` (POLICY-004), where a verified entry is
+`verified`, `nested_depth` and `parent` alone. In the library
+`Verification::signatures` and `Rejection::signatures` give it, and
+`Signature::result` each one's own. A bundle member's result names its own. Under `all` the file's
 error is the first failure in file order, primary first and then its nested
 signatures. Under `any`, when a primary and all its nested signatures fail,
 the file's error is that primary's own failure, so a later parsing failure
@@ -573,7 +577,7 @@ never masks an earlier cryptographic one.
 - **Pins:** diagnostics
 - **Sources:**
   - Microsoft `WINTRUST_SIGNATURE_SETTINGS`: `dwVerifiedSigIndex` reports the
-    signature used; `signature_outcomes` reports every signature instead.
+    signature used; `signatures` reports every signature instead.
 - **Unit tests:** those of `engine/src/tests/failure_certificates.rs`: which
   certificates the failures of a file name and whose octets they hold, by reason, for signatures that
   share nothing or everything, a result, many paths, a store of large roots, a
@@ -602,23 +606,25 @@ never masks an earlier cryptographic one.
   its packages' together
   ([APPX-014](appx-decisions.md#appx-014-a-bundles-signature-parts-expand-to-at-most-4-mib-together)). What a failure
   holds of a CRL is
-  [CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)'s.
+  [CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem)'s.
 
-### POLICY-004: A signature's failure carries the outcomes checked so far, and a fatal error carries none
+### POLICY-004: A signature's failure comes with the signatures checked so far, and a fatal error with none
 
-A file's error that is one signature's failure carries `signature_policy` and
-the `signature_outcomes` of every signature checked until verification
-stopped: under `all` they end at the failing signature. A fatal error
-(POLICY-001, POLICY-013) carries neither, except under `any` when the current
+A rejected file's result whose `error` is one signature's failure has,
+beside `error`, the `signatures` checked until verification stopped
+(`Rejection::signatures` in the library): under `all` they end at the failing
+signature. A fatal error (POLICY-001, POLICY-013) comes with no `signatures`
+(the library's list is empty), except under `any` when the current
 primary has failed and none of its nested signatures has verified yet: then
-the file's error is that primary's failure with the outcomes, and the fatal
-error is the outcome of the signature it stopped. An error from a bundle
-member carries the member's own policy and outcomes; the file's error adds
-`details.bundle_package` (or `details.file_name`), which the outcomes, as the
-member reported them, do not. Under `--fetch-crls`, an error rewritten as
-`crl_fetch_aborted` keeps them, and so does the failure that ends retrieval
-before any request (CRL-011), which under `any` is the first signature that
-failed in file order.
+the file's error is that primary's failure with the list, and the fatal
+error is the `error` of the signature it stopped. Either result names the
+signature policy in `policy.signatures`, as every result of a verification
+does. An error from a bundle member comes with the member's own signatures;
+the file's error adds `details.bundle_package` (or `details.file_name`),
+which the errors in the list, as the member reported them, do not. Under
+`--fetch-crls`, an error rewritten as `crl_fetch_aborted` keeps the list, and
+so does the failure that ends retrieval before any request (CRL-011), which
+under `any` is the first signature that failed in file order.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -646,16 +652,17 @@ failed in file order.
 
 ### POLICY-005: A result reports whether the TSA EKU had to be critical
 
-Every successful `verify` result carries `require_critical_tsa_eku`: `true` when
+A result's `policy` carries `require_critical_tsa_eku`: `true` when
 TSA-003's critical-TSA-EKU policy was in force (`--require-critical-tsa-eku`), so that any
 TSA certificate the verification judged had to carry a critical extKeyUsage,
 and `false` otherwise. It is the requirement in force, not a claim that a
 timestamp was present: a trusted run with the flag reports `true` for a file
 with no timestamp. Integrity-only verification judges no TSA certificate, so
 no requirement is in force and it reports `false` even when a library caller
-set `VerifyOptions::require_critical_tsa_eku`, as `revocation_checked` stays
-`false` there whatever `check_revocation` says. A failure does not carry it;
-a TSA EKU failure names what it failed in `details.reason` (TSA-009).
+set `VerifyOptions::require_critical_tsa_eku`, as `policy.revocation` stays
+`none` there whatever `check_revocation` says. A rejected file's result has
+a `policy` and the member too; a TSA EKU failure names what it failed in
+`details.reason` (TSA-009).
 
 - **Status:** Observed
 - **Decided by:** —
@@ -665,8 +672,8 @@ a TSA EKU failure names what it failed in `details.reason` (TSA-009).
     integrity-only or revocation-disabled mode must be explicit and
     reflected in JSON": a consumer reading an accepted result can tell
     whether its timestamp had to meet RFC 3161's critical requirement or
-    only rssig's default. It sits beside `signature_policy` (POLICY-003) on
-    the result, and reports the requirement in force, not the option given.
+    only rssig's default. It sits beside `signatures` (POLICY-003) in the
+    result's `policy`, and reports the requirement in force, not the option given.
 - **Unit tests:** `constructors_leave_the_critical_tsa_eku_off_and_the_bundle_reports_it`
   in `engine/tests/verification_policy.rs`; `tsa_strict_good` and
   `tsa_strict_good_counter` in `tests/cli/timestamp_structure.rs`;
@@ -674,7 +681,7 @@ a TSA EKU failure names what it failed in `details.reason` (TSA-009).
 
 ### POLICY-006: A result reports whether a countersignature could carry contentType id-data
 
-Every successful `verify` result carries `allow_countersignature_content_type`:
+A result's `policy` carries `allow_countersignature_content_type`:
 `true` when the option `--allow-countersignature-content-type`
 (`VerifyOptions::allow_countersignature_content_type`) was in force, under
 which a legacy Authenticode countersignature may carry a signed contentType of
@@ -683,7 +690,8 @@ under which any contentType in a countersignature fails. Like POLICY-005 it is
 the requirement in force, not a claim that a countersignature was present, and
 it is reported in integrity-only verification too, since the rule is a CMS one,
 not a trust one. An RDP signature's result always reports `false`: the
-allowance does not reach RDP countersignatures. A failure does not carry it; a
+allowance does not reach RDP countersignatures. A rejected file's result has
+a `policy` and the member too; a
 countersignature's contentType failure names what it failed in `details.reason`
 (`invalid_timestamp` at `timestamp`): `countersignature_content_type_not_allowed`
 (a contentType is present and the allowance is not in force or does not apply)
@@ -702,16 +710,25 @@ the value is not id-data, or is not an OBJECT IDENTIFIER).
     rule; it is the long name of what it allows, as the other options are.
 - **Unit tests:** `countersignature_content_type_is_allowed_only_by_the_option`
   in `engine/tests/verification_policy.rs`; `legacy_countersignature_content_type`
-  in `tests/cli/cms_audit.rs`.
+  in `tests/cli/cms_audit.rs`;
+  `a_rejected_rdp_files_policy_has_no_allowance_whichever_function_judged_it`
+  in `engine/src/tests/answer_bounds.rs`.
 
-### POLICY-011: Each signature reports whether its path and its revocation were checked
+### POLICY-011: A result reports whether paths and revocation were checked
 
-Every signature of a successful `verify` result, a bundle member's
-included, carries `chain_trusted`, `true` exactly when a path to a
-configured root was validated for it (trusted and revocation-disabled
-verification), and `revocation_checked`, `true` exactly when revocation on
-that path was checked as well (trusted verification). `trust` is present exactly when `chain_trusted` is `true`, and
-its `revocation.status` is `not_checked` under `--no-revocation`. These
+A result's `policy`, a bundle member's included, carries `trust`, `roots`
+exactly when a path to a configured root is validated for each signature
+(trusted and revocation-disabled verification) and `none` otherwise, and
+`revocation`, `crl` exactly when revocation on that path is checked as well
+(trusted verification) and `none` otherwise. Under `none` the file's
+`warnings` say so too, `trust_not_checked` and then `revocation_not_checked`,
+on an accepted file's result and on a rejected one's. The check of the whole
+input before the first CRL request (CRL-011) has no revocation, so a file it
+rejects has `revocation` `none` and the warning, though revocation was asked
+for. A verified signature of
+an accepted file has `path` and `time` exactly when `policy.trust` is `roots`;
+in the library `CertificatePath::revocation` gives the path's status,
+`not_checked` under `--no-revocation`. These
 members tell the modes apart, as the
 [state table](compatibility.md#verification-states) shows. A library caller
 with a `Logger` is also warned, at `configuration`, when integrity-only or
@@ -722,10 +739,12 @@ revocation-disabled verification starts.
 - **Pins:** diagnostics
 - **Sources:**
   - Written choice, after docs/architecture.md's "Any integrity-only or
-    revocation-disabled mode must be explicit and reflected in JSON": the
-    members are on each signature, though a run has one mode, so a reader
-    of one signature needs nothing else. Neither reference has an
-    equivalent; each returns a verdict, not a report.
+    revocation-disabled mode must be explicit and reflected in JSON": a
+    verification has one mode, so the members stand once, in the result's
+    `policy`, and no signature repeats them; the warnings put what the mode
+    left unchecked where a reader looks for what qualifies an answer.
+    Neither reference has an equivalent; each returns a verdict, not a
+    report.
 - **Unit tests:** `policy_modes_are_explicit_in_serialized_results`,
   `a_bundle_members_signatures_report_the_mode` and
   `a_crl_supplied_without_revocation_decides_nothing` in
@@ -734,4 +753,6 @@ revocation-disabled verification starts.
   in `engine/tests/verification_policy.rs`;
   `logger_observes_success_without_changing_the_report` (integrity-only) and
   `logger_reports_weakened_policies` (revocation disabled) in
-  `engine/tests/logging.rs`.
+  `engine/tests/logging.rs`;
+  `crl_retrieval_asks_nothing_while_a_signature_fails_under_either_policy` in
+  `engine/src/tests/signature_policy.rs` (the check before a request).

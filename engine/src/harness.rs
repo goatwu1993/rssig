@@ -15,7 +15,8 @@
 //! asked, revocation with the store's CRLs. It decodes the certificates as
 //! `x509-cert` DER, as the CMS parser does for embedded certificates.
 use crate::TrustStore;
-use crate::domain::{ErrorCode, Stage, TrustReport, VerificationError};
+use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::result::CertificatePath;
 use crate::verify::budget::Budget;
 use alloc::vec::Vec;
 use rustls_pki_types::SignatureVerificationAlgorithm;
@@ -61,7 +62,7 @@ pub fn verify_chain(
     usage: Usage,
     now: u64,
     revocation: bool,
-) -> Result<TrustReport, VerificationError> {
+) -> Result<CertificatePath, VerificationError> {
     verify_chain_for(
         store,
         leaf,
@@ -97,7 +98,7 @@ pub fn verify_chain_without_signer_usage(
     intermediates: &[&[u8]],
     now: u64,
     revocation: bool,
-) -> Result<TrustReport, VerificationError> {
+) -> Result<CertificatePath, VerificationError> {
     verify_chain_for(
         store,
         leaf,
@@ -173,7 +174,7 @@ pub fn verify_chain_without_signer_usage_with_policy_inputs(
     now: u64,
     revocation: bool,
     inputs: &PolicyInputs,
-) -> Result<TrustReport, VerificationError> {
+) -> Result<CertificatePath, VerificationError> {
     let set = inputs
         .initial_policy_set
         .as_ref()
@@ -284,7 +285,7 @@ fn verify_chain_for(
     now: u64,
     revocation: bool,
     policy: &crate::trust::PolicyInputs<'_>,
-) -> Result<TrustReport, VerificationError> {
+) -> Result<CertificatePath, VerificationError> {
     let decode = |der: &[u8]| {
         crate::report::DecodedCertificate::decode(der).map_err(|e| {
             VerificationError::from_internal(
@@ -322,7 +323,7 @@ fn verify_chain_for(
             &Budget::default(),
             policy,
         )
-        .map(|trusted| trusted.report)
+        .map(|trusted| trusted.path)
         // An untyped failure is tagged as the Authenticode verifier tags its
         // trust step (`verify/authenticode.rs`), so the code matches a
         // signed file's.

@@ -9,6 +9,7 @@ use crate::trust::path_check::PathState;
 use crate::trust::revocation::*;
 use crate::trust::*;
 use ::der::{Decode, Encode};
+use alloc::vec;
 use x509_cert::crl::CertificateList;
 
 /// A timestamped signer's signing time `at` (TIME-015).
@@ -48,6 +49,49 @@ fn failed(rank: u8, code: ErrorCode) -> Outcome {
     Outcome::Missing(Some((rank, revocation_error("x", code, "test"))))
 }
 
+/// The header of `crl`, member for member as a failure names a CRL that is
+/// over none of its bounds (`FailureCrlReport`): its digest, issuer, dates,
+/// algorithm, role and extensions, an absent nextUpdate left out.
+pub(in crate::trust) fn crl_header(crl: &crate::x509::Crl) -> serde_json::Value {
+    let mut header = serde_json::json!({
+        "sha256": crl.sha256(),
+        "issuer": crl.issuer(),
+        "this_update": crl.this_update(),
+        "signature_algorithm": crl.signature_algorithm(),
+        "role": "supplied",
+        "extensions": crl.extensions(),
+    });
+    if let Some(next_update) = crl.next_update() {
+        header["next_update"] = next_update.into();
+    }
+    header
+}
+
+/// What a search asks of a code-signing signer without a timestamp, judged
+/// at 1,800,000,000: the requirements `SignerRequirements::check` makes of
+/// `path-leaf.der`, with `lifetime_signing` as given.
+fn code_signer(lifetime_signing: bool) -> SignerRequirements {
+    let leaf =
+        DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
+            .unwrap();
+    let mut requirements = SignerRequirements::check(
+        &leaf,
+        CODE_SIGNING,
+        false,
+        AbsentEku::Rejected,
+        None,
+        1_800_000_000,
+    )
+    .unwrap();
+    assert_eq!(requirements.eku_oid.to_string(), "1.3.6.1.5.5.7.3.3");
+    assert!(!requirements.lifetime_signing && !requirements.eku_free);
+    assert_eq!(requirements.validation_time, 1_800_000_000);
+    assert_eq!(requirements.lifetime_signed_at, None);
+    assert_eq!(requirements.now, 1_800_000_000);
+    requirements.lifetime_signing = lifetime_signing;
+    requirements
+}
+
 /// A search the builder stopped at one of its limits is reported as that
 /// limit, even beside a path a CRL could complete: the search did not
 /// finish, so no other path's status is final. The same evidence with
@@ -58,14 +102,7 @@ fn a_search_limit_is_never_replaced_by_a_completable_path() {
         outcomes: vec![evidence("a", Outcome::Missing(None))],
         ..PathState::default()
     };
-    let requirements = SignerRequirements {
-        eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
-        lifetime_signing: false,
-        eku_free: false,
-        validation_time: 1_800_000_000,
-        lifetime_signed_at: None,
-        now: 1_800_000_000,
-    };
+    let requirements = code_signer(false);
     let leaf =
         DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
             .unwrap();
@@ -93,14 +130,7 @@ fn a_search_limit_is_never_replaced_by_a_completable_path() {
 #[test]
 fn a_failed_search_says_its_signer_signs_for_its_lifetime() {
     for lifetime_signing in [true, false] {
-        let requirements = SignerRequirements {
-            eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
-            lifetime_signing,
-            eku_free: false,
-            validation_time: 1_800_000_000,
-            lifetime_signed_at: None,
-            now: 1_800_000_000,
-        };
+        let requirements = code_signer(lifetime_signing);
         let error = revocation_error("x", ErrorCode::CertificateNotYetValid, "test");
         let error = requirements.lifetime_details(error);
         assert_eq!(error.is_of_a_lifetime_signer(), lifetime_signing);
@@ -116,14 +146,7 @@ fn a_failed_search_says_its_signer_signs_for_its_lifetime() {
 #[test]
 fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
     use PathRejection::{AnchorWithoutRoot, LacksCertSign};
-    let requirements = SignerRequirements {
-        eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
-        lifetime_signing: false,
-        eku_free: false,
-        validation_time: 1_800_000_000,
-        lifetime_signed_at: None,
-        now: 1_800_000_000,
-    };
+    let requirements = code_signer(false);
     let leaf =
         DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
             .unwrap();
@@ -2586,7 +2609,8 @@ fn stand_in_overflow_is_out_of_reach() {
         include_bytes!("../../../../tests/fixtures/good-pe64.exe"),
         &crate::VerifyOptions::trusted(&trust, AT),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .into_error();
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{error:?}");
     assert_eq!(error.details["resource"], "decoded_bytes", "{error:?}");
     #[cfg(feature = "retrieval")]
@@ -2639,11 +2663,11 @@ fn a_crl_that_does_not_reencode_to_its_bytes_is_not_judged() {
     let crl = LoadedCrl::load(&bytes).unwrap();
     assert_eq!(crl.reading, CrlReading::NotJudged(Unjudged::NotCanonical));
     assert!(!crl.admits());
-    // Its report is still that of its own bytes (LIMIT-T044).
-    assert_eq!(
-        serde_json::to_value(crl.report()).unwrap(),
-        serde_json::to_value(CrlReport::parse(&bytes).unwrap()).unwrap()
-    );
+    // Its object is still that of its own bytes (LIMIT-T044).
+    let object = crl.object(bytes.as_slice().into());
+    let decoded = crate::x509::Crl::from_der(&bytes).unwrap();
+    assert_eq!(crl_header(&object), crl_header(&decoded));
+    assert_eq!(object.der(), bytes);
     // The canonical CRL is judged and revokes; this one does neither, and
     // is reported as malformed (replaceable), as it would be with
     // nextUpdate.

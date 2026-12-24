@@ -24,7 +24,6 @@ use super::{
     names::NameDigest,
     rssig_path::{Anchor, AnchorFields, Names, anchor_fields, anchors_from},
 };
-use crate::domain::{CertificateReport, NamedCertificate};
 use alloc::{
     collections::{BTreeMap, BTreeSet},
     rc::Rc,
@@ -155,7 +154,7 @@ impl TrustCache {
     }
 
     /// Whether the source is still to be asked about `certificate`.
-    pub(super) fn awaits_own_crl(&self, certificate: &DecodedCertificate) -> bool {
+    pub(crate) fn awaits_own_crl(&self, certificate: &DecodedCertificate) -> bool {
         let sha256 = certificate.scope().sha256(certificate);
         let asked = self.asked.borrow();
         let awaits = asked.as_ref().is_some_and(|asked| !asked.contains(sha256));
@@ -259,10 +258,6 @@ impl ReadCrl {
     }
 }
 
-/// A root's report and its name, whose subject is one text for every path of
-/// a verification that ends at the root.
-type RootReport = (Arc<CertificateReport>, NamedCertificate);
-
 /// What has been read of the configured roots `key`, each part when it is
 /// first asked for. Every part is by index in configuration order.
 pub(super) struct ReadRoots {
@@ -273,8 +268,8 @@ pub(super) struct ReadRoots {
     crl_sign: OnceCell<Vec<RootCrlSign>>,
     with_eku: OnceCell<Vec<Option<DecodedCertificate>>>,
     subjects: OnceCell<Vec<NameDigest>>,
-    /// The report of each root a path has ended at, by index.
-    reports: RefCell<BTreeMap<usize, RootReport>>,
+    /// The certificate of each root a path has ended at, by index.
+    objects: RefCell<BTreeMap<usize, crate::x509::Certificate>>,
     /// [`ReadRoots::undecodable`] of each root a path has ended at and of its
     /// copies, by index.
     undecodable: RefCell<BTreeMap<usize, Option<UndecodableRoot>>>,
@@ -292,7 +287,7 @@ impl ReadRoots {
             crl_sign: OnceCell::new(),
             with_eku: OnceCell::new(),
             subjects: OnceCell::new(),
-            reports: RefCell::default(),
+            objects: RefCell::default(),
             undecodable: RefCell::default(),
         }
     }
@@ -357,27 +352,22 @@ impl ReadRoots {
         Ok(subjects)
     }
 
-    /// The report of root `index`, or `None` when there is no such root:
-    /// every path that ends at it lists this one (LIMIT-T039). The root is
-    /// decoded alone: a search without revocation, of a signer with an
-    /// extKeyUsage ([`ReadRoots::with_eku`]), decodes no other but those of
-    /// its key ([`ReadRoots::undecodable`]).
-    ///
-    /// With it comes the root's name, whose subject is one text for every
-    /// `path` that ends at the root (CLI-T021).
-    pub(super) fn report(&self, index: usize) -> Result<Option<RootReport>> {
+    /// The configured root `index` as a result gives it, or `None` when
+    /// there is no such root, built once for a verification: every path
+    /// that ends at it shares the object (LIMIT-T039), whose digest is made
+    /// once. The root is decoded alone: a search without revocation, of a
+    /// signer with an extKeyUsage ([`ReadRoots::with_eku`]), decodes no
+    /// other but those of its key ([`ReadRoots::undecodable`]).
+    pub(super) fn object(&self, index: usize) -> Result<Option<crate::x509::Certificate>> {
         let Some(root) = self.key.get(index) else {
             return Ok(None);
         };
-        if let Some(held) = self.reports.borrow().get(&index) {
+        if let Some(held) = self.objects.borrow().get(&index) {
             return Ok(Some(held.clone()));
         }
-        let decoded = DecodedCertificate::decode(root.as_ref())?;
-        let report = decoded.report();
-        let name = NamedCertificate::of_reported(&decoded, &report);
-        let held = (report, name);
-        self.reports.borrow_mut().insert(index, held.clone());
-        Ok(Some(held))
+        let object = DecodedCertificate::decode(root.as_ref())?.object();
+        self.objects.borrow_mut().insert(index, object.clone());
+        Ok(Some(object))
     }
 
     /// PATH-013 for the configured root `index`, which a path ends at: the

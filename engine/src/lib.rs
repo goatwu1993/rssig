@@ -78,6 +78,8 @@ mod powershell;
 mod rdp;
 #[cfg(feature = "verify-core")]
 mod report;
+#[cfg(feature = "verify-core")]
+mod result;
 #[cfg(feature = "retrieval")]
 pub mod retrieval;
 mod set_order;
@@ -91,7 +93,12 @@ mod wsh;
 #[cfg(feature = "verify-core")]
 pub mod x509;
 #[cfg(feature = "verify-core")]
-pub use domain::{SignatureReport, VerificationBundle, VerificationError};
+pub use domain::VerificationError;
+#[cfg(feature = "verify-core")]
+pub use result::{
+    CertificatePath, Include, Rejection, Revocation, Signature, Timestamp, Verification,
+    VerifiedSignature,
+};
 #[cfg(feature = "verify-core")]
 pub use trust::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind, TrustStore};
 #[cfg(feature = "verify-core")]

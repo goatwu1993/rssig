@@ -148,10 +148,8 @@ fn crl_fetch_injected_bytes_are_authenticated_and_reported() {
             assert_eq!(json["results"][0]["error"]["code"], expected);
         } else {
             assert_eq!(code, 0);
-            assert_eq!(
-                json["results"][0]["signatures"][0]["revocation_checked"],
-                true
-            );
+            assert_eq!(json["results"][0]["signatures"][0]["verified"], true);
+            assert_eq!(json["results"][0]["policy"]["revocation"], "crl");
             assert_eq!(
                 json["results"][0]["crl_retrieval"]["artifacts"][0]["url"],
                 "http://crl.example.invalid/test.crl"
@@ -420,7 +418,8 @@ fn usable_supplied_crls_and_offline_mode_do_not_call_the_provider() {
         let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
         let result = &report["results"][0];
         if expected == 0 {
-            assert_eq!(result["signatures"][0]["revocation_checked"], true);
+            assert_eq!(result["signatures"][0]["verified"], true);
+            assert_eq!(result["policy"]["revocation"], "crl");
             if fetch {
                 assert_eq!(result["crl_retrieval"]["artifacts"], serde_json::json!([]));
             } else {
@@ -473,6 +472,9 @@ fn a_fetched_bundle_past_the_retained_crl_limit_is_not_loaded() {
             "--time",
             "1800000000",
             "--fetch-crls",
+            // The result lists the CRLs the store held.
+            "--include",
+            "crls",
             input.to_str().unwrap(),
         ];
         if supplied {
@@ -489,7 +491,8 @@ fn a_fetched_bundle_past_the_retained_crl_limit_is_not_loaded() {
             "{count} CRLs must respect the artifact limit"
         );
         if count == 64 && !supplied {
-            assert_eq!(result["signatures"][0]["revocation_checked"], true);
+            assert_eq!(result["signatures"][0]["verified"], true);
+            assert_eq!(result["policy"]["revocation"], "crl");
             let crls = result["crls"].as_array().unwrap();
             assert_eq!(crls.len(), 64);
             let unique: std::collections::HashSet<_> =
@@ -499,7 +502,12 @@ fn a_fetched_bundle_past_the_retained_crl_limit_is_not_loaded() {
             // LIMIT-T004: a response that would take the retained CRLs past
             // the cap is not loaded and is recorded; the verifier's result
             // with the evidence it has stands, instead of ending the run.
-            assert!(result.get("signatures").is_none());
+            assert_eq!(result["ok"], false);
+            // The one signature is listed beside the error, as failed.
+            let listed = result["signatures"].as_array().unwrap();
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0]["verified"], false);
+            assert_eq!(listed[0]["error"]["code"], "revocation_unknown");
             assert_eq!(result["error"]["code"], "revocation_unknown");
             assert_eq!(result["error"]["stage"], "revocation");
             let retrieval = &result["error"]["details"]["crl_retrieval"];
@@ -702,10 +710,8 @@ fn crl_fetch_coverage_uses_the_verification_authority_rule() {
             }
         } else {
             assert_eq!(code, 0, "{label}: {result}");
-            assert_eq!(
-                result["signatures"][0]["revocation_checked"], true,
-                "{label}"
-            );
+            assert_eq!(result["signatures"][0]["verified"], true, "{label}");
+            assert_eq!(result["policy"]["revocation"], "crl", "{label}");
             assert_eq!(
                 result["crl_retrieval"]["artifacts"]
                     .as_array()
@@ -803,6 +809,9 @@ fn crl_fetch_follows_the_verification_result() {
             "--time".to_owned(),
             "1800000000".to_owned(),
             "--fetch-crls".to_owned(),
+            // The result lists the CRLs the store held.
+            "--include".to_owned(),
+            "crls".to_owned(),
         ];
         for crl in supplied {
             args.extend(["--crl".to_owned(), path(crl)]);
@@ -833,8 +842,8 @@ fn crl_fetch_follows_the_verification_result() {
             );
         } else {
             assert_eq!(code, 0, "{label}: {result}");
-            let revocation = &result["signatures"][0]["trust"]["revocation"];
-            assert_eq!(revocation["status"], "good", "{label}");
+            assert_eq!(result["signatures"][0]["verified"], true, "{label}");
+            assert_eq!(result["policy"]["revocation"], "crl", "{label}");
             // Only answered requests become artifacts.
             let answered: Vec<_> = requests
                 .iter()
@@ -842,9 +851,9 @@ fn crl_fetch_follows_the_verification_result() {
                 .collect();
             let artifacts = result["crl_retrieval"]["artifacts"].as_array().unwrap();
             assert_eq!(artifacts.len(), answered.len(), "{label}");
-            // Each artifact names the chain certificate it was asked for: the
+            // Each artifact names the path's certificate it was asked for: the
             // issuer's point for the issuer, any other for the signer.
-            let chain = &result["signatures"][0]["trust"]["chain"];
+            let chain = &result["signatures"][0]["path"];
             for (artifact, request) in artifacts.iter().zip(&answered) {
                 assert_eq!(artifact["url"], **request, "{label}");
                 let depth = usize::from(**request == CA_POINT);
@@ -1099,10 +1108,8 @@ fn crl_fetch_bad_response_is_no_evidence_beside_another_point() {
             .unwrap()
             .ends_with("problems.md#invalid_crl")
     );
-    assert_eq!(
-        result["signatures"][0]["trust"]["revocation"]["status"],
-        "good"
-    );
+    assert_eq!(result["signatures"][0]["verified"], true);
+    assert_eq!(result["policy"]["revocation"], "crl");
 }
 
 /// CRL-T001: one candidate path is revoked by a supplied CRL and the other only
@@ -1173,10 +1180,8 @@ fn crl_fetch_completes_the_path_without_a_crl_beside_a_revoked_path() {
         "the request's issuer name is the root CRL's issuer"
     );
     let result = &report["results"][0];
-    assert_eq!(
-        result["signatures"][0]["trust"]["revocation"]["status"],
-        "good"
-    );
+    assert_eq!(result["signatures"][0]["verified"], true);
+    assert_eq!(result["policy"]["revocation"], "crl");
     let artifacts = result["crl_retrieval"]["artifacts"].as_array().unwrap();
     assert_eq!(artifacts.len(), 1);
     assert_eq!(
@@ -1791,7 +1796,7 @@ fn crl_an_expired_path_does_not_hide_a_path_that_lacks_only_a_crl() {
     assert_eq!(code, 0, "{report}");
     assert_eq!(source.1, 1);
     assert_eq!(
-        report["results"][0]["signatures"][0]["trust"]["chain"][1]["sha256"],
+        report["results"][0]["signatures"][0]["path"][1]["sha256"],
         issuer
     );
 }
@@ -2409,8 +2414,9 @@ fn crl_fetch_refreshes_a_replaceable_supplied_crl_and_not_a_forged_one() {
 /// CRL-002, CRL-035 (CRL-T098): a CRL without nextUpdate is current, so a
 /// supplied one that covers the certificate decides and no source is asked,
 /// as OpenSSL, BoringSSL and Bouncy Castle use it and do not look again; and
-/// one a source returns decides as a supplied one would. Either way the
-/// revocation report names it in `decided_without_next_update`.
+/// one a source returns decides as a supplied one would. Either way a
+/// warning of the signature, `decided_without_next_update`, names it on the
+/// signer's path.
 #[test]
 fn crl_fetch_a_crl_without_next_update_decides_supplied_or_retrieved() {
     struct Counted(Vec<u8>, usize);
@@ -2458,32 +2464,37 @@ fn crl_fetch_a_crl_without_next_update_decides_supplied_or_retrieved() {
         let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
         (code, report)
     };
+    // The warnings of the first signature that are of its signer's path,
+    // and the one that names the signer and the CRL without nextUpdate.
+    let of_signer = |report: &serde_json::Value| {
+        let signature = &report["results"][0]["signatures"][0];
+        let warnings = signature["warnings"].as_array().unwrap().iter();
+        let of_signer: Vec<_> = warnings
+            .filter(|w| w["path"] == "signer")
+            .cloned()
+            .collect();
+        let expected = serde_json::json!([{
+            "code": "decided_without_next_update",
+            "path": "signer",
+            "certificate_sha256": signature["path"][0]["sha256"],
+            "crl_sha256": digest(&without),
+        }]);
+        (serde_json::Value::from(of_signer), expected)
+    };
     // Supplied: used, and nothing is asked, though the source holds good.crl.
     let mut source = Counted(std::fs::read(base.join("good.crl")).unwrap(), 0);
     let (code, report) = run(Some("crl-root-no-next-update-aki.crl"), &mut source);
     assert_eq!(code, 0, "{report}");
     assert_eq!(source.1, 0);
-    let trust = &report["results"][0]["signatures"][0]["trust"];
-    assert_eq!(
-        trust["revocation"]["decided_without_next_update"],
-        serde_json::json!([{
-            "certificate_sha256": trust["chain"][0]["sha256"],
-            "crl_sha256": digest(&without),
-        }])
-    );
+    let (warnings, expected) = of_signer(&report);
+    assert_eq!(warnings, expected);
     // Retrieved: asked once, and the source's CRL decides.
     let mut source = Counted(without.clone(), 0);
     let (code, report) = run(None, &mut source);
     assert_eq!(code, 0, "{report}");
     assert_eq!(source.1, 1);
-    let trust = &report["results"][0]["signatures"][0]["trust"];
-    assert_eq!(
-        trust["revocation"]["decided_without_next_update"],
-        serde_json::json!([{
-            "certificate_sha256": trust["chain"][0]["sha256"],
-            "crl_sha256": digest(&without),
-        }])
-    );
+    let (warnings, expected) = of_signer(&report);
+    assert_eq!(warnings, expected);
 }
 
 /// PR #64: the unusable-CRL list beside other evidence. On the `path`

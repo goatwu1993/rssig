@@ -2,14 +2,17 @@
 #![cfg(feature = "verify")]
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
+#[path = "common/whole.rs"]
+mod whole;
 use rssig_engine::{
     TrustStore, VerifyOptions,
-    domain::{ErrorCode, Stage},
+    domain::{ErrorCode, PolicyTrust, Stage},
     format::Format,
     log::{Level, Logger, Record},
     verify::Verifier,
 };
 use std::sync::Mutex;
+use whole::Whole;
 
 const NOW: u64 = 1_800_000_000;
 const GOOD: &[u8] = include_bytes!("../../tests/fixtures/good-pe64.exe");
@@ -69,16 +72,13 @@ fn logger_observes_success_without_changing_the_report() {
         .verify(GOOD)
         .unwrap();
     let plain = rssig_engine::verify(GOOD, &options).unwrap();
-    assert_eq!(
-        serde_json::to_value(&logged).unwrap(),
-        serde_json::to_value(&plain).unwrap()
-    );
+    assert_eq!(logged.whole(), plain.whole());
     assert!(capture.has(Level::Debug, Stage::Input, "pe_authenticode"));
     assert!(capture.has(Level::Debug, Stage::Cms, "signer(s)"));
     assert!(capture.has(
         Level::Info,
         Stage::Cms,
-        &logged.signatures[0].certificate_sha256
+        logged.signatures()[0].result().unwrap().signer().sha256()
     ));
     // Integrity-only is an explicitly weakened policy and is called out.
     assert!(capture.has(Level::Warn, Stage::Configuration, "integrity-only"));
@@ -99,15 +99,11 @@ fn logger_reports_trusted_path_without_policy_warnings() {
         .with_logger(&capture)
         .verify_as(GOOD, Format::Pe)
         .unwrap();
-    assert!(report.signatures[0].chain_trusted);
+    assert_eq!(report.policy().trust, PolicyTrust::Roots);
+    let path = report.signatures()[0].result().unwrap().path().unwrap();
     assert!(capture.has(Level::Debug, Stage::CertificateChain, "certificate path"));
     // LIB-T026: the status as the JSON result writes it, never `Good`.
-    let status = report.signatures[0]
-        .trust
-        .as_ref()
-        .unwrap()
-        .revocation
-        .status;
+    let status = path.revocation().status;
     assert_eq!(status, rssig_engine::domain::RevocationStatus::Good);
     assert_eq!(serde_json::to_value(status).unwrap(), "good");
     assert!(capture.has(
@@ -152,16 +148,13 @@ fn logger_observes_failure_without_changing_the_error() {
         .unwrap_err();
     let plain = rssig_engine::verify::verify_with_hint(BAD_DIGEST, Some("input.exe"), &options)
         .unwrap_err();
-    assert_eq!(logged.code, ErrorCode::ImageDigestMismatch);
-    assert_eq!(
-        serde_json::to_value(&logged).unwrap(),
-        serde_json::to_value(&plain).unwrap()
-    );
-    assert!(capture.has(Level::Warn, logged.stage, &logged.message));
+    assert_eq!(logged.error().code, ErrorCode::ImageDigestMismatch);
+    assert_eq!(logged.whole(), plain.whole());
+    assert!(capture.has(Level::Warn, logged.error().stage, &logged.error().message));
     // LIB-T026: the code as the JSON result writes it, never `ImageDigestMismatch`.
     assert!(capture.has(
         Level::Warn,
-        logged.stage,
+        logged.error().stage,
         "verification failed (image_digest_mismatch): "
     ));
     // No signer is announced for a file whose digest does not match.
@@ -182,11 +175,8 @@ fn unsupported_input_fails_identically_with_a_logger() {
         .verify(b"not a signed container")
         .unwrap_err();
     let plain = rssig_engine::verify(b"not a signed container", &options).unwrap_err();
-    assert_eq!(
-        serde_json::to_value(&logged).unwrap(),
-        serde_json::to_value(&plain).unwrap()
-    );
-    assert!(capture.has(Level::Warn, logged.stage, "verification failed"));
+    assert_eq!(logged.whole(), plain.whole());
+    assert!(capture.has(Level::Warn, logged.error().stage, "verification failed"));
 }
 
 /// Every error detection raises, before a parser runs, fails identically with
@@ -208,7 +198,7 @@ fn detection_errors_fail_identically_with_a_logger() {
             .unwrap_err();
         let plain = rssig_engine::verify(&bytes, &options).unwrap_err();
         assert_eq!(
-            logged.stage,
+            logged.error().stage,
             if name.ends_with(".vbs") {
                 rssig_engine::domain::Stage::Wsh
             } else {
@@ -216,12 +206,12 @@ fn detection_errors_fail_identically_with_a_logger() {
             },
             "{name}"
         );
-        assert_eq!(plain.causes, vec![plain.message.clone()], "{name}");
         assert_eq!(
-            serde_json::to_value(&logged).unwrap(),
-            serde_json::to_value(&plain).unwrap(),
+            plain.error().causes,
+            vec![plain.error().message.clone()],
             "{name}"
         );
+        assert_eq!(logged.whole(), plain.whole(), "{name}");
     }
 }
 
@@ -258,12 +248,17 @@ fn disabled_levels_are_never_delivered() {
 fn verifier_without_logger_matches_free_functions() {
     let options = VerifyOptions::integrity_only(NOW);
     assert_eq!(
-        serde_json::to_value(Verifier::new(&options).verify(GOOD).unwrap()).unwrap(),
-        serde_json::to_value(rssig_engine::verify(GOOD, &options).unwrap()).unwrap()
+        Verifier::new(&options).verify(GOOD).unwrap().whole(),
+        rssig_engine::verify(GOOD, &options).unwrap().whole()
     );
     assert_eq!(
-        serde_json::to_value(Verifier::new(&options).verify(BAD_DIGEST).unwrap_err()).unwrap(),
-        serde_json::to_value(rssig_engine::verify(BAD_DIGEST, &options).unwrap_err()).unwrap()
+        Verifier::new(&options)
+            .verify(BAD_DIGEST)
+            .unwrap_err()
+            .whole(),
+        rssig_engine::verify(BAD_DIGEST, &options)
+            .unwrap_err()
+            .whole()
     );
 }
 
@@ -355,12 +350,12 @@ fn unreadable_unsigned_attributes_of_a_failed_signature_are_logged_under_any() {
         ..VerifyOptions::integrity_only(NOW)
     };
     let capture = Capture::new(Level::Warn);
-    let error = Verifier::new(&options)
+    let rejection = Verifier::new(&options)
         .with_logger(&capture)
         .verify(file)
         .unwrap_err();
-    assert_eq!(error.code, ErrorCode::InvalidSignature);
-    assert_eq!(error.signature_outcomes.unwrap().len(), 1);
+    assert_eq!(rejection.error().code, ErrorCode::InvalidSignature);
+    assert_eq!(rejection.signatures().len(), 1);
     assert!(capture.has(Level::Warn, Stage::Cms, "nested signatures are not checked"));
 }
 
@@ -389,7 +384,8 @@ fn a_path_that_carries_an_eku_is_rejected_and_the_search_goes_on() {
             Format::Pe,
         )
         .unwrap();
-    assert!(report.signatures[0].chain_trusted);
+    assert_eq!(report.policy().trust, PolicyTrust::Roots);
+    assert!(report.signatures()[0].result().unwrap().path().is_some());
     assert!(capture.has(
         Level::Debug,
         Stage::CertificateChain,

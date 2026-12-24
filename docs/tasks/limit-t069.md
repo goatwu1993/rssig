@@ -27,7 +27,14 @@ facts:
   - fact: "a definite failure kept while the file is verified again, certificates of the costliest names: 397 to 401 MB of 484"
     source: "PR #395's description, the judgement at `29116a4`"
     reason: the nearest of these to its bound; `retrieve_capped` (`engine/src/retrieval.rs`) holds that failure
+  - fact: "an MSI whose token has one unused certificate (1 MB names, Cns), a CRL source: 105 MB of 105, over by 0.12% in 2 of 12 runs"
+    source: "PR #432, the judgement at `3071c31`"
+    reason: the failure kept holds the verified signatures
+  - fact: "Pairs in the signature's own certificates: 101 MB of 105; over by up to 3% before LIMIT-T043"
+    source: as above
+    reason: the costliest of these shapes holds less now
 change:
+  - "rows of both shapes above, an MSI with one unused certificate and a CRL from a source; keep less of a failure while the file is verified again, or give the bound a term for it"
   - "`engine/src/tests/held_memory.rs`: rows with a source, three CRLs a request and eight CRLs a request"
   - "the judge's shape for eight: seven signatures, each with an issuer of its own, certificates of long keys, and CRLs signed by another certified key"
   - "a row with a source in which a definite failure is kept while the file is verified again, with certificates of the costliest names"

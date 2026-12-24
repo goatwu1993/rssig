@@ -12,6 +12,32 @@ use serde_json::Value;
 
 const T: &str = "1800000000";
 
+/// The file is accepted with revocation checked and its first signature
+/// verified: every certificate of its paths below the root has a status of
+/// `good`, decided by a CRL (`policy.revocation` `crl`).
+fn status_good(output: &Output, context: &str) {
+    let result = &output.json["results"][0];
+    assert_eq!(result["ok"], true, "{context}");
+    assert_eq!(result["policy"]["revocation"], "crl", "{context}");
+    assert_eq!(result["signatures"][0]["verified"], true, "{context}");
+}
+
+/// The first signature's warnings that a CRL without nextUpdate decided the
+/// status of a certificate of its signer's path, each as the certificate's
+/// SHA-256 and the CRL's.
+fn decided_without_next_update(output: &Output) -> Vec<(String, String)> {
+    let warnings = output.json["results"][0]["signatures"][0]["warnings"]
+        .as_array()
+        .unwrap();
+    let decided = warnings
+        .iter()
+        .filter(|w| w["code"] == "decided_without_next_update" && w["path"] == "signer");
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    decided
+        .map(|w| (text(&w["certificate_sha256"]), text(&w["crl_sha256"])))
+        .collect()
+}
+
 fn run_with(extra: &str) -> Output {
     run_fixture(
         "good-countersignature.exe",
@@ -68,10 +94,7 @@ fn crl_an_unusable_chain_issuer_crl_is_set_aside_beside_a_usable_one() {
     ] {
         let output = run_with(extra);
         expect_success(&output);
-        assert_eq!(
-            output.json["results"][0]["signatures"][0]["trust"]["revocation"]["status"], "good",
-            "{extra}"
-        );
+        status_good(&output, extra);
     }
 }
 
@@ -84,79 +107,84 @@ fn crl_unrelated_issuer_crls_are_excluded_whatever_their_fault() {
     ] {
         let output = run_with(extra);
         expect_success(&output);
-        assert_eq!(
-            output.json["results"][0]["signatures"][0]["trust"]["revocation"]["status"], "good",
-            "{extra}"
-        );
+        status_good(&output, extra);
     }
 }
 
 /// CRL-002 (CRL-T098): a chain issuer's CRL without nextUpdate claims no
 /// expiry, so it is current and clears the certificates it covers, as in
-/// OpenSSL, BoringSSL and Bouncy Castle. The revocation report names each
-/// certificate whose status such a CRL decided, with that CRL, in
-/// `decided_without_next_update`, and leaves the member out when every
+/// OpenSSL, BoringSSL and Bouncy Castle. The signature warns of each
+/// certificate whose status such a CRL decided, with that CRL
+/// (`decided_without_next_update`), and has no such warning when every
 /// deciding CRL has nextUpdate. On the countersigned file the root's CRL
 /// decides for the signer and the countersigner alike.
 #[test]
 fn crl_002_a_crl_without_next_update_clears_and_is_named_as_deciding() {
-    let decided = |output: &Output, signature: usize| {
-        let trust = &output.json["results"][0]["signatures"][signature]["trust"];
-        (
-            trust["chain"][0]["sha256"].clone(),
-            output.json["results"][0]["crls"].clone(),
-            trust["revocation"]
-                .get("decided_without_next_update")
-                .cloned(),
-        )
+    use rssig_engine::domain::{WarnedPath, Warning};
+    // The signature's warnings, and the warning that `crl` decided for the
+    // first certificate of the signer's path or of the timestamp's.
+    let warned = |output: &Output, path: &str, crl: &str| {
+        let signature = &output.json["results"][0]["signatures"][0];
+        let certificates = match path {
+            "signer" => &signature["path"],
+            _ => &signature["timestamp"]["path"],
+        };
+        let warning = serde_json::json!({
+            "code": "decided_without_next_update",
+            "path": path,
+            "certificate_sha256": certificates[0]["sha256"],
+            "crl_sha256": crl,
+        });
+        (signature["warnings"].clone(), warning)
     };
     let shaped = run_pe64(&["crl-root-no-next-update-aki.crl"]);
     expect_success(&shaped);
-    let (signer, crls, marker) = decided(&shaped, 0);
-    assert_eq!(crls.as_array().unwrap().len(), 1);
-    // Absent, not null (LIB-T012).
-    assert!(crls[0].get("next_update").is_none());
+    // The store's CRLs are the library's to give.
+    let held = verify_library(
+        "good-pe64.exe",
+        &["root.der"],
+        &["crl-root-no-next-update-aki.crl"],
+        1_800_000_000,
+    )
+    .unwrap();
+    let crls = held.crls();
+    assert_eq!(crls.len(), 1);
+    assert_eq!(crls[0].next_update(), None);
     assert_eq!(
-        marker,
-        Some(serde_json::json!([{
-            "certificate_sha256": signer,
-            "crl_sha256": crls[0]["sha256"],
-        }]))
+        crls[0].sha256(),
+        fixture_sha256("crl-root-no-next-update-aki.crl")
     );
-    // The typed report carries the same.
-    let revocation = &shaped.success().signatures[0]
-        .trust
-        .as_ref()
-        .unwrap()
-        .revocation;
-    assert_eq!(revocation.decided_without_next_update.len(), 1);
-    assert_eq!(
-        revocation.decided_without_next_update[0].crl_sha256,
-        crls[0]["sha256"].as_str().unwrap()
-    );
-    // With nextUpdate, the member is left out.
+    let (warnings, signer) = warned(&shaped, "signer", crls[0].sha256());
+    assert_eq!(warnings, serde_json::json!([signer]));
+    // The typed answer carries the same.
+    let typed = shaped.success().signatures[0].warnings.as_ref().unwrap();
+    assert_eq!(typed.len(), 1);
+    match &typed[0] {
+        Warning::DecidedWithoutNextUpdate {
+            path, crl_sha256, ..
+        } => {
+            assert_eq!(*path, WarnedPath::Signer);
+            assert_eq!(crl_sha256, crls[0].sha256());
+        }
+        other => panic!("{other:?}"),
+    }
+    // With nextUpdate, there is no warning.
     let dated = run_pe64(&["good.crl"]);
     expect_success(&dated);
-    assert_eq!(decided(&dated, 0).2, None);
+    assert_eq!(
+        dated.json["results"][0]["signatures"][0]["warnings"],
+        serde_json::json!([])
+    );
     let countersigned = run_alone("crl-root-no-next-update.crl");
     expect_success(&countersigned);
-    let (signer, crls, marker) = decided(&countersigned, 0);
-    assert_eq!(
-        marker,
-        Some(serde_json::json!([{
-            "certificate_sha256": signer,
-            "crl_sha256": crls[0]["sha256"],
-        }]))
+    let crl = fixture_sha256("crl-root-no-next-update.crl");
+    let (warnings, signer) = warned(&countersigned, "signer", &crl);
+    let (_, timestamp) = warned(&countersigned, "timestamp", &crl);
+    assert_ne!(
+        signer["certificate_sha256"],
+        timestamp["certificate_sha256"]
     );
-    let timestamp =
-        &countersigned.json["results"][0]["signatures"][0]["timestamp_verification"]["trust"];
-    assert_eq!(
-        timestamp["revocation"]["decided_without_next_update"],
-        serde_json::json!([{
-            "certificate_sha256": timestamp["chain"][0]["sha256"],
-            "crl_sha256": crls[0]["sha256"],
-        }])
-    );
+    assert_eq!(warnings, serde_json::json!([signer, timestamp]));
 }
 
 #[test]
@@ -415,8 +443,8 @@ fn crl_path_building_falls_back_to_the_issuer_with_crl_sign() {
     let fallback = run_path("crl-ca-crl-sign-fallback.exe");
     let usable = run_path("crl-ca-crl-sign.exe");
     expect_success(&fallback);
-    let chain =
-        |output: &Output| output.json["results"][0]["signatures"][0]["trust"]["chain"].clone();
+    let chain = |output: &Output| output.json["results"][0]["signatures"][0]["path"].clone();
+    assert_eq!(chain(&usable).as_array().unwrap().len(), 3);
     assert_eq!(chain(&fallback), chain(&usable));
 }
 
@@ -543,13 +571,27 @@ fn crl_from_a_root_without_key_usage_is_used() {
     let output = run_path_root("crl-root-no-key-usage.der");
     revocation_good(&output);
     // The case rests on the fixture having no KeyUsage at all.
-    let chain = &output.json["results"][0]["signatures"][0]["trust"]["chain"];
+    let chain = &output.json["results"][0]["signatures"][0]["path"];
     let root = &chain[chain.as_array().unwrap().len() - 1];
     assert_eq!(
         root["sha256"],
         "00c40f24d4621ba7c1ad851ee9ad628b7dfa05b11ccefccfa848edb84ce2e253"
     );
-    assert!(root.get("key_usage").is_none(), "{root}");
+    let verification = verify_library(
+        "good-path-basic.exe",
+        &["crl-root-no-key-usage.der"],
+        &["path-root.crl", "path-issuer.crl"],
+        1_800_000_000,
+    )
+    .unwrap();
+    let anchor = first_verified(&verification)
+        .path()
+        .unwrap()
+        .anchor()
+        .unwrap();
+    assert_eq!(anchor.sha256(), root["sha256"]);
+    assert!(matches!(anchor.key_usage(), Ok(None)));
+    assert!(certificate_report(anchor).get("key_usage").is_none());
     assert!(
         root["undecoded_extensions"]
             .as_array()
@@ -748,9 +790,9 @@ fn revocation_failure(output: &Output, code: &str, title: &str) {
 
 fn revocation_good(output: &Output) {
     expect_success(output);
-    let trust = &output.json["results"][0]["signatures"][0]["trust"];
-    assert_eq!(trust["revocation"]["status"], "good");
-    assert_eq!(trust["chain"].as_array().unwrap().len(), 3);
+    status_good(output, "a PATH-T001 chain");
+    let path = &output.json["results"][0]["signatures"][0]["path"];
+    assert_eq!(path.as_array().unwrap().len(), 3);
 }
 
 #[test]
@@ -1277,8 +1319,9 @@ fn fresh_at(time: u64) {
     expect_success(&output);
     let signature = &output.json["results"][0]["signatures"][0];
     assert!(signature.get("timestamp").is_none());
-    assert_eq!(signature["trust"]["validation_time"], time);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+    assert_eq!(signature["time"]["at"], time);
+    assert_eq!(signature["time"]["from"], "validation_time");
+    status_good(&output, "good.crl");
 }
 
 fn stale_at(time: u64, code: &str, title: &str) {
@@ -1313,10 +1356,7 @@ fn crl_a_revocation_in_a_stale_crl_does_not_count_beside_a_fresh_one() {
     // Bouncy Castle: it may be a hold that was since released.
     let output = run_with("crl-root-expired-revoked.crl");
     expect_success(&output);
-    assert_eq!(
-        output.json["results"][0]["signatures"][0]["trust"]["revocation"]["status"],
-        "good"
-    );
+    status_good(&output, "crl-root-expired-revoked.crl");
     // Alone, the stale CRL is not usable evidence: expired, not revoked.
     let output = run_alone("crl-root-expired-revoked.crl");
     revocation_failure(&output, "crl_expired", "CRL expired");
@@ -1329,10 +1369,7 @@ fn crl_a_revocation_in_a_superseded_crl_does_not_count_beside_a_newer_one() {
     // the latest lastUpdate, so the older listing may be a released hold.
     let output = run_with("crl-root-superseded-revoked.crl");
     expect_success(&output);
-    assert_eq!(
-        output.json["results"][0]["signatures"][0]["trust"]["revocation"]["status"],
-        "good"
-    );
+    status_good(&output, "crl-root-superseded-revoked.crl");
     // Alone it is the newest usable CRL, and its listing revokes.
     let output = run_alone("crl-root-superseded-revoked.crl");
     revocation_failure(&output, "certificate_revoked", "Certificate revoked");
@@ -1380,8 +1417,9 @@ fn crl_005_a_crl_whose_aki_has_a_dropped_field_is_used() {
     for tags in ["1-0-2", "1-0", "0-0", "1-1-2"] {
         let output = run_alone(&format!("crl-root-aki-fields-{tags}.crl"));
         expect_success(&output);
-        let trust = &output.json["results"][0]["signatures"][0]["trust"];
-        assert_eq!(trust["revocation"]["status"], "good", "{tags}");
+        let result = &output.json["results"][0];
+        assert_eq!(result["policy"]["revocation"], "crl", "{tags}");
+        assert_eq!(result["signatures"][0]["verified"], true, "{tags}");
         let output = run_alone(&format!("crl-root-aki-fields-{tags}-revoked.crl"));
         revocation_failure(&output, "certificate_revoked", "Certificate revoked");
     }
@@ -1446,9 +1484,10 @@ fn a_self_issued_rollover_path_needs_key_identified_crls() {
     ] {
         let output = run(&["--crl", crls[0], "--crl", crls[1]]);
         expect_success(&output);
-        let signature = &output.json["results"][0]["signatures"][0];
-        assert_eq!(signature["revocation_checked"], true);
-        assert_eq!(signature["chain_trusted"], true);
+        let policy = &output.json["results"][0]["policy"];
+        assert_eq!(policy["revocation"], "crl");
+        assert_eq!(policy["trust"], "roots");
+        assert_eq!(output.json["results"][0]["signatures"][0]["verified"], true);
     }
     // The rollover certificate itself is still checked: revoked by the root
     // key's CRL, it rejects the path.
@@ -1527,7 +1566,7 @@ fn crl_058_equally_new_crls_decide_the_rollover_whatever_their_order() {
     assert_eq!(this_update(crls[1]), this_update(crls[2]));
 }
 
-/// CRL-059 (CRL-T101): `decided_without_next_update` names the same CRL in
+/// CRL-059 (CRL-T101): the warning `decided_without_next_update` names the same CRL in
 /// every order of equally new usable CRLs. `crl-root-no-next-update.crl`,
 /// `good.crl` and `crl-root-no-next-update-aki.crl` share one thisUpdate (the
 /// test checks it): the one without nextUpdate and without a key identifier
@@ -1557,21 +1596,20 @@ fn crl_059_equally_new_crls_are_named_whatever_their_order() {
         args.extend(["--time", T]);
         let output = run_fixture("good-pe64.exe", &args);
         expect_success(&output);
-        let revocation = &output.json["results"][0]["signatures"][0]["trust"]["revocation"];
-        // The assumption the case rests on: one thisUpdate for all three.
-        let reported = output.json["results"][0]["crls"].as_array().unwrap();
+        // The assumption the case rests on: one thisUpdate for all three,
+        // read of the CRLs the library's result holds.
+        let verification = verify_library_as("good-pe64.exe", &args).unwrap();
+        let reported = verification.crls();
         assert_eq!(reported.len(), 3, "{order:?}");
         assert!(
             reported
                 .iter()
-                .all(|crl| crl["this_update"] == reported[0]["this_update"]),
+                .all(|crl| crl.this_update() == reported[0].this_update()),
             "{order:?}"
         );
-        let named = revocation["decided_without_next_update"]
-            .as_array()
-            .unwrap();
+        let named = decided_without_next_update(&output);
         assert_eq!(named.len(), 1, "{order:?}");
-        assert_eq!(named[0]["crl_sha256"], expected, "{order:?}");
+        assert_eq!(named[0].1, expected, "{order:?}");
     }
 }
 
@@ -1660,11 +1698,11 @@ fn crl_a_crl_without_next_update_revokes_unless_a_newer_crl_clears_it() {
         "crl-root-no-next-update-newer.crl",
     ]);
     expect_success(&cleared);
-    let revocation = &cleared.json["results"][0]["signatures"][0]["trust"]["revocation"];
-    assert_eq!(revocation["status"], "good");
+    status_good(&cleared, "the newer CRL");
+    // The second CRL supplied decided.
     assert_eq!(
-        revocation["decided_without_next_update"][0]["crl_sha256"],
-        cleared.json["results"][0]["crls"][1]["sha256"]
+        decided_without_next_update(&cleared)[0].1,
+        fixture_sha256("crl-root-no-next-update-newer.crl")
     );
 }
 
@@ -1697,8 +1735,7 @@ fn crl_an_issuer_name_differing_only_beyond_ascii_matches_nothing() {
         );
         if good {
             assert_eq!(output.exit_code, 0, "{crl}");
-            let revocation = &output.json["results"][0]["signatures"][0]["trust"]["revocation"];
-            assert_eq!(revocation["status"], "good", "{crl}");
+            status_good(&output, crl);
         } else {
             assert_eq!(output.exit_code, 1, "{crl}");
             let error = &output.json["results"][0]["error"];
@@ -1792,9 +1829,7 @@ fn crl_an_issuer_name_matches_by_openssls_comparison() {
             ],
         );
         assert_eq!(output.json["ok"], true, "{crl}");
-        let revocation = &output.json["results"][0]["signatures"][0]["trust"]["revocation"];
-        assert_eq!(revocation["status"], "good", "{crl}");
-        assert_eq!(revocation["method"], "crl", "{crl}");
+        status_good(&output, crl);
     }
 }
 
@@ -1859,10 +1894,7 @@ fn crl_naming_another_certificate_by_issuer_and_serial_is_set_aside_when_it_fail
     }
     let signed = run_alone("crl-root-signed-aki-other-serial.crl");
     assert_eq!(signed.json["ok"], true);
-    assert_eq!(
-        signed.json["results"][0]["signatures"][0]["trust"]["revocation"]["status"],
-        "good"
-    );
+    status_good(&signed, "crl-root-signed-aki-other-serial.crl");
 }
 
 /// CRL-T004, CRL-041: a CRL whose issuer equals the root's name only under
@@ -2069,15 +2101,19 @@ fn crl_016_a_remove_from_crl_listing_releases_only_when_its_crl_alone_decides() 
     );
     let alone = run_pe64(&["crl-root-remove-from-crl.crl"]);
     expect_success(&alone);
-    let signature = &alone.json["results"][0]["signatures"][0];
-    assert_eq!(signature["certificate"]["serial_number"], "02");
-    assert_eq!(signature["revocation_checked"], true);
-    let revocation = &signature["trust"]["revocation"];
-    assert_eq!(revocation["status"], "good");
-    let reported = alone.json["results"][0]["crls"].as_array().unwrap();
+    status_good(&alone, "crl-root-remove-from-crl.crl");
+    let held = verify_library(
+        "good-pe64.exe",
+        &["root.der"],
+        &["crl-root-remove-from-crl.crl"],
+        1_800_000_000,
+    )
+    .unwrap();
+    assert_eq!(first_verified(&held).signer().serial_number(), "02");
+    let reported = held.crls();
     assert_eq!(reported.len(), 1);
     assert_eq!(
-        reported[0]["sha256"],
+        reported[0].sha256(),
         fixture_sha256("crl-root-remove-from-crl.crl")
     );
 
@@ -2154,11 +2190,10 @@ fn crl_028_a_remove_from_crl_listing_without_next_update_releases_unless_critica
     }
     let released = run_pe64(&["crl-root-no-next-update-remove-from-crl.crl"]);
     expect_success(&released);
-    let revocation = &released.json["results"][0]["signatures"][0]["trust"]["revocation"];
-    assert_eq!(revocation["status"], "good");
+    status_good(&released, "the release");
     assert_eq!(
-        revocation["decided_without_next_update"][0]["crl_sha256"],
-        released.json["results"][0]["crls"][0]["sha256"]
+        decided_without_next_update(&released)[0].1,
+        fixture_sha256("crl-root-no-next-update-remove-from-crl.crl")
     );
     // CRL-016: beside another usable CRL no newer than it, a removeFromCRL
     // listing counts and revokes; an older CRL without nextUpdate is now one
@@ -2185,28 +2220,32 @@ fn crl_028_a_remove_from_crl_listing_without_next_update_releases_unless_critica
 }
 
 /// LIB-T012: a supplied CRL's issuer attribute that rssig has no short name
-/// for is reported without `name`, never with `name: null`, beside its OID,
+/// for is serialized without `name`, never with `name: null`, beside its OID,
 /// text and bytes; the unrelated CRL changes no verdict.
 #[test]
 fn an_issuer_attribute_without_a_short_name_leaves_name_out() {
-    let output = run_fixture(
-        "good-countersignature.exe",
-        &[
-            "verify",
-            "--no-system-roots",
-            "--roots",
-            "fixtures/root.der",
-            "--time",
-            T,
-            "--crl",
-            "fixtures/good.crl",
-            "--crl",
-            "fixtures/crl-unrelated-issuer-serial-number.crl",
-        ],
-    );
+    let arguments = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        T,
+        "--crl",
+        "fixtures/good.crl",
+        "--crl",
+        "fixtures/crl-unrelated-issuer-serial-number.crl",
+    ];
+    let output = run_fixture("good-countersignature.exe", &arguments);
     assert_eq!(output.exit_code, 0, "{}", output.json);
-    let crls = &output.json["results"][0]["crls"];
-    let issuer = &crls[1]["issuer"];
+    // The issuer of a CRL is the library's object's to give.
+    let verification = verify_library_as("good-countersignature.exe", &arguments).unwrap();
+    let crls = verification.crls();
+    assert_eq!(
+        crls[1].sha256(),
+        fixture_sha256("crl-unrelated-issuer-serial-number.crl")
+    );
+    let issuer = &serde_json::to_value(crls[1].issuer()).unwrap();
     assert_eq!(
         issuer["display"].as_str().map(|d| d.contains("unrelated")),
         Some(true),
@@ -2694,17 +2733,19 @@ fn crl_lists(value: &Value) -> usize {
     }
 }
 
-/// CRL-065: a result of any format lists the CRLs its trust store held once,
-/// in the store's order, each by its SHA-256 and header and never its
-/// entries, nor its DER unless `--include crls` asks for it as `pem`, and no signature's or timestamp's report holds a list of its
-/// own; a bundle's members add none. Without revocation there is no list.
+/// CRL-065: with `--include crls` a result of any format lists the CRLs its
+/// trust store held once, in the store's order, each by its SHA-256 and as
+/// `pem`, and no signature's or timestamp's entry holds a list of its own; a
+/// bundle's members add none. Without the option no CRL is listed, and the
+/// library's result holds each as an object that gives its header and never
+/// lists its entries. Without revocation there is no list.
 #[test]
 fn crl_065_every_format_lists_the_crls_once_by_digest_and_header() {
     // Supplied in the order that is not the order of their digests, so a
     // list sorted by digest would not pass for the store's order.
     let supplied = ["crl-unrelated-1500-entries.crl", "good.crl"];
     assert!(fixture_sha256(supplied[0]) > fixture_sha256(supplied[1]));
-    let run = |input: &str, extra: &[&str]| {
+    let arguments = |extra: &[&'static str]| {
         let mut arguments = vec![
             "verify",
             "--no-system-roots",
@@ -2718,7 +2759,10 @@ fn crl_065_every_format_lists_the_crls_once_by_digest_and_header() {
             T,
         ];
         arguments.extend(extra);
-        let output = run_fixture(input, &arguments);
+        arguments
+    };
+    let run = |input: &str, extra: &[&'static str]| {
+        let output = run_fixture(input, &arguments(extra));
         expect_success(&output);
         output
     };
@@ -2735,7 +2779,7 @@ fn crl_065_every_format_lists_the_crls_once_by_digest_and_header() {
         "good.appx",
         "good.appxbundle",
     ] {
-        let output = run(input, &[]);
+        let output = run(input, &["--include", "crls"]);
         let result = &output.json["results"][0];
         assert_eq!(crl_lists(result), 1, "{input}");
         let listed = result["crls"].as_array().unwrap();
@@ -2747,31 +2791,59 @@ fn crl_065_every_format_lists_the_crls_once_by_digest_and_header() {
         for crl in listed {
             assert_eq!(
                 crl.as_object().unwrap().keys().collect::<Vec<_>>(),
-                [
-                    "extensions",
-                    "issuer",
-                    "next_update",
-                    "role",
-                    "sha256",
-                    "signature_algorithm",
-                    "this_update"
-                ],
+                ["pem", "sha256"],
                 "{input}"
             );
-            assert_eq!(crl["role"], "supplied", "{input}");
         }
-        // The 1,500 entries are not in the result.
+        // Typed, in the answer read back too.
+        assert_eq!(output.success().crls.len(), 2, "{input}");
+        // Not asked for, no CRL is listed, and the 1,500 entries are not in
+        // the result.
+        let plain = run(input, &[]);
+        assert_eq!(crl_lists(&plain.json), 0, "{input}");
+        assert!(plain.success().crls.is_empty(), "{input}");
         assert!(
-            output.json.to_string().len() < fixture_sha256(supplied[0]).len() * 1500,
+            plain.json.to_string().len() < fixture_sha256(supplied[0]).len() * 1500,
             "{input}"
         );
-        // Typed, in the library's result too.
-        assert_eq!(output.success().crls.len(), 2, "{input}");
+        // The library's result holds the same CRLs, in the store's order,
+        // each with its header.
+        let verification = verify_library_as(input, &arguments(&[])).unwrap();
+        let held = verification.crls();
+        assert_eq!(
+            held.iter().map(|crl| crl.sha256()).collect::<Vec<_>>(),
+            supplied.map(fixture_sha256),
+            "{input}"
+        );
+        for (crl, name) in held.iter().zip(supplied) {
+            let fixture = fixture_crl(name).tbs_cert_list;
+            assert_eq!(
+                crl.this_update(),
+                fixture.this_update.to_unix_duration().as_secs(),
+                "{input}"
+            );
+            assert_eq!(
+                crl.next_update(),
+                fixture
+                    .next_update
+                    .map(|time| time.to_unix_duration().as_secs()),
+                "{input}"
+            );
+            assert!(!crl.issuer().display.is_empty(), "{input}");
+            assert!(crl.signature_algorithm().oid.starts_with("1.2."), "{input}");
+            let extensions = fixture.crl_extensions.map_or(0, |list| list.len());
+            assert_eq!(crl.extensions().len(), extensions, "{input}");
+        }
+        for member in verification.bundle_members() {
+            assert!(member.crls().is_empty(), "{input}");
+        }
         // Revocation not checked: the store's CRLs were not read, and none
-        // is listed.
-        let unchecked = run(input, &["--no-revocation"]);
+        // is listed, asked for or not.
+        let unchecked = run(input, &["--no-revocation", "--include", "crls"]);
         assert_eq!(crl_lists(&unchecked.json), 0, "{input}");
         assert!(unchecked.success().crls.is_empty(), "{input}");
+        let unchecked = verify_library_as(input, &arguments(&["--no-revocation"])).unwrap();
+        assert!(unchecked.crls().is_empty(), "{input}");
     }
 }
 
@@ -2833,11 +2905,34 @@ fn crl_007_a_crl_of_another_certified_key_of_the_issuer_decides() {
     ] {
         let output = run_signers("good-crl-signers.exe", &[crl]);
         expect_success(&output);
-        let trust = &output.json["results"][0]["signatures"][0]["trust"];
-        assert_eq!(trust["revocation"]["status"], "good", "{crl}");
+        let result = &output.json["results"][0];
+        assert_eq!(result["policy"]["revocation"], "crl", "{crl}");
         // The signer, its issuer and the root: the CRL's signer is on no path
-        // the result reports.
-        assert_eq!(trust["chain"].as_array().unwrap().len(), 3, "{crl}");
+        // the result names.
+        let path = &result["signatures"][0]["path"];
+        assert_eq!(path.as_array().unwrap().len(), 3, "{crl}");
+        // The library's path says how its revocation was decided.
+        let time: u64 = T.parse().unwrap();
+        let crls = [
+            "fixtures/crl-signer-root.crl".to_string(),
+            format!("fixtures/{crl}"),
+        ];
+        let crls: Vec<&str> = crls.iter().map(String::as_str).collect();
+        let verification = verify_library(
+            "good-crl-signers.exe",
+            &["fixtures/crl-signer-root.der"],
+            &crls,
+            time,
+        )
+        .unwrap();
+        let path = first_verified(&verification).path().unwrap();
+        let status = path.revocation().status;
+        assert_eq!(
+            status,
+            rssig_engine::domain::RevocationStatus::Good,
+            "{crl}"
+        );
+        assert_eq!(path.certificates().len(), 3, "{crl}");
     }
 }
 

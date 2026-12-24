@@ -7,8 +7,9 @@ single-package decision below:
 
 - `rssig-engine` (`engine/`): pure logic, policy options and the
   collaborator interfaces. Parser, inspection, verifier, trust, timestamps, revocation, CRL
-  retrieval through an injected `CrlSource`, the `Logger` interface, reports
-  and error codes.
+  retrieval through an injected `CrlSource`, the `Logger` interface, the
+  verification result (`Verification`, `Rejection`), the answer the CLI
+  prints of it, reports and error codes.
 - `rssig` (root): the application. The CLI and the defaults the engine leaves
   to its caller: `crl::HttpCrlSource`, `roots::system_roots`, host limits and
   the default policy built from CLI flags.
@@ -66,7 +67,7 @@ See [library usage and migration](library.md) for the supported API contracts.
 | MSI/MSP and AppX | Explicit structural adapters and parsed verification entry points | MSI streams through a mutable CFB cursor; AppX has immutable ZIP parts, multiple digest components, block maps, Publisher and bundle binding. |
 | Authenticode formats | Private `verify::container::Container`, integrity dispatch and common signer/timestamp/trust pipeline | Keep SIP identities, error stages, digest evidence and failure order format-specific. |
 | RDP | Shared CMS/trust machinery with a separate scoped-settings verifier | Detached CMS over canonical selected settings must retain signed/unsigned-setting evidence; it is not an Authenticode image digest. |
-| Library and CLI | `format::Format`, byte/filename selection, explicit `VerifyOptions`, owned domain reports | Filesystem access, clocks, argument diagnostics and writer handling belong to the CLI. |
+| Library and CLI | `format::Format`, byte/filename selection, explicit `VerifyOptions`, an owned verification result and owned domain reports | Filesystem access, clocks, argument diagnostics and writer handling belong to the CLI. |
 
 `digest::Update` already provides the useful algorithm-independent sink. Another
 hash trait would duplicate it. CAB and NAVX chunk loops are small and infallible

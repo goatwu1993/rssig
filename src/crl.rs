@@ -2473,7 +2473,9 @@ mod tests {
             &mut source,
         );
         assert_eq!(source.calls, 2);
-        outcome.map(|_| ())
+        outcome
+            .map(|_| ())
+            .map_err(rssig_engine::Rejection::into_error)
     }
     /// A body rssig could not load that claims the issuer of the certificate
     /// asked about may be that issuer's revoking CRL (CRL-061), and a kept body
@@ -2531,7 +2533,8 @@ mod tests {
             &VerifyOptions::trusted(&store, 1800000000),
             &mut HttpCrlSource::new(),
         )
-        .unwrap_err();
+        .unwrap_err()
+        .into_error();
         assert_eq!(error.code, ErrorCode::RevocationUnknown);
         let failure = &error.details["crl_retrieval"]["failures"][0];
         assert_eq!(failure["code"], "crl_fetch_denied");

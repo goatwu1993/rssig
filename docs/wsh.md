@@ -74,10 +74,13 @@ script execution policy are not implemented; these results do not establish
 Windows policy equivalence.
 
 Success formats are `vbscript_authenticode`, `jscript_authenticode`, and
-`wsf_authenticode`. Each signature uses the existing `script_digest` domain field
-with `algorithm`, `expected`, and `computed`, plus the existing certificate, chain,
-timestamp, and CRL reports. Integrity-only and revocation-disabled modes remain
-explicit in JSON. No new successful-result fields are added.
+`wsf_authenticode`. Each verified signature has `digests.script` with
+`algorithm` and `value`, the signed digest, which the script was found to have,
+beside the signer, its path, the time and the timestamp of every format
+([output contract](cli.md#output-contract)). Integrity-only and
+revocation-disabled modes are explicit in the result's `policy` and in the
+file's warnings `trust_not_checked` and `revocation_not_checked`. The formats
+have no result member of their own.
 
 Malformed/unsupported text or blocks return `invalid_wsh` at `wsh`; missing
 signatures return `unsigned` at `wsh`. Changed text or insertion offsets return

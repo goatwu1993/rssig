@@ -11,33 +11,297 @@ The rules of the output:
   help/version use plain text on stdout (exit 0). Any command exits 2 when its
   output cannot be written, or, on Linux and macOS, when stdout is closed or
   not open for writing at start (`output-stream` below). Keep logs off stdout.
-- Public verification results are Serde domain types in `engine/src/domain.rs`.
-  Successful bundles include parsed certificate names (CN and all RDNs), EKUs,
-  key usage, validity, the selected trust chain, which `path` also names by
-  subject and SHA-256 (`path-list` below), timestamp signer, and supplied
-  CRL artifacts, each CRL once for the result and by its SHA-256 and header,
-  without its entries, and without its octets unless `--include crls` asks
-  for them as PEM (`include` below;
-  [CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)).
-  An error names its CRL the same way but bounded, whatever the CRL holds: at
+- The document has `schema_version` (2), `command`, `ok` and `results`, one
+  result for each FILES argument in argument order, and, when a file failed,
+  the Problem Details members of the first failure
+  ([problems.md](problems.md#extensions-and-multiple-failures)). The result
+  of a file is an answer: who signed it, under which policy, and what
+  qualifies that. It names a certificate by its subject and SHA-256 and holds
+  no certificate and no CRL but those `--include` asks for (`include` below),
+  so it does not grow with them ([size](#the-size-of-an-answer)). The Serde
+  types are in `engine/src/domain.rs` (`Answer`, `RejectedAnswer`, written
+  through `FileSuccess` and `FileFailure`); the library's result they are
+  built from, which gives the certificates and CRLs as objects, is in
+  [library.md](library.md#the-verification-result).
+  An error names its CRL by its SHA-256 and header but bounded, whatever the
+  CRL holds: at
   most 16 `crl_entries`, eight extensions of the CRL and three of an entry, each
   with a count of the rest (`crl_entries_omitted`, `extensions_omitted`), and an
   issuer or CRL extension over 256 octets, or an entry extension over 32, by its
-  length and SHA-256; under 32 KiB of JSON in all.
+  length and SHA-256; under 32 KiB of JSON in all
+  ([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem)).
   Preserve DER encodings for unfamiliar values. A supplied CRL
   must not be labeled individually verified merely because it was loaded.
 - Errors carry a typed stable `code`, verification `stage`, readable `message`,
   structured `details`, and causal diagnostics. Consumers match enum codes,
   never prose. Add declarative spec cases and Rust assertions for serialized domain fields before extending the schema.
 
+### A file that verifies
+
+`signatures` lists every signature of the file, the failed ones too: under
+`--signatures any` a file verifies beside a signature that failed, so the
+length of the list does not count the verified ones. Read `verified` on each
+entry.
+
+```sh
+rssig verify --no-system-roots --roots fixtures/root.der --crl fixtures/good.crl --time 1800000000 fixtures/tsa-good.exe
+```
+
+```json
+{
+  "command": "verify",
+  "ok": true,
+  "results": [
+    {
+      "file": "fixtures/tsa-good.exe",
+      "file_sha256": "5e7a2e56...",
+      "format": "pe_authenticode",
+      "ok": true,
+      "policy": {
+        "allow_countersignature_content_type": false,
+        "require_critical_tsa_eku": false,
+        "revocation": "crl",
+        "signatures": "all",
+        "trust": "roots",
+        "validation_time": 1800000000
+      },
+      "signatures": [
+        {
+          "digest_algorithm": "sha256",
+          "digests": {
+            "image": {
+              "algorithm": "sha256",
+              "value": "dea5b510..."
+            }
+          },
+          "nested_depth": 0,
+          "path": [
+            {
+              "sha256": "c7c035de...",
+              "subject": "CN=rssig test publisher"
+            },
+            {
+              "sha256": "240a0d89...",
+              "subject": "CN=rssig test root"
+            }
+          ],
+          "signer": {
+            "sha256": "c7c035de...",
+            "subject": "CN=rssig test publisher"
+          },
+          "time": {
+            "at": 1800000000,
+            "from": "timestamp"
+          },
+          "timestamp": {
+            "kind": "rfc3161",
+            "path": [
+              {
+                "sha256": "1cf96e86...",
+                "subject": "CN=rssig test TSA"
+              },
+              {
+                "sha256": "240a0d89...",
+                "subject": "CN=rssig test root"
+              }
+            ],
+            "signer": {
+              "sha256": "1cf96e86...",
+              "subject": "CN=rssig test TSA"
+            },
+            "signing_time": 1800000000
+          },
+          "verified": true,
+          "warnings": []
+        }
+      ],
+      "warnings": []
+    }
+  ],
+  "schema_version": 2
+}
+```
+
+Each SHA-256 is 64 hexadecimal digits, cut here. The members of the result:
+
+| Member | Written | Meaning |
+| --- | --- | --- |
+| `file`, `file_hex` | always; `file_hex` for a path that is not UTF-8 | The input (`input-names` below). |
+| `ok` | always | `true`. |
+| `format` | always | The format the file was verified as (`VerifiedFormat`, [values](compatibility.md#vocabulary-values)). |
+| `file_sha256` | always | SHA-256 of the file. |
+| `policy` | always | The mode the verification judged in, once for the result: `signatures` (`all` or `any`, [POLICY-001](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)); `trust` (`roots`: a path to a configured root was required of every signer and TSA; `none`: integrity only, no path was built); `revocation` (`crl`: the revocation of each path's certificates was checked against CRLs; `none`: not checked, with `--no-revocation` or `--integrity-only`); `validation_time`, the time the verification was given, in seconds since the Unix epoch; `require_critical_tsa_eku` ([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)); `allow_countersignature_content_type` ([POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)). The [verification states](compatibility.md#verification-states) are read from `trust` and `revocation`. |
+| `signatures` | always | Every signature, primary and nested, in file order (a primary, then its nested signatures depth first), verified or failed ([POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)). |
+| `warnings` | always, empty or not | What qualifies the file's answer ([warnings](#warnings)). |
+| `rdp` | an RDP file | What the signature covers: `signscope`, `signed_settings`, `unsigned_settings`, `full_file_signed`, `canonical_sha256` ([rdp.md](rdp.md)). |
+| `appx` | an MSIX/AppX package or bundle | The package's own report ([appx.md](appx.md)). Each entry of `bundle_packages` holds in `verification` the answer of that member: `format`, `file_sha256`, `policy`, `signatures`, `warnings` and `appx`, and never `certificates` or `crls`, which the bundle's result lists. |
+| `crl_retrieval` | when `--fetch-crls` asked a source | What retrieval did: `artifacts` and `failures` ([CRL retrieval](crl-retrieval.md)). |
+| `certificates`, `crls` | only under `--include`, and only when not empty | Lists of `{sha256, pem}` (`include` below). |
+
+The members of an entry of `signatures`:
+
+| Member | Written | Meaning |
+| --- | --- | --- |
+| `verified` | always | Whether this signature verified completely under the policy. |
+| `nested_depth` | always | 0 for a primary signature, one more for each nesting level. |
+| `parent` | a nested signature | The position, in the same list, of the signature whose nested-signature attribute carries this one. |
+| `digest_algorithm` | a verified signature | The algorithm of the content digest the signature signs (`report-vocabulary` below). |
+| `digests` | a verified signature that signs a digest of the file | `image`, `package`, `script`, `extended` and `page_hashes`, each `{algorithm, value}` and each written only when the format and the signature have it: `value` is the signed digest, which the file's content was found to have. An RDP signature has no `digests`. |
+| `signer` | a verified signature | The signer's certificate, `{sha256, subject}` (`path-list` below). |
+| `path` | a verified signature, when `policy.trust` is `roots` | The signer's certificate path, the signer first and the configured root last (`path-list` below). |
+| `time` | a verified signature, when `policy.trust` is `roots` | The time the path was judged at: `at`, in seconds since the Unix epoch, and `from`, which is `timestamp` (the signature's verified timestamp gave it) or `validation_time` (the signature has no timestamp, or its signer has the lifetime-signing EKU; [validation time](validation-time.md)). |
+| `timestamp` | a verified signature that is timestamped | `kind` (`rfc3161` or `pkcs9_countersignature`), `signing_time` in whole seconds, `fractional_seconds` (the exact digits after the seconds, when the timestamp states any), `signer` (the TSA's certificate) and, when `policy.trust` is `roots`, `path` (the TSA's). |
+| `error` | a failed signature | Why it failed, an error object ([problems.md](problems.md)). |
+| `warnings` | always, empty or not | What qualifies this signature ([warnings](#warnings)); empty for a failed one. |
+
+### A rejected file
+
+```sh
+rssig verify --no-system-roots --roots fixtures/root.der --crl fixtures/good.crl --time 1800000000 fixtures/bad-nested-signature.exe
+```
+
+```json
+{
+  "error": {
+    "causes": [
+      "CMS signature verification",
+      "signature error"
+    ],
+    "code": "invalid_signature",
+    "detail": "CMS signature verification: signature error",
+    "details": {},
+    "message": "CMS signature verification: signature error",
+    "stage": "cms",
+    "title": "Invalid signature",
+    "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature"
+  },
+  "file": "fixtures/bad-nested-signature.exe",
+  "ok": false,
+  "policy": {
+    "allow_countersignature_content_type": false,
+    "require_critical_tsa_eku": false,
+    "revocation": "crl",
+    "signatures": "all",
+    "trust": "roots",
+    "validation_time": 1800000000
+  },
+  "signatures": [
+    {
+      "nested_depth": 0,
+      "verified": true
+    },
+    {
+      "error": {
+        "causes": [
+          "CMS signature verification",
+          "signature error"
+        ],
+        "code": "invalid_signature",
+        "detail": "CMS signature verification: signature error",
+        "details": {},
+        "message": "CMS signature verification: signature error",
+        "stage": "cms",
+        "title": "Invalid signature",
+        "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature"
+      },
+      "nested_depth": 1,
+      "parent": 0,
+      "verified": false,
+      "warnings": []
+    }
+  ],
+  "warnings": []
+}
+```
+
+| Member | Written | Meaning |
+| --- | --- | --- |
+| `file`, `file_hex`, `ok` | always | As above, with `ok` `false`. |
+| `error` | always | Why the file was rejected: the deciding signature's error, or the file's own ([POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)), an error object ([problems.md](problems.md)). |
+| `policy` | when a verification rejected the file | As above; `revocation` is `none` too where `--fetch-crls` found the failure before its first request, as that check has no revocation ([CRL-011](crl.md#crl-011-nothing-is-fetched-for-an-input-that-cannot-verify)). |
+| `signatures` | when the error is a signature's | The signatures checked until verification stopped, in file order; those of one bundle member where the error's `details` name it, as `bundle_package` or `file_name` ([POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)). A failed entry is as in a file that verifies. A verified entry has `verified`, `nested_depth` and `parent` and nothing else, no `warnings` either: a verified signature of a rejected file says nothing for the file, and the library's `Rejection::signatures` gives the rest. |
+| `warnings` | when a verification rejected the file | `trust_not_checked` and `revocation_not_checked` where the policy left them unchecked, and no other. |
+
+A result with no verification behind it has `error` alone beside `file` and
+`ok`: an input that could not be read (`read-errors` below) or is over an
+input limit (`input_bytes`, `total_input_bytes`), and a result whose error the
+command put in the place of a verification's, for a result over a
+report limit (`report_bytes`, `total_report_bytes`, `failure_report_bytes`:
+[host limits](host-limits.md)) or one it could not write. `--include` adds nothing to a rejected file's
+result, which holds no certificate, no CRL and no format-specific member.
+
+### Warnings
+
+A warning is an object with a `code` and what tells it apart. It is no error
+object: it has no `type`, `title`, `detail` or `message`. The vocabulary is
+open, and a reader ignores a `code` it does not know.
+
+| `code` | Of | Says | Other members |
+| --- | --- | --- | --- |
+| `trust_not_checked` | a file | No path to a configured root was required (`policy.trust` is `none`): the signatures say nothing about who signed (POLICY-011). | none |
+| `revocation_not_checked` | a file | Revocation was not checked (`policy.revocation` is `none`; POLICY-008, POLICY-011). | none |
+| `unsigned_settings` | an RDP file | The file has settings its signature does not cover, which `rdp.unsigned_settings` lists. | none |
+| `catalog_not_verified` | a package | The package's code-integrity catalog was not verified: `appx.code_integrity_catalog.signature_verified` is `false`. | none |
+| `decided_without_next_update` | a signature | A CRL without nextUpdate decided a certificate's revocation status. Such a CRL claims no expiry, so it is current however old it is ([CRL-002](crl.md#crl-002-a-crl-without-nextupdate-is-current)). | `path` (`signer` or `timestamp`: which path of the signature the certificate is on), `certificate_sha256` (as `path` names the certificate), `crl_sha256` |
+| `revoked_after_signing` | a signature | A CRL lists a certificate that was accepted: a timestamped signer listed after the signing time for a reason that states no compromise ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid), [TIME-016](time.md#time-016-an-accepted-result-names-the-newest-listing-time-015-discounted)), or a TSA listed after its token's time ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid)). | `path`, `certificate_sha256`, `crl_sha256`, `revocation_time`, `invalidity_time` (when the listing has an invalidityDate), `reason` (`unspecified`, `affiliation_changed`, `superseded` or `cessation_of_operation`) |
+
+The order is fixed. A file's warnings come in the order of the first four
+rows. A signature's are those of its signer's path and then those of its
+timestamp's path; of each path the `decided_without_next_update` entries come
+before the `revoked_after_signing` ones, each kind in the order of the path's
+certificates. A failed signature's `warnings` is empty, and a rejected file's
+holds the policy's two only.
+
+Four facts that qualify an accepted signature are
+[log records](logging.md) and no warning: a certificate that an authenticated
+CRL which did not count lists, a certificate released by a removeFromCRL
+listing (CRL-016), a SHA-1 content digest that `--allow-sha1` permitted
+(ALG-001), and the nested signatures of a failed signature that could not be
+examined. Until CLI-T022 prints them, an empty `warnings` does not say that
+nothing qualifies an answer.
+
+### What an answer does not print
+
+An answer says who signed and names the certificates; it holds no decoded
+certificate and no CRL header. The library gives each as an object
+([library.md](library.md#the-answer)), and the command line gives:
+
+| Not in the answer | Where it is |
+| --- | --- |
+| A certificate's decoded fields (names by attribute, validity, EKUs, key usage, extensions) and its DER | `rssig parse` prints them for each certificate a file carries; `--include certificates` adds each certificate of the result as PEM |
+| The certificates a signature or a timestamp token carries that are on no path | `--include certificates` |
+| Certificates of other forms (CMS-012) | `rssig parse`, in `certificate_choices` |
+| The purpose a path was judged for, whether the signer has the lifetime-signing EKU, the time a timestamp's path was judged at, a path's revocation status and method | the library only (`CertificatePath`); `time.from` and `policy.revocation` say what follows from them |
+| A CRL's issuer, thisUpdate, nextUpdate, signature algorithm and extensions | `--include crls` adds each CRL as PEM |
+
+### The size of an answer
+
+The answer of a file that verifies, without `--include`, does not grow with
+the certificates and CRLs the file or the trust store holds. Outside `file`,
+`file_hex`, `ok`, `rdp`, `appx`, `crl_retrieval`, a signature's
+`digests.page_hashes` and the `error` of each failed signature, its compact
+JSON is at most 1 KiB, and 1 KiB for each
+signature, and 8 KiB for each certificate it names: a `signer` and each
+element of a `path`, a timestamp's included. The 8 KiB holds a subject of
+1,024 octets of DER as text and the warnings about the certificate; a longer
+subject is left out, and `subject_length` gives its length (`path-list`
+below). The specification runner holds every accepted result of a case to
+this bound (`check_answer_size` in `tests/spec.rs`). `rdp` and `appx` grow
+with the file, `page_hashes` by 72 characters for each page of a PE (48 by
+SHA-1), `crl_retrieval` with what a source was asked, a failed
+signature's `error` with what the error holds, and what `--include` adds with
+the certificates and CRLs it lists; the [host limits](host-limits.md) bound
+the whole result
+([LIMIT-007](limit.md#limit-007-a-result-is-kept-only-within-the-report-limits)).
+
 ## Scope
 
-Subcommands, argument and verification-option conflicts, help and version, exit codes, read errors, how a result names its input, batches of inputs, the output stream and its failures, problem-details output, and what `verify` reports for a file of no supported format.
+Subcommands, argument and verification-option conflicts, help and version, exit codes, read errors, how a result names its input, batches of inputs, the output stream and its failures, problem-details output, the members of a result and what `--include` adds to them, and what `verify` reports for a file of no supported format.
 
 ## Boundaries
 
 - Trust-input errors are `TRUST-`; what `parse` reports is `INSPECT-`.
-- Options that relax a rule are named as allowances: `--allow-sha1` (SHA-1 digests, `ALG-`) and `--allow-countersignature-content-type` (a legacy Authenticode countersignature's contentType id-data, [CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content); the result reports it, [POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)); a stricter-than-Windows option is `--require-critical-tsa-eku` ([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)).
+- Options that relax a rule are named as allowances: `--allow-sha1` (SHA-1 digests, `ALG-`) and `--allow-countersignature-content-type` (a legacy Authenticode countersignature's contentType id-data, [CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content); the result's `policy` names it, [POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)); a stricter-than-Windows option is `--require-critical-tsa-eku`, which `policy` names too ([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)).
 
 ## Sources
 
@@ -63,7 +327,7 @@ Unnumbered. `tests/decision-claims.json` assigns every unindexed case to one of 
 - `typed-layer`: a per-file verification error takes its code, stage, message and details from the outermost typed layer of its error chain, the error itself or another error's source: a `VerificationError` as it is, the refusal of a certificate over a limit as `resource_limit_exceeded` at `cms` with the limit's `details` ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)), a parser error with the code and stage of its kind and, for an unsupported RDP signscope entry, `details.scope` (as [RDP decisions](rdp.md) report it), or, for a WIN_CERTIFICATE that repeats an earlier entry's revision and type, `details.entry`, its zero-based position in the certificate table ([PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry)), from that entry wherever it sits in the parser error's chain, below contexts or as another error's source (CLI-T014). A parser error's kind is the default for its own chain: a typed layer in that chain decides instead. `parse::Error::new` takes the parser error's `kind()` from the same layer, the first parser error in that chain, so `kind()` names the code a conversion reports whenever a parser error decides it. A `VerificationError` and such a refusal have no source, so each ends any chain and never sits above a parser error; one that decides, in a chain with no parser error or inside the nested parser error's own chain, reports its own code, which `kind()` need not name (CLI-T010). The RDP usage search ranks a failed usage by the same lookup, `VerificationError::typed_layer`, so a failure is judged under [CRL-027](crl.md#crl-027-which-error-a-rejected-chain-reports) by the code `from_internal` reports for it (CRL-T061). The code and stage of the step that failed apply only to a chain with no typed layer. A typed value attached as an anyhow context or message is not a chain entry, so this rule does not see it; every one the engine and the CLI attach is text, which the [repository check](testing.md#repository-checks) `no_code_attaches_a_typed_error_as_an_anyhow_context` keeps true. Reporting the more specific code is a diagnostics choice, Observed until this index is numbered. No committed fixture reaches a parser error that is the source of an error other than an anyhow context (the unsigned MSI and MSP cases reach one below a context), so the unit tests `a_parser_error_that_is_another_errors_source_keeps_its_code_and_scope`, `a_typed_layer_inside_a_parser_errors_chain_decides`, `a_parser_errors_kind_names_the_code_it_converts_to`, `an_unsupported_scope_that_is_another_errors_source_keeps_its_scope`, `a_duplicate_entry_that_is_another_errors_source_keeps_its_entry` and `a_certificate_limit_is_a_typed_layer_wherever_it_is` in `engine/src/domain.rs`, and `a_parser_error_that_is_another_errors_source_decides_the_kind`, `an_unsupported_scope_that_is_another_errors_source_keeps_its_entry` and `a_duplicate_entry_that_is_another_errors_source_keeps_its_index` in `engine/src/parse/error.rs`, pin it; `a_usage_failure_is_ranked_by_the_typed_layer_from_internal_reports`, `a_parser_error_with_no_typed_layer_is_ranked_by_its_kind` and `the_usage_search_finds_a_typed_error_only_through_typed_layer` in `engine/src/rdp.rs` pin the usage search's use of it.
 - `format-detection`: `verify`, and the library's `verify`, `verify_with_hint` and `verify_with_crl_source`, pick a format by binary magic, then a filename hint, then text signature markers ([format selection](library.md#format-selection)). The markers are tried in the order WSH, PowerShell, PowerShell XML, RDP, so a signed PowerShell script whose comment holds `signscope:s:` is a PowerShell script. A file that starts with a binary magic is read as that format under a script's name, and a signed script under a name that is no hint is found by its markers. Input that matches none is `unsupported_format` at `input`: no parser was chosen, so no parser's error is reported. When the input is a DER ContentInfo holding SignedData whose eContentType is szOID_CTL (1.3.6.1.4.1.311.10.1) and whose certificate trust list's subjectUsage lists szOID_CATALOG_LIST (1.3.6.1.4.1.311.12.1.1), it is named a security catalog in `details.recognized_format` (`security_catalog`) and stays rejected until CAT-T001 verifies catalogs. A trust list of another usage, such as a root-list STL (szOID_ROOT_LIST_SIGNER), is not named. Only the headers up to that usage are read, so a catalog is named whether or not the rest of its trust list or its signature is sound; one with trailing bytes or a BER (indefinite) length is not named, and stays `unsupported_format`. Any other input carries no `details.recognized_format`: plain text, a MOF file, a SignedData of another content type (P7S-T001). Detection runs before anything is charged to the verification budget (LIMIT-T002), as it did before this rule, and is not charged itself ([LIMIT-009](limit.md#limit-009-format-detection-is-not-charged-to-the-budget-and-input-of-no-format-is-unsupported-at-any-size), LIMIT-T014). So input of no supported format is `unsupported_format` whatever its size, where the PE fallback charged the container reservation next and could report `resource_limit_exceeded` (`decoded_bytes`) for more than 128 MiB through the library; the CLI's host limit stops such input before detection ([LIMIT-005](limit.md#limit-005-an-input-is-read-up-to-its-byte-limits-before-its-format-is-detected)). A catalog is named only where no format matches, so a filename hint such as `.ps1` still decides. Binary formats are identified by their magic, never by name: a filename hint names only package and text formats, so a file named `.exe`, `.msi` or `.cab` that does not start with that format's magic (empty, cut short, zero-filled) is unnamed `unsupported_format`, where the PE fallback reported `invalid_pe` "missing MZ" for each. A file that starts with `MZ` is a PE however broken and stays `invalid_pe` ([PE-005](pe-decisions.md#pe-005-only-bounded-pe32-and-pe32-headers-with-contiguous-sections-are-supported)), and a parser selected explicitly (`verify_as`, `verify_pe`, `parse --format`) runs as before: `parse` of a catalog is `invalid_pe` by default, and `--format cms` reports its szOID_CTL content type (INSPECT-T003 asks whether `parse` should detect). Before CAT-T002 input of no supported format fell to the PE parser and reported `invalid_pe` "not a PE file (missing MZ)", blaming a format the input never claimed. Both results reject, so this is a diagnostics choice, made without asking under AGENTS.md, "Ask the owner first", and Observed until this index is numbered. It is a `CLI-` rule because it answers what `verify` reports for a file; no format index asks it, since it comes before the choice of a format. Sources: Microsoft, [Catalog Files and Digital Signatures](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/catalog-files) (2024-11-05): "A digitally signed catalog file (*.cat*) can be used as a digital signature for an arbitrary collection of files", and [CryptMsgEncodeAndSignCTL](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-cryptmsgencodeandsignctl) (2018-12-05): it "encodes a CTL and creates a signed message containing the encoded CTL"; neither page gives the OID. osslsigncode 2.16 (04c9aa7e) `osslsigncode.h:195` defines `MS_CTL_OBJID` as 1.3.6.1.4.1.311.10.1 and `cat.c:250-271` (`cat_add_content_type`) tells a CTL from Authenticode content by that content type; relic 02c54d58 `lib/authenticode/structs.go:38-39` defines `OidCertTrustList` as 1.3.6.1.4.1.311.10.1 and `OidCatalogList` as 1.3.6.1.4.1.311.12.1.1, which `catalog.go:58` writes as a catalog's SubjectUsage (osslsigncode names it `MS_CATALOG_LIST`, `osslsigncode.h:498`), and `signers/cat/signer.go:56` rejects a SignedData of another content type as "not a security catalog". None of the three references checks the usage when it reads a file: relic tests the content type only, and osslsigncode and jsign do not test even that before signing. Requiring szOID_CATALOG_LIST is rssig's own rule: a root-list STL such as authroot.stl carries the same content type, and naming it a catalog would send a consumer matching `details.recognized_format` to catalog handling for a file that is not one. Microsoft's pages above do not say which usage makes a CTL a catalog. jsign cf5d2ce `CatalogFile.java:88-97` takes any CMS SignedData as a catalog; rssig does not follow it, since that would name a detached signature a catalog. Unit tests `only_a_ctl_of_catalog_usage_is_named_a_security_catalog` and `a_catalog_is_named_only_where_no_format_matches` in `engine/src/format.rs`; `unsupported_input_is_reported_by_detection_not_by_an_explicit_parser` in `engine/tests/format_selection.rs`.
 - `report-vocabulary`: a report writes a digest algorithm as its lowercase OpenSSL name (`sha1`, `sha256`, `sha384`, `sha512`, the `DigestAlgorithm` vocabulary), a name attribute's `asn1_tag` in the snake-case form [ASN.1 tags](compatibility.md#asn1-tags) defines (`utf8_string`, `bmp_string`, `context_specific_0_constructed`), and a `read_failed` error's `details.io_kind` as one name of the vocabulary its [problem type](problems.md#read_failed) lists (`not_found`, `permission_denied`), or `other` for an I/O error kind outside it, never Rust `Debug` text (LIB-T015, LIB-T020), and no error's `message`, `detail` or `causes` carries it either: the path builder's and CRL reader's failures are written in words with `details.failure` (LIB-T021; the specification runner fails a case whose output has `Name(` or `Name { field: ` or the name of a variant of an error enum, `debug_text_in_a_message_is_found_and_prose_is_not`). A diagnostics choice, made without asking under AGENTS.md, "Ask the owner first", and Observed until this index is numbered. Cases `cli-report-vocabulary-*` pin the names; every case that pins a `digest_algorithm` or digest `algorithm` for its own decision uses the same spelling. Unit tests `asn1_tag_names_replace_the_debug_text`, `asn1_tag_names_are_one_to_one_and_snake_case` and `asn1_tag_names_cover_only_the_low_tag_number_form` in `engine/src/report.rs`, `digest_algorithm_serializes_as_its_documented_name` in `engine/tests/library_stability.rs`, and `io_kind_names_cover_the_listed_kinds_and_the_catch_all` and `io_kind_names_are_distinct_snake_case_and_documented` in `src/cli/batch/tests.rs`. The I/O kinds listed are the stable kinds opening, inspecting and reading an input commonly gives on macOS and Linux; `std::io::ErrorKind` is `#[non_exhaustive]` and the kinds of some failures are unstable (`EIO`, `ELOOP`, `EMFILE` and `ENXIO` are `other`), so the catch-all `other` is required; adding a kind to the list moves it from `other` to its own name.
-- `absent-values`: a certificate, CRL, signature, timestamp, revocation, parse or AppX report leaves out a value it does not have instead of writing `null` (LIB-T012, LIB-T013, INSPECT-T002, APPX-T004, CRL-T029, ALG-T006): a name attribute's `name` (no short name for its OID) and `value` (not decoded as text), an `OidReport`'s `name` (every OID report, `trust.required_eku` included), a certificate's `extended_key_usage`, `key_usage` and `basic_constraints` (not carried, or not decoded, PATH-015), `basic_constraints.path_length`, a CRL's `next_update`, what an error leaves out of a CRL or counts as left out (`issuer`, `issuer_length`, `issuer_sha256`, an extension's `value_der_hex`, `value_length` and `value_sha256`, `extensions_omitted`, `crl_entries_omitted`: CRL-065), a signature's `timestamp` and `timestamp_verification` (untimestamped), `page_hashes` (none carried), `trust` and `path` (integrity-only), a timestamp's `trust` and `path` (integrity-only), `trust.revocation.method` (revocation not checked), a result's `crls` (revocation not checked, or no CRL held, CRL-065) and `certificates` (not asked for with `--include certificates`, or none to list), a `crls` entry's `pem` (not asked for with `--include crls`), an AppX identity's `processor_architecture` (no `ProcessorArchitecture` in the manifest; a bundle package's `architecture` is the same in the type, though a verification always writes it, `neutral` by default, pinned by case `appx-006-entry-without-architecture-is-neutral`), and a `parse` report's `content_der` (detached CMS), `parameters_der` (an algorithm without parameters), `certificate` (an opaque certificate choice), `inspection.tst_info` (not a TSTInfo), a child's `cms`, `countersigner` and `parsed_time` (a nested signature has no countersigner or time, a countersignature has no CMS) and a time's `fractional_seconds` (no fraction) and a `crl_retrieval.failures` entry's `url` (an entry about no point, or about a URL outside the request, CRL-055; CRL-T029), following the [absent-versus-null convention](compatibility.md#absent-versus-null). A diagnostics choice, made without asking under AGENTS.md, "Ask the owner first", and Observed until this index is numbered; no verdict depends on it. Cases `cli-absent-values-*` pin the absence with `json_absent`, as do the cases that pinned `null` for these fields before (`cli-report-vocabulary-asn1-tag-of-a-teletex-string-crl-issuer`, the `path-013-good-integrity-only-tsa-*` cases, `time-001-lifetime-untimestamped`, `time-003-nested-expired-timestamped`, the two `time-006-untimestamped-*` cases, `crl-012-this-update-exact` and `crl-012-next-update-one-second-left`; for a failure's `url`, `crl-026-fetch-reasons-point-denied`, `crl-026-fetch-crl-issuer-point-denied`, `crl-026-fetch-dns-name-point-denied`, `crl-033-fetch-mixed-point-requests-plain-uri`, `crl-046-a-spent-byte-allowance-leaves-the-point-not-tried`, `crl-046-a-byte-short-of-the-allowance-leaves-the-point-to-the-last-body` and `crl-047-url-less-abort-beside-another-failure-marks-the-point-not-tried`, and the cases `cli-absent-values-crl-retrieval-failure-without-url` (a refused body naming no URL, after one that answered by certificate) and `cli-absent-values-crl-retrieval-failure-with-url` (the URL present); for the parse report, `inspect-004-attribute-certificate`, `inspect-005-timestamp-token` and `inspect-005-countersignature`). An error's `details.crl` (and `unusable_crl.details.crl`) is left out when no CRL report can be given (a report that fails to serialize is the `serialization_error` marker instead, LIB-T025: `a_crl_report_that_does_not_serialize_is_recorded_as_a_marker` in `engine/src/trust/revocation/tests.rs`), a `timestamp_in_future` error's `details.fractional_seconds` when the time has no fraction, an `unsupported_algorithm` error's `details.oid` when the algorithm's OID does not decode to a dotted form that re-encodes to the same bytes (a non-minimal arc, or one past 128 bits, has none; ALG-T006, ALG-T007; an OID that re-encodes to the same bytes is written, as `1.2.3` for `2a 03`); `details.oid_value_hex` still gives its bytes; the cases `cli-absent-values-unsupported-algorithm-without-a-decoded-oid` and `cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc` and the tests `an_undecodable_digest_algorithm_oid_is_reported_by_its_bytes_alone` and `a_non_minimal_digest_algorithm_oid_arc_has_no_dotted_form` in `tests/cli/pe.rs` pin the absence; the cases `cli-absent-values-unsupported-algorithm-with-an-oid-arc-past-u32` and `cli-absent-values-unsupported-algorithm-with-a-two-octet-oid` pin the present shapes, and the unit tests in `engine/src/crypto.rs` the arcs), and a `read_failed` error's `details.os_error` when there is no OS error (LIB-T022, `inputs_that_are_not_readable_regular_files_are_read_failed_results` in `tests/cli/input_files.rs`: a directory or device is not a flat fixture file), never `null`. Tests `absent_certificate_and_crl_values_are_omitted_and_read_back`, `absent_signature_timestamp_and_revocation_values_are_omitted_and_read_back`, `absent_parse_report_values_are_omitted_and_read_back`, `absent_appx_architectures_are_omitted_and_read_back` and `a_path_included_certificates_and_crl_pem_are_left_out_when_absent_and_read_back` in `engine/tests/library_stability.rs` (each field serialized absent and read back), `a_crl_index_with_no_report_leaves_crl_out` in `engine/src/trust/revocation/tests.rs`, `a_failure_naming_no_url_is_serialized_without_the_member_and_read_back` in `engine/src/retrieval.rs` (a failure's `url`, with the old `null` shape read back) and `an_issuer_attribute_without_a_short_name_leaves_name_out` in `tests/cli/crl_applicability.rs`.
-- `problem-detail`: every error object a verification reports, a per-file error or a `crl_retrieval.failures` entry, has a `detail` and a `message`, and they are equal ([problems.md](problems.md#extensions-and-multiple-failures)). A step that rewords an error before recording it, as CRL retrieval does for a failure recorded at an engine limit (`not tried`, `not used`, `not loaded`), rewords both through `VerificationError::with_message`, and a last cause with the old message's text with them (a conversion records the message there); code, stage and details stay (CRL-T060, cases `cli-problem-detail-a-body-past-the-retained-crl-cap` and `cli-problem-detail-a-certificate-reached-with-the-retained-crls-full`). The specification runner checks it for every case: each object with a `code` or a `message` has a `detail` equal to its `message` (`check_detail_is_message` in `tests/spec.rs`), and a failed command document's root `type`, `title` and `detail` repeat those of its first failed input, and it has no root `error` member (`check_root_problem`, LIB-T017). `with_message` is crate-private to the engine's `retrieval` feature; nothing yet stops other code from assigning `message` alone (CLI-T013). Observed until this index is numbered.
-- `include`: `verify --include certificates` and `--include crls` add to the result of a file that verifies, and to no other, what it names, as PEM (CLI-T021, step 3 of [the redesigned result](tasks/limit-t043.md#--include); the owner chose PEM inside the JSON, 2026-12-23). The option repeats and takes one value each time; a value given twice counts once, and any other value is an argument error (exit 2). With `certificates` the result holds `certificates`, a list of objects with `sha256` and `pem`: each distinct certificate of the result once, named by the SHA-256 of its DER, in the order first met. That order is, of each entry of `signatures` in turn, the signer, the certificates its SignedData carries, its path with the configured root, its timestamp's signer, that path, and the certificates an RFC 3161 token carries, one that is on no path and that no other member names among them; then, of each entry of `signature_outcomes` that `--signatures any` set aside, the certificates its error names ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)), `details.certificate` first and then each list, which the result gives nowhere else; then the same of each AppX bundle member's result, whose own result holds no `certificates`. Under `--integrity-only` there are no paths, and the others are listed. The list holds no certificate of another form (`unverified_certificate_choices`). With `crls` each entry of `crls` ([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)) holds `pem`, the CRL the trust store held, supplied or retrieved; where a result lists no CRLs (`--no-revocation`, `--integrity-only`, a store with none) the value is accepted and adds nothing, so one command line serves every policy. A `pem` is the DER in base64, 64 characters a line, between `-----BEGIN CERTIFICATE-----` or `-----BEGIN X509 CRL-----` and the matching `END` line, each line ended by a line feed: what `x509::Certificate::to_pem` and `x509::Crl::to_pem` write, and what `--roots` and `--crl` read. `certificates` and `pem` are left out when their value is not given. The result of a file that verification rejects is the same bytes with and without each value: it names certificates and CRLs and holds no PEM, so the option never changes the code a rejected file reports. What the option adds counts toward the report limits as any member does ([host limits](host-limits.md), LIMIT-007): a result it takes past `--max-report-bytes` is refused as `report_bytes`, and so is every file verified beside CRLs whose PEM alone passes the limit; and as each file's result holds the PEM of every CRL of the store, each counts it toward `--max-total-report-bytes`, and a later file of the command whose result no longer fits is refused as `total_report_bytes` (`each_files_result_holds_the_stores_crls_toward_the_total_limit` in `tests/cli/include.rs`). A diagnostics choice, made without asking under AGENTS.md, "Ask the owner first", and Observed until this index is numbered; no verdict of a verification depends on it. Cases `cli-include-*`. Tests in `tests/cli/include.rs` (each `pem` decodes to the DER its `sha256` names and reads as a certificate or a CRL, a retrieved CRL's too; the order, each certificate once; a rejected file's bytes; the values add nothing else) and `a_path_included_certificates_and_crl_pem_are_left_out_when_absent_and_read_back` in `engine/tests/library_stability.rs` (the library's `VerificationBundle::include_certificates` and `VerificationBundle::include_crls`, and what a result read back from JSON can no longer give) and `include_certificates_lists_what_the_error_of_a_failed_entry_names` beside it.
-- `path-list`: a verified signature and a verified timestamp each name their certificate path in `path`, a list from the signer to the configured root of objects with `sha256` and `subject`, as an error names a certificate ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)): the SHA-256 of the certificate's DER, and its subject as one text, the `subject.display` of its report. It names the certificates of `trust.chain` in that list's order, its last name is the anchor [PATH-012](path.md#path-012-the-reported-anchor-is-the-one-whose-constraints-accepted-the-path) reports, and it is left out where `trust` is (`--integrity-only`); the signatures of a bundle member's result have theirs. CLI-T021 added it beside `trust.chain`, which step 4 of [the redesigned result](tasks/limit-t043.md#order-of-work) removes. A subject whose Name is over 1,024 octets of DER is left out, and `subject_length` gives those octets in its place, as PATH-042 does in an error; one of 1,024 octets is written, and the text stands whole in `trust.chain` beside it until step 4. The paths that share a certificate's report share the text in memory. A diagnostics choice, made without asking under AGENTS.md, "Ask the owner first", and Observed until this index is numbered. Cases `cli-path-list-*`; and each case that asserted the list, an element, a certificate's `sha256` or its subject as text (`subject.display`, `subject.common_names`) under `trust.chain` asserts it of `path`, while a decoded field asserted there, the `rdns` of a name among them, is asserted by the `parse` case or the Rust test that `tests/moved-assertions.tsv` names. Tests `a_path_names_the_certificates_of_the_chain_beside_it` in `tests/cli/include.rs` (every signer, timestamp and bundle member of six files) and `rdp_signers_hold_one_report_of_a_shared_issuer_and_authority` in `engine/src/tests/rdp_fixtures.rs` (within one SignedData a certificate's subject is one text for every path that names it) and `what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes` in `engine/src/tests/held_memory.rs` (a root's is one text for the paths of two signatures).
+- `absent-values`: an answer, an error, and a certificate, CRL, parse or AppX report leave out a value they do not have instead of writing `null` (LIB-T012, LIB-T013, INSPECT-T002, APPX-T004, CRL-T029, ALG-T006): in an answer, a signature's `parent` (a primary signature), `timestamp` (untimestamped), `digests` (an RDP signature) and each member of `digests` the format or the signature does not have (`page_hashes`: none carried), `path` and `time` (integrity-only), a timestamp's `path` (integrity-only) and `fractional_seconds` (no fraction), a named certificate's `subject` (over 1,024 octets, when `subject_length` stands for it) and `subject_length` (otherwise), a `revoked_after_signing` warning's `invalidity_time` (no invalidityDate), a result's `crls` (not asked for with `--include crls`, revocation not checked, or no CRL held) and `certificates` (not asked for with `--include certificates`, or none to list), a rejected file's `signatures` (the error is no signature's) and what a verified signature of a rejected file does not print ([a rejected file](#a-rejected-file)); in a certificate report, which `rssig parse` and an error print, a name attribute's `name` (no short name for its OID) and `value` (not decoded as text), an `OidReport`'s `name` (every OID report), a certificate's `extended_key_usage`, `key_usage` and `basic_constraints` (not carried, or not decoded, PATH-015) and `basic_constraints.path_length`; in the CRL an error names, `next_update` and what the error leaves out of the CRL or counts as left out (`issuer`, `issuer_length`, `issuer_sha256`, an extension's `value_der_hex`, `value_length` and `value_sha256`, `extensions_omitted`, `crl_entries_omitted`: CRL-065); an AppX identity's `processor_architecture` (no `ProcessorArchitecture` in the manifest; a bundle package's `architecture` is the same in the type, though a verification always writes it, `neutral` by default, pinned by case `appx-006-entry-without-architecture-is-neutral`), and a `parse` report's `content_der` (detached CMS), `parameters_der` (an algorithm without parameters), `certificate` (an opaque certificate choice), `inspection.tst_info` (not a TSTInfo), a child's `cms`, `countersigner` and `parsed_time` (a nested signature has no countersigner or time, a countersignature has no CMS) and a time's `fractional_seconds` (no fraction) and a `crl_retrieval.failures` entry's `url` (an entry about no point, or about a URL outside the request, CRL-055; CRL-T029), following the [absent-versus-null convention](compatibility.md#absent-versus-null). A diagnostics choice, made without asking under AGENTS.md, "Ask the owner first", and Observed until this index is numbered; no verdict depends on it. Cases `cli-absent-values-*` pin the absence with `json_absent`, as do `time-001-lifetime-untimestamped`, `time-003-nested-expired-timestamped`, `time-006-untimestamped-at-not-before`, `time-006-untimestamped-at-not-after`, `crl-012-this-update-exact` and `crl-012-next-update-one-second-left` (an untimestamped signature's `timestamp`), `cli-path-list-an-integrity-only-result-names-no-path` and the two `cli-path-list-a-subject-*` cases (for a failure's `url`, `crl-026-fetch-reasons-point-denied`, `crl-026-fetch-crl-issuer-point-denied`, `crl-026-fetch-dns-name-point-denied`, `crl-033-fetch-mixed-point-requests-plain-uri`, `crl-046-a-spent-byte-allowance-leaves-the-point-not-tried`, `crl-046-a-byte-short-of-the-allowance-leaves-the-point-to-the-last-body` and `crl-047-url-less-abort-beside-another-failure-marks-the-point-not-tried`, and the cases `cli-absent-values-crl-retrieval-failure-without-url` (a refused body naming no URL, after one that answered by certificate) and `cli-absent-values-crl-retrieval-failure-with-url` (the URL present); for the parse report, `inspect-004-attribute-certificate`, `inspect-005-timestamp-token` and `inspect-005-countersignature`). An error's `details.crl` (and `unusable_crl.details.crl`) is left out when no CRL report can be given (a report that fails to serialize is the `serialization_error` marker instead, LIB-T025: `a_crl_report_that_does_not_serialize_is_recorded_as_a_marker` in `engine/src/trust/revocation/tests.rs`), a `timestamp_in_future` error's `details.fractional_seconds` when the time has no fraction, an `unsupported_algorithm` error's `details.oid` when the algorithm's OID does not decode to a dotted form that re-encodes to the same bytes (a non-minimal arc, or one past 128 bits, has none; ALG-T006, ALG-T007; an OID that re-encodes to the same bytes is written, as `1.2.3` for `2a 03`); `details.oid_value_hex` still gives its bytes; the cases `cli-absent-values-unsupported-algorithm-without-a-decoded-oid` and `cli-absent-values-unsupported-algorithm-with-a-non-minimal-oid-arc` and the tests `an_undecodable_digest_algorithm_oid_is_reported_by_its_bytes_alone` and `a_non_minimal_digest_algorithm_oid_arc_has_no_dotted_form` in `tests/cli/pe.rs` pin the absence; the cases `cli-absent-values-unsupported-algorithm-with-an-oid-arc-past-u32` and `cli-absent-values-unsupported-algorithm-with-a-two-octet-oid` pin the present shapes, and the unit tests in `engine/src/crypto.rs` the arcs), and a `read_failed` error's `details.os_error` when there is no OS error (LIB-T022, `inputs_that_are_not_readable_regular_files_are_read_failed_results` in `tests/cli/input_files.rs`: a directory or device is not a flat fixture file), never `null`. Tests `absent_certificate_and_crl_values_are_omitted_and_read_back`, `absent_signature_timestamp_and_revocation_values_are_omitted_and_read_back`, `absent_parse_report_values_are_omitted_and_read_back`, `absent_appx_architectures_are_omitted_and_read_back` and `a_path_included_certificates_and_crl_pem_are_left_out_when_absent_and_read_back` in `engine/tests/library_stability.rs` (each field serialized absent and read back; a value an answer does not print, such as a path's revocation method, is `None` in the library's result), `a_crl_index_with_no_report_leaves_crl_out` in `engine/src/trust/revocation/tests.rs`, `a_failure_naming_no_url_is_serialized_without_the_member_and_read_back` in `engine/src/retrieval.rs` (a failure's `url`, with the old `null` shape read back) and `an_issuer_attribute_without_a_short_name_leaves_name_out` in `tests/cli/crl_applicability.rs`.
+- `problem-detail`: every error object a verification reports, a per-file error or a `crl_retrieval.failures` entry, has a `detail` and a `message`, and they are equal ([problems.md](problems.md#extensions-and-multiple-failures)). A step that rewords an error before recording it, as CRL retrieval does for a failure recorded at an engine limit (`not tried`, `not used`, `not loaded`), rewords both through `VerificationError::with_message`, and a last cause with the old message's text with them (a conversion records the message there); code, stage and details stay (CRL-T060, cases `cli-problem-detail-a-body-past-the-retained-crl-cap` and `cli-problem-detail-a-certificate-reached-with-the-retained-crls-full`). An entry of a `warnings` list has a `code` and is no error object: it has no `message` and no `detail` ([warnings](#warnings)). The specification runner checks it for every case: each object with a `code` or a `message`, an entry of a `warnings` list excepted, has a `detail` equal to its `message` (`check_detail_is_message` in `tests/spec.rs`), and a failed command document's root `type`, `title` and `detail` repeat those of its first failed input, and it has no root `error` member (`check_root_problem`, LIB-T017). `with_message` is crate-private to the engine's `retrieval` feature; nothing yet stops other code from assigning `message` alone (CLI-T013). Observed until this index is numbered.
+- `include`: `verify --include certificates` and `--include crls` add to the result of a file that verifies, and to no other, the certificates and CRLs it names, as PEM (CLI-T021; the owner chose PEM inside the JSON, 2026-12-23). The option repeats and takes one value each time; a value given twice counts once, and any other value is an argument error (exit 2). Each adds one member, a list of objects with `sha256` (the SHA-256 of the DER) and `pem`, written only when asked for and not empty. With `certificates` the result holds `certificates`: each distinct certificate of the result once, in the order first met. That order is, of each verified entry of `signatures` in turn, the signer, the certificates its SignedData carries, its path with the configured root, its timestamp's signer, that path, and the certificates an RFC 3161 token carries, one that is on no path and that no other member names among them; then, of each failed entry (one that `--signatures any` set aside), the certificates its error names ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)), `details.certificate` first and then each list, which the result gives nowhere else; then the same of each AppX bundle member's answer, which holds no `certificates` of its own. Under `--integrity-only` there are no paths, and the others are listed. The list holds no certificate of another form (CMS-012). With `crls` the result holds `crls`: each CRL the trust store held when revocation was checked, once, in the store's order, a retrieved one after the supplied ones ([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem)); that the store held a CRL does not say that a path used it (CRL-T002). Where revocation was not checked (`--no-revocation`, `--integrity-only`) or the store holds none, the value is accepted and adds nothing, so one command line serves every policy. A `pem` is the DER in base64, 64 characters a line, between `-----BEGIN CERTIFICATE-----` or `-----BEGIN X509 CRL-----` and the matching `END` line, each line ended by a line feed: what `x509::Certificate::to_pem` and `x509::Crl::to_pem` write, and what `--roots` and `--crl` read. The result of a file that verification rejects is the same bytes with and without each value: it names certificates and CRLs and holds no PEM, so the option never changes the code a rejected file reports. What the option adds counts toward the report limits as any member does ([host limits](host-limits.md), LIMIT-007): a result it takes past `--max-report-bytes` is refused as `report_bytes`, and so is every file verified beside CRLs whose PEM alone passes the limit; and as each file's result holds the PEM of every CRL of the store, each counts it toward `--max-total-report-bytes`, and a later file of the command whose result no longer fits is refused as `total_report_bytes` (`each_files_result_holds_the_stores_crls_toward_the_total_limit` in `tests/cli/include.rs`). A diagnostics choice, made without asking under AGENTS.md, "Ask the owner first", and Observed until this index is numbered; no verdict of a verification depends on it. Cases `cli-include-*`. Tests in `tests/cli/include.rs` (each `pem` decodes to the DER its `sha256` names and reads as a certificate or a CRL, a retrieved CRL's too; the order, each certificate once; a rejected file's bytes; the values add nothing else) and `a_path_included_certificates_and_crl_pem_are_left_out_when_absent_and_read_back` in `engine/tests/library_stability.rs` (the library's `Verification::answer` with each `Include`, made of the objects the result holds) and `include_certificates_lists_what_the_error_of_a_failed_entry_names` beside it.
+- `path-list`: a verified signature and a verified timestamp each name their signer in `signer` and their certificate path in `path`, a list from the signer to the configured root, each certificate an object with `sha256` and `subject`, as an error names a certificate ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)): the SHA-256 of the certificate's DER, and its subject as one text. The first name of `path` is the `signer` beside it, its last name is the anchor [PATH-012](path.md#path-012-the-reported-anchor-is-the-one-whose-constraints-accepted-the-path) reports, and `path` is left out, with the signature's `time`, where no path was required (`--integrity-only`); the signatures of a bundle member's answer have theirs. A subject whose Name is over 1,024 octets of DER is left out, and `subject_length` gives those octets in its place, as PATH-042 does in an error; one of 1,024 octets is written. The library's result gives each certificate as an object (`CertificatePath::certificates`), with the whole subject and every decoded field, and the paths that share a certificate share its object. A diagnostics choice, made without asking under AGENTS.md, "Ask the owner first", and Observed until this index is numbered. Cases `cli-path-list-*`; a decoded field of a certificate, the `rdns` of a name among them, is asserted by a `parse` case or by the Rust test that `tests/moved-assertions.tsv` names. Tests `a_path_names_the_certificates_of_the_chain_beside_it` in `tests/cli/include.rs` (every signer, timestamp and bundle member of six files, against the objects the library's result gives) and `rdp_signers_hold_one_report_of_a_shared_issuer_and_authority` in `engine/src/tests/rdp_fixtures.rs` (within one SignedData a certificate has one object for every path that names it) and `what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes` in `engine/src/tests/held_memory.rs` (two paths that end at one root share the root's).

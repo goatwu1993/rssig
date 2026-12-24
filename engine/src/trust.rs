@@ -1,4 +1,4 @@
-use alloc::{collections::BTreeSet, format, string::ToString, sync::Arc, vec, vec::Vec};
+use alloc::{collections::BTreeSet, format, string::ToString, sync::Arc, vec::Vec};
 /// What a verification reads of the roots and CRLs, once (LIMIT-T029).
 mod cache;
 #[cfg(test)]
@@ -65,11 +65,10 @@ pub(crate) mod written_names;
 mod webpki {}
 use crate::crypto::ALGORITHMS;
 use crate::domain::{
-    CertificateReport, CrlReport, DecidedWithoutNextUpdate, ErrorCode, NamedCertificate, OidReport,
-    RevocationMethod, RevocationReport, RevocationStatus, RevokedAfterSigning, Stage, TrustReport,
-    VerificationError,
+    ErrorCode, OidReport, RevocationMethod, RevocationStatus, Stage, VerificationError,
 };
 use crate::report::DecodedCertificate;
+use crate::result::{CertificatePath, Revocation};
 use crate::verify::budget::Budget;
 use anyhow::{Context, Result};
 pub(crate) use cache::TrustCache;
@@ -640,20 +639,24 @@ impl TrustStore {
         if let Some(error) = Self::undecodable_root(index, &roots, &requirements, leaf)? {
             return Err(error.into());
         }
-        let (chain, named) = Self::chain_report(leaf, &path, certificates, &roots)?;
         Ok(Trusted {
-            report: TrustReport {
+            path: CertificatePath {
+                certificates: Self::path_certificates(leaf, &path, certificates, &roots)?,
                 validation_time: requirements.validation_time,
+                time_from: requirements.time_from(),
                 lifetime_signing: requirements.lifetime_signing,
-                chain,
                 required_eku: OidReport::new(&requirements.eku_oid),
-                revocation: Self::revocation_report(
-                    revocation,
-                    state.decided_without_next_update(&crls),
-                    state.revoked_after_signing(&crls),
-                ),
+                revocation: Revocation {
+                    status: if revocation {
+                        RevocationStatus::Good
+                    } else {
+                        RevocationStatus::NotChecked
+                    },
+                    method: revocation.then_some(RevocationMethod::Crl),
+                },
+                decided_without_next_update: state.decided_without_next_update(&crls),
+                revoked_after_signing: state.revoked_after_signing(&crls),
             },
-            path: named,
         })
     }
 
@@ -666,10 +669,15 @@ impl TrustStore {
         if roots.undecodable(index)?.is_none() {
             return Ok(false);
         }
-        let (report, _) = roots
-            .report(index)?
+        let root = roots
+            .object(index)?
             .context("a path's anchor is no configured root")?;
-        Ok(passed_one || report.undecoded_extensions.is_empty())
+        // The three extensions a certificate's report lists when they do
+        // not decode (PATH-015), read as the report reads them.
+        let undecoded = root.basic_constraints().is_err()
+            || root.key_usage().is_err()
+            || root.extended_key_usage().is_err();
+        Ok(passed_one || !undecoded)
     }
 
     /// The failure of a path that ends at the configured root `index`, when
@@ -748,90 +756,57 @@ impl TrustStore {
             .applicable_crls(&self.crls, |issuer| crl_may_apply(issuer, &issuer_names))
     }
 
-    /// The accepted chain: the signer, the path's intermediates, and a
-    /// configured root representing the anchor actually selected. Each is
-    /// reported from the bytes it was decoded from (PATH-031): an
-    /// intermediate reaches the builder as the file holds it (PATH-032), so it
-    /// is found among the embedded `certificates` by those bytes. Each report
-    /// is the one every path through that certificate lists (LIMIT-T039).
-    /// Each is named as an error names a certificate (PATH-042), for a
-    /// report's `path`; the subject text of a name is one for the paths that
-    /// take the certificate from one SignedData, and a root's for those of
-    /// the verification (CLI-T021).
-    fn chain_report(
+    /// The accepted path's certificates as a result gives them: the leaf,
+    /// each intermediate, which the SignedData carries, and the configured
+    /// root, whose object every path of the verification that ends at it
+    /// shares.
+    fn path_certificates(
         leaf: &DecodedCertificate,
         path: &AcceptedPath,
         certificates: &[DecodedCertificate],
         roots: &cache::ReadRoots,
-    ) -> Result<(Vec<Arc<CertificateReport>>, Vec<NamedCertificate>)> {
-        let mut named = vec![NamedCertificate::of(leaf)];
-        let mut chain = vec![leaf.report()];
+    ) -> Result<Vec<crate::x509::Certificate>> {
+        let mut listed = Vec::with_capacity(path.intermediates.len() + 2);
+        listed.push(leaf.object());
         for intermediate in &path.intermediates {
             let embedded = embedded_certificate(certificates, intermediate.as_ref())
                 .context("the accepted path's intermediate is not an embedded certificate")?;
-            named.push(NamedCertificate::of(embedded));
-            chain.push(embedded.report());
+            listed.push(embedded.object());
         }
         // The first configured root the anchor stands for: equal
         // subject/key pairs may carry different anchor constraints. An
         // anchor that stands for none fails closed; the builder's never does
         // (`roots_are_tried_in_order_and_equal_ones_stand_together`).
-        let (root, name) = match path.anchor_roots.first() {
-            Some(index) => roots.report(*index)?,
+        let root = match path.anchor_roots.first() {
+            Some(index) => roots.object(*index)?,
             None => None,
         }
         .context("the accepted path's anchor stands for no configured root")?;
-        named.push(name);
-        chain.push(root);
-        Ok((chain, named))
+        listed.push(root);
+        Ok(listed)
     }
 
-    /// `decided_without_next_update` is empty without revocation: no CRL
-    /// was evaluated.
-    fn revocation_report(
-        revocation: bool,
-        decided_without_next_update: Vec<DecidedWithoutNextUpdate>,
-        revoked_after_signing: Vec<RevokedAfterSigning>,
-    ) -> RevocationReport {
-        RevocationReport {
-            status: if revocation {
-                RevocationStatus::Good
-            } else {
-                RevocationStatus::NotChecked
-            },
-            method: revocation.then_some(RevocationMethod::Crl),
-            decided_without_next_update,
-            revoked_after_signing,
-        }
-    }
-
-    /// Every loaded CRL by its digest and header, in the store's order, for
-    /// a result's `crls` (CRL-065). One the verification of `trust` judged is
-    /// reported from its loaded form (`CrlContent::report`, LIMIT-T044); any
-    /// other is decoded here, with the reader loading decoded it with
-    /// (`validate` in `loading.rs`), so this fails only if the two disagree.
-    pub(crate) fn crl_reports(&self, trust: &TrustCache) -> Result<Vec<CrlReport>> {
+    /// Every CRL the store holds, in its order, as a result gives them
+    /// (CRL-065): each shares the store's own octets, and one the
+    /// verification loaded is neither decoded nor hashed again.
+    pub(crate) fn crl_objects(&self, trust: &TrustCache) -> Result<Vec<crate::x509::Crl>> {
         self.crls
             .iter()
-            .map(|crl| {
-                let mut report = match trust.loaded_crl(crl) {
-                    Some(loaded) => loaded.report(),
-                    None => CrlReport::parse(crl)?,
-                };
-                // The store's own octets, shared: `include_crls` writes them.
-                report.der = crate::domain::HeldDer(vec![Arc::clone(crl)]);
-                Ok(report)
+            .map(|crl| match trust.loaded_crl(crl) {
+                Some(loaded) => Ok(loaded.object(Arc::clone(crl))),
+                None => {
+                    #[cfg(test)]
+                    crate::report::CRLS_DECODED.with(|decoded| decoded.set(decoded.get() + 1));
+                    crate::x509::Crl::shared(Arc::clone(crl)).map_err(crate::compat_error)
+                }
             })
             .collect()
     }
 }
 
-/// A path [`TrustStore::verify`] accepted: its report, and its certificates
-/// by name, for the `path` of the report that takes it (CLI-T021).
 #[derive(Debug)]
 pub(crate) struct Trusted {
-    pub(crate) report: TrustReport,
-    pub(crate) path: Vec<NamedCertificate>,
+    pub(crate) path: CertificatePath,
 }
 
 /// One chain-validation request for [`TrustStore::verify`].

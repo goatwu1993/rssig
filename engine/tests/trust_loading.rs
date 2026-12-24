@@ -1,19 +1,24 @@
 #![cfg(feature = "verify-core")]
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
+#[path = "common/whole.rs"]
+mod whole;
 use rssig_engine::{
-    TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind, TrustStore, VerifyOptions,
+    Include, TrustLoadErrorCode as Code, TrustLoadErrorKind as Kind, TrustStore, VerifyOptions,
 };
+use whole::Whole;
 
 const IMAGE: &[u8] = include_bytes!("../../tests/fixtures/good-pe64.exe");
 const ROOT: &[u8] = include_bytes!("../../tests/fixtures/root.der");
 const CRL: &[u8] = include_bytes!("../../tests/fixtures/good.crl");
 
+/// The whole result of `IMAGE` under `store`, or why it was rejected.
 fn verify(
     store: &TrustStore,
-) -> Result<serde_json::Value, rssig_engine::domain::VerificationError> {
+) -> Result<(serde_json::Value, String), rssig_engine::domain::VerificationError> {
     rssig_engine::verify_pe(IMAGE, &VerifyOptions::trusted(store, 1800000000))
-        .map(|report| serde_json::to_value(report).unwrap())
+        .map(|verification| verification.whole())
+        .map_err(rssig_engine::Rejection::into_error)
 }
 
 #[test]
@@ -126,13 +131,21 @@ fn repeated_der_and_pem_loads_preserve_reports_and_original_bytes() {
     );
     assert_eq!(verify(&store).unwrap(), before);
     let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
-    let trust = &before["signatures"][0]["trust"];
-    assert_eq!(trust["chain"][1]["der_hex"], hex(ROOT));
-    // A CRL is named by the digest of the bytes it was loaded from (CRL-065).
+    let options = VerifyOptions::trusted(&store, 1800000000);
+    let verification = rssig_engine::verify_pe(IMAGE, &options).unwrap();
+    assert_eq!(verification.whole(), before);
+    let path = verification.signatures()[0].result().unwrap().path();
+    assert_eq!(path.unwrap().certificates()[1].der(), ROOT);
+    // A CRL is named by the digest of the bytes it was loaded from (CRL-065),
+    // and the result holds those bytes: the CRLs it lists are the store's.
     use sha2::Digest;
-    assert_eq!(before["crls"].as_array().unwrap().len(), 1);
-    assert_eq!(before["crls"][0]["sha256"], hex(&sha2::Sha256::digest(CRL)));
-    assert_eq!(before["crls"][0]["role"], "supplied");
+    let sha256 = hex(&sha2::Sha256::digest(CRL));
+    assert_eq!(verification.crls().len(), 1);
+    assert_eq!(verification.crls()[0].sha256(), sha256);
+    assert_eq!(verification.crls()[0].der(), CRL);
+    let (answer, _) = before;
+    assert_eq!(answer["crls"].as_array().unwrap().len(), 1);
+    assert_eq!(answer["crls"][0]["sha256"], sha256);
 }
 
 #[test]
@@ -165,13 +178,20 @@ fn loaded_forged_crl_is_not_authenticated_even_with_revocation_disabled() {
         1800000000,
         rssig_engine::RevocationPolicy::Disabled,
     );
-    let report = serde_json::to_value(rssig_engine::verify_pe(IMAGE, &options).unwrap()).unwrap();
-    let sig = &report["signatures"][0];
-    assert_eq!(sig["revocation_checked"], false);
-    assert_eq!(sig["trust"]["revocation"]["status"], "not_checked");
+    let verification = rssig_engine::verify_pe(IMAGE, &options).unwrap();
+    let report = serde_json::to_value(verification.answer(Include::none().crls(true))).unwrap();
+    assert_eq!(report["policy"]["revocation"], "none");
+    let path = verification.signatures()[0].result().unwrap().path();
+    let revocation = path.unwrap().revocation();
+    assert_eq!(
+        serde_json::to_value(revocation.status).unwrap(),
+        "not_checked"
+    );
+    assert_eq!(revocation.method, None);
     // The forged CRL was not read, and no CRL is listed (CRL-065).
+    assert!(verification.crls().is_empty());
     assert!(report.get("crls").is_none());
-    assert!(sig["trust"]["revocation"].get("crls").is_none());
+    assert!(!report.to_string().contains("\"crls\""));
 }
 
 /// TRUST-002, TRUST-003, TRUST-004 and TRUST-006: each committed input the
@@ -473,7 +493,7 @@ fn a_pem_body_of_any_width_with_spaces_and_tabs_loads_its_exact_der() {
 /// and a verification that checks no revocation lists none.
 #[test]
 fn every_entry_point_lists_the_stores_crls_once() {
-    use rssig_engine::{VerificationBundle, VerificationError};
+    use rssig_engine::{Rejection, Verification};
     const TIME: u64 = 1_800_000_000;
     const OTHER: &[u8] = include_bytes!("../../tests/fixtures/crl-unrelated-1500-entries.crl");
     const RDP: &[u8] = include_bytes!("../../tests/fixtures/good-rdp-remote-auth.rdp");
@@ -491,7 +511,7 @@ fn every_entry_point_lists_the_stores_crls_once() {
     };
     let held = [sha256(OTHER), sha256(CRL)];
     assert!(held[0] > held[1]);
-    type Verified = Result<VerificationBundle, VerificationError>;
+    type Verified = Result<Verification, Rejection>;
     type Entry<'a> = (&'a str, Box<dyn Fn(&VerifyOptions<'_>) -> Verified + 'a>);
     let entries: &[Entry<'_>] = &[
         (
@@ -532,28 +552,41 @@ fn every_entry_point_lists_the_stores_crls_once() {
         let checked = verify(&VerifyOptions::trusted(&store, TIME)).unwrap();
         assert_eq!(
             checked
-                .crls
+                .crls()
                 .iter()
-                .map(|crl| crl.sha256.as_str())
+                .map(|crl| crl.sha256())
                 .collect::<Vec<_>>(),
             held,
             "{name}"
         );
-        let json = serde_json::to_string(&checked).unwrap();
+        for member in checked.bundle_members() {
+            assert!(member.crls().is_empty(), "{name}");
+        }
+        // An answer lists them when asked to, once, as the result holds them.
+        let with_crls = Include::none().crls(true);
+        let answer = serde_json::to_value(checked.answer(with_crls)).unwrap();
+        let listed: Vec<_> = answer["crls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|crl| crl["sha256"].as_str().unwrap())
+            .collect();
+        assert_eq!(listed, held, "{name}");
+        let json = answer.to_string();
         assert_eq!(json.matches("\"crls\":").count(), 1, "{name}");
         assert!(!json.contains("revoked_certificates"), "{name}");
         let mut unchecked = VerifyOptions::trusted(&store, TIME);
         unchecked.check_revocation = false;
         let unchecked = verify(&unchecked).unwrap();
-        assert!(unchecked.crls.is_empty(), "{name}");
+        assert!(unchecked.crls().is_empty(), "{name}");
         assert!(
-            !serde_json::to_string(&unchecked)
+            !serde_json::to_string(&unchecked.answer(with_crls))
                 .unwrap()
                 .contains("\"crls\""),
             "{name}"
         );
         let integrity = verify(&VerifyOptions::integrity_only(TIME)).unwrap();
-        assert!(integrity.crls.is_empty(), "{name}");
+        assert!(integrity.crls().is_empty(), "{name}");
     }
 }
 
@@ -603,7 +636,7 @@ fn a_unique_identifier_is_refused_where_it_is_first_read() {
         assert_eq!(files.len(), 2);
         for file in files {
             let error = rssig_engine::verify_pe(&file, &options).unwrap_err();
-            let error = serde_json::to_value(&error).unwrap();
+            let error = serde_json::to_value(error.error()).unwrap();
             assert_eq!(error["code"], code, "{field:02x?}: {error}");
             assert_eq!(error["stage"], stage, "{field:02x?}: {error}");
         }
@@ -644,7 +677,7 @@ fn a_unique_identifier_is_refused_where_it_is_first_read() {
         assert_eq!(files.len(), 2);
         for file in files {
             let error = rssig_engine::verify_pe(&file, &options).unwrap_err();
-            let error = serde_json::to_value(&error).unwrap();
+            let error = serde_json::to_value(error.error()).unwrap();
             assert_eq!(error["code"], code, "{what}: {error}");
             assert_eq!(error["stage"], stage, "{what}: {error}");
         }
@@ -660,7 +693,7 @@ fn a_unique_identifier_is_refused_where_it_is_first_read() {
         .iter()
         .map(|file| {
             let error = rssig_engine::verify_pe(file, &options).unwrap_err();
-            let error = serde_json::to_value(&error).unwrap();
+            let error = serde_json::to_value(error.error()).unwrap();
             [error["code"].clone(), error["stage"].clone()]
         })
         .collect();

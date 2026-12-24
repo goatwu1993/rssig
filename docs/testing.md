@@ -527,6 +527,7 @@ fields over prose. Commands, layout, coverage and CI are in
 | `src/crl.rs`, `src/roots.rs`, `src/cli.rs`, `src/cli/` unit tests | `rssig` | The default HTTP CRL source, OS root adapter, CLI internals, and the agreement of the runner's `PATH_OPTIONS` with the private Clap definition. |
 | `src/startup.rs` unit tests | `rssig` (the `rssig` binary's tests, `cargo test --bin rssig`) | The binary's startup probe of stdout: that its constructor ran before `main`, and how it classifies a descriptor (CLI-T019). |
 | `engine/tests/*.rs` | `rssig-engine` | The library API without the CLI: parsing, inspection, verification, policy, logging and trust loading. |
+| `engine/tests/result_members.rs` | `rssig-engine` | What `verify` cases asserted of members `rssig verify` does not print, asserted of the library's result on the same file and options ([Assertions that left a case](#assertions-that-left-a-case)). |
 | `engine/src/tests.rs`, `engine/src/tests/`, module unit tests | `rssig-engine` | Engine internals and the ignored fixture generators. |
 | `engine/src/tests/doc_examples.rs`, `src/tests/doc_examples.rs` | each its own (doc tests, under `cfg(doctest)`) | The Rust examples of the documents, run as doc tests (TEST-T050): the engine runs those of `README.md`, `docs/library.md` and `docs/logging.md`, the `rssig` package those of this document, which drive its CLI. See [Repository checks](#repository-checks), "Documentation examples". |
 
@@ -731,7 +732,7 @@ certificate, and x509-cert decodes it) is read by both CRL readers, and any
 difference is an rssig panic
 ([path differential](#path-differential), [CRL differential](#crl-differential));
 no such feature is in a product build; `engine/tests/chain_harness.rs` checks that it gives a signed file's chain
-the trust report the file's signature gets, and the `verify_chain` fuzz target
+the path (`CertificatePath`) the file's signature gets, and the `verify_chain` fuzz target
 covers it.
 `make lint` runs `make limbo-lint`: `scripts/lockfile-drift.sh limbo` (the
 check `fuzz/check.sh` makes for `fuzz/`), rustfmt and Clippy on the
@@ -1409,12 +1410,51 @@ Suite version 1 uses:
   text fragments that must each occur exactly once in stderr, so a diagnostic
   states each cause once.
 
+Whatever a case expects, the runner also holds its JSON output to three
+checks of `tests/spec.rs`:
+
+- No `null` anywhere (`check_no_null`, above).
+- Every error object, one with a `code` or a `message`, a per-file error or a
+  `crl_retrieval.failures` entry, has a `detail` equal to its `message`
+  (`check_detail_is_message`, [problems.md](problems.md)). A command
+  document's own `type`, `title` and `detail` carry no `code` and are no
+  error object. Neither is an entry of a `warnings` list: its `code` is of
+  the warnings' vocabulary, it says what qualifies an answer, and it has no
+  prose.
+- Every accepted result of a `verify` command without `--include` is within
+  the answer's size bound (`check_answer_size`,
+  [LIMIT-007](limit.md#limit-007-a-result-is-kept-only-within-the-report-limits)):
+  as compact JSON, at most 1 KiB, plus 1 KiB for each entry of `signatures`,
+  plus 8 KiB for each certificate the result names (a signature's `signer`,
+  each element of its `path`, and the same of its `timestamp`). Outside the
+  bound are `file`, `file_hex` and `ok`; `rdp`, `appx`, `crl_retrieval` and a
+  signature's `digests.page_hashes`, which grow with the file or the
+  retrieval; and the `error` of a signature that failed.
+  `specification_an_answer_over_its_size_bound_fails` holds that a result
+  over the bound fails its case.
+
+`every_kind_trusted_verification_accepts_is_accepted_without_revocation`
+(POLICY-008) reads the mode from the expected `policy`: a case pins an
+acceptance without revocation (`pins_an_acceptance_without_revocation`) when
+it is a `verify` command with `--no-revocation` and exit code 0 whose
+expected JSON gives every result `ok: true`, a `policy` whose `trust` is
+`roots` and whose `revocation` is `none`, and at least one signature, each
+`verified: true`; for an MSIX/AppX bundle, also at least one member, and the
+same `policy` and signatures of every member's `verification`. Every kind of
+input a case accepts with revocation needs such a case.
+
 Inputs are relative to the suite's fixtures directory. Root/CRL argument paths
 are relative to the suite file, as are explicit `fixtures/...` argv paths. The
 Rust adapter resolves them to absolute paths without changing global cwd. Each
 verification invocation returns exactly one JSON document on stdout. Command
 errors are plain text on stderr; help/version are plain text on stdout. Keep validation times, explicit
 roots, and local CRLs pinned so expected results are portable and offline.
+
+A result names its file by the path the command was given, so the size of a
+result grows with the path of the checkout. A case that a report limit
+decides (LIMIT-007) takes a limit with room for a fixtures directory of 160
+octets of path, and the runner fails at once, saying so, in a checkout that
+is deeper (`FIXTURES_PATH` in `tests/spec.rs`).
 
 The manifest pins the bytes, SHA-256, provenance, and intended outcomes of the
 fixtures. `cases` links identify declarative cases; optional `tests` links point
@@ -1533,8 +1573,7 @@ with a pattern.
 | Test-code documentation | `tests/repository/lint_doc.rs` (BUILD-T028, Unix). `lint_doc_tests_reports_the_docs_of_test_code` runs `scripts/lint-doc-tests.sh` on a workspace it writes, with real Cargo and rustdoc, and requires a broken link to be reported on a `#[test]` function (indented, with other attributes, in a binary, in an integration test), in a test target without a harness, on a `cfg(test)` helper and on a `#[doc(hidden)]` item, a link to a dev-dependency to resolve, the workspace's files to be unchanged, one without the broken links to pass (a `#[test]` outside a test module that uses a dev-dependency included), and a link on a `fn` in a function body or a `thread_local!` static to stay unreported. It runs the script with a `CDPATH`, `-g`, `-O` and `-l` in `RUSTFLAGS`, a compiler cache that is not there and relative paths to Cargo, rustc and rustdoc, and requires a held lock, a failing `find`, and a module or a member outside the copied directories to fail the run, and a second workspace sharing the target directory to get a copy of its own. The script does not apply the levels of a `[lints.rustdoc]` table, so `no_manifest_sets_rustdoc_lints` fails on a manifest that mentions rustdoc. |
 | Task tracking | `tests/repository/tasks.rs`. `TODO.md`: open entries only, each ID once, each number below its scope's row, each row's last taken just below its next one, each document of an open task; `an_open_entry_has_three_lines_or_is_listed_and_has_not_grown`. `CHANGELOG.md`: `the_changelog_is_one_line_a_pull_request_in_three_groups` has its form, and `each_other_form_of_a_changelog_line_is_named` breaks each rule. It cannot see a new task that takes an old, lower number. |
 | Milestones | `tests/repository/milestones.rs` (BUILD-T036). `every_milestone_file_lists_each_task_once_and_names_its_release_task` has the form of `milestones/*.txt`; `every_open_entry_is_written_as_the_status_script_reads_it`; `an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists`, so that no counted task waits for one outside the count; `the_status_script_counts_a_milestone_from_the_tree` (Unix) runs `scripts/status.sh` on a scratch tree, its `gh` filter with `jq` where that is installed, as on CI's runner; `the_status_script_lists_each_scheduled_fuzz_run_until_it_is_handled` (Unix; BUILD-T045) does so for the [scheduled fuzz runs](fuzzing.md#a-scheduled-run-to-handle); `every_handled_fuzz_run_says_what_became_of_it` has the form of `fuzz/handled-runs.txt`. |
-| Homes of decoded-field checks | `tests/repository/decoded_field_homes.rs` (INSPECT-T006). `tests/decoded-field-homes.tsv` names, for each check a `verify` case makes of a decoded field in a certificate's or a CRL's report, the `parse` case or the Rust test that makes the same check, until the redesigned result ([limit-t043.md](tasks/limit-t043.md#tests)) removes the member; its last step deletes the table and this test. `every_row_names_a_check_a_verify_case_makes_and_a_home_that_makes_it`: each row names a `verify` case and an assertion of it that the rule in the file counts; a `case:<id>:<pointer>` home is a `parse` case on the same file that makes, at that pointer, an assertion of the same kind, of the same member of a certificate and with the same value, and of the same certificate where both cases assert its `sha256` (where one does not, the cases' whole output, which the case runner writes to the file `RSSIG_SPEC_REPORT` names, gives the `sha256` of both; the script that compared every row is in `docs/tasks/inspect-t006.md` at commit `019386d`); a `test:<file>::<function>` home is a function in the tree; and a case the table names has a row for each of its counted checks. So a change that removes or renames a listed assertion, case or test changes the table with it. A `verify` case the table does not name may assert a decoded field without a row: `cargo test --locked --test repository every_counted_check_has_a_row -- --ignored` is the recount, run on demand. A step that takes such an assertion out of its case moves its row to `tests/moved-assertions.tsv` (the next row), as CLI-T021 did for the checks under `trust/chain`. |
-| Assertions that left a case | `tests/repository/moved_assertions.rs` (CLI-T021). `tests/moved-assertions.tsv` holds one row for each assertion a step of the redesigned result ([limit-t043.md](tasks/limit-t043.md#tests), "The guard for assertions") took out of a `verify` case: the case, the kind (`json`, `json_absent`, `contains`, or `length` for the length a list was asserted at), the pointer, and the home that makes the assertion now, written as the row above writes one. `every_row_names_an_assertion_that_left_its_case_and_a_home_that_is_there`: the case is a `verify` case that asserts nothing at the pointer any more; a `case:<id>:<pointer>` home is a case that holds an assertion of the row's kind there, and a `test:<file>::<function>` home a function in the tree; and an assertion of what `path` gives of a `trust.chain` (the list, an element, a `sha256`, a subject) has its home at the same place of `path` in the same case. So a change that renames such a case or test, or moves the assertion again, changes the row. `no_verify_case_asserts_under_a_chain`: no `verify` case asserts at or under a `trust/chain`, by `json`, `json_absent` or `contains`, so one added after the move is written against `path`. The table cannot show that no assertion left without a row: the step's pull request gives the script that compares the cases before and after it in its description (CLI-T021: PR #401), and its reviewer runs it again. Neither the script nor this test compares the value a decoded field was asserted at with its home's: the recount of the table above does while the assertion is in its case, and is run before a row moves here. The rows of LIMIT-T053, which merged before the table was there, were copied from the description of PR #408. |
+| Assertions that left a case | `tests/repository/moved_assertions.rs`, over `tests/moved-assertions.tsv` ([Assertions that left a case](#assertions-that-left-a-case) has the table's form and its homes). `every_row_names_an_assertion_that_left_its_case_and_a_home_that_is_there`; `no_verify_case_asserts_under_a_chain`; `a_row_is_wrong_when_its_assertion_is_still_made_or_its_home_is_not_there` and `only_what_path_gives_of_a_chain_has_its_home_there` feed rows of each right and each wrong form. |
 | Forms | `tests/repository/forms.rs` (DOC-T034). `every_task_document_has_the_form_or_is_listed_and_has_not_grown`; `the_description_given_has_the_form`, which `make pr-check` runs on a description; `the_templates_and_the_table_of_limits_are_those_checked`. A test named for each fault breaks the form in that way. |
 | Citations | `tests/repository/harness.rs`. `words_quoted_from_agents_md_and_testing_md_are_in_them`: words that a file under `docs/` or `.claude/skills/` quotes right after it names AGENTS.md or testing.md, or before the name with "in" or "of", are in that document. One or two quoted words also start a heading, a paragraph, an item or a cell. A code span cites nothing, so a command's words go in one. |
 | Harness version | `tests/repository/harness.rs`. `the_harness_version_is_the_history_pages_last`: the first line under the title of `docs/harness.md` begins "Version <number> " and links `docs/harness-history.md`, and the headings under that page's "Versions" are `### <number>: ...`, numbered from 1 with none left out or repeated, the last being that number. A later line of `docs/harness.md` that begins "Version <number>", and a `### <number>` heading of the page outside "Versions", fail too. It cannot tell a change that should have raised the number and did not (DOC-T046). |
@@ -1643,6 +1682,69 @@ It takes from seconds to somewhat over a minute; for
 file, whose tests make such runs, some minutes. Its status is 0 whatever it lists, so it decides nothing. It
 fails when a test fails with nothing broken, alone or beside others, or the copy
 does not compile as it is.
+
+### Assertions that left a case
+
+`rssig verify` prints an answer (`schema_version` 2): who signed, by subject
+and SHA-256, and no decoded certificate or CRL. A `verify` case asserts only
+what the answer holds, so an assertion a case made of another member is made
+somewhere else, and `tests/moved-assertions.tsv` says where. The table has one
+row for each assertion that left a `verify` case because the answer does not
+hold its member. Its fields, separated by tabs, are `case`, `kind`,
+`pointer`, `home` and, for some rows, `value`:
+
+- `case`: the ID of the `verify` case.
+- `kind`: the member of `expect` that held the assertion (`json`,
+  `json_absent`, `contains`), or `length` for the length a list was asserted
+  at.
+- `pointer`: an RFC 6901 JSON Pointer into the result the case asserted, not
+  into the answer: `/results/0/signatures/0/trust/required_eku/oid` names a
+  member no answer has.
+- `home`: what makes the assertion, in one of three forms.
+  `case:<id>:<pointer>` is a case that makes it at that pointer, a `verify`
+  case of a member the answer has under another name or a `parse` case of a
+  decoded field. `test:<file>::<function>` is a Rust test.
+  `reason:<name>` says why nothing has to make it; the names are the list
+  `REASONS` in `tests/repository/moved_assertions.rs`, each for one member.
+  It holds `one-role`: a CRL of a result had one role, `supplied`, whichever
+  CRL of the trust store it was (TRUST-006), so the member told nothing
+  apart.
+- `value`: the value the case asserted, as JSON, on a row whose home is the
+  library test below and whose kind is not `json_absent`, and on no other.
+
+A row whose home is
+`test:engine/tests/result_members.rs::the_library_gives_what_a_case_asserted_of_a_member_the_answer_leaves_out`
+is an assertion of a member the library's result gives and the command does
+not print: a certificate's decoded fields, the certificates a signature
+carries, a path's purpose and its lifetime-signing mark, a CRL's header. That
+test runs the library on the case's file under the case's options, read from
+the case's command as `rssig verify` reads them, builds a document from the
+library's objects (`VerifiedSignature`, `CertificatePath`, `Timestamp`,
+`x509::Certificate` through `inspect::certificate`, `x509::Crl`) laid out as
+the result the case asserted was, and asserts each such row of it: the value
+at the pointer for `json`, the fragment for `contains`, the list's length for
+`length`, and for `json_absent` that the member's parent is an object without
+it. The document holds the verified signatures in their order and the CRLs
+of `Verification::crls`. A case the test cannot run (more than one file, a
+CRL source, an option it does not read, a file the library rejects) fails
+it, and its rows take another home.
+`a_row_fails_when_the_library_gives_something_else` holds that each kind of
+row can fail.
+
+The repository test (`tests/repository/moved_assertions.rs`, in the table
+above) holds each row to an assertion that is gone from its case and to a
+home that is there, and fails a `verify` case that asserts under a
+`trust/chain`: a case asserts a path by `path`, its certificates by `sha256`
+and `subject`. So:
+
+- a change that renames a case or a test a row names renames it in the row;
+- a change that removes an assertion from a `verify` case adds a row for it,
+  or repoints the assertion in the same case, so that none leaves unseen;
+- a change that moves an assertion again gives its row the new home.
+
+The table cannot show that no assertion left without a row: the reviewer of
+a pull request that removes assertions compares the cases before and after
+it.
 
 ### Skill field limits
 

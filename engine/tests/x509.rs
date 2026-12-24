@@ -1,12 +1,12 @@
 //! The certificate and CRL objects of `rssig_engine::x509` (LIB-T037),
 //! through the public interface alone: what `from_der` accepts, what the
-//! readers give beside the reports a verification writes, and how the
-//! objects compare, clone and print.
+//! readers give beside the report of a certificate a verification gives, and
+//! how the objects compare, clone and print.
 #![cfg(feature = "verify")]
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
 use rssig_engine::{
-    TrustLoadErrorCode, TrustStore, VerifyOptions,
+    CertificatePath, Include, TrustLoadErrorCode, TrustStore, Verification, VerifyOptions,
     domain::{DistinguishedName, UndecodedReason},
     inspect,
     x509::{Certificate, Crl, DecodeError},
@@ -51,48 +51,38 @@ fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", sha2::Sha256::digest(bytes))
 }
 
-/// Every certificate report in `value`: an object with `der_hex`, `sha256`
-/// and `subject`, wherever a result holds one.
-fn certificate_reports<'a>(value: &'a Value, found: &mut Vec<&'a Value>) {
-    match value {
-        Value::Object(members) => {
-            if ["der_hex", "sha256", "subject"]
-                .iter()
-                .all(|member| members.contains_key(*member))
-            {
-                found.push(value);
-            }
-            for member in members.values() {
-                certificate_reports(member, found);
-            }
+/// Every certificate object `verification` gives, wherever it holds one:
+/// of each verified signature the signer, the certificates its SignedData
+/// carries, its path, and its timestamp's signer, token certificates and
+/// path; then the same of each bundle member.
+fn certificate_objects(verification: &Verification, found: &mut Vec<Certificate>) {
+    for signature in verification.verified() {
+        found.push(signature.signer().clone());
+        found.extend_from_slice(signature.certificates());
+        if let Some(timestamp) = signature.timestamp() {
+            found.push(timestamp.signer().clone());
+            found.extend(timestamp.certificates());
         }
-        Value::Array(items) => {
-            for item in items {
-                certificate_reports(item, found);
-            }
-        }
-        _ => {}
+    }
+    let mut found_paths = Vec::new();
+    paths(verification, &mut found_paths);
+    for path in found_paths {
+        found.extend_from_slice(path.certificates());
+    }
+    for member in verification.bundle_members() {
+        certificate_objects(member, found);
     }
 }
 
-/// Every `chain` in `value`: the certificate reports of a path a result
-/// holds, the signer's or TSA's first and the root's last.
-fn chains<'a>(value: &'a Value, found: &mut Vec<&'a Vec<Value>>) {
-    match value {
-        Value::Object(members) => {
-            for (name, member) in members {
-                match member {
-                    Value::Array(chain) if name == "chain" => found.push(chain),
-                    _ => chains(member, found),
-                }
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                chains(item, found);
-            }
-        }
-        _ => {}
+/// Every path `verification` holds, a signer's or a TSA's: the signer's or
+/// TSA's certificate first and the root's last.
+fn paths<'a>(verification: &'a Verification, found: &mut Vec<&'a CertificatePath>) {
+    for signature in verification.verified() {
+        found.extend(signature.path());
+        found.extend(signature.timestamp().and_then(|timestamp| timestamp.path()));
+    }
+    for member in verification.bundle_members() {
+        paths(member, found);
     }
 }
 
@@ -224,10 +214,10 @@ fn store() -> TrustStore {
     store
 }
 
-/// A certificate a verification reports, decoded again from the report's
-/// `der_hex`, is an object whose report is that report and whose readers
-/// give its members: the signer, the certificates a file carries, a path
-/// with its root, and a timestamp's, of several formats.
+/// A certificate a verification gives, decoded again from its `der`, is
+/// the same object, whose report is the given one's and whose readers give
+/// that report's members: the signer, the certificates a file carries, a
+/// path with its root, and a timestamp's, of several formats.
 #[test]
 fn a_certificate_object_reads_as_the_report_a_verification_gives() {
     let store = store();
@@ -251,28 +241,30 @@ fn a_certificate_object_reads_as_the_report_a_verification_gives() {
     let mut distinct = HashSet::new();
     let mut paths_to_root = 0;
     for result in results {
-        let result = serde_json::to_value(result.unwrap()).unwrap();
-        let mut paths = Vec::new();
-        chains(&result, &mut paths);
-        paths_to_root += paths
+        let result = result.unwrap();
+        let mut found = Vec::new();
+        paths(&result, &mut found);
+        paths_to_root += found
             .iter()
-            .filter(|path| {
-                path.last()
-                    .is_some_and(|last| unhex(last["der_hex"].as_str().unwrap()) == ROOT)
-            })
+            .filter(|path| path.anchor().is_some_and(|last| last.der() == ROOT))
             .count();
-        let mut reports = Vec::new();
-        certificate_reports(&result, &mut reports);
-        assert!(!reports.is_empty());
-        for report in reports {
+        let mut given = Vec::new();
+        certificate_objects(&result, &mut given);
+        assert!(!given.is_empty());
+        for given in given {
+            let report = serde_json::to_value(inspect::certificate(&given)).unwrap();
             let der = unhex(report["der_hex"].as_str().unwrap());
+            assert_eq!(der, given.der());
             let certificate = Certificate::from_der(&der).unwrap();
+            assert_eq!(certificate, given);
             assert_eq!(
                 serde_json::to_value(inspect::certificate(&certificate)).unwrap(),
-                *report
+                report
             );
-            readers_beside_report(&certificate, report);
+            readers_beside_report(&certificate, &report);
+            readers_beside_report(&given, &report);
             assert_eq!(certificate.sha256(), sha256(&der));
+            assert_eq!(given.sha256(), sha256(&der));
             distinct.insert(certificate);
         }
     }
@@ -282,9 +274,9 @@ fn a_certificate_object_reads_as_the_report_a_verification_gives() {
     assert!(distinct.len() >= 4, "only {} certificates", distinct.len());
 }
 
-/// A CRL object gives what a result's `crls` lists of the same CRL
-/// (CRL-065), member by member; `role` says that the trust store held it and
-/// is no reader.
+/// A CRL object decoded from a CRL's bytes gives what the object a result
+/// lists of the same CRL gives (CRL-065), reader by reader, and an answer
+/// asked for the CRLs lists each by that digest and as that PEM.
 #[test]
 fn a_crl_object_reads_as_a_result_lists_it() {
     let store = store();
@@ -293,26 +285,36 @@ fn a_crl_object_reads_as_a_result_lists_it() {
         &VerifyOptions::trusted(&store, TIME),
     )
     .unwrap();
-    let result = serde_json::to_value(result).unwrap();
-    let listed = result["crls"]
-        .as_array()
-        .expect("the result lists its CRLs");
+    let listed = result.crls();
     assert_eq!(listed.len(), 2);
-    let mut with_next_update = 0;
-    for (der, entry) in [ROOT_CRL, INTERMEDIATE_CRL].into_iter().zip(listed) {
-        let crl = Crl::from_der(der).unwrap();
-        assert_eq!(crl.der(), der);
-        assert_eq!(crl.sha256(), sha256(der));
-        let read = json!({
+    let answer = serde_json::to_value(result.answer(Include::none().crls(true))).unwrap();
+    let printed = answer["crls"]
+        .as_array()
+        .expect("the answer lists its CRLs");
+    assert_eq!(printed.len(), 2);
+    let read = |crl: &Crl| {
+        json!({
             "sha256": crl.sha256(),
             "issuer": crl.issuer(),
             "this_update": crl.this_update(),
             "next_update": crl.next_update(),
             "signature_algorithm": crl.signature_algorithm(),
             "extensions": crl.extensions(),
-            "role": "supplied",
-        });
-        assert_eq!(read, *entry);
+        })
+    };
+    let mut with_next_update = 0;
+    let held = [ROOT_CRL, INTERMEDIATE_CRL].into_iter();
+    for ((der, entry), printed) in held.zip(listed).zip(printed) {
+        let crl = Crl::from_der(der).unwrap();
+        assert_eq!(crl.der(), der);
+        assert_eq!(crl.sha256(), sha256(der));
+        assert_eq!(entry.der(), der);
+        assert_eq!(crl, *entry);
+        assert_eq!(read(&crl), read(entry));
+        assert_eq!(
+            *printed,
+            json!({ "sha256": crl.sha256(), "pem": crl.to_pem() })
+        );
         with_next_update += usize::from(crl.next_update().is_some());
     }
     assert!(with_next_update > 0);

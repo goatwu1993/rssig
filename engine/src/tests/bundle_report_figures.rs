@@ -805,7 +805,11 @@ pub(super) fn json(value: &impl serde::Serialize) -> usize {
     count.0
 }
 
-fn run(input: Input, file: &[u8], today: bool) -> Result<VerificationBundle, VerificationError> {
+fn run(
+    input: Input,
+    file: &[u8],
+    today: bool,
+) -> Result<crate::Verification, crate::result::Rejection> {
     let mut store = store_with_crl(LATER, &[]);
     store.add_roots(&bare_root()).unwrap();
     if matches!(input.holds, Holds::SignatureSearches) {
@@ -818,11 +822,12 @@ fn run(input: Input, file: &[u8], today: bool) -> Result<VerificationBundle, Ver
         ..opts((!integrity_only).then_some(&store), revocation)
     };
     verify_inner_budget(file, &options, Format::Appx, &budget(today)).map_err(|error| {
-        VerificationError::from_internal(
+        let error = VerificationError::from_internal(
             error,
             crate::domain::ErrorCode::InternalError,
             crate::domain::Stage::Cms,
-        )
+        );
+        crate::result::Rejection::new(error, crate::domain::Policy::of(&options, false))
     })
 }
 
@@ -864,9 +869,17 @@ fn print_row(input: Input, today: bool, ends: &str) {
     let (before, spent) = (peak(), processor_time());
     let start = std::time::Instant::now();
     let result = run(input, &file, today);
-    let (took, after) = (start.elapsed(), peak());
-    let spent = processor_time() - spent;
-    let size = result.as_ref().map_or_else(json, json);
+    let (took, spent) = (start.elapsed(), processor_time() - spent);
+    // The peak is of the result and the answer its JSON is written from.
+    let answer = match &result {
+        Ok(result) => Ok(result.answer(crate::Include::none())),
+        Err(rejection) => Err(rejection.answer()),
+    };
+    let after = peak();
+    let size = match &answer {
+        Ok(answer) => json(answer),
+        Err(answer) => json(answer),
+    };
     let ended = ending(&result);
     let shape = input
         .members

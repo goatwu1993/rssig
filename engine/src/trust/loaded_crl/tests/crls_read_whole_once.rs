@@ -1,11 +1,12 @@
-//! LIMIT-T044: what a search needs of a whole CRL (its SHA-256, its report,
+//! LIMIT-T044: what a search needs of a whole CRL (its SHA-256, its header,
 //! what the entries it holds for a certificate say) is read once for a
 //! verification, and is what a fresh reading gives.
 use crate::VerifyOptions;
 use crate::format::Format;
+use crate::result::CertificatePath;
 use crate::trust::counts;
 use crate::trust::loaded_crl::*;
-use crate::trust::revocation::tests::{REVOKING, at, edited, reason};
+use crate::trust::revocation::tests::{REVOKING, at, crl_header, edited, reason};
 use crate::trust::revocation::{CRL_ENTRIES, CRL_ENTRIES_OMITTED, NamedCrl, reported};
 use crate::trust::rssig_path::tests::forge;
 use crate::trust::*;
@@ -37,7 +38,7 @@ fn verified(
     pe: &[u8],
     store: &TrustStore,
     budget: &Budget,
-) -> Result<crate::domain::VerificationBundle, VerificationError> {
+) -> Result<crate::result::Verification, VerificationError> {
     verify_inner_budget(pe, &VerifyOptions::trusted(store, AT), Format::Pe, budget).map_err(
         |error| VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms),
     )
@@ -91,7 +92,7 @@ pub(in crate::trust) fn searched(
     certificates: &[DecodedCertificate],
     signed_at: Option<u64>,
     budget: &Budget,
-) -> Result<TrustReport, VerificationError> {
+) -> Result<CertificatePath, VerificationError> {
     let request = ChainRequest {
         leaf,
         certificates,
@@ -107,10 +108,34 @@ pub(in crate::trust) fn searched(
     };
     store
         .verify(request, budget)
-        .map(|trusted| trusted.report)
+        .map(|trusted| trusted.path)
         .map_err(|error| {
             VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms)
         })
+}
+
+/// Everything the accepted path `path` gives: its certificates as their
+/// reports, what it was judged for and at, how revocation was decided, and
+/// what its warnings are made of.
+pub(in crate::trust) fn path_json(path: &CertificatePath) -> serde_json::Value {
+    let chain: Vec<_> = path
+        .certificates()
+        .iter()
+        .map(crate::x509::Certificate::report)
+        .collect();
+    serde_json::json!({
+        "validation_time": path.validation_time(),
+        "time_from": path.time_from(),
+        "lifetime_signing": path.lifetime_signing(),
+        "required_eku": path.required_eku(),
+        "chain": chain,
+        "revocation": {
+            "status": path.revocation().status,
+            "method": path.revocation().method,
+            "decided_without_next_update": format!("{:?}", path.decided_without_next_update),
+            "revoked_after_signing": format!("{:?}", path.revoked_after_signing),
+        },
+    })
 }
 
 /// Both searches of a file, its signer's and its TSA's, and the result's
@@ -145,26 +170,23 @@ fn a_crl_two_searches_and_the_result_name_is_hashed_once() {
         assert_eq!(budget.path_searches.used(), 2);
         let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(crl));
         assert_eq!(bundle.crls.len(), 1);
-        assert_eq!(bundle.crls[0].sha256, sha256);
-        let signature = &bundle.signatures[0];
+        assert_eq!(bundle.crls[0].sha256(), sha256);
+        let signature = bundle.signatures[0].result().unwrap();
         let named: Vec<_> = [
-            signature.trust.as_ref(),
-            signature
-                .timestamp_verification
-                .as_ref()
-                .and_then(|timestamp| timestamp.trust.as_ref()),
+            signature.path(),
+            signature.timestamp().and_then(|timestamp| timestamp.path()),
         ]
         .into_iter()
-        .map(|trust| &trust.unwrap().revocation)
+        .map(Option::unwrap)
         .collect();
         let without_next_update: Vec<_> = named
             .iter()
-            .flat_map(|report| &report.decided_without_next_update)
+            .flat_map(|path| &path.decided_without_next_update)
             .map(|decided| &decided.crl_sha256)
             .collect();
         let after_signing: Vec<_> = named
             .iter()
-            .flat_map(|report| &report.revoked_after_signing)
+            .flat_map(|path| &path.revoked_after_signing)
             .map(|listed| &listed.crl_sha256)
             .collect();
         assert_eq!(without_next_update, vec![&sha256; without]);
@@ -243,7 +265,7 @@ pub(in crate::trust) fn fixture(name: &str) -> Vec<u8> {
     .unwrap_or_else(|error| panic!("{name}: {error}"))
 }
 
-/// The report made from a CRL's loaded form is the one its bytes decode
+/// The object made from a CRL's loaded form is the one its bytes decode
 /// to, for every committed CRL that loads: among them ones without
 /// nextUpdate, which the CRL reader judges through a copy with another
 /// (`rssig_crl::read`). One it cannot judge is in
@@ -261,10 +283,17 @@ fn a_loaded_crl_reports_what_its_bytes_decode_to() {
         let Ok(crl) = LoadedCrl::load(&bytes) else {
             continue;
         };
-        let json = |report: CrlReport| serde_json::to_string(&report).unwrap();
-        let decoded = json(CrlReport::parse(&bytes).unwrap());
-        assert_eq!(json(crl.report()), decoded, "{name}");
-        assert_eq!(json(crl.report()), decoded, "{name}, again");
+        let json = |object: crate::x509::Crl| {
+            assert_eq!(object.der(), bytes, "{name}");
+            serde_json::to_string(&crl_header(&object)).unwrap()
+        };
+        let decoded = json(crate::x509::Crl::from_der(&bytes).unwrap());
+        assert_eq!(json(crl.object(bytes.as_slice().into())), decoded, "{name}");
+        assert_eq!(
+            json(crl.object(bytes.as_slice().into())),
+            decoded,
+            "{name}, again"
+        );
         loaded += 1;
         without += usize::from(crl.tbs.next_update.is_none());
     }
@@ -390,7 +419,7 @@ fn a_failure_reports_a_crl_alike_in_a_first_and_a_later_search() {
         assert_eq!(failure["code"], code, "{crls:?}");
         let details = &failure["details"];
         assert_eq!(details.get("reason").and_then(|v| v.as_str()), reason);
-        let decoded = serde_json::to_value(CrlReport::parse(der[0]).unwrap()).unwrap();
+        let decoded = crl_header(&crate::x509::Crl::from_der(der[0]).unwrap());
         assert_eq!(details["crl"], decoded, "{crls:?}");
         assert_eq!(
             details.get(CRL_ENTRIES).is_some(),
@@ -426,7 +455,7 @@ fn a_serial_listed_many_times_is_judged_once_for_all_searches() {
             match result {
                 Ok(report) => {
                     assert_eq!(listed, 0, "{code} {signed_at:?}");
-                    let dated = report.revocation.revoked_after_signing.len();
+                    let dated = report.revoked_after_signing.len();
                     assert_eq!(dated, usize::from(!released));
                 }
                 Err(error) => {
@@ -763,7 +792,7 @@ fn a_failure_names_a_small_crl_as_a_result_lists_it() {
         else {
             continue;
         };
-        let full = serde_json::to_value(crl.report()).unwrap();
+        let full = crl_header(&crl.object(crl.bytes.as_slice().into()));
         let held = serde_json::to_value(crl.failure_report()).unwrap();
         for same in ["sha256", "this_update", "next_update", "role"] {
             assert_eq!(held.get(same), full.get(same), "{name}");

@@ -49,9 +49,11 @@ use core::fmt;
 pub struct Certificate(Arc<HeldCertificate>);
 
 struct HeldCertificate {
-    der: Vec<u8>,
+    /// Shared with the verification that decoded it, when one did.
+    der: Arc<[u8]>,
     sha256: String,
-    certificate: x509_cert::Certificate,
+    /// Shared as `der` is: a result holds one decoding of a certificate.
+    certificate: Arc<x509_cert::Certificate>,
 }
 
 impl Certificate {
@@ -67,9 +69,9 @@ impl Certificate {
         let certificate = crate::oid::certificate_from_der(der)
             .map_err(|error| DecodeError::new(Decoded::Certificate, error.into()))?;
         Ok(Self(Arc::new(HeldCertificate {
-            der: der.to_vec(),
+            der: der.into(),
             sha256: hex(&Hash::Sha256.digest(der)),
-            certificate,
+            certificate: Arc::new(certificate),
         })))
     }
 
@@ -155,6 +157,35 @@ impl Certificate {
         report::extended_key_usage(self.tbs())
     }
 
+    /// The object of a certificate a verification decoded, which shares
+    /// the octets and the decoding, and takes the digest the verification
+    /// made of those octets: nothing is decoded or hashed again.
+    pub(crate) fn shared(
+        der: Arc<[u8]>,
+        certificate: Arc<x509_cert::Certificate>,
+        sha256: &str,
+    ) -> Self {
+        Self(Arc::new(HeldCertificate {
+            der,
+            sha256: sha256.into(),
+            certificate,
+        }))
+    }
+
+    /// The decoded certificate, for the engine's own judgements.
+    #[cfg(feature = "appx")]
+    pub(crate) fn decoded(&self) -> &x509_cert::Certificate {
+        &self.0.certificate
+    }
+
+    /// The certificate as a result names one (PATH-042): its SHA-256 and
+    /// its subject, or the subject's length when its DER is over the cut.
+    pub(crate) fn named(&self) -> crate::domain::NamedCertificate {
+        crate::domain::NamedCertificate::named(&self.0.certificate, &self.0.sha256, || {
+            report::name_display(&self.tbs().subject).into()
+        })
+    }
+
     /// Its report, which [`crate::inspect::certificate`] returns.
     pub(crate) fn report(&self) -> CertificateReport {
         CertificateReport::new(&self.0.certificate, &self.0.der)
@@ -176,7 +207,8 @@ impl Certificate {
 pub struct Crl(Arc<HeldCrl>);
 
 struct HeldCrl {
-    der: Vec<u8>,
+    /// Shared with the trust store that held it, when one did.
+    der: Arc<[u8]>,
     sha256: String,
     issuer: x509_cert::name::Name,
     this_update: u64,
@@ -193,20 +225,42 @@ impl Crl {
     /// nor on its issuer's name, as [`Certificate::from_der`] does on a
     /// certificate's (PATH-041).
     pub fn from_der(der: &[u8]) -> Result<Self, DecodeError> {
-        let crl = crate::oid::crl_from_der(der)
-            .map_err(|error| DecodeError::new(Decoded::Crl, crate::compat_error(error)))?;
-        let tbs = crl.tbs_cert_list;
-        Ok(Self(Arc::new(HeldCrl {
-            der: der.to_vec(),
-            sha256: hex(&Hash::Sha256.digest(der)),
-            issuer: tbs.issuer,
+        Self::shared(der.into())
+            .map_err(|error| DecodeError::new(Decoded::Crl, crate::compat_error(error)))
+    }
+
+    /// The object of a CRL whose octets something else holds, which it
+    /// shares: a trust store's, in a verification's result.
+    pub(crate) fn shared(der: Arc<[u8]>) -> ::der::Result<Self> {
+        let crl = crate::oid::crl_from_der(&der)?;
+        let sha256 = hex(&Hash::Sha256.digest(&der));
+        Ok(Self::of(
+            der,
+            &crl.tbs_cert_list,
+            &crl.signature_algorithm.oid,
+            sha256,
+        ))
+    }
+
+    /// The object of a CRL already decoded from `der`, whose SHA-256 is
+    /// `sha256`, in hex: nothing is decoded or hashed again.
+    pub(crate) fn of(
+        der: Arc<[u8]>,
+        tbs: &x509_cert::crl::TbsCertList,
+        signature_algorithm: &::der::asn1::ObjectIdentifier,
+        sha256: String,
+    ) -> Self {
+        Self(Arc::new(HeldCrl {
+            der,
+            sha256,
+            issuer: tbs.issuer.clone(),
             this_update: tbs.this_update.to_unix_duration().as_secs(),
             next_update: tbs
                 .next_update
                 .map(|time| time.to_unix_duration().as_secs()),
-            signature_algorithm: crl.signature_algorithm.oid,
-            extensions: tbs.crl_extensions.unwrap_or_default(),
-        })))
+            signature_algorithm: *signature_algorithm,
+            extensions: tbs.crl_extensions.clone().unwrap_or_default(),
+        }))
     }
 
     /// The bytes it was decoded from.

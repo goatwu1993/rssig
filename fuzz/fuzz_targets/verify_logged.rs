@@ -46,7 +46,7 @@ fuzz_target!(|data: &[u8]| {
             match (logged, plain) {
                 (Ok(_), Ok(_)) => all_accepted |= signatures == SignaturePolicy::All,
                 (Err(logged), Err(plain)) => {
-                    assert_eq!(logged.code, plain.code);
+                    assert_eq!(logged.error().code, plain.error().code);
                     assert!(!all_accepted, "`any` rejected what `all` accepted");
                 }
                 _ => panic!("a logger changed the verification outcome"),

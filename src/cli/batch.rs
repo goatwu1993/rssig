@@ -2,7 +2,7 @@
 //! Operations receive bytes and a filename hint; this layer owns no crypto policy.
 use anyhow::Result;
 use rssig_engine::domain::{
-    CommandName, CommandReport, ErrorCode, FileFailure, Stage, VerificationError,
+    CommandName, CommandReport, ErrorCode, FileFailure, RejectedAnswer, Stage, VerificationError,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -162,11 +162,27 @@ fn unserializable(error: &serde_json::Error) -> VerificationError {
 /// The most bytes of a serializer's error text an `internal_error` keeps.
 const UNSERIALIZABLE_TEXT_BYTES: usize = 1024;
 
-pub(super) fn execute<T, S: Serialize>(
+/// Why a file has no success report: an error alone, or what a verification
+/// that rejected the file answers (LIMIT-T043).
+pub(super) enum Refused {
+    /// No verification is behind it: an unreadable file, a host limit, or a
+    /// command that verifies nothing.
+    Error(VerificationError),
+    /// A verification rejected the file.
+    Rejected(Box<RejectedAnswer>),
+}
+
+impl From<VerificationError> for Refused {
+    fn from(error: VerificationError) -> Self {
+        Self::Error(error)
+    }
+}
+
+pub(super) fn execute<T, S: Serialize, E: Into<Refused>>(
     command: CommandName,
     files: Vec<PathBuf>,
     limits: &super::limits::Limits,
-    mut operation: impl FnMut(&Path, &[u8]) -> std::result::Result<T, VerificationError>,
+    mut operation: impl FnMut(&Path, &[u8]) -> std::result::Result<T, E>,
     success_report: impl Fn(PathBuf, Option<String>, T) -> S,
     failure_report: impl Fn(FileFailure) -> S,
 ) -> Result<(Value, u8)> {
@@ -193,15 +209,17 @@ pub(super) fn execute<T, S: Serialize>(
                     } else {
                         ("input_bytes", limits.max_input_bytes, bytes.len())
                     };
-                    Err(super::limits::exceeded(resource, cap, used, 1))
+                    Err(super::limits::exceeded(resource, cap, used, 1).into())
                 } else {
-                    operation(&path, &bytes)
+                    operation(&path, &bytes).map_err(Into::into)
                 }
             }
-            Err(error) => Err(read_failure(&name, &error)),
+            Err(error) => Err(Refused::Error(read_failure(&name, &error))),
         };
         let file = PathBuf::from(&name.text);
-        let result = result.and_then(|value| {
+        // A report over a limit is refused with the limit's error alone:
+        // no verification's answer stands beside it.
+        let result = result.and_then(|value| -> std::result::Result<Value, Refused> {
             let report = success_report(file.clone(), name.hex.clone(), value);
             let available = limits.max_total_report_bytes - report_used;
             let cap = limits.max_report_bytes.min(available);
@@ -215,7 +233,7 @@ pub(super) fn execute<T, S: Serialize>(
                     Ok(value)
                 }
                 Err(super::limits::ReportSizeError::Serialize(error)) => {
-                    Err(unserializable(&error))
+                    Err(unserializable(&error).into())
                 }
                 Err(super::limits::ReportSizeError::Limit(partial, requested)) => {
                     let (resource, limit, used) = if available < limits.max_report_bytes {
@@ -229,15 +247,19 @@ pub(super) fn execute<T, S: Serialize>(
                     };
                     // `file_hex` is a member of the report, so `used` is the
                     // prefix counted, and `requested` the write refused.
-                    Err(super::limits::exceeded(resource, limit, used, requested))
+                    Err(super::limits::exceeded(resource, limit, used, requested).into())
                 }
             }
         });
         match result {
             Ok(value) => output.push(value),
-            Err(error) => {
+            Err(refused) => {
                 success = false;
-                let mut failure = FileFailure::new(file, error).with_file_hex(name.hex.clone());
+                let failure = match refused {
+                    Refused::Error(error) => FileFailure::new(file, error),
+                    Refused::Rejected(answer) => FileFailure::rejected(file, *answer),
+                };
+                let mut failure = failure.with_file_hex(name.hex.clone());
                 // Reserve bounded diagnostics independently of successful reports,
                 // so every input can still receive an ordered failure result.
                 // The reserve, plus what naming the input takes.
@@ -246,7 +268,7 @@ pub(super) fn execute<T, S: Serialize>(
                 match super::limits::report_size(&failure, reserve) {
                     Ok(_) => {}
                     Err(super::limits::ReportSizeError::Limit(used, requested)) => {
-                        failure.error = super::limits::exceeded(
+                        let error = super::limits::exceeded(
                             "failure_report_bytes",
                             reserve,
                             used,
@@ -254,11 +276,17 @@ pub(super) fn execute<T, S: Serialize>(
                         )
                         .detail("original_code", failure.error.code)
                         .detail("original_stage", failure.error.stage);
+                        // The limit's error alone, as a report over its
+                        // limit has: what the verification answered goes.
+                        failure =
+                            FileFailure::new(failure.file, error).with_file_hex(failure.file_hex);
                     }
                     Err(super::limits::ReportSizeError::Serialize(error)) => {
-                        failure.error = unserializable(&error)
+                        let error = unserializable(&error)
                             .detail("original_code", failure.error.code)
                             .detail("original_stage", failure.error.stage);
+                        failure =
+                            FileFailure::new(failure.file, error).with_file_hex(failure.file_hex);
                     }
                 }
                 let (file, file_hex, code, stage) = (

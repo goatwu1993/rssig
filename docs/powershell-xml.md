@@ -64,13 +64,15 @@ RFC 3161 and PKCS#9 timestamps, code-signing EKU, configured root trust, key usa
 certificate validity, and local CRL rules are reused unchanged. SHA-1 script
 or CMS digests require `--allow-sha1`; SHA-1 certificate/CRL chains remain unsupported.
 
-Success returns `format: "powershell_xml_authenticode"` and each signature's
-existing `script_digest` (`algorithm`, `expected`, `computed`). Existing parsed
-certificate/RDN, EKU, validity, trust-chain, timestamp-signer, and CRL reports
-retain their domain types. Image/package/extended digest fields and `rdp` are
-omitted; `page_hashes` is left out. Explicit integrity-only and revocation-disabled
-modes retain the existing JSON fields. No additional public result fields or
-error variants are introduced.
+Success returns `format: "powershell_xml_authenticode"` and each verified
+signature's `digests.script` (`algorithm` and `value`, the signed digest, which
+the text was found to have). The signer, its path, the time and the timestamp
+are those of every format ([output contract](cli.md#output-contract)).
+`digests` has no `image`, `package`, `extended` or `page_hashes`, and the
+result has no `rdp`. Explicit integrity-only and revocation-disabled modes are
+in the result's `policy` and in the file's warnings `trust_not_checked` and
+`revocation_not_checked`. The format has no result member and no error variant
+of its own.
 
 Malformed or unsupported text/blocks return `invalid_powershell` at stage
 `powershell`; missing blocks return `unsigned` at that stage. Changed signed text
