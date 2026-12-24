@@ -224,3 +224,8 @@ SignedContainer
 # ways of casing a name
 CamelCase
 SCREAMING_CASE
+
+# The tools of a Claude Code session and a field they return (the pr-maintenance skill, "Merge")
+get_session
+parent_session_id
+send_message

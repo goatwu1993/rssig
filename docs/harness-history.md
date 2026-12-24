@@ -337,6 +337,53 @@ A CI change since, which raises no version:
   a CI job compiles joins the cache's inputs. Opened BUILD-T057, which measures what
   the cache saves.
 
+### 14: a high-risk pull request merges on its turn, a label (2026-12-24)
+
+- A high-risk pull request whose review has stopped rebases for its merge and
+  merges only while it has the label `merge-turn`, one at a time (DOC-T047, PR
+  #418). Before, turns were messages and no skill named them.
+- What a session does differently: it tells the session that started it and
+  waits for the label, or takes it itself as the `pr-maintenance` skill,
+  "Merge", says; `make status` prints whose turn it is.
+- Owner, 2026-12-23, to the prompt "Merge order", "When may one merge without
+  that rebase?": "Never: keep one at a time". The option read: "The rule stays.
+  The coordinating session hands out turns to one high-risk PR at a time, as it
+  began today." Its con: the others wait out each turn, asked for at 35 to 60
+  minutes, so about 1 to 2 high-risk merges an hour. It also said "Changes the
+  coordinating skill only"; the wait is in `pr-maintenance` too, where a session
+  looks before it merges.
+- AGENTS.md's "Pre-1.0 flow" says that a pull request merges once that skill's
+  "Merge" conditions hold too. Owner, asked on 2026-12-24 whether it should:
+  "Point to the skill (Recommended)". Not chosen: to name the turn there, or to
+  change nothing.
+- Owner, 2026-12-24: "just make sure the harness/docs/dev workflow is the
+  priority". The coordinating session gives the label to the workflow one first.
+- A low-risk pull request waits for no turn, as before. The owner, asked,
+  [chose no option](#offered-and-not-taken). The coordinating session then
+  recommended no wait, with no further answer, and the owner may still say
+  otherwise. Its reasons: a turn given only to a ready pull request lasts
+  minutes; 11 of the 79 merges since 2026-12-22T10:00Z changed only the lists or
+  a task document; and on 2026-12-24 the high-risk ones were still in review, so
+  a wait would have saved them nothing. The first reason went when the turn came
+  to cover the rebase, CI and a round, in the same pull request.
+
+How it went before the rule, as the coordinating session reports it:
+
+- Turns began on 2026-12-23 with PR #378, after a one-off hold for #371. A turn
+  opened before the rebase and was sized for CI and a round, 45 to 60 minutes;
+  PR #374's took 24 (reported). A holder not ready was skipped for the next
+  ready one: #381 went ahead of #379, #385 of #388 and #383, #389 of #383; the
+  coordinating session put #391 ahead of #383 too. The next in the announced
+  order was to go after five minutes of silence.
+- Low-risk merges moved main under others: #387 when #388 was one CI job from
+  green, which cost it a rebase, CI and a review step; #413, the coordinating
+  session's own, before #411 and #412, which each rebased.
+- On 2026-12-24 PR #416 merged at 09:51:50Z, forty seconds before the merge call
+  of #403, which rebased and took a sixth round. Its session had checked main,
+  CI and its own pull request, "but not #403 and not whose turn it was. I relied
+  on your earlier message, "the high-risk turn is free", which was several rounds
+  old by then." Nothing in the merge steps named turns.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -355,7 +402,6 @@ changed in its version's section, or in the last one where it raises none.
 | "One file per task (Recommended)" | each open task in a file of its own; the list and the next number are derived from the files, and the milestone file goes | DOC-T044 | PR #383, [its document](tasks/doc-t044.md) |
 | "Build only, every PR (Recommended)" | CI compiles both packages, their tests and the no_std builds on the MSRV, on every pull request | BUILD-T008 | PR #375 |
 | "Run the real binary (Recommended)" | CI runs the release program with its standard output closed | BUILD-T029 | PR #375 |
-| "Never: keep one at a time" | each high-risk pull request still merges from the latest main, in turns that the coordinating session hands out | DOC-T047 | PR #383, [its document](tasks/doc-t047.md) |
 | typed "keep the word. make sure task add fuzz target. and also make sure a agent do not run it unnecessary" | a check that a task adding a parser or a public parse or verify entry point adds its fuzz target; the rest of the answer is in version 8 | BUILD-T050 | PR #388 |
 | "Short always-on list (Recommended)" (2026-12-22) | AGENTS.md takes the shape shown with the question: where to start, what always holds, what to read when | DOC-T034 | PR #344 |
 | "Write less, check by machine" (2026-12-22) | shorter text of a fixed form, and checks in CI; the check of an entry's form is open | TEST-T054 | PR #344 |
@@ -370,7 +416,7 @@ Where no record on `main` held a prompt before this page, its labels come from
 the coordinating session's log of 2026-12-23: this page is the only record of
 "Description from the scope", "Follow-ups as pointers" and "Decision entries
 as files, after 0.4.0", and the merge-order options are recorded here and in
-[DOC-T047](tasks/doc-t047.md) alone.
+[version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24) alone.
 
 | Offered | When | The owner's answer |
 |---|---|---|
@@ -388,7 +434,8 @@ as files, after 0.4.0", and the merge-order options are recorded here and in
 | the class of new follow-ups: "Required only for real risk (Recommended)", "Real risk or workflow", "Keep required by default" | 2026-12-24 | typed "i need the follow up tracked, but not necesaary in 0.4.0" |
 | which new follow-ups block 0.4.0: "Only wrong accepts and crashes", "Nothing new blocks" | 2026-12-24 | "Real risk blocks (Recommended)" (version 11) |
 | a finished task's file: "Keep only the scope (Recommended)", "Keep files as today"; the review step for "is not stated": "Only for error reports", "No, leave review as is" | 2026-12-24 | "Delete at once"; "Yes, add it (Recommended)" (version 12) |
-| a high-risk pull request merging without a rebase when GitHub shows no conflict and main changed none of its files since its last rebase (the changelog, `TODO.md` and the release's task list aside), or whenever there is no conflict; with either, "While main is red only the fix merges" ([DOC-T047](tasks/doc-t047.md)) | 2026-12-23 | "Never: keep one at a time" |
+| a high-risk pull request merging without a rebase when GitHub shows no conflict and main changed none of its files since its last rebase (the changelog, `TODO.md` and the release's task list aside), or whenever there is no conflict; with either, "While main is red only the fix merges" | 2026-12-23 | "Never: keep one at a time" ([version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)) |
+| whether a low-risk pull request must wait while a turn is open: "Yes, wait for the turn (Recommended)", "No, never wait", "Wait only on shared files" | 2026-12-24 | none; typed "what do you think? or maybe no need? since test protect those? the turn is for avoid other merge in and have to rebasing not becase i force so.", "but anyway a low can ignore rebase and ignore merge window." and "but then a high will be difficult to merge?" ([version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)) |
 
 What the design of version 5 left out is in [harness.md](harness.md#not-taken).
 

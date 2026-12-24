@@ -141,9 +141,10 @@ test. The task's session weighs it too.
 
 The LIMIT-T056 report names another cost, which is no candidate here: two of
 its five rebases came from low-risk merges landing mid-review (reported).
-[DOC-T047](doc-t047.md), open, records that a gap is now asked for before such
-a merge, which no skill says; the report says that rule, had it existed
-earlier, would have saved the two.
+No rule makes a low-risk pull request wait
+([version 14](../harness-history.md#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24) has what the
+owner said to that); the report says such a rule, had it existed earlier, would
+have saved the two.
 
 ## Ask first
 
@@ -220,4 +221,4 @@ Not to be asked again without new evidence:
   freed a low-risk pull request's fixes only;
 - it proposes a merge window, or a merge when main moved only outside the
   verdict inputs. The owner answered "Never: keep one at a time" (2026-12-23,
-  [DOC-T047](doc-t047.md)), which keeps the window and no such merge.
+  [version 14](../harness-history.md#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)), which keeps the window and no such merge.

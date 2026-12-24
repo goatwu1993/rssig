@@ -133,8 +133,9 @@ Claude conversation; nothing on GitHub is an approval.
    makes the PR high risk puts it under the rules above, where it stays. A
    low-risk PR merges without a rebase when git reports no conflict. A PR
    with no unanswered ask-first change merges by squash, without asking,
-   once its checks are green (the fuzz job may still be running), and the
-   owner is told what merged.
+   once its checks are green (the fuzz job may still be running) and the
+   `pr-maintenance` skill's "Merge" conditions hold, and the owner is told
+   what merged.
 4. **The 1.0 gate** (DOC-T012). Before 1.0.0 the owner reviews every
    Observed entry and every call made under item 2, and this section is
    replaced.

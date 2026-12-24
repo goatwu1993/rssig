@@ -543,7 +543,10 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
     // two of them `if-ready` tasks that the owner or another task holds, and
     // one names a task twice. Two name the same task. One names a task
     // whose scope holds a digit.
-    // The last four name none: an ID is a whole word.
+    // The last four name none: an ID is a whole word. #9, which names none,
+    // and #3 have the label `merge-turn`; that of the draft #8 is no turn,
+    // and neither is another label.
+    let has_label = |number: i32| [9, 8, 3].contains(&number);
     let open_pulls = [
         (7, false, "fix(crl): CRL-T003 ask the owner"),
         (8, true, "fix(crl): CRL-T010 eight"),
@@ -569,8 +572,13 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
         .iter()
         .map(|(number, draft, title)| {
             format!(
-                "#{number}{}  {title}\n",
-                if *draft { " (draft)" } else { "" }
+                "#{number}{}{}  {title}\n",
+                if *draft { " (draft)" } else { "" },
+                if has_label(*number) {
+                    " (merge-turn)"
+                } else {
+                    ""
+                }
             )
         })
         .collect();
@@ -606,6 +614,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
         read,
         [
             "8.0.0  [##......................................]  1 / 16  6%   (release task BUILD-T001)",
+            "Merge turn: #3 #9",
             "Required and open: 15",
             "ready: nothing holds it (3):",
             "CRL-T008 CRL-T009 CRL-T016",
@@ -636,11 +645,11 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
             "If ready and open: 0",
             "Open pull requests that name a task:",
             "#7  fix(crl): CRL-T003 ask the owner",
-            "#8 (draft)  fix(crl): CRL-T010 eight",
+            "#8 (draft) (merge-turn)  fix(crl): CRL-T010 eight",
             "#10  fix(crl): CRL-T010 again",
             "#4  fix(crl): CRL-T015, CRL-T006, CRL-T012 and CRL-T013 together",
             "#5  docs(build): BUILD-T001 release, BUILD-T001 again",
-            "#3  feat(p7s): P7S-T001 a scope with a digit",
+            "#3 (merge-turn)  feat(p7s): P7S-T001 a scope with a digit",
         ]
     );
     // A version names its milestone alone, open or finished.
@@ -656,14 +665,16 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
         lines_of(Some("8.0.0"), &from_file),
         [&read[..second], &read[pulls_at..]].concat()
     );
+    // The merge turn is said once, under the first milestone printed.
     assert_eq!(
         lines_of(Some("9.0.0"), &from_file),
-        [&read[second..pulls_at], &read[pulls_at..]].concat()
+        [&read[second..=second], &read[1..2], &read[second + 1..]].concat()
     );
     assert_eq!(
-        lines_of(Some("7.0.0"), &from_file)[..3],
+        lines_of(Some("7.0.0"), &from_file)[..4],
         [
             "7.0.0  [##########################..............]  2 / 3  66%   (release task BUILD-T002)",
+            "Merge turn: #3 #9",
             "Required and open: 1",
             "ready: nothing holds it (1):",
         ]
@@ -672,8 +683,10 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
     // the ready list says it may hold a task in flight.
     let unread = lines(&[("STATUS_OFFLINE", OsStr::new("1"))]);
     assert_eq!(
-        unread[2..4],
+        unread[1..5],
         [
+            "Merge turn: not read",
+            "Required and open: 15",
             "ready, unless a pull request holds it (pull requests not read) (5):",
             "CRL-T008 CRL-T009 CRL-T010 CRL-T016 P7S-T001"
         ],
@@ -713,7 +726,14 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
     let json: Vec<String> = open_pulls
         .iter()
         .map(|(number, draft, title)| {
-            format!(r#"{{"number": {number}, "draft": {draft}, "title": "{title}"}}"#)
+            let label = if has_label(*number) {
+                "merge-turn"
+            } else {
+                "not-merge-turn"
+            };
+            format!(
+                r#"{{"number": {number}, "draft": {draft}, "title": "{title}", "labels": [{{"name": "{label}"}}]}}"#
+            )
         })
         .collect();
     std::fs::write(top.join("pulls.json"), format!("[{}]", json.join(","))).unwrap();
@@ -726,17 +746,25 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
          else cat \"$here/pulls.txt\"; fi\n",
     );
     assert_eq!(lines(&[("STATUS_GH", answering.as_os_str())]), read);
-    // Read, and none names a task.
-    std::fs::write(&pulls, "#9  docs: group the tasks\n").unwrap();
+    // Read: none names a task and none has the turn, whatever a title says.
+    std::fs::write(&pulls, "#9  docs: group the (merge-turn) tasks\n").unwrap();
+    let none = lines(&from_file);
     assert_eq!(
-        last(&from_file),
-        "Open pull requests that name a task: none"
+        [&none[1], none.last().unwrap()],
+        [
+            "Merge turn: none",
+            "Open pull requests that name a task: none"
+        ]
     );
-    // A full page may not be every pull request.
+    // A full page may not be every pull request, nor every one with the turn.
     std::fs::write(&pulls, "#9  docs: group the tasks\n".repeat(100)).unwrap();
+    let full = lines(&from_file);
     assert_eq!(
-        last(&from_file),
-        "Open pull requests: 100 were read, and there may be more"
+        [&full[1], full.last().unwrap()],
+        [
+            "Merge turn: not read",
+            "Open pull requests: 100 were read, and there may be more"
+        ]
     );
     // Carriage returns change nothing the script prints.
     std::fs::write(
