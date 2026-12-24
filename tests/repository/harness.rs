@@ -110,12 +110,17 @@ fn near_heading(text: &str) -> Option<&str> {
 /// has no such heading, an error when the heading is not followed by a
 /// ```` ```yaml ```` block that closes.
 pub(crate) fn scope_block(text: &str) -> Option<Result<String, String>> {
-    let mut lines = text.lines().skip_while(|line| line.trim_end() != HEADING);
+    block_under(text, HEADING)
+}
+
+/// The same under another `heading`.
+fn block_under(text: &str, heading: &str) -> Option<Result<String, String>> {
+    let mut lines = text.lines().skip_while(|line| line.trim_end() != heading);
     lines.next()?;
     let mut lines = lines.skip_while(|line| line.trim().is_empty());
     if lines.next().map(str::trim_end) != Some("```yaml") {
         return Some(Err(format!(
-            "\"{HEADING}\" is not followed by a ```yaml block"
+            "\"{heading}\" is not followed by a ```yaml block"
         )));
     }
     let mut yaml = String::new();
@@ -126,7 +131,7 @@ pub(crate) fn scope_block(text: &str) -> Option<Result<String, String>> {
         yaml.push_str(line);
         yaml.push('\n');
     }
-    Some(Err(format!("the block under \"{HEADING}\" does not close")))
+    Some(Err(format!("the block under \"{heading}\" does not close")))
 }
 
 /// Whether `value` is one decision entry ID of a listed scope, such as
@@ -436,6 +441,34 @@ fn document_problems(
     (problems, has_scope)
 }
 
+/// What is wrong with the task scope that the description of a pull request
+/// holds under `heading` for the task `id`, of which the commit holds no
+/// document: what [`document_problems`] finds in a document, and no block at
+/// all. The scope of a second task is under [`HEADING`], a colon and its ID.
+fn description_problems(
+    id: &str,
+    heading: &str,
+    text: &str,
+    scope: &dyn Fn(&str) -> Vec<String>,
+) -> Vec<String> {
+    let of_a_task = |line: &str| {
+        line.strip_prefix(HEADING)
+            .and_then(|rest| rest.strip_prefix(": "))
+            .is_some_and(|id| as_task(id).is_some())
+    };
+    let others: Vec<&str> = text.lines().filter(|line| !of_a_task(line)).collect();
+    let mut problems: Vec<String> = near_heading(&others.join("\n"))
+        .map(|near| format!("{id}: {near:?} is not \"{HEADING}\" or \"{HEADING}: <ID>\""))
+        .into_iter()
+        .collect();
+    match block_under(text, heading) {
+        Some(Ok(yaml)) => problems.extend(scope(&yaml)),
+        Some(Err(problem)) => problems.push(format!("{id}: {problem}")),
+        None => problems.push(format!("{id}: there is no \"{heading}\"")),
+    }
+    problems
+}
+
 /// What is wrong with the harness's version (docs/glossary.md, "harness
 /// version"): the first line under the title of `harness` gives it and links
 /// the history page, no later line gives one, and the headings under "##
@@ -622,6 +655,38 @@ fn every_task_scope_has_its_fields_and_names_what_exists() {
             "the template has no `{key}`"
         );
     }
+}
+
+/// Run by `scripts/pr-check.sh` for a task of which the commit holds no
+/// document, with the task, its scope's heading and a file of the description
+/// in the environment.
+/// The scope is held to the rules for a finished task's.
+#[test]
+#[ignore = "run by scripts/pr-check.sh on a pull request's description"]
+fn the_scope_a_description_holds_is_a_finished_tasks() {
+    let given = |name: &str| std::env::var(name).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let id = given("PR_CHECK_TASK");
+    let text = std::fs::read_to_string(given("PR_CHECK_SCOPE_IN")).expect("the file is read");
+    let milestones: BTreeSet<String> = milestone_files().into_keys().collect();
+    let none = BTreeSet::new();
+    let problems = description_problems(&id, &given("PR_CHECK_HEADING"), &text, &|yaml| {
+        // No task is open here, so neither files nor entries are looked for.
+        scope_problems(
+            &id,
+            yaml,
+            &BTreeSet::new(),
+            &scopes(),
+            &milestones,
+            &none,
+            &|_| true,
+        )
+    });
+    // Each on a line of its own, whatever the harness prints before it.
+    println!();
+    for problem in &problems {
+        println!("scope: problem: {}", problem.replace('\n', " "));
+    }
+    println!("scope: read");
 }
 
 #[test]

@@ -95,7 +95,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T062` | TEST-T061 test: Give the scratch directory of `the_seed_script_skips_and_purges_an_excluded_fixture` a name per process, and check the other fixed scratch names |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T052` | DOC-T051 docs: Try whether the eight tasks after the numbering may run beside it |
+| `DOC` | `DOC-T056` | DOC-T055 docs: Shorten AGENTS.md and the skills without changing a rule |
 | `BUILD` | `BUILD-T057` | BUILD-T056 build: Show when a fuzz corpus could not be shrunk |
 
 ## P0 — Verification correctness and bounded work
@@ -1546,6 +1546,17 @@ that.
 - [ ] **DOC-T051** docs: Try whether the eight tasks after the numbering may run beside it (owner decision: it changes a skill).
   CRL-T080 to CMS-T012 run one at a time: no trial covered them, and the `coordinate-release` skill excepts only the numbering tasks. Try their
   renames as [build-t027.md](docs/tasks/build-t027.md#which-renaming-tasks-may-run-together) did; where they do not conflict, ask the owner.
+- [ ] **DOC-T052** docs: Delete the records of finished tasks, after moving what only they hold.
+  They are `RECORDS` in `tests/repository/tasks.rs`. What is known to be only there, and the tests that need a record today, are in
+  [doc-t052.md](docs/tasks/doc-t052.md).
+- [ ] **DOC-T053** docs: Trim each decision entry to its rule, who decided it, its reason with the source, and its tests.
+  A repository test holds the shape and a word limit. One task an index: the session that takes this splits it. What a trial on PATH-013
+  found, and what comes first, is in [doc-t053.md](docs/tasks/doc-t053.md).
+- [ ] **DOC-T054** docs: Shrink the user and how-to documents to what no test holds.
+  Which documents, and what is stale in them, is in [doc-t054.md](docs/tasks/doc-t054.md).
+- [ ] **DOC-T055** docs: Shorten AGENTS.md and the skills without changing a rule (owner decision: it changes AGENTS.md).
+  Owner (2026-12-24): "not onlu tasks, can shrink all prose, keep only the facts and  essentials". The owner sees the text before it
+  merges. Waits for DOC-T034.
 
 ### BUILD
 

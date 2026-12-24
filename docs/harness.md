@@ -1,6 +1,6 @@
 # The harness
 
-Version 11 of the harness; [its history](harness-history.md) has each one.
+Version 12 of the harness; [its history](harness-history.md) has each one.
 The number is whole. It rises when a change to AGENTS.md, a project skill or
 a checking script ([glossary](glossary.md)) changes what a session does. The
 pull request that makes the change raises it here and adds the version's
@@ -101,12 +101,13 @@ YAML block in the task's document, written before any code.
 - **Review starts at "ready"**, with the bookkeeping already in the commit,
   so no later push reopens the review for it.
 - **Adoption is by task, with no migration.** A document without the block
-  stays valid until its task is taken; the record of a task finished after
-  the rule began must hold one.
+  stays valid until its task is taken.
 
-The test checks form and reference. Whether a scope says the right thing is
-for the subagent that checks it before the work and for the review. Two
-are written as examples: a documents task
+While the document stands, CI checks the block's form and references. Once it
+is deleted, `make pr-check` checks what the description holds
+([testing](testing.md#checks-before-a-push) says what it does not see), and CI
+nothing. Whether a scope says the right thing is for the subagent that checks it
+before the work and for the review. Two are written as examples: a documents task
 ([PATH-T053](tasks/path-t053.md#task-scope)) and a test task
 ([CRL-T129](tasks/crl-t129.md#task-scope)).
 

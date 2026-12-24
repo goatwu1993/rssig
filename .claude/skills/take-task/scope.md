@@ -44,7 +44,7 @@ open_points: []          # optional: what could not be established
   a quoted or folded string because it holds a colon:
   `"not answered: <the question>"`, then
   `"answered 2026-01-01: <the question and the owner's words>"`. A pull
-  request does not merge on the first, and a record never holds it.
+  request does not merge on the first.
 - A file the task adds is written `` `path` (new) ``; every other
   `dir/file.ext` in single backticks under `changes`, `must_not_change` or
   `done_when` is in the tree while the task is open. Name a function, a test or an entry, not a

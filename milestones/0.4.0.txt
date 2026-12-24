@@ -285,3 +285,7 @@ required PATH-T077
 if-ready TEST-T061
 if-ready DOC-T051
 if-ready BUILD-T056
+if-ready DOC-T052
+if-ready DOC-T053
+if-ready DOC-T054
+if-ready DOC-T055

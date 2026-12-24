@@ -84,7 +84,15 @@ others are skill upkeep unless the wording chosen makes them more.
   entry holds several items, that review-loop's "track it as a task" adds a
   milestone line, or how P0 to P3 is picked; and "a task in no milestone adds
   none" lets a wrong accept found there block nothing. Say each. **Ask** where
-  it changes what blocks a release.
+  it changes what blocks a release. From the last review round of PR #412, on
+  the class rule in the take-task skill, section 6:
+  - an entry that only asks whether a verdict is wrong (CMS-T018, or an
+    owner-decision task such as PATH-T076 or PATH-T077) gets no class from
+    "names a file rssig wrongly accepts or rejects": say which it takes. **Ask**;
+  - "a new member alone is none" does not say whether "new" means new to the
+    schema or to that file's result (POLICY-T008, CRL-T017);
+  - write the rule as a list of four conditions: it is one sentence with a
+    bracket inside a bracket.
 
 ## Rules two texts give differently
 
@@ -110,7 +118,15 @@ others are skill upkeep unless the wording chosen makes them more.
   candidate for the owner, from review round 5, is that item 3's parenthesis
   reads "(the session judges, as the review-loop skill's "Stop" says;
   docs/glossary.md, "list-only rebase"; owner, 2026-12-23)", the form item 3
-  already uses for the unchanged-commit test.
+  already uses for the unchanged-commit test. The check's floor for another
+  task's deleted document (PR #411) is stricter than item 3's list in the same
+  way.
+- **Which pull request `owner, PR #N` names.** The owner-question skill,
+  section 3, and docs/decisions.md, "Entry format". When an answer was recorded
+  in another pull request than the one that builds it, one session names the
+  first, another its own. Say which, and that a description may cite the pull
+  request that recorded the answer for the question's text. Found by the
+  cold-start audit of PR #411.
 - **A check dropped outside the workflows.** AGENTS.md, "Pre-1.0 flow", item 1,
   asks first about a change to `.github/workflows/` that makes a check do less.
   CI runs many checks through the Makefile and `scripts/`, where dropping a

@@ -8,21 +8,27 @@
 # The commit: one on main, which is fetched; a subject in the form of a
 # title; no message line that starts with `#`. Its risk class (DOC-T040;
 # docs/glossary.md, "risk class"): high unless its task's scope says
-# `risk: "low: ..."`; with no task, low unless it changes a decision index
-# or the claims file; and high in either case when it changes a path
-# listed under "The risk class" below. Main is the ancestor of a high-risk
+# `risk: "low: ..."` or, once the commit deletes the task's document, its
+# message says `Risk: low`; with no task, low unless it changes a decision index
+# or the claims file; and high in every case when it changes a path listed
+# under "The risk class" below, or deletes a task's document whose scope on
+# main does not say low. Main is the ancestor of a high-risk
 # commit; a low-risk one that main has moved past merges with it without a
 # conflict. The text of the
 # message and of the description: no `snake_case` name in the message that
 # only Markdown writes or nothing does, no count of tests, cases or fixtures
 # with no command on its line, no field over five lines but a list. The pull
 # request: its title is the subject, and its verdict report was made from
-# what the head holds.
+# what the head holds; and it holds the scope of the subject's task once the
+# commit holds no document of it, and of another task whose document the commit
+# deletes while main has it claimed, not answered or unread, by the rules of
+# `tests/repository/harness.rs`.
 #
 # The title and the description are those of the branch's open pull request.
 # PR_CHECK_DESCRIPTION names a file to read as the description in its place,
 # before it is sent. PR_CHECK_ROOT names another tree and PR_CHECK_GH another
-# program to run as `gh`. The script's test uses all three.
+# program to run as `gh`. PR_CHECK_SCOPE names a program to run in place of
+# cargo's build of the repository tests. The script's test uses all four.
 #
 # PR_CHECK_REBASED_FROM names the head before a rebase for a conflict
 # (DOC-T042). The script then makes that rebase again, in a repository of its
@@ -97,13 +103,36 @@ fi
 # under both of its names, and a symbolic link the commit adds, changes or
 # removes makes it high wherever it is: it can stand for one of these paths.
 high_paths='^(engine/src/|src/|engine/Cargo\.toml$|Cargo\.toml$|Cargo\.lock$|tests/cases\.json$|tests/cases\.schema\.json$|tests/fixtures/|tests/spec\.rs$|tests/common/|(.*/)?AGENTS\.md$|(.*/)?CLAUDE(\.local)?\.md$|(.*/)?\.claude/|scripts/|tests/repository/|tests/repository\.rs$|tests/manifest\.rs$|Makefile$|GNUmakefile$|makefile$|\.github/|\.cargo/|build\.rs$|.*/build\.rs$|(.*/)?rust-toolchain(\.toml)?$|(.*/)?\.?clippy\.toml$|(.*/)?\.?rustfmt\.toml$|fuzz/|limbo/|pkits/)'
-# The `risk` of the scope in a task's document, as a commit holds it.
-scope_risk() {
-  git show "$1:$2" 2>/dev/null | awk '
-    /^## Task scope[ \t]*$/ { at = 1; next }
-    at == 1 && /^```yaml[ \t]*$/ { at = 2; next }
-    at == 2 && /^```[ \t]*$/ { exit }
-    at == 2 && /^risk: "(low|high): / { sub(/^risk: "/, ""); sub(/:.*/, ""); print; exit }'
+# The block of the scope in a text on stdin, a task's document or a
+# description, under the heading $1, and the `risk` it gives.
+scope_of() {
+  awk -v heading="${1:-## Task scope}" '
+    { line = $0; sub(/[ \t\r]+$/, "", line) }
+    line == heading { at = 1; next }
+    at == 1 && line == "```yaml" { at = 2; next }
+    at == 2 && line == "```" { exit }
+    at == 2 { print line }'
+}
+scope_risk() { scope_of "${1:-}" | sed -nE '/^risk: "(low|high): /{ s/^risk: "([a-z]+): .*$/\1/p; q; }'; }
+# The class a commit's message gives: its one `Risk:` line, `Risk: low` or
+# `Risk: high`, the last line before the attribution lines (`Word-Word: ...`).
+# Nothing when it has two, or one in another place, such as a sentence's.
+message_risk() {
+  git log -1 --format=%B "$1" | awk '
+    /^Risk:/ { said++ }
+    /^[ \t]*$/ || /^[A-Za-z]+(-[A-Za-z]+)+: / { next }
+    { last = $0 }
+    END { if (said == 1 && last ~ /^Risk: (low|high)$/) print substr(last, 7) }'
+}
+# The task a commit's subject names, and the path of a task's document.
+task_of() { git log -1 --format=%s "$1" | sed -nE 's/^[a-z]+\([a-z0-9]+\): ([A-Z][A-Z0-9]*-T[0-9]{3}) .*$/\1/p'; }
+document_of() { echo "docs/tasks/$(tr '[:upper:]' '[:lower:]' <<<"$1").md"; }
+# Whether the commit $1 lacks the file $2: 0 it does, 1 it holds it, 2 git did
+# not say.
+lacks() {
+  local listed
+  listed="$(git ls-tree --name-only "$1" -- "$2" 2>/dev/null)" || return 2
+  [ -z "$listed" ]
 }
 # The decision indexes the table of docs/decisions.md links, as a commit
 # holds it.
@@ -111,11 +140,16 @@ indexes_of() {
   git show "$1:docs/decisions.md" 2>/dev/null |
     sed -nE 's/^\| `[A-Z0-9]+-` \| \[[^]]*\]\(([^)#]+)[)#].*$/docs\/\1/p'
 }
+# What grep prints, none where nothing matches; a grep that fails gives no
+# answer and fails.
+found() { grep "$@" || [ $? -eq 1 ]; }
+# A heading that reads as the scope's, whether or not `scope_of` reads it.
+scope_heading='^[[:space:]]*#+[^[:alnum:]]*task[^[:alnum:]]+scope'
 # The risk class of the commit $2 on the commit $1, in `risk`, with the reason
 # in `because` and the path that makes it high whatever its scope says in
 # `floor`.
 risk_of() {
-  local task listed raw document indexes entry
+  local task listed raw document indexes entry held headed class low
   risk=high
   because="its task's scope does not say low"
   # What the commit changes, as git holds it, two lines a file: its modes
@@ -123,22 +157,35 @@ risk_of() {
   # line that is no line of modes is read as a path, so a name that holds a
   # line break hides none after it. A list git could not make is no list of
   # nothing: the commit stays high and the check is not a pass.
-  task="$(git log -1 --format=%s "$2" | sed -nE 's/^[a-z]+\([a-z0-9]+\): ([A-Z][A-Z0-9]*-T[0-9]{3}) .*$/\1/p')"
+  task="$(task_of "$2")"
   listed=yes
   raw="$(git diff --raw --no-renames -z "$1" "$2" | tr '\0' '\n')" || listed=""
-  changed="$(grep -vE '^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ [A-Z]$' <<<"$raw" || true)"
+  changed="$(found -vE '^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ [A-Z]$' <<<"$raw")" || listed=""
+  floor="$(found -m 1 -E "$high_paths" <<<"$changed")" || listed=""
   # The symbolic links among them: mode 120000 before the commit or after.
-  links="$(awk '/^:120000 [0-7]+ [0-9a-f]+ [0-9a-f]+ [A-Z]$/ || /^:[0-7]+ 120000 [0-9a-f]+ [0-9a-f]+ [A-Z]$/ { getline; print }' <<<"$raw")"
+  links="$(awk '/^:120000 [0-7]+ [0-9a-f]+ [0-9a-f]+ [A-Z]$/ || /^:[0-7]+ 120000 [0-9a-f]+ [0-9a-f]+ [A-Z]$/ { getline; print }' <<<"$raw")" || listed=""
+  # The tasks' documents it deletes.
+  deleted="$(git diff --name-only --no-renames --diff-filter=D -z "$1" "$2" -- docs/tasks |
+    while IFS= read -r -d '' document; do
+      if [[ $document =~ ^docs/tasks/[a-z0-9]+-t[0-9]{3}\.md$ ]]; then echo "$document"; fi
+    done)" || listed=""
   if [ -z "$listed" ]; then
-    not_checked "the risk class: git could not list the paths the commit changes"
+    not_checked "the risk class: the paths the commit changes could not be listed"
     changed=""
+    floor=""
     links=""
+    deleted=""
     because="the paths it changes could not be listed"
   elif [ -n "$task" ]; then
-    document="docs/tasks/$(tr '[:upper:]' '[:lower:]' <<<"$task").md"
-    if [ "$(scope_risk "$2" "$document")" = low ]; then
+    document="$(document_of "$task")"
+    if [ "$(git show "$2:$document" 2>/dev/null | scope_risk)" = low ]; then
       risk=low
       because="the scope in $document says so"
+      low="the scope in $document says \`risk: \"low: ...\"\`"
+    elif lacks "$2" "$document" && [ "$(message_risk "$2")" = low ]; then
+      risk=low
+      because="its message says so, and the commit holds no $document"
+      low="the message says \`Risk: low\`"
     fi
   else
     # No task and so no scope: an acceptance entry cannot be told from
@@ -149,7 +196,10 @@ risk_of() {
       indexes_of "$1"
       indexes_of "$2"
     } | sort -u)"
-    entry="$(grep -m 1 -xF -e tests/decision-claims.json -e "${indexes:-tests/decision-claims.json}" <<<"$changed" || true)"
+    if ! entry="$(found -m 1 -xF -e tests/decision-claims.json -e "${indexes:-tests/decision-claims.json}" <<<"$changed")"; then
+      not_checked "the risk class: whether the commit changes a decision index could not be read"
+      entry="what could not be read"
+    fi
     if [ -z "$indexes" ]; then
       because="it has no task and docs/decisions.md lists no index"
     elif [ -n "$entry" ]; then
@@ -159,16 +209,35 @@ risk_of() {
       because="it has no task and changes no decision index"
     fi
   fi
-  floor="$(grep -m 1 -E "$high_paths" <<<"$changed" || true)"
+  # A document it deletes keeps the class its scope had before the commit,
+  # high when that scope gave none or was not read as one; one with no "task
+  # scope" heading in any form gives no class.
+  for document in $deleted; do
+    if ! held="$(git show "$1:$document" 2>/dev/null)" ||
+      ! headed="$(found -m 1 -iE "$scope_heading" <<<"$held")"; then
+      not_checked "the risk class: $document could not be read as it was"
+      risk=high
+      because="the scope of $document, which it deletes, was not read"
+    elif [ -n "$headed" ]; then
+      class="$(scope_risk <<<"$held")"
+      [ "$class" != low ] || continue
+      class="${class:-high, as it gives no class}"
+      [ "$risk" = high ] || [ -z "$task" ] ||
+        fail "$low, and the commit deletes $document, whose scope on main is $class, which makes it high risk (docs/glossary.md, \"risk class\")"
+      risk=high
+      because="the scope of $document, which it deletes, is $class"
+    fi
+  done
   [ -n "$floor" ] || [ -z "$links" ] || floor="the symbolic link $(head -n 1 <<<"$links")"
   [ -n "$floor" ] || return 0
   [ "$risk" = high ] || [ -z "$task" ] ||
-    fail "the scope says \`risk: \"low: ...\"\`, and the commit changes $floor, which makes it high risk (docs/glossary.md, \"risk class\")"
+    fail "$low, and the commit changes $floor, which makes it high risk (docs/glossary.md, \"risk class\")"
   risk=high
   because="it changes $floor"
 }
 risk=high
 base=""
+deleted=""
 if ! git rev-parse --quiet --verify origin/main >/dev/null; then
   : # Said above: there is nothing to compare with.
 elif base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
@@ -283,7 +352,7 @@ text_problems() {
     mode == "message" && NR == 1 { next }
     mode == "description" && /^## / { flush(); section = substr($0, 4); next }
     mode == "message" && /^[ \t]*$/ { flush(); section = ""; next }
-    mode == "message" && /^(Entries|Cases|Owner|Also finishes|Follow-ups):/ {
+    mode == "message" && /^(Entries|Cases|Owner|Also finishes|Follow-ups|Risk):/ {
       flush(); section = $0; sub(/:.*/, "", section)
     }
     /^[ \t]*$/ { tail = ""; open_span = 0; next }
@@ -383,6 +452,75 @@ if [ -n "$body" ]; then
     fi
   fi
 fi
+
+# The scopes the description must hold, since no document does: under "## Task
+# scope" that of the subject's task, whose class the message gives too, so that
+# an edit of the description does not change it; under "## Task scope: <ID>"
+# that of each other task whose document the commit deletes while its scope is
+# still claimed or not answered, or cannot be read. They are read by the rules for a finished
+# task's.
+task="$(task_of HEAD)"
+scoped=""
+unread_scopes=""
+said=""
+if [ -n "$task" ]; then
+  absent=0
+  lacks HEAD "$(document_of "$task")" || absent=$?
+  if [ "$absent" = 2 ]; then
+    not_checked "the scope of $task: git did not say whether the commit holds its document"
+  elif [ "$absent" = 0 ]; then
+    scoped="$task"
+    said="$(message_risk HEAD)"
+    [ -n "$said" ] ||
+      fail "the message has no one line \`Risk: low\` or \`Risk: high\` right before the attribution lines, and the commit holds no document of $task"
+  fi
+fi
+for document in $deleted; do
+  id="$(basename "$document" .md | tr '[:lower:]' '[:upper:]')"
+  [ "$id" != "$task" ] || continue
+  held="$(git show "$base:$document" 2>/dev/null)"
+  block="$(scope_of <<<"$held")"
+  # YAML may fold the line anywhere in "not answered: <the question>".
+  unfinished="$(sed 's/^claimed:/not answered:/' <<<"$block" | tr -s '[:space:]' ' ' | grep -o 'not answered:')"
+  if [ -z "$block" ]; then
+    unfinished="$(found -m 1 -iE "$scope_heading" <<<"$held")"
+    [ -z "$unfinished" ] || unread_scopes+=" $id"
+  fi
+  [ -z "$unfinished" ] || scoped+=" $id"
+done
+for id in $scoped; do
+  if [ -z "$body" ]; then
+    not_checked "the scope of $id: the commit holds no document of it and there is no description to read"
+    continue
+  fi
+  heading="## Task scope"
+  [ "$id" = "$task" ] || heading+=": $id"
+  given="$(mktemp)"
+  printf '%s\n' "$body" >"$given"
+  test=harness::the_scope_a_description_holds_is_a_finished_tasks
+  if [ -n "${PR_CHECK_SCOPE:-}" ]; then
+    run=("$PR_CHECK_SCOPE")
+  else
+    run=(cargo test --quiet --locked --manifest-path "$scripts/../Cargo.toml" --test repository --)
+  fi
+  read_scope="$(PR_CHECK_TASK="$id" PR_CHECK_HEADING="$heading" PR_CHECK_SCOPE_IN="$given" "${run[@]}" --ignored --exact --nocapture "$test" 2>&1)"
+  rm -f "$given"
+  if ! grep -qx 'scope: read' <<<"$read_scope"; then
+    not_checked "the scope of $id in the description: $test did not run"
+  fi
+  why=""
+  [[ " $unread_scopes " != *" $id "* ]] || why=" (the scope of $(document_of "$id") on main could not be read)"
+  while IFS= read -r problem; do
+    fail "the description: ${problem#scope: problem: }$why"
+  done < <(grep '^scope: problem: ' <<<"$read_scope")
+  class="$(scope_risk "$heading" <<<"$body")"
+  if [ "$id" != "$task" ]; then
+    [ "$risk" = high ] || [ "$class" != high ] ||
+      fail "the scope of $id in the description says high, and the commit is not high risk: give its own task's scope and message that class"
+  elif [ -n "$said" ] && [ "${class:-high}" != "$said" ]; then
+    fail "the message says \`Risk: $said\` and the scope in the description says ${class:-high}"
+  fi
+done
 
 # Reasons for a review round after a rebase for a conflict (docs/glossary.md,
 # "list-only rebase"; DOC-T042). A veto and no verdict: the session judges,

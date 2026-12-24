@@ -4,8 +4,8 @@ Two prompts, each for a fresh subagent that is given a clean checkout and
 nothing else: no conversation, no notes, no network. The checkout is of
 `main`, or of the head of a change to AGENTS.md or a skill before it merges.
 Put its path where `<checkout>` stands, and three open task IDs where `<A>`,
-`<B>` and `<C>` stand: one whose document has a task scope, one with none,
-and one marked "(owner decision)". Each returns a gap report (the
+`<B>` and `<C>` stand: one whose document has a task scope, if any, one with
+none, and one marked "(owner decision)". Each returns a gap report (the
 `coordinate-release` skill, section 6).
 
 ## Prompt 1: the coordinator

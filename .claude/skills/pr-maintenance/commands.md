@@ -164,5 +164,6 @@ at a merge (AGENTS.md, "Pre-1.0 flow"); "x509-limbo" runs only for the paths
 `.github/workflows/limbo.yml` lists.
 
 A description links the scope's block on the branch, which an amend does
-not break:
+not break, until the commit deletes the document and the description holds
+the block itself:
 `https://github.com/<owner>/<name>/blob/<branch>/docs/tasks/<id>.md#task-scope`.

@@ -128,11 +128,24 @@ mod on_a_branch {
         )
     }
 
+    /// A description that holds a finished task's whole scope, of this class.
+    fn scope_description(class: &str) -> String {
+        format!(
+            "## Outcome\nOne read.\n\n## Task scope\n\n```yaml\noutcome: One read.\n\
+             changelog: none\nchanges: [\"the read\"]\nmust_not_change: [any verdict]\n\
+             entries_read: []\nentries_changed: []\ncases: []\ndone_when: [it reads once]\n\
+             ask_first: none\ndepends_on: []\ntouches: []\nreview: \"sonnet: a note\"\n\
+             risk: \"{class}: a note\"\nmilestone: none\nchecked_against: 0123abc 2026-01-01\n\
+             ```\n\nScope checked on 2026-01-01.\n"
+        )
+    }
+
     impl Branch {
         /// The commit changes product code, so it is high risk.
         fn new(name: &str) -> Self {
             let branch = Branch::based(name);
             branch.file("engine/src/lib.rs", "fn a_test_in_the_tree() { }\n");
+            branch.file("docs/tasks/crl-t001.md", &scope_document(None));
             branch.git(&["add", "-A"]);
             branch.commit_message(&format!("{SUBJECT}\n\nOne read, not two.\n"));
             branch
@@ -149,6 +162,34 @@ mod on_a_branch {
             branch.file("docs/tasks/crl-t001.md", &scope_document(risk));
             branch.git(&["add", "-A"]);
             branch.commit_message(&format!("{SUBJECT}\n\nOne read, not two.\n"));
+            branch
+        }
+
+        /// The commit that finishes the task: its document is deleted, and
+        /// its message ends with these lines.
+        fn finishing(name: &str, lines: &str) -> Self {
+            let branch = Branch::of_documents(name, None);
+            branch.amend_without("docs/tasks/crl-t001.md");
+            branch.commit_message(&format!("{SUBJECT}\n\nOne read, not two.\n{lines}"));
+            branch
+        }
+
+        /// A commit with this message that deletes these documents, which
+        /// main holds with these texts. It changes nothing else.
+        fn deleting(name: &str, documents: &[(&str, &String)], message: &str) -> Self {
+            let branch = Branch::based(name);
+            branch.git(&["checkout", "-q", "main"]);
+            for (document, text) in documents {
+                branch.file(document, text);
+            }
+            branch.git(&["add", "-A"]);
+            branch.git(&["commit", "-q", "-m", "a document"]);
+            branch.git(&["push", "-q", "origin", "main"]);
+            branch.git(&["checkout", "-q", "-B", "a-task"]);
+            for (document, _) in documents {
+                branch.git(&["rm", "-q", "--", document]);
+            }
+            branch.commit_message(message);
             branch
         }
 
@@ -288,6 +329,8 @@ mod on_a_branch {
                 .arg(root().join("scripts/pr-check.sh"))
                 .env("PR_CHECK_ROOT", &self.work)
                 .env("PR_CHECK_GH", &path)
+                // This program, so that no test of it builds another.
+                .env("PR_CHECK_SCOPE", std::env::current_exe().unwrap())
                 .env_remove("PR_CHECK_DESCRIPTION")
                 .env_remove("PR_CHECK_REBASED_FROM")
                 .env_remove("PR_CHECK_RENUMBERED")
@@ -447,6 +490,330 @@ mod on_a_branch {
             &scope_document(Some("low: a note")),
         );
         fails(branch.check(), "main has moved: origin/main is no ancestor");
+    }
+
+    /// The commit that finishes a task deletes its document (AGENTS.md, "Task
+    /// tracking"): its message gives the risk class, which the scope in the
+    /// description must give too.
+    #[test]
+    fn the_class_of_a_deleted_document_is_the_messages() {
+        let (low, high) = (scope_description("low"), scope_description("high"));
+        let branch = Branch::finishing("finished-low", "\nRisk: low\n");
+        branch.main_moves("moved.md", "moved\n");
+        let (code, printed) = branch.check_pull(SUBJECT, &low);
+        assert!(
+            printed.contains("risk class: low (its message"),
+            "{printed}"
+        );
+        passes((code, printed));
+        fails(
+            branch.check_pull(SUBJECT, &high),
+            "says `Risk: low` and the scope in the description says high",
+        );
+        let branch = Branch::finishing("finished-high", "\nRisk: high\n");
+        passes(branch.check_pull(SUBJECT, &high));
+        let (code, printed) = branch.check_pull(SUBJECT, &low);
+        assert!(printed.contains("risk class: high"), "{printed}");
+        fails((code, printed), "says `Risk: high` and the scope");
+        // The attribution lines may follow, and nothing else.
+        let attribution = "\nCo-Authored-By: a <a@example.invalid>\nA-Session: b\n";
+        let branch = Branch::finishing("finished-place", &format!("\nRisk: low\n{attribution}"));
+        passes(branch.check_pull(SUBJECT, &low));
+        // No line, two, one that names no class and one in the body's text:
+        // high, and a failure.
+        for lines in [
+            "",
+            "\nRisk: low\nRisk: low\n",
+            "\nRisk: lower\n",
+            "\nRisk: low\nis what the rule says.\n",
+        ] {
+            let branch = Branch::finishing("finished-none", lines);
+            let (code, printed) = branch.check_pull(SUBJECT, &low);
+            assert!(printed.contains("risk class: high"), "{lines}: {printed}");
+            fails((code, printed), "the message has no one line");
+        }
+        // A path that is high fails it, and the failure names the message.
+        let branch = Branch::finishing("finished-path", "\nRisk: low\n");
+        branch.amend_with("scripts/a.sh", "true\n");
+        fails(
+            branch.check_pull(SUBJECT, &low),
+            "the message says `Risk: low`, and the commit changes scripts/a.sh, which",
+        );
+        // A document the head holds decides, whatever the message says.
+        let branch = Branch::of_documents("held-high", Some("high: a rule"));
+        branch.commit_message(&format!("{SUBJECT}\n\nRisk: low\n"));
+        let (_, printed) = branch.check_pull(SUBJECT, &low);
+        assert!(printed.contains("risk class: high"), "{printed}");
+    }
+
+    /// A document main holds keeps the class of its scope there when the
+    /// commit deletes it, the subject's task's or another's, and that class is
+    /// high when the scope gives none: a message that says low fails.
+    #[test]
+    fn a_deleted_document_keeps_the_class_main_gave_it() {
+        let message = |class: &str| format!("{SUBJECT}\n\nOne read, not two.\n\nRisk: {class}\n");
+        let of = |risk| scope_document(risk);
+        let (own, others) = ("docs/tasks/crl-t001.md", "docs/tasks/crl-t005.md");
+        let says_low = of(Some("low: a note"));
+        let says_high = of(Some("high: a rule"));
+        let crlf = says_high.replace('\n', "\r\n");
+        let nbsp = says_high.replace("## Task scope", "## Task scope\u{a0}");
+        let no_scope = "# An open task\n".to_owned();
+        for (documents, high) in [
+            (vec![(own, &says_low)], None),
+            (vec![(own, &no_scope)], None),
+            (vec![(others, &says_low)], None),
+            (vec![(others, &no_scope)], None),
+            (vec![(own, &says_high)], Some((own, "high"))),
+            (vec![(own, &crlf)], Some((own, "high"))),
+            // A heading the script does not read as the scope's.
+            (
+                vec![(own, &nbsp)],
+                Some((own, "high, as it gives no class")),
+            ),
+            (
+                vec![(own, &of(None))],
+                Some((own, "high, as it gives no class")),
+            ),
+            (vec![(others, &says_high)], Some((others, "high"))),
+            (
+                vec![(others, &of(None))],
+                Some((others, "high, as it gives no class")),
+            ),
+            // Each document it deletes counts, not the first alone.
+            (
+                vec![(own, &says_low), (others, &says_high)],
+                Some((others, "high")),
+            ),
+        ] {
+            let branch = Branch::deleting("deleted", &documents, &message("low"));
+            let (code, printed) = branch.check_pull(SUBJECT, &scope_description("low"));
+            let Some((document, class)) = high else {
+                assert!(
+                    printed.contains("risk class: low (its message"),
+                    "{printed}"
+                );
+                passes((code, printed));
+                continue;
+            };
+            let why =
+                format!("risk class: high (the scope of {document}, which it deletes, is {class})");
+            assert!(printed.contains(&why), "{printed}");
+            fails(
+                (code, printed),
+                &format!(
+                    "the message says `Risk: low`, and the commit deletes {document}, whose scope on main is {class}, which"
+                ),
+            );
+            branch.commit_message(&message("high"));
+            let (code, printed) = branch.check_pull(SUBJECT, &scope_description("high"));
+            assert!(printed.contains(&why), "{printed}");
+            passes((code, printed));
+        }
+        // A commit of no task says no class: it is high and nothing fails.
+        let branch = Branch::deleting("deleted", &[(others, &says_high)], "docs: drop a note\n");
+        let (code, printed) = branch.check();
+        assert!(printed.contains("risk class: high (the scope"), "{printed}");
+        passes((code, printed));
+    }
+
+    /// A file named like a line of git's list of changes hides no deletion.
+    #[test]
+    fn a_file_named_like_a_line_of_the_list_hides_no_deletion() {
+        let high = scope_document(Some("high: a rule"));
+        let message = format!("{SUBJECT}\n\nOne read, not two.\n\nRisk: low\n");
+        let document = "docs/tasks/crl-t001.md";
+        let branch = Branch::deleting("named", &[(document, &high)], &message);
+        // git lists it right before the document.
+        branch.amend_with("docs/tasks/a\n:100644 000000 abc 000 D", "x\n");
+        fails(
+            branch.check_pull(SUBJECT, &scope_description("low")),
+            &format!("the commit deletes {document}, whose scope on main is high"),
+        );
+    }
+
+    /// Where the deleted document cannot be read, or a tool that decides the
+    /// class fails, the commit is high and the check is no pass.
+    #[test]
+    fn a_class_that_cannot_be_read_is_high_and_no_pass() {
+        let low = scope_document(Some("low: a note"));
+        let message = format!("{SUBJECT}\n\nOne read, not two.\n\nRisk: low\n");
+        let document = "docs/tasks/crl-t001.md";
+        let branch = Branch::deleting("unread-class", &[(document, &low)], &message);
+        let description = scope_description("low");
+        passes(branch.check_pull(SUBJECT, &description));
+        let no_task = "docs: drop a note";
+        let no_pass = |title: &str, variables: &[(&str, &Path)], says: &str| {
+            let (code, printed) = branch.check_pull_with(title, &description, variables);
+            assert_eq!(code, Some(3), "{says}: {printed}");
+            assert!(printed.contains("risk class: high ("), "{printed}");
+            assert!(printed.contains(says), "{says}: {printed}");
+        };
+        for (at, (title, tool, pattern, says)) in [
+            (
+                no_task,
+                "grep",
+                "*decision-claims*",
+                "changes a decision index",
+            ),
+            (SUBJECT, "git", "*diff-filter=D*", "could not be listed"),
+            (SUBJECT, "grep", "-vE*'[A-Z]$'", "could not be listed"),
+            (SUBJECT, "grep", "*engine/src*", "could not be listed"),
+            (
+                SUBJECT,
+                "grep",
+                "*task*scope",
+                "could not be read as it was",
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let bin = branch.top.join(format!("bin-{at}"));
+            let script = format!(
+                "#!/bin/sh\ncase \"$*\" in {pattern}) exit 2 ;; esac\n\
+                 PATH=\"${{PATH#*:}}\" exec {tool} \"$@\"\n"
+            );
+            write(&bin.join(tool), &script);
+            let mode = std::fs::Permissions::from_mode(0o755);
+            std::fs::set_permissions(bin.join(tool), mode).unwrap();
+            let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+            branch.commit_message(&message.replace(SUBJECT, title));
+            no_pass(title, &[("PATH", Path::new(&path))], says);
+        }
+        // The document's blob, taken out of the repository.
+        let blob = branch.git(&["rev-parse", &format!("origin/main:{document}")]);
+        let (directory, file) = blob.split_at(2);
+        let objects = branch.work.join(".git/objects");
+        std::fs::remove_file(objects.join(directory).join(file)).unwrap();
+        no_pass(SUBJECT, &[], "could not be read as it was");
+    }
+
+    /// Another task's document that main has claimed or not answered, or
+    /// whose scope there cannot be read, goes only when the description holds
+    /// that task's whole scope.
+    #[test]
+    fn an_unfinished_scope_of_another_task_is_in_the_description() {
+        let own = scope_description("low");
+        let others = |class: &str| {
+            let scope = scope_description(class);
+            let (_, block) = scope.split_once("## Task scope\n").unwrap();
+            format!("{own}\n## Task scope: CRL-T005\n{block}")
+        };
+        let message = format!("{SUBJECT}\n\nOne read, not two.\n\nRisk: low\n");
+        // YAML folds a string at any of its blanks. The document before it,
+        // which needs no block, does not hide it.
+        let first = scope_document(Some("low: a note"));
+        for line in [
+            "claimed: 2026-01-01",
+            "ask_first: \"not answered: which\"",
+            "ask_first: >-\n  not answered:\n  which",
+            "ask_first: >-\n  not\n  answered: which",
+            "ask_first: \"not\n  answered: which\"",
+        ] {
+            let text = format!(
+                "# CRL-T005\n\n## Task scope\n\n```yaml\n{line}\nrisk: \"low: a note\"\n```\n"
+            );
+            let documents = [
+                ("docs/tasks/crl-t004.md", &first),
+                ("docs/tasks/crl-t005.md", &text),
+            ];
+            let branch = Branch::deleting("other", &documents, &message);
+            passes(branch.check_pull(SUBJECT, &others("low")));
+            fails(
+                branch.check_pull(SUBJECT, &own),
+                "the description: CRL-T005: there is no \"## Task scope: CRL-T005\"",
+            );
+            fails(
+                branch.check_pull(SUBJECT, &others("high")),
+                "the scope of CRL-T005 in the description says high",
+            );
+            let (code, printed) =
+                branch.check_pull(SUBJECT, &others("low").replace("ask_first: none", line));
+            assert_eq!(code, Some(1), "{printed}");
+            assert!(
+                printed.contains("FAIL: the description: CRL-T005: a finished"),
+                "{printed}"
+            );
+            let (code, printed) = branch.check();
+            assert_eq!(code, Some(3), "{printed}");
+            assert!(printed.contains("the scope of CRL-T005: "), "{printed}");
+        }
+        // A no-break space after the heading: a scope that is not read, so
+        // the commit is high too.
+        let unread = first.replace("## Task scope", "## Task scope\u{a0}");
+        let documents = [
+            ("docs/tasks/crl-t004.md", &first),
+            ("docs/tasks/crl-t005.md", &unread),
+        ];
+        let message = message.replace("Risk: low", "Risk: high");
+        let branch = Branch::deleting("other", &documents, &message);
+        let own = scope_description("high");
+        fails(
+            branch.check_pull(SUBJECT, &own),
+            "there is no \"## Task scope: CRL-T005\" (the scope of docs/tasks/crl-t005.md on main could not be read)",
+        );
+        let both = others("low").replacen("risk: \"low", "risk: \"high", 1);
+        passes(branch.check_pull(SUBJECT, &both));
+    }
+
+    /// The scope a description holds for a deleted document is held to the
+    /// rules for a finished task's document (`harness.rs`).
+    #[test]
+    fn the_scope_of_a_deleted_document_is_checked_in_the_description() {
+        let branch = Branch::finishing("finished-scope", "\nRisk: low\n");
+        let good = scope_description("low");
+        passes(branch.check_pull(SUBJECT, &good));
+        for (from, to, says) in [
+            ("ask_first: none\n", "", "has no `ask_first`"),
+            (
+                "ask_first: none\n",
+                "ask_first: \"not answered: which\"\n",
+                "is still \"not answered\"",
+            ),
+            (
+                "ask_first: none\n",
+                "ask_first: none\nclaimed: 2026-01-01\n",
+                "still says `claimed`",
+            ),
+            ("```yaml", "```", "is not followed by a ```yaml block"),
+            (
+                "## Task scope",
+                "### Task scope",
+                "\"### Task scope\" is not",
+            ),
+            (
+                "## Task scope",
+                "## Task scope: it",
+                "\"## Task scope: it\" is not",
+            ),
+        ] {
+            assert!(good.contains(from), "{from}");
+            let (code, printed) = branch.check_pull(SUBJECT, &good.replacen(from, to, 1));
+            assert_eq!(code, Some(1), "{printed}");
+            assert!(
+                printed
+                    .lines()
+                    .any(|line| line.starts_with("FAIL: the description: CRL-T001: ")
+                        && line.contains(says)),
+                "{says}: {printed}"
+            );
+        }
+        let (code, printed) = branch.check_pull(SUBJECT, "## Outcome\nOne read.\n");
+        assert_eq!(code, Some(1), "{printed}");
+        assert!(
+            printed.contains("there is no \"## Task scope\""),
+            "{printed}"
+        );
+        // Neither no description nor a check that does not run is a pass.
+        let (code, printed) = branch.check();
+        assert_eq!(code, Some(3), "{printed}");
+        assert!(printed.contains("no description to read"), "{printed}");
+        let nothing = Path::new("true");
+        let (code, printed) =
+            branch.check_pull_with(SUBJECT, &good, &[("PR_CHECK_SCOPE", nothing)]);
+        assert_eq!(code, Some(3), "{printed}");
+        assert!(printed.contains("did not run"), "{printed}");
     }
 
     /// A branch that shares no commit with main has no commit to compare
@@ -684,7 +1051,7 @@ mod on_a_branch {
             let (code, printed) = branch.check();
             assert_eq!(code, Some(3), "{printed}");
             assert!(
-                printed.contains("NOT CHECKED: the risk class: git could not list"),
+                printed.contains("NOT CHECKED: the risk class: the paths"),
                 "{printed}"
             );
             assert!(
@@ -777,6 +1144,10 @@ mod on_a_branch {
     #[test]
     fn the_subject_has_the_form_of_a_title() {
         let branch = Branch::new("subject");
+        for task in ["p7s-t001", "nope-t001"] {
+            branch.file(&format!("docs/tasks/{task}.md"), "# An open task\n");
+        }
+        branch.git(&["add", "-A"]);
         for subject in [
             "docs: group TODO tasks by scope",
             "feat(p7s): P7S-T001 read a detached file",
@@ -1984,6 +2355,35 @@ mod on_a_branch {
         rebase.amend_old("scripts/a.sh", "true\n");
         rebase.resolve(&[("CHANGELOG.md", &good)]);
         rebase.needs_a_round("", &format!("{} was high risk", rebase.old));
+    }
+
+    /// The same once the commit deletes the task's document: what the old head
+    /// was, its own message says, and none is high. The description, edited to
+    /// say low with the new message, does not change it.
+    #[test]
+    fn an_old_heads_class_is_not_read_from_the_description() {
+        let main = changelog(&format!("{FIRST}{MAINS}"));
+        let good = changelog(&format!("{FIRST}{MAINS}{OURS}"));
+        let mut rebase = Rebase::new("list-edited", &[("CHANGELOG.md", &main)]);
+        let plain = rebase.old.clone();
+        let message = |risk: &str| format!("{}{risk}", Rebase::message("CRL-T005"));
+        let low = scope_description("low");
+        for (was, due) in [("Risk: high\n", true), ("", true), ("Risk: low\n", false)] {
+            let branch = &rebase.branch;
+            branch.git(&["checkout", "-q", "-B", "a-task", &plain]);
+            branch.amend_without("docs/tasks/crl-t001.md");
+            branch.commit_message(&message(was));
+            rebase.old = rebase.branch.git(&["rev-parse", "HEAD"]);
+            rebase.resolve(&[("CHANGELOG.md", &good)]);
+            rebase.branch.commit_message(&message("Risk: low\n"));
+            let printed = rebase.says("", &low);
+            assert_eq!(
+                printed.contains(&format!("{} was high risk", rebase.old)),
+                due,
+                "{was}: {printed}"
+            );
+            assert_eq!(printed.contains("round is due"), due, "{was}: {printed}");
+        }
     }
 
     /// No setting, attribute or variable of the caller's has git merge a text

@@ -24,10 +24,9 @@ is how to keep them. The command for each GitHub step is in
   body "Title and description" gives. Rewrite it whenever the change it
   describes changes.
 - The same commit removes the finished task's entry from `TODO.md` (moving
-  any owner answer it records to the rule's decision entry, and marking its
-  `docs/tasks/` document a record, which keeps the owner's words, the task
-  scope and what no diff or entry holds, such as research, and no account
-  of how the work went), takes a
+  any owner answer it records to the rule's decision entry, and deleting its
+  `docs/tasks/` document after moving any fact only it holds to where its
+  rule lives and any open gap to a task), takes a
   new task's number from its "Next task numbers" table, raises it and names
   the task as the row's last taken (when a rebase finds that main's row for
   that scope has your number as taken, take the next one from main's row and
@@ -35,6 +34,17 @@ is how to keep them. The command for each GitHub step is in
   when main changed only a row beside it, and then the number stays), and,
   for a change users can see, adds a line under "Unreleased" in
   `CHANGELOG.md` (AGENTS.md, "Task tracking").
+- Before the commit deletes the document, copy its task scope into the
+  description with the "## Task scope" heading and the ```yaml fence, which
+  `make pr-check` reads (that of another task the commit finishes goes under
+  "## Task scope: <ID>"), and give the first one's risk class in the message as
+  `Risk: low` or `Risk: high`, on the last line before the attribution lines.
+  The same commit repoints or removes every link
+  and code comment that names the document
+  (`every_markdown_link_and_fragment_reaches_its_target` fails on a dead
+  link). An owner's answer for a task with no decision entry goes in the
+  commit's `Owner:` list and in the document a user or agent reads for the
+  rule, if there is one.
 - All of that is in the commit before the PR is marked ready for review
   (the take-task skill, section 6), so that no push after the review
   reopens it for bookkeeping. A draft's number is the PR's number.
@@ -111,7 +121,8 @@ class of a follow-up and the reason for it), and no more (owner, 2026-12-22:
 - No sentence restates what the diff, a test or `git log` shows, and none
   says how the work went.
 
-The commit body, built from the task scope in `docs/tasks/<id>.md`:
+The commit body, built from the task scope in `docs/tasks/<id>.md` or, once
+the commit deletes that, in the description:
 
 ```text
 <the scope's `outcome`: before and after>
@@ -121,6 +132,7 @@ Cases: <its `cases`, by ID: each added, changed, renamed or moved>
 Owner: <each answer: its date and the words chosen>
 Also finishes: <each other task this PR finishes, by ID>
 Follow-ups: <each task this PR opens, by ID>
+Risk: <low or high, once the commit deletes the task's document>
 
 <the attribution lines the session gives>
 ```
@@ -132,7 +144,11 @@ The description:
 <the scope's `outcome`>
 
 ## Task scope
-<a link to the block on the branch>. Scope checked on <date>.
+<a link to the block on the branch or, once the commit deletes the document, the block itself>
+Scope checked on <date>.
+
+## Moved from the task's document
+- <fact> -> <where>, or none
 
 ## Owner's answers
 - <date>: "<the question>" -> "<the words chosen>"
