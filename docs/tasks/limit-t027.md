@@ -625,8 +625,9 @@ decision flip is acceptable", "ok go").
   certificate choices and 4,096 report slots still verify, and the 65th
   report is still refused, also in integrity-only mode. A file one past
   another allowance (the 65th CMS object, the 257th certificate choice, the
-  report past 4,096 slots) verifies unless it also holds a 65th report, and
-  so does the bundle of 64 members, unless APPX-T012 rejects it first.
+  report past 4,096 slots) verifies unless it also holds a 65th report. The
+  bundle of 64 members holds 65, its own and one a member, so it stays
+  refused, as `reports` (`the_containers_fixture_verifies_below_its_budget`).
 - LIMIT-001 keeps one search's own limits and loses the verification's
   counters; a signature of 33 RDP signers, two searches each, verifies.
 - LIMIT-010 keeps its rule, since stopping saves a search, and loses the
@@ -694,6 +695,16 @@ counted where it is set aside (`failed_whole` and `verify_signature`,
 the signature's own signature check: in `verify_timestamp`
 (`engine/src/verify/timestamp.rs`), for an RFC 3161 token and for a
 countersignature, before that signer is verified.
+
+It can also be spared below a nested signature: `failed_whole` reads nothing
+nested in one set aside whole, and `unread_nested` returns none when the
+unsigned attributes cannot be read. So a new rule in `SignedData::parse`, or
+one that makes those attributes unreadable, spares every report below that
+signature, and the nesting limit too (run for depth nine, set aside whole:
+[limit-t056.md](limit-t056.md#where-the-cap-does-not-apply-and-why)).
+LIMIT-T031 ends this for the count, since nothing below a nested signature is
+counted then. It does not end it for nesting: a signature that option B would
+fail the file for stays unseen below such a signature (LIMIT-T031's entry).
 
 This is about the budget's counters. This task does not remove CRL retrieval's
 own allowances (LIMIT-002, CRL-039). Whether an early rejection can spare one
@@ -899,5 +910,5 @@ rejects more; both stay webpki's unless the owner takes OpenSSL's.
 | LIMIT-T023 | stays: it bounds the system listing, which today's counts do not. LIMIT-T033 keeps the counts of roots and CRLs until `add_roots` and `add_crl` drop repeats with a set as well, which LIMIT-T023's entry now asks for; the count of CRLs also waits for CRL-T141 |
 | CRL-T002 | CRL-T140 changes the listing of the supplied set it builds on |
 | PATH-T068 | its question of the key identifier is answered: not read (owner, 2026-12-16); the rest of the task is unchanged |
-| APPX-T012 | changes: its fixture, the bundle of 64 members under one identity, is refused today by `containers` and verifies once that counter goes, unless APPX-T012 rejects the repeated identity first |
+| APPX-T012 | changes: its fixture, the bundle of 64 members under one identity, is refused today by `containers`, and by `reports` once this task removes the other counters, unless APPX-T012 rejects the repeated identity first |
 | ALG-T012 | unaffected: key sizes are not a budget; OpenSSL's figure is in the table above |
