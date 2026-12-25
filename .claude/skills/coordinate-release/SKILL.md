@@ -46,7 +46,9 @@ The owner gives the goal; do not infer one.
    subagent: the owner can step into it. With a tool that starts a session,
    start it; with none, give the owner the lines.
 2. First the required tasks that wait for the owner's decision, in the printed
-   order, at most three open questions at once. Each asks in its own
+   order, at most three open questions at once: each question of a prompt counts,
+   whichever task asks it, and a session of these tasks that has not asked yet
+   counts as one. At three, start no other of these tasks. Each asks in its own
    conversation. You neither answer nor relay an answer.
 3. Then the ready list: the release document's order, `TODO.md`'s priority, a
    task others wait for first; the release task last.
@@ -105,7 +107,8 @@ After each merge, and when asked:
 - each merge since the last report: what it decided without asking, its
   follow-ups;
 - the open pull requests, and the task of each;
-- what waits for the owner, by ID, and which has no session;
+- what waits for the owner: the ID, what it asks in a line, and whether it has
+  a session;
 - the commit of main the report covers.
 
 Every required task but the release task is done and the exit criteria hold:

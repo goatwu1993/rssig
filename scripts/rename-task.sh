@@ -60,7 +60,8 @@ new="$(printf '%s-T%03d' "$scope" "$to")"
 next="$(printf '%s-T%03d' "$scope" $((to + 1)))"
 
 # The type and title for the row: the row's own when the task was the last
-# taken, else those of its entry.
+# taken, else those of its entry, else the subject's: work the owner gave with
+# no ID has no entry (the take-task skill, "Claim it").
 lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
 title="$({
   sed -nE "s/^\\| \`$scope\` \\| [^|]* \\| $old (.*) \\|\$/\\1/p" TODO.md
@@ -71,8 +72,9 @@ title="$({
     inside { exit }
     END { if (text != "") print text }' TODO.md |
     sed -E 's/\. .*//; s/\.$//; s/ \(owner decision[^)]*\)$//'
+  git log -1 --format=%s | sed -nE "s/^([a-z]+)\([a-z0-9]+\): $old (.*)\$/\1: \2/p"
 } | sed -n 1p)"
-[ -n "$title" ] || die "no row or entry gives $old a title"
+[ -n "$title" ] || die "no row, entry or subject gives $old a title"
 
 # The same substitution as `scripts/pr-check.sh` makes for a renumbered task.
 script="s/$old([^0-9]|\$)/$new\\1/g;s/$(lower "$old")([^0-9]|\$)/$(lower "$new")\\1/g"

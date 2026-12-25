@@ -49,6 +49,8 @@ they are one review and one ledger row, whose Reviewer cell says how many.
    - these orders: run `/code-review high`, then read the whole diff and the message;
      try `must_not_change` first; check each `covers` against its answer, or that its option loosens no check; read the head's checks and CI's verdict
      report before you report; run no complete suite.
+   - where a scratch copy of the tree builds: in a `target/` of its own, never
+     the checkout's, whose next test run would read the copy.
 2. Tell it what is no finding:
    - the description's wording, the attribution lines, line width;
    - a point the ledger judged, without new evidence.

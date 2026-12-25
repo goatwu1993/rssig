@@ -1,4 +1,4 @@
-# DOC-T036 docs: Close the coordinator's gaps that the cold-start audit of PR #349 found (owner decision: it changes a skill)
+# DOC-T036 docs: Close the coordinator's gaps that the cold-start audit of PR #349 found
 
 Task detail for **DOC-T036** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. The coordinator's prompt of the cold-start audit

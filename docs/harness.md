@@ -1,6 +1,6 @@
 # The harness
 
-Version 20 of the harness; [its history](harness-history.md) has each one, and
+Version 21 of the harness; [its history](harness-history.md) has each one, and
 the reasons.
 
 - The harness is AGENTS.md, the project skills and the checking scripts

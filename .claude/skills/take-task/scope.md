@@ -28,7 +28,7 @@ waits_for: []
 | Field | Holds |
 |---|---|
 | `facts` | none that a test already holds: name the test |
-| `ask` | a question for the owner |
+| `ask` | questions for the owner, one an item: each is answered on its own |
 | `waits_for` | task IDs on this one line, which `make status` reads |
 
 - The limits: [size limits](../../../docs/harness.md#size-limits).
