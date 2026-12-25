@@ -150,7 +150,7 @@ fn an_anchor_without_roots_fails_the_eku_free_rule() {
         anchor_certificates: &[],
         anchor_crl_sign: &[],
         crls: &[],
-        crl_signers: CrlSigners::new(&[], &[]),
+        crl_signers: CrlSigners::new(&[], &[], &[]),
         refused: loading::RefusedCrls {
             bodies: &[],
             names: &Default::default(),
@@ -190,7 +190,7 @@ fn a_candidate_paths_certificates_keep_the_bytes_they_were_decoded_from() {
         anchor_certificates: &[],
         anchor_crl_sign: &[],
         crls: &[],
-        crl_signers: CrlSigners::new(&[], &[]),
+        crl_signers: CrlSigners::new(&[], &[], &[]),
         refused: loading::RefusedCrls {
             bodies: &[],
             names: &Default::default(),
@@ -277,7 +277,7 @@ fn of_copies_that_re_encode_alike_only_the_first_is_a_candidate() {
     ] {
         let candidates = builder_candidates(&copies).unwrap();
         assert_eq!(candidates.len(), 1);
-        assert_eq!(candidates[0].as_ref(), copies[0].der());
+        assert_eq!(candidates[0].der(), copies[0].der());
     }
     // The same intermediate with the signature its issuer made over the
     // canonical bytes is another certificate.
@@ -291,7 +291,7 @@ fn of_copies_that_re_encode_alike_only_the_first_is_a_candidate() {
     let two = [certificates[1].clone(), other.clone()];
     let candidates = builder_candidates(&two).unwrap();
     assert_eq!(candidates.len(), 2);
-    assert_eq!(candidates[1].as_ref(), other.der());
+    assert_eq!(candidates[1].der(), other.der());
     // Byte-identical copies are one.
     assert_eq!(
         builder_candidates(&[other.clone(), other]).unwrap().len(),

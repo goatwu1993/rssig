@@ -33,7 +33,6 @@ use alloc::{
     vec::Vec,
 };
 use anyhow::Result;
-use rustls_pki_types::CertificateDer;
 
 /// What rssig's check recorded across every candidate path the builder
 /// offered it. Why each candidate was rejected is the builder's to return
@@ -183,12 +182,12 @@ impl PathState {
 /// with each, and handed over without a copy (LIMIT-T048).
 pub(super) fn builder_candidates(
     certificates: &[DecodedCertificate],
-) -> Result<Vec<CertificateDer<'_>>> {
+) -> Result<Vec<&DecodedCertificate>> {
     let mut seen = alloc::collections::BTreeSet::new();
     let mut candidates = Vec::with_capacity(certificates.len());
     for certificate in certificates {
         if seen.insert(certificate.scope().reencoded(certificate)?) {
-            candidates.push(CertificateDer::from(certificate.der()));
+            candidates.push(certificate);
         }
     }
     Ok(candidates)
@@ -208,7 +207,11 @@ pub(super) fn embedded_certificate<'e>(
 ) -> Option<&'e DecodedCertificate> {
     embedded
         .iter()
-        .find(|certificate| core::ptr::eq(certificate.der(), held))
+        .find(|certificate| {
+            #[cfg(test)]
+            counts::add(&counts::CERTIFICATES_LOOKED_AT, 1);
+            core::ptr::eq(certificate.der(), held)
+        })
         .or_else(|| {
             embedded.iter().find(|certificate| {
                 #[cfg(test)]

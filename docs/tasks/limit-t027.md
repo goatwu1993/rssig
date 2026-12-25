@@ -381,7 +381,7 @@ node count.
 
 ## What the removal costs
 
-Linear is not small. Today five counters bound a whole verification:
+Today five counters bound a whole verification:
 `path_searches` (64), `path_work` (12,800,000 issuers tried),
 `name_constraint_comparisons` (16,000,000), `policy_steps` (6,400,000) and
 `crypto_operations` (1,024 signature checks of every kind). Without them the
@@ -395,7 +395,7 @@ stays at 64 signers (CMS-010).
 Measured on 2026-12-22 with a product build (no differential beside the
 search) on a shared 2.8 GHz VM, one core a run: the "before" columns at
 d92841e (the head of PR #328), the "after" column at d92841e with the change
-of LIMIT-T036 (PR #329) applied. Other work ran on the machine, and the same
+of LIMIT-T036 applied. Other work ran on the machine, and the same
 run varied by up to a factor of two. Each file is a PE of signatures, each
 with a countersignature (two searches); but for the three files of ordinary
 signatures, each signature is built to spend one of a search's limits.
@@ -458,10 +458,8 @@ one and its timestamp another. What that leaves, on these figures:
   signatures takes 52 s, and 63 s on a busier machine, without CRL signers of
   their own ([what they add](#order-of-work)) (`ConstraintSearches`
   of `bundle_report_figures`, 2026-12-23). An RDP
-  signature built the same way would take about three minutes, which was not
-  run. That is about what the budget admitted before LIMIT-T036 (58 to
-  100 s) and far above what it admits with LIMIT-T036 in, which is under
-  five seconds here: of the files in the table, the budget refused those of
+  signature built the same way would take about three minutes, not run. A minute is far above what the budget admits, under five seconds here:
+  of the files in the table, it refused those of
   path-build calls, of signature checks and of long names by another
   counter (`certificates`, `crypto_operations`) before 64 reports, and
   `path_searches` held an RDP signature to 64 searches.
@@ -613,7 +611,7 @@ bounds one reading of one document, not their sum. A bundle and its members may 
 POLICY-T004 could make it five readings, 512 s; APPX-T015 makes it one, 102 s.
 
 Steps 1 to 4f come first because the budget is the only bound on what they
-fix, and LIMIT-T072 and LIMIT-T074 do too. What step 5 still costs after them is in
+fix, and LIMIT-T074 and LIMIT-T077 do too. What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
 
 **What LIMIT-012 leaves to step 5.** Its count of 1,024 shows once `crypto_operations` goes, so step 5:
@@ -622,7 +620,8 @@ fix, and LIMIT-T072 and LIMIT-T074 do too. What step 5 still costs after them is
 - says there that with a CRL source the refusal replaces a revocation found before it, which a `Budget` counter's does not (`the_count_of_crl_signature_checks_is_the_result_over_a_revocation`);
 - keeps each CRL signer's search its own limits (LIMIT-011), so one path search can cost nine searches' limits. By arithmetic that is 5.8 s: 1,924 signature checks at 1.2 ms, 2,250,000 subtrees at 1.4 µs (a file spending these: 3.6 to 6.1 s, scratch), 25 ms of path-build calls and 7 ms of policy steps a search, plus 0.4 s a signature. 64 searches take about 400 s, and an RDP signature's 192 about 1,100 s;
 - states the bound, measures both files, and shows the owner the measured times before it merges: an item of `owner_answers`, `not answered` until then;
-- lists among its verdict moves, with a test each, files only `crypto_operations` refuses, under `all` and `any`: a PE signature and an RDP signer whose 8 CRL signers' searches make 100 checks each, with CRLs enough to pass 1,024 checks.
+- lists among its verdict moves, with a test each, files only `crypto_operations` refuses, under `all` and `any`: a PE signature and an RDP signer whose 8 CRL signers' searches make 100 checks each, with CRLs enough to pass 1,024 checks;
+- states the time of 64 RDP signers beside 15,000 certificates that 60 CRLs name (`own_keys`): each search reads the keys and compares each CRL with each certificate again.
 
 A step that accepts more is asked first (AGENTS.md, "Ask the owner first"). The
 owner's answer of 2026-12-16, "some existing limitation/crl decision flip is

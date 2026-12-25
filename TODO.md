@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T077` | LIMIT-T076 fix: Fail a verification whose CRL signer's search met the depth limit, whatever failure it kept |
+| `LIMIT` | `LIMIT-T078` | LIMIT-T077 fix: Keep one list of the certificates that CRLs of one issuer and key identifier name |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -110,13 +110,10 @@ that.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs). What LIMIT-012 leaves to it:
-  [Order of work](docs/tasks/limit-t027.md#order-of-work). Waits for LIMIT-T072 and LIMIT-T074.
+  [Order of work](docs/tasks/limit-t027.md#order-of-work). Waits for LIMIT-T074 and LIMIT-T077.
   Its bound must cover path-search time: with only `reports` left, a package of 250 KB (60 signatures spending the name-constraint subtrees over
   250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
   `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
-- [ ] **LIMIT-T072** fix: Compare a CRL's named certificates' keys once in a path search.
-  `embedded_signer` walks every certificate a CRL names for each CRL and certificate of each path; only
-  `certificates` holds that down today. Detail in [limit-t072.md](docs/tasks/limit-t072.md).
 - [ ] **LIMIT-T074** fix: Read a file's certificates once for all of a path search's CRL signers' searches.
   Each of up to eight reads every certificate again, and only budget counters hold that down (LIMIT-011).
   A speed-up: no verdict moves. Detail in [limit-t074.md](docs/tasks/limit-t074.md).
@@ -126,6 +123,9 @@ that.
 - [ ] **LIMIT-T076** fix: Fail a verification whose CRL signer's search met the depth limit, whatever failure it kept.
   A newer CRL's entry is missed (LIMIT-011): `standing()` (`crl_signer.rs`) asks only for the failure kept, and one on
   the signer's path that ranks above the depth (61, PATH-025), such as a CA's unknown critical extension, hides it.
+- [ ] **LIMIT-T077** fix: Keep one list of the certificates that CRLs of one issuer and key identifier name.
+  Each CRL keeps its own (LIMIT-T072), so 1,000 CRLs beside small certificates pass the memory bound,
+  on main before it too. Detail in [limit-t077.md](docs/tasks/limit-t077.md).
 - [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
   Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go.
   Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of

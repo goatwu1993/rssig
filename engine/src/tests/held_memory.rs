@@ -192,7 +192,7 @@ struct Input {
 }
 
 /// The SignerInfo of an RDP file by the certificate `der`, of key 1.
-fn rdp_info(der: &[u8]) -> Vec<u8> {
+pub(super) fn rdp_info(der: &[u8]) -> Vec<u8> {
     let cert = crate::oid::certificate_from_der(der).unwrap();
     let sign = |b: &[u8]| {
         let signature: Signature = forge::key(1).sign(b);
@@ -202,7 +202,7 @@ fn rdp_info(der: &[u8]) -> Vec<u8> {
 }
 
 /// An RDP file of these certificates and SignerInfos.
-fn rdp_of(certificates: &[Vec<u8>], infos: Vec<u8>) -> Vec<u8> {
+pub(super) fn rdp_of(certificates: &[Vec<u8>], infos: Vec<u8>) -> Vec<u8> {
     let cms = signed_data_parts(
         &[sha256_alg()],
         seq(&[oid(&[42, 134, 72, 134, 247, 13, 1, 7, 1])]),
