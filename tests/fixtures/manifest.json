@@ -11820,7 +11820,9 @@
         "path-022-good-no-email-under-email-constraint",
         "crl-010-universal-string-issuer-partition-alone-decides",
         "crl-010-universal-string-issuer-partition-listing-beside-full-crl-revokes",
-        "crl-013-malformed-universal-string-partition-listing-does-not-count"
+        "crl-013-malformed-universal-string-partition-listing-does-not-count",
+        "path-013-bad-root-san-name-not-utf8-beside-a-clean-copy",
+        "path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy"
       ]
     },
     {
@@ -12431,7 +12433,13 @@
         "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
         "path-013-bad-fetch-names-the-damaged-root-of-the-first-of-two-paths",
         "path-013-bad-fetch-reports-the-damaged-root-beside-a-path-the-builder-refuses",
-        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc"
+        "path-013-bad-fetch-beside-a-revoked-path-to-a-root-with-malformed-bc",
+        "path-013-bad-leaf-san-name-not-utf8",
+        "path-013-bad-leaf-aki-name-bmp-odd-length",
+        "path-013-bad-leaf-crldp-name-bmp-surrogate",
+        "path-013-bad-root-san-name-not-utf8-beside-a-clean-copy",
+        "path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy",
+        "crl-013-partition-with-a-name-not-utf8-listing-does-not-count"
       ]
     },
     {
@@ -13484,7 +13492,16 @@
         "crl-010-listing-by-an-issuer-alt-name-openssl-finds-equal-counts",
         "crl-010-issuer-alt-name-does-not-decide-past-a-point-openssl-finds-equal",
         "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable",
-        "crl-013-malformed-universal-string-partition-listing-does-not-count"
+        "crl-013-malformed-universal-string-partition-listing-does-not-count",
+        "path-013-bad-leaf-san-name-not-utf8",
+        "path-013-bad-leaf-aki-name-bmp-odd-length",
+        "path-013-bad-leaf-crldp-name-bmp-surrogate",
+        "path-013-bad-root-san-name-not-utf8-beside-a-clean-copy",
+        "path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy",
+        "crl-013-partition-with-a-name-not-utf8-decides-nothing",
+        "crl-013-partition-with-a-name-not-utf8-listing-alone-is-no-revocation",
+        "crl-013-partition-with-a-name-not-utf8-listing-does-not-count",
+        "crl-010-issuer-alt-name-with-a-name-not-utf8-decides-nothing"
       ]
     },
     {
@@ -13712,7 +13729,16 @@
         "crl-010-issuer-alt-name-does-not-decide-past-a-point-openssl-finds-equal",
         "crl-010-seventeen-relative-points-x400-address-partition-beside-full-crl-unusable",
         "crl-013-malformed-universal-string-partition-listing-does-not-count",
-        "crl-007-good-crl-of-the-other-key-higher-on-the-path"
+        "crl-007-good-crl-of-the-other-key-higher-on-the-path",
+        "path-013-bad-leaf-san-name-not-utf8",
+        "path-013-bad-leaf-aki-name-bmp-odd-length",
+        "path-013-bad-leaf-crldp-name-bmp-surrogate",
+        "path-013-bad-root-san-name-not-utf8-beside-a-clean-copy",
+        "path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy",
+        "crl-013-partition-with-a-name-not-utf8-decides-nothing",
+        "crl-013-partition-with-a-name-not-utf8-listing-alone-is-no-revocation",
+        "crl-013-partition-with-a-name-not-utf8-listing-does-not-count",
+        "crl-010-issuer-alt-name-with-a-name-not-utf8-decides-nothing"
       ]
     },
     {
@@ -18649,7 +18675,10 @@
         "crl-010-x400-address-partition-for-another-point-decides-nothing",
         "crl-010-partition-naming-the-point-beside-an-x400-address-decides",
         "crl-067-partition-with-a-repeated-role-is-rejected",
-        "crl-067-source-replaces-such-a-partition-that-lists-the-signer"
+        "crl-067-source-replaces-such-a-partition-that-lists-the-signer",
+        "crl-013-partition-with-a-name-not-utf8-decides-nothing",
+        "crl-013-partition-with-a-name-not-utf8-listing-alone-is-no-revocation",
+        "crl-013-partition-with-a-name-not-utf8-listing-does-not-count"
       ]
     },
     {
@@ -22363,7 +22392,8 @@
       },
       "cases": [
         "crl-009-issuer-alt-named-partition-alone-decides",
-        "crl-010-partition-naming-an-issuer-alt-name-beside-an-x400-address-decides"
+        "crl-010-partition-naming-an-issuer-alt-name-beside-an-x400-address-decides",
+        "crl-010-issuer-alt-name-with-a-name-not-utf8-decides-nothing"
       ]
     },
     {
@@ -23804,6 +23834,136 @@
       "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: names of two colons or of none on a side, white space that is none to XML, and a repeated xmlns. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: refused by the parser. Inert XML text.",
       "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
       "license": "Apache-2.0"
+    },
+    {
+      "file": "bad-path-leaf-san-name-not-utf8.exe",
+      "sha256": "b1bc09e788266259e893047ac4e95d581fc88d85e851a5ee22d9c0f3d72e52e7",
+      "bytes": 2232,
+      "description": "PATH-T069 signed inert PE; the signing leaf carries a noncritical subjectAltName of one directoryName whose UTF8String (61 FF) is not UTF-8. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid (malformed_extension); verified under --integrity-only, which builds no path.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-leaf-san-name-not-utf8",
+        "path-013-good-integrity-only-leaf-san-name-not-utf8"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-aki-name-bmp-odd-length.exe",
+      "sha256": "9747b42ac18aa5f36d89ac9cd01a3e6f9839a3fd463bc82e2549b787cb564312",
+      "bytes": 2224,
+      "description": "PATH-T069 signed inert PE; the authorityKeyIdentifier of the signing leaf names its issuer's key and serial, and an authorityCertIssuer whose BMPString is of odd length. Image, CMS, and certificate signatures are valid. Expected outcome: certificate_chain_invalid (malformed_extension).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-leaf-aki-name-bmp-odd-length"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-crldp-name-bmp-surrogate.exe",
+      "sha256": "d8538bb92fc6d1d69abb9949a3c0428e303b8378de14d7c6695fe8073fc22d37",
+      "bytes": 2272,
+      "description": "PATH-T069 signed inert PE; the one distribution point of the signing leaf is named by http://crl.invalid/sec10-a.crl and by a directoryName whose BMPString is a lone surrogate unit. Image, CMS, and certificate signatures are valid. Expected outcome: certificate_chain_invalid (malformed_extension).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-leaf-crldp-name-bmp-surrogate"
+      ]
+    },
+    {
+      "file": "path-root-san-name-not-utf8.der",
+      "sha256": "8e3f8f8a9c9680fbd527bad0da0c3a4ad8eba7ffdc642437357adc4da63714db",
+      "bytes": 414,
+      "description": "PATH-T069: path-root.der with a noncritical subjectAltName of one directoryName whose UTF8String (61 FF) is not UTF-8, signed again by the same key. A path to it fails, beside a clean copy too (PATH-013). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-san-name-not-utf8-beside-a-clean-copy"
+      ]
+    },
+    {
+      "file": "path-root-nc-name-not-utf8.der",
+      "sha256": "787f52f2da3da9fcb375f6caa2b7f7427041e0bc7cafd676521479b80cdd0427",
+      "bytes": 422,
+      "description": "PATH-T069: path-root.der with a critical nameConstraints that excludes one directoryName whose UTF8String (61 FF) is not UTF-8, signed again by the same key. A path to it fails, beside a clean copy too (PATH-013). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-match-name-not-utf8.crl",
+      "sha256": "af8e147b7486068f7e41058a94865a6bd58784e1d355a3ec95e54b241c6706f3",
+      "bytes": 250,
+      "description": "PATH-T069: an issuer CRL that revokes nothing, whose critical issuingDistributionPoint names http://crl.invalid/sec10-a.crl and a directoryName whose UTF8String (61 FF) is not UTF-8: malformed, so the scope is not read (CRL-013). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-013-partition-with-a-name-not-utf8-decides-nothing"
+      ]
+    },
+    {
+      "file": "crl-issuer-idp-match-name-not-utf8-revoked.crl",
+      "sha256": "5eeafbbac5acf92c970189d3d833592d4bb691d85f94b373cf269c20917727b0",
+      "bytes": 276,
+      "description": "PATH-T069: as crl-issuer-idp-match-name-not-utf8.crl, revoking serial 121, the crl-leaf-crl-dp.exe signer: its listing does not count (CRL-013). Deterministic public test keys.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-013-partition-with-a-name-not-utf8-listing-alone-is-no-revocation",
+        "crl-013-partition-with-a-name-not-utf8-listing-does-not-count"
+      ]
+    },
+    {
+      "file": "crl-leaf-issuer-alt-not-utf8.exe",
+      "sha256": "14afd3030a4823c50c63f9343e220c578ce7c74e9dcd1f2a17c58d58d4d3ec14",
+      "bytes": 2272,
+      "description": "PATH-T069 signed inert PE; the signing leaf (serial 148) lists no distribution point, and its issuerAltName holds a directoryName whose UTF8String (61 FF) is not UTF-8 and then http://crl.invalid/sec10-issuer-alt.crl. Image, CMS, and certificate signatures are valid. Expected outcome: a partition of that URI does not cover it (CRL-010).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "crl-010-issuer-alt-name-with-a-name-not-utf8-decides-nothing"
+      ]
     }
   ]
 }

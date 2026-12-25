@@ -32,6 +32,9 @@ const ISSUER_ALT_X400_SERIAL: u32 = 145;
 /// issuerAltName holds an x400Address and `CN=Acme_CA` as a PrintableString,
 /// which has no underscore.
 const ISSUER_ALT_UNDERSCORE_SERIAL: u32 = 146;
+/// PATH-T069: the serial of the `crl-leaf-issuer-alt-not-utf8` signer, whose
+/// issuerAltName holds a name that is no Unicode text before that URI.
+const ISSUER_ALT_NOT_UTF8_SERIAL: u32 = 148;
 /// CRL-T130: the serial of the `crl-leaf-crl-dp-underscore-reasons` signer,
 /// whose point has reasons and is that PrintableString name.
 const POINT_UNDERSCORE_SERIAL: u32 = 147;
@@ -307,6 +310,53 @@ fn scope_forms() -> Vec<(&'static str, Vec<u8>)> {
                 uri(ISSUER_ALT_POINT),
             ])]),
         ),
+        // PATH-T069: the listed URI beside a name that is no Unicode text.
+        ("match-name-not-utf8", match_beside_name_not_utf8()),
+    ]
+}
+
+/// PATH-T069: a directoryName GeneralName whose UTF8String is not UTF-8.
+fn name_not_utf8() -> Vec<u8> {
+    common_name_general_name(0x0c, &[b'a', 0xff])
+}
+
+/// PATH-T069: an issuingDistributionPoint of the listed URI and of
+/// [`name_not_utf8`].
+fn match_beside_name_not_utf8() -> Vec<u8> {
+    seq(&[full_name(&[uri(LISTED_POINT), name_not_utf8()])])
+}
+
+/// PATH-T069: the extensions of the `bad-path-leaf-*-name-*` signers `issuer`
+/// issued, each with a directoryName that is no Unicode text, as (file, OID,
+/// value). None has a nameConstraints: a signer with one, and every path under
+/// an intermediate's directoryName constraint, fails already. A root has.
+fn extensions_of_no_unicode_text(
+    issuer: &Certificate,
+) -> [(&'static str, &'static str, Vec<u8>); 3] {
+    let odd_length = common_name_general_name(0x1e, &[0, b'a', 0]);
+    let surrogate = common_name_general_name(0x1e, &[0xd8, 0]);
+    let key_identifier = authority_key_identifier(issuer);
+    let key_identifier = der::one(&key_identifier, 0x30).unwrap().body.to_vec();
+    [
+        (
+            "bad-path-leaf-san-name-not-utf8",
+            "2.5.29.17",
+            seq(&[name_not_utf8()]),
+        ),
+        (
+            "bad-path-leaf-aki-name-bmp-odd-length",
+            AUTHORITY_KEY_IDENTIFIER,
+            seq(&[
+                key_identifier,
+                tlv(0xa1, &odd_length),
+                tlv(0x82, &[ISSUER_SERIAL as u8]),
+            ]),
+        ),
+        (
+            "bad-path-leaf-crldp-name-bmp-surrogate",
+            "2.5.29.31",
+            seq(&[seq(&[full_name(&[uri(LISTED_POINT), surrogate])])]),
+        ),
     ]
 }
 
@@ -374,6 +424,13 @@ fn revoking_scope_forms() -> Vec<(&'static str, Vec<u8>, &'static [u32])> {
             "issuer-alt-revoked",
             seq(&[full_name(&[uri(ISSUER_ALT_POINT)])]),
             &[ISSUER_ALT_SERIAL],
+        ),
+        // PATH-T069: the listed URI beside a name that is no Unicode text: the
+        // `crl-leaf-crl-dp` signer.
+        (
+            "match-name-not-utf8-revoked",
+            match_beside_name_not_utf8(),
+            &[SCOPED_LEAF_SERIAL],
         ),
         // CRL-T130: the issuer's name as a UniversalString; the same an octet
         // too long for one, which is malformed (CRL-013).
@@ -1801,6 +1858,11 @@ fn generate(out: &mut Files) {
             ISSUER_ALT_UNDERSCORE_SERIAL,
             seq(&[x400_address(), common_name_general_name(0x13, b"Acme_CA")]),
         ),
+        (
+            "crl-leaf-issuer-alt-not-utf8",
+            ISSUER_ALT_NOT_UTF8_SERIAL,
+            seq(&[name_not_utf8(), uri(ISSUER_ALT_POINT)]),
+        ),
     ] {
         let mut alt = certificate("publisher", serial, &leaf_key, "issuer", &ca_key, false);
         extension(&mut alt, "2.5.29.18", false, Some(names));
@@ -2347,6 +2409,31 @@ fn generate(out: &mut Files) {
         &non_ascii,
         core::slice::from_ref(&ca),
     );
+    // PATH-013 (PATH-T069): a directoryName that is no Unicode text in the
+    // signer's extensions, and in a root's.
+    for (file, oid, value) in extensions_of_no_unicode_text(&ca) {
+        let mut signer = leaf.clone();
+        extension(&mut signer, oid, false, Some(value));
+        sign(&mut signer, &ca_key);
+        write_pe(out, file, &signer, core::slice::from_ref(&ca));
+    }
+    for (file, oid, value) in [
+        (
+            "root-san-name-not-utf8",
+            "2.5.29.17",
+            seq(&[name_not_utf8()]),
+        ),
+        (
+            "root-nc-name-not-utf8",
+            "2.5.29.30",
+            seq(&[tlv(0xa1, &seq(&[name_not_utf8()]))]),
+        ),
+    ] {
+        let mut damaged = root.clone();
+        extension(&mut damaged, oid, oid == "2.5.29.30", Some(value));
+        sign(&mut damaged, &root_key);
+        write_cert(out, file, &damaged);
+    }
     // PATH-013 (PATH-T071): a tagged field written twice or after a higher
     // numbered one, which x509-cert drops while a still higher one may follow.
     // The signer's one distribution point names the listed point and then the
@@ -4500,6 +4587,11 @@ fn crl_distribution_point_forms_are_signed_and_encoded() {
             "crl-leaf-issuer-alt-underscore.exe",
             ISSUER_ALT_UNDERSCORE_SERIAL,
             seq(&[x400_address(), common_name_general_name(0x13, b"Acme_CA")]),
+        ),
+        (
+            "crl-leaf-issuer-alt-not-utf8.exe",
+            ISSUER_ALT_NOT_UTF8_SERIAL,
+            seq(&[name_not_utf8(), uri(ISSUER_ALT_POINT)]),
         ),
     ] {
         let alt = embedded(file, &issuer);

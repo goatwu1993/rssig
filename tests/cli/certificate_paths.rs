@@ -2715,6 +2715,60 @@ fn bad_path_extension_field_repeated_or_out_of_order() {
     }
 }
 
+/// PATH-013 (PATH-T069): an extension with a directoryName that is no Unicode
+/// text fails the path, in the signer and in a configured root beside a clean
+/// copy, and is not read without a path.
+#[test]
+fn bad_path_extension_with_a_name_that_is_no_unicode_text() {
+    let signer = |input: &str| {
+        run(input, "fixtures/path-root.der").failure().details["certificate"]["sha256"].clone()
+    };
+    let (san, aki, crldp) = (
+        "bad-path-leaf-san-name-not-utf8.exe",
+        "bad-path-leaf-aki-name-bmp-odd-length.exe",
+        "bad-path-leaf-crldp-name-bmp-surrogate.exe",
+    );
+    for (input, extension, named) in [
+        (san, "2.5.29.17", signer(san)),
+        (aki, "2.5.29.35", signer(aki)),
+        (crldp, "2.5.29.31", signer(crldp)),
+    ] {
+        let output = run(input, "fixtures/path-root.der");
+        let error = output.failure();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
+        assert_eq!(error.stage, Stage::CertificateChain, "{input}");
+        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details["extension"], extension, "{input}");
+        assert_eq!(error.details["certificate_sha256"], named, "{input}");
+    }
+    expect_success(&run_fixture(
+        san,
+        &["verify", "--integrity-only", "--time", "1800000000"],
+    ));
+    for (root, extension) in [
+        ("fixtures/path-root-san-name-not-utf8.der", "2.5.29.17"),
+        ("fixtures/path-root-nc-name-not-utf8.der", "2.5.29.30"),
+    ] {
+        let output = run_fixture(
+            "good-path-basic.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/path-root.der",
+                "--roots",
+                root,
+                "--no-revocation",
+                "--time",
+                "1800000000",
+            ],
+        );
+        let error = output.failure();
+        assert_eq!(error.details["reason"], "malformed_extension");
+        assert_eq!(error.details["extension"], extension);
+    }
+}
+
 /// PATH-T031: a TSA issued by an intermediate with a critical
 /// certificatePolicies, shaped like Microsoft Time-Stamp PCA 2010, verifies;
 /// one whose certificatePolicies, or its qualifier, does not decode fails,

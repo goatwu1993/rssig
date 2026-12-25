@@ -232,6 +232,11 @@ fn assert_as_fresh(crl: &LoadedCrl, cert: &DecodedCertificate, named: &str) -> C
 /// octets.
 const UNREAD: [u8; 14] = [0x31, 12, 0x30, 10, 6, 3, 0x55, 4, 3, 0x1e, 3, 0, 0x61, 0];
 
+/// An RDN x509-cert decodes and no name that is compared by its text has: its
+/// value has the identifier octet that stands for a UniversalString (PATH-034),
+/// so its name compares by its octets.
+const OCTETS: [u8; 12] = [0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0xdc, 1, 0x61];
+
 fn unread_name() -> Vec<u8> {
     tlv(0xa4, &tlv(0x30, &UNREAD))
 }
@@ -241,7 +246,8 @@ fn unread_relative() -> Vec<u8> {
 }
 
 /// The points a certificate may list, one list for each form CRL-010
-/// tells apart, and none that cannot be read among them.
+/// tells apart, and with a name that is no Unicode text, which leaves the list
+/// unread (PATH-013).
 fn lists() -> Vec<Vec<Extension>> {
     let b = || full_name(&[uri("http://b/")]);
     let reasons = || vec![0x81, 2, 6, 0x40];
@@ -278,8 +284,8 @@ fn lists() -> Vec<Vec<Extension>> {
         listed(&[b(), reasons(), x()]),
         listed(&[x()]),
         listed(&[other()]),
-        // Names that do not decode, which compare by their octets (PATH-040):
-        // the RDN, the name it is relative to, and both.
+        // Names that are no Unicode text, which are not read: the RDN, the name
+        // it is relative to, and both.
         listed(&[unread_relative()]),
         listed(&[relative("sub"), issued_by(&[unread_name(), directory("X")])]),
         listed(&[
@@ -287,6 +293,15 @@ fn lists() -> Vec<Vec<Extension>> {
             issued_by(&[unread_name(), directory("X")]),
         ]),
         listed(&[full_name(&[unread_name()])]),
+        listed(&[tlv(0xa0, &tlv(0xa1, &OCTETS[2..]))]),
+        listed(&[
+            relative("sub"),
+            issued_by(&[tlv(0xa4, &tlv(0x30, &OCTETS)), directory("X")]),
+        ]),
+        listed(&[
+            tlv(0xa0, &tlv(0xa1, &OCTETS[2..])),
+            issued_by(&[tlv(0xa4, &tlv(0x30, &OCTETS)), directory("X")]),
+        ]),
         // Neither a name nor a cRLIssuer (PATH-038).
         listed(&[reasons()]),
         listed(&[]),
@@ -346,6 +361,10 @@ fn scoped() -> Vec<LoadedCrl> {
             of(&[&UNREAD, sub]),
             of(&[&UNREAD, &UNREAD]),
             of(&[&UNREAD]),
+            of(&[x, &OCTETS]),
+            of(&[&forge::name("x")[2..], &OCTETS]),
+            of(&[&OCTETS, sub]),
+            of(&[&OCTETS, &OCTETS]),
             of(&[sub]),
             of(&[x, x, sub]),
             expanded("X", "sub"),

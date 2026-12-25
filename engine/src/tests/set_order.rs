@@ -6,7 +6,8 @@
 //! SET OF sorted.
 use super::*;
 use crate::set_order::{
-    HoldsNames, Shape, certificate_extension_value, extension_value, given_by_judge,
+    HoldsNames, Shape, certificate_extension_value, crl_authority_key_identifier, extension_value,
+    given_by_judge,
 };
 use crate::universal_string::{Kind, readable};
 use x509_cert::ext::pkix;
@@ -620,6 +621,127 @@ fn a_general_names_is_read_in_any_order_and_never_with_misordered_fields() {
         let value = seq(&[tlv(0xa5, &fields.concat())]);
         let read = read_by::<pkix::SubjectAltName>(&value);
         assert_eq!(read, (expected, expected), "{value:02x?}");
+    }
+}
+
+/// An RDN of one commonName of these octets under this tag.
+fn rdn_of(tag: u8, text: &[u8]) -> Vec<u8> {
+    tlv(0x31, &seq(&[oid(&[0x55, 4, 3]), tlv(tag, text)]))
+}
+
+/// PATH-013, CRL-013, CRL-010 (PATH-T069): an extension that holds names is
+/// read only when each UTF8String and BMPString of them, at any place of a
+/// name, is Unicode text; each reader of one says so, with the octet of the
+/// first that is not. A CRL's authorityKeyIdentifier alone is read with one
+/// (CRL-044).
+#[test]
+fn an_extension_with_a_name_that_is_no_unicode_text_is_not_read() {
+    type Holding = fn(&[u8]) -> Vec<u8>;
+    type Reading = fn(&[u8]) -> Vec<Option<::der::Error>>;
+    fn read<T: HoldsNames>(value: &[u8]) -> Vec<Option<::der::Error>> {
+        vec![
+            extension_value::<T>(value).err(),
+            certificate_extension_value::<T>(value).err(),
+        ]
+    }
+    // Beside a name that is read, so that no one name decides alone.
+    let directory = |rdns: &[u8]| [uri_general_name("a"), tlv(0xa4, &tlv(0x30, rdns))].concat();
+    fn general_names(rdns: &[u8]) -> Vec<u8> {
+        [uri_general_name("a"), tlv(0xa4, &tlv(0x30, rdns))].concat()
+    }
+    let point = [
+        (|rdns| seq(&[seq(&[dp_full_name(&[general_names(rdns)])])])) as Holding,
+        // Relative to the CRL's issuer: the attributes of one RDN.
+        |rdns| {
+            let relative = tlv(0xa1, one(rdns, 0x31));
+            seq(&[seq(&[tlv(0xa0, &relative)])])
+        },
+        |rdns| seq(&[seq(&[tlv(0xa2, &general_names(rdns))])]),
+    ];
+    fn one(rdns: &[u8], tag: u8) -> &[u8] {
+        der::take(&mut &*rdns).unwrap().expect(tag).unwrap().body
+    }
+    let key: Holding = |rdns| {
+        let serial = tlv(0x82, &[1]);
+        seq(&[tlv(0x80, &[1]), tlv(0xa1, &general_names(rdns)), serial])
+    };
+    let places: [(u8, Holding, Reading); 9] = [
+        (
+            17,
+            |rdns| seq(&[general_names(rdns)]),
+            read::<pkix::SubjectAltName>,
+        ),
+        (
+            18,
+            |rdns| seq(&[general_names(rdns)]),
+            read::<pkix::IssuerAltName>,
+        ),
+        (
+            30,
+            |rdns| seq(&[tlv(0xa0, &seq(&[tlv(0xa4, &tlv(0x30, rdns))]))]),
+            read::<pkix::NameConstraints>,
+        ),
+        (
+            30,
+            |rdns| seq(&[tlv(0xa1, &seq(&[tlv(0xa4, &tlv(0x30, rdns))]))]),
+            read::<pkix::NameConstraints>,
+        ),
+        (31, point[0], read::<pkix::CrlDistributionPoints>),
+        (31, point[1], read::<pkix::CrlDistributionPoints>),
+        (31, point[2], read::<pkix::CrlDistributionPoints>),
+        (35, key, read::<pkix::AuthorityKeyIdentifier>),
+        (
+            28,
+            |rdns| seq(&[dp_full_name(&[general_names(rdns)])]),
+            read::<pkix::crl::dp::IssuingDistributionPoint>,
+        ),
+    ];
+    let utf8 = rdn_of(0x0c, &[b'a', 0xff]);
+    let odd = rdn_of(0x1e, &[0, b'a', 0]);
+    let surrogate = rdn_of(0x1e, &[0xd8, 0]);
+    let text = [rdn_of(0x0c, "\u{e9}".as_bytes()), rdn_of(0x1e, &[0, b'a'])];
+    // The octets of a type that says nothing of text (PATH-040).
+    let other = rdn_of(0x14, &[b'a', 0xff]);
+    for (id, holding, reading) in places {
+        let judged = |value: &[u8]| {
+            (id != 18 && id != 28).then(|| {
+                crate::trust::check_judged(id, value)
+                    .expect("one of the five")
+                    .is_none()
+            })
+        };
+        for rdn in text.iter().chain([&other]) {
+            let value = holding(rdn);
+            assert_eq!(reading(&value), [None, None], "{id} {value:02x?}");
+            assert_ne!(judged(&value), Some(false), "{id} {value:02x?}");
+        }
+        for (bad, octets) in [
+            (&utf8, &utf8[9..]),
+            (&odd, &odd[9..]),
+            (&surrogate, &surrogate[9..]),
+        ] {
+            let value = holding(bad);
+            let at = value.windows(octets.len()).position(|w| w == octets);
+            for error in reading(&value) {
+                let position = error.expect("refused").position();
+                let position = position.map(|at| usize::try_from(at).unwrap());
+                assert_eq!(position, at, "{id} {value:02x?}");
+            }
+            assert_ne!(judged(&value), Some(true), "{id} {value:02x?}");
+            if id == 35 {
+                let read = crl_authority_key_identifier(&value).unwrap();
+                assert_eq!(read.key_identifier.unwrap().as_bytes(), [1]);
+            }
+        }
+    }
+    // The second RDN of a name, and the second attribute of an RDN.
+    let attribute = |kind: u8, text: &[u8]| seq(&[oid(&[0x55, 4, kind]), tlv(0x0c, text)]);
+    for rdns in [
+        [text[0].clone(), utf8.clone()].concat(),
+        tlv(0x31, &[attribute(3, b"a"), attribute(10, &[0xff])].concat()),
+    ] {
+        let read = read_by::<pkix::SubjectAltName>(&seq(&[directory(&rdns)]));
+        assert_eq!(read, (false, false), "{rdns:02x?}");
     }
 }
 

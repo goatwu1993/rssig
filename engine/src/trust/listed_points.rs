@@ -226,7 +226,8 @@ impl RelativeName {
     /// Whether the name, expanded under `issuer` or its cRLIssuer's, is one of
     /// `directories`. A name is prepared RDN by RDN, so the expanded one's
     /// form is its base's and then its RDN's; when either does not decode, nor
-    /// does the whole, which is then its octets (PATH-040).
+    /// does the whole, which is then its octets: only a value under the octet
+    /// that stands for a UniversalString is read so (PATH-034).
     fn is_in(&self, directories: &Sorted, issuer: &CanonicalName) -> bool {
         let base = self.base.as_ref().unwrap_or(issuer);
         if let (Some(base), Some(rdn)) = (base.prepared_octets(), &self.prepared) {
