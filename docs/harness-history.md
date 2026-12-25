@@ -214,7 +214,7 @@ version. They are written here, as what `main` held when the rule began.
   For a session, a first test build takes longer, and `make lint-decoders`
   takes the setting back with `--config`, so in a build directory that
   `cargo test` also uses it builds the dependencies a second time, once after a
-  clean or a lockfile change ([testing](testing.md#decoders-of-names)). No rule
+  clean or a lockfile change ([testing](testing.md#decoders-and-encoders-of-names)). No rule
   asks anything new of it.
   From a push to the end of its last job, three finished runs before took 669 to
   1,327 s and six after 559 to 919 s, the last two of them without a fuzz run

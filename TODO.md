@@ -89,7 +89,7 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T075` | TEST-T074 test: Fail a list of the path differential's predicted differences that leaves an entry out |
+| `TEST` | `TEST-T077` | TEST-T076 test: Close what the compiled-code check of encoders of names misses |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T069` | DOC-T068 docs: Decide whether one prompt may take the owner's open questions past three |
 | `BUILD` | `BUILD-T074` | BUILD-T073 build: Refuse `--list` in `MUTANTS_FLAGS` with a message |
@@ -951,9 +951,6 @@ that.
 - [ ] **TEST-T055** test: Fail on a count of tests, cases or fixtures written by hand in a document.
   Such a count goes stale as the tree grows, and `make pr-check` reads only a description and a commit
   message; a dated record of one run keeps its count. Found in review of TIME-T018 (see TIME-T019).
-- [ ] **TEST-T058** test: Find an encode of a decoded name that bypasses `universal_string`, by the compiled code.
-  `a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary` matches `.issuer.to_der(` and a few
-  other spellings, so a name bound to another variable writes the placeholder tag unseen. Found in TEST-T057.
 - [ ] **TEST-T059** test: Close what the compiled-code check of decoders of names misses.
   `make lint-decoders` passes a `TryFrom` or `TryInto` into a helper's type parameter from a type that names no
   attribute, a decode by a type parameter or associated type named like a type of `NO_NAME`, code under a `cfg`
@@ -999,6 +996,9 @@ that.
 - [ ] **TEST-T074** test: Fail a list of the path differential's predicted differences that leaves an entry out.
   Comments, documents and the limbo and PKITS reports list the entries by hand; PR #476 left PATH-044 out of six
   and no check failed. Derive the reports' text from one constant; check the others against `PredictedDifference`.
+- [ ] **TEST-T076** test: Close what the compiled-code check of encoders of names misses.
+  It passes a listed call given an issuer or moved to a function of the same name; a name printed by `Debug`, a type
+  parameter, a `dyn Display` or the application; bytes built by hand; and TEST-T059's gaps, for encodes. From TEST-T058.
 
 ### BUILD
 
