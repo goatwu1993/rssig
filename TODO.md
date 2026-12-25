@@ -90,7 +90,7 @@ that.
 | `TEST` | `TEST-T070` | TEST-T069 test: Check that a measured figure in a task document or a doc comment stands beside the command or test row that prints it |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T063` | DOC-T062 docs: Say who cuts what when two pull requests add words to one task document at its listed length |
-| `BUILD` | `BUILD-T067` | BUILD-T066 build: Move to roxmltree 0.21.3 without refusing a `.wsf` that opens with `<?XML ... ?>` |
+| `BUILD` | `BUILD-T069` | BUILD-T068 build: Move CI's pinned actions off Node.js 20 (owner decision: a new action commit is asked first) |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1121,6 +1121,12 @@ that.
 - [ ] **BUILD-T066** build: Move to roxmltree 0.21.3 without refusing a `.wsf` that opens with `<?XML ... ?>`.
   Microsoft documents that opening. Check that the count of APPX-002, derived for 0.21.2, is still an upper bound, then end the
   exact pin. Detail in [build-t066.md](docs/tasks/build-t066.md).
+- [ ] **BUILD-T067** test: Fail each condition of the CI workflow check that no broken copy fails without.
+  `make break-conditions CHECK=tests/repository/ci.rs` lists them; the library and lint checks also pass a
+  workflow-level `defaults` whose shell runs nothing. Found in BUILD-T008.
+- [ ] **BUILD-T068** build: Move CI's pinned actions off Node.js 20 (owner decision: a new action commit is asked first).
+  GitHub runs `actions/checkout`, `actions/cache` and `actions/upload-artifact` on Node.js 24 instead and warns. The pins
+  are also in `tests/repository/build_cache.rs`. Found in BUILD-T008.
 
 ### CRL
 
@@ -1533,7 +1539,7 @@ that.
   In-flight and stopped sessions, the release gate, merge reports and what may run together; the list is in
   [doc-t036.md](docs/tasks/doc-t036.md).
 - [ ] **DOC-T037** docs: Close the gaps a session taking a task met in the cold-start audit of PR #349 (owner decision: it changes a skill).
-  Commands a skill needs and lacks, the review's level, and what BUILD-T008 leaves unsaid; the list is in
+  Commands a skill needs and lacks, and the review's level; the list is in
   [doc-t037.md](docs/tasks/doc-t037.md).
 - [ ] **DOC-T039** docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills.
   Waits for TEST-T054. Which markers and sentences, and each gap, are in
@@ -1575,9 +1581,6 @@ that.
   limbo class-4 and PKITS fail-closed rows are decided, and the known contract
   changes are made before the 1.0 freeze. Its exit criteria, workstreams and
   order of work are in [build-t027.md](docs/tasks/build-t027.md).
-- [ ] **BUILD-T008** build: Build both packages, their tests and the no_std engine on the MSRV in CI.
-  Owner decision (PR #375): "Build only, every PR (Recommended)" (2026-12-23). The tests are compiled, not run.
-  Detail and the job in [build-t008.md](docs/tasks/build-t008.md).
 - [ ] **BUILD-T009** build: Build reproducible release artifacts in CI (owner
   decision). On a `v*` tag, build the runtime-tested Linux and macOS targets
   twice from different paths, fail on differing digests, and upload archives

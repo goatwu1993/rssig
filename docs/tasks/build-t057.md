@@ -1,8 +1,8 @@
 # BUILD-T057 build: Measure the build cache from runs on main and after, and tell the owner the result
 
 Task detail for **BUILD-T057** in [TODO.md](../../TODO.md), which keeps the ID,
-title and checkbox. Opened by BUILD-T052 (PR #403), whose own runs could
-not show it: a cache is saved only from main.
+title and checkbox. Opened by BUILD-T052 (PR #403): a cache is saved only
+from main.
 
 ## What is known
 
@@ -17,7 +17,7 @@ not show it: a cache is saved only from main.
   "about 7.3 minutes".
 - **Not observed**: a real save or hit, its load time, GitHub's own sizes, and that
   the fuzz corpus survives the saves.
-- One set of the seven caches is about 1.8 GB, as compressed with zstd in a session
+- One set of the first seven caches is about 1.8 GB, as compressed with zstd in a session
   (2026-12-24, Cargo 1.100.1): `lint` 596 MB, `library-features` 277, `lint-sets` 267,
   `package` 238, `verify` 148, `coverage` 148, `verification-features` 128. Each job's
   commands, and both sides of the verdict report on the copy of `verify`, compiled no
@@ -35,8 +35,8 @@ From finished runs after BUILD-T052's merge, by run ID, none started by hand:
   and the compressed size, from the step "Save the build cache" of each job.
 - **A hit**: how long the step "Restore the build cache" takes in each job and in
   the verdict report, and that no `Compiling` or `Checking` line of the job names
-  a package other than the repository's.
-- **From a push to the end of its last check**, for pushes to pull requests whose
+  a package other than the repository's (`msrv` aside).
+- **From a push to the end of its last check**, `msrv` aside, for pushes to pull requests whose
   jobs all had a hit, beside the owner's "about 5.4 minutes", and the
   runner-minutes of such a push beside "7 fewer runner-minutes a push".
 - **How often a push misses**: a commit on main that changes an input

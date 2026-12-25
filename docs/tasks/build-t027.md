@@ -269,8 +269,6 @@ Gates exit criterion 6, with LIB-T032.
   **DOC-T023** (the link check's assumptions confirmed against GitHub's
   rendering), the follow-ups of those two guards.
 - **BUILD-T008**, the MSRV CI job (the owner's answer is in PR #375).
-  [Release support](../release.md#supported-toolchain) says nothing catches a
-  newer language feature in our own code; the release re-measures by hand.
 - **DOC-T017**, GitHub private vulnerability reporting: a repository setting
   only the owner can turn on.
 - **BUILD-T027** last: the release, as BUILD-T026 did, a GitHub tag with

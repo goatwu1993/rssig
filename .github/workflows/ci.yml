@@ -225,6 +225,50 @@ jobs:
         with:
           key: ${{ steps.build.outputs.key }}
 
+  # Both packages, their tests and the engine without std on the MSRV, built and
+  # not run (BUILD-T008; owner, 2026-12-23: "Build only, every PR"). Only this
+  # sees a language feature newer than `rust-version` in the repository's own
+  # code. The toolchain moves with `rust-version`, which tests/repository/ci.rs
+  # requires. Cargo 1.89 builds in other folders than scripts/build-cache.sh
+  # keeps, so the cache holds its downloads alone, and the script warns that it
+  # found no dependency.
+  msrv:
+    name: MSRV (1.89)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install the MSRV toolchain and a target without std
+        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: "1.89.0"
+          targets: thumbv7em-none-eabi
+      - name: Restore the build cache
+        id: build
+        continue-on-error: true
+        uses: ./.github/actions/restore-build
+        with:
+          job: msrv
+      # Both: the tests compile the engine with its test-only features, and a
+      # build without them compiles what a user of `rssig` does.
+      - name: Build both packages on the MSRV
+        run: cargo build --locked
+      - name: Build their tests on the MSRV
+        run: cargo test --locked --no-run
+      - name: Build the engine without std on the MSRV
+        run: |
+          cargo build --locked -p rssig-engine --lib --no-default-features --target thumbv7em-none-eabi
+          cargo build --locked -p rssig-engine --lib --no-default-features --features xml --target thumbv7em-none-eabi
+          cargo build --locked -p rssig-engine --lib --no-default-features --features verify-core --target thumbv7em-none-eabi
+      - name: Save the build cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.hit != 'true'
+        continue-on-error: true
+        uses: ./.github/actions/save-build
+        with:
+          key: ${{ steps.build.outputs.key }}
+
   package:
     name: Packaged crates
     runs-on: ubuntu-latest
