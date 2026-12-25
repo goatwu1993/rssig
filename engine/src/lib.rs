@@ -314,7 +314,7 @@ pub fn fuzz_detect_markers(bytes: &[u8]) {
 }
 
 /// Panics unless the steps rssig counts before it lets the XML parser read
-/// `text` (APPX-015, WSH-001) are, under any limit, all of them or more than the
+/// `text` (APPX-015, WSH-010) are, under any limit, all of them or more than the
 /// limit, and at least what the parser compared; for text over the limit, or that the
 /// parser refuses, the first alone. Exists only with the fuzzing-only `fuzzing` feature, for the
 /// `xml_steps` fuzz target. Not a supported interface.

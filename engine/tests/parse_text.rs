@@ -730,6 +730,345 @@ fn each_check_of_the_rdp_parser_rejects_alone() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
+/// Every check of the WSH parser refuses a script that breaks it and nothing
+/// else (WSH-002 to WSH-005, WSH-011): each row changes one accepted script in
+/// one place, and the message tells which check refused it.
+#[test]
+fn each_check_of_the_wsh_parser_rejects_alone() {
+    const VB: (WshKind, &str, &str, &str) = (
+        WshKind::VbScript,
+        "'' SIG '' Begin signature block",
+        "'' SIG '' End signature block",
+        "'' SIG '' ",
+    );
+    const JS: (WshKind, &str, &str, &str) = (
+        WshKind::JScript,
+        "// SIG // Begin signature block",
+        "// SIG // End signature block",
+        "// SIG // ",
+    );
+    const WSF: (WshKind, &str, &str, &str) =
+        (WshKind::Wsf, "<signature>", "</signature>", "** SIG ** ");
+    let styles = if cfg!(feature = "xml") {
+        &[VB, JS, WSF][..]
+    } else {
+        &[VB, JS]
+    };
+    let mut wrong = Vec::new();
+    let mut check = |what: &str, bytes: &[u8], kind: WshKind, expected: &str| {
+        let got = match Wsh::parse(bytes, kind) {
+            Ok(_) => "accepted".to_owned(),
+            Err(e) => format!("{:?}: {e:#}", e.kind()),
+        };
+        if !got.contains(expected) {
+            wrong.push(format!(
+                "{kind:?}, {what}: expected {expected:?}, got {got:?}"
+            ));
+        }
+    };
+    let utf16 =
+        |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+
+    for &(kind, begin, end, prefix) in styles {
+        let wsf = kind == WshKind::Wsf;
+        let (before, after) = if wsf {
+            ("<job>x", "</job>\r\n")
+        } else {
+            ("x\r\n", "")
+        };
+        let line = format!("{prefix}MAA=\r\n");
+        let framed = |payload: &str| format!("{before}\r\n{begin}\r\n{payload}{end}\r\n{after}");
+        let good = framed(&line);
+        let mut row = |what: &str, text: &str, expected: &str| {
+            check(what, text.as_bytes(), kind, expected);
+        };
+        row("the good script", &good, "accepted");
+        let parsed = Wsh::parse(good.as_bytes(), kind).unwrap();
+        assert_eq!(parsed.signature(), [0x30, 0]);
+        assert_eq!(parsed.body(), format!("{before}{after}"));
+
+        // WSH-003: one block, in its exact framing.
+        let count = "missing or duplicate WSH signature markers";
+        for (what, text) in [
+            ("no begin", good.replace(&format!("{begin}\r\n"), "")),
+            ("no end", good.replace(&format!("{end}\r\n"), "")),
+            ("neither", good.replace(begin, "").replace(end, "")),
+            (
+                "two begins",
+                good.replace(begin, &format!("{begin}\r\n{begin}")),
+            ),
+            ("two ends", good.replace(end, &format!("{end}\r\n{end}"))),
+        ] {
+            row(what, &text, count);
+        }
+        let lines = "requires preceding CRLF and CRLF marker lines";
+        let block = good.strip_prefix(&format!("{before}\r\n")).unwrap();
+        row("a block that starts the file", block, lines);
+        for (what, from, to) in [
+            (
+                "LF before the begin",
+                format!("\r\n{begin}"),
+                format!("\n{begin}"),
+            ),
+            (
+                "LF after the begin",
+                format!("{begin}\r\n"),
+                format!("{begin}\n"),
+            ),
+            (
+                "text after the begin",
+                begin.to_owned(),
+                format!("{begin} "),
+            ),
+        ] {
+            row(what, &good.replace(&from, &to), lines);
+        }
+        row(
+            "the end before the begin",
+            &format!("{before}\r\n{end}\r\n{begin}\r\n{line}{after}"),
+            "reversed signature markers",
+        );
+        let crlf = "WSH end marker requires CRLF";
+        row(
+            "LF after the end",
+            &good.replace(&format!("{end}\r\n"), &format!("{end}\n")),
+            crlf,
+        );
+        row(
+            "nothing after the end",
+            &good.replace(&format!("{end}\r\n{after}"), end),
+            crlf,
+        );
+        row(
+            "no payload",
+            &framed(""),
+            "empty or oversized WSH signature",
+        );
+        row(
+            "LF after the payload",
+            &framed(&format!("{prefix}MAA=\n")),
+            "WSH payload requires CRLF lines",
+        );
+        let bad_prefix = "invalid WSH signature line prefix";
+        row("no prefix", &framed(&format!("MAA=\r\n{line}")), bad_prefix);
+        row(
+            "a prefix without its space",
+            &framed(&line.replace(" M", "M")),
+            bad_prefix,
+        );
+        row("a blank line", &framed(&format!("\r\n{line}")), bad_prefix);
+        let length = "invalid WSH base64 line length";
+        for (characters, expected) in [
+            (0, length),
+            (2, length),
+            (4, "accepted"),
+            (6, length),
+            (64, "accepted"),
+            (68, length),
+        ] {
+            row(
+                &format!("a line of {characters} characters"),
+                &framed(&format!("{prefix}{}\r\n{line}", "A".repeat(characters))),
+                expected,
+            );
+        }
+        for (what, value) in [
+            ("a character outside the alphabet", "MA*="),
+            ("the URL alphabet", "MA-_"),
+            ("no padding", "MAA=MAAA"),
+            ("bits left over", "MAB="),
+        ] {
+            row(
+                what,
+                &framed(&format!("{prefix}{value}\r\n")),
+                "invalid WSH base64",
+            );
+        }
+        // Nothing but a closing tag follows the block (WSH-005 has a WSF's).
+        if !wsf {
+            for more in ["x", "\r\n", " "] {
+                row(
+                    "text after the block",
+                    &format!("{good}{more}"),
+                    "WSH signature must terminate the file",
+                );
+            }
+        }
+
+        // WSH-004: no marker of another style, wherever it stands.
+        for (other, _, _, marker) in [VB, JS, WSF] {
+            if other != kind {
+                row(
+                    "another WSH style",
+                    &good.replacen('x', marker.trim_end(), 1),
+                    "mixed or mismatched WSH signature styles",
+                );
+            }
+        }
+        for marker in ["# SIG #", "<!-- SIG #"] {
+            row(
+                "a PowerShell style",
+                &good.replacen('x', marker, 1),
+                "mixed script signature styles",
+            );
+        }
+
+        // WSH-011: no marker of the style at all; one part of a block is no
+        // unsigned script.
+        row("no block", &format!("{before}{after}"), "UnsignedWsh: ");
+        for part in [begin, end, prefix.trim_end()] {
+            row(
+                "a part of a block",
+                &format!("{before}\r\n{part}\r\n{after}"),
+                count,
+            );
+        }
+
+        // WSH-002: the bytes the text is decoded from.
+        let marked = utf16(&format!("\u{feff}{good}"));
+        check("UTF-16LE", &marked, kind, "accepted");
+        let swapped: Vec<u8> = marked.chunks(2).flat_map(|b| [b[1], b[0]]).collect();
+        check("UTF-16BE", &swapped, kind, "accepted");
+        check(
+            "UTF-8 with a byte order mark",
+            format!("\u{feff}{}", good.replacen('x', "é😀", 1)).as_bytes(),
+            kind,
+            "accepted",
+        );
+        check(
+            "UTF-8 without one",
+            good.replacen('x', "é", 1).as_bytes(),
+            kind,
+            if wsf { "accepted" } else { "must be ASCII" },
+        );
+        let legacy: Vec<u8> = good
+            .bytes()
+            .map(|b| if b == b'x' { 0xe9 } else { b })
+            .collect();
+        check(
+            "a legacy code page",
+            &legacy,
+            kind,
+            if wsf {
+                "invalid utf-8"
+            } else {
+                "must be ASCII"
+            },
+        );
+        check(
+            "a legacy code page after a byte order mark",
+            &[b"\xef\xbb\xbf".as_slice(), &legacy].concat(),
+            kind,
+            "invalid utf-8",
+        );
+        check(
+            "an odd byte",
+            &[marked.as_slice(), &[0]].concat(),
+            kind,
+            "odd-length UTF-16 WSH input",
+        );
+        let mut surrogate = marked.clone();
+        surrogate.splice(2..2, [0, 0xd8]);
+        check("a lone surrogate", &surrogate, kind, "invalid utf-16");
+        check(
+            "a NUL",
+            good.replacen('x', "\0", 1).as_bytes(),
+            kind,
+            "NUL or unsupported WSH encoding",
+        );
+        check(
+            "a NUL in UTF-16",
+            &utf16(&format!("\u{feff}{}", good.replacen('x', "\0", 1))),
+            kind,
+            "NUL or unsupported WSH encoding",
+        );
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The same for the checks of a WSF's XML (WSH-005): each row is a script in
+/// the framing of WSH-003 that one check of its layout refuses.
+#[cfg(feature = "xml")]
+#[test]
+fn each_check_of_a_wsf_layout_rejects_alone() {
+    const BLOCK: &str = "\r\n<signature>\r\n** SIG ** MAA=\r\n</signature>\r\n";
+    // An element of the name that is not in the markers' spelling.
+    const OTHER: &str = "<signature ></signature >";
+    let root = "WSF requires a single unqualified job root";
+    let one = "WSF requires exactly one signature element";
+    let element = "invalid WSF signature element";
+    let placement = "invalid WSF signature placement";
+    let mut wrong = Vec::new();
+    for (text, expected) in [
+        (format!("<job>{BLOCK}</job>"), "accepted"),
+        (
+            format!("<?xml version=\"1.0\"?>\r\n<job id=\"a\"><x/>{BLOCK}</job>\r\n<!-- b -->"),
+            "accepted",
+        ),
+        // Not well formed, and read: roxmltree 0.21.3 refuses them (BUILD-T066).
+        (
+            format!("<job><x xmlns=\"u\" xmlns=\"v\"/>{BLOCK}</job>"),
+            "accepted",
+        ),
+        (format!("<job>&#xD800;{BLOCK}</job>"), "accepted"),
+        (
+            format!("<?XML version=\"1.0\"?><job>{BLOCK}</job>"),
+            "accepted",
+        ),
+        (format!("<job>{BLOCK}</job"), "InvalidWsh: "),
+        (format!("<!DOCTYPE job><job>{BLOCK}</job>"), "DTD detected"),
+        (format!("<jobs>{BLOCK}</jobs>"), root),
+        (format!("<job xmlns=\"urn:x\">{BLOCK}</job>"), root),
+        (format!("<package><job>{BLOCK}</job></package>"), root),
+        (
+            format!("<job><job/>{BLOCK}</job>"),
+            "nested WSF jobs unsupported",
+        ),
+        (
+            format!("<job xmlns:p=\"urn:x\"><p:job/>{BLOCK}</job>"),
+            "nested WSF jobs unsupported",
+        ),
+        (format!("<job><![CDATA[{BLOCK}]]></job>"), one),
+        (format!("<job><!--{BLOCK}--></job>"), one),
+        (format!("<job>{OTHER}{BLOCK}</job>"), one),
+        (format!("<job><x>{BLOCK}</x></job>"), element),
+        (
+            format!("<job><![CDATA[{BLOCK}]]><signature a=\"\"></signature ></job>"),
+            element,
+        ),
+        (
+            format!("<job xmlns:p=\"urn:x\"><![CDATA[{BLOCK}]]><p:signature></p:signature ></job>"),
+            element,
+        ),
+        (
+            format!("<job>{BLOCK}<x/></job>"),
+            "WSF signature must be the last child element",
+        ),
+        // The block stands in text, and the element elsewhere.
+        (format!("<job><![CDATA[{BLOCK}]]>{OTHER}</job>"), placement),
+        // The same in a comment, whose `</job>` is the last so spelled.
+        (
+            format!("<job>{OTHER}<!--{BLOCK}</job>--></job >"),
+            placement,
+        ),
+        (format!("<job>{BLOCK} </job>"), placement),
+        (format!("<job>{BLOCK}<!-- a --></job>"), placement),
+        (
+            format!("<job>{BLOCK}</job>\r\n<!-- </job> -->"),
+            "ambiguous WSF insertion position",
+        ),
+    ] {
+        let got = match Wsh::parse(text.as_bytes(), WshKind::Wsf) {
+            Ok(_) => "accepted".to_owned(),
+            Err(e) => format!("{:?}: {e:#}", e.kind()),
+        };
+        if !got.contains(expected) {
+            wrong.push(format!("{text:?}: expected {expected:?}, got {got:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn truncated_script_and_rdp_inputs_fail_without_panicking() {
     for bytes in [

@@ -1,6 +1,6 @@
 //! The one way rssig reads XML: the documents of an MSIX/AppX package and a
 //! `.wsf`, each refused first when its namespaces and attributes would cost
-//! the parser too much (APPX-015, WSH-001).
+//! the parser too much (APPX-015, WSH-010).
 //!
 //! `roxmltree` copies every namespace in scope into each element that
 //! declares one, but those whose prefix it declares again, looking for each among
@@ -1838,7 +1838,7 @@ mod tests {
 
     /// The same for the XML of every committed package, bundle and `.wsf` that
     /// is read, none of which takes over 2 percent of 16 steps an octet, but
-    /// for the fixtures of APPX-015 and WSH-001.
+    /// for the fixtures of APPX-015 and WSH-010.
     #[cfg(feature = "appx")]
     #[test]
     fn the_xml_of_every_fixture_is_counted_and_far_below_the_limit() {
@@ -1858,7 +1858,7 @@ mod tests {
         assert!(read > 500, "{read} read");
     }
 
-    /// The fixtures of APPX-015 and WSH-001 are on their side of the limit: all
+    /// The fixtures of APPX-015 and WSH-010 are on their side of the limit: all
     /// the XML of a good one within its budget, one document of a bad one over.
     #[cfg(feature = "appx")]
     #[test]

@@ -576,7 +576,7 @@ signature policy and with integrity only; a bundle's package is named in
     figures are rssig's own and refuse what no reference does. 16 reads Microsoft's namespaces however they
     are declared again under their own prefixes, within [a stated time](parser-bounds.md#what-reading-xml-costs); 1,048,576 leave a small document room.
   - A format's XML limits belong to its index ([Boundaries](limit.md#boundaries)), so a `.wsf` has
-    [WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused).
+    [WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused).
 - **Unit tests:** those of `engine/src/parse/xml.rs`, and
   `content_types_over_the_limit_are_refused` and
   `a_block_map_over_the_limit_is_refused` (`engine/src/tests/appx_fixtures.rs`).

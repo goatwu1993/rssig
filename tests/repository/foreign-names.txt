@@ -128,6 +128,7 @@ pe_page_hash_calc
 pe_pkcs7_get_file
 pe_verify_page_hash
 script_digest_convert
+script_spc_sip_info_get
 signature_list_create
 verify_additional_hashes
 verify_content_member_digest

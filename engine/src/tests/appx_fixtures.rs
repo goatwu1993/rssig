@@ -1457,7 +1457,7 @@ fn refused_part_stage(name: &str, root: &str) -> crate::domain::Stage {
     error.stage
 }
 
-/// APPX-015 and WSH-001: what stands after a tag that repeats `xmlns:xml`, which
+/// APPX-015 and WSH-010: what stands after a tag that repeats `xmlns:xml`, which
 /// costs the parser nothing, is held to the limit, in a manifest and in a `.wsf`.
 #[test]
 fn attributes_after_a_repeated_declaration_of_xml_are_refused() {

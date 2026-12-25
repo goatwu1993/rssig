@@ -10,7 +10,7 @@ Task detail for **BUILD-T066** in [TODO.md](../../TODO.md). Found in LIMIT-T058,
 goal: "rssig builds with `roxmltree` 0.21.3 or later, still reads a `.wsf` that opens with `<?XML ... ?>`, and the exact pin is gone."
 facts:
   - fact: "0.21.3 refuses the opening `<?XML ... ?>` that Microsoft documents for a `.wsf`, a repeated `xmlns` and a surrogate reference; 0.21.2 reads them"
-    source: "the case `wsh-001-declaration-in-capitals`; the diff of its source"
+    source: "the case `wsh-010-declaration-in-capitals`; the diff of its source"
     reason: moving as it is rejects more
   - fact: it reads nothing that 0.21.2 refuses
     source: 12 million generated documents and the diff of its source, in LIMIT-T058
@@ -26,7 +26,7 @@ change:
   - keep reading the `<?XML ... ?>` opening
   - "end the exact pin in `engine/Cargo.toml` and the test that holds it"
 done_when:
-  - "`wsh-001-declaration-in-capitals` still verifies"
+  - "`wsh-010-declaration-in-capitals` still verifies"
   - the count is never below the steps of the counting parser, on generated documents
 ask: []
 waits_for: []

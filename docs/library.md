@@ -302,7 +302,7 @@ and signature-placement adapter; without it, valid WSF input fails with
 `UnsupportedWsfXml` rather than falling back to comment framing. The XML adapter
 also builds without `std` using roxmltree with default features disabled. DTDs
 remain disabled and the existing 100,000-node limit applies, beside the limit on what
-namespaces and attributes cost to read ([WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)). `verify` enables
+namespaces and attributes cost to read ([WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)). `verify` enables
 `xml` automatically. Base64 decoding now belongs to the parser dependency set;
 no dependency versions or cryptographic providers change.
 
@@ -1401,7 +1401,7 @@ Integrity-only verification builds no path and does not change.
 `parse::Appx` refuse a document whose namespaces and attributes would take the XML
 parser more than 1,048,576 comparisons and 16 for each octet
 ([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused),
-[WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused), LIMIT-T058).
+[WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused), LIMIT-T058).
 The error is of the kind any other bad XML gives there, `ErrorKind::InvalidWsh` or
 `ErrorKind::InvalidAppx`, and verification reports `invalid_wsh` at `wsh`, or
 `invalid_appx` at `appx`, or at `block_map` for the block map, under `--signatures any` and with

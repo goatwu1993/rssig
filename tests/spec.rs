@@ -2911,7 +2911,9 @@ fn no_excluded_entry_rejects_a_file_alike_under_integrity_only() {
 /// `verify` case of their candidate rules (`tests/decision-claims.json`)
 /// that rejects a file still rejects it, with the same code, under
 /// `--integrity-only` (as written if it runs so, else again without its trust
-/// options). Once an index is numbered its entries are held by
+/// options). Each candidate rule but `support`, which says what verifies, has
+/// at least one such case, so that none passes unchecked. Once an index is
+/// numbered its entries are held by
 /// [`every_check_that_needs_no_path_is_pinned_under_integrity_only`].
 #[test]
 fn every_claimed_format_rejection_holds_under_integrity_only() {
@@ -2929,12 +2931,13 @@ fn every_claimed_format_rejection_holds_under_integrity_only() {
         json.and_then(|j| j.pointer("/results/0/error/code"))
             .cloned()
     };
-    let (mut checked, mut differ) = (0, Vec::new());
+    let (mut unchecked, mut differ) = (Vec::new(), Vec::new());
     for format in formats {
         let Some(keys) = claims["claims"][format].as_object() else {
             continue;
         };
         for (key, ids) in keys {
+            let mut checked = false;
             for id in ids.as_array().unwrap() {
                 let case = suite.cases.iter().find(|c| c.id == *id).unwrap();
                 let expected = code(case.expect.json.as_ref());
@@ -2945,7 +2948,7 @@ fn every_claimed_format_rejection_holds_under_integrity_only() {
                 {
                     continue;
                 }
-                checked += 1;
+                checked = true;
                 if case.command.iter().any(|a| a == "--integrity-only") {
                     continue;
                 }
@@ -2954,11 +2957,14 @@ fn every_claimed_format_rejection_holds_under_integrity_only() {
                     differ.push(format!("{format}/{key} ({})", case.id));
                 }
             }
+            if !checked && key != "support" {
+                unchecked.push(format!("{format}/{key}"));
+            }
         }
     }
     assert!(
-        checked > 100,
-        "only {checked} claimed rejections were checked"
+        unchecked.is_empty(),
+        "no claimed rejection of these candidate rules was checked: {unchecked:?}"
     );
     assert!(
         differ.is_empty(),

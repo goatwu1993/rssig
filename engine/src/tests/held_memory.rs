@@ -506,9 +506,9 @@ fn small_attributes() -> Input {
 #[cfg(feature = "path-differential")]
 const APPX_015: &str =
     "InvalidAppx \"XML takes too many namespace and attribute comparisons to read\"";
-/// What refuses a `.wsf` over the limit of WSH-001.
+/// What refuses a `.wsf` over the limit of WSH-010.
 #[cfg(feature = "path-differential")]
-const WSH_001: &str =
+const WSH_010: &str =
     "InvalidWsh \"XML takes too many namespace and attribute comparisons to read\"";
 
 /// (h) A manifest that declares `count` namespaces at its root and holds 99,000
@@ -560,12 +560,12 @@ fn wsf_of(declared: &str, elements: &str, signed: bool) -> Input {
 fn namespaces_in_a_wsf(signed: bool) -> Input {
     let elements = "<x xmlns:z=\"u\"/>".repeat(99_000);
     Input {
-        refused: Some(WSH_001),
+        refused: Some(WSH_010),
         ..wsf_of(&xml_shapes::namespaces(300), &elements, signed)
     }
 }
 
-/// What a document is filled with to the limit of APPX-015 and WSH-001.
+/// What a document is filled with to the limit of APPX-015 and WSH-010.
 #[cfg(feature = "path-differential")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Xml {
@@ -1604,7 +1604,7 @@ fn format_of(file: &[u8]) -> crate::format::Format {
 }
 
 /// The largest share of its limit that an XML document of a package, a bundle
-/// or a WSF takes (APPX-015, WSH-001).
+/// or a WSF takes (APPX-015, WSH-010).
 #[cfg(feature = "path-differential")]
 fn xml_share(file: &[u8]) -> f64 {
     use appx_fixtures::{BM, BUNDLE_MANIFEST, CT};
@@ -1982,7 +1982,7 @@ fn held_memory_figures() {
         "(g) a package's manifest of 97,000 elements of 16 attributes".into(),
         Box::new(small_attributes),
     ));
-    // (h) What the limit of APPX-015 and WSH-001 refuses (LIMIT-T058).
+    // (h) What the limit of APPX-015 and WSH-010 refuses (LIMIT-T058).
     for count in [0, 300, 600] {
         inputs.push((
             format!("(h) a package's manifest of {count} namespaces"),
@@ -2004,7 +2004,7 @@ fn held_memory_figures() {
     inputs.push((
         "(h) a WSF of one element of 100000 namespaces".into(),
         Box::new(|| Input {
-            refused: Some(WSH_001),
+            refused: Some(WSH_010),
             ..filled_with(Reader::Wsf, Xml::OneTag, 0)
         }),
     ));

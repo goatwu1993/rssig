@@ -215,6 +215,7 @@ required TSA-T012
 required TSA-T013
 required TSA-T014
 required WSH-T001
+required WSH-T003
 if-ready BUILD-T034
 if-ready BUILD-T035
 if-ready BUILD-T038
@@ -368,3 +369,4 @@ if-ready BUILD-T069
 if-ready BUILD-T070
 required PS-T003
 if-ready NAVX-T004
+if-ready PS-T004

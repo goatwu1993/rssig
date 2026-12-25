@@ -406,7 +406,7 @@ pub(super) fn write(out: &mut Generated) {
         )
         .as_bytes(),
     );
-    // WSH-001: one element of the most attributes the limit allows, and of
+    // WSH-010: one element of the most attributes the limit allows, and of
     // one more, without a prefix and with `xml`, whose namespace is declared
     // nowhere; and one over it whose signature does not parse.
     let filled = |prefix: &str, count: usize, fault: &str| {

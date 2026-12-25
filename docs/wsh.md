@@ -39,8 +39,8 @@ the final CRLF. WSF uses `<signature>`, payload prefix `** SIG ** `, and
 
 All styles require a preceding CRLF, literal CRLF marker/payload lines, canonical
 standard base64 with padding, and payload lines of 4–64 characters in multiples
-of four. Missing, duplicate, mixed, or mismatched markers fail closed, including
-marker-like text embedded in the unsigned body. CMS is exactly one DER object;
+of four. Missing, duplicate, mixed, or mismatched markers fail closed: a second
+begin or end marker, or another style's payload prefix, anywhere in the text. CMS is exactly one DER object;
 trailing bytes, including zero padding, are rejected.
 
 WSF is parsed as XML with DTDs disabled and a 100,000-node limit. It requires one
@@ -52,7 +52,7 @@ variants, detached signatures, and arbitrary XMLDSig are unsupported. This is no
 WSF schema or script runtime validation; external script references are never
 fetched. Each input is limited to 64 MiB and encoded signature text to 16 MiB,
 and what the namespaces and attributes of a WSF cost to read to 1,048,576
-comparisons and 16 for each octet of its text ([WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)).
+comparisons and 16 for each octet of its text ([WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)).
 
 ## SIP, checks, and JSON
 
@@ -86,8 +86,7 @@ cryptographic, trust, timestamp, and revocation errors retain their stable codes
 
 ## Fixtures and maintenance
 
-151 portable cases and individually named Rust CLI tests cover the five
-extensions, encoding, SHA-1 opt-in, SHA-256/384/512, digest mutations, SIP identity,
+Portable cases and individually named Rust CLI tests cover the five extensions, encoding, SHA-1 opt-in, SHA-256/384/512, digest mutations, SIP identity,
 CMS signatures, nested signatures, both timestamps, trust, CRLs, and malformed
 blocks/WSF. Additional unit tests isolate signature math from changed text/SIP
 metadata, exercise truncated inputs, and check library dispatch/domain serialization.
