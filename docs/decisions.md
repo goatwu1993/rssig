@@ -17,7 +17,7 @@ section; a skeleton index has only the latter.
 | `ALG-` | [alg.md](alg.md) | Algorithm acceptance, SHA-1 opt-in, the octets a signature algorithm defines for its value |
 | `TRUST-` | [trust.md](trust.md) | Loading roots and CRLs |
 | `LIMIT-` | [limit.md](limit.md) | Verification budgets, nesting depth, host input limits |
-| `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy; repeated verification; how a result reports the critical-TSA-EKU policy and the countersignature contentType allowance |
+| `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy; the binding of a bundle's package to the bundle's signer; repeated verification; how a result reports the critical-TSA-EKU policy and the countersignature contentType allowance |
 | `CLI-` | [cli.md](cli.md) (skeleton) | Command-line arguments, help, exit codes, read errors |
 | `INSPECT-` | [inspect.md](inspect.md) (skeleton) | What `parse` reports |
 | `PE-` | [pe-decisions.md](pe-decisions.md) | PE parsing and hashing |
@@ -81,7 +81,7 @@ The usual error codes are a hint, not the rule.
 | Is this algorithm acceptable here, and are a signature value's octets what the algorithm defines? | `ALG-` | `unsupported_algorithm`, `weak_algorithm`; a signature of the wrong length, or whose integer is not below the modulus, fails with the code of the check that verifies it |
 | What becomes a configured root or CRL? | `TRUST-` | configuration errors (exit 2) for trust inputs |
 | When does rssig stop work? | `LIMIT-` | `resource_limit_exceeded` |
-| Which checks does this verification mode run, does verifying again give the same result, and how does a result report the critical-TSA-EKU policy and the countersignature contentType allowance? | `POLICY-` | results of integrity-only and no-revocation runs; a repeated verification; which signatures must verify (`--signatures`); `require_critical_tsa_eku` (what that policy checks is TSA-003's), `allow_countersignature_content_type` (what it allows is CMS-006's) |
+| Which checks does this verification mode run, does verifying again give the same result, and how does a result report the critical-TSA-EKU policy and the countersignature contentType allowance? | `POLICY-` | results of integrity-only and no-revocation runs; a repeated verification; which signatures must verify (`--signatures`), and which bind a bundle's package to the bundle (POLICY-002; `appx_publisher_mismatch`); `require_critical_tsa_eku` (what that policy checks is TSA-003's), `allow_countersignature_content_type` (what it allows is CMS-006's) |
 | What does the command line accept and report? | `CLI-` | exit codes, `read_failed`, argument errors |
 | What does `parse` report about a file? | `INSPECT-` | `parse` output |
 | How is a file of this format parsed and hashed for signing? | `PE-`, `MSI-`, `CAB-`, `NAVX-`, `PS-`, `WSH-`, `RDP-`, `APPX-` | the format's `invalid_*`, digest-mismatch and `unsigned` codes |

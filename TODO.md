@@ -746,18 +746,10 @@ that.
   decided. A reindex, the agent's call unless it changes the rule of a Decided
   entry that pins acceptance (AGENTS.md, "Ask the owner first"; found in
   the review of PR #146).
-  Waits for POLICY-T009.
 - [ ] **POLICY-T008** fix: Report the bundle's signature policy and outcomes on a bundle-binding `appx_publisher_mismatch`.
   The error is raised after the bundle's walk ended, so it carries neither,
   and POLICY-004 does not place it; under `any` a consumer cannot see which
   bundle signatures verified (found in the review of PR #146).
-- [ ] **POLICY-T009** refactor: Settle the one index for the bundle binding under `all`.
-  POLICY-002 states it, while `tests/decision-claims.json` gives
-  `appxbundle-different-signer` to the APPX `publisher` candidate rule. Point
-  the case at POLICY-002 (renaming it) or keep the rule in `APPX-`; a reindex,
-  the agent's call unless it changes the rule of a Decided entry that pins
-  acceptance (AGENTS.md, "Ask the owner first"; found in the review of
-  PR #146).
 
 ### ALG
 

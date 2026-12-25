@@ -816,7 +816,7 @@
       "cases": [
         "appx-publisher",
         "appxbundle-publisher",
-        "appxbundle-different-signer"
+        "policy-002-all-rejects-a-bundle-member-of-another-signer-integrity-only"
       ],
       "gap": ""
     },
