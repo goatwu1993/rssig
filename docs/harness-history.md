@@ -601,6 +601,22 @@ DOC-T067. Two changes, each one row or item of a skill.
   the sessions of PRs #443, #469 and #473 (that session's record; DOC-T058
   held the same of PRs #406 and #416).
 
+### 25: a new entry point or parser names its fuzz target (2026-12-25)
+
+BUILD-T050. [fuzzing.md](fuzzing.md) asked for the target and nothing checked it.
+
+- What a session does differently: a task that adds a public function that can
+  be given untrusted bytes or text gives it a line in `fuzz/entry-points.txt`
+  (`every_entry_point_given_untrusted_input_has_a_fuzz_target_or_a_reason`);
+  one that adds a parser that is not `pub`, which the test does not see, names
+  its target in the form (take-task, "The form, before any code"), and the
+  reviewer looks for both (review-loop, "Each review").
+- Owner, 2026-12-23 (PR #388): "keep the word. make sure task add fuzz target.
+  and also make sure a agent do not run it unnecessary".
+- Decided without asking: a list with a reason for what needs no target, not
+  the prose of the targets' table; no list of the parsers that are not `pub`,
+  as most functions that take bytes there are steps of a listed one.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -616,7 +632,6 @@ changed in its version's section, or in the last one where it raises none.
 |---|---|---|---|
 | typed "say what change but keep task id in title" | a pull request's title says what changed and keeps the task ID | DOC-T033 | PR #375 |
 | "One file per task (Recommended)" | each open task in a file of its own; the list and the next number are derived from the files, and the milestone file goes | DOC-T044 | PR #383, [its document](tasks/doc-t044.md) |
-| typed "keep the word. make sure task add fuzz target. and also make sure a agent do not run it unnecessary" | a check that a task adding a parser or a public parse or verify entry point adds its fuzz target; the rest of the answer is in version 8 | BUILD-T050 | PR #388 |
 | decisions on the development cycle, relayed by a parent session (2026-12-09) | a runner for the checks, with `make check-all`, `make doctor`, a summary and a log for each step; what picks steps from the changed files is read as superseded | BUILD-T022 | PR #233, [its document](tasks/build-t022.md) |
 | on architecture decision records, chose to make them a task (2026-12-10) | an `ARCH-` index of architecture and process decisions; the task's steps change the repository tests and AGENTS.md | DOC-T020 | PR #237, [its document](tasks/doc-t020.md) |
 | answers in the Claude conversation (2026-11-27) | how a decision entry's status and "Decided by" are settled, as the starting point of the 1.0 gate | DOC-T012 | PR #101, [its document](tasks/doc-t012.md) |

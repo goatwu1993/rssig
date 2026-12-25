@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T155` | CRL-T154 docs: State the CRL rules that cases pin and no entry states |
+| `CRL` | `CRL-T156` | CRL-T155 test: Give the retrieval fuzz target a source that names the URL a body came from |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T082` | PATH-T081 fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -583,6 +583,9 @@ that.
 - [ ] **CRL-T154** docs: State the CRL rules that cases pin and no entry states.
   When a CRL with a nextUpdate is current, its boundaries included (`crl-012-next-update-exact` and three beside it),
   and that a named partition excluding the certificate's role leaves it unknown (`crl-013-dp-ca-scope-excludes-signer`).
+- [ ] **CRL-T155** test: Give the retrieval fuzz target a source that names the URL a body came from.
+  `fetched_from` in `engine/src/retrieval.rs` screens a URL a source names beside the point. `verify_retrieval` names
+  none, and no other target reaches it. Found by the review of BUILD-T050 (PR #473).
 - [ ] **CRL-T146** refactor: Classify the built-in CRL source's failures by typed values, not by what `details` holds.
   `HttpCrlSource` (`src/crl.rs`) reads `source_spent` and `io_error`, which it writes itself, and `resource`, `limit`, `used` and `requested`,
   which the engine's public `retrieval::limit` writes, back out of `details` to choose an error's kind and what it keeps. No output changes.
@@ -1078,9 +1081,6 @@ that.
   `lint_checks_the_documentation_without_warnings` hands `make` its stand-in Cargo as `CARGO=`, a path under
   the target directory, which the Makefile expands unquoted, so a space there fails the test (on main at
   `c191409` too; found in the BUILD-T028 review). `scripts/lint-doc-tests.sh` splits `CARGO` into words too.
-- [ ] **BUILD-T050** docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target.
-  Owner decision (PR #388): "make sure task add fuzz target" (2026-12-23). docs/fuzzing.md asks for the target,
-  and nothing checks it. Detail in [build-t050.md](docs/tasks/build-t050.md).
 - [ ] **BUILD-T053** build: Keep two sessions' builds out of one target directory.
   Two checkouts that name one `CARGO_TARGET_DIR` can run each other's test binaries. Make the sharing fail, or
   the name unique. Detail in [build-t053.md](docs/tasks/build-t053.md).

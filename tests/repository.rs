@@ -35,6 +35,8 @@ mod decoded_field_homes;
 mod doc_examples;
 #[path = "repository/forms.rs"]
 mod forms;
+#[path = "repository/fuzz_entry_points.rs"]
+mod fuzz_entry_points;
 #[path = "repository/fuzz_seed_exclude.rs"]
 mod fuzz_seed_exclude;
 #[path = "repository/fuzz_workflow.rs"]

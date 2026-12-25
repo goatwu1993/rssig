@@ -15,7 +15,12 @@ its own `[workspace]` and lockfile; `make lint` fails when `fuzz/Cargo.lock`
 drifts from the root lock.
 
 A change that adds a parser or a public parse or verify entry point adds its
-target too: the source file, its `[[bin]]` and a line of `fuzz/targets.txt`.
+target too: the source file, its `[[bin]]` and a line of `fuzz/targets.txt`. A
+target that already reaches it will do. `fuzz/entry-points.txt` says
+of each public function the check finds what fuzzes it, or why nothing does
+(`every_entry_point_given_untrusted_input_has_a_fuzz_target_or_a_reason`). A
+parser the check does not find, such as one that is not `pub` or is given a parsed
+value, has no line there: its pull request names the target.
 
 ## Property
 
@@ -68,7 +73,7 @@ are the default.
 | `parse_appx_publisher` | The manifest Publisher grammar on raw text, through the engine's fuzzing-only `fuzz_appx_publisher`; asserts every schema's reading agrees with the comparison's and that nothing read holds a backslash or passes 8192 characters | none |
 | `parse_text` | `Powershell::parse`/`parse_xml`, `Wsh::parse` for each kind, `Rdp::parse` | script and `rdp` fixtures |
 | `verify_binary` | `verify_as` for PE, MSI, AppX, CAB and NAVX | all binary container fixtures |
-| `detect_markers` | Format detection's single-pass text-marker scan, through the engine's fuzzing-only `fuzz_detect_markers`; asserts it finds the markers the per-marker scans it replaced found, and that `format::detect` without a filename classifies as they did (LIMIT-T014) | script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
+| `detect_markers` | Format detection's single-pass text-marker scan, through the engine's fuzzing-only `fuzz_detect_markers`; asserts it finds the markers the per-marker scans it replaced found, and that `format::detect` without a filename classifies as they did (LIMIT-T014); then `format::detect` with the input as its own filename | script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
 | `verify_text` | `verify_as` for each text format, plus `verify` detection, including input of no supported format | script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |
 | `verify_trusted` | `verify` against the committed test root and CRLs, with revocation required and disabled, each then with `allow_sha1`, then with both `allow_sha1` and the critical-TSA-EKU policy (`require_critical_tsa_eku`), then with the countersignature contentType allowance too (`allow_countersignature_content_type`, CMS-006) | container, script and `rdp` fixtures |
 | `verify_logged` | `Verifier::verify` with an injected logger that formats every record, compared with `verify`, under both signature policies; `any` must accept whatever `all` accepts (POLICY-001) | container, script and `rdp` fixtures, and `cat`, `stl` and `mof` fixtures of no supported format |

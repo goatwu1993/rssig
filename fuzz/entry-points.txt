@@ -1,0 +1,111 @@
+# What fuzzes each function of the engine and the application that a caller can
+# give untrusted bytes or text. tests/repository/fuzz_entry_points.rs fails when
+# a `pub` one, or a method of a trait's `impl`, has no line. After `<file> <function>: `, one of
+#   <target> ...     each of these fuzz targets calls it
+#   as <function> ... targets call those functions, which run it or the same code
+#   none, <reason>   it parses nothing untrusted, or no fuzz build has it
+engine/src/cms.rs DetachedData::parse: as verify_as
+engine/src/cms.rs DetachedData::verify: as verify_as
+engine/src/cms.rs SignedData::parse: as verify_as
+engine/src/cms.rs SignedData::parse_timestamp_token: as verify_as
+engine/src/cms.rs SignedData::verify: as verify_as
+engine/src/cms.rs SignedData::verify_signer: as verify_as
+engine/src/crypto.rs AcceptsAny::verify_signature: as compare_paths_input
+engine/src/crypto.rs BudgetedAlgorithm::verify_signature: as verify_chain
+engine/src/crypto.rs DigestSink::update: none, digests what it is given
+engine/src/crypto.rs Hash::digest: none, digests what it is given
+engine/src/crypto.rs Hash::from_oid: as verify_as
+engine/src/crypto.rs RustCryptoAlgorithm::verify_signature: as verify_chain
+engine/src/der.rs Node::expect: none, takes a tag and no input
+engine/src/domain.rs FileFailure::with_file_hex: none, a report's text from its caller
+engine/src/domain.rs FileSuccess::with_file_hex: none, a report's text from its caller
+engine/src/domain.rs ParseFileSuccess::with_file_hex: none, a report's text from its caller
+engine/src/domain.rs ProblemDetails::new: none, a report's text from its caller
+engine/src/domain.rs VerificationError::certificate_der: none, compares a digest with those held
+engine/src/domain.rs VerificationError::detail: none, a report's text from its caller
+engine/src/domain.rs VerificationError::detail_if_some: none, a report's text from its caller
+engine/src/domain.rs VerificationError::new: none, a report's text from its caller
+engine/src/format.rs detect: detect_markers
+engine/src/harness.rs compare_paths: as compare_paths_input
+engine/src/harness.rs compare_paths_input: compare_paths
+engine/src/harness.rs compare_paths_reported: as compare_paths_input
+engine/src/harness.rs verify_chain: verify_chain
+engine/src/harness.rs verify_chain_without_signer_usage: verify_chain
+engine/src/harness.rs verify_chain_without_signer_usage_with_policy_inputs: verify_chain
+engine/src/inspect.rs cab: inspect
+engine/src/inspect.rs cms: inspect
+engine/src/inspect.rs navx: inspect
+engine/src/inspect.rs pe: inspect
+engine/src/lib.rs fuzz_appx_publisher: parse_appx_publisher
+engine/src/lib.rs fuzz_compare_crls: compare_crls
+engine/src/lib.rs fuzz_detect_markers: detect_markers
+engine/src/lib.rs fuzz_order_names: order_names
+engine/src/lib.rs fuzz_tsa_name: match_tsa_name
+engine/src/lib.rs fuzz_written_names: written_names
+engine/src/lib.rs fuzz_xml_steps: xml_steps
+engine/src/parse/appx.rs Appx::parse: parse_appx
+engine/src/parse/appx.rs AppxArchitecture::from_manifest: as verify_as
+engine/src/parse/appx.rs BlockMap::parse: parse_appx
+engine/src/parse/appx/zip.rs Zip::get: as Appx::parse
+engine/src/parse/appx/zip.rs Zip::parse: as Appx::parse
+engine/src/parse/cab.rs Cab::parse: parse_cab_navx
+engine/src/parse/cms.rs AlgorithmIdentifier::parse: parse_cms
+engine/src/parse/cms.rs SignedData::parse: parse_cms
+engine/src/parse/msi.rs Msi::parse: parse_msi
+engine/src/parse/navx.rs Navx::parse: parse_cab_navx
+engine/src/parse/nested.rs ParsedTime::parse: parse_cms
+engine/src/parse/nested.rs SignedData::inspect: parse_cms
+engine/src/parse/nested.rs TstInfo::parse: parse_cms
+engine/src/parse/pe.rs Pe::parse: parse_pe
+engine/src/parse/powershell.rs Powershell::parse: parse_text
+engine/src/parse/powershell.rs Powershell::parse_xml: parse_text
+engine/src/parse/rdp.rs Rdp::parse: parse_text
+engine/src/parse/rdp.rs RdpScope::from_name: as Rdp::parse
+engine/src/parse/signer.rs Attributes::parse: parse_cms
+engine/src/parse/signer.rs SignerInfo::parse: parse_cms
+engine/src/parse/wsh.rs Wsh::detect: parse_text
+engine/src/parse/wsh.rs Wsh::parse: parse_text
+engine/src/pe.rs DigestSink::update: none, digests what it is given
+engine/src/retrieval.rs CrlRequest::new: none, holds what a source is asked for
+engine/src/retrieval.rs CrlResponse::note_unread_body: verify_retrieval
+engine/src/retrieval.rs CrlSourceError::detail: none, a report's text from a source
+engine/src/retrieval.rs CrlSourceError::detail_if_some: none, a report's text from a source
+engine/src/retrieval.rs CrlSourceError::new: none, a report's text from a source
+engine/src/retrieval.rs CrlSourceError::with_url: none, a report's text from a source
+engine/src/retrieval.rs SourcedCrl::new: verify_retrieval
+engine/src/retrieval.rs SourcedCrl::with_final_url: none, holds the URL a source gives
+engine/src/retrieval.rs SourcedCrl::with_url: none, holds the URL a source gives
+engine/src/retrieval.rs Verifier::verify_with_crl_source: as verify_with_crl_source
+engine/src/retrieval.rs fetch_each: verify_retrieval
+engine/src/retrieval.rs limit: none, a report's text from a source
+engine/src/retrieval.rs verify_with_crl_source: verify_retrieval
+engine/src/trust/crosscheck.rs Watched::verify_signature: none, a test-only cross-check the fuzz build leaves out
+engine/src/trust/issuer_key.rs Spki::from: none, digests what it is given
+engine/src/trust/loading.rs TrustStore::add_crl: trust_loading
+engine/src/trust/loading.rs TrustStore::add_roots: trust_loading
+engine/src/trust/loading.rs TrustStore::from_system_roots: trust_loading
+engine/src/verify/mod.rs Verifier::verify: verify_logged
+engine/src/verify/mod.rs Verifier::verify_as: as verify_as
+engine/src/verify/mod.rs Verifier::verify_with_hint: as detect verify_as
+engine/src/verify/mod.rs verify: verify_text verify_trusted
+engine/src/verify/mod.rs verify_appx: as verify_as
+engine/src/verify/mod.rs verify_as: verify_binary verify_text
+engine/src/verify/mod.rs verify_cab: as verify_as
+engine/src/verify/mod.rs verify_msi: as verify_as
+engine/src/verify/mod.rs verify_navx: as verify_as
+engine/src/verify/mod.rs verify_parsed_appx: as verify_as
+engine/src/verify/mod.rs verify_parsed_cab: as verify_as
+engine/src/verify/mod.rs verify_parsed_msi: as verify_as
+engine/src/verify/mod.rs verify_parsed_navx: as verify_as
+engine/src/verify/mod.rs verify_parsed_pe: as verify_as
+engine/src/verify/mod.rs verify_pe: as verify_as
+engine/src/verify/mod.rs verify_powershell: as verify_as
+engine/src/verify/mod.rs verify_powershell_xml: as verify_as
+engine/src/verify/mod.rs verify_rdp: as verify_as
+engine/src/verify/mod.rs verify_with_hint: as detect verify_as
+engine/src/verify/mod.rs verify_wsh: as verify
+engine/src/x509.rs Certificate::from_der: decode_x509
+engine/src/x509.rs Crl::from_der: decode_x509
+src/cli.rs Watched::write: none, writes output
+src/cli/limits.rs Count::write: none, counts output
+src/crl.rs check_public_http_url: check_url
