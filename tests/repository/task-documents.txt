@@ -9,7 +9,6 @@ build-t009.md 482
 build-t019.md 181
 build-t022.md 2222
 build-t027.md 3074
-build-t045.md 408
 build-t050.md 316
 build-t053.md 250
 build-t055.md 215

@@ -1,0 +1,4 @@
+# The scheduled fuzz runs whose finding is handled: the run's ID, how
+# many of its attempts are handled, then what became of it. `make status` lists a run that may hold a finding until it is
+# here. docs/fuzzing.md, "A scheduled run to handle", says when a line is added.
+50781054826 1 The input was tests/fixtures/limit-rdp-report-certificates-31.rdp, too slow until RDP-T007 (PR #323, confirmed by BUILD-T046).

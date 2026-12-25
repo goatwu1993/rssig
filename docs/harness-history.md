@@ -190,8 +190,8 @@ version. They are written here, as what `main` held when the rule began.
   owner: "Every 6 hours (Recommended)", in place of "One nightly run"). Why:
   each push cancelled the run before it, which then saved none of the inputs it
   had found. No rule asks anything new of a session. A merge starts no fuzz run
-  any more, and nothing in the repository reports a failed scheduled one yet
-  (BUILD-T045). `tests/repository/fuzz_workflow.rs` pins the workflow. Opened
+  any more, and nothing in the repository reported a failed scheduled one until
+  version 22. `tests/repository/fuzz_workflow.rs` pins the workflow. Opened
   BUILD-T045 to BUILD-T047.
 - No pull request starts a fuzz run (BUILD-T048, PR #388, `6bd8a66`; owner,
   typed: "fuzz only on main, not on pr"). Why: each push to a pull request
@@ -547,6 +547,19 @@ DOC-T039, from PR #348 and the audits of PR #352 and PR #367.
   that to be a change of the limit. `scripts/rename-task.sh` reads the title of
   a task with no entry from the commit's subject. One prompt of four can still
   pass three, as before: DOC-T068 asks the owner.
+
+### 22: `make status` lists the scheduled fuzz runs to handle (2026-12-25)
+
+BUILD-T045. Nothing in the repository showed how a scheduled fuzz run ended, no
+pull request is fuzzed (BUILD-T048), and since BUILD-T047 a run can pass after
+one that failed while the bug is still there.
+
+- What a session does differently: a session that coordinates has each listed run
+  handled, by a session of its own (coordinate-release, "Following the work";
+  [fuzzing](fuzzing.md#a-scheduled-run-to-handle)), and a release waits until
+  none is listed.
+- Decided without asking: a tracked file says a run is handled. A GitHub issue
+  would need `issues: write`, and a later green run shows no fix (BUILD-T047).
 
 ## Answered, not yet on main
 

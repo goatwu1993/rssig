@@ -592,6 +592,9 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
         })
         .collect();
     std::fs::write(&pulls, printed).unwrap();
+    // No scheduled fuzz run, for every read but the ones about them.
+    let fuzz = top.join("fuzz.txt");
+    std::fs::write(&fuzz, "").unwrap();
     let run = |version: Option<&str>, variables: &[(&str, &OsStr)]| {
         let mut command = Command::new("bash");
         command
@@ -601,6 +604,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
             .env_remove("STATUS_PULLS")
             .env_remove("STATUS_OFFLINE")
             .env_remove("STATUS_GH")
+            .env("STATUS_FUZZ", &fuzz)
             .envs(variables.iter().copied());
         command.output().expect("bash runs")
     };
@@ -651,6 +655,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
             "the release task, taken when the rest is done (1):",
             "BUILD-T003",
             "If ready and open: 0",
+            "Scheduled fuzz runs: none was found",
             "Open pull requests that name a task:",
             "#7  fix(crl): CRL-T003 ask the owner",
             "#8 (draft)  fix(crl): CRL-T010 eight",
@@ -667,7 +672,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
         .unwrap();
     let pulls_at = read
         .iter()
-        .position(|line| line.starts_with("Open pull"))
+        .position(|line| line.starts_with("Scheduled fuzz"))
         .unwrap();
     assert_eq!(
         lines_of(Some("8.0.0"), &from_file),
@@ -768,4 +773,293 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
     assert_eq!(lines(&[("STATUS_OFFLINE", OsStr::new("1"))]), unread);
     // A version with no file is an error, not an empty report.
     assert!(!run(Some("1.2.3"), &[]).status.success());
+}
+
+/// The section of `scripts/status.sh` on the scheduled fuzz runs. A finished
+/// run is listed when it did not succeed, when it was started again (the first
+/// attempt's result is gone) or when its shrink uploaded an input, until
+/// `fuzz/handled-runs.txt` names it: a green run after it clears nothing
+/// (BUILD-T047). Runs that were not read are said to be not read.
+#[cfg(unix)]
+#[test]
+fn the_status_script_lists_each_scheduled_fuzz_run_until_it_is_handled() {
+    use std::{ffi::OsStr, os::unix::fs::PermissionsExt, process::Command};
+    let top = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("repository-status-fuzz-{}", std::process::id()));
+    let _remove = crate::Scratch::new(&top);
+    for directory in ["milestones", "docs/tasks", "fuzz"] {
+        std::fs::create_dir_all(top.join(directory)).unwrap();
+    }
+    let git = |arguments: &[&str]| {
+        let status = Command::new("git")
+            .args(arguments)
+            .current_dir(&top)
+            .status()
+            .expect("git runs");
+        assert!(status.success(), "git {arguments:?}");
+    };
+    git(&["init", "-q"]);
+    git(&[
+        "remote",
+        "add",
+        "origin",
+        "https://example.invalid/an-owner/a-name.git",
+    ]);
+    std::fs::write(top.join("milestones/8.0.0.txt"), "release BUILD-T001\n").unwrap();
+    std::fs::write(
+        top.join("TODO.md"),
+        "- [ ] **BUILD-T001** build: Release.\n",
+    )
+    .unwrap();
+    std::fs::write(top.join("pulls.txt"), "#9  docs: a title\n").unwrap();
+    // The section: its line and those indented under it.
+    let section = |variables: &[(&str, &OsStr)]| -> Vec<String> {
+        let output = Command::new("bash")
+            .arg(root().join("scripts/status.sh"))
+            .env("STATUS_ROOT", &top)
+            .env("STATUS_PULLS", top.join("pulls.txt"))
+            .env_remove("STATUS_OFFLINE")
+            .env_remove("STATUS_GH")
+            .env_remove("STATUS_FUZZ")
+            .envs(variables.iter().copied())
+            .output()
+            .expect("bash runs");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .skip_while(|line| !line.starts_with("Scheduled fuzz"))
+            .take_while(|line| !line.starts_with("Open pull"))
+            .map(|line| line.trim().to_owned())
+            .collect()
+    };
+    // Newest first, as GitHub lists them: id, attempt, day, how it ended.
+    let runs = [
+        (19, 1, "2026-01-09", "in_progress", "null"),
+        (18, 1, "2026-01-08", "completed", "\"success\""),
+        (17, 1, "2026-01-07", "completed", "\"success\""),
+        (16, 2, "2026-01-06", "completed", "\"success\""),
+        (15, 1, "2026-01-05", "completed", "\"cancelled\""),
+        (14, 1, "2026-01-04", "completed", "\"failure\""),
+        (13, 1, "2026-01-03", "completed", "\"failure\""),
+    ];
+    let json = |chosen: &[(u32, u32, &str, &str, &str)]| {
+        let runs: Vec<String> = chosen
+            .iter()
+            .map(|(id, attempt, day, status, conclusion)| {
+                format!(
+                    r#"{{"id": {id}, "run_attempt": {attempt}, "created_at": "{day}T00:00:00Z",
+                        "status": "{status}", "conclusion": {conclusion}, "html_url": "u/{id}"}}"#
+                )
+            })
+            .collect();
+        format!(r#"{{"workflow_runs": [{}]}}"#, runs.join(","))
+    };
+    // Run 13 is only among the failed ones, as one older than the first page.
+    std::fs::write(top.join("runs.json"), json(&runs[..6])).unwrap();
+    std::fs::write(top.join("failed.json"), json(&runs[5..])).unwrap();
+    std::fs::write(
+        top.join("artifacts.json"),
+        r#"{"artifacts": [{"workflow_run": {"id": 17}}, {"workflow_run": {"id": 99}}]}"#,
+    )
+    .unwrap();
+    // The lines those answers are read into, for `STATUS_FUZZ` and for a
+    // stand-in where there is no `jq`.
+    let line = |(id, attempt, day, status, conclusion): &(u32, u32, &str, &str, &str)| {
+        let ended = if *status == "completed" {
+            conclusion.trim_matches('"')
+        } else {
+            "unfinished"
+        };
+        format!("run {id} {attempt} {day} {ended} u/{id}\n")
+    };
+    let given =
+        |chosen: &[(u32, u32, &str, &str, &str)]| -> String { chosen.iter().map(line).collect() };
+    std::fs::write(top.join("runs.txt"), given(&runs[..6])).unwrap();
+    std::fs::write(top.join("failed.txt"), given(&runs[5..])).unwrap();
+    std::fs::write(top.join("artifacts.txt"), "shrink 17\nshrink 99\n").unwrap();
+    let stub = |name: &str, script: &str| {
+        let path = top.join(name);
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    };
+    // The artifact the script asks for is the one the workflow uploads: under
+    // another name no green run would be listed.
+    let uploads = read(".github/workflows/fuzz.yml").replace("${{ github.run_attempt }}", "1");
+    assert!(uploads.contains("name: fuzz-artifacts-1-shrink\n"));
+    let base = "repos/an-owner/a-name/actions";
+    let script = |broken: &str| {
+        format!(
+            "#!/bin/sh\nhere=\"$(dirname \"$0\")\"\n[ \"$1 $3\" = 'api --jq' ] || exit 1\n\
+             case \"$2\" in\n{broken}\
+             '{base}/workflows/fuzz.yml/runs?event=schedule&per_page=100') f=runs ;;\n\
+             '{base}/workflows/fuzz.yml/runs?event=schedule&status=failure&per_page=100') f=failed ;;\n\
+             '{base}/artifacts?name=fuzz-artifacts-1-shrink&per_page=100') f=artifacts ;;\n\
+             *) exit 1 ;;\nesac\n\
+             if command -v jq >/dev/null 2>&1; then jq -r \"$4\" \"$here/$f.json\"\n\
+             else cat \"$here/$f.txt\"; fi\n"
+        )
+    };
+    let answering = stub("gh-answers", &script(""));
+    let from_gh = [("STATUS_GH", answering.as_os_str())];
+    let all = [
+        "Scheduled fuzz runs: the newest is of 2026-01-09 (unfinished); 5 to handle (docs/fuzzing.md, \"A scheduled run to handle\")",
+        "17  2026-01-07  success, its shrink uploaded an input  u/17",
+        "16  2026-01-06  success, attempt 2  u/16",
+        "15  2026-01-05  cancelled  u/15",
+        "14  2026-01-04  failure  u/14",
+        "13  2026-01-03  failure  u/13",
+    ];
+    assert_eq!(section(&from_gh), all);
+    // The same lines from a file, for a session whose `gh` cannot read them,
+    // whatever ends its lines.
+    let file = top.join("fuzz.txt");
+    std::fs::write(&file, format!("{}shrink 17\n", given(&runs))).unwrap();
+    let from_file = [("STATUS_FUZZ", file.as_os_str())];
+    assert_eq!(section(&from_file), all);
+    let given = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, given.replace('\n', "\r\n")).unwrap();
+    assert_eq!(section(&from_file), all);
+    // An open pull request that names a run, whole, is shown with it.
+    let pulls = top.join("two-pulls.txt");
+    std::fs::write(
+        &pulls,
+        "#8 (draft)  docs: handle fuzz run 14\n#7  docs: handle fuzz run 140\n\
+         #6  docs: handle fuzz run 14\n",
+    )
+    .unwrap();
+    let mut held = all.map(str::to_owned);
+    held[4].push_str("  (#8)  (#6)");
+    assert_eq!(
+        section(&[from_file[0], ("STATUS_PULLS", pulls.as_os_str())]),
+        held
+    );
+    // A line of the file takes its run off the list, and no other: an ID is
+    // read whole, and only where a line starts. It takes off the attempts it
+    // counts, not a later one.
+    let handled = top.join("fuzz/handled-runs.txt");
+    std::fs::write(
+        &handled,
+        "# 15 1\n14 1 as 16 was\n1 9 none\n16 1 fixed\n17 1 a slow input\n",
+    )
+    .unwrap();
+    assert_eq!(section(&from_gh)[1..], [all[2], all[3], all[5]]);
+    std::fs::write(&handled, "13 1 a\n14 1 a\n15 1 a\n16 2 a\n17 1 a").unwrap();
+    assert_eq!(
+        section(&from_gh),
+        ["Scheduled fuzz runs: the newest is of 2026-01-09 (unfinished); none to handle"]
+    );
+    // With no newline at the end of the file, the run read next is still listed.
+    // A second attempt under way does not hide that the first one failed.
+    std::fs::write(&handled, "13 1 a").unwrap();
+    std::fs::write(&file, "run 14 2 2026-01-04 unfinished u/14\n").unwrap();
+    assert_eq!(
+        section(&from_file),
+        [
+            "Scheduled fuzz runs: the newest is of 2026-01-04 (unfinished); 1 to handle (docs/fuzzing.md, \"A scheduled run to handle\")",
+            "14  2026-01-04  unfinished, attempt 2  u/14",
+        ]
+    );
+    // Once that failure is handled there is nothing to handle until it ends.
+    std::fs::write(&handled, "14 1 a").unwrap();
+    assert_eq!(
+        section(&from_file),
+        ["Scheduled fuzz runs: the newest is of 2026-01-04 (unfinished); none to handle"]
+    );
+    std::fs::write(&handled, "13 1 a").unwrap();
+    // Between two milestones the script still fails, and says all the rest: the
+    // runs, and that the pull requests, one of which may hold a run, were not read.
+    std::fs::write(top.join("TODO.md"), "").unwrap();
+    let between = Command::new("bash")
+        .arg(root().join("scripts/status.sh"))
+        .env("STATUS_ROOT", &top)
+        .env_remove("STATUS_PULLS")
+        .env("STATUS_OFFLINE", "1")
+        .env("STATUS_FUZZ", &file)
+        .output()
+        .expect("bash runs");
+    assert_eq!(between.status.code(), Some(1));
+    let printed = String::from_utf8_lossy(&between.stdout);
+    assert!(
+        printed.contains("14  2026-01-04  unfinished")
+            && printed.ends_with("Open pull requests: not read (STATUS_OFFLINE is set)\n"),
+        "{printed}"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&between.stderr),
+        "no milestone with an open release task\n"
+    );
+    std::fs::write(
+        top.join("TODO.md"),
+        "- [ ] **BUILD-T001** build: Release.\n",
+    )
+    .unwrap();
+    // Not read: the reason, and never "none to handle". One read of the three
+    // that fails is enough.
+    let unread = |reason: &str| vec![format!("Scheduled fuzz runs: not read ({reason})")];
+    assert_eq!(
+        section(&[("STATUS_OFFLINE", OsStr::new("1"))]),
+        unread("STATUS_OFFLINE is set")
+    );
+    assert_eq!(
+        section(&[("STATUS_GH", OsStr::new("no-such-gh"))]),
+        unread("gh is not installed")
+    );
+    for broken in ["*schedule?per_page*", "*failure*", "*artifacts?name*"] {
+        let failing = stub("gh-fails", &script(&format!("{broken}) exit 1 ;;\n")));
+        assert_eq!(
+            section(&[("STATUS_GH", failing.as_os_str())]),
+            unread("gh could not read the runs of an-owner/a-name"),
+            "{broken}"
+        );
+    }
+}
+
+/// What is wrong with the lines of `fuzz/handled-runs.txt`: each but a comment
+/// is a run's ID, once in the file, how many of its attempts are handled, and
+/// what became of the run.
+fn handled_run_problems(text: &str) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter(|line| {
+            let mut parts = line.splitn(3, ' ');
+            let mut next = || parts.next().unwrap_or("");
+            let (id, attempts, became) = (next(), next(), next());
+            id.parse::<u64>().is_err()
+                || attempts.parse::<u32>().is_err()
+                || became.trim().is_empty()
+                || !seen.insert(id)
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_handled_runs_mistakes_are_named() {
+    assert_eq!(
+        handled_run_problems(
+            "# a comment\n12 1 fixed\n13 1\n14 1 \nx5 1 fixed\n\n12 1 again\n 16 1 fixed\n17 fixed it\n"
+        ),
+        [
+            "13 1",
+            "14 1 ",
+            "x5 1 fixed",
+            "",
+            "12 1 again",
+            " 16 1 fixed",
+            "17 fixed it"
+        ]
+    );
+}
+
+#[test]
+fn every_handled_fuzz_run_says_what_became_of_it() {
+    let problems = handled_run_problems(&read("fuzz/handled-runs.txt"));
+    assert!(problems.is_empty(), "{problems:#?}");
 }

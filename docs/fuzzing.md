@@ -178,7 +178,10 @@ request finds a crash that only fuzzing finds. The next run on `main` after the
 merge is the first that can: one is due every six hours, GitHub starts scheduled
 runs of this workflow hours late (the five weekly ones of 2026-11-23 to
 2026-12-21 by 7 to 16 hours, the first six-hourly one by 4), and it may
-drop one. The run that shows the crash covers every merge since the last.
+drop one: from 2026-12-23 20:13 to 2026-12-25 09:00, when seven six-hourly ones
+came due, five started, at 00:14, 08:45 and 19:56 on the 24th and at 00:08 and
+08:56 on the 25th; GitHub does not say for which time each was. The run
+that shows the crash covers every merge since the last.
 
 A session starts the workflow by hand for no pull request and no push, and never
 without need (owner, 2026-12-23, BUILD-T043, for a push; "fuzz only on main, not
@@ -242,21 +245,6 @@ test; the weekly run is the one expected to find new behavior. The nightly
 toolchain is not pinned, so a toolchain regression can fail this workflow
 independently of a change.
 
-**A failed scheduled run** blocks nothing and shows on no pull request.
-GitHub notifies one user, the last to change a `cron` line of the workflow, and
-nothing in the repository reports it yet (BUILD-T045). Look at the "Fuzz"
-workflow under the repository's Actions tab, filtered by the event `schedule`,
-or list the newest runs:
-
-```sh
-gh api "repos/<owner>/<name>/actions/workflows/fuzz.yml/runs?event=schedule&per_page=10" \
-  --jq '.workflow_runs[] | "\(.created_at) \(.conclusion // .status) \(.html_url)"'
-```
-
-The step "Fuzz every target in fuzz/targets.txt" ends with the names of the
-targets that failed; then follow [Handling a finding](#handling-a-finding),
-whatever the runs after it show.
-
 `make lint`, and CI's stable Lint job, run `make fuzz-lint`:
 `fuzz/check.sh`, then rustfmt and Clippy on the fuzz crate. Clippy type-checks
 every target, so an `rssig-engine` or `rssig` API change that breaks one fails a
@@ -268,6 +256,55 @@ BUILD-T049, PR #402): no such break was seen in 580 finished runs
 since 2026-12-01 (503 on pull requests, 77 on main), and the one build break at
 any date, among finished runs, is run 44273409751 of 2026-11-18; cancelled runs
 were not read.
+
+### A scheduled run to handle
+
+A failed scheduled run blocks nothing and shows on no pull request, and GitHub
+notifies one user, the last to change a `cron` line of the workflow. So
+`make status` lists each scheduled run that may hold a finding
+(`the_status_script_lists_each_scheduled_fuzz_run_until_it_is_handled` has which)
+until `fuzz/handled-runs.txt` says it is handled; no later green run takes it
+off. A run started by hand is not listed: whoever starts it reads it.
+
+A session whose `gh` cannot read the runs gives them as `STATUS_FUZZ`
+(the head of `scripts/status.sh`).
+
+1. Open a draft pull request `docs: handle fuzz run <run ID>`. If an open one
+   names the run, stop, or go on with it when its session has stopped.
+2. Read every attempt that `fuzz/handled-runs.txt` does not count yet, not the
+   last alone, whatever the run ended in:
+
+   ```sh
+   gh api "repos/<owner>/<name>/actions/runs/<run ID>/attempts/<n>/jobs" --jq '.jobs[].id'
+   log="$(mktemp)"
+   gh api "repos/<owner>/<name>/actions/jobs/<job ID>/logs" > "$log"
+   grep -E 'Test unit written to .*/(crash|leak|timeout|oom)-' "$log"
+   ```
+
+   libFuzzer prints that line for each input it stops on or drops in the shrink,
+   so the log decides, and no artifact is needed for it.
+
+   | The attempt | Is |
+   |---|---|
+   | the search prints a line | a finding, in a cancelled or green run too |
+   | it failed, and the search prints nothing | what the failed step's log says: a target that does not build is a finding, a broken toolchain or runner is none |
+   | else, as a run cancelled with no such line, or `slow-unit-` files alone | no finding |
+   | its log cannot be read, though its job ran a step | not handled yet |
+
+3. Each finding has an open task, which follows
+   [Handling a finding](#handling-a-finding): the one that has it already, or a
+   new one this pull request opens, `required` in the open milestone if there is
+   one. The task's document says where the input is: the artifact and the day it
+   expires, or the log, which prints the input of a target that stopped under
+   "Output of `std::fmt::Debug`". An input whose SHA-1, in its file's name, is a
+   committed fixture's may be fixed on `main` already, and then needs no task.
+4. The pull request writes the run's one line in `fuzz/handled-runs.txt`, or
+   changes the one it has: its ID, the number of the last attempt read, and the
+   task, the fix, or why there is no finding.
+
+Do it soon. The artifacts are kept 14 days: with them goes an input the shrink
+dropped, and `make status` no longer lists its green run. A failed run stays listed among the newest 100 failed
+ones, any other among the newest 100 scheduled ones, some weeks.
 
 ## Maintenance
 

@@ -74,7 +74,11 @@ hour while a session runs:
    follow-up has a line in the milestone, unless its own task was in none.
 4. Main is red: the session that turned it red repairs it first; start one for
    it when that session is gone.
-5. Tell the owner (section 5). Start the next session when a place is free,
+5. `make status` lists a scheduled fuzz run to handle, and neither an open pull
+   request nor a session at work names it: start one session, with "Handle fuzz run <run ID>: docs/fuzzing.md, A scheduled run to handle".
+   `Scheduled fuzz runs: not read`: read them with your own tool and give them as
+   `STATUS_FUZZ` (the head of `scripts/status.sh`); if you cannot, tell the owner.
+6. Tell the owner (section 5). Start the next session when a place is free,
    first one for the harness, documents, CI or the workflow.
 
 Sessions merge their own pull requests; there is no queue.
@@ -96,7 +100,7 @@ A task an exit criterion names leaves `required` only on the owner's word.
 
 Its pull request's head is more than a day old, and the session its
 `Claude-Session` line names does not answer or is archived: tell the owner and
-start "Take over <ID>". A draft with `answer: not answered` waits for the
+start "Take over <ID>", or for a fuzz run the line of step 5 again. A draft with `answer: not answered` waits for the
 owner.
 
 ## 5. What the owner is told
