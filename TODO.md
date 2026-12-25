@@ -90,7 +90,7 @@ that.
 | `TEST` | `TEST-T071` | TEST-T070 test: Catch a pull request that cites a decision entry for a rule a merged reindex moved to another entry |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T064` | DOC-T063 docs: Say four things the first sessions under the new forms had to guess |
-| `BUILD` | `BUILD-T069` | BUILD-T068 build: Move CI's pinned actions off Node.js 20 (owner decision: a new action commit is asked first) |
+| `BUILD` | `BUILD-T070` | BUILD-T069 build: Have `make pr-check` report a milestone-file conflict that GitHub sees |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1130,6 +1130,9 @@ that.
 - [ ] **BUILD-T068** build: Move CI's pinned actions off Node.js 20 (owner decision: a new action commit is asked first).
   GitHub runs `actions/checkout`, `actions/cache` and `actions/upload-artifact` on Node.js 24 instead and warns. The pins
   are also in `tests/repository/build_cache.rs`. Found in BUILD-T008.
+- [ ] **BUILD-T069** build: Have `make pr-check` report a milestone-file conflict that GitHub sees.
+  It merges with the clone's git, which applies `merge=union` of `.gitattributes`; GitHub does not, so `make pr-check` says
+  no rebase is needed while the pull request is in conflict and CI does not run. Found on PR #444 (BUILD-T008).
 
 ### CRL
 
