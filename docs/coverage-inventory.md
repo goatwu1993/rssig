@@ -25,7 +25,7 @@ invariant remains a human responsibility.
 | CAB/NAVX | `cab-sip`, `navx-sip`; independent jsign artifacts and payload mutations | Limited documented container layouts; not every producer/layout combination. |
 | PowerShell/XML | `powershell-sip`, `psxml-sip`; encoding/BOM and independent jsign pairs | XML hash-comment SIP differs from XMLDSig. Positive encoding cases do not prove every malformed boundary. |
 | WSH | `wsh-sip`; JS/JSE/VBS/VBE/WSF plus independent jsign mutations | Encoded scripts are opaque; signatures are not script execution checks. |
-| RDP | `rdp-scope`; nfedera/rdpsign artifact, changed signed/unsigned settings | No Microsoft rdpsign.exe producer evidence. |
+| RDP | `rdp-scope`; nfedera/rdpsign artifact, changed signed/unsigned settings; a RAWeb demo file | No Microsoft rdpsign.exe producer evidence. |
 | MSIX/AppX packages/bundles | `appx-package`, `appx-bundle`; CLI AppX suites cover block maps, Publisher binding and children | CodeIntegrity catalogs are hashed, not independently signature-verified. No deployment-policy claim. |
 | Digests and keys | `sha2`, `sha1-policy`, `key-algorithms`; `engine/src/crypto.rs` and signing fixtures | SHA-384/512 content tests do not establish P-384 signature coverage. Inventory needs a systematic RSA-size/P-256/P-384 and digest/key mismatch matrix (ALG-T001). |
 | CMS/signers | `cms-binding`, `cms-structure`, `signer-selection`; CMS-T001 and CMS-T002 native signature-math and shared-path tests | See `cms-security.md` for version/opaque-value exceptions. |
@@ -62,7 +62,7 @@ unsupported encodings as well as successes: inclusion does not mean acceptance.
 
 Current producer families include jsign (MSI/MSP, CAB, NAVX, PowerShell/XML, WSH,
 MSIX/AppX packages/bundles), upstream signtool artifacts (MSI and AppX), and
-nfedera/rdpsign (RDP). Shared keys or a copied CMS fixture are not a new independent
+nfedera/rdpsign and RAWeb (RDP). Shared keys or a copied CMS fixture are not a new independent
 producer. No Windows oracle is run. Independent PE, Relic-produced pairs, and
 broader timestamp/chain/CRL producer combinations remain gaps; consult the
 INTEROP backlog before adding redistributable artifacts.

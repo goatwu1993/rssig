@@ -510,6 +510,38 @@ pub(super) fn write(out: &mut Generated) {
     let mut b = good.as_bytes().to_vec();
     b[sig_start] = b'!';
     out.put("bad-rdp-base64.rdp", &b);
+    // RDP-011: the signature value in runs with spaces between and after them.
+    let spaced = |run: usize, gap: &str, end: &str| {
+        let value = good[sig_start..].trim().as_bytes();
+        let runs: Vec<_> = value
+            .chunks(run)
+            .map(|run| core::str::from_utf8(run).unwrap())
+            .collect();
+        assert!(runs.len() > 2);
+        format!("{}{}{end}\r\n", &good[..sig_start], runs.join(gap))
+    };
+    let two = spaced(64, "  ", "  ");
+    for (name, text) in [
+        (
+            "bad-rdp-two-spaces-setting.rdp",
+            two.replace("example.invalid", "changed.invalid"),
+        ),
+        (
+            "bad-rdp-mixed-spaces.rdp",
+            format!(
+                "{}{}",
+                &two[..sig_start],
+                two[sig_start..].replacen("  ", " ", 1)
+            ),
+        ),
+        ("good-rdp-two-spaces.rdp", two),
+        ("good-rdp-one-space.rdp", spaced(64, " ", "")),
+        ("bad-rdp-one-space-at-end.rdp", spaced(64, " ", " ")),
+        ("bad-rdp-two-spaces-none-at-end.rdp", spaced(64, "  ", "")),
+        ("bad-rdp-spaces-after-60.rdp", spaced(60, "  ", "  ")),
+    ] {
+        out.put(name, text.as_bytes());
+    }
     let raw = Base64::decode_vec(good[sig_start..].trim()).unwrap();
     for (name, at, value) in [
         ("bad-rdp-header.rdp", 0, 2),

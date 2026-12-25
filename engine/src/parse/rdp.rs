@@ -1,6 +1,12 @@
 //! Untrusted RDP setting framing, scope coverage, and canonical detached CMS input.
 use super::{Error, ErrorKind, TextEncoding};
-use alloc::{borrow::ToOwned, collections::BTreeSet, format, string::String, vec::Vec};
+use alloc::{
+    borrow::{Cow, ToOwned},
+    collections::BTreeSet,
+    format,
+    string::String,
+    vec::Vec,
+};
 use anyhow::{Context, Result, ensure};
 use base64ct::{Base64, Encoding};
 pub(crate) const MAX_FILE: usize = 16 * 1024 * 1024;
@@ -64,6 +70,29 @@ fn decode(bytes: &[u8]) -> Result<String> {
     ensure!(!text.contains('\0'), "NUL or unsupported RDP encoding");
     Ok(text.to_owned())
 }
+/// The base64 of a `signature` value without the spaces of either layout of
+/// RDP-011: two after each run of 64 characters and after the last, shorter or
+/// not, or one between runs.
+fn unspaced(value: &str) -> Result<Cow<'_, str>> {
+    if !value.contains(' ') {
+        return Ok(value.into());
+    }
+    let (runs, gap) = match value.strip_suffix("  ") {
+        Some(runs) => (runs, "  "),
+        None => (value, " "),
+    };
+    let mut base64 = String::with_capacity(runs.len());
+    let mut runs = runs.split(gap).peekable();
+    while let Some(run) = runs.next() {
+        let last = runs.peek().is_none();
+        ensure!(
+            !run.contains(' ') && (run.len() == 64 || last && (1..64).contains(&run.len())),
+            "spaces of an RDP signature follow no known layout"
+        );
+        base64.push_str(run);
+    }
+    Ok(base64.into())
+}
 impl<'a> Rdp<'a> {
     pub fn parse(bytes: &'a [u8]) -> core::result::Result<Self, Error> {
         Self::parse_inner(bytes).map_err(|e| Error::new(ErrorKind::InvalidRdp, e))
@@ -81,8 +110,14 @@ impl<'a> Rdp<'a> {
             .unwrap_or(&normalized)
             .split('\n')
         {
+            // The spaces that end a `signature` value are `unspaced`'s to judge.
+            let unpadded = if line.starts_with("signature:s:") {
+                line.trim_end_matches(' ')
+            } else {
+                line
+            };
             ensure!(
-                !line.is_empty() && line.trim() == line,
+                !line.is_empty() && unpadded.trim() == unpadded,
                 "blank or padded RDP line"
             );
             let mut parts = line.splitn(3, ':');
@@ -199,7 +234,7 @@ impl<'a> Rdp<'a> {
             .filter(|(s, _)| !signed_settings.iter().any(|v| v.name == s.name))
             .map(|(s, _)| s)
             .collect();
-        let blob = Base64::decode_vec(encoded)
+        let blob = Base64::decode_vec(&unspaced(encoded)?)
             .map_err(|e| anyhow::anyhow!("invalid RDP signature base64: {e}"))?;
         ensure!(blob.len() >= 12, "truncated RDP signature header");
         ensure!(

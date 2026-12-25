@@ -4,7 +4,7 @@
 It parses text, reconstructs the scoped settings, verifies the signature, and
 validates certificates and local CRLs entirely in Rust. It never opens an RDP
 client or connects to the named host. The rules, each with its sources, are
-RDP-001 to RDP-010 in [rdp-decisions.md](rdp-decisions.md).
+RDP-001 to RDP-011 in [rdp-decisions.md](rdp-decisions.md).
 
 ## Coverage and JSON
 
@@ -61,7 +61,8 @@ Supported encodings are strict UTF-8 with or without BOM, and UTF-16LE/BE with B
 The file BOM is excluded from the signed settings. Invalid encoding, unpaired
 surrogates, NULs, BOM-less UTF-16, UTF-32, and legacy code-page input are rejected.
 CRLF and LF files are accepted and canonicalized to CRLF; a final newline is
-optional. Empty, padded, malformed, or lone-CR lines are rejected. Property keys
+optional. Empty, padded, malformed, or lone-CR lines are rejected; only a
+`signature` line may end in spaces, as below. Property keys
 must use canonical lowercase ASCII alphanumeric/space names and lowercase types;
 duplicate keys, including case variants and signature metadata, are rejected.
 Controls in values and invalid integer/binary values are rejected. Files are
@@ -83,7 +84,10 @@ scope order. Values are not trimmed or guessed. Any change to signed settings or
 scope must pass the cryptographic check; formatting changes can preserve the
 canonical content and therefore the signature.
 
-The canonical standard base64 `signature` value decodes to little-endian DWORDs
+The `signature` value may have spaces between runs of 64 characters, in one of
+the two layouts of
+[RDP-011](rdp-decisions.md#rdp-011-the-signature-value-may-have-the-spaces-of-one-of-two-layouts).
+Without them it is canonical standard base64, which decodes to little-endian DWORDs
 `0x00010001`, `1`, and the CMS byte count, followed by exactly that many bytes.
 Unknown headers, inconsistent lengths, empty/truncated signatures, trailing
 payload, and trailing CMS DER bytes are rejected.
@@ -191,7 +195,12 @@ in integrity-only mode, with one counterpart changing only the first signed host
 and another changing only unsigned desktopwidth. Manifest hashes and per-artifact
 provenance pin all bytes and outcomes.
 
-The reference tool invokes OpenSSL externally during fixture maintenance only.
+`rdp-independent-raweb.rdp` is an unmodified demo file of
+[RAWeb](https://github.com/kimmknight/raweb) (MIT, see `NOTICE`), with two spaces
+after each run of its `signature`. It names its publisher's demo host and is
+tested in integrity-only mode, as its certificate is RAWeb's own.
+
+The nfedera tool invokes OpenSSL externally during fixture maintenance only.
 No OpenSSL code, tool invocation, or runtime/build dependency is added to rssig.
 An independently `rdpsign.exe`-produced redistributable fixture is still missing;
 these checks establish only the specified synthetic/reference-tool behavior.

@@ -188,6 +188,7 @@ if-ready RDP-T009
 required RDP-T010
 if-ready RDP-T011
 required RDP-T012
+required RDP-T013
 required TEST-T003
 required TEST-T014
 required TEST-T044

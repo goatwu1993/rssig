@@ -1425,6 +1425,89 @@ fn good_rdp_independent_unsigned_change() {
 }
 
 #[test]
+fn rdp_two_spaces() {
+    let output = run_fixture("good-rdp-two-spaces.rdp", TRUSTED);
+    expect_rdp_success(&output);
+}
+
+#[test]
+fn rdp_one_space() {
+    let output = run_fixture("good-rdp-one-space.rdp", TRUSTED);
+    expect_rdp_success(&output);
+}
+
+#[test]
+fn rdp_independent_raweb() {
+    let output = run_fixture("rdp-independent-raweb.rdp", INTEGRITY);
+    expect_rdp_success(&output);
+}
+
+#[test]
+fn rdp_two_spaces_changed_setting() {
+    let output = run_fixture("bad-rdp-two-spaces-setting.rdp", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_signature",
+        "Invalid signature",
+        Some("cms"),
+        None,
+    );
+}
+
+#[test]
+fn rdp_mixed_spaces() {
+    let output = run_fixture("bad-rdp-mixed-spaces.rdp", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_rdp",
+        "Invalid RDP file",
+        Some("rdp"),
+        Some("follow no known layout"),
+    );
+}
+
+#[test]
+fn rdp_one_space_at_the_end() {
+    let output = run_fixture("bad-rdp-one-space-at-end.rdp", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_rdp",
+        "Invalid RDP file",
+        Some("rdp"),
+        Some("follow no known layout"),
+    );
+}
+
+#[test]
+fn rdp_two_spaces_none_at_the_end() {
+    let output = run_fixture("bad-rdp-two-spaces-none-at-end.rdp", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_rdp",
+        "Invalid RDP file",
+        Some("rdp"),
+        Some("follow no known layout"),
+    );
+}
+
+#[test]
+fn rdp_spaces_after_60() {
+    let output = run_fixture("bad-rdp-spaces-after-60.rdp", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_rdp",
+        "Invalid RDP file",
+        Some("rdp"),
+        Some("follow no known layout"),
+    );
+}
+
+#[test]
 fn rdp_pe_requires_attributes() {
     let output = run_fixture("bad-rdp-pe-no-attributes.exe", TRUSTED);
     expect_failure(
