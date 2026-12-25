@@ -624,6 +624,46 @@ fn navx_sip_uuid() {
     );
 }
 
+/// NAVX-003: a UUID Microsoft's build wrote, which names no SIP.
+#[test]
+fn navx_other_uuid() {
+    let output = run_fixture(
+        "good-navx-other-uuid.navx",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_success(&output);
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
+}
+
+/// NAVX-003: the UUID of another format, which is compared with nothing.
+#[test]
+fn navx_msi_uuid() {
+    let output = run_fixture(
+        "good-navx-msi-uuid.navx",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/root.der",
+            "--crl",
+            "fixtures/good.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    expect_success(&output);
+    assert_eq!(output.success().format.as_str(), "navx_authenticode");
+}
+
 #[test]
 fn navx_sip_reserved() {
     let output = run_fixture(

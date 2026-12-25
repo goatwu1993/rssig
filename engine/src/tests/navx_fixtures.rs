@@ -23,7 +23,27 @@ fn content(hash: crypto::Hash, fault: &str) -> Vec<u8> {
     sip.extend(vec![vec![2, 1, 0]; 5]);
     match fault {
         "sip-version" => sip[0] = vec![2, 1, 2],
-        "sip-uuid" => sip[1] = tlv(4, &[0; 16]),
+        // NAVX-003: a UUID is 16 octets.
+        "sip-uuid" => sip[1] = tlv(4, &[0; 15]),
+        // NAVX-003: the UUID rssig asks of an MSI package.
+        "msi-uuid" => {
+            sip[1] = tlv(
+                4,
+                &[
+                    0xf1, 0x10, 0x0c, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46,
+                ],
+            );
+        }
+        // NAVX-003: the value in Microsoft_Tests-Local.app of Business
+        // Central 25.3 (build 29378), which names no SIP.
+        "other-uuid" => {
+            sip[1] = tlv(
+                4,
+                &[
+                    0x90, 0x45, 0x65, 0x05, 0x6c, 0x05, 0, 0, 0x98, 0xcd, 0xc9, 0x04, 0, 0, 0, 0,
+                ],
+            );
+        }
         "sip-reserved" => sip[2] = vec![2, 1, 1],
         _ => {}
     }
@@ -77,6 +97,12 @@ pub(super) fn write(out: &mut Generated) {
             "sip-version",
         ),
         ("bad-navx-sip-uuid.navx", crypto::Hash::Sha256, "sip-uuid"),
+        ("good-navx-msi-uuid.navx", crypto::Hash::Sha256, "msi-uuid"),
+        (
+            "good-navx-other-uuid.navx",
+            crypto::Hash::Sha256,
+            "other-uuid",
+        ),
         (
             "bad-navx-sip-reserved.navx",
             crypto::Hash::Sha256,

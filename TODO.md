@@ -82,7 +82,7 @@ that.
 | `PE` | `PE-T009` | PE-T008 docs: Trim the PE entries over the word limit |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T011` | CAB-T010 docs: Trim the CAB entries over the word limit |
-| `NAVX` | `NAVX-T004` | NAVX-T003 fix: Decide whether to accept the SIP UUID Microsoft registers for NavSip.dll (owner decision) |
+| `NAVX` | `NAVX-T005` | NAVX-T004 test: Read the SIP identity of a NAVX file signed outside Microsoft's build |
 | `PS` | `PS-T004` | PS-T003 fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives (owner decision) |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T008` | RDP-T007 fix: Build an RDP signature's certificate reports once, not once a signer |
@@ -1744,9 +1744,9 @@ that.
 - [ ] **NAVX-T002** test: Expand NAVX envelope interoperability. Add independent
   envelope/back-pointer cases. NAVX payloads remain opaque, and signature
   success does not imply extension validity or installability.
-- [ ] **NAVX-T003** fix: Decide whether to accept the SIP UUID Microsoft registers for NavSip.dll (owner decision).
-  NAVX-003 takes only jsign's `12341234-…`; its Sources show Microsoft's `36FFA03E-F824-48E7-8E07-4A2DCB034CC7`, so a file
-  Microsoft's tools signed is likely `malformed_cms`. First read the UUID of such a file, then ask: one UUID, or both.
+- [ ] **NAVX-T004** test: Read the SIP identity of a NAVX file signed outside Microsoft's build.
+  NAVX-003 rests on Microsoft's own build: no partner's file was read, and none SignTool or the Sign CLI signed
+  with NavSip.dll. Read one from a public source, and whether rssig verifies it. A field NAVX-003 refuses: the owner.
 
 ### PS
 
