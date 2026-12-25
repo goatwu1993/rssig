@@ -3133,9 +3133,9 @@ fn an_issuer_alt_name_x509_cert_does_not_decode_is_matched_and_a_malformed_one_f
             extensions.push(crl_extension("2.5.29.18", false, value));
         }
         extensions.push(crl_extension("2.5.29.31", false, &points));
-        let alternatives = cert
-            .tbs_certificate
-            .get::<x509_cert::ext::pkix::IssuerAltName>();
+        let alternatives = crate::set_order::extension::<x509_cert::ext::pkix::IssuerAltName>(
+            &cert.tbs_certificate,
+        );
         assert!(alternatives.is_err());
         DecodedCertificate::from_certificate(cert)
     };
@@ -3165,6 +3165,7 @@ fn an_issuer_alt_name_x509_cert_does_not_decode_is_matched_and_a_malformed_one_f
     assert_eq!(said(&directory, &universal), covers);
     assert_eq!(said(&alternative, &universal), sets_aside);
     let fails_closed = (true, Some(false));
+    let not_utf8 = ctx(0xa4, &ctx(0x30, &rdn(0x0c, &[b'a', 0xff])));
     for malformed in [
         signer_with(&[names(&[&x400, &uri, &ctx(0x89, &[])])]),
         signer_with(&[names(&[&ctx(0xa3, &[0xff; 3]), &uri])]),
@@ -3175,6 +3176,9 @@ fn an_issuer_alt_name_x509_cert_does_not_decode_is_matched_and_a_malformed_one_f
                 &[&[6, 1, 0x2a][..], &ctx(0xa0, &ctx(8, &[2, 1, 2]))].concat(),
             ),
         ])]),
+        // No Unicode text, beside names that are read (PATH-T069).
+        signer_with(&[names(&[&uri, &not_utf8])]),
+        signer_with(&[names(&[&x400, &not_utf8, &uri])]),
         signer_with(&[names(&[&x400, &uri]), names(&[&uri])]),
         signer_with(&[names(&[&uri]), names(&[&uri])]),
     ] {
@@ -3282,7 +3286,7 @@ fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
         ),
         // One of the attributes a relative name appends, an RDN each there.
         (&ca, apart, &elsewhere, two.clone()),
-        // One name of several, and one that is no Unicode text.
+        // One name of several.
         (
             &ca,
             loose.clone(),
@@ -3300,12 +3304,6 @@ fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
                 0xa0,
                 &tlv(0xa0, &[loose.clone(), uri(b"http://c/")].concat()),
             ),
-        ),
-        (
-            &ca,
-            uri(b"http://b/"),
-            &elsewhere,
-            full(&directory(0x0c, &[0xff])),
         ),
         // The issuer, a listed point, a relative one and a cRLIssuer.
         (&issued, uri(b"http://b/"), &elsewhere, full(&exact)),
@@ -3328,6 +3326,16 @@ fn a_name_openssl_compares_more_loosely_does_not_set_a_partition_aside() {
             "{at}"
         );
     }
+    // A name that is no Unicode text leaves the scope unread (CRL-013).
+    assert_eq!(
+        said(
+            &ca,
+            &uri(b"http://b/"),
+            &elsewhere,
+            &full(&directory(0x0c, &[0xff])),
+        ),
+        (false, None)
+    );
     // What a partition decides only since CRL-T130, by a name of its own or of
     // the issuerAltName that x509-cert does not decode, it decides only where
     // each name compared is plain: OpenSSL may match another point first, one

@@ -1018,8 +1018,9 @@ mod tsa_name {
     }
 
     /// The names PATH-013 finds malformed in a path certificate's
-    /// subjectAltName (an x400Address, which x509-cert does not decode, and a
-    /// dNSName that is not IA5) are malformed here too, in the `tsa` field and
+    /// subjectAltName (an x400Address, which x509-cert does not decode, a
+    /// dNSName that is not IA5 and a directoryName that is no Unicode text,
+    /// PATH-T069) are malformed here too, in the `tsa` field and
     /// in the subjectAltName, so integrity-only verification does not accept
     /// what trusted verification rejects; OpenSSL would compare them by bytes.
     #[test]
@@ -1027,7 +1028,8 @@ mod tsa_name {
         let x400 = tlv(0xa3, &seq(&[tlv(0x61, &[])]));
         let latin = tlv(0x82, b"t\xe9sa.example.invalid");
         let dns = tlv(0x82, b"tsa.example.invalid");
-        for name in [x400, latin] {
+        let not_utf8 = super::super::universal_names::common_name(0x0c, &[b'a', 0xff]);
+        for name in [x400, latin, tlv(0xa4, &not_utf8)] {
             let cert = certificate(Some(&[name.clone(), dns.clone()]));
             assert!(
                 !crate::trust::subject_alt_name_decodes(&seq(&[name.clone(), dns.clone()])),

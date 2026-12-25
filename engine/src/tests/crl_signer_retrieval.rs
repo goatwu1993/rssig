@@ -1016,3 +1016,62 @@ fn an_unused_point_of_another_signatures_signer_is_reported() {
     let points: Vec<_> = failures.iter().map(|f| f["url"].as_str()).collect();
     assert_eq!(points, [Some("http://crl.invalid/a.crl")]);
 }
+
+/// CRL-013 (PATH-T069): an issuer's own partition whose scope has a name that is
+/// no Unicode text is no usable CRL, so a source is asked beside another key's
+/// listing, and its newer clean CRL decides.
+#[test]
+fn a_partition_left_unused_for_a_name_keeps_no_source_from_being_asked() {
+    let (signer, issuer, other) = keys(0);
+    let uri = tlv(0x86, b"http://crl.invalid/a.crl");
+    struct Fresh(Vec<u8>, usize);
+    impl CrlSource for Fresh {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.1 += 1;
+            Ok(CrlResponse::new().with_crl(SourcedCrl::new(self.0.clone())))
+        }
+    }
+    let at = |when: u64, listed: bool, key: u8, extra: Vec<x509_cert::ext::Extension>| {
+        crl_under(
+            &forge::name("X0"),
+            key,
+            [vec![naming(key)], extra].concat(),
+            |tbs| {
+                tbs.this_update = tm(when);
+                if listed {
+                    tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+                        serial_number: SerialNumber::from(signer),
+                        revocation_date: tm(NOW - 100),
+                        crl_entry_extensions: None,
+                    }]);
+                }
+            },
+        )
+    };
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    for (text, expected) in [(&b"a"[..], (revoked, 0)), (&[b'a', 0xff], (Ok(()), 1))] {
+        let attribute = seq(&[vec![6, 3, 0x55, 4, 3], tlv(0x0c, text)]);
+        let name = tlv(0xa4, &seq(&[tlv(0x31, &attribute)]));
+        let value = seq(&[tlv(0xa0, &tlv(0xa0, &[uri.clone(), name].concat()))]);
+        let idp = x509_cert::ext::Extension {
+            extn_id: "2.5.29.28".parse().unwrap(),
+            critical: true,
+            extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+        };
+        let file = pe_of(&signature(0, Pointed, &[]));
+        let mut store = TrustStore::default();
+        store
+            .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+            .unwrap();
+        store.add_crl(&crl("R", ROOT, None)).unwrap();
+        store
+            .add_crl(&at(NOW - 50, false, issuer, vec![idp]))
+            .unwrap();
+        store.add_crl(&at(NOW - 40, true, other, vec![])).unwrap();
+        let mut source = Fresh(at(NOW - 5, false, issuer, vec![]), 0);
+        let options = opts(Some(&store), true);
+        let result = retrieve(&file, None, &options, &mut source, &Budget::default());
+        let said = result.map(|_| ()).map_err(|error| error.code);
+        assert_eq!((said, source.1), expected, "{text:02x?}");
+    }
+}

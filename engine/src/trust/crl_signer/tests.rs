@@ -168,6 +168,300 @@ fn a_crl_signers_own_extensions_are_judged() {
     );
 }
 
+/// A CRL signer whose subjectAltName has a name that is no Unicode text is on no
+/// path (PATH-013; owner, PATH-T069): its CRL neither clears a certificate nor
+/// revokes one that the issuer's own CRL clears.
+#[test]
+fn a_crl_signer_with_a_name_that_is_no_unicode_text_signs_nothing() {
+    let named = |text: &[u8]| {
+        let rdn = forge::seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x0c, text)]);
+        let directory = tlv(0xa4, &forge::seq(&[tlv(0x31, &rdn)]));
+        let names = forge::seq(&[directory]);
+        signer().with(forge::extension(&forge::id_ce(17), false, &names))
+    };
+    let (text, not_utf8) = (named(b"a"), named(&[b'a', 0xff]));
+    assert!(used(&text, None));
+    assert!(!used(&not_utf8, None));
+    let crls = [
+        listing("X", CA, AT - 50, None),
+        listing("X", SIGNER, AT - 40, Some(LEAF)),
+    ];
+    let beside = |signer: &Cert| {
+        let certificates = [&Cert::ca("X", CA, "R", ROOT), signer];
+        let result = verified_among(&certificates, &crls, &Budget::default());
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    assert_eq!(beside(&text), Err(ErrorCode::CertificateRevoked));
+    assert_eq!(beside(&not_utf8), Ok(()));
+}
+
+/// A CRL whose authorityKeyIdentifier has a name that is no Unicode text, which
+/// fails a certificate's path, is used as any other (CRL-044, PATH-T069): alone
+/// it clears the certificate, and its listing revokes it.
+#[test]
+fn a_crl_whose_key_identifier_has_a_name_that_is_no_unicode_text_is_used() {
+    let rdn = forge::seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x0c, &[b'a', 0xff])]);
+    let directory = tlv(0xa4, &forge::seq(&[tlv(0x31, &rdn)]));
+    let fields = [tlv(0x80, &[CA; 4]), tlv(0xa1, &directory), tlv(0x82, &[1])];
+    let said = |listed: Option<Vec<RevokedCert>>| {
+        let named = extension("2.5.29.35", &forge::seq(&fields));
+        let crl = crl_under(&forge::name("X"), CA, vec![named], |tbs| {
+            tbs.revoked_certificates = listed;
+        });
+        let result = verified(&[], &[crl], None);
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    assert_eq!(said(None), Ok(()));
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    assert_eq!(said(Some(leaf_listed(AT - 70, 1))), revoked);
+}
+
+/// CRL-013, CRL-010 (PATH-T069): a partition whose scope has a name that is no
+/// Unicode text, or whose certificate's issuerAltName has, is no usable CRL. So
+/// it no longer keeps a file from verifying where it lists nothing and only its
+/// being usable did: beside a removeFromCRL listing (CRL-016), for more than 16
+/// relative points (CRL-010), as the newest CRL of a rollover (CRL-008), and as
+/// the issuer's own beside another key's listing and newer clean CRL (CRL-007).
+#[test]
+fn a_partition_of_a_name_that_is_no_unicode_text_keeps_no_file_from_verifying() {
+    const REVOKED: ErrorCode = ErrorCode::CertificateRevoked;
+    let ext = |id: u8, value: &[u8]| forge::extension(&forge::id_ce(id), false, value);
+    let uri = tlv(0x86, b"http://b/");
+    let attribute = |text: &[u8]| forge::seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x0c, text)]);
+    let run = |leaf: &Cert, issuers: &[Cert], crls: &[Vec<u8>]| {
+        let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+        let root = listing("R", ROOT, AT - 60, None);
+        let crls: Vec<&[u8]> = crls.iter().chain([&root]).map(Vec::as_slice).collect();
+        let result = searched(
+            &store(&Cert::ca("R", ROOT, "R", ROOT).der(), &crls),
+            &decoded(leaf),
+            &issuers.iter().map(decoded).collect::<Vec<_>>(),
+            None,
+            &Budget::default(),
+        );
+        result.map(|_| ()).map_err(|error| error.code)
+    };
+    let partition = |names: &[Vec<u8>], named: bool, this_update: u64| {
+        let mut extensions = vec![point(&forge::seq(&[full_name(names)]))];
+        extensions.extend(named.then(|| naming(CA)));
+        crl_under(&forge::name("X"), CA, extensions, |tbs| {
+            tbs.this_update = at(this_update);
+        })
+    };
+    let issuer = Cert::ca("X", CA, "R", ROOT);
+    let rollover = [Cert::ca("X", CA, "X", SIGNER), signer()];
+    let leaf = || Cert::leaf("signer", LEAF, "X", CA);
+    for (text, verifies) in [(&b"a"[..], false), (&[b'a', 0xff], true)] {
+        let name = tlv(0xa4, &forge::seq(&[tlv(0x31, &attribute(text))]));
+        let both = [uri.clone(), name];
+        let listed = ext(31, &forge::seq(&[forge::seq(&[full_name(&both[..1])])]));
+        // The name in the partition's scope, and in the issuerAltName.
+        for (leaf, scope) in [
+            (leaf().with(listed), &both[..]),
+            (leaf().with(ext(18, &forge::seq(&both))), &both[..1]),
+        ] {
+            let expected = |code| if verifies { Ok(()) } else { Err(code) };
+            let released = [
+                partition(scope, true, AT - 50),
+                releasing("X", CA, AT - 40, LEAF),
+            ];
+            let said = run(&leaf, std::slice::from_ref(&issuer), &released);
+            assert_eq!(said, expected(REVOKED), "removeFromCRL");
+            let newest = [
+                partition(scope, false, AT - 5),
+                listing("X", CA, AT - 50, None),
+                listing("X", SIGNER, AT - 50, None),
+            ];
+            let ambiguous = ErrorCode::CertificateChainInvalid;
+            assert_eq!(run(&leaf, &rollover, &newest), expected(ambiguous));
+            let another_key = [
+                partition(scope, true, AT - 50),
+                listing("X", SIGNER, AT - 40, Some(LEAF)),
+                listing("X", SIGNER, AT - 30, None),
+            ];
+            let issuers = [issuer.clone(), signer()];
+            let said = run(&leaf, &issuers, &another_key);
+            assert_eq!(said, expected(REVOKED), "another key");
+        }
+        let relative = |n: usize| {
+            let name = tlv(0xa1, &attribute(format!("{n}").as_bytes()));
+            forge::seq(&[tlv(0xa0, &name)])
+        };
+        let points: Vec<_> = (0..17).map(relative).collect();
+        let many = leaf().with(ext(31, &forge::seq(&points)));
+        let crls = [
+            partition(&both, true, AT - 50),
+            listing("X", CA, AT - 5, None),
+        ];
+        let said = run(&many, std::slice::from_ref(&issuer), &crls);
+        let expected = if verifies {
+            Ok(())
+        } else {
+            Err(ErrorCode::InvalidCrl)
+        };
+        assert_eq!(said, expected, "17 relative points");
+    }
+}
+
+/// PATH-013, CRL-013, CRL-010 (PATH-T069): a CRL left unused for a name that is
+/// no Unicode text, in its scope, its signer's certificate or the issuerAltName
+/// it is matched by, neither counts nor blocks, whoever signed it and the clean
+/// CRL, also for a CRL signer's own status and an intermediate's: each file
+/// here verifies, and is refused where the name is text. The most it costs is a
+/// revocation of the leaf itself.
+#[test]
+fn a_crl_left_unused_for_a_name_neither_counts_nor_blocks() {
+    const REVOKED: ErrorCode = ErrorCode::CertificateRevoked;
+    const CHAIN: ErrorCode = ErrorCode::CertificateChainInvalid;
+    const THIRD: u8 = 9;
+    let ext = |id: u8, value: &[u8]| forge::extension(&forge::id_ce(id), false, value);
+    let attribute = |text: &[u8]| forge::seq(&[tlv(6, &[0x55, 4, 3]), tlv(0x0c, text)]);
+    let points = |uri: &Vec<u8>| {
+        let name = full_name(std::slice::from_ref(uri));
+        ext(31, &forge::seq(&[forge::seq(&[name])]))
+    };
+    let partition = |issuer: &str, key: u8, names: &[Vec<u8>], when: u64, listed: bool| {
+        let scope = point(&forge::seq(&[full_name(names)]));
+        crl_under(&forge::name(issuer), key, vec![scope, naming(key)], |tbs| {
+            tbs.this_update = at(when);
+            tbs.revoked_certificates = listed.then(|| leaf_listed(AT - 70, 1));
+        })
+    };
+    let (a, b) = (tlv(0x86, b"http://a/"), tlv(0x86, b"http://b/"));
+    let own = || Cert::ca("X", CA, "R", ROOT);
+    let third = || Cert::ca("X", THIRD, "R", ROOT);
+    let leaf = || Cert::leaf("signer", LEAF, "X", CA);
+    let of_root = |when| listing("R", ROOT, when, None);
+    let root = |extension: Option<Vec<u8>>| {
+        let root = Cert::ca("R", ROOT, "R", ROOT);
+        extension.map_or(root.clone(), |extension| root.with(extension))
+    };
+    let relative = |n: usize| {
+        let name = tlv(0xa1, &attribute(format!("{n}").as_bytes()));
+        forge::seq(&[tlv(0xa0, &name)])
+    };
+    let many: Vec<_> = (0..17).map(relative).collect();
+    for (text, verifies) in [(&b"a"[..], false), (&[b'a', 0xff], true)] {
+        let name = tlv(0xa4, &forge::seq(&[tlv(0x31, &attribute(text))]));
+        let both = [b.clone(), name.clone()];
+        let only_b = std::slice::from_ref(&b);
+        let named = || signer().with(ext(17, &forge::seq(std::slice::from_ref(&name))));
+        // What fails, the roots, the leaf, the other certificates, the CRLs
+        // and the failure where the name is text.
+        type Row<'a> = (&'a str, Vec<Cert>, Cert, Vec<Cert>, Vec<Vec<u8>>, ErrorCode);
+        let rows: [Row<'_>; 7] = [
+            (
+                "a CRL signer's clean CRL beside a removeFromCRL listing",
+                vec![root(None)],
+                leaf(),
+                vec![own(), named()],
+                vec![
+                    listing("X", SIGNER, AT - 50, None),
+                    releasing("X", CA, AT - 40, LEAF),
+                    of_root(AT - 60),
+                ],
+                REVOKED,
+            ),
+            (
+                "a CRL signer's partition for 17 relative points",
+                vec![root(None)],
+                leaf().with(ext(31, &forge::seq(&many))),
+                vec![own(), named(), third()],
+                vec![
+                    partition("X", SIGNER, only_b, AT - 5, false),
+                    listing("X", THIRD, AT - 50, None),
+                    of_root(AT - 60),
+                ],
+                ErrorCode::InvalidCrl,
+            ),
+            (
+                "a CRL signer's listing beside a third key's clean CRL",
+                vec![root(None)],
+                leaf(),
+                vec![own(), named(), third()],
+                vec![
+                    listing("X", SIGNER, AT - 20, Some(LEAF)),
+                    listing("X", THIRD, AT - 30, None),
+                    of_root(AT - 60),
+                ],
+                REVOKED,
+            ),
+            (
+                "another key's partition beside that key's clean CRL",
+                vec![root(None)],
+                leaf().with(points(&b)),
+                vec![own(), signer()],
+                vec![
+                    partition("X", SIGNER, &both, AT - 20, true),
+                    listing("X", SIGNER, AT - 30, None),
+                    of_root(AT - 60),
+                ],
+                REVOKED,
+            ),
+            (
+                "the scope that clears the signer of the revoking CRL",
+                vec![root(None)],
+                leaf(),
+                vec![own().with(points(&a)), signer().with(points(&b))],
+                vec![
+                    listing("X", CA, AT - 50, None),
+                    listing("X", SIGNER, AT - 40, Some(LEAF)),
+                    partition("R", ROOT, std::slice::from_ref(&a), AT - 60, false),
+                    partition("R", ROOT, &both, AT - 60, false),
+                ],
+                REVOKED,
+            ),
+            (
+                "the issuerAltName that clears the signer of the revoking CRL",
+                vec![root(None)],
+                leaf(),
+                vec![
+                    own().with(points(&a)),
+                    signer().with(ext(18, &forge::seq(&both))),
+                ],
+                vec![
+                    listing("X", CA, AT - 50, None),
+                    listing("X", SIGNER, AT - 40, Some(LEAF)),
+                    partition("R", ROOT, std::slice::from_ref(&a), AT - 60, false),
+                    partition("R", ROOT, only_b, AT - 60, false),
+                ],
+                REVOKED,
+            ),
+            (
+                "the scope that clears an intermediate under a damaged root",
+                vec![
+                    root(Some(ext(35, &[5, 0]))),
+                    Cert::ca("Q", THIRD, "Q", THIRD),
+                ],
+                leaf(),
+                vec![
+                    own().with(points(&b)),
+                    numbered(Cert::ca("X", CA, "Q", THIRD), 77),
+                ],
+                vec![
+                    listing("X", CA, AT - 50, None),
+                    partition("R", ROOT, &both, AT - 60, false),
+                    listing("Q", THIRD, AT - 60, None),
+                ],
+                CHAIN,
+            ),
+        ];
+        for (what, roots, leaf, held, crls, code) in rows {
+            let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+            let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+            let mut store = store(&roots[0].der(), &crls);
+            for root in &roots[1..] {
+                store.add_roots(&root.der()).unwrap();
+            }
+            let held: Vec<_> = held.iter().map(decoded).collect();
+            let result = searched(&store, &decoded(&leaf), &held, None, &Budget::default());
+            let said = result.map(|_| ()).map_err(|error| error.code);
+            let expected = if verifies { Ok(()) } else { Err(code) };
+            assert_eq!(said, expected, "{what}");
+        }
+    }
+}
+
 /// What the file's signer must be does not matter: a CRL signer may be a CA or
 /// not, may list purposes none of which is the file's, and may carry
 /// nameConstraints.

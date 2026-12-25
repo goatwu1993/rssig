@@ -459,7 +459,9 @@ subjectKeyIdentifier or authorityKeyIdentifier) whose value does not decode as
 that extension, critical or not, fails the path when it is in the signing leaf
 or an intermediate. A value decodes as DER of the extension's ASN.1 type,
 string contents included, so an IA5String (a dNSName, rfc822Name or URI) with
-a byte above 0x7F does not decode.
+a byte above 0x7F does not decode, nor does a directoryName, or a name relative
+to a CRL's issuer, holding a BMPString or UTF8String that is no Unicode text
+(PATH-040).
 
 - A tagged field that stands twice, or after a higher numbered one, is no DER
   of its SEQUENCE, so the value does not decode: the fields of a
@@ -469,7 +471,12 @@ a byte above 0x7F does not decode.
   field wherever a field of a still higher number could follow: a point's
   second name was dropped, and a signer revoked in the CRL for that name
   verified.
-- Refusing an intermediate for its fields can accept more, as refusing any
+- Refusing a CRL signer's certificate accepts more: its CRL neither counts nor
+  blocks, so a file that only it revokes verifies beside a clean CRL
+  (`a_crl_signer_with_a_name_that_is_no_unicode_text_signs_nothing`), as does
+  one its being usable kept from verifying
+  (`a_crl_left_unused_for_a_name_neither_counts_nor_blocks`).
+- Refusing an intermediate can accept more, as refusing any
   candidate can: a file whose first path runs through one and failed only
   after that path was chosen (`ambiguous_issuer_keys`, CRL-008, or a root
   whose extension does not decode, below) or at a work limit now goes on
@@ -605,7 +612,12 @@ a byte above 0x7F does not decode.
   rule by the owner's answer of 2026-11-27, "follow OpenSSL", applied in
   PR #108 (PATH-T010); a field repeated or out of order by the owner, PR #380
   (2026-12-23, PATH-T071, in the Claude conversation's question dialog,
-  "Refuse it (Recommended)"); a configured root's extension by the owner: the
+  "Refuse it (Recommended)"); a name that is no Unicode text by the owner,
+  PR #490 (2026-12-25, PATH-T069, in the Claude conversation's question dialog,
+  "Refuse it (Recommended)", which named what it accepts more: the two bullets
+  on a CRL signer and an intermediate; the whole effect of an unused CRL by the
+  answer of the same day that CRL-013 quotes, "Accept whole effect
+  (Recommended)"); a configured root's extension by the owner: the
   first three, and that a clean copy does not serve, PR #143 (2026-12-01), and
   all eight, PR #375 (2026-12-23, "Reject all eight (Recommended)"), carried
   out in PATH-T016; that a signature whose timestamp's path ends at such a
@@ -656,6 +668,14 @@ a byte above 0x7F does not decode.
     cRLDistributionPoints only when it checks revocation. rssig's path
     builder read a nameConstraints so written as malformed before this rule,
     in an intermediate and in a root.
+  - A name that is no Unicode text: OpenSSL 3a3f1356 decodes no such name
+    (`crypto/x509/x_name.c:195-197`), so the certificate is `EXFLAG_INVALID`
+    (`v3_purp.c:775-777`, `:807-812`, `:817-819`). For one relative to a CRL's
+    issuer it is not: matching the point fails instead, with
+    `X509_V_ERR_UNSPECIFIED` (`x509_vfy.c:2174-2177`), so only with revocation;
+    rssig fails the path either way, as for any value that does not decode.
+    Bouncy Castle e03fee0b refuses only a BMPString of odd length
+    (`ASN1BMPString.java:101-105`), and in the extensions it reads (above).
   - rssig's path builder (`rssig_path/cert.rs`, `remember`) does what webpki
     0.103.16, which it was matched against, does: `cert.rs`
     (`remember_cert_extension`) requires a
@@ -707,6 +727,10 @@ a byte above 0x7F does not decode.
   `a_certificate_extension_is_read_only_with_its_fields_once_and_in_order` and
   `a_general_names_is_read_in_any_order_and_never_with_misordered_fields` in
   `engine/src/tests/set_order.rs`;
+  `an_extension_with_a_name_that_is_no_unicode_text_is_not_read` there;
+  `a_crl_signer_with_a_name_that_is_no_unicode_text_signs_nothing` and
+  `a_crl_left_unused_for_a_name_neither_counts_nor_blocks` in
+  `engine/src/trust/crl_signer/tests.rs`;
   `a_name_constraints_list_stands_once_and_in_order` in
   `engine/src/trust/rssig_path/tests.rs`. For a configured root:
   `only_the_eight_extensions_that_do_not_decode_count_for_a_root` in
@@ -2023,12 +2047,12 @@ several, so:
   reason (TSA-006, TSA-008).
 
 So such a name never reaches a comparison of a certificate's or CRL's names
-(PATH-037, CRL-041, TSA-006). A name read only to be compared, never decoded
-as a certificate's or CRL's (a directoryName in an extension, the issuer a
-refused CRL body claims), still does not decode as a name and matches only a
-name of its own bytes, as any name that does not decode (PATH-T069 decides
-whether a directoryName in an extension holding one fails its certificate or
-CRL as OpenSSL's does).
+(PATH-037, CRL-041, TSA-006). A directoryName in an extension that holds one
+leaves the extension undecoded: a certificate's fails its path (PATH-013), a
+CRL's issuingDistributionPoint is not read (CRL-013), and no name of an
+issuerAltName is matched (CRL-010). A name read only to be compared (in a CRL's
+authorityKeyIdentifier, CRL-044, or the issuer a refused CRL body claims)
+matches only a name of its own bytes, as any name that does not decode.
 
 Before this entry rssig read such a value as malformed and compared its name
 by its exact bytes only (PATH-037, CRL-041 and TSA-006, and the owner's
@@ -2039,7 +2063,9 @@ byte the same verified where OpenSSL refuses to read the file.
 - **Decided by:** owner, PR #319 (2026-12-16, Claude conversation, PATH-T057,
   "1 A"): refuse such a name as it is decoded, as OpenSSL does and as PATH-034
   refuses a malformed UniversalString, replacing CRL-T127's "3 A" (such a name
-  matches only its own bytes).
+  matches only its own bytes); owner, PR #490 (2026-12-25, PATH-T069, in the
+  Claude conversation), for a directoryName in an extension: the answers are in
+  PATH-013, CRL-013 and CRL-010.
 - **Pins:** acceptance
 - **Sources:**
   - OpenSSL 3a3f1356 decodes each name value and makes the name's canonical

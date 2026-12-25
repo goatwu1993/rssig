@@ -589,6 +589,16 @@ fn only_the_eight_extensions_that_do_not_decode_count_for_a_root() {
             Some(ski)
         );
     }
+    // A name of a UTF8String that is Unicode text, and one that is not
+    // (PATH-T069).
+    let named = |text: u8| {
+        let value = [
+            0x30, 16, 0xa4, 14, 0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 0x0c, 1, text,
+        ];
+        with("2.5.29.17", false, &[&value])
+    };
+    assert_eq!(named(b'a'), None);
+    assert_eq!(named(0xff).as_deref(), Some("2.5.29.17"));
     // A purpose that is no DER OID, first or last, and one that is.
     let code_signing: &[u8] = &[6, 8, 0x2b, 6, 1, 5, 5, 7, 3, 3];
     let padded: &[u8] = &[6, 9, 0x2b, 6, 1, 5, 5, 7, 3, 0x80, 8];
