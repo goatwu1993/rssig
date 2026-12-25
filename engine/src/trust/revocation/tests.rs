@@ -78,6 +78,7 @@ fn a_search_limit_is_never_replaced_by_a_completable_path() {
                 Stage::CertificateChain,
                 "the builder's report",
             ),
+            too_deep: false,
         };
         path_error(&failure, &state, &[], &requirements, None, &leaf)
     };
@@ -136,6 +137,7 @@ fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
                 Stage::CertificateChain,
                 "the builder's report",
             ),
+            too_deep: false,
         };
         path_error(
             &failure,

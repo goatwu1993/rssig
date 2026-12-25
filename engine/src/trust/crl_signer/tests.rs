@@ -623,6 +623,161 @@ fn an_unread_certificate_on_no_path_does_not_hide_a_crl_signers_depth_limit() {
     }
 }
 
+/// So does one that met the depth limit beside a path that failed for a reason
+/// that ranks above it (PATH-025), whichever the file holds first: the path not
+/// followed may certify the signer.
+#[test]
+fn no_other_failure_hides_a_crl_signers_depth_limit() {
+    let issuer = Cert::ca("X", CA, "R", ROOT);
+    // `P0` to `P<last>`, each issued by the next and the last by the root.
+    let above = |last: u8| -> Vec<Cert> {
+        let under = |n: u8| match n == last {
+            true => Cert::ca(&format!("P{n}"), 10 + n, "R", ROOT),
+            false => Cert::ca(&format!("P{n}"), 10 + n, &format!("P{}", n + 1), 11 + n),
+        };
+        (0..=last).map(under).collect()
+    };
+    let (deep, short) = (above(6), above(5));
+    // Another certificate of the signer's issuer, under the root itself.
+    let beside = |serial| numbered(Cert::ca("P0", 10, "R", ROOT), serial);
+    let critical = forge::extension(&[0x2a, 3, 1, 1], true, &[0x05, 0x00]);
+    let explicit = forge::extension(&forge::id_ce(36), false, &tlv(0x30, &tlv(0x80, &[0])));
+    let expired = Cert {
+        validity: forge::validity(AT - 200, AT - 100),
+        ..beside(61)
+    };
+    // The error's code and `details.failure`, where `R` revoked certificate 60.
+    let verified = |above: &[Cert], beside: &[Cert], first: bool, policies: &[Vec<u8>]| {
+        let signer = policies
+            .iter()
+            .fold(Cert::ca("X", SIGNER, "P0", 10), |signer, extension| {
+                signer.with(extension.clone())
+            });
+        let groups = if first {
+            [beside, above]
+        } else {
+            [above, beside]
+        };
+        let mut certificates = vec![&issuer, &signer];
+        certificates.extend(groups.into_iter().flatten());
+        let mut crls = vec![
+            listing("X", CA, AT - 50, None),
+            listing("X", SIGNER, AT - 10, Some(LEAF)),
+            listing("R", ROOT, AT - 20, Some(60)),
+        ];
+        crls.extend((0..=6).map(|n| listing(&format!("P{n}"), 10 + n, AT - 50, None)));
+        let error = verified_among(&certificates, &crls, &Budget::default()).err()?;
+        let failure = error.details.get("failure").cloned();
+        Some((error.code, failure.unwrap_or_default()))
+    };
+    let depth = Some((
+        ErrorCode::CertificateChainInvalid,
+        serde_json::json!("path_depth_limit"),
+    ));
+    let costly = |serial| beside(serial).with(policies());
+    let rows = [
+        (
+            "critical extension",
+            vec![beside(61).with(critical)],
+            vec![],
+        ),
+        ("expired", vec![expired], vec![]),
+        ("revoked", vec![beside(60)], vec![]),
+        ("no valid policy", vec![beside(61).with(explicit)], vec![]),
+        (
+            "policy tree",
+            vec![costly(60), costly(61)],
+            vec![policies()],
+        ),
+    ];
+    for (name, beside, policies) in &rows {
+        for first in [true, false] {
+            let judged = |above| verified(above, beside, first, policies);
+            assert_eq!(judged(&deep), depth, "{name}, first: {first}");
+        }
+        // The other failure alone is no limit of the depth.
+        assert_ne!(verified(&[], beside, true, policies), depth, "{name}");
+    }
+    // With six issuers, the most a path holds, only a copy of the root would be
+    // a seventh: the revoked path is all there is, and the issuer's own CRL
+    // clears the leaf. With another key of the root's name one more is not.
+    let mut revoked = short.clone();
+    revoked[5] = numbered(revoked[5].clone(), 60);
+    let copy = Cert::ca("R", ROOT, "R", ROOT);
+    let another = Cert::ca("R", 70, "R", ROOT);
+    for first in [true, false] {
+        let judged = |beside: &[Cert]| verified(&revoked, beside, first, &[]);
+        assert_eq!(judged(&[]), None);
+        assert_eq!(judged(core::slice::from_ref(&copy)), None);
+        assert_eq!(judged(core::slice::from_ref(&another)), depth);
+        assert_eq!(judged(&[copy.clone(), another.clone()]), depth);
+        // Of the root's name and key, but issued by another.
+        assert_eq!(judged(&[Cert::ca("R", ROOT, "Q", 71)]), depth);
+        // Self-issued, with a key that is not the root's.
+        assert_eq!(judged(&[Cert::ca("R", 70, "R", 70)]), depth);
+    }
+    // A limit that ends the search is reported as itself: here the signature
+    // checks, spent on certificates whose keys did not sign the signer.
+    let decoys: Vec<Cert> = (100..160)
+        .map(|key| Cert::ca("P0", key, "R", ROOT))
+        .collect();
+    let (_, failure) = verified(&deep, &decoys, false, &[]).unwrap();
+    assert_eq!(failure, "signature_check_limit");
+    // A path that certifies the signer is enough, whatever was not followed:
+    // what its CRL lists counts.
+    for (above, beside) in [(&deep, vec![beside(61)]), (&short, vec![beside(60)])] {
+        for first in [true, false] {
+            let (code, _) = verified(above, &beside, first, &[]).unwrap();
+            assert_eq!(code, ErrorCode::CertificateRevoked);
+        }
+    }
+}
+
+/// What the paths that were followed say of such a signer still counts: here
+/// that it has no status, so that what it lists keeps another key from clearing
+/// the leaf's certificate, and the search under a second root meets the limit
+/// of eight signers, which `--signatures any` does not set aside (POLICY-001).
+#[test]
+fn a_crl_signers_depth_limit_leaves_the_files_search_as_it_was() {
+    let error = |deep: bool| {
+        let mut held = vec![
+            Cert::ca("X", CA, "R", ROOT),
+            Cert::ca("X", CA, "S", 9),
+            Cert::ca("X", SIGNER, "R", ROOT),
+            Cert::ca("X", 5, "P0", 10),
+            numbered(Cert::ca("P0", 10, "R", ROOT), 60),
+        ];
+        let under = |n: u8| match n {
+            6 => Cert::ca("P6", 16, "R", ROOT),
+            _ => Cert::ca(&format!("P{n}"), 10 + n, &format!("P{}", n + 1), 11 + n),
+        };
+        held.extend((0..=6).filter(|_| deep).map(under));
+        held.extend((0..4).map(|n| {
+            let mut other = Cert::ca("X", 20 + n, "R", ROOT);
+            other.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(5);
+            other
+        }));
+        let crls = [
+            listing("X", SIGNER, AT - 50, None),
+            listing("X", 5, AT - 10, Some(LEAF)),
+            listing("R", ROOT, AT - 60, None),
+            listing("S", 9, AT - 60, None),
+        ];
+        let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+        let mut store = store(&Cert::ca("R", ROOT, "R", ROOT).der(), &crls);
+        store.add_roots(&Cert::ca("S", 9, "S", 9).der()).unwrap();
+        let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+        let held: Vec<_> = held.iter().map(decoded).collect();
+        let leaf = decoded(&Cert::leaf("signer", LEAF, "X", CA));
+        searched(&store, &leaf, &held, None, &Budget::default()).unwrap_err()
+    };
+    for deep in [false, true] {
+        let error = error(deep);
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{deep}");
+        assert_eq!(error.details["resource"], "crl_signers", "{deep}");
+    }
+}
+
 /// certificatePolicies of 300 policies: two certificates that carry it take
 /// more than half the policy steps of a search (PATH-029).
 fn policies() -> Vec<u8> {

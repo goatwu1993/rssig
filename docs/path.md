@@ -2263,7 +2263,8 @@ and the configured root is rejected (`MaximumPathDepthExceeded`), and the
 search goes on with the others. It is a rejection like any other: it ends
 no search ([LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-or-when-the-verification-budget-refuses-its-work) lists the limits that do),
 and is reported only when no candidate failed for a reason ranked higher
-(PATH-025), as `certificate_chain_invalid` at `certificate_chain`.
+(PATH-025), or the search is a CRL signer's (LIMIT-011), as
+`certificate_chain_invalid` at `certificate_chain`.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -2411,7 +2412,8 @@ signing-time rejection ranks as a validity failure is TIME-009's rule, and
 that a CA it rejects on one path outranks a revoked or wrongly signed
 issuer on another is TIME-011's, and that a fractional expiry is reported
 over the builder's own validity failure tried before it is TIME-014's; this
-entry lists them only.
+entry lists them only. In a CRL signer's search that finds no path the depth
+limit, once met, decides over every failure but a work limit (LIMIT-011).
 
 - **Status:** Observed
 - **Decided by:** —
@@ -2568,7 +2570,7 @@ policies (PATH-027, PATH-029) is reported as `certificate_chain_invalid` at
   `details.certificate_sha256` the certificate that carries the mapping;
 - `policy_tree_limit`, message `certificate policies: the policy tree exceeds
   1000 nodes or its search's 100000 steps`; also for a CRL signer's own path,
-  whatever the signer's search found (LIMIT-011).
+  unless the signer's search met a limit of its own (LIMIT-011).
 
 As in every error a failed path search reports but the signing-time and
 fractional-expiry ones (TIME-013), `details.certificate` names the signer
@@ -3204,7 +3206,5 @@ cannot be found so is not.
 - **Unit tests:** `a_candidate_that_does_not_read_is_blamed_only_where_it_is_named`,
   `a_candidate_that_does_not_read_counts_where_it_stands` in
   `engine/src/trust/rssig_path/tests.rs`;
-  `an_unread_certificate_on_no_path_does_not_hide_a_crl_signers_depth_limit` in
-  `engine/src/trust/crl_signer/tests.rs`;
   `a_candidate_that_does_not_read_is_compared_with_the_prediction` in
   `engine/src/trust/differential/tests.rs`.

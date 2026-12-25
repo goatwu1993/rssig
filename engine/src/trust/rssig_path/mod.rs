@@ -22,7 +22,8 @@
 //! whole path's signatures, name constraints and key identifiers (PATH-039)
 //! are checked and the path is offered to rssig's check; the first path that check passes is accepted.
 //! Each failure is ranked, and the search keeps the first of the highest
-//! rank.
+//! rank, and beside it whether a path was not followed for its depth
+//! (LIMIT-011).
 mod cert;
 mod distrusted;
 mod error;
@@ -435,6 +436,7 @@ fn search(
         check,
         rejections: Vec::new(),
         limits: Limits::new(request.budget),
+        too_deep: false,
         groups: BTreeMap::new(),
         names: match reading {
             Reading::Rssig => request.budget.trust.names(),
@@ -464,9 +466,10 @@ fn search(
                 .collect(),
             anchor_roots: search.anchor_roots(anchor),
         }),
-        Err(Flow::Stop(error) | Flow::Next(error)) => {
-            Err(Box::new(failure(error, search.rejections)))
-        }
+        Err(Flow::Stop(error) | Flow::Next(error)) => Err(Box::new(SearchFailure {
+            too_deep: search.too_deep,
+            ..failure(error, search.rejections)
+        })),
     }
 }
 
@@ -620,6 +623,9 @@ struct Search<'s, 'p> {
     check: &'s dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     rejections: Vec<PathRejection>,
     limits: Limits<'s>,
+    /// Whether a candidate issuer was refused for the depth (PATH-024), but a
+    /// copy of the root (`Search::repeats_the_root`).
+    too_deep: bool,
     /// The configured roots each anchor stands for, worked out once per
     /// anchor a path ends at.
     groups: BTreeMap<usize, Vec<usize>>,
@@ -1029,6 +1035,7 @@ impl<'p> Search<'_, 'p> {
         count(&MET);
         self.limits.build()?;
         if path.issuers.len() >= MAX_INTERMEDIATES {
+            self.too_deep = self.too_deep || !self.repeats_the_root(issuer);
             return Err(Flow::Next(PathError::MaximumPathDepthExceeded));
         }
         path.issuers.push(issuer.cert.clone());
@@ -1039,6 +1046,23 @@ impl<'p> Search<'_, 'p> {
             path.marks.pop();
         }
         result
+    }
+
+    /// Whether `issuer`, refused for the depth, is a self-issued copy of the
+    /// root its place on the path was tried under, with nothing else above it:
+    /// a path through it is the one that root ended, and one certificate more.
+    /// A certificate of the root's name with another key could stand above it.
+    fn repeats_the_root(&mut self, issuer: &Read<'p>) -> bool {
+        let Mark { subject, key, .. } = issuer.mark;
+        let rooted = self.rooted();
+        let mut roots = rooted.get(&subject).into_iter().flatten();
+        issuer.mark.issuer == subject
+            && roots.any(|&root| self.anchors[root].spki == issuer.cert.spki)
+            && self
+                .issuers()
+                .named
+                .range((subject, usize::MIN)..=(subject, usize::MAX))
+                .all(|((_, other), _)| *other == key)
     }
 
     /// Whether two names, given by their content octets, are the same as the
@@ -1442,5 +1466,6 @@ fn failure(error: PathError, rejections: Vec<PathRejection>) -> SearchFailure {
         rejections,
         decisive,
         report: error.report(),
+        too_deep: false,
     }
 }
