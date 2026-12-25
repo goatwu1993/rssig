@@ -59,7 +59,7 @@ fn purposes(certificate: &Certificate) -> Value {
     serde_json::to_value(usage.usages).unwrap()
 }
 
-/// `msi-pe64` and `powershell-trusted`.
+/// `msi-pe64` and `ps-007-script`.
 #[test]
 fn an_msi_and_a_powershell_signer_name_the_code_signing_purpose() {
     for (input, arguments) in [

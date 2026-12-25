@@ -49,18 +49,18 @@
       "id": "powershell-sip",
       "claim": "PowerShell encoding and authenticated payload",
       "cases": [
-        "powershell-trusted",
-        "powershell-utf16le",
-        "powershell-utf16be",
-        "powershell-independent-tampered"
+        "ps-007-script",
+        "ps-008-utf16le",
+        "ps-008-utf16be",
+        "ps-001-independent-changed-text"
       ]
     },
     {
       "id": "psxml-sip",
       "claim": "PowerShell XML encoding and authenticated payload",
       "cases": [
-        "psxml-trusted",
-        "psxml-independent-tampered"
+        "ps-007-xml-script",
+        "ps-001-xml-independent-changed-text"
       ]
     },
     {
@@ -761,9 +761,9 @@
     },
     "invalid_powershell": {
       "cases": [
-        "powershell-duplicate",
-        "powershell-trailing",
-        "powershell-missing-end"
+        "ps-002-two-blocks",
+        "ps-002-text-after-the-block",
+        "ps-002-no-end-marker"
       ],
       "gap": ""
     },
@@ -828,9 +828,9 @@
     },
     "script_digest_mismatch": {
       "cases": [
-        "powershell-digest",
-        "powershell-line-endings",
-        "powershell-missing-bom"
+        "ps-001-changed-text",
+        "ps-001-changed-line-endings",
+        "ps-001-removed-byte-order-mark"
       ],
       "gap": ""
     },
@@ -1190,19 +1190,19 @@
     "msi-independent-jsign",
     "cab-006-independent-jsign",
     "cab-001-independent-tampered-payload",
-    "powershell-independent-jsign",
-    "powershell-independent-jsign-utf16le",
-    "powershell-independent-jsign-utf16be",
-    "powershell-independent-tampered",
+    "ps-007-independent-jsign",
+    "ps-008-independent-jsign-utf16le",
+    "ps-008-independent-jsign-utf16be",
+    "ps-001-independent-changed-text",
     "rdp-independent-nfedera",
     "bad-rdp-independent-setting",
     "good-rdp-independent-unsigned-change",
-    "psxml-independent-ascii",
-    "psxml-independent-utf8-bom",
-    "psxml-independent-utf16le",
-    "psxml-independent-utf16be",
-    "psxml-independent-windows1252",
-    "psxml-independent-tampered",
+    "ps-007-xml-independent-jsign",
+    "ps-008-xml-independent-jsign-utf8-with-byte-order-mark",
+    "ps-008-xml-independent-jsign-utf16le",
+    "ps-008-xml-independent-jsign-utf16be",
+    "ps-006-independent-windows1252",
+    "ps-001-xml-independent-changed-text",
     "appx-012-independent-jsign",
     "appx-013-independent-signtool",
     "appx-001-independent-payload",

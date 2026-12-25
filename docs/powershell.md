@@ -3,7 +3,8 @@
 `rssig verify script.ps1` verifies hash-comment signature blocks used by `.ps1`,
 `.psm1`, and `.psd1` files. Scripts are never executed. CMS, certificates, trust
 chains, local CRLs, nested signatures, RFC 3161 timestamps, and PKCS#9
-countersignatures use the existing pure Rust verification engine.
+countersignatures use the existing pure Rust verification engine. The rules, each
+with its reason and source, are [PS-001 to PS-009](ps-decisions.md).
 
 ## Detection and encoding
 
@@ -21,8 +22,9 @@ Supported text encodings are strict UTF-8, with or without a BOM, and UTF-16LE o
 UTF-16BE with a BOM. Invalid UTF-8, odd UTF-16 byte counts, unpaired surrogates,
 NULs, UTF-16 without a BOM, UTF-32, and legacy code-page encodings are rejected.
 There is no lossy decoding or platform-dependent ANSI fallback. BOM-less UTF-8
-is an explicit rssig encoding rule; these checks do not establish how every
-Windows PowerShell version interprets a script.
+is an explicit rssig encoding rule; Windows can hash such a script by its ANSI
+code page instead
+([PS-008](ps-decisions.md#ps-008-utf-8-and-utf-16-text-with-any-line-ends-verifies)).
 
 ## Hashing and block rules
 
@@ -55,7 +57,7 @@ restriction; rssig does not parse PowerShell syntax to disambiguate them.
 
 The signed indirect data must use `SPC_SIPINFO_OBJID`
 (`1.3.6.1.4.1.311.2.1.30`), SIP version 65536, PowerShell UUID
-`1FCC3B60-594B-084E-B724-D2C6297EF351`, and five zero reserved integers. Other
+`603BCC1F-4B59-4E08-B724-D2C6297EF351`, and five zero reserved integers. Other
 SIP identities are rejected. Script SHA-256/384/512 digests are supported;
 SHA-1 requires `--allow-sha1`. Certificate/CRL SHA-1 remains unsupported.
 

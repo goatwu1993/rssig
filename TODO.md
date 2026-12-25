@@ -81,7 +81,7 @@ that.
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T011` | CAB-T010 docs: Trim the CAB entries over the word limit |
 | `NAVX` | `NAVX-T004` | NAVX-T003 fix: Decide whether to accept the SIP UUID Microsoft registers for NavSip.dll (owner decision) |
-| `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
+| `PS` | `PS-T004` | PS-T003 fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives (owner decision) |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T008` | RDP-T007 fix: Build an RDP signature's certificate reports once, not once a signer |
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
@@ -931,7 +931,7 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for CLI-T001, INSPECT-T001, MSI-T001, PS-T001, RDP-T002, WSH-T001,
+  Waits for CLI-T001, INSPECT-T001, MSI-T001, RDP-T002, WSH-T001,
   CRL-T027, PATH-T004, TSA-T003 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
@@ -1395,8 +1395,9 @@ that.
 
 ### PS
 
-- [ ] **PS-T001** refactor: Number the `PS-` index. Fill
-  [docs/ps-decisions.md](docs/ps-decisions.md) from its skeleton.
+- [ ] **PS-T003** fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives (owner decision).
+  rssig reads it as UTF-8, so non-ASCII text gives `invalid_powershell` (PS-005) or, when valid as UTF-8 too, "file was modified"
+  (PS-008), though Windows can verify it. Accept it by an option, or name the cause. Get a file signed on Windows first.
 
 ### WSH
 
@@ -1537,7 +1538,7 @@ that.
   pinning cases, and link it from the README and from docs/boundaries.md, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of docs/architecture.md or AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
-  Waits for CLI-T001, INSPECT-T001, MSI-T001, PS-T001, RDP-T002 and WSH-T001.
+  Waits for CLI-T001, INSPECT-T001, MSI-T001, RDP-T002 and WSH-T001.
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   docs/release.md, "Before 1.0.0", has the owner review each of them; they are in each PR's description under
   "Decided without asking", or `decided_without_asking` of its form. Say how DOC-T012 collects them.
