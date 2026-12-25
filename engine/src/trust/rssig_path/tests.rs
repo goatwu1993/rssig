@@ -383,7 +383,6 @@ impl Chain {
             Err(error) => return Outcome::Anchors(alloc::format!("{error:#}")),
         };
         let request = PathRequest {
-            candidates: &candidates,
             time: self.time,
             usage: self.usage,
             budget,
@@ -391,12 +390,25 @@ impl Chain {
         };
         let recording = differential::Recording::new(budget);
         let offered = Cell::new(0);
-        let result = Rssig::search(&ours, &anchors, &request, &|candidate| {
-            let at = offered.get();
-            offered.set(at + 1);
-            recording.checked(candidate, || verdict(at))
-        });
-        differential::compare_search::<Webpki>(&signer, &roots, &request, recording, &result);
+        let result = Rssig::search(
+            &ours,
+            &anchors,
+            &Rssig::candidates(&candidates, budget),
+            &request,
+            &|candidate| {
+                let at = offered.get();
+                offered.set(at + 1);
+                recording.checked(candidate, || verdict(at))
+            },
+        );
+        differential::compare_search::<Webpki>(
+            &signer,
+            &roots,
+            &candidates,
+            &request,
+            recording,
+            &result,
+        );
         match result {
             Ok(path) => Outcome::Accepted(
                 path.intermediates
@@ -3298,6 +3310,16 @@ fn a_path_certificate_needs_its_key_identifiers() {
         own.extensions = extensions;
         Chain::new(&own, &[], &own).accepts(&[]);
     }
+    // The root is known by its name, as names are compared (PATH-037), and its
+    // key: spelled otherwise it is the root, and the root's key under another
+    // name is a certificate it issued.
+    let own = without(&Forged::leaf("publisher", 3, "publisher", 3), AKI);
+    let mut spelled = own.clone();
+    spelled.subject = forge::name("PUBLISHER");
+    Chain::new(&own, &[], &spelled).accepts(&[]);
+    let named_apart = without(&Forged::leaf("publisher", 3, "root", 3), AKI);
+    Chain::new(&named_apart, &[], &Forged::ca("root", 3, "root", 3))
+        .fails(PathError::MissingAuthorityKeyIdentifier);
     // A configured root needs neither.
     Chain::new(&leaf, &[&ca], &without(&without(&root, AKI), SKI)).accepts(&[0]);
     // Ranked as the role failures: a candidate without its subjectKeyIdentifier
@@ -4343,14 +4365,15 @@ fn a_crl_signers_search_makes_every_check_but_those_of_a_files_signer() {
         let anchors = Rssig::anchors(&roots).unwrap();
         let candidates = [CertificateDer::from(ca.der())];
         let der = CertificateDer::from(signer.der());
+        let budget = Budget::default();
         let request = CrlSignerRequest {
-            candidates: &candidates,
             time: NOW,
-            budget: &Budget::default(),
+            budget: &budget,
             algorithms: crate::crypto::ALGORITHMS,
         };
         let signer = Rssig::signer(&der).unwrap();
-        search_crl_signer(&signer, &anchors, &request, &|path| {
+        let candidates = Rssig::candidates(&candidates, &budget);
+        search_crl_signer(&signer, &anchors, &candidates, &request, &|path| {
             assert_eq!(path.intermediates.len(), 1);
             verdict.clone()
         })
@@ -4410,4 +4433,160 @@ fn a_crl_signers_search_makes_every_check_but_those_of_a_files_signer() {
         assert!(of(&signer, &ca).is_err(), "{what}");
     }
     assert!(search(&signer, &ca, Err(PathRejection::Revoked)).is_err());
+}
+
+/// A search from `signer`, a file's signer at `at` or a CRL signer at NOW.
+struct Sought<'a> {
+    signer: &'a Forged,
+    /// The time of a file's signer's search; none for a CRL signer's.
+    at: Option<u64>,
+}
+
+/// What a search among `candidates` ends with, its failure whole, and what it
+/// charges.
+fn ends(sought: &Sought<'_>, candidates: &Candidates<'_>, budget: &Budget<'_>) -> String {
+    let roots = [CertificateDer::from(Forged::ca("root", 1, "root", 1).der())];
+    let anchors = Rssig::anchors(&roots).unwrap();
+    let der = CertificateDer::from(sought.signer.der());
+    let signer = Rssig::signer(&der).unwrap();
+    let algorithms = crate::crypto::ALGORITHMS;
+    let charged = || (budget.path_work.used(), budget.crypto.used());
+    let before = charged();
+    let check = |_: &CandidatePath<'_>| Ok(());
+    let found = match sought.at {
+        Some(time) => {
+            let request = PathRequest {
+                time,
+                usage: forge::CODE_SIGNING,
+                budget,
+                algorithms,
+            };
+            Rssig::search(&signer, &anchors, candidates, &request, &check)
+        }
+        None => {
+            let request = CrlSignerRequest {
+                time: NOW,
+                budget,
+                algorithms,
+            };
+            search_crl_signer(&signer, &anchors, candidates, &request, &check)
+        }
+    };
+    let found = match found {
+        Ok(path) => alloc::format!("Accepted {:?}", path.intermediates),
+        Err(failure) => alloc::format!("{:?} {:?}", failure.decisive, failure.report),
+    };
+    let after = charged();
+    alloc::format!("{found}, {} and {}", after.0 - before.0, after.1 - before.1)
+}
+
+/// What each of `searches` ends with ([`ends`]) among candidates of its own;
+/// among shared ones each must end alike, in either order.
+#[track_caller]
+fn alone_and_shared(searches: &[Sought<'_>], candidates: &[&Forged]) -> Vec<String> {
+    let octets: Vec<_> = candidates
+        .iter()
+        .map(|candidate| CertificateDer::from(candidate.der()))
+        .collect();
+    let alone = |sought| {
+        let budget = Budget::default();
+        ends(sought, &Rssig::candidates(&octets, &budget), &budget)
+    };
+    let alone: Vec<_> = searches.iter().map(alone).collect();
+    let mut order: Vec<_> = (0..searches.len()).collect();
+    for _ in 0..2 {
+        let budget = Budget::default();
+        let shared = Rssig::candidates(&octets, &budget);
+        for &at in &order {
+            let found = ends(&searches[at], &shared, &budget);
+            assert_eq!(found, alone[at], "search {at} in the order {order:?}");
+        }
+        order.reverse();
+    }
+    alone
+}
+
+/// LIMIT-T074: the searches that share candidates each give their own signer
+/// the number of its key, or none, whatever signer was searched for before. A
+/// CRL signer that is a candidate, of its issuer's name, is a loop there and
+/// not tried; one of that name whose key no candidate has loops with none.
+#[test]
+fn searches_that_share_their_candidates_find_what_each_finds_alone() {
+    let among = Forged::ca("a", 20, "a", 21);
+    let apart = Forged::ca("a", 30, "a", 21);
+    let leaf = Forged::leaf("publisher", 3, "a", 21);
+    let nowhere = Forged::ca("a", 22, "nobody", 9);
+    let issuer = Forged::ca("a", 21, "root", 1);
+    let of = |signer, at| Sought { signer, at };
+    let ended = alone_and_shared(
+        &[of(&among, None), of(&apart, None), of(&leaf, Some(NOW))],
+        &[&among, &nowhere, &issuer],
+    );
+    // The issuer is found by each, and the first tries itself nowhere.
+    assert!(
+        ended.iter().all(|ended| ended.starts_with("Accepted")),
+        "{ended:?}"
+    );
+    assert_ne!(ended[0], ended[1]);
+}
+
+/// LIMIT-T074: what a search makes of a candidate's validity and extKeyUsage
+/// is its own, as its time and usage are: an issuer on the paths of a file's
+/// signer and of a CRL signer that only one of them may go through.
+#[test]
+fn searches_that_share_an_issuer_judge_it_each_at_its_own_time_and_usage() {
+    const SIGNED: u64 = NOW - 500;
+    let leaf = Forged::leaf("publisher", 3, "a", 4);
+    let signer = Forged::ca("x", 5, "a", 4);
+    let valid = |from, to| Forged {
+        validity: forge::validity(from, to),
+        ..Forged::ca("a", 4, "root", 1)
+    };
+    for (issuer, passes) in [
+        (valid(NOW - 100, NOW + 100), [false, true]),
+        (valid(NOW - 1000, NOW - 100), [true, false]),
+        (
+            Forged::ca("a", 4, "root", 1).with(forge::eku(&[forge::SERVER_AUTH])),
+            [false, true],
+        ),
+    ] {
+        let searches = [(&leaf, Some(SIGNED)), (&signer, None)];
+        let ended = alone_and_shared(
+            &searches.map(|(signer, at)| Sought { signer, at }),
+            &[&issuer],
+        );
+        let passed = [0, 1].map(|at| ended[at].starts_with("Accepted"));
+        assert_eq!(passed, passes, "{ended:?}");
+    }
+}
+
+/// LIMIT-T074: a candidate that does not read counts in a CRL signer's search
+/// over shared candidates as in one of its own: only where it is named
+/// (PATH-044). There it decides what the depth limit comes to: the limit alone
+/// leaves what the signer's CRLs list unknown, which fails the verification
+/// (LIMIT-011), and a failure ranked above it does not (PATH-024).
+#[test]
+fn a_crl_signers_path_one_issuer_too_deep_ends_alike_over_shared_candidates() {
+    let name = |at: u8| alloc::format!("i{at}");
+    let most = MAX_INTERMEDIATES as u8;
+    let mut issuers: Vec<_> = (0..most)
+        .map(|at| Forged::ca(&name(at), 10 + at, &name(at + 1), 11 + at))
+        .collect();
+    issuers.push(Forged::ca(&name(most), 10 + most, "root", 1));
+    let signer = Forged::ca("x", 5, "i0", 10);
+    let other = Forged::ca("x", 6, "i3", 13);
+    let critical = forge::extension(&[0x2a, 3, 4], true, &[5, 0]);
+    let unread = |subject| Forged::ca(subject, 40, "nobody", 9).with(critical.clone());
+    let (named, apart) = (unread("i0"), unread("on no path"));
+    for (unread, decisive) in [
+        (None, "SearchLimit"),
+        (Some(&named), "Builder"),
+        (Some(&apart), "SearchLimit"),
+    ] {
+        let candidates: Vec<_> = issuers.iter().chain(unread).collect();
+        let searches = [&signer, &other].map(|signer| Sought { signer, at: None });
+        let ended = alone_and_shared(&searches, &candidates);
+        assert!(ended[0].starts_with(decisive), "{ended:?}");
+        assert!(ended[1].starts_with("Accepted"), "{ended:?}");
+    }
 }

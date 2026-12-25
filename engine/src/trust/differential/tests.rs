@@ -68,7 +68,6 @@ fn compared<B: PathBuilder>(
         .map(|c| CertificateDer::from(c.clone()))
         .collect();
     let request = PathRequest {
-        candidates: &candidates,
         time: NOW,
         usage: forge::CODE_SIGNING,
         budget,
@@ -79,6 +78,7 @@ fn compared<B: PathBuilder>(
     let first = Rssig::search(
         &Rssig::signer(&signer).unwrap(),
         &Rssig::anchors(&roots).unwrap(),
+        &Rssig::candidates(&candidates, budget),
         &request,
         &|candidate| {
             let at = offered.get();
@@ -89,7 +89,12 @@ fn compared<B: PathBuilder>(
     let compared = Cell::new(None);
     let message = panic_of(|| {
         compared.set(Some(compare_search::<B>(
-            &signer, &roots, &request, recording, &first,
+            &signer,
+            &roots,
+            &candidates,
+            &request,
+            recording,
+            &first,
         )));
     });
     (message, compared.get())
@@ -135,11 +140,12 @@ fn assert_difference(message: Option<String>, what: &str) {
 
 /// Declare a builder that is webpki but for `search`.
 macro_rules! planted {
-    ($name:ident, |$signer:ident, $anchors:ident, $request:ident, $check:ident| $search:expr) => {
+    ($name:ident, |$signer:ident, $anchors:ident, $candidates:ident, $request:ident, $check:ident| $search:expr) => {
         struct $name;
         impl PathBuilder for $name {
             type Signer<'a> = <Webpki as PathBuilder>::Signer<'a>;
             type Anchors<'a> = <Webpki as PathBuilder>::Anchors<'a>;
+            type Candidates<'a> = <Webpki as PathBuilder>::Candidates<'a>;
             fn signer<'a>(der: &'a CertificateDer<'a>) -> anyhow::Result<Self::Signer<'a>> {
                 Webpki::signer(der)
             }
@@ -148,9 +154,16 @@ macro_rules! planted {
             ) -> anyhow::Result<Self::Anchors<'a>> {
                 Webpki::anchors(roots)
             }
+            fn candidates<'a>(
+                octets: &'a [CertificateDer<'a>],
+                budget: &Budget<'_>,
+            ) -> Self::Candidates<'a> {
+                Webpki::candidates(octets, budget)
+            }
             fn search(
                 $signer: &Self::Signer<'_>,
                 $anchors: &Self::Anchors<'_>,
+                $candidates: &Self::Candidates<'_>,
                 $request: &PathRequest<'_>,
                 $check: &dyn Fn(&CandidatePath<'_>) -> Result<(), PathRejection>,
             ) -> Result<AcceptedPath, Box<SearchFailure>> {
@@ -162,15 +175,23 @@ macro_rules! planted {
 
 // Charges one signature check more than webpki's search, and otherwise is
 // webpki.
-planted!(ChargesMore, |signer, anchors, request, check| {
+planted!(ChargesMore, |signer,
+                       anchors,
+                       candidates,
+                       request,
+                       check| {
     request.budget.crypto.charge(1).unwrap();
-    Webpki::search(signer, anchors, request, check)
+    Webpki::search(signer, anchors, candidates, request, check)
 });
 
 // Fails where webpki would accept, and charges one signature check more.
-planted!(FailsAndChargesMore, |signer, anchors, request, check| {
+planted!(FailsAndChargesMore, |signer,
+                               anchors,
+                               candidates,
+                               request,
+                               check| {
     request.budget.crypto.charge(1).unwrap();
-    Webpki::search(signer, anchors, request, check).and_then(|_| {
+    Webpki::search(signer, anchors, candidates, request, check).and_then(|_| {
         Err(Box::new(SearchFailure {
             rejections: Vec::new(),
             decisive: Decisive::UnknownIssuer,
@@ -180,29 +201,33 @@ planted!(FailsAndChargesMore, |signer, anchors, request, check| {
 });
 
 // Offers the candidates in reverse order.
-planted!(Reordered, |signer, anchors, request, check| {
-    let mut reversed = request.candidates.to_vec();
+planted!(Reordered, |signer, anchors, candidates, request, check| {
+    let mut reversed = candidates.to_vec();
     reversed.reverse();
-    let request = PathRequest {
-        candidates: &reversed,
-        ..*request
-    };
-    Webpki::search(signer, anchors, &request, check)
+    Webpki::search(signer, anchors, &reversed.as_slice(), request, check)
 });
 
 // Judges validity 120 seconds early: it accepts an issuer that expired 100
 // seconds before the search's time.
-planted!(AcceptsExpired, |signer, anchors, request, check| {
+planted!(AcceptsExpired, |signer,
+                          anchors,
+                          candidates,
+                          request,
+                          check| {
     let request = PathRequest {
         time: request.time - 120,
         ..*request
     };
-    Webpki::search(signer, anchors, &request, check)
+    Webpki::search(signer, anchors, candidates, &request, check)
 });
 
 // Reports another decisive failure.
-planted!(OtherDecisive, |signer, anchors, request, check| {
-    Webpki::search(signer, anchors, request, check).map_err(|mut failure| {
+planted!(OtherDecisive, |signer,
+                         anchors,
+                         candidates,
+                         request,
+                         check| {
+    Webpki::search(signer, anchors, candidates, request, check).map_err(|mut failure| {
         failure.decisive = match failure.decisive {
             Decisive::Builder => Decisive::UnknownIssuer,
             _ => Decisive::Builder,
@@ -212,8 +237,12 @@ planted!(OtherDecisive, |signer, anchors, request, check| {
 });
 
 // Reports another message.
-planted!(OtherReport, |signer, anchors, request, check| {
-    Webpki::search(signer, anchors, request, check).map_err(|mut failure| {
+planted!(OtherReport, |signer,
+                       anchors,
+                       candidates,
+                       request,
+                       check| {
+    Webpki::search(signer, anchors, candidates, request, check).map_err(|mut failure| {
         failure.report.message.push_str(" (planted)");
         failure
     })
@@ -221,8 +250,12 @@ planted!(OtherReport, |signer, anchors, request, check| {
 
 // Reports another `details.reason` (LIB-T021): a report is compared whole,
 // the details with the message.
-planted!(OtherReason, |signer, anchors, request, check| {
-    Webpki::search(signer, anchors, request, check).map_err(|mut failure| {
+planted!(OtherReason, |signer,
+                       anchors,
+                       candidates,
+                       request,
+                       check| {
+    Webpki::search(signer, anchors, candidates, request, check).map_err(|mut failure| {
         failure
             .report
             .details
@@ -232,24 +265,32 @@ planted!(OtherReason, |signer, anchors, request, check| {
 });
 
 // Keeps the rejections in another order.
-planted!(OtherRejections, |signer, anchors, request, check| {
-    Webpki::search(signer, anchors, request, check).map_err(|mut failure| {
+planted!(OtherRejections, |signer,
+                           anchors,
+                           candidates,
+                           request,
+                           check| {
+    Webpki::search(signer, anchors, candidates, request, check).map_err(|mut failure| {
         failure.rejections.reverse();
         failure
     })
 });
 
 // Stops after the first candidate, accepting it whatever rssig's check said.
-planted!(StopsEarly, |signer, anchors, request, check| {
-    Webpki::search(signer, anchors, request, &|candidate| {
+planted!(StopsEarly, |signer, anchors, candidates, request, check| {
+    Webpki::search(signer, anchors, candidates, request, &|candidate| {
         let _ = check(candidate);
         Ok(())
     })
 });
 
 // Fails where webpki would accept.
-planted!(FailsInstead, |signer, anchors, request, check| {
-    Webpki::search(signer, anchors, request, check).and_then(|_| {
+planted!(FailsInstead, |signer,
+                        anchors,
+                        candidates,
+                        request,
+                        check| {
+    Webpki::search(signer, anchors, candidates, request, check).and_then(|_| {
         Err(Box::new(SearchFailure {
             rejections: Vec::new(),
             decisive: Decisive::UnknownIssuer,
@@ -259,8 +300,12 @@ planted!(FailsInstead, |signer, anchors, request, check| {
 });
 
 // Accepts where webpki would fail, after offering the same candidates.
-planted!(AcceptsInstead, |signer, anchors, request, check| {
-    Webpki::search(signer, anchors, request, check).or_else(|_| {
+planted!(AcceptsInstead, |signer,
+                          anchors,
+                          candidates,
+                          request,
+                          check| {
+    Webpki::search(signer, anchors, candidates, request, check).or_else(|_| {
         Ok(AcceptedPath {
             intermediates: Vec::new(),
             anchor_roots: vec![0],
@@ -269,8 +314,8 @@ planted!(AcceptsInstead, |signer, anchors, request, check| {
 });
 
 // Accepts the same path as standing for other roots.
-planted!(OtherRoots, |signer, anchors, request, check| {
-    Webpki::search(signer, anchors, request, check).map(|mut path| {
+planted!(OtherRoots, |signer, anchors, candidates, request, check| {
+    Webpki::search(signer, anchors, candidates, request, check).map(|mut path| {
         path.anchor_roots.push(7);
         path
     })
@@ -384,13 +429,16 @@ fn a_builder_that_reads_the_signer_or_a_root_otherwise_differs() {
     impl PathBuilder for Strict {
         type Signer<'a> = ();
         type Anchors<'a> = ();
+        type Candidates<'a> = ();
         fn signer<'a>(_: &'a CertificateDer<'a>) -> anyhow::Result<()> {
             anyhow::bail!("refused")
         }
         fn anchors(_: &[CertificateDer<'static>]) -> anyhow::Result<()> {
             anyhow::bail!("refused")
         }
+        fn candidates(_: &[CertificateDer<'_>], _: &Budget<'_>) {}
         fn search(
+            _: &(),
             _: &(),
             _: &(),
             _: &PathRequest<'_>,
@@ -530,7 +578,6 @@ fn the_second_search_charges_nothing_of_the_callers() {
         .map(|c| CertificateDer::from(c.clone()))
         .collect();
     let request = PathRequest {
-        candidates: &candidates,
         time: NOW,
         usage: forge::CODE_SIGNING,
         budget: &budget,
@@ -540,6 +587,7 @@ fn the_second_search_charges_nothing_of_the_callers() {
     let first = Rssig::search(
         &Rssig::signer(&signer).unwrap(),
         &Rssig::anchors(&roots).unwrap(),
+        &Rssig::candidates(&candidates, &budget),
         &request,
         &|candidate| recording.checked(candidate, || Ok(())),
     );
@@ -550,7 +598,7 @@ fn the_second_search_charges_nothing_of_the_callers() {
     );
     let before = mine();
     assert_eq!(
-        compare_search::<Webpki>(&signer, &roots, &request, recording, &first),
+        compare_search::<Webpki>(&signer, &roots, &candidates, &request, recording, &first),
         Compared::Accepted
     );
     let after: Vec<usize> = COUNTERS.iter().map(|c| c(&budget).used()).collect();
@@ -572,7 +620,6 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
         let candidates = [CertificateDer::from(chain.candidates[0].clone())];
         let budget = Budget::default();
         let request = PathRequest {
-            candidates: &candidates,
             time: NOW,
             usage: forge::CODE_SIGNING,
             budget: &budget,
@@ -581,6 +628,7 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
         Rssig::search(
             &Rssig::signer(&signer).unwrap(),
             &Rssig::anchors(&roots).unwrap(),
+            &Rssig::candidates(&candidates, &budget),
             &request,
             &|_| Ok(()),
         )
@@ -790,7 +838,6 @@ fn a_recording_under_another_budget_is_refused() {
         .collect();
     let (budget, other) = (Budget::default(), Budget::default());
     let request = PathRequest {
-        candidates: &candidates,
         time: NOW,
         usage: forge::CODE_SIGNING,
         budget: &budget,
@@ -800,11 +847,12 @@ fn a_recording_under_another_budget_is_refused() {
     let first = Rssig::search(
         &Rssig::signer(&signer).unwrap(),
         &Rssig::anchors(&roots).unwrap(),
+        &Rssig::candidates(&candidates, &budget),
         &request,
         &|candidate| recording.checked(candidate, || Ok(())),
     );
     let message = panic_of(|| {
-        compare_search::<Webpki>(&signer, &roots, &request, recording, &first);
+        compare_search::<Webpki>(&signer, &roots, &candidates, &request, recording, &first);
     })
     .unwrap();
     assert!(message.contains("another budget"), "{message}");

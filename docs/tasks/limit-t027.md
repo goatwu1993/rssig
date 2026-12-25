@@ -339,9 +339,7 @@ fixed, as the references avoid it, before the budget goes:
    verification keeps the CRL's SHA-256, reports a CRL from its loaded form and
    keeps what the rules read of a serial's entries, which no signing time
    changes. Measured for 64 searches: over a CRL of 14.4 MB without nextUpdate,
-   4.9 s before and 0.7 s after (0.5 s with nextUpdate, both times); failing
-   for an expired one of that size, 16.4 s and 0.6 s; over one of 21.6 MB that
-   lists the timestamped signer 600,000 times, 12.9 s and 1.0 s. An
+   4.9 s before and 0.7 s after. An
    error then listed every entry of a revoked serial, and held the CRL's
    extensions (77 MB of JSON and a peak of about 2 GB of memory for that CRL),
    until LIMIT-T045 bounded both (CRL-065). Each judgement of a CRL also read its extensions, decoded its
@@ -351,11 +349,8 @@ fixed, as the references avoid it, before the budget goes:
    until LIMIT-T046: a verification keeps what the extensions say, the names
    sorted, and the order of two CRLs once compared. Measured for 64
    succeeding searches beside a CRL that is one point: of 100,000 URIs (2 MB),
-   3.2 s before and 0.1 s after, and 70 s and 1.9 s with 20 paths a search; of
-   100,000 directoryNames with 20 paths, 520 s and 2.2 s; of 1,500,000 URIs
-   (30 MB), 62 s and 0.7 s. Over two CRLs of 14.4 MB that differ at the end,
-   20 paths a search: failing, 4.9 s and 2.3 s, and succeeding, 5.4 s and
-   2.8 s. A certificate's own points were still read at each judgement,
+   3.2 s before and 0.1 s after, and 70 s and 1.9 s with 20 paths a search.
+   A certificate's own points were still read at each judgement,
    until LIMIT-T018 kept them with the certificate and what each CRL says of
    it, and capped its issuer-relative points at OpenSSL's 16 (its inputs and
    bounds: `certificate_point_figures`). Each path also encoded and prepared its
@@ -367,7 +362,7 @@ fixed, as the references avoid it, before the budget goes:
    (`path_name_figures`). Two readings of an RDP file's certificates, 12 MB at
    most in 16 MiB of base64, are still repeated, and LIMIT-T048 judged both
    safe to leave, as each is linear in the file and made for at most 64 signers:
-   each search reads its candidates (12 s of rssig's own for 192 searches), and
+   each path search reads its candidates (12 s of rssig's own for 192 searches), and
    each signer encodes every certificate's issuer and serial number to find its
    own (CMS-004; 9 to 10 s of a whole file's 11 to 12 s, release build, shared
    machine, 2026-12-23, by no committed test).
@@ -611,7 +606,7 @@ bounds one reading of one document, not their sum. A bundle and its members may 
 POLICY-T004 could make it five readings, 512 s; APPX-T015 makes it one, 102 s.
 
 Steps 1 to 4f come first because the budget is the only bound on what they
-fix, and LIMIT-T074 and LIMIT-T078 do too. What step 5 still costs after them is in
+fix, and LIMIT-T078 does too. What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
 
 **What LIMIT-012 leaves to step 5.** Its count of 1,024 shows once `crypto_operations` goes, so step 5:
@@ -621,7 +616,8 @@ fix, and LIMIT-T074 and LIMIT-T078 do too. What step 5 still costs after them is
 - keeps each CRL signer's search its own limits (LIMIT-011), so one path search can cost nine searches' limits. By arithmetic that is 5.8 s: 1,924 signature checks at 1.2 ms, 2,250,000 subtrees at 1.4 µs (a file spending these: 3.6 to 6.1 s, scratch), 25 ms of path-build calls and 7 ms of policy steps a search, plus 0.4 s a signature. 64 searches take about 400 s, and an RDP signature's 192 about 1,100 s;
 - states the bound, measures both files, and shows the owner the measured times before it merges: an item of `owner_answers`, `not answered` until then;
 - lists among its verdict moves, with a test each, files only `crypto_operations` refuses, under `all` and `any`: a PE signature and an RDP signer whose 8 CRL signers' searches make 100 checks each, with CRLs enough to pass 1,024 checks;
-- states the time of 64 RDP signers beside 15,000 certificates that 60 CRLs name (`own_keys`): each search reads the keys and compares each CRL with each certificate again, 2.6 s for 1,000 CRLs that name 50 issuers each (one search, scratch).
+- states the time of 64 RDP signers beside 15,000 certificates that 60 CRLs name (`own_keys`): each search reads the keys and compares each CRL with each certificate again, 2.6 s for 1,000 CRLs that name 50 issuers each (one search, scratch);
+- states a bound for, and then the time of, the 192 searches of an RDP file of 12 MB of certificates full of 9-octet extensions, each of which reads them once (LIMIT-T074).
 
 A step that accepts more is asked first (AGENTS.md, "Ask the owner first"). The
 owner's answer of 2026-12-16, "some existing limitation/crl decision flip is

@@ -73,6 +73,9 @@ over those of a certificate's own key together, which no try or count of signatu
 of a key and 18 in all, 4 octets each: whichever key is the own one, nine others are among them, and the ninth try is refused (LIMIT-011, LIMIT-T077). The bound on time: with 15,000 of them and
 60 CRLs, 50 paths and four RDP signers verify in at most 2.06 s, what LIMIT-012's costliest search takes
 (`certificates_of_the_signers_own_key_are_passed_over_together` prints the time, and asserts the memory below, with 1,000 CRLs too).
+A path search and those for its CRL signers' paths, nine at most, read the certificates of the signature once between them (LIMIT-T074),
+and hold what they read until the search is judged. The bound: beside 16,370 certificates in 124 MiB, eight CRL signers add at most
+2.06 s, what LIMIT-012's costliest search takes (`certificates_beside_eight_crl_signers_are_read_once` prints the figure).
 What is decoded and reported is kept in lists with the room they need, and the certificates of a signature are dropped
 decoded once it is judged, before those nested in it are read.
 [What a verification holds and takes](#what-a-verification-holds-and-takes) states the bound.

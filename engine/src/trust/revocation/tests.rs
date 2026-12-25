@@ -1589,7 +1589,11 @@ fn a_name_that_does_not_encode_fails_every_caller_closed() {
             anchor_certificates: &roots,
             anchor_crl_sign: &[RootCrlSign::of(&roots[0]), RootCrlSign::of(&roots[1])],
             crls: &[],
-            crl_signers: crate::trust::crl_signer::CrlSigners::new(&[], &[], &[]),
+            crl_signers: crate::trust::crl_signer::CrlSigners::new(
+                &[],
+                Builder::candidates(&[], &budget),
+                &[],
+            ),
             refused,
             now: AT,
             revocation: true,

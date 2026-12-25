@@ -1411,7 +1411,7 @@ fn evaluator_of<'a>(
         anchor_certificates: &[],
         anchor_crl_sign: &[],
         crls,
-        crl_signers: CrlSigners::new(&[], &[], &[]),
+        crl_signers: CrlSigners::new(&[], Builder::candidates(&[], budget), &[]),
         refused: loading::RefusedCrls {
             bodies: &[],
             names: &budget.trust.claimed,
@@ -1462,7 +1462,7 @@ fn evaluator_among<'a>(
     budget: &'a Budget<'a>,
 ) -> PathEvaluator<'a, 'a> {
     PathEvaluator {
-        crl_signers: CrlSigners::new(held, &[], &[]),
+        crl_signers: CrlSigners::new(held, Builder::candidates(&[], budget), &[]),
         ..evaluator_of(held[0], crls, budget)
     }
 }
@@ -2296,4 +2296,30 @@ fn a_signer_behind_the_own_key_is_named_on_a_crl_signers_path() {
     let error = verified_among(&held, &crls, &Budget::default()).unwrap_err();
     assert_eq!(error.code, ErrorCode::RevocationUnknown);
     assert_eq!(counts::crl_signer_work()[0], 43 + 1 + 2 * 3);
+}
+
+/// LIMIT-T074: one path search and the searches for the paths of the CRL
+/// signers it tries, eight at the most, read each candidate once between them.
+/// Everything here is issued below the root, so that each of the nine needs
+/// the candidates. All of them read, and none is read otherwise by webpki,
+/// whose prediction would read them once more.
+#[cfg(feature = "std")]
+#[test]
+fn a_path_search_and_its_crl_signers_read_each_candidate_once() {
+    use crate::trust::rssig_path::READ;
+    const ABOVE: u8 = 5;
+    let mut held = vec![
+        Cert::ca("X", CA, "P", ABOVE),
+        Cert::ca("P", ABOVE, "R", ROOT),
+    ];
+    held.extend((20..28).map(|key| Cert::ca("X", key, "P", ABOVE)));
+    let crls: Vec<_> = (20..28)
+        .map(|key| crl("X", key, |_| {}))
+        .chain([crl("P", ABOVE, |_| {})])
+        .collect();
+    let budget = Budget::default();
+    let before = READ.get();
+    verified_among(&held.iter().collect::<Vec<_>>(), &crls, &budget).unwrap();
+    assert_eq!(budget.path_searches.used(), 9);
+    assert_eq!(READ.get() - before, held.len());
 }
