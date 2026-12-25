@@ -89,7 +89,7 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T072` | TEST-T071 test: Fail a width row above its entry's line, and an unmarked entry whose document asks first |
+| `TEST` | `TEST-T073` | TEST-T072 docs: Shorten the PS-T003 entry so that main passes its line width check |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T064` | DOC-T063 docs: Say four things the first sessions under the new forms had to guess |
 | `BUILD` | `BUILD-T070` | BUILD-T069 build: Have `make pr-check` report a milestone-file conflict that GitHub sees |
@@ -1392,9 +1392,9 @@ that.
 
 ### PS
 
-- [ ] **PS-T003** fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives (owner decision).
-  rssig reads it as UTF-8, so non-ASCII text gives `invalid_powershell` (PS-005) or, when valid as UTF-8 too, "file was modified"
-  (PS-008), though Windows can verify it. Accept it by an option, or name the cause. Get a file signed on Windows first.
+- [ ] **PS-T003** fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives
+  (owner decision). Read as UTF-8, non-ASCII text gives `invalid_powershell` (PS-005) or, if valid UTF-8, "file was
+  modified" (PS-008); Windows can verify it. Accept it by an option, or name the cause. Get a Windows-signed file first.
 
 ### WSH
 
