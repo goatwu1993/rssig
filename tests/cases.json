@@ -23985,8 +23985,8 @@
       }
     },
     {
-      "id": "wsh-001-attributes",
-      "decision": "WSH-001",
+      "id": "wsh-010-attributes",
+      "decision": "WSH-010",
       "input": "good-wsh-xml-attributes.wsf",
       "command": [
         "verify",
@@ -24012,8 +24012,8 @@
       }
     },
     {
-      "id": "wsh-001-attributes-over",
-      "decision": "WSH-001",
+      "id": "wsh-010-attributes-over",
+      "decision": "WSH-010",
       "input": "bad-wsh-xml-attributes.wsf",
       "command": [
         "verify",
@@ -24048,8 +24048,8 @@
       }
     },
     {
-      "id": "wsh-001-xml-prefix",
-      "decision": "WSH-001",
+      "id": "wsh-010-xml-prefix",
+      "decision": "WSH-010",
       "input": "good-wsh-xml-prefix.wsf",
       "command": [
         "verify",
@@ -24075,8 +24075,8 @@
       }
     },
     {
-      "id": "wsh-001-xml-prefix-over",
-      "decision": "WSH-001",
+      "id": "wsh-010-xml-prefix-over",
+      "decision": "WSH-010",
       "input": "bad-wsh-xml-prefix.wsf",
       "command": [
         "verify",
@@ -24111,8 +24111,8 @@
       }
     },
     {
-      "id": "wsh-001-attributes-over-integrity-only",
-      "decision": "WSH-001",
+      "id": "wsh-010-attributes-over-integrity-only",
+      "decision": "WSH-010",
       "input": "bad-wsh-xml-attributes.wsf",
       "command": [
         "verify",
@@ -24143,8 +24143,8 @@
       }
     },
     {
-      "id": "wsh-001-any-attributes-over",
-      "decision": "WSH-001",
+      "id": "wsh-010-any-attributes-over",
+      "decision": "WSH-010",
       "input": "bad-wsh-xml-attributes.wsf",
       "command": [
         "verify",
@@ -24181,8 +24181,8 @@
       }
     },
     {
-      "id": "wsh-001-over-before-the-signature-is-read",
-      "decision": "WSH-001",
+      "id": "wsh-010-over-before-the-signature-is-read",
+      "decision": "WSH-010",
       "input": "bad-wsh-xml-malformed-cms.wsf",
       "command": [
         "verify",
@@ -24217,8 +24217,8 @@
       }
     },
     {
-      "id": "wsh-001-declaration-in-capitals",
-      "decision": "WSH-001",
+      "id": "wsh-010-declaration-in-capitals",
+      "decision": "WSH-010",
       "input": "good-wsh-xml-declaration.wsf",
       "command": [
         "verify",
@@ -24244,7 +24244,8 @@
       }
     },
     {
-      "id": "wsh-bad-attributes-wsf",
+      "id": "wsh-005-signature-attribute",
+      "decision": "WSH-005",
       "input": "bad-wsh-attributes.wsf",
       "command": [
         "verify",
@@ -24367,7 +24368,8 @@
       }
     },
     {
-      "id": "wsh-bad-base64-js",
+      "id": "wsh-003-base64-js",
+      "decision": "WSH-003",
       "input": "bad-wsh-base64.js",
       "command": [
         "verify",
@@ -24397,7 +24399,8 @@
       }
     },
     {
-      "id": "wsh-bad-base64-vbs",
+      "id": "wsh-003-base64-vbs",
+      "decision": "WSH-003",
       "input": "bad-wsh-base64.vbs",
       "command": [
         "verify",
@@ -24427,7 +24430,8 @@
       }
     },
     {
-      "id": "wsh-bad-base64-wsf",
+      "id": "wsh-003-base64-wsf",
+      "decision": "WSH-003",
       "input": "bad-wsh-base64.wsf",
       "command": [
         "verify",
@@ -24457,7 +24461,8 @@
       }
     },
     {
-      "id": "wsh-bad-bomless-unicode-js",
+      "id": "wsh-002-non-ascii-without-bom-js",
+      "decision": "WSH-002",
       "input": "bad-wsh-bomless-unicode.js",
       "command": [
         "verify",
@@ -24487,7 +24492,8 @@
       }
     },
     {
-      "id": "wsh-bad-bomless-unicode-vbs",
+      "id": "wsh-002-non-ascii-without-bom-vbs",
+      "decision": "WSH-002",
       "input": "bad-wsh-bomless-unicode.vbs",
       "command": [
         "verify",
@@ -24517,7 +24523,35 @@
       }
     },
     {
-      "id": "wsh-bad-cdata-wsf",
+      "id": "wsh-002-non-ascii-without-bom-vbs-integrity-only",
+      "decision": "WSH-002",
+      "input": "bad-wsh-bomless-unicode.vbs",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-005-block-in-cdata",
+      "decision": "WSH-005",
       "input": "bad-wsh-cdata.wsf",
       "command": [
         "verify",
@@ -24733,7 +24767,8 @@
       }
     },
     {
-      "id": "wsh-bad-digest-js",
+      "id": "wsh-001-tampered-text-js",
+      "decision": "WSH-001",
       "input": "bad-wsh-digest.js",
       "command": [
         "verify",
@@ -24763,7 +24798,8 @@
       }
     },
     {
-      "id": "wsh-bad-digest-jse",
+      "id": "wsh-001-tampered-text-jse",
+      "decision": "WSH-001",
       "input": "bad-wsh-digest.jse",
       "command": [
         "verify",
@@ -24793,7 +24829,8 @@
       }
     },
     {
-      "id": "wsh-bad-digest-vbe",
+      "id": "wsh-001-tampered-text-vbe",
+      "decision": "WSH-001",
       "input": "bad-wsh-digest.vbe",
       "command": [
         "verify",
@@ -24823,7 +24860,8 @@
       }
     },
     {
-      "id": "wsh-bad-digest-vbs",
+      "id": "wsh-001-tampered-text-vbs",
+      "decision": "WSH-001",
       "input": "bad-wsh-digest.vbs",
       "command": [
         "verify",
@@ -24853,7 +24891,8 @@
       }
     },
     {
-      "id": "wsh-bad-digest-wsf",
+      "id": "wsh-001-tampered-text-wsf",
+      "decision": "WSH-001",
       "input": "bad-wsh-digest.wsf",
       "command": [
         "verify",
@@ -24883,7 +24922,8 @@
       }
     },
     {
-      "id": "wsh-bad-dtd-wsf",
+      "id": "wsh-005-dtd",
+      "decision": "WSH-005",
       "input": "bad-wsh-dtd.wsf",
       "command": [
         "verify",
@@ -24913,7 +24953,8 @@
       }
     },
     {
-      "id": "wsh-bad-duplicate-js",
+      "id": "wsh-003-duplicate-block-js",
+      "decision": "WSH-003",
       "input": "bad-wsh-duplicate.js",
       "command": [
         "verify",
@@ -24943,7 +24984,8 @@
       }
     },
     {
-      "id": "wsh-bad-duplicate-vbs",
+      "id": "wsh-003-duplicate-block-vbs",
+      "decision": "WSH-003",
       "input": "bad-wsh-duplicate.vbs",
       "command": [
         "verify",
@@ -24973,7 +25015,35 @@
       }
     },
     {
-      "id": "wsh-bad-duplicate-wsf",
+      "id": "wsh-003-duplicate-block-vbs-integrity-only",
+      "decision": "WSH-003",
+      "input": "bad-wsh-duplicate.vbs",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-003-duplicate-block-wsf",
+      "decision": "WSH-003",
       "input": "bad-wsh-duplicate.wsf",
       "command": [
         "verify",
@@ -25003,7 +25073,8 @@
       }
     },
     {
-      "id": "wsh-bad-empty-signature-js",
+      "id": "wsh-003-empty-signature-js",
+      "decision": "WSH-003",
       "input": "bad-wsh-empty-signature.js",
       "command": [
         "verify",
@@ -25033,7 +25104,8 @@
       }
     },
     {
-      "id": "wsh-bad-empty-signature-vbs",
+      "id": "wsh-003-empty-signature-vbs",
+      "decision": "WSH-003",
       "input": "bad-wsh-empty-signature.vbs",
       "command": [
         "verify",
@@ -25063,7 +25135,8 @@
       }
     },
     {
-      "id": "wsh-bad-empty-signature-wsf",
+      "id": "wsh-003-empty-signature-wsf",
+      "decision": "WSH-003",
       "input": "bad-wsh-empty-signature.wsf",
       "command": [
         "verify",
@@ -25093,7 +25166,8 @@
       }
     },
     {
-      "id": "wsh-bad-independent-digest-utf8-bom-js",
+      "id": "wsh-001-independent-tampered-text-utf8-bom-js",
+      "decision": "WSH-001",
       "input": "bad-wsh-independent-digest-utf8-bom.js",
       "command": [
         "verify",
@@ -25119,7 +25193,8 @@
       }
     },
     {
-      "id": "wsh-bad-independent-digest-utf8-bom-vbs",
+      "id": "wsh-001-independent-tampered-text-utf8-bom-vbs",
+      "decision": "WSH-001",
       "input": "bad-wsh-independent-digest-utf8-bom.vbs",
       "command": [
         "verify",
@@ -25145,7 +25220,8 @@
       }
     },
     {
-      "id": "wsh-bad-independent-digest-utf8-bom-wsf",
+      "id": "wsh-001-independent-tampered-text-utf8-bom-wsf",
+      "decision": "WSH-001",
       "input": "bad-wsh-independent-digest-utf8-bom.wsf",
       "command": [
         "verify",
@@ -25171,7 +25247,8 @@
       }
     },
     {
-      "id": "wsh-bad-independent-digest-js",
+      "id": "wsh-001-independent-tampered-text-js",
+      "decision": "WSH-001",
       "input": "bad-wsh-independent-digest.js",
       "command": [
         "verify",
@@ -25197,7 +25274,8 @@
       }
     },
     {
-      "id": "wsh-bad-independent-digest-jse",
+      "id": "wsh-001-independent-tampered-text-jse",
+      "decision": "WSH-001",
       "input": "bad-wsh-independent-digest.jse",
       "command": [
         "verify",
@@ -25223,7 +25301,8 @@
       }
     },
     {
-      "id": "wsh-bad-independent-digest-vbe",
+      "id": "wsh-001-independent-tampered-text-vbe",
+      "decision": "WSH-001",
       "input": "bad-wsh-independent-digest.vbe",
       "command": [
         "verify",
@@ -25249,7 +25328,8 @@
       }
     },
     {
-      "id": "wsh-bad-independent-digest-vbs",
+      "id": "wsh-001-independent-tampered-text-vbs",
+      "decision": "WSH-001",
       "input": "bad-wsh-independent-digest.vbs",
       "command": [
         "verify",
@@ -25275,7 +25355,8 @@
       }
     },
     {
-      "id": "wsh-bad-independent-digest-wsf",
+      "id": "wsh-001-independent-tampered-text-wsf",
+      "decision": "WSH-001",
       "input": "bad-wsh-independent-digest.wsf",
       "command": [
         "verify",
@@ -25301,7 +25382,8 @@
       }
     },
     {
-      "id": "wsh-bad-long-line-js",
+      "id": "wsh-003-long-line-js",
+      "decision": "WSH-003",
       "input": "bad-wsh-long-line.js",
       "command": [
         "verify",
@@ -25331,7 +25413,8 @@
       }
     },
     {
-      "id": "wsh-bad-long-line-vbs",
+      "id": "wsh-003-long-line-vbs",
+      "decision": "WSH-003",
       "input": "bad-wsh-long-line.vbs",
       "command": [
         "verify",
@@ -25361,7 +25444,8 @@
       }
     },
     {
-      "id": "wsh-bad-long-line-wsf",
+      "id": "wsh-003-long-line-wsf",
+      "decision": "WSH-003",
       "input": "bad-wsh-long-line.wsf",
       "command": [
         "verify",
@@ -25484,7 +25568,8 @@
       }
     },
     {
-      "id": "wsh-bad-marker-lf-js",
+      "id": "wsh-003-marker-line-lf-js",
+      "decision": "WSH-003",
       "input": "bad-wsh-marker-lf.js",
       "command": [
         "verify",
@@ -25514,7 +25599,8 @@
       }
     },
     {
-      "id": "wsh-bad-marker-lf-vbs",
+      "id": "wsh-003-marker-line-lf-vbs",
+      "decision": "WSH-003",
       "input": "bad-wsh-marker-lf.vbs",
       "command": [
         "verify",
@@ -25544,7 +25630,8 @@
       }
     },
     {
-      "id": "wsh-bad-marker-lf-wsf",
+      "id": "wsh-003-marker-line-lf-wsf",
+      "decision": "WSH-003",
       "input": "bad-wsh-marker-lf.wsf",
       "command": [
         "verify",
@@ -25574,7 +25661,8 @@
       }
     },
     {
-      "id": "wsh-bad-missing-begin-js",
+      "id": "wsh-003-missing-begin-js",
+      "decision": "WSH-003",
       "input": "bad-wsh-missing-begin.js",
       "command": [
         "verify",
@@ -25604,7 +25692,8 @@
       }
     },
     {
-      "id": "wsh-bad-missing-begin-vbs",
+      "id": "wsh-003-missing-begin-vbs",
+      "decision": "WSH-003",
       "input": "bad-wsh-missing-begin.vbs",
       "command": [
         "verify",
@@ -25634,7 +25723,8 @@
       }
     },
     {
-      "id": "wsh-bad-missing-begin-wsf",
+      "id": "wsh-003-missing-begin-wsf",
+      "decision": "WSH-003",
       "input": "bad-wsh-missing-begin.wsf",
       "command": [
         "verify",
@@ -25664,7 +25754,8 @@
       }
     },
     {
-      "id": "wsh-bad-missing-end-js",
+      "id": "wsh-003-missing-end-js",
+      "decision": "WSH-003",
       "input": "bad-wsh-missing-end.js",
       "command": [
         "verify",
@@ -25694,7 +25785,8 @@
       }
     },
     {
-      "id": "wsh-bad-missing-end-vbs",
+      "id": "wsh-003-missing-end-vbs",
+      "decision": "WSH-003",
       "input": "bad-wsh-missing-end.vbs",
       "command": [
         "verify",
@@ -25724,7 +25816,8 @@
       }
     },
     {
-      "id": "wsh-bad-missing-end-wsf",
+      "id": "wsh-003-missing-end-wsf",
+      "decision": "WSH-003",
       "input": "bad-wsh-missing-end.wsf",
       "command": [
         "verify",
@@ -25754,7 +25847,8 @@
       }
     },
     {
-      "id": "wsh-bad-mixed-vbs",
+      "id": "wsh-004-two-styles-vbs",
+      "decision": "WSH-004",
       "input": "bad-wsh-mixed.vbs",
       "command": [
         "verify",
@@ -25784,7 +25878,35 @@
       }
     },
     {
-      "id": "wsh-bad-multijob-wsf",
+      "id": "wsh-004-two-styles-vbs-integrity-only",
+      "decision": "WSH-004",
+      "input": "bad-wsh-mixed.vbs",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-005-several-jobs",
+      "decision": "WSH-005",
       "input": "bad-wsh-multijob.wsf",
       "command": [
         "verify",
@@ -25814,7 +25936,8 @@
       }
     },
     {
-      "id": "wsh-bad-nested-job-wsf",
+      "id": "wsh-005-nested-job",
+      "decision": "WSH-005",
       "input": "bad-wsh-nested-job.wsf",
       "command": [
         "verify",
@@ -25844,7 +25967,8 @@
       }
     },
     {
-      "id": "wsh-bad-no-offset-js",
+      "id": "wsh-001-no-position-js",
+      "decision": "WSH-001",
       "input": "bad-wsh-no-offset.js",
       "command": [
         "verify",
@@ -25874,7 +25998,8 @@
       }
     },
     {
-      "id": "wsh-bad-no-offset-vbs",
+      "id": "wsh-001-no-position-vbs",
+      "decision": "WSH-001",
       "input": "bad-wsh-no-offset.vbs",
       "command": [
         "verify",
@@ -25904,7 +26029,8 @@
       }
     },
     {
-      "id": "wsh-bad-no-offset-wsf",
+      "id": "wsh-001-no-position-wsf",
+      "decision": "WSH-001",
       "input": "bad-wsh-no-offset.wsf",
       "command": [
         "verify",
@@ -25934,7 +26060,8 @@
       }
     },
     {
-      "id": "wsh-bad-nul-vbs",
+      "id": "wsh-002-nul-vbs",
+      "decision": "WSH-002",
       "input": "bad-wsh-nul.vbs",
       "command": [
         "verify",
@@ -25964,7 +26091,8 @@
       }
     },
     {
-      "id": "wsh-bad-odd-utf16-vbs",
+      "id": "wsh-002-odd-length-utf16-vbs",
+      "decision": "WSH-002",
       "input": "bad-wsh-odd-utf16.vbs",
       "command": [
         "verify",
@@ -25994,7 +26122,8 @@
       }
     },
     {
-      "id": "wsh-bad-offset-js",
+      "id": "wsh-001-wrong-position-js",
+      "decision": "WSH-001",
       "input": "bad-wsh-offset.js",
       "command": [
         "verify",
@@ -26024,7 +26153,8 @@
       }
     },
     {
-      "id": "wsh-bad-offset-vbs",
+      "id": "wsh-001-wrong-position-vbs",
+      "decision": "WSH-001",
       "input": "bad-wsh-offset.vbs",
       "command": [
         "verify",
@@ -26054,7 +26184,8 @@
       }
     },
     {
-      "id": "wsh-bad-offset-wsf",
+      "id": "wsh-001-wrong-position-wsf",
+      "decision": "WSH-001",
       "input": "bad-wsh-offset.wsf",
       "command": [
         "verify",
@@ -26084,7 +26215,8 @@
       }
     },
     {
-      "id": "wsh-bad-placement-wsf",
+      "id": "wsh-005-block-after-job",
+      "decision": "WSH-005",
       "input": "bad-wsh-placement.wsf",
       "command": [
         "verify",
@@ -26114,7 +26246,35 @@
       }
     },
     {
-      "id": "wsh-bad-sip-cross-js",
+      "id": "wsh-005-block-after-job-integrity-only",
+      "decision": "WSH-005",
+      "input": "bad-wsh-placement.wsf",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-006-another-style-js",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-cross.js",
       "command": [
         "verify",
@@ -26144,7 +26304,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-cross-vbs",
+      "id": "wsh-006-another-style-vbs",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-cross.vbs",
       "command": [
         "verify",
@@ -26174,7 +26335,35 @@
       }
     },
     {
-      "id": "wsh-bad-sip-cross-wsf",
+      "id": "wsh-006-another-style-vbs-integrity-only",
+      "decision": "WSH-006",
+      "input": "bad-wsh-sip-cross.vbs",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "title": "Malformed CMS data"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-006-another-style-wsf",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-cross.wsf",
       "command": [
         "verify",
@@ -26204,7 +26393,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-reserved-js",
+      "id": "wsh-006-reserved-field-js",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-reserved.js",
       "command": [
         "verify",
@@ -26234,7 +26424,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-reserved-vbs",
+      "id": "wsh-006-reserved-field-vbs",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-reserved.vbs",
       "command": [
         "verify",
@@ -26264,7 +26455,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-reserved-wsf",
+      "id": "wsh-006-reserved-field-wsf",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-reserved.wsf",
       "command": [
         "verify",
@@ -26294,7 +26486,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-type-js",
+      "id": "wsh-006-data-type-js",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-type.js",
       "command": [
         "verify",
@@ -26324,7 +26517,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-type-vbs",
+      "id": "wsh-006-data-type-vbs",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-type.vbs",
       "command": [
         "verify",
@@ -26354,7 +26548,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-type-wsf",
+      "id": "wsh-006-data-type-wsf",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-type.wsf",
       "command": [
         "verify",
@@ -26384,7 +26579,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-uuid-js",
+      "id": "wsh-006-uuid-js",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-uuid.js",
       "command": [
         "verify",
@@ -26414,7 +26610,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-uuid-vbs",
+      "id": "wsh-006-uuid-vbs",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-uuid.vbs",
       "command": [
         "verify",
@@ -26444,7 +26641,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-uuid-wsf",
+      "id": "wsh-006-uuid-wsf",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-uuid.wsf",
       "command": [
         "verify",
@@ -26474,7 +26672,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-version-js",
+      "id": "wsh-006-version-js",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-version.js",
       "command": [
         "verify",
@@ -26504,7 +26703,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-version-vbs",
+      "id": "wsh-006-version-vbs",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-version.vbs",
       "command": [
         "verify",
@@ -26534,7 +26734,8 @@
       }
     },
     {
-      "id": "wsh-bad-sip-version-wsf",
+      "id": "wsh-006-version-wsf",
+      "decision": "WSH-006",
       "input": "bad-wsh-sip-version.wsf",
       "command": [
         "verify",
@@ -26564,7 +26765,8 @@
       }
     },
     {
-      "id": "wsh-bad-surrogate-js",
+      "id": "wsh-002-unpaired-surrogate-js",
+      "decision": "WSH-002",
       "input": "bad-wsh-surrogate.js",
       "command": [
         "verify",
@@ -26594,7 +26796,8 @@
       }
     },
     {
-      "id": "wsh-bad-tail-wsf",
+      "id": "wsh-001-tampered-suffix-wsf",
+      "decision": "WSH-001",
       "input": "bad-wsh-tail.wsf",
       "command": [
         "verify",
@@ -26717,7 +26920,8 @@
       }
     },
     {
-      "id": "wsh-bad-trailing-js",
+      "id": "wsh-003-text-after-block-js",
+      "decision": "WSH-003",
       "input": "bad-wsh-trailing.js",
       "command": [
         "verify",
@@ -26747,7 +26951,8 @@
       }
     },
     {
-      "id": "wsh-bad-trailing-vbs",
+      "id": "wsh-003-text-after-block-vbs",
+      "decision": "WSH-003",
       "input": "bad-wsh-trailing.vbs",
       "command": [
         "verify",
@@ -26777,7 +26982,8 @@
       }
     },
     {
-      "id": "wsh-bad-utf8-wsf",
+      "id": "wsh-002-invalid-utf8-wsf",
+      "decision": "WSH-002",
       "input": "bad-wsh-utf8.wsf",
       "command": [
         "verify",
@@ -26807,7 +27013,8 @@
       }
     },
     {
-      "id": "wsh-bad-wrong-style-js",
+      "id": "wsh-004-block-of-another-style-js",
+      "decision": "WSH-004",
       "input": "bad-wsh-wrong-style.js",
       "command": [
         "verify",
@@ -26837,7 +27044,8 @@
       }
     },
     {
-      "id": "wsh-bad-xml-wsf",
+      "id": "wsh-005-not-well-formed",
+      "decision": "WSH-005",
       "input": "bad-wsh-xml.wsf",
       "command": [
         "verify",
@@ -26867,7 +27075,8 @@
       }
     },
     {
-      "id": "wsh-good-bomless-unicode-wsf",
+      "id": "wsh-009-utf8-without-bom-wsf",
+      "decision": "WSH-009",
       "input": "good-wsh-bomless-unicode.wsf",
       "command": [
         "verify",
@@ -27445,7 +27654,8 @@
       }
     },
     {
-      "id": "wsh-good-sha384-js",
+      "id": "wsh-007-sha384-js",
+      "decision": "WSH-007",
       "input": "good-wsh-sha384.js",
       "command": [
         "verify",
@@ -27480,7 +27690,8 @@
       }
     },
     {
-      "id": "wsh-good-sha384-vbs",
+      "id": "wsh-007-sha384-vbs",
+      "decision": "WSH-007",
       "input": "good-wsh-sha384.vbs",
       "command": [
         "verify",
@@ -27515,7 +27726,8 @@
       }
     },
     {
-      "id": "wsh-good-sha384-wsf",
+      "id": "wsh-007-sha384-wsf",
+      "decision": "WSH-007",
       "input": "good-wsh-sha384.wsf",
       "command": [
         "verify",
@@ -27550,7 +27762,8 @@
       }
     },
     {
-      "id": "wsh-good-sha512-js",
+      "id": "wsh-007-sha512-js",
+      "decision": "WSH-007",
       "input": "good-wsh-sha512.js",
       "command": [
         "verify",
@@ -27585,7 +27798,8 @@
       }
     },
     {
-      "id": "wsh-good-sha512-vbs",
+      "id": "wsh-007-sha512-vbs",
+      "decision": "WSH-007",
       "input": "good-wsh-sha512.vbs",
       "command": [
         "verify",
@@ -27620,7 +27834,8 @@
       }
     },
     {
-      "id": "wsh-good-sha512-wsf",
+      "id": "wsh-007-sha512-wsf",
+      "decision": "WSH-007",
       "input": "good-wsh-sha512.wsf",
       "command": [
         "verify",
@@ -27655,7 +27870,8 @@
       }
     },
     {
-      "id": "wsh-good-utf16be-js",
+      "id": "wsh-009-utf16be-js",
+      "decision": "WSH-009",
       "input": "good-wsh-utf16be.js",
       "command": [
         "verify",
@@ -27690,7 +27906,8 @@
       }
     },
     {
-      "id": "wsh-good-utf16be-vbs",
+      "id": "wsh-009-utf16be-vbs",
+      "decision": "WSH-009",
       "input": "good-wsh-utf16be.vbs",
       "command": [
         "verify",
@@ -27725,7 +27942,8 @@
       }
     },
     {
-      "id": "wsh-good-utf16be-wsf",
+      "id": "wsh-009-utf16be-wsf",
+      "decision": "WSH-009",
       "input": "good-wsh-utf16be.wsf",
       "command": [
         "verify",
@@ -27760,7 +27978,8 @@
       }
     },
     {
-      "id": "wsh-good-utf16le-js",
+      "id": "wsh-009-utf16le-js",
+      "decision": "WSH-009",
       "input": "good-wsh-utf16le.js",
       "command": [
         "verify",
@@ -27795,7 +28014,8 @@
       }
     },
     {
-      "id": "wsh-good-utf16le-vbs",
+      "id": "wsh-009-utf16le-vbs",
+      "decision": "WSH-009",
       "input": "good-wsh-utf16le.vbs",
       "command": [
         "verify",
@@ -27830,7 +28050,8 @@
       }
     },
     {
-      "id": "wsh-good-utf16le-wsf",
+      "id": "wsh-009-utf16le-wsf",
+      "decision": "WSH-009",
       "input": "good-wsh-utf16le.wsf",
       "command": [
         "verify",
@@ -27865,7 +28086,8 @@
       }
     },
     {
-      "id": "wsh-good-utf8-bom-js",
+      "id": "wsh-009-utf8-bom-js",
+      "decision": "WSH-009",
       "input": "good-wsh-utf8-bom.js",
       "command": [
         "verify",
@@ -27900,7 +28122,8 @@
       }
     },
     {
-      "id": "wsh-good-utf8-bom-vbs",
+      "id": "wsh-009-utf8-bom-vbs",
+      "decision": "WSH-009",
       "input": "good-wsh-utf8-bom.vbs",
       "command": [
         "verify",
@@ -27935,7 +28158,8 @@
       }
     },
     {
-      "id": "wsh-good-utf8-bom-wsf",
+      "id": "wsh-009-utf8-bom-wsf",
+      "decision": "WSH-009",
       "input": "good-wsh-utf8-bom.wsf",
       "command": [
         "verify",
@@ -27970,7 +28194,8 @@
       }
     },
     {
-      "id": "wsh-good-js",
+      "id": "wsh-007-sha256-js",
+      "decision": "WSH-007",
       "input": "good-wsh.js",
       "command": [
         "verify",
@@ -28005,7 +28230,8 @@
       }
     },
     {
-      "id": "wsh-good-jse",
+      "id": "wsh-008-encoded-jse",
+      "decision": "WSH-008",
       "input": "good-wsh.jse",
       "command": [
         "verify",
@@ -28040,7 +28266,8 @@
       }
     },
     {
-      "id": "wsh-good-vbe",
+      "id": "wsh-008-encoded-vbe",
+      "decision": "WSH-008",
       "input": "good-wsh.vbe",
       "command": [
         "verify",
@@ -28075,7 +28302,8 @@
       }
     },
     {
-      "id": "wsh-good-vbs",
+      "id": "wsh-007-sha256-vbs",
+      "decision": "WSH-007",
       "input": "good-wsh.vbs",
       "command": [
         "verify",
@@ -28110,7 +28338,8 @@
       }
     },
     {
-      "id": "wsh-good-wsf",
+      "id": "wsh-007-sha256-wsf",
+      "decision": "WSH-007",
       "input": "good-wsh.wsf",
       "command": [
         "verify",
@@ -28145,7 +28374,8 @@
       }
     },
     {
-      "id": "wsh-unsigned-js",
+      "id": "wsh-011-no-block-js",
+      "decision": "WSH-011",
       "input": "unsigned-wsh.js",
       "command": [
         "verify",
@@ -28175,7 +28405,8 @@
       }
     },
     {
-      "id": "wsh-unsigned-vbs",
+      "id": "wsh-011-no-block-vbs",
+      "decision": "WSH-011",
       "input": "unsigned-wsh.vbs",
       "command": [
         "verify",
@@ -28205,7 +28436,8 @@
       }
     },
     {
-      "id": "wsh-unsigned-wsf",
+      "id": "wsh-011-no-block-wsf",
+      "decision": "WSH-011",
       "input": "unsigned-wsh.wsf",
       "command": [
         "verify",
@@ -28270,7 +28502,8 @@
       }
     },
     {
-      "id": "wsh-wsh-independent-jsign-utf8-bom-js",
+      "id": "wsh-009-independent-jsign-utf8-bom-js",
+      "decision": "WSH-009",
       "input": "wsh-independent-jsign-utf8-bom.js",
       "command": [
         "verify",
@@ -28301,7 +28534,8 @@
       }
     },
     {
-      "id": "wsh-wsh-independent-jsign-utf8-bom-vbs",
+      "id": "wsh-009-independent-jsign-utf8-bom-vbs",
+      "decision": "WSH-009",
       "input": "wsh-independent-jsign-utf8-bom.vbs",
       "command": [
         "verify",
@@ -28332,7 +28566,8 @@
       }
     },
     {
-      "id": "wsh-wsh-independent-jsign-utf8-bom-wsf",
+      "id": "wsh-009-independent-jsign-utf8-bom-wsf",
+      "decision": "WSH-009",
       "input": "wsh-independent-jsign-utf8-bom.wsf",
       "command": [
         "verify",
@@ -28363,7 +28598,8 @@
       }
     },
     {
-      "id": "wsh-wsh-independent-jsign-js",
+      "id": "wsh-007-independent-jsign-js",
+      "decision": "WSH-007",
       "input": "wsh-independent-jsign.js",
       "command": [
         "verify",
@@ -28394,7 +28630,8 @@
       }
     },
     {
-      "id": "wsh-wsh-independent-jsign-jse",
+      "id": "wsh-008-independent-jsign-jse",
+      "decision": "WSH-008",
       "input": "wsh-independent-jsign.jse",
       "command": [
         "verify",
@@ -28425,7 +28662,8 @@
       }
     },
     {
-      "id": "wsh-wsh-independent-jsign-vbe",
+      "id": "wsh-008-independent-jsign-vbe",
+      "decision": "WSH-008",
       "input": "wsh-independent-jsign.vbe",
       "command": [
         "verify",
@@ -28456,7 +28694,8 @@
       }
     },
     {
-      "id": "wsh-wsh-independent-jsign-vbs",
+      "id": "wsh-007-independent-jsign-vbs",
+      "decision": "WSH-007",
       "input": "wsh-independent-jsign.vbs",
       "command": [
         "verify",
@@ -28487,7 +28726,8 @@
       }
     },
     {
-      "id": "wsh-wsh-independent-jsign-wsf",
+      "id": "wsh-007-independent-jsign-wsf",
+      "decision": "WSH-007",
       "input": "wsh-independent-jsign.wsf",
       "command": [
         "verify",
@@ -28518,7 +28758,8 @@
       }
     },
     {
-      "id": "wsh-wsh-jsign-input-js",
+      "id": "wsh-011-independent-input-js",
+      "decision": "WSH-011",
       "input": "wsh-jsign-input.js",
       "command": [
         "verify",
@@ -28548,7 +28789,8 @@
       }
     },
     {
-      "id": "wsh-wsh-jsign-input-jse",
+      "id": "wsh-011-independent-input-jse",
+      "decision": "WSH-011",
       "input": "wsh-jsign-input.jse",
       "command": [
         "verify",
@@ -28578,7 +28820,8 @@
       }
     },
     {
-      "id": "wsh-wsh-jsign-input-vbe",
+      "id": "wsh-011-independent-input-vbe",
+      "decision": "WSH-011",
       "input": "wsh-jsign-input.vbe",
       "command": [
         "verify",
@@ -28608,7 +28851,8 @@
       }
     },
     {
-      "id": "wsh-wsh-jsign-input-vbs",
+      "id": "wsh-011-independent-input-vbs",
+      "decision": "WSH-011",
       "input": "wsh-jsign-input.vbs",
       "command": [
         "verify",
@@ -28638,7 +28882,8 @@
       }
     },
     {
-      "id": "wsh-wsh-jsign-input-wsf",
+      "id": "wsh-011-independent-input-wsf",
+      "decision": "WSH-011",
       "input": "wsh-jsign-input.wsf",
       "command": [
         "verify",
@@ -28668,7 +28913,8 @@
       }
     },
     {
-      "id": "wsh-wsh-jsign-utf8-bom-input-js",
+      "id": "wsh-011-independent-input-utf8-bom-js",
+      "decision": "WSH-011",
       "input": "wsh-jsign-utf8-bom-input.js",
       "command": [
         "verify",
@@ -28698,7 +28944,8 @@
       }
     },
     {
-      "id": "wsh-wsh-jsign-utf8-bom-input-vbs",
+      "id": "wsh-011-independent-input-utf8-bom-vbs",
+      "decision": "WSH-011",
       "input": "wsh-jsign-utf8-bom-input.vbs",
       "command": [
         "verify",
@@ -28728,7 +28975,8 @@
       }
     },
     {
-      "id": "wsh-wsh-jsign-utf8-bom-input-wsf",
+      "id": "wsh-011-independent-input-utf8-bom-wsf",
+      "decision": "WSH-011",
       "input": "wsh-jsign-utf8-bom-input.wsf",
       "command": [
         "verify",

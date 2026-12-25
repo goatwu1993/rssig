@@ -33,6 +33,7 @@ impl Wsh<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::string::ToString;
     fn fixture(name: &str) -> Vec<u8> {
         std::fs::read(
             Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/.."))
@@ -99,6 +100,92 @@ mod tests {
                     let (hash, expected) = cms.wsh_digest(kind).unwrap();
                     assert_ne!(artifact.digest(hash), expected);
                 }
+            }
+        }
+    }
+    /// WSH-006: every part of the signed content's type and SIP data is checked
+    /// by itself: the content type, the data type, the version, the UUID of the
+    /// script's own style, and each of the five reserved numbers.
+    #[test]
+    fn each_part_of_a_scripts_sip_data_is_checked_alone() {
+        let tlv = |tag: u8, body: &[u8]| {
+            assert!(body.len() < 128);
+            let mut out = vec![tag, u8::try_from(body.len()).unwrap()];
+            out.extend_from_slice(body);
+            out
+        };
+        const SIP: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 2, 1, 30];
+        let kinds = [
+            (Kind::VbScript, "good-wsh.vbs"),
+            (Kind::JScript, "good-wsh.js"),
+            (Kind::Wsf, "good-wsh.wsf"),
+        ];
+        for (kind, name) in kinds {
+            let bytes = fixture(name);
+            let script = Wsh::parse(&bytes, kind).unwrap();
+            let mut signed = crate::cms::SignedData::parse(script.signature()).unwrap();
+            let good = signed.wsh_digest(kind).unwrap();
+            for (other, _) in kinds {
+                assert_eq!(signed.wsh_digest(other).is_ok(), other == kind);
+            }
+            let digest = signed.content.children().unwrap()[1].full;
+            // The data type and the numbers around the UUID, the version first.
+            let content = |data_type: &[u8], uuid: &[u8], numbers: &[u8]| {
+                let mut sip = tlv(2, &numbers[..1]);
+                sip.extend(tlv(4, uuid));
+                for &number in &numbers[1..] {
+                    sip.extend(tlv(2, &[number]));
+                }
+                let data = [tlv(6, data_type), tlv(0x30, &sip)].concat();
+                tlv(0x30, &[&tlv(0x30, &data), digest].concat())
+            };
+            let uuid = kind.uuid();
+            let mut rows = vec![
+                (content(SIP, &uuid, &[1, 0, 0, 0, 0, 0]), None),
+                (
+                    content(&SIP[..9], &uuid, &[1, 0, 0, 0, 0, 0]),
+                    Some("invalid WSH SIP type"),
+                ),
+                (
+                    content(SIP, &uuid[..15], &[1, 0, 0, 0, 0, 0]),
+                    Some("invalid WSH SIP UUID"),
+                ),
+                (
+                    content(SIP, &uuid, &[2, 0, 0, 0, 0, 0]),
+                    Some("unsupported WSH SIP version"),
+                ),
+            ];
+            for field in 1..6 {
+                let mut numbers = [1, 0, 0, 0, 0, 0];
+                numbers[field] = 1;
+                rows.push((
+                    content(SIP, &uuid, &numbers),
+                    Some("invalid WSH SIP reserved field"),
+                ));
+            }
+            // A number too few and one too many.
+            for numbers in [&[1, 0, 0, 0, 0][..], &[1, 0, 0, 0, 0, 0, 0]] {
+                rows.push((content(SIP, &uuid, numbers), Some("")));
+            }
+            for (bytes, expected) in &rows {
+                let mut rest = bytes.as_slice();
+                signed.content = crate::der::take(&mut rest).unwrap();
+                match (signed.wsh_digest(kind), expected) {
+                    (Ok(digest), None) => assert_eq!(digest, good),
+                    (Err(error), Some(message)) => {
+                        assert!(error.to_string().contains(message), "{error}");
+                    }
+                    (result, _) => panic!("{expected:?}: {result:?}"),
+                }
+            }
+            // id-data (RFC 5652), 1.2.840.113549.1.7.1, and the SIP data type.
+            for other in [&[42, 134, 72, 134, 247, 13, 1, 7, 1][..], SIP] {
+                let mut signed = crate::cms::SignedData::parse(script.signature()).unwrap();
+                signed.content_type = other;
+                assert_eq!(
+                    signed.wsh_digest(kind).unwrap_err().to_string(),
+                    "not a WSH Authenticode signature"
+                );
             }
         }
     }
@@ -187,5 +274,33 @@ mod tests {
         let unsigned = crate::verify_wsh(&fixture("unsigned-wsh.vbs"), &options).unwrap_err();
         assert_eq!(unsigned.code, ErrorCode::Unsigned);
         assert_eq!(unsigned.stage, Stage::Wsh);
+    }
+    /// WSH-011: `verify_wsh` takes no name, so a script without a payload
+    /// prefix is unsigned to it, where a name's style reports what is wrong.
+    #[test]
+    fn without_a_name_a_script_with_no_payload_prefix_is_unsigned() {
+        let options = crate::VerifyOptions {
+            trust: None,
+            check_revocation: false,
+            allow_sha1: false,
+            require_critical_tsa_eku: false,
+            allow_countersignature_content_type: false,
+            now: 1_800_000_000,
+            signatures: crate::domain::SignaturePolicy::All,
+        };
+        for (text, name) in [
+            ("<job>\r\n<signature>\r\n</signature>\r\n</job>", "a.wsf"),
+            ("<job>\r\n<signature>\r\n</job>", "a.wsf"),
+            ("x\0y", "a.vbs"),
+            ("\u{e9}", "a.js"),
+        ] {
+            let unnamed = crate::verify_wsh(text.as_bytes(), &options).unwrap_err();
+            assert_eq!(unnamed.code, ErrorCode::Unsigned, "{text:?}");
+            assert_eq!(unnamed.stage, Stage::Wsh);
+            let named =
+                crate::verify::verify_with_hint(text.as_bytes(), Some(name), &options).unwrap_err();
+            assert_eq!(named.code, ErrorCode::InvalidWsh, "{text:?}");
+            assert_eq!(named.stage, Stage::Wsh);
+        }
     }
 }

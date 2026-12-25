@@ -1647,7 +1647,7 @@ fn appx_compressed_size() {
     );
 }
 
-/// What refuses XML over the limit of APPX-015 and WSH-001.
+/// What refuses XML over the limit of APPX-015 and WSH-010.
 const TOO_MANY_COMPARISONS: &str = "XML takes too many namespace and attribute comparisons to read";
 
 /// `file` is refused for its XML, trusted and with integrity only, under

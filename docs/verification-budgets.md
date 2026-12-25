@@ -425,7 +425,7 @@ would not support a position bound that keeps every result: a PowerShell or
 WSH signature block must end the file, but a marker anywhere else still makes
 detection choose that parser, which then rejects the file with the format's
 own error ([PowerShell](powershell.md) counts markers inside script text
-toward the single block; [WSH](wsh.md) rejects marker-like text in the body),
+toward the single block; [WSH](wsh.md) rejects a second begin or end marker anywhere),
 and RDP's `signscope` and `signature` properties may be on any line ([RDP](rdp.md): file property order is free). A bound
 would turn those `invalid_*` results into `unsupported_format`. Charging the
 scan instead would need detection to take the budget, and would make large

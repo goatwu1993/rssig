@@ -83,8 +83,8 @@ that.
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T011` | CAB-T010 docs: Trim the CAB entries over the word limit |
 | `NAVX` | `NAVX-T005` | NAVX-T004 test: Read the SIP identity of a NAVX file signed outside Microsoft's build |
-| `PS` | `PS-T004` | PS-T003 fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives (owner decision) |
-| `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
+| `PS` | `PS-T005` | PS-T004 docs: Correct what PS-006 says jsign reads without a byte order mark |
+| `WSH` | `WSH-T004` | WSH-T003 fix: Decide whether to accept scripts a source writes or signs and rssig refuses (owner decision) |
 | `RDP` | `RDP-T013` | RDP-T012 fix: Decide whether to accept spaces in `signature`, as in most public signed files (owner decision) |
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
@@ -788,8 +788,8 @@ that.
   `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work` still passes with the check (CMS-019) moved after that
   path: it takes the smallest crypto budget the file passes, which then holds the path's work too. Compare that budget with one
   of a file that builds no path, as `a_forbidden_signing_time_sets_a_signature_aside_before_its_paths` does. Found in TSA-T012.
-- [ ] **CMS-T021** test: Pin that a PowerShell, WSH, MSIX/AppX or MSI signature of another content type is rejected.
-  Each reader in `engine/src/cms.rs` (`script_digest`, `wsh_digest`, `appx_digest`,
+- [ ] **CMS-T021** test: Pin that a PowerShell, MSIX/AppX or MSI signature of another content type is rejected.
+  Each reader in `engine/src/cms.rs` (`script_digest`, `appx_digest`,
   `package_digest`) asks for an SpcIndirectDataContent by its type, and no engine, CLI or spec test fails with
   that check removed. The CAB one has `a_cab_signature_of_another_content_type_is_rejected`
   (`engine/src/cab.rs`), and the PE one a case. Found in CAB-T001.
@@ -929,7 +929,7 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for CLI-T001, INSPECT-T001, MSI-T001, WSH-T001,
+  Waits for CLI-T001, INSPECT-T001, MSI-T001,
   CRL-T027, TSA-T003 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
@@ -1345,7 +1345,7 @@ that.
   [parser-bounds.md](docs/parser-bounds.md) and the format indexes hold caps
   on ZIP, XML, MSI, RDP and script input that OpenSSL and Bouncy Castle
   cannot have; only the AppX publisher's 8,192 characters is known to be
-  Microsoft's ([limit-t027.md](docs/tasks/limit-t027.md#formats)). For the XML limit of APPX-015 and WSH-001 nobody counted real manifests, block maps and `.wsf` files, read ECMA-376 Part 2 and [MS-OE376] on content types, or found what `signtool` and Windows refuse.
+  Microsoft's ([limit-t027.md](docs/tasks/limit-t027.md#formats)). For the XML limit of APPX-015 and WSH-010 nobody counted real manifests, block maps and `.wsf` files, read ECMA-376 Part 2 and [MS-OE376] on content types, or found what `signtool` and Windows refuse.
 - [ ] **LIMIT-T026** test: Pin that `parse` of a PE inspects within LIMIT-008's budget.
   `inspect::pe` (`engine/src/inspect.rs`) builds its own `InspectionBudget`
   beside `inspect::cms`'s, and every LIMIT-008 case runs `parse --format cms`:
@@ -1395,11 +1395,6 @@ that.
   (owner decision). Read as UTF-8, non-ASCII text gives `invalid_powershell` (PS-005) or, if valid UTF-8, "file was
   modified" (PS-008); Windows can verify it. Accept it by an option, or name the cause. Get a Windows-signed file first.
 
-### WSH
-
-- [ ] **WSH-T001** refactor: Number the `WSH-` index. Fill
-  [docs/wsh-decisions.md](docs/wsh-decisions.md) from its skeleton.
-  It leaves `every_claimed_format_rejection_holds_under_integrity_only` (`tests/spec.rs`) fewer claimed cases than its floor of 100: restate that floor here.
 
 ### APPX
 
@@ -1528,7 +1523,7 @@ that.
   pinning cases, and link it from the README and from docs/boundaries.md, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of docs/architecture.md or AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
-  Waits for CLI-T001, INSPECT-T001, MSI-T001 and WSH-T001.
+  Waits for CLI-T001, INSPECT-T001 and MSI-T001.
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   docs/release.md, "Before 1.0.0", has the owner review each of them; they are in each PR's description under
   "Decided without asking", or `decided_without_asking` of its form. Say how DOC-T012 collects them.
@@ -1751,6 +1746,9 @@ that.
   behavior across PowerShell and PowerShell XML. Pin unsupported legacy
   encodings before adding decoders. No script execution, XMLDSig substitution,
   DTD/entity fetching, or script execution-policy claims.
+- [ ] **PS-T004** docs: Correct what PS-006 says jsign reads without a byte order mark.
+  Its command line passes no encoding, and PowerShell XML is then UTF-8, as WSH-002 says of a `.vbs`; Windows-1252
+  is what `--encoding UTF-8` gives (`SignableScript.java:93-109`). Check the entry's argument again. Found in WSH-T001.
 
 ### WSH
 
@@ -1759,6 +1757,9 @@ that.
   behavior across WSH scripts. Pin unsupported legacy encodings and
   encoded-script behavior before adding decoders. No script execution,
   DTD/entity fetching, or script execution-policy claims.
+- [ ] **WSH-T003** fix: Decide whether to accept scripts a source writes or signs and rssig refuses (owner decision).
+  Beyond ASCII with no byte order mark: jsign signs as UTF-8 or, as it says signtool does, Windows-1252 (WSH-002). A
+  `.wsf` of a `<package>`, or raw `<` or `&`, as Microsoft writes (WSH-005). A `.js` osslsigncode signs (WSH-006).
 
 ### RDP
 

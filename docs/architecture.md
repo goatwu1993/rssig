@@ -37,7 +37,7 @@ clock depends on `rssig-engine` alone.
 | `parse` | `no_std + alloc` PE/CAB/NAVX/CMS/script/RDP structures, typed parsing errors, and borrowed container digest chunks; no signature verification, trust, clocks, or file I/O. |
 | `parse/msi.rs` | Optional `msi`/`std` CFB structure, extracted signature streams, and generic canonical metadata/content input; no digest comparison or reports. |
 | `parse/appx.rs` / `parse/appx/zip.rs` | Optional `appx`/`std` ZIP/DEFLATE/XML structures, parts, component inputs, identities, bundle entries and lazy block-map views. |
-| `parse/xml.rs` | Optional `xml`, `core + alloc`: the one call of the XML parser, for a package's parts and a `.wsf`, after the limit on what their namespaces and attributes cost it (APPX-015, WSH-001). |
+| `parse/xml.rs` | Optional `xml`, `core + alloc`: the one call of the XML parser, for a package's parts and a `.wsf`, after the limit on what their namespaces and attributes cost it (APPX-015, WSH-010). |
 | `parse/signer.rs` | Borrowed untrusted CMS signer, identifier, attribute and content views; shared structural helpers preserve verification check order. |
 | `inspect` | Public, unverified inspection reports (`pe`, `cms`, `cab`, `navx`) projected from parser values, preserving raw DER, and `certificate`, the report of a certificate object. Never calls the verifier. |
 | `x509` | Public certificate and CRL objects (`Certificate`, `Crl`; LIB-T037): one decoded from DER through `oid`, with those bytes and readers that give a report's own types. A decoding, never a verdict; no verification returns one yet ([limit-t043.md](tasks/limit-t043.md#order-of-work)). |
