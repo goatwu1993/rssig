@@ -1798,8 +1798,8 @@ policy, a later file of the command, refused before only for
 `total_report_bytes`, can pass in the room this leaves. A file that newly passes
 takes room itself, so a later one that passed can be refused for it.
 
-A CRL source that keeps state from one file to the next, as the built-in one stays
-closed after a DNS timeout, is not asked for such a file. A later file, refused
+A CRL source that keeps state from one file to the next, as a reused
+`HttpCrlSource` stays closed after a DNS timeout, is not asked for such a file. A later file, refused
 before only because that request closed the source
 (`ErrorCode::CrlFetchAborted`, or another CRL error with
 `details.retrieval_aborted`), can now pass.
@@ -1908,6 +1908,57 @@ that first path failed as `ambiguous_issuer_keys`, at a root whose extension
 does not decode or at a work limit. `crl_distribution_points` returns
 `ErrorCode::InvalidCertificate` for such a cRLDistributionPoints.
 Integrity-only verification builds no path and does not change.
+
+#### An extension with a name that is no Unicode text does not decode
+
+A directoryName, or a name relative to a CRL issuer, holding a BMPString of odd
+length or with a surrogate unit, or a UTF8String that is not UTF-8, was compared by its bytes in an extension. The
+extension now does not decode (PATH-T069):
+
+- In the subjectAltName, nameConstraints, authorityKeyIdentifier or
+  cRLDistributionPoints of a signer, timestamp signer, RDP signer, intermediate
+  or configured root, the path fails as
+  [above](#a-certificate-extension-with-a-field-repeated-or-out-of-order-fails-the-path)
+  ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)).
+  A CRL whose separate signer has such a certificate is not used, so a file only
+  that CRL revoked can verify by the issuer's own. A timestamp whose `tsa` name
+  has to be looked for in such a subjectAltName is `ErrorCode::InvalidTimestamp`,
+  under integrity-only verification too.
+- In a CRL's issuingDistributionPoint, the CRL clears no certificate, alone
+  `ErrorCode::InvalidCrl`, and what it lists does not count, so a certificate
+  only it revoked can verify by another CRL (CRL-013), unless it is the issuer's
+  own and that one another key's (CRL-007).
+- In a certificate's issuerAltName, no CRL covers the certificate by an entry of
+  it, and the listing of any CRL with a named issuingDistributionPoint counts, unless
+  its role flags exclude the certificate (CRL-010).
+- A CRL so left unused neither counts nor blocks, whoever signed it, but for the
+  exception above and a listing that keeps an earlier one from being judged by
+  the signing time (TIME-015). That holds also where it gave the status of a CRL
+  signer or an intermediate, and a source can be asked where it was not. A file
+  refused before as `certificate_revoked`, `ambiguous_issuer_keys`,
+  `invalid_crl` (for more than 16 issuer-relative points) or for a damaged
+  root's `malformed_extension` can so verify by the other CRLs or another path,
+  and a revocation in a readable CRL is lost where only an unused CRL cleared
+  that CRL's signer.
+- Under `--signatures any`, a signature that fails for such a certificate no
+  longer reaches a work limit that failed the file, which can verify by another
+  signature.
+- A signature or file so refused takes less room of the command line's
+  `report_bytes` and `total_report_bytes`, and asks no CRL source, so that a
+  file refused only for that room, or a later one refused only because its
+  request closed a source the caller reuses, can pass.
+
+`crl_distribution_points` returns `ErrorCode::InvalidCertificate` for such a
+cRLDistributionPoints.
+
+#### A DNS timeout of one file closes the CRL source of no other
+
+With `--fetch-crls`, a DNS lookup that hung for its whole wait, or the fourth one
+cut short, left each later file of the command that needed a CRL
+`ErrorCode::CrlFetchAborted`. The command
+line now makes an `HttpCrlSource` for each file, so a later file is asked for and
+can pass; where DNS keeps hanging, each file waits its own five seconds. A source
+your code reuses, or gives to `run_with_crl_source`, is as before (CRL-039).
 
 #### An email name must be within an rfc822Name constraint
 
@@ -3111,7 +3162,7 @@ first point it fetches, and past its cap answers that point with an `abort`.
 at the start of each verification that may ask the source. `HttpCrlSource`
 uses it to start its allowances (64 source requests, 64 distinct URLs, 16 HTTP requests, 32 MiB,
 16 MiB of kept bodies returned again, 30 seconds from its first fetch) and its memory of each
-URL's outcome afresh, so one instance can serve many files; the CLI relies on this.
+URL's outcome afresh, so one instance can serve many files; the CLI makes one for each file.
 The engine counts no requests to a source (CRL-039), so a source of your own
 that wants a cap enforces it, and reports the call past it as `abort`. One that
 keeps per-verification allowances should do the
@@ -3119,7 +3170,7 @@ same; the default does nothing, and a source that delegates to another must
 forward it. A DNS timeout that used the lookup's whole five-second wait closes the built-in
 source for good, whatever a later verification does; one cut short by the
 verification's deadline spends only that verification (the fourth such lookup
-in a run closes the source too).
+of a source closes it too).
 
 Results: missing evidence is `revocation_unknown` (with each problem in
 `crl_retrieval.failures`) or `crl_fetch_aborted` when an aborted source left a

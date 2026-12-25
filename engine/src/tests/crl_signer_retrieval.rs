@@ -1720,3 +1720,185 @@ fn the_last_verification_has_the_crls_the_source_gave() {
     // Which does not hold what the first read beside its own.
     assert_eq!(budget.trust.holds(), [false, false]);
 }
+
+/// CRL-013 (PATH-T069): an issuer's own partition whose scope has a name that is
+/// no Unicode text is no usable CRL, so a source is asked beside another key's
+/// listing, and its newer clean CRL decides.
+#[test]
+fn a_partition_left_unused_for_a_name_keeps_no_source_from_being_asked() {
+    let (signer, issuer, other) = keys(0);
+    let uri = tlv(0x86, b"http://crl.invalid/a.crl");
+    struct Fresh(Vec<u8>, usize);
+    impl CrlSource for Fresh {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.1 += 1;
+            Ok(CrlResponse::new().with_crl(SourcedCrl::new(self.0.clone())))
+        }
+    }
+    let at = |when: u64, listed: bool, key: u8, extra: Vec<x509_cert::ext::Extension>| {
+        crl_under(
+            &forge::name("X0"),
+            key,
+            [vec![naming(key)], extra].concat(),
+            |tbs| {
+                tbs.this_update = tm(when);
+                if listed {
+                    tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+                        serial_number: SerialNumber::from(signer),
+                        revocation_date: tm(NOW - 100),
+                        crl_entry_extensions: None,
+                    }]);
+                }
+            },
+        )
+    };
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    for (text, expected) in [(&b"a"[..], (revoked, 0)), (&[b'a', 0xff], (Ok(()), 1))] {
+        let attribute = seq(&[vec![6, 3, 0x55, 4, 3], tlv(0x0c, text)]);
+        let name = tlv(0xa4, &seq(&[tlv(0x31, &attribute)]));
+        let value = seq(&[tlv(0xa0, &tlv(0xa0, &[uri.clone(), name].concat()))]);
+        let idp = x509_cert::ext::Extension {
+            extn_id: "2.5.29.28".parse().unwrap(),
+            critical: true,
+            extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+        };
+        let file = pe_of(&signature(0, Pointed, &[]));
+        let mut store = TrustStore::default();
+        store
+            .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+            .unwrap();
+        store.add_crl(&crl("R", ROOT, None)).unwrap();
+        store
+            .add_crl(&at(NOW - 50, false, issuer, vec![idp]))
+            .unwrap();
+        store.add_crl(&at(NOW - 40, true, other, vec![])).unwrap();
+        let mut source = Fresh(at(NOW - 5, false, issuer, vec![]), 0);
+        let options = opts(Some(&store), true);
+        let result = retrieve(
+            &file,
+            crate::format::detect(&file, None),
+            &options,
+            &mut source,
+            &Budget::default(),
+        );
+        let said = result.map(|_| ()).map_err(|error| error.code);
+        assert_eq!((said, source.1), expected, "{text:02x?}");
+    }
+}
+
+/// PATH-013 (PATH-T069): a signature whose signer has a name that is no Unicode
+/// text fails before the work of its path, so a limit only that work reaches
+/// (LIMIT-011) fails no file that another signature passes under `any`.
+#[test]
+fn under_any_a_signer_refused_for_a_name_reaches_no_work_limit() {
+    const NAMED: u8 = 99;
+    let (signer, issuer, _) = keys(0);
+    let numbered = |mut cert: Cert, serial| {
+        cert.serial = tlv(2, &[serial]);
+        cert
+    };
+    let limit = Err(ErrorCode::ResourceLimitExceeded);
+    let path = Err(ErrorCode::CertificateChainInvalid);
+    for (policy, broken) in [(Any, Ok(())), (All, path)] {
+        for (text, expected) in [(&b"a"[..], limit), (&[b'a', 0xff], broken)] {
+            let name = tlv(
+                0xa4,
+                &seq(&[tlv(0x31, &seq(&[vec![6, 3, 0x55, 4, 3], tlv(0x0c, text)]))]),
+            );
+            let mut leaf = Cert::leaf("signer", signer, "X0", issuer);
+            leaf.extensions.as_mut().unwrap().push(forge::extension(
+                &[0x55, 0x1d, 17],
+                false,
+                &seq(&[name]),
+            ));
+            let der = leaf.der();
+            let mut certificates = vec![
+                der.clone(),
+                numbered(Cert::ca("X0", issuer, "R", ROOT), issuer).der(),
+            ];
+            certificates.extend((110..119).map(|key| {
+                let mut cert = numbered(Cert::ca("X0", key, "R", ROOT), key);
+                cert.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
+                cert.der()
+            }));
+            let signs = Signs { der, key: signer };
+            let file = pe_of(&authenticode(
+                &signs,
+                &certificates,
+                &[signature(1, Whole, &[])],
+            ));
+            let clean = crl_under(&forge::name("X0"), 118, vec![naming(NAMED)], |_| {});
+            let mut store = TrustStore::default();
+            store
+                .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+                .unwrap();
+            store.add_crl(&crl("R", ROOT, None)).unwrap();
+            store.add_crl(&clean).unwrap();
+            store.add_crl(&own(1, false)).unwrap();
+            let options = VerifyOptions {
+                signatures: policy,
+                ..opts(Some(&store), true)
+            };
+            let said = crate::verify::verify(&file, &options);
+            let said = said.map(|_| ()).map_err(|error| error.error().code);
+            assert_eq!(said, expected, "{policy:?} {text:02x?}");
+        }
+    }
+}
+
+/// PATH-013, CRL-039 (PATH-T069): a file refused for a name that is no Unicode
+/// text asks no source, so it no longer closes one that keeps its state from file
+/// to file, and a later file can pass.
+#[test]
+fn a_signer_refused_for_a_name_leaves_the_source_open_for_a_later_file() {
+    struct Closes {
+        hangs: bool,
+        closed: bool,
+    }
+    impl CrlSource for Closes {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.closed |= self.hangs;
+            if self.closed {
+                return Err(CrlSourceError::new(CrlSourceErrorKind::Abort, "closed"));
+            }
+            Ok(CrlResponse::new().with_crl(SourcedCrl::new(own(1, false))))
+        }
+    }
+    let (signer, issuer, _) = keys(0);
+    let mut store = TrustStore::default();
+    store
+        .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+        .unwrap();
+    store.add_crl(&crl("R", ROOT, None)).unwrap();
+    let aborted = Err(ErrorCode::CrlFetchAborted);
+    let refused = Err(ErrorCode::CertificateChainInvalid);
+    for (text, first, later) in [
+        (&b"a"[..], aborted, aborted),
+        (&[b'a', 0xff], refused, Ok(())),
+    ] {
+        let attribute = seq(&[vec![6, 3, 0x55, 4, 3], tlv(0x0c, text)]);
+        let name = tlv(0xa4, &seq(&[tlv(0x31, &attribute)]));
+        let der = Cert::leaf("signer", signer, "X0", issuer)
+            .with(forge::extension(&forge::id_ce(17), false, &seq(&[name])))
+            .der();
+        let signs = Signs {
+            der: der.clone(),
+            key: signer,
+        };
+        let certificates = [der, Cert::ca("X0", issuer, "R", ROOT).der()];
+        let file = pe_of(&authenticode(&signs, &certificates, &[]));
+        let options = opts(Some(&store), true);
+        let mut source = Closes {
+            hangs: true,
+            closed: false,
+        };
+        let mut said = |file: &[u8], hangs| {
+            source.hangs = hangs;
+            crate::retrieval::verify_with_crl_source(file, None, &options, &mut source)
+                .map(|_| ())
+                .map_err(|error| error.error().code)
+        };
+        assert_eq!(said(&file, true), first, "{text:02x?}");
+        assert_eq!(said(&pe_of(&signature(1, Whole, &[])), false), later);
+    }
+}

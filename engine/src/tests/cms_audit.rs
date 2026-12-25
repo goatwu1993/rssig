@@ -727,8 +727,8 @@ fn a_guarded_attribute_hides_no_other_error() {
 }
 
 /// CMS-023 is judged before a CRL source is asked (CRL-011), so a refused file
-/// no longer closes a source that keeps its state for the command, as a hanging
-/// DNS lookup closes the built-in one (CRL-039), and a later file can pass.
+/// no longer closes a source that keeps its state from file to file, as a hanging
+/// DNS lookup closes a reused built-in one (CRL-039), and a later file can pass.
 #[cfg(feature = "retrieval")]
 #[test]
 fn a_guarded_attribute_leaves_the_crl_source_open_for_a_later_file() {

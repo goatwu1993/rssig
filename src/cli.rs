@@ -398,6 +398,38 @@ mod tests {
     // The specification runner's list, shared without widening the public API.
     include!("cli/path_options.rs");
 
+    /// CRL-039: each file has a built-in CRL source of its own, so a DNS
+    /// timeout of one closes nothing for the next, whose own lookup is made and
+    /// not answered by a closed source.
+    #[test]
+    fn a_dns_timeout_of_one_file_closes_no_source_for_the_next() {
+        let path = |name: &str| format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+        let (root, file) = (path("root.der"), path("good-crl-dp-public-name.exe"));
+        let arguments = [
+            "rssig",
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            &root,
+            "--fetch-crls",
+            "--time",
+            "1800000000",
+            &file,
+            &file,
+        ];
+        crate::crl::DNS_HANGS.set(true);
+        let mut output = Vec::new();
+        super::run(arguments, &mut output).unwrap();
+        crate::crl::DNS_HANGS.set(false);
+        let output: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        for result in output["results"].as_array().unwrap() {
+            let error = &result["error"];
+            assert_eq!(error["code"], "crl_fetch_aborted", "{result:#}");
+            let failures = error["details"]["crl_retrieval"]["failures"].to_string();
+            assert!(failures.contains("CRL DNS deadline exceeded"), "{result:#}");
+        }
+    }
+
     #[test]
     fn path_options_match_the_cli_definition() {
         // Every name, alias and short form of each option whose value Clap

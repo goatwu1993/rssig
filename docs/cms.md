@@ -773,7 +773,7 @@ It is judged after the signature's timestamp and both certificate paths, so it
 spares no work that a limit counts and an earlier failure stays the error, but
 before a CRL source is asked (CRL-011); the signer comes before its timestamp's. Which
 certificate a signingCertificate names is not checked. A file refused only for
-size (LIMIT-007), or because an earlier file closed the CRL source (CRL-039),
+size (LIMIT-007), or because an earlier one closed a CRL source they share (CRL-039),
 can pass where this rule refuses a signature or file.
 
 - **Status:** Decided
