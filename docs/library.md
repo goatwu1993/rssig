@@ -1311,6 +1311,34 @@ has a name rssig does not know is `ErrorCode::UnsupportedRdpScope` wherever
 spaces stand in the value; with one at its end it was `ErrorCode::InvalidRdp`.
 `Rdp::decoded_text` keeps the spaces.
 
+#### A misplaced, repeated or contradicting ESS or cmsAlgorithmProtect attribute is refused
+
+A signature verified whose signer has a signingCertificate,
+signingCertificateV2, receiptRequest or cmsAlgorithmProtect attribute among its
+unsigned attributes, twice or with two values, or a cmsAlgorithmProtect that
+names another digest or signature algorithm than the signer's. It is now
+`ErrorCode::InvalidSignature` at `Stage::Cms`, or `ErrorCode::InvalidTimestamp`
+at `Stage::Timestamp` when the signer is its timestamp's
+([CMS-023](cms.md#cms-023-an-ess-or-cmsalgorithmprotect-attribute-is-signed-occurs-once-and-names-the-signers-algorithms)).
+A signature that failed for another check keeps that error. With a CRL source,
+such a file is refused before the source is asked, where it could have
+the error of a CRL that is missing or cannot be used, such as
+`ErrorCode::RevocationUnknown`, or `ErrorCode::CertificateRevoked` where another
+path only lacked a CRL. Sign such a file again, unless its certificate is revoked.
+
+With `--signatures any`, the command line reports such a signature as a failure
+in place of its whole report. A file it refused only for `report_bytes` or
+`total_report_bytes` can then pass through another signature. Under either
+policy, a later file of the command, refused before only for
+`total_report_bytes`, can pass in the room this leaves. A file that newly passes
+takes room itself, so a later one that passed can be refused for it.
+
+A CRL source that keeps state from one file to the next, as the built-in one stays
+closed after a DNS timeout, is not asked for such a file. A later file, refused
+before only because that request closed the source
+(`ErrorCode::CrlFetchAborted`, or another CRL error with
+`details.retrieval_aborted`), can now pass.
+
 #### A second signingTime value is refused in every signer
 
 A signature whose signer holds two values in its signed signingTime attribute

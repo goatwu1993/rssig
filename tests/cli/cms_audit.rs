@@ -277,6 +277,128 @@ fn an_attribute_sits_only_where_rfc_5652_allows_it() {
 }
 
 #[test]
+fn a_guarded_attribute_is_signed_once_and_names_the_signers_algorithms() {
+    // CMS-023: an ESS signing-certificate or receipt-request attribute or a
+    // cmsAlgorithmProtect, in every SignerInfo rssig verifies; a timestamp's
+    // signer fails as its timestamp does.
+    let args = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+    ];
+    for file in [
+        "good-cms-ess-attributes.exe",
+        "good-cms-algorithm-protect-parameters.exe",
+    ] {
+        let out = run_fixture(file, &args);
+        assert_eq!(out.exit_code, 0, "{file}: {}", out.json);
+    }
+    for (file, code, stage, detail) in [
+        (
+            "bad-cms-unsigned-signing-certificate.exe",
+            "invalid_signature",
+            "cms",
+            "signingCertificate must be a signed attribute",
+        ),
+        (
+            "bad-cms-duplicate-signing-certificate-v2.exe",
+            "invalid_signature",
+            "cms",
+            "signingCertificateV2 must occur once",
+        ),
+        (
+            "bad-cms-receipt-request-two-values.exe",
+            "invalid_signature",
+            "cms",
+            "receiptRequest must have one value",
+        ),
+        (
+            "bad-cms-algorithm-protect-digest.exe",
+            "invalid_signature",
+            "cms",
+            "cmsAlgorithmProtect names another digest algorithm",
+        ),
+        (
+            "bad-cms-algorithm-protect-signature.exe",
+            "invalid_signature",
+            "cms",
+            "cmsAlgorithmProtect names another signature algorithm",
+        ),
+        (
+            "bad-cms-algorithm-protect-mac.exe",
+            "invalid_signature",
+            "cms",
+            "cmsAlgorithmProtect is malformed",
+        ),
+        (
+            "bad-cms-algorithm-protect-digest-beside-nested.exe",
+            "invalid_signature",
+            "cms",
+            "cmsAlgorithmProtect names another digest algorithm",
+        ),
+        (
+            "bad-cms-nested-algorithm-protect-digest.exe",
+            "invalid_signature",
+            "cms",
+            "cmsAlgorithmProtect names another digest algorithm",
+        ),
+        (
+            "bad-rfc3161-token-algorithm-protect-digest.exe",
+            "invalid_timestamp",
+            "timestamp",
+            "cmsAlgorithmProtect names another digest algorithm",
+        ),
+        (
+            "bad-countersignature-unsigned-signing-certificate.exe",
+            "invalid_timestamp",
+            "timestamp",
+            "signingCertificate must be a signed attribute",
+        ),
+        (
+            "bad-rdp-countersignature-algorithm-protect-digest.rdp",
+            "invalid_timestamp",
+            "timestamp",
+            "cmsAlgorithmProtect names another digest algorithm",
+        ),
+        (
+            "bad-rdp-unsigned-signing-certificate.rdp",
+            "invalid_signature",
+            "cms",
+            "signingCertificate must be a signed attribute",
+        ),
+    ] {
+        let out = run_fixture(file, &args);
+        assert_eq!(out.exit_code, 1, "{file}: {}", out.json);
+        let error = &out.json["results"][0]["error"];
+        assert_eq!(error["code"], code, "{file}: {error}");
+        assert_eq!(error["stage"], stage, "{file}: {error}");
+        assert!(
+            error["detail"].as_str().unwrap().contains(detail),
+            "{file}: {error}"
+        );
+    }
+    // The signature that carries it fails alone: under `any` the one beside
+    // it still passes the file (POLICY-001).
+    let mut any = args.to_vec();
+    any.extend(["--signatures", "any"]);
+    for (file, failed) in [
+        ("bad-cms-algorithm-protect-digest-beside-nested.exe", 0),
+        ("bad-cms-nested-algorithm-protect-digest.exe", 1),
+    ] {
+        let out = run_fixture(file, &any);
+        assert_eq!(out.exit_code, 0, "{file}: {}", out.json);
+        let outcomes = &out.json["results"][0]["signature_outcomes"];
+        assert_eq!(outcomes[failed]["error"]["code"], "invalid_signature");
+        assert_eq!(outcomes[1 - failed]["verified"], true, "{outcomes}");
+    }
+}
+
+#[test]
 fn legacy_countersignature_content_type() {
     // CMS-006 and POLICY-006: a countersignature must omit contentType unless
     // `--allow-countersignature-content-type` lets a legacy Authenticode one

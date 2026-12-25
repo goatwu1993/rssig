@@ -9538,6 +9538,163 @@
       ]
     },
     {
+      "file": "good-cms-ess-attributes.exe",
+      "sha256": "b72efb2c533b5ad5621463c728ac75fb47d00a230384894a82055bd073101b84",
+      "bytes": 2352,
+      "description": "CMS-023: one signed signingCertificate, signingCertificateV2, receiptRequest and cmsAlgorithmProtect, which names the signer's algorithms. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-023-good-each-attribute-once"
+      ]
+    },
+    {
+      "file": "good-cms-algorithm-protect-parameters.exe",
+      "sha256": "e990221421f4340cf0ceb5c230d23b3d8d34441064c0d032135f04df8179f3dd",
+      "bytes": 2224,
+      "description": "CMS-023: a signed cmsAlgorithmProtect that names the signer's algorithms, SHA-256 without parameters where the signer has NULL ones and ecdsa-with-SHA256 with NULL ones where the signer has none. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-023-good-algorithm-protect-null-or-absent-parameters"
+      ]
+    },
+    {
+      "file": "bad-cms-unsigned-signing-certificate.exe",
+      "sha256": "8f0f840dbeeeff891e940f1c2394ba052c3a2b49db19ed718f307a045e51499f",
+      "bytes": 2224,
+      "description": "CMS-023: a signingCertificate among the primary signer's unsigned attributes. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-023-bad-unsigned-signing-certificate",
+        "cms-023-integrity-only-rejects-an-unsigned-signing-certificate"
+      ]
+    },
+    {
+      "file": "bad-cms-duplicate-signing-certificate-v2.exe",
+      "sha256": "61eaefadeda246c2857e5b8f916bd31eb0ab1a102afac022b4eb86c1a0da9b34",
+      "bytes": 2296,
+      "description": "CMS-023: two signed signingCertificateV2 attributes. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-023-bad-duplicate-signing-certificate-v2"
+      ]
+    },
+    {
+      "file": "bad-cms-receipt-request-two-values.exe",
+      "sha256": "f60d16f65283397e424eb531685e023c2ecb15dd7bb027bb27eb7a6da6768ee3",
+      "bytes": 2216,
+      "description": "CMS-023: a signed receiptRequest with two values, in DER order. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-023-bad-receipt-request-two-values"
+      ]
+    },
+    {
+      "file": "bad-cms-algorithm-protect-digest.exe",
+      "sha256": "85a29da30707128ed5dbb30116e1b0d413f9c4c6755372c1ad3376b2e2bac15d",
+      "bytes": 2224,
+      "description": "CMS-023: a signed cmsAlgorithmProtect that names SHA-384, where the signer uses SHA-256. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-023-bad-algorithm-protect-digest"
+      ]
+    },
+    {
+      "file": "bad-cms-algorithm-protect-signature.exe",
+      "sha256": "ef89fa1303bececcca3b7997dd1cf6633f8247d4cfb15da5b1ccf9b60cade745",
+      "bytes": 2224,
+      "description": "CMS-023: a signed cmsAlgorithmProtect that names ecdsa-with-SHA384, where the signer uses ecdsa-with-SHA256. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-023-bad-algorithm-protect-signature"
+      ]
+    },
+    {
+      "file": "bad-cms-algorithm-protect-mac.exe",
+      "sha256": "5fdc33428d92ca774a55a7a872a564b4a07a7cf549232a291a1072414eb3a213",
+      "bytes": 2224,
+      "description": "CMS-023: a signed cmsAlgorithmProtect whose second algorithm has the tag of a MAC algorithm. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-023-bad-algorithm-protect-mac"
+      ]
+    },
+    {
+      "file": "bad-cms-algorithm-protect-digest-beside-nested.exe",
+      "sha256": "5a1034e7bb6e11ddd0b9f9a94013fee4ad35b45fe8dce296ac1a66e30ab323dd",
+      "bytes": 3392,
+      "description": "CMS-023: a primary signer whose signed cmsAlgorithmProtect names SHA-384 where it uses SHA-256, beside the nested signature of good-nested.exe, which verifies. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-nested.exe",
+      "cases": [
+        "cms-023-all-rejects-a-primary-beside-a-valid-nested-signature",
+        "cms-023-any-accepts-the-valid-nested-signature-beside-the-primary"
+      ]
+    },
+    {
+      "file": "bad-cms-nested-algorithm-protect-digest.exe",
+      "sha256": "0edfa6e78546b060253a91d8427756575f8502b9a3bf8e81020957a4becdb5fc",
+      "bytes": 3392,
+      "description": "CMS-023: the nested signature of good-nested.exe with a signed cmsAlgorithmProtect that names SHA-384 where its signer uses SHA-256; the primary verifies. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-nested.exe",
+      "cases": [
+        "cms-023-all-rejects-a-nested-signature",
+        "cms-023-any-accepts-the-primary-beside-a-nested-signature"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-token-algorithm-protect-digest.exe",
+      "sha256": "f7ec19deae2733b686b3dcd392a06666f5da663fcbe517dcad2ca650ab9fb09e",
+      "bytes": 3808,
+      "description": "CMS-023: an RFC 3161 token whose signer has a signed cmsAlgorithmProtect that names SHA-384 where it uses SHA-256. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "cms-023-bad-rfc3161-token-algorithm-protect-digest"
+      ]
+    },
+    {
+      "file": "bad-countersignature-unsigned-signing-certificate.exe",
+      "sha256": "b152549529d3259c940565df1a7af83200f3427b6bcdbc513fb062b67cf8507d",
+      "bytes": 2888,
+      "description": "CMS-023: a legacy PKCS#9 countersignature with a signingCertificate among its unsigned attributes. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-countersignature.exe",
+      "cases": [
+        "cms-023-bad-countersignature-unsigned-signing-certificate"
+      ]
+    },
+    {
+      "file": "bad-rdp-unsigned-signing-certificate.rdp",
+      "sha256": "c348dd606997484fe79d8bc2aa181294b5971d640a19728d36cf1baf7652b585",
+      "bytes": 1558,
+      "description": "CMS-023: the RDP signer of good.rdp, which has no signed attributes, with a signingCertificate among its unsigned attributes; no connections or client execution. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good.rdp",
+      "cases": [
+        "cms-023-bad-rdp-unsigned-signing-certificate"
+      ]
+    },
+    {
+      "file": "bad-rdp-countersignature-algorithm-protect-digest.rdp",
+      "sha256": "76cc51a7a8b038e3306c6f47f00209f1e9dadec0026d7bc7abe40f082027ef21",
+      "bytes": 2430,
+      "description": "CMS-023: a legacy countersignature on an RDP signer with a signed cmsAlgorithmProtect that names SHA-384 where the countersigner uses SHA-256; no connections or client execution. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
+      "paired_good": "good-rdp-countersignature.rdp",
+      "cases": [
+        "cms-023-bad-rdp-countersignature-algorithm-protect-digest"
+      ]
+    },
+    {
       "file": "good-cms-signed-nested.exe",
       "sha256": "05d37f8da49238f591d6cb00e9e0b0368604e3e1a1b3e92f085574e44e7f328c",
       "bytes": 4504,

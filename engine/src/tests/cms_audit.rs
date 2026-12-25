@@ -291,6 +291,528 @@ fn regenerate_attribute_placement_fixtures() {
     regenerate("cms_audit::write_attribute_placement");
 }
 
+const SIGNING_CERTIFICATE: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 12];
+const SIGNING_CERTIFICATE_V2: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 47];
+const RECEIPT_REQUEST: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 1];
+const ALGORITHM_PROTECT: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 52];
+/// ecdsa-with-SHA256 and ecdsa-with-SHA384.
+const ECDSA_SHA256: &[u8] = &[42, 134, 72, 206, 61, 4, 3, 2];
+const ECDSA_SHA384: &[u8] = &[42, 134, 72, 206, 61, 4, 3, 3];
+/// SHA-384.
+const SHA384: &[u8] = &[96, 134, 72, 1, 101, 3, 4, 2, 2];
+
+/// A CMSAlgorithmProtection (RFC 6211 section 2) of a digest algorithm and
+/// of the fields of another algorithm under the implicit tag `tag`: 0xa1 for a
+/// signature algorithm, 0xa2 for a MAC one.
+fn algorithm_protection(digest: Vec<u8>, tag: u8, algorithm: &[u8]) -> Vec<u8> {
+    seq(&[digest, tlv(tag, algorithm)])
+}
+
+/// The one that names what `signer_info` signs with.
+fn right_protection() -> Vec<u8> {
+    algorithm_protection(sha256_alg(), 0xa1, &oid(ECDSA_SHA256))
+}
+
+/// A SigningCertificate or SigningCertificateV2 whose one ESSCertID holds
+/// `hash`, which names no certificate: nothing reads it.
+fn ess_certificate(hash: &[u8]) -> Vec<u8> {
+    seq(&[seq(&[seq(&[tlv(4, hash)])])])
+}
+
+/// The four attributes of CMS-023 with a value each may have.
+fn guarded_attributes() -> [(&'static str, &'static [u8], Vec<u8>); 4] {
+    [
+        (
+            "signingCertificate",
+            SIGNING_CERTIFICATE,
+            ess_certificate(&[1; 20]),
+        ),
+        (
+            "signingCertificateV2",
+            SIGNING_CERTIFICATE_V2,
+            ess_certificate(&[2; 32]),
+        ),
+        // A ReceiptRequest: a content identifier, allReceipts and no name.
+        (
+            "receiptRequest",
+            RECEIPT_REQUEST,
+            seq(&[tlv(4, &[3]), tlv(0x80, &[0]), seq(&[])]),
+        ),
+        ("cmsAlgorithmProtect", ALGORITHM_PROTECT, right_protection()),
+    ]
+}
+
+/// CMS-023: the four attributes, well-formed in the good fixtures and each
+/// rule broken once in the bad ones. Each is correctly signed and differs only
+/// by those attributes from the good fixture its builder makes without them.
+fn guarded_attribute_fixtures() -> Vec<(&'static str, Vec<u8>)> {
+    let [certificate, certificate_v2, receipt, protection] =
+        guarded_attributes().map(|(_, id, value)| attr(id, value));
+    let protect = |value| attr(ALGORITHM_PROTECT, value);
+    let other_digest = || {
+        protect(algorithm_protection(
+            seq(&[oid(SHA384)]),
+            0xa1,
+            &oid(ECDSA_SHA256),
+        ))
+    };
+    let mut requests = [&[3u8], &[4u8]].map(|id| seq(&[tlv(4, id), tlv(0x80, &[0]), seq(&[])]));
+    requests.sort();
+    vec![
+        (
+            "good-cms-ess-attributes.exe",
+            signed_pe(
+                vec![
+                    certificate.clone(),
+                    certificate_v2.clone(),
+                    receipt,
+                    protection,
+                ],
+                vec![],
+            ),
+        ),
+        (
+            "good-cms-algorithm-protect-parameters.exe",
+            signed_pe(
+                vec![protect(algorithm_protection(
+                    seq(&[oid(&[96, 134, 72, 1, 101, 3, 4, 2, 1])]),
+                    0xa1,
+                    &[oid(ECDSA_SHA256), vec![5, 0]].concat(),
+                ))],
+                vec![],
+            ),
+        ),
+        (
+            "bad-cms-unsigned-signing-certificate.exe",
+            signed_pe(vec![], vec![certificate.clone()]),
+        ),
+        (
+            "bad-cms-duplicate-signing-certificate-v2.exe",
+            signed_pe(
+                vec![
+                    certificate_v2,
+                    attr(SIGNING_CERTIFICATE_V2, ess_certificate(&[4; 32])),
+                ],
+                vec![],
+            ),
+        ),
+        (
+            "bad-cms-receipt-request-two-values.exe",
+            signed_pe(vec![attr(RECEIPT_REQUEST, requests.concat())], vec![]),
+        ),
+        (
+            "bad-cms-algorithm-protect-digest.exe",
+            signed_pe(vec![other_digest()], vec![]),
+        ),
+        (
+            "bad-cms-algorithm-protect-signature.exe",
+            signed_pe(
+                vec![protect(algorithm_protection(
+                    sha256_alg(),
+                    0xa1,
+                    &oid(ECDSA_SHA384),
+                ))],
+                vec![],
+            ),
+        ),
+        (
+            "bad-cms-algorithm-protect-mac.exe",
+            signed_pe(
+                vec![protect(algorithm_protection(
+                    sha256_alg(),
+                    0xa2,
+                    &oid(ECDSA_SHA256),
+                ))],
+                vec![],
+            ),
+        ),
+        (
+            "bad-cms-algorithm-protect-digest-beside-nested.exe",
+            signed_pe(vec![other_digest()], vec![nested_signature(vec![])]),
+        ),
+        (
+            "bad-cms-nested-algorithm-protect-digest.exe",
+            signed_pe(vec![], vec![nested_signature(vec![other_digest()])]),
+        ),
+        (
+            "bad-rfc3161-token-algorithm-protect-digest.exe",
+            rfc3161_pe_signed(cms::TST_INFO, vec![other_digest()]),
+        ),
+        (
+            "bad-countersignature-unsigned-signing-certificate.exe",
+            countersigned_pe_attributes(
+                vec![attr(SIGNING_TIME, utc_time(NOW))],
+                vec![certificate.clone()],
+            ),
+        ),
+        (
+            "bad-rdp-unsigned-signing-certificate.rdp",
+            rdp_unsigned(false, vec![certificate]),
+        ),
+        (
+            "bad-rdp-countersignature-algorithm-protect-digest.rdp",
+            rdp_countersigned(vec![other_digest()]),
+        ),
+    ]
+}
+
+pub(super) fn write_guarded_attributes(out: &mut Generated) {
+    for (name, bytes) in guarded_attribute_fixtures() {
+        out.put(name, bytes);
+    }
+}
+
+#[test]
+fn guarded_attribute_fixtures_are_what_their_builders_make() {
+    // `attribute_placement_fixtures_differ_only_by_the_attribute` holds the
+    // same builders to the good fixtures they make without an attribute.
+    for (name, bytes) in guarded_attribute_fixtures() {
+        let committed = std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+        assert!(bytes == committed, "{name} is not what its builder makes");
+    }
+}
+
+#[test]
+#[ignore = "explicit fixture maintenance"]
+fn regenerate_guarded_attribute_fixtures() {
+    regenerate("cms_audit::write_guarded_attributes");
+}
+
+#[test]
+fn each_guarded_attribute_is_signed_once_with_one_value() {
+    // CMS-023, for each of the four attributes; an attribute of another OID
+    // is held to none of it (CMS-011).
+    let verify = |signed, unsigned| {
+        verify_pe(&signed_pe(signed, unsigned), &opts(None, false))
+            .map(|_| ())
+            .map_err(|error| (error.code, error.message))
+    };
+    let refused = |result: Result<(), (crate::domain::ErrorCode, String)>, wanted: String| {
+        let (code, message) = result.expect_err(&wanted);
+        assert_eq!(code, crate::domain::ErrorCode::InvalidSignature, "{wanted}");
+        assert!(message.contains(&wanted), "{wanted}: {message}");
+    };
+    for (name, id, value) in guarded_attributes() {
+        let one = || attr(id, value.clone());
+        // Two values in DER order: the second differs in its last octet.
+        let mut other = value.clone();
+        *other.last_mut().unwrap() ^= 1;
+        let mut values = [value.clone(), other];
+        values.sort();
+        let two = attr(id, values.concat());
+        assert_eq!(verify(vec![one()], vec![]), Ok(()), "{name}");
+        refused(
+            verify(vec![], vec![one()]),
+            format!("{name} must be a signed attribute"),
+        );
+        refused(
+            verify(vec![one()], vec![one()]),
+            format!("{name} must be a signed attribute"),
+        );
+        refused(
+            verify(vec![one(), one()], vec![]),
+            format!("{name} must occur once"),
+        );
+        refused(
+            verify(vec![two], vec![]),
+            format!("{name} must have one value"),
+        );
+    }
+    let unknown = || attr(UNKNOWN, tlv(2, &[1]));
+    assert_eq!(
+        verify(vec![unknown(), unknown()], vec![unknown(), unknown()]),
+        Ok(())
+    );
+}
+
+#[test]
+fn an_algorithm_protection_names_the_signers_algorithms() {
+    // CMS-023: `signer_info` writes SHA-256 with NULL parameters and
+    // ecdsa-with-SHA256 with none.
+    let digest =
+        |parameters: &[u8]| seq(&[oid(&[96, 134, 72, 1, 101, 3, 4, 2, 1]), parameters.to_vec()]);
+    let signature = |parameters: &[u8]| [oid(ECDSA_SHA256), parameters.to_vec()].concat();
+    let (null, octets): (&[u8], &[u8]) = (&[5, 0], &[4, 0]);
+    let verify = |value| {
+        verify_pe(
+            &signed_pe(vec![attr(ALGORITHM_PROTECT, value)], vec![]),
+            &opts(None, false),
+        )
+        .map(|_| ())
+        .map_err(|error| error.message)
+    };
+    for digest_parameters in [&[], null] {
+        for signature_parameters in [&[], null] {
+            let value = algorithm_protection(
+                digest(digest_parameters),
+                0xa1,
+                &signature(signature_parameters),
+            );
+            assert_eq!(verify(value), Ok(()));
+        }
+    }
+    let other_digest = "cmsAlgorithmProtect names another digest algorithm";
+    let other_signature = "cmsAlgorithmProtect names another signature algorithm";
+    let malformed = "cmsAlgorithmProtect is malformed";
+    for (value, wanted) in [
+        (
+            algorithm_protection(seq(&[oid(SHA384)]), 0xa1, &signature(&[])),
+            other_digest,
+        ),
+        (
+            algorithm_protection(digest(octets), 0xa1, &signature(&[])),
+            other_digest,
+        ),
+        (
+            algorithm_protection(digest(null), 0xa1, &oid(ECDSA_SHA384)),
+            other_signature,
+        ),
+        (
+            algorithm_protection(digest(null), 0xa1, &signature(octets)),
+            other_signature,
+        ),
+        // A MAC algorithm in place of the signature's, or after it; no second
+        // algorithm; an explicit tag; an empty identifier; no SEQUENCE.
+        (
+            algorithm_protection(digest(null), 0xa2, &signature(&[])),
+            malformed,
+        ),
+        (
+            seq(&[
+                digest(null),
+                tlv(0xa1, &signature(&[])),
+                tlv(0xa2, &signature(&[])),
+            ]),
+            malformed,
+        ),
+        (seq(&[digest(null)]), malformed),
+        (
+            algorithm_protection(digest(null), 0xa1, &seq(&[signature(&[])])),
+            malformed,
+        ),
+        (algorithm_protection(digest(null), 0xa1, &[]), malformed),
+        (tlv(4, &right_protection()), malformed),
+    ] {
+        let message = verify(value).expect_err(wanted);
+        assert!(message.contains(wanted), "{wanted}: {message}");
+    }
+}
+
+#[test]
+fn the_fuzz_input_of_an_algorithm_protection_reaches_the_comparison() {
+    // What the `match_algorithm_protect` target runs: two algorithms, then the
+    // value.
+    let run = |digest: Vec<u8>, value: Vec<u8>| {
+        let signature = seq(&[oid(ECDSA_SHA256)]);
+        cms::fuzz_algorithm_protection(&[digest, signature, value].concat())
+    };
+    assert_eq!(run(sha256_alg(), right_protection()), Some(true));
+    assert_eq!(run(seq(&[oid(SHA384)]), right_protection()), Some(false));
+    assert_eq!(run(sha256_alg(), vec![]), None);
+    assert_eq!(run(tlv(4, &[]), right_protection()), None);
+}
+
+#[test]
+fn a_guarded_attribute_spares_none_of_a_signatures_work() {
+    // CMS-023 is judged after the timestamp and both certificate paths, so
+    // under `any` a file that exhausted a budget before the rule still does:
+    // the smallest budget that passes the file is the same with the attribute
+    // refused as with it in order.
+    use crate::verify::budget::{Budget, Counter};
+    let mut store = TrustStore::default();
+    store.add_roots(&identity().root.to_der().unwrap()).unwrap();
+    let options = VerifyOptions {
+        signatures: crate::verify::SignaturePolicy::Any,
+        ..VerifyOptions::trusted_with_revocation(
+            &store,
+            NOW,
+            crate::verify::RevocationPolicy::Disabled,
+        )
+    };
+    let run = |file: &[u8], budget: &Budget| {
+        crate::verify::verify_inner_budget(file, &options, crate::format::Format::Pe, budget)
+    };
+    let smallest = |file: &[u8], budget: fn(usize) -> Budget<'static>| {
+        (1..=32)
+            .find(|limit| run(file, &budget(*limit)).is_ok())
+            .expect("the file verifies within some budget")
+    };
+    let crypto = |limit| Budget {
+        crypto: Counter::new("crypto_operations", limit),
+        ..Budget::default()
+    };
+    let reports = |limit| Budget {
+        reports: Counter::new("reports", limit),
+        ..Budget::default()
+    };
+    let tsa = tsa_identity();
+    let right = || attr(ALGORITHM_PROTECT, right_protection());
+    let wrong = || {
+        attr(
+            ALGORITHM_PROTECT,
+            algorithm_protection(seq(&[oid(SHA384)]), 0xa1, &oid(ECDSA_SHA256)),
+        )
+    };
+    let token = |publisher: Vec<u8>, timestamp: Vec<u8>| {
+        primary_beside_a_nested_signature(&tsa, vec![publisher], |signature| {
+            let token = rfc3161_token(signature, cms::TST_INFO, vec![timestamp], vec![]);
+            vec![attr(cms::RFC3161, token)]
+        })
+    };
+    let counter = |publisher: Vec<u8>, timestamp: Vec<u8>| {
+        primary_beside_a_nested_signature(&tsa, vec![publisher], |signature| {
+            let time = attr(SIGNING_TIME, utc_time(NOW));
+            let counter = signer_info(&tsa, signature, None, vec![time, timestamp], vec![]);
+            vec![attr(cms::COUNTERSIGN, counter)]
+        })
+    };
+    for (kind, file) in [
+        ("token", &token as &dyn Fn(Vec<u8>, Vec<u8>) -> Vec<u8>),
+        ("countersignature", &counter),
+    ] {
+        let good = file(right(), right());
+        let outcomes = run(&good, &Budget::default()).unwrap().signature_outcomes;
+        assert!(outcomes.iter().all(|outcome| outcome.verified), "{kind}");
+        for (refused, code) in [
+            (
+                file(wrong(), right()),
+                crate::domain::ErrorCode::InvalidSignature,
+            ),
+            // The signature's own signer is reported first.
+            (
+                file(wrong(), wrong()),
+                crate::domain::ErrorCode::InvalidSignature,
+            ),
+            (
+                file(right(), wrong()),
+                crate::domain::ErrorCode::InvalidTimestamp,
+            ),
+        ] {
+            let outcomes = run(&refused, &Budget::default())
+                .unwrap()
+                .signature_outcomes;
+            assert_eq!(outcomes[0].error.as_ref().unwrap().code, code, "{kind}");
+            assert!(outcomes[1].verified, "{kind}");
+            for budget in [crypto as fn(usize) -> Budget<'static>, reports] {
+                assert_eq!(
+                    smallest(&refused, budget),
+                    smallest(&good, budget),
+                    "{kind}, {code:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_guarded_attribute_hides_no_other_error() {
+    // CMS-023 is judged last: an untrusted signer, and an untrusted TSA,
+    // keep their own error.
+    let store = TrustStore::default();
+    let options = VerifyOptions::trusted_with_revocation(
+        &store,
+        NOW,
+        crate::verify::RevocationPolicy::Disabled,
+    );
+    let wrong = || {
+        attr(
+            ALGORITHM_PROTECT,
+            algorithm_protection(seq(&[oid(SHA384)]), 0xa1, &oid(ECDSA_SHA256)),
+        )
+    };
+    for (refused, good) in [
+        (signed_pe(vec![wrong()], vec![]), signed_pe(vec![], vec![])),
+        (
+            rfc3161_pe_signed(cms::TST_INFO, vec![wrong()]),
+            rfc3161_pe_signed(cms::TST_INFO, vec![]),
+        ),
+        (
+            rdp_unsigned(false, vec![wrong()]),
+            rdp_unsigned(false, vec![]),
+        ),
+    ] {
+        let error = |file: &[u8]| {
+            let error = crate::verify::verify(file, &options).unwrap_err();
+            (error.code, error.stage, error.message)
+        };
+        assert_eq!(error(&refused), error(&good));
+    }
+}
+
+/// CMS-023 is judged before a CRL source is asked (CRL-011), so a refused file
+/// no longer closes a source that keeps its state for the command, as a hanging
+/// DNS lookup closes the built-in one (CRL-039), and a later file can pass.
+#[cfg(feature = "retrieval")]
+#[test]
+fn a_guarded_attribute_leaves_the_crl_source_open_for_a_later_file() {
+    use crate::domain::ErrorCode;
+    use crate::retrieval::*;
+    #[derive(Default)]
+    struct Closes {
+        hangs: bool,
+        closed: bool,
+    }
+    impl CrlSource for Closes {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.closed |= self.hangs;
+            if self.closed {
+                return Err(CrlSourceError::new(CrlSourceErrorKind::Abort, "closed"));
+            }
+            Ok(CrlResponse::new().with_crl(SourcedCrl::new(crl(false, false))))
+        }
+    }
+    let mut store = TrustStore::default();
+    store.add_roots(&identity().root.to_der().unwrap()).unwrap();
+    let value = || attr(ALGORITHM_PROTECT, seq(&[]));
+    for policy in [
+        crate::verify::SignaturePolicy::All,
+        crate::verify::SignaturePolicy::Any,
+    ] {
+        let options = VerifyOptions {
+            signatures: policy,
+            ..VerifyOptions::trusted(&store, NOW)
+        };
+        for (good, refused, code) in [
+            (
+                signed_pe(vec![], vec![]),
+                signed_pe(vec![], vec![value()]),
+                ErrorCode::InvalidSignature,
+            ),
+            (
+                rfc3161_pe_signed(cms::TST_INFO, vec![]),
+                rfc3161_pe_signed(cms::TST_INFO, vec![value(), value()]),
+                ErrorCode::InvalidTimestamp,
+            ),
+            (
+                rdp_unsigned(false, vec![]),
+                rdp_unsigned(false, vec![value(), value()]),
+                ErrorCode::InvalidSignature,
+            ),
+        ] {
+            // The codes of a file whose lookup hangs and of the file after it.
+            let run = |first: &[u8]| {
+                let mut source = Closes {
+                    hangs: true,
+                    ..Closes::default()
+                };
+                let mut verify = |file: &[u8], hangs| {
+                    source.hangs = hangs;
+                    verify_with_crl_source(file, None, &options, &mut source)
+                        .map(|_| ())
+                        .map_err(|error| error.code)
+                };
+                (
+                    verify(first, true),
+                    verify(&signed_pe(vec![], vec![]), false),
+                )
+            };
+            let aborted = Err(ErrorCode::CrlFetchAborted);
+            assert_eq!(run(&good), (aborted, aborted), "{policy:?}");
+            assert_eq!(run(&refused), (Err(code), Ok(())), "{policy:?}");
+        }
+    }
+}
+
 /// The values CMS-020's fixtures put among signed attributes.
 struct SignedSetValues {
     /// A nested signature that would verify.

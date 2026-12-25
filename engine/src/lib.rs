@@ -343,6 +343,17 @@ pub fn fuzz_tsa_name(
     verify::timestamp::fuzz_tsa_name(field, subject, alt_names)
 }
 
+/// CMS-023's reader of a cmsAlgorithmProtect value, on a digest and a
+/// signature AlgorithmIdentifier and then the value: panics unless the value
+/// that RFC 6211 makes of the two algorithms names them. Exists only with the
+/// fuzzing-only `fuzzing` feature, for the `match_algorithm_protect` fuzz target,
+/// which reaches the reader without a signature. Not a supported interface.
+#[cfg(all(feature = "fuzzing", feature = "verify-core"))]
+#[doc(hidden)]
+pub fn fuzz_algorithm_protection(input: &[u8]) {
+    let _ = cms::fuzz_algorithm_protection(input);
+}
+
 /// Panics unless x509-cert reads `der`, taken for each kind of encoding that
 /// holds a distinguished name (a certificate, a CRL, a Name, a GeneralName and
 /// the extensions that hold names), the same with the attributes of each RDN

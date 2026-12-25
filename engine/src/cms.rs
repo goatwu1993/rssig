@@ -36,6 +36,10 @@ pub(crate) struct Signer<'a, 'c> {
     pub signature: &'a [u8],
     pub unsigned: Vec<(Vec<u8>, Vec<Node<'a>>)>,
     pub signed: Vec<(Vec<u8>, Vec<Node<'a>>)>,
+    /// What CMS-023 says of this signer's attributes. The caller fails for it
+    /// after the signature's timestamp and both certificate paths, so that
+    /// under `--signatures any` it spares no work a budget would have refused.
+    pub guarded: Result<()>,
 }
 
 pub(crate) fn algorithm(node: Node<'_>) -> Result<Hash> {
@@ -489,6 +493,117 @@ fn check_placement(attrs: &Attributes<'_>, signed: bool) -> Result<()> {
     }
     Ok(())
 }
+/// CMS-023: signingCertificate, signingCertificateV2, receiptRequest and
+/// cmsAlgorithmProtect sit only among the signed attributes, once and with one
+/// value, and a cmsAlgorithmProtect names the algorithms of its SignerInfo:
+/// `digest` and `signature`, each the fields of an AlgorithmIdentifier.
+fn check_guarded(
+    signed: &Attributes<'_>,
+    unsigned: &Attributes<'_>,
+    digest: &[Node<'_>],
+    signature: &[Node<'_>],
+) -> Result<()> {
+    const ALGORITHM_PROTECT: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 52];
+    const GUARDED: [(&[u8], &str); 4] = [
+        (
+            &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 12],
+            "signingCertificate",
+        ),
+        (
+            &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 47],
+            "signingCertificateV2",
+        ),
+        (
+            &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 1],
+            "receiptRequest",
+        ),
+        (ALGORITHM_PROTECT, "cmsAlgorithmProtect"),
+    ];
+    for (guarded, name) in GUARDED {
+        ensure!(
+            !unsigned.iter().any(|(oid, _)| oid == guarded),
+            "{name} must be a signed attribute"
+        );
+        let mut found = signed.iter().filter(|(oid, _)| oid == guarded);
+        let Some((_, values)) = found.next() else {
+            continue;
+        };
+        ensure!(found.next().is_none(), "{name} must occur once");
+        ensure!(values.len() == 1, "{name} must have one value");
+        if guarded == ALGORITHM_PROTECT {
+            check_protection(values[0], digest, signature)?;
+        }
+    }
+    Ok(())
+}
+/// CMS-023: the value of a cmsAlgorithmProtect names `digest` and `signature`.
+fn check_protection(value: Node<'_>, digest: &[Node<'_>], signature: &[Node<'_>]) -> Result<()> {
+    let (named_digest, named_signature) =
+        algorithm_protection(value).context("cmsAlgorithmProtect is malformed")?;
+    ensure!(
+        same_algorithm(&named_digest, digest),
+        "cmsAlgorithmProtect names another digest algorithm"
+    );
+    ensure!(
+        same_algorithm(&named_signature, signature),
+        "cmsAlgorithmProtect names another signature algorithm"
+    );
+    Ok(())
+}
+/// Fuzzing and tests only: [`check_protection`] on `input`, a digest and a
+/// signature AlgorithmIdentifier and then the attribute's value: whether the
+/// value names the two, or `None` when `input` is not three DER objects or
+/// one of the first two is no AlgorithmIdentifier. Panics unless the value
+/// that RFC 6211 makes of the two names them.
+#[cfg(any(all(test, feature = "verify"), feature = "fuzzing"))]
+pub(crate) fn fuzz_algorithm_protection(mut input: &[u8]) -> Option<bool> {
+    use ::der::{Header, Tag, TagNumber};
+    let mut read = || {
+        let node = der::take(&mut input).ok()?;
+        let fields = crate::parse::cms::algorithm_fields(node, "invalid AlgorithmIdentifier");
+        Some((node, fields.ok()?))
+    };
+    let ((digest, digest_fields), (signature, signature_fields)) = (read()?, read()?);
+    let value = der::take(&mut input).ok()?;
+    let encode = |tag, body: &[u8]| {
+        let header = Header::new(tag, body.len()).and_then(|header| header.to_der());
+        [&header.expect("an input's length encodes"), body].concat()
+    };
+    let implicit = Tag::ContextSpecific {
+        constructed: true,
+        number: TagNumber::N1,
+    };
+    let body = [digest.full, &encode(implicit, signature.body)].concat();
+    let made = encode(Tag::Sequence, &body);
+    let made = der::one(&made, 0x30).expect("the value made is one SEQUENCE");
+    check_protection(made, &digest_fields, &signature_fields)
+        .expect("the value made of two algorithms names them");
+    Some(check_protection(value, &digest_fields, &signature_fields).is_ok())
+}
+/// The digest and the signature algorithm of a CMSAlgorithmProtection (RFC
+/// 6211 section 2), each as the fields of its AlgorithmIdentifier. The second
+/// has the implicit tag `[1]`; the MAC algorithm's `[2]` is refused, as only an
+/// AuthenticatedData holds one.
+fn algorithm_protection(value: Node<'_>) -> Result<(Vec<Node<'_>>, Vec<Node<'_>>)> {
+    let fields = der::fields(value.expect(0x30)?, 2)?;
+    let signature = Node {
+        tag: 0x30,
+        ..fields[1].expect(0xa1)?
+    };
+    let read = |node| crate::parse::cms::algorithm_fields(node, "invalid AlgorithmIdentifier");
+    Ok((read(fields[0])?, read(signature)?))
+}
+/// Whether two AlgorithmIdentifiers, by their fields, name one algorithm with
+/// the same parameters, where NULL ones are the same as none (CMS-023).
+fn same_algorithm(one: &[Node<'_>], other: &[Node<'_>]) -> bool {
+    let parameters = |fields: &[Node<'_>]| {
+        fields
+            .get(1)
+            .map(|node| node.full.to_vec())
+            .filter(|full| full != &[5, 0])
+    };
+    one[0].body == other[0].body && parameters(one) == parameters(other)
+}
 pub(crate) fn attribute<'a>(attrs: &Attributes<'a>, oid: &[u8]) -> Result<Option<Node<'a>>> {
     if let Some((_, values)) = attrs.iter().find(|(o, _)| o == oid) {
         ensure!(values.len() == 1, "expected single CMS attribute value");
@@ -741,12 +856,15 @@ fn verify_signer_inner<'a, 'c>(
     // checks above, whose errors stay; what the caller reads out of
     // `unsigned`, a timestamp or a nested signature, is judged later.
     attribute(&signed, SIGNING_TIME)?;
+    let digest = crate::parse::cms::algorithm_fields(si[2], "invalid AlgorithmIdentifier")?;
+    let guarded = check_guarded(&signed, &unsigned, &digest, &alg);
     Ok(Signer {
         hash,
         cert,
         signature,
         unsigned,
         signed,
+        guarded,
     })
 }
 

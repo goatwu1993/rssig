@@ -8066,6 +8066,792 @@
       }
     },
     {
+      "id": "cms-023-good-each-attribute-once",
+      "input": "good-cms-ess-attributes.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-023-good-algorithm-protect-null-or-absent-parameters",
+      "input": "good-cms-algorithm-protect-parameters.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-unsigned-signing-certificate",
+      "input": "bad-cms-unsigned-signing-certificate.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingCertificate must be a signed attribute",
+          "/results/0/error/detail": "signingCertificate must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-023-integrity-only-rejects-an-unsigned-signing-certificate",
+      "input": "bad-cms-unsigned-signing-certificate.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingCertificate must be a signed attribute",
+          "/results/0/error/detail": "signingCertificate must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-duplicate-signing-certificate-v2",
+      "input": "bad-cms-duplicate-signing-certificate-v2.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingCertificateV2 must occur once",
+          "/results/0/error/detail": "signingCertificateV2 must occur once"
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-receipt-request-two-values",
+      "input": "bad-cms-receipt-request-two-values.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "receiptRequest must have one value",
+          "/results/0/error/detail": "receiptRequest must have one value"
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-algorithm-protect-digest",
+      "input": "bad-cms-algorithm-protect-digest.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "cmsAlgorithmProtect names another digest algorithm",
+          "/results/0/error/detail": "cmsAlgorithmProtect names another digest algorithm"
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-algorithm-protect-signature",
+      "input": "bad-cms-algorithm-protect-signature.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "cmsAlgorithmProtect names another signature algorithm",
+          "/results/0/error/detail": "cmsAlgorithmProtect names another signature algorithm"
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-algorithm-protect-mac",
+      "input": "bad-cms-algorithm-protect-mac.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "cmsAlgorithmProtect is malformed",
+          "/results/0/error/detail": "cmsAlgorithmProtect is malformed"
+        }
+      }
+    },
+    {
+      "id": "cms-023-all-rejects-a-primary-beside-a-valid-nested-signature",
+      "input": "bad-cms-algorithm-protect-digest-beside-nested.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "cmsAlgorithmProtect names another digest algorithm",
+          "/results/0/error/detail": "cmsAlgorithmProtect names another digest algorithm"
+        }
+      }
+    },
+    {
+      "id": "cms-023-any-accepts-the-valid-nested-signature-beside-the-primary",
+      "input": "bad-cms-algorithm-protect-digest-beside-nested.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  }
+                },
+                {
+                  "nested_depth": 1,
+                  "parent": 0,
+                  "verified": true
+                }
+              ]
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/signature_outcomes/0/error/detail": "cmsAlgorithmProtect names another digest algorithm"
+        }
+      }
+    },
+    {
+      "id": "cms-023-a-result-shortened-by-the-refused-signature-fits-the-limit",
+      "input": "bad-cms-algorithm-protect-digest-beside-nested.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--max-report-bytes",
+        "14000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  }
+                },
+                {
+                  "nested_depth": 1,
+                  "parent": 0,
+                  "verified": true
+                }
+              ]
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/signature_outcomes/0/error/detail": "cmsAlgorithmProtect names another digest algorithm"
+        }
+      }
+    },
+    {
+      "id": "cms-023-a-refused-file-leaves-the-commands-room-to-a-later-one",
+      "inputs": [
+        "bad-cms-algorithm-protect-digest.exe",
+        "good-pe64.exe"
+      ],
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--max-total-report-bytes",
+        "14000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            },
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-023-a-shortened-result-leaves-the-commands-room-to-a-later-one",
+      "inputs": [
+        "bad-cms-algorithm-protect-digest-beside-nested.exe",
+        "good-pe64.exe"
+      ],
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--max-total-report-bytes",
+        "28000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true
+            },
+            {
+              "ok": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cms-023-all-rejects-a-nested-signature",
+      "input": "bad-cms-nested-algorithm-protect-digest.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "cmsAlgorithmProtect names another digest algorithm",
+          "/results/0/error/detail": "cmsAlgorithmProtect names another digest algorithm"
+        }
+      }
+    },
+    {
+      "id": "cms-023-any-accepts-the-primary-beside-a-nested-signature",
+      "input": "bad-cms-nested-algorithm-protect-digest.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "parent": 0,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/signature_outcomes/1/error/detail": "cmsAlgorithmProtect names another digest algorithm"
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-rfc3161-token-algorithm-protect-digest",
+      "input": "bad-rfc3161-token-algorithm-protect-digest.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "cmsAlgorithmProtect names another digest algorithm",
+          "/results/0/error/detail": "cmsAlgorithmProtect names another digest algorithm"
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-countersignature-unsigned-signing-certificate",
+      "input": "bad-countersignature-unsigned-signing-certificate.exe",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingCertificate must be a signed attribute",
+          "/results/0/error/detail": "signingCertificate must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-rdp-unsigned-signing-certificate",
+      "input": "bad-rdp-unsigned-signing-certificate.rdp",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "signingCertificate must be a signed attribute",
+          "/results/0/error/detail": "signingCertificate must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-023-bad-rdp-countersignature-algorithm-protect-digest",
+      "input": "bad-rdp-countersignature-algorithm-protect-digest.rdp",
+      "decision": "CMS-023",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "cmsAlgorithmProtect names another digest algorithm",
+          "/results/0/error/detail": "cmsAlgorithmProtect names another digest algorithm"
+        }
+      }
+    },
+    {
       "id": "cms-020-signed-nested-signature",
       "input": "good-cms-signed-nested.exe",
       "decision": "CMS-020",

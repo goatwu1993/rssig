@@ -29,13 +29,16 @@ fn timestamp_in_future(at: u64, fractional_seconds: Option<&str>, now: u64) -> V
 /// The signer's one timestamp, if any. `authenticode` is false for an RDP
 /// signer: `VerifyOptions::allow_countersignature_content_type` lets only a
 /// legacy Authenticode countersignature carry contentType id-data (CMS-006).
+/// Beside it stands what CMS-023 says of the timestamp's own signer
+/// (`cms::Signer::guarded`), which the caller fails for after the signature's
+/// certificate path.
 pub(crate) fn verify_timestamp(
     certificates: &[crate::report::DecodedCertificate],
     signer: &cms::Signer<'_, '_>,
     options: &VerifyOptions<'_>,
     budget: &Budget,
     authenticode: bool,
-) -> Result<Option<TimestampReport>> {
+) -> Result<(Option<TimestampReport>, Result<()>)> {
     // TSA-004: a signer has at most one timestamp. Count them before judging any,
     // so a second timestamp is never masked by the first one's own failure.
     let timestamps: usize = signer
@@ -51,6 +54,7 @@ pub(crate) fn verify_timestamp(
         .sum();
     ensure!(timestamps <= 1, "multiple timestamps are unsupported");
     let mut timestamp = None;
+    let mut guarded = Ok(());
     for (oid, values) in &signer.unsigned {
         if oid.as_slice() == cms::RFC3161 || oid.as_slice() == cms::CMS_TIMESTAMP {
             ensure!(
@@ -160,6 +164,7 @@ pub(crate) fn verify_timestamp(
             };
             budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
             let certificate = tsa.cert.report();
+            guarded = tsa.guarded;
             timestamp = Some(TimestampReport {
                 fractional_seconds,
                 kind: TimestampKind::Rfc3161,
@@ -215,19 +220,21 @@ pub(crate) fn verify_timestamp(
                 (None, Vec::new())
             };
             budget.certificate_bytes(core::slice::from_ref(tsa.cert))?;
+            let certificate = tsa.cert.report();
+            guarded = tsa.guarded;
             timestamp = Some(TimestampReport {
                 fractional_seconds: None,
                 kind: TimestampKind::Pkcs9Countersignature,
                 unverified_certificate_choices: Vec::new(),
                 signing_time: at,
-                certificate: tsa.cert.report(),
+                certificate,
                 trust: trust_report,
                 path,
                 token_certificates: Default::default(),
             });
         }
     }
-    Ok(timestamp)
+    Ok((timestamp, guarded))
 }
 
 /// TSA-006: the TSTInfo `tsa` field (`[0] EXPLICIT GeneralName`) must name
