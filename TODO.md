@@ -80,7 +80,7 @@ that.
 | `PE` | `PE-T009` | PE-T008 docs: Trim the PE entries over the word limit |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T011` | CAB-T010 docs: Trim the CAB entries over the word limit |
-| `NAVX` | `NAVX-T003` | NAVX-T002 test: Expand NAVX envelope interoperability |
+| `NAVX` | `NAVX-T004` | NAVX-T003 fix: Decide whether to accept the SIP UUID Microsoft registers for NavSip.dll (owner decision) |
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T008` | RDP-T007 fix: Build an RDP signature's certificate reports once, not once a signer |
@@ -790,8 +790,8 @@ that.
   `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work` still passes with the check (CMS-019) moved after that
   path: it takes the smallest crypto budget the file passes, which then holds the path's work too. Compare that budget with one
   of a file that builds no path, as `a_forbidden_signing_time_sets_a_signature_aside_before_its_paths` does. Found in TSA-T012.
-- [ ] **CMS-T021** test: Pin that a PowerShell, NAVX, WSH, MSIX/AppX or MSI signature of another content type is rejected.
-  Each reader in `engine/src/cms.rs` (`script_digest`, `navx_digest`, `wsh_digest`, `appx_digest`,
+- [ ] **CMS-T021** test: Pin that a PowerShell, WSH, MSIX/AppX or MSI signature of another content type is rejected.
+  Each reader in `engine/src/cms.rs` (`script_digest`, `wsh_digest`, `appx_digest`,
   `package_digest`) asks for an SpcIndirectDataContent by its type, and no engine, CLI or spec test fails with
   that check removed. The CAB one has `a_cab_signature_of_another_content_type_is_rejected`
   (`engine/src/cab.rs`), and the PE one a case. Found in CAB-T001.
@@ -925,7 +925,7 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for APPX-T001, CLI-T001, INSPECT-T001, MSI-T001, NAVX-T001, PS-T001, RDP-T002, WSH-T001,
+  Waits for APPX-T001, CLI-T001, INSPECT-T001, MSI-T001, PS-T001, RDP-T002, WSH-T001,
   CRL-T027, PATH-T004, TIME-T004, TSA-T003 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
@@ -1378,11 +1378,6 @@ that.
   `embedded-signature` case to `CMS-` where its rule is shared.
   Waits for RDP-T002.
 
-### NAVX
-
-- [ ] **NAVX-T001** refactor: Number the `NAVX-` index. Fill
-  [docs/navx-decisions.md](docs/navx-decisions.md) from its skeleton.
-
 ### PS
 
 - [ ] **PS-T001** refactor: Number the `PS-` index. Fill
@@ -1525,7 +1520,7 @@ that.
   pinning cases, and link it from the README and from docs/boundaries.md, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of docs/architecture.md or AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
-  Waits for APPX-T001, CLI-T001, INSPECT-T001, MSI-T001, NAVX-T001, PS-T001, RDP-T002 and WSH-T001.
+  Waits for APPX-T001, CLI-T001, INSPECT-T001, MSI-T001, PS-T001, RDP-T002 and WSH-T001.
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   docs/release.md, "Before 1.0.0", has the owner review each of them; they are in each PR's description under
   "Decided without asking", or `decided_without_asking` of its form. Say how DOC-T012 collects them.
@@ -1740,6 +1735,9 @@ that.
 - [ ] **NAVX-T002** test: Expand NAVX envelope interoperability. Add independent
   envelope/back-pointer cases. NAVX payloads remain opaque, and signature
   success does not imply extension validity or installability.
+- [ ] **NAVX-T003** fix: Decide whether to accept the SIP UUID Microsoft registers for NavSip.dll (owner decision).
+  NAVX-003 takes only jsign's `12341234-…`; its Sources show Microsoft's `36FFA03E-F824-48E7-8E07-4A2DCB034CC7`, so a file
+  Microsoft's tools signed is likely `malformed_cms`. First read the UUID of such a file, then ask: one UUID, or both.
 
 ### PS
 

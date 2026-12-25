@@ -7339,7 +7339,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-block"
+        "navx-002-opening-block-marker"
       ]
     },
     {
@@ -7369,7 +7369,7 @@
       "description": "Deterministic test-only NAVX container. Only payload byte 40 differs from the corresponding good artifact; CMS is unchanged. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-digest"
+        "navx-001-tampered-payload"
       ]
     },
     {
@@ -7379,7 +7379,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-header"
+        "navx-002-closing-header-marker"
       ]
     },
     {
@@ -7388,7 +7388,7 @@
       "sha256": "bae43486b4b882cf5691ba81f65bd414ae7b886ddcf6298c6622a208a32eed3c",
       "description": "Deterministic test-only NAVX container. Only payload byte 40 differs from the corresponding good artifact; CMS is unchanged. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "cases": [
-        "navx-independent-digest"
+        "navx-001-independent-tampered-payload"
       ],
       "provenance": {
         "tool": "jsign 7.6",
@@ -7414,7 +7414,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-offset"
+        "navx-002-block-offset"
       ]
     },
     {
@@ -7424,7 +7424,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-sip-reserved"
+        "navx-003-sip-reserved"
       ]
     },
     {
@@ -7434,7 +7434,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-sip-type"
+        "navx-003-cab-data-type"
       ]
     },
     {
@@ -7444,7 +7444,8 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-sip-uuid"
+        "navx-003-sip-uuid",
+        "navx-003-sip-uuid-integrity-only"
       ]
     },
     {
@@ -7454,7 +7455,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-sip-version"
+        "navx-003-sip-version"
       ]
     },
     {
@@ -7464,7 +7465,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-size"
+        "navx-002-content-size"
       ]
     },
     {
@@ -7484,7 +7485,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-trailer"
+        "navx-002-closing-block-marker"
       ]
     },
     {
@@ -7494,7 +7495,8 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-trailing"
+        "navx-002-trailing-data",
+        "navx-002-trailing-data-integrity-only"
       ]
     },
     {
@@ -7504,7 +7506,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-truncated"
+        "navx-002-truncated-header"
       ]
     },
     {
@@ -7544,7 +7546,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-good-navx-sha384"
+        "navx-004-sha384"
       ]
     },
     {
@@ -7554,7 +7556,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-good-navx-sha512"
+        "navx-004-sha512"
       ]
     },
     {
@@ -7564,7 +7566,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-good",
+        "navx-004-trusted",
         "policy-009-navx-integrity-only",
         "navx-revoked",
         "navx-untrusted",
@@ -7589,7 +7591,7 @@
       "sha256": "5923ffdfc974598d67db518b92af601ba0b5429ae377b52970023a8853e8b0d9",
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "cases": [
-        "navx-independent"
+        "navx-004-independent-jsign"
       ],
       "provenance": {
         "tool": "jsign 7.6",
@@ -7615,7 +7617,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-unsigned"
+        "navx-005-no-signature-block"
       ]
     },
     {
@@ -8001,7 +8003,7 @@
       "description": "Derived from bad-navx-cms-trailing.navx: XOR payload byte 40 with 1. Container parsing succeeds; verification must reject CMS framing before checking the changed package digest.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
-        "navx-framing-before-digest"
+        "navx-006-trailing-data-before-digest"
       ]
     },
     {

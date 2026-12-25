@@ -167,7 +167,8 @@
         "cli-unsupported-format-catalog",
         "cli-unsupported-format-mof",
         "cli-unsupported-format-plain-text",
-        "cli-unsupported-format-root-list-ctl"
+        "cli-unsupported-format-root-list-ctl",
+        "navx-navx-misnamed"
       ],
       "help-version": [
         "cli-help",
@@ -428,38 +429,6 @@
       "unsigned": [
         "msi-unsigned",
         "msp-unsigned"
-      ]
-    },
-    "NAVX": {
-      "hash": [
-        "navx-digest",
-        "navx-independent-digest"
-      ],
-      "sip": [
-        "navx-framing-before-digest",
-        "navx-sip-reserved",
-        "navx-sip-type",
-        "navx-sip-uuid",
-        "navx-sip-version"
-      ],
-      "structure": [
-        "navx-block",
-        "navx-header",
-        "navx-offset",
-        "navx-size",
-        "navx-trailer",
-        "navx-trailing",
-        "navx-truncated"
-      ],
-      "support": [
-        "navx-good",
-        "navx-good-navx-sha384",
-        "navx-good-navx-sha512",
-        "navx-independent",
-        "navx-navx-misnamed"
-      ],
-      "unsigned": [
-        "navx-unsigned"
       ]
     },
     "PATH": {

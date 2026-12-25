@@ -41,8 +41,8 @@
       "id": "navx-sip",
       "claim": "NAVX envelope and digest",
       "cases": [
-        "navx-good",
-        "navx-independent-digest"
+        "navx-004-trusted",
+        "navx-001-independent-tampered-payload"
       ]
     },
     {
@@ -746,16 +746,16 @@
     },
     "invalid_navx": {
       "cases": [
-        "navx-block",
-        "navx-header",
-        "navx-size"
+        "navx-002-opening-block-marker",
+        "navx-002-closing-header-marker",
+        "navx-002-content-size"
       ],
       "gap": ""
     },
     "navx_digest_mismatch": {
       "cases": [
-        "navx-independent-digest",
-        "navx-digest"
+        "navx-001-independent-tampered-payload",
+        "navx-001-tampered-payload"
       ],
       "gap": ""
     },
@@ -1224,8 +1224,8 @@
     "wsh-wsh-independent-jsign-vbe",
     "wsh-wsh-independent-jsign-vbs",
     "wsh-wsh-independent-jsign-wsf",
-    "navx-independent",
-    "navx-independent-digest",
+    "navx-004-independent-jsign",
+    "navx-001-independent-tampered-payload",
     "msp-independent-jsign",
     "msp-independent-jsign-tampered"
   ]

@@ -3,6 +3,7 @@
 `rssig verify extension.navx` detects Microsoft Dynamics extension containers by
 `NAVX` magic. `verify_navx` selects this format explicitly for library callers.
 Binary magic takes precedence over script extensions.
+The rules and their sources are the [NAVX decisions](navx-decisions.md).
 
 Library inspection is available in `rssig-engine` without default features
 through `parse::Navx`. It exposes borrowed container bytes, signature bytes, and
@@ -25,7 +26,10 @@ payload without a signature reports `unsigned` at stage `navx`.
 
 The signed indirect data must use SPC_SIPINFO_OBJID (`1.3.6.1.4.1.311.2.1.30`),
 version 1, UUID `12341234-F804-0000-781D-123412341234` in its stored octet order,
-and five zero reserved integers. Other SIP identities fail as `malformed_cms`.
+and five zero reserved integers. Other SIP identities fail as `malformed_cms`,
+the one Microsoft registers for its own signing component among them, so a file
+Microsoft's tools signed is likely refused
+([NAVX-003](navx-decisions.md#navx-003-the-signed-content-must-have-the-sip-identity-jsign-signs-with)).
 SHA-256/384/512 are supported; SHA-1 requires `--allow-sha1`. Signature algorithms,
 nested signatures, RFC 3161 and PKCS#9 timestamps, certificate trust, and local
 CRL checks use the shared verifier and its documented restrictions.
