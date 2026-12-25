@@ -56,9 +56,6 @@ is given:
 - **Temporary directories.** A reviewer's `mktemp -d` directories under
   `/tmp` could not be removed by it (reported). To add: `mktemp -d -p` its
   own directory.
-- **Where a reviewer reports.** Reviewers of the sessions of PRs #406 and
-  #416 reported to the coordinating session and not to the session that
-  started them (reported). To add: that the task names whom it reports to.
 
 ## Checks a machine could do
 

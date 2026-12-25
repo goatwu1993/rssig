@@ -51,6 +51,8 @@ they are one review and one ledger row, whose Reviewer cell says how many.
      report before you report; run no complete suite.
    - where a scratch copy of the tree builds: in a `target/` of its own, never
      the checkout's, whose next test run would read the copy.
+   - where it reports: its final answer, to the session that started it. It
+     sends no message to any session.
 2. Tell it what is no finding:
    - the description's wording, the attribution lines, line width;
    - a point the ledger judged, without new evidence.

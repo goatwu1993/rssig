@@ -113,7 +113,7 @@ Not to be done here:
 | a session with no draft yet is invisible; `STATUS_PULLS` is not named | DOC-T036 |
 | the commit the last merge report named is stored nowhere | DOC-T036 |
 | no time limit for a stopped session, nor notice of one that stopped before its draft | DOC-T036 |
-| How priority and the printed order rank; the model before a scope exists | DOC-T036 |
+| How priority and the printed order rank | DOC-T036 |
 | who reviews the coordinator's milestone pull request; a follow-up with no milestone line | DOC-T036 |
 | the exit criterion whose step the checklist lacks | BUILD-T027, DOC-T036 |
 | tags that docs/release.md names and nobody pushed | BUILD-T037 |
