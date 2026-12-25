@@ -151,11 +151,13 @@ A correctly signed, in-scope CRL without nextUpdate claims no expiry, so it is c
 
 A correctly signed CRL of the issuer that lists the certificate revokes even if its authorityKeyIdentifier is malformed, when it is at least as new as the usable CRL beside it. Alone it is `invalid_crl`. A malformed identifier does not make the issuer's statement less authentic.
 
+An identifier whose fields are out of order or repeated is malformed only where a field stands after `[2]`, the last. Elsewhere (`[1][0][2]`, `[1][0]`, `[0][0]`, `[1][1][2]`) the decoder drops the field, and the CRL is used as any other: alone it clears and revokes.
+
 - **Status:** Decided
-- **Decided by:** owner, PR #60 (the references disagree; closest to OpenSSL; fails closed)
+- **Decided by:** owner, PR #60 (the references disagree; closest to OpenSSL; fails closed); a CRL with a dropped field by the owner, PR #402 (2026-12-24, in the Claude conversation, "Keep using it (Recommended)": the signature already proves the CA made the list)
 - **Pins:** acceptance
 - **Sources:**
-  - OpenSSL crypto/x509/x_crl.c:265-269 (crl_cb): a malformed AKI leaves crl->akid NULL and sets EXFLAG_INVALID, which crypto/x509/x509_vfy.c never reads for a CRL; crypto/x509/v3_purp.c:1353 (X509_check_akid) treats a NULL akid as a match, so get_crl_sk (x509_vfy.c:1603-1633) can select the CRL and cert_crl (x509_vfy.c:2344) reports the listing: revoked if that CRL has the later lastUpdate, or an equal one and comes first; otherwise good.
+  - OpenSSL crypto/x509/x_crl.c:265-269 (crl_cb): a malformed AKI, one with any field out of order or repeated included (crypto/asn1/tasn_dec.c:440-453, :469-471), leaves crl->akid NULL and sets EXFLAG_INVALID, which crypto/x509/x509_vfy.c never reads for a CRL; crypto/x509/v3_purp.c:1353 (X509_check_akid) treats a NULL akid as a match, so get_crl_sk (x509_vfy.c:1603-1633) can select the CRL and cert_crl (x509_vfy.c:2344) reports the listing: revoked if that CRL has the later lastUpdate, or an equal one and comes first; otherwise good.
   - Bouncy Castle pkix/src/main/java/org/bouncycastle/pkix/jcajce/RFC3280CertPathUtilities.java:255-280 (processCRLF, used by X509RevocationChecker): the CRL's AKI is not read; revoked or good by CRL iteration order.
   - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:379-393 (processCRLF): AuthorityKeyIdentifier.getInstance throws an uncaught IllegalArgumentException, or the result is good if the well-formed CRL is iterated first; never revoked.
   - BoringSSL crypto/x509/x_crl.cc:157-161 (crl_cb): returns 0, so the CRL fails to parse and is never used; never revoked.
@@ -1058,7 +1060,7 @@ A CRL whose issuingDistributionPoint holds a field twice, or a field after one o
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 5.2.5 gives IssuingDistributionPoint as a SEQUENCE of fields [0] to [5]; a CRL is DER (section 5.1), where each field of a SEQUENCE stands once, in the order of its definition (X.690).
-  - OpenSSL 3a3f1356 crypto/x509/v3_crld.c:349-356 (the template) with crypto/asn1/tasn_dec.c:469-471: a field out of order or repeated leaves data the template does not read, so the extension does not decode, and crypto/x509/x_crl.c:252-257 (`crl_cb`) then fails the CRL's decoding. OpenSSL 3.0.13 marks such a CRL invalid, which its path check does not read, and accepts (measured with `openssl verify -crl_check`).
+  - OpenSSL 3a3f1356 crypto/x509/v3_crld.c:349-356 (the template) with crypto/asn1/tasn_dec.c:440-453 and :469-471: the template's last field is not optional while octets remain, so a field out of order or repeated fails there, or is left after it as data the template does not read, so the extension does not decode, and crypto/x509/x_crl.c:252-257 (`crl_cb`) then fails the CRL's decoding. OpenSSL 3.0.13 marks such a CRL invalid, which its path check does not read, and accepts (measured with `openssl verify -crl_check`).
   - Bouncy Castle e03fee0b core/src/main/java/org/bouncycastle/asn1/x509/IssuingDistributionPoint.java:156-163: "tag [n] repeated or out of order".
   - Nothing in Authenticode asks for such a CRL: how a CRL is read is never decided by Microsoft's documentation (docs/decisions.md, "Sources").
 - **Note:** x509-cert, which reads the fields a certificate is matched with (CRL-010), discards a field that stands after a higher numbered one, so before this rule a partition with onlyContainsUserCerts before its distributionPoint was read as naming no point and decided a certificate that lists none, whatever its point named (CRL-009; found by the cross-check's proof, CRL-T136). The reader admits no such CRL now, so no usable CRL is read short. The CRL differential (CRL-056) sees the rejection as a predicted difference (`crl_differential::PredictedDifference::MisorderedPointField`).

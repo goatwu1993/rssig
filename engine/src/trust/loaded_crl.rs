@@ -609,6 +609,8 @@ impl LoadedCrl {
         let issuer = CanonicalName::new(
             crate::universal_string::name_der(&tbs.issuer).map_err(crate::compat_error)?,
         );
+        // Without the check of a certificate's extension that each field stands
+        // once and in order: a CRL with a field `der` skips is used (CRL-005).
         let aki = tbs
             .crl_extensions
             .iter()
