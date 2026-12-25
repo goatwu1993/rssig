@@ -8,3 +8,4 @@
 # maximum input is not listed.
 good-intermediate-behind-repeated-decoys.exe drives the path search through about 98,000 of its 200,000 path-build calls (PATH-T049, bounded by LIMIT-001; engine/src/tests/path_limit_certificates.rs counts them): fast in a release build, over the 10 s per-input timeout under the fuzz build's sanitizers (verify_trusted timed out on it in CI)
 limit-containers-65.msixbundle is 203,655 bytes, over the fuzz build's 128 KiB maximum input (-max_len=131072), so libFuzzer would cut it short, losing the ZIP central directory at its end, and the seed would reach only an early parse failure; it is LIMIT-003's containers fixture, which the spec suite keeps
+bad-wsh-markup.wsf is 4,196,213 bytes, over the fuzz build's 128 KiB maximum input (-max_len=131072), so libFuzzer would cut it short, losing the script's end and its signature; it is WSH-012's fixture, which no shorter script can be and which the spec suite keeps

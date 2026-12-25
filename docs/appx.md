@@ -72,7 +72,9 @@ The file-size limits are 256 MiB input, 256 MiB total declared uncompressed data
 64 MiB per entry, 8 MiB per XML/optional catalog footprint, 4 MiB for the package
 signature (which a bundle shares with its packages, [Bundles](#bundles)), 4,096 entries, and 100,000 nodes per XML document, whose namespaces and
 attributes may take at most 1,048,576 comparisons and 16 for each octet
-([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)). Decompression must
+([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)),
+and which may hold at most 4,194,304 `<` and `=` together
+([APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused)). Decompression must
 consume exactly the compressed bytes and emit exactly the declared byte count;
 truncation, expansion beyond bounds, trailing compressed streams, and CRC errors
 are rejected.

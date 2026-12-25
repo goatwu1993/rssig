@@ -507,6 +507,8 @@ fn xml_filling(fault: &str) -> Option<(String, String)> {
 const XML_ATTRIBUTES: usize = 876;
 const XML_NAMESPACES: usize = 102;
 const XML_PAIRS: usize = 2_856;
+/// The most `<` and `=` together of a part (APPX-017).
+const XML_SLOTS: usize = 4_194_304;
 /// The text of `xml` with `declared` in its root's tag, which `root` names
 /// and has attributes, and `elements` before its end.
 pub(super) fn filled_xml(xml: &[u8], root: &str, declared: &str, elements: &str) -> String {
@@ -601,6 +603,14 @@ pub(super) fn parts(fault: &str, hash: crypto::Hash) -> Vec<Part> {
     ];
     if let Some((declared, elements)) = xml_filling(fault) {
         let text = filled_xml(&p[1].data, "Package", &declared, &elements);
+        p[1] = part(MANIFEST, text.as_bytes(), true);
+    }
+    // APPX-017: a comment of `=`, as many as the limit leaves the manifest, or
+    // one more.
+    if let Some(over) = ["markup", "markup-over"].iter().position(|of| fault == *of) {
+        let own = p[1].data.iter().filter(|octet| b"<=".contains(octet));
+        let filler = "=".repeat(XML_SLOTS - own.count() - 1 + over);
+        let text = filled_xml(&p[1].data, "Package", "", &format!("<!--{filler}-->"));
         p[1] = part(MANIFEST, text.as_bytes(), true);
     }
     if fault == "catalog" {
@@ -1209,6 +1219,7 @@ pub(super) fn write(out: &mut Generated) {
         "xml-attributes",
         "xml-namespaces",
         "xml-long-names",
+        "markup",
     ] {
         out.put(
             format!("good-appx-{fault}.msix"),
@@ -1255,6 +1266,7 @@ pub(super) fn write(out: &mut Generated) {
         "xml-attributes-over",
         "xml-namespaces-over",
         "xml-long-names-over",
+        "markup-over",
     ] {
         out.put(
             format!("bad-appx-{fault}.msix"),

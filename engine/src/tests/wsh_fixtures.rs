@@ -434,6 +434,18 @@ pub(super) fn write(out: &mut Generated) {
             "bad-wsh-xml-malformed-cms.wsf",
             filled("", XML_ATTRIBUTES + 1, "malformed-cms"),
         ),
+        // WSH-012: a comment of as many `=` as the limit allows `<` and `=`
+        // together, so over it by the script's own.
+        (
+            "bad-wsh-markup.wsf",
+            signed(
+                out,
+                &format!("<job><!--{}--></job>\r\n", "=".repeat(4_194_304)),
+                Style::Wsf,
+                h,
+                "",
+            ),
+        ),
         // The opening Microsoft documents for a `.wsf`, in capitals.
         (
             "good-wsh-xml-declaration.wsf",

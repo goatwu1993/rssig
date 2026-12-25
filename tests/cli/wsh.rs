@@ -1490,6 +1490,14 @@ fn wsh_untrusted() {
 
 /// `file` is refused for its XML (WSH-010), under either signature policy.
 fn refused_for_its_xml(file: &str) {
+    refused_with(
+        file,
+        "XML takes too many namespace and attribute comparisons to read",
+    );
+}
+
+/// `file` is refused as a `.wsf` with `message`, under either signature policy.
+fn refused_with(file: &str, message: &str) {
     for mode in [TRUSTED, INTEGRITY] {
         for policy in ["all", "any"] {
             let out = run_fixture(file, &[mode, &["--signatures", policy]].concat());
@@ -1501,10 +1509,7 @@ fn refused_for_its_xml(file: &str) {
                 Some("wsh"),
                 None,
             );
-            assert_eq!(
-                out.json["results"][0]["error"]["message"],
-                "XML takes too many namespace and attribute comparisons to read"
-            );
+            assert_eq!(out.json["results"][0]["error"]["message"], message);
         }
     }
 }
@@ -1543,4 +1548,80 @@ fn wsh_010_a_declaration_in_capitals_is_read() {
         "trusted",
         "wsf_authenticode",
     );
+}
+
+/// WSH-012: a script of more `<` and `=` than the limit allows is refused,
+/// signed too, though all but its own stand in a comment.
+#[test]
+fn wsh_012_the_less_than_and_equals_signs_of_a_script_are_limited() {
+    refused_with(
+        "bad-wsh-markup.wsf",
+        "XML has too many < and = characters to read",
+    );
+}
+
+/// WSH-012: a `.wsf` whose comment is `=` alone is refused before the parser
+/// reserves 72 octets for each, so a limit on the memory of the process does
+/// not end it, and the file named before it keeps its result. Nobody need sign
+/// the file, but one without a signature block is `unsigned`, not read as XML. The child is this test again, as only a process of its own can be
+/// held to a limit; macOS sets none by `ulimit -v`.
+#[cfg(target_os = "linux")]
+#[test]
+fn wsh_012_a_script_of_equals_signs_does_not_abort_a_limited_process() {
+    const FILES: &str = "RSSIG_WSF_OF_EQUALS_SIGNS";
+    const NAME: &str = "wsh::wsh_012_a_script_of_equals_signs_does_not_abort_a_limited_process";
+    if let Some(files) = std::env::var_os(FILES) {
+        let files = std::path::PathBuf::from(files);
+        let good = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/good-wsh-sha512.wsf"
+        );
+        let args = [
+            "rssig",
+            "verify",
+            "--integrity-only",
+            "--time",
+            "1800000000",
+        ];
+        let mut args: Vec<_> = args.map(std::ffi::OsString::from).into();
+        args.extend([
+            good.into(),
+            files.join("equals.wsf").into(),
+            files.join("unsigned.wsf").into(),
+        ]);
+        let mut output = Vec::new();
+        assert_eq!(rssig::cli::run(args, &mut output).unwrap(), 1);
+        let json: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(json["results"].as_array().unwrap().len(), 3);
+        assert_eq!(json["results"][0]["ok"], true);
+        assert_eq!(json["results"][2]["error"]["code"], "unsigned");
+        let error = &json["results"][1]["error"];
+        assert_eq!(error["code"], "invalid_wsh");
+        assert_eq!(error["stage"], "wsh");
+        assert_eq!(
+            error["message"],
+            "XML has too many < and = characters to read"
+        );
+        return;
+    }
+    let directory = Scratch::new("wsf-of-equals-signs");
+    let filler = "=".repeat(16_000_000);
+    let text = format!(
+        "<job><!--{filler}-->\r\n<signature>\r\n** SIG ** MAA=\r\n</signature>\r\n</job>\r\n"
+    );
+    std::fs::write(directory.0.join("equals.wsf"), text).unwrap();
+    let text = format!("<job><!--{filler}--></job>\r\n");
+    std::fs::write(directory.0.join("unsigned.wsf"), text).unwrap();
+    // 1,024 MB, where the parser alone asked for 1,152.
+    let run = std::process::Command::new("sh")
+        .args(["-c", "ulimit -v 1000000 && exec \"$0\" \"$@\""])
+        .arg(std::env::current_exe().unwrap())
+        .args(["--exact", NAME, "--test-threads=1"])
+        .env(FILES, &directory.0)
+        .output()
+        .unwrap();
+    let printed = String::from_utf8_lossy(&run.stdout);
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{}: {printed}{said}", run.status);
+    assert!(printed.contains("1 passed"), "{printed}");
 }

@@ -139,7 +139,8 @@ bounded by input, ZIP has 4,096 entries with 64 MiB per entry and 256 MiB total
 4 MiB, [appx.md](appx.md#bundles)),
 and AppX XML has 8 MiB and 100,000-node limits, and one on what its namespaces
 and attributes cost to read
-([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)), which a WSF has too. Script/RDP encoding, signature,
+([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)) and one on
+what the parser reserves for it ([APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused)), which a WSF has too. Script/RDP encoding, signature,
 setting and XML limits are documented in their format guides. CMS inspection
 has its own shared `InspectionBudget`; it does not establish verification.
 See also the [structural audit](parser-bounds.md).

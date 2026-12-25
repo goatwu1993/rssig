@@ -1650,9 +1650,12 @@ fn appx_compressed_size() {
 /// What refuses XML over the limit of APPX-015 and WSH-010.
 const TOO_MANY_COMPARISONS: &str = "XML takes too many namespace and attribute comparisons to read";
 
-/// `file` is refused for its XML, trusted and with integrity only, under
-/// either signature policy, and nothing of it is reported.
-fn refused_for_its_xml(file: &str) {
+/// What refuses XML over the limit of APPX-017 and WSH-012.
+const TOO_MANY_SLOTS: &str = "XML has too many < and = characters to read";
+
+/// `file` is refused for its XML with `message`, trusted and with integrity only,
+/// under either signature policy, and nothing of it is reported.
+fn refused_for_its_xml(file: &str, message: &str) {
     for mode in [TRUSTED, INTEGRITY] {
         for policy in ["all", "any"] {
             let out = run_fixture(file, &[mode, &["--signatures", policy]].concat());
@@ -1665,7 +1668,7 @@ fn refused_for_its_xml(file: &str) {
                 None,
             );
             let result = &out.json["results"][0];
-            assert_eq!(result["error"]["message"], TOO_MANY_COMPARISONS);
+            assert_eq!(result["error"]["message"], message);
             assert!(result.get("signatures").is_none());
         }
     }
@@ -1678,14 +1681,22 @@ fn appx_015_the_attributes_of_an_element_are_limited() {
     for mode in [TRUSTED, INTEGRITY] {
         expect_appx(&run_fixture("good-appx-xml-attributes.msix", mode));
     }
-    refused_for_its_xml("bad-appx-xml-attributes-over.msix");
+    refused_for_its_xml("bad-appx-xml-attributes-over.msix", TOO_MANY_COMPARISONS);
 }
 
 /// APPX-015: the namespaces in scope count for each element that declares one.
 #[test]
 fn appx_015_the_namespaces_above_elements_that_declare_one_are_limited() {
     expect_appx(&run_fixture("good-appx-xml-namespaces.msix", TRUSTED));
-    refused_for_its_xml("bad-appx-xml-namespaces-over.msix");
+    refused_for_its_xml("bad-appx-xml-namespaces-over.msix", TOO_MANY_COMPARISONS);
+}
+
+/// APPX-017: a manifest of the most `<` and `=` the limit allows is read, and
+/// one of one more is not, though all but its own stand in a comment.
+#[test]
+fn appx_017_the_less_than_and_equals_signs_of_a_part_are_limited() {
+    expect_appx(&run_fixture("good-appx-markup.msix", TRUSTED));
+    refused_for_its_xml("bad-appx-markup-over.msix", TOO_MANY_SLOTS);
 }
 
 /// APPX-015: two attributes of one local name are told apart by the names of
@@ -1693,5 +1704,5 @@ fn appx_015_the_namespaces_above_elements_that_declare_one_are_limited() {
 #[test]
 fn appx_015_the_length_of_namespace_names_counts() {
     expect_appx(&run_fixture("good-appx-xml-long-names.msix", TRUSTED));
-    refused_for_its_xml("bad-appx-xml-long-names-over.msix");
+    refused_for_its_xml("bad-appx-xml-long-names-over.msix", TOO_MANY_COMPARISONS);
 }

@@ -1,6 +1,12 @@
 //! The one way rssig reads XML: the documents of an MSIX/AppX package and a
-//! `.wsf`, each refused first when its namespaces and attributes would cost
+//! `.wsf`, each refused first when the parser would reserve too much for it
+//! (APPX-017, WSH-012), or its namespaces and attributes would cost
 //! the parser too much (APPX-015, WSH-010).
+//!
+//! Before it reads, `parse` (`src/parse.rs`) of `roxmltree` 0.21.2 makes a list of
+//! nodes with room for one at each `<` of the text and one of attributes with
+//! room for one at each `=`, wherever they stand, in a comment too. A slot of
+//! either takes 72 octets where a pointer has 64 bits. [`SLOTS`] bounds the two together.
 //!
 //! `roxmltree` copies every namespace in scope into each element that
 //! declares one, but those whose prefix it declares again, looking for each among
@@ -82,9 +88,19 @@ const AROUND_NAMES: [char; 5] = [' ', '\t', '\r', '\n', '='];
 /// The most nodes of a document that is read, the document itself among them.
 const NODES: u32 = 100_000;
 
-/// Parses `text`, without a DTD and of at most [`NODES`], unless its
+/// The most `<` and `=` together of a document that is read, for each of which
+/// the parser reserves a slot.
+const SLOTS: usize = 1 << 22;
+
+/// Parses `text`, without a DTD and of at most [`NODES`], unless the parser
+/// would reserve more than [`SLOTS`] for it, or its
 /// namespaces and attributes take more steps than [`budget`] allows.
 pub(crate) fn parse(text: &str) -> Result<Document<'_>> {
+    let slots = text.bytes().filter(|octet| matches!(octet, b'<' | b'='));
+    ensure!(
+        slots.count() <= SLOTS,
+        "XML has too many < and = characters to read"
+    );
     let most = budget(text.len());
     ensure!(
         steps(text, most) <= most,
@@ -1266,6 +1282,83 @@ mod tests {
         let refused = |text: &str| parse(text).unwrap_err().to_string();
         assert_eq!(refused(&nodes(99_999)), "nodes limit reached");
         assert_eq!(refused("<!DOCTYPE r><r/>"), "XML with DTD detected");
+    }
+
+    /// `<` and `=` count together, wherever they stand, and the limit is inclusive.
+    #[test]
+    fn a_document_is_read_up_to_its_slots() {
+        // Three of its own.
+        let of = |filler: &str, count| format!("<r><!--{}--></r>", filler.repeat(count));
+        let most = 4_194_304 - 3;
+        for filler in ["=", "<"] {
+            assert!(parse(&of(filler, most)).is_ok());
+            assert_eq!(
+                parse(&of(filler, most + 1)).unwrap_err().to_string(),
+                "XML has too many < and = characters to read"
+            );
+        }
+        assert!(parse(&of("<=", most / 2)).is_ok());
+        assert!(parse(&of("<=", most / 2 + 1)).is_err());
+        // Any other octet reserves nothing.
+        assert!(parse(&of("t>", most)).is_ok());
+    }
+
+    /// The bound of `docs/parser-bounds.md` on what the parser reserves: 72
+    /// octets a slot, 288 MiB, and 302 MiB when the list of nodes has to grow, as
+    /// text is a node that no `<` announced. What reading a document at the limit
+    /// adds to the peak address space of a process of its own, this test again,
+    /// as little of the reservation becomes resident.
+    #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+    #[test]
+    fn what_the_parser_reserves_is_bounded() {
+        const SHAPE: &str = "RSSIG_XML_SLOTS_SHAPE";
+        const NAME: &str = "parse::xml::tests::what_the_parser_reserves_is_bounded";
+        const MIB: usize = 1 << 20;
+        // The filler, how many `<b/>` stand before it, and how many of those have a
+        // text after them. The last has the list of nodes grow when it is longest.
+        let shapes = [
+            ("=", 0, 0),
+            ("<", 0, 0),
+            ("=", 49_990, 49_990),
+            ("=", 99_990, 1),
+        ];
+        if let Ok(shape) = std::env::var(SHAPE) {
+            let (filler, elements, texts) = shapes[shape.parse::<usize>().unwrap()];
+            let count = 4_194_304 - 3 - elements;
+            let text = format!(
+                "<r>{}{}<!--{}--></r>",
+                "<b/>".repeat(elements - texts),
+                "<b/>t".repeat(texts),
+                filler.repeat(count)
+            );
+            let status = |field: &str| {
+                let status = std::fs::read_to_string("/proc/self/status").unwrap();
+                let line = status.lines().find(|line| line.starts_with(field)).unwrap();
+                let kilobytes = line.split_whitespace().nth(1).unwrap();
+                kilobytes.parse::<usize>().unwrap() * 1024
+            };
+            let before = status("VmSize:");
+            let read = parse(&text).is_ok();
+            let added = status("VmPeak:") - before;
+            assert!(read);
+            std::println!("added {added} octets.");
+            return;
+        }
+        for (shape, (filler, elements, texts)) in shapes.iter().enumerate() {
+            let run = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--nocapture", "--exact", NAME])
+                .env(SHAPE, shape.to_string())
+                .output()
+                .unwrap();
+            let printed = String::from_utf8_lossy(&run.stdout);
+            assert!(run.status.success(), "{printed}");
+            let (_, said) = printed.split_once("added ").expect("the child read it");
+            let added = said.split_once(" octets.").unwrap().0;
+            std::println!("{filler:?}, {elements} elements, {texts} texts: {added} octets");
+            let added: usize = added.parse().unwrap();
+            // A page or two of rounding for each list, and the small rest.
+            assert!((288 * MIB..=303 * MIB).contains(&added), "{added}");
+        }
     }
 
     /// The count reads no further than the parser: the 100,000th element, which
