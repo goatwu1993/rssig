@@ -105,9 +105,12 @@ signature names `anyhow`.
 CRL loading checks syntax only. A syntactically valid forged, stale, unsupported
 or unrelated CRL may load; required revocation validation must still authenticate
 and apply evidence and fails closed. A loaded forged-CRL fixture fails with
-`invalid_crl_signature` at `revocation`. Disabling revocation remains explicit
-and reports `not_checked`. Successful reports retain `CrlReport.role = "supplied"`,
-not an individually verified label. Selection and applicability rules are
+`invalid_crl_signature` at `revocation`. Disabling revocation remains explicit:
+the result's `policy` has `revocation: "none"`, and its `warnings` hold
+`revocation_not_checked`. A result gives the CRLs its trust store held
+(`Verification::crls`; `crls` with `--include crls`, each entry a `sha256`
+and a `pem`), supplied or retrieved, used or not: being listed is no
+individually verified label. Selection and applicability rules are
 [CRL decisions](crl.md); reporting the CRLs actually used remains CRL-T002. No verification JSON schema changes
 are introduced by these loading rules.
 

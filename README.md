@@ -75,20 +75,26 @@ includes no Clap, network or native-root enumeration. For OS roots, depend on
 the complete CLI.
 
 ```rust
-use rssig_engine::{VerificationBundle, VerificationError};
+use rssig_engine::{Verification, VerificationError};
 use rssig_engine::parse::{Pe, SignedData};
 use rssig_engine::verify::{VerifyOptions, verify_parsed_pe};
 
 fn inspect_and_verify(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> Result<VerificationBundle, VerificationError> {
+) -> Result<Verification, VerificationError> {
     let pe = Pe::parse(bytes)?;
     let cms = SignedData::parse(pe.signature()?)?;
     // These are unverified metadata, including unfamiliar algorithm OIDs.
     let _content_type = cms.content_type();
     let _certificates = cms.certificate_choices();
-    verify_parsed_pe(pe, options)
+    // A rejected file is a `Rejection`; `?` keeps its error.
+    let verification = verify_parsed_pe(pe, options)?;
+    for signature in verification.verified() {
+        // Objects: the signer, its path and its timestamp.
+        let _subject = signature.signer().subject().display;
+    }
+    Ok(verification)
 }
 ```
 
@@ -97,8 +103,13 @@ required), `trusted_with_revocation` (explicit revocation selection), or
 `integrity_only(unix_seconds)`. Constructors require time, disable SHA-1 by
 default, and never load system roots or read the clock.
 
-Parser failures use `parse::Error` and its typed `ErrorKind`; verification
-failures use `VerificationError`. The `From` conversion lets `?` bridge them
+A verify function returns `Ok(Verification)` for an accepted file and
+`Err(Rejection)` for a rejected one; a `Verification` gives every signature
+with its signer, path and timestamp as certificate objects, and
+`Verification::answer` what `rssig verify` prints of it
+([the verification result](docs/library.md#the-verification-result)).
+Parser failures use `parse::Error` and its typed `ErrorKind`; a `Rejection`
+holds a `VerificationError`. The `From` conversions let `?` bridge all three
 while preserving the CLI error codes and diagnostics. `Pe::authenticode_chunks()`
 borrows the image bytes in digest order for a caller-supplied hasher.
 `SignedData::signer_infos()` borrows the signer encodings without allocating
@@ -176,7 +187,8 @@ rssig verify application.exe --no-system-roots --roots roots.pem --no-revocation
 rssig verify application.exe --integrity-only
 
 # Accept a dual-signed file when its primary or a nested signature verifies;
-# by default every signature must. The JSON names the policy and each outcome.
+# by default every signature must. The JSON names the policy and lists every
+# signature, verified or failed.
 rssig verify application.exe --crl issuer.crl --signatures any
 
 # Add to the JSON of a file that verifies, as PEM, each certificate of its
@@ -235,9 +247,13 @@ written or flushed, or when stdout is closed or not open for writing at start on
 `--time UNIX_SECONDS` fixes the
 validation time for reproducible tests; otherwise the current time is used.
 
-Successes serialize a verification bundle with image/package/script digests, parsed certificate
-CN/RDNs, EKUs, key usage, validity, trust chain, timestamp signer, and CRL
-artifacts. Failed verification reports and nested errors use the RFC 9457 Problem
+The result of a file that verifies is an answer: the policy it was judged
+under, every signature with the digests it signs, its signer and certificate
+path by subject and SHA-256, its timestamp, and warnings for what qualifies
+it, such as trust or revocation that was not checked. It holds no certificate
+or CRL unless `--include` asks for them; `rssig parse` prints a certificate's
+decoded fields. The [output contract](docs/cli.md#output-contract) describes
+every member. Failed verification reports and nested errors use the RFC 9457 Problem
 Details data model: `type`, `title`, and `detail`, with existing error codes,
 stages, messages, structured details, and causes retained as extensions. CLI
 output omits HTTP `status`; process exit codes keep their existing meaning.

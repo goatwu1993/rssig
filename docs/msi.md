@@ -21,8 +21,8 @@ CLSIDs. Extended signatures additionally authenticate the metadata described
 below. Embedded cabinets are hashed as streams, without extraction or separate
 CAB signature verification.
 
-MSP results keep `format: "msi_authenticode"`, `package_digest`, the optional
-`extended_digest`, and the existing MSI error codes/stages. This value identifies
+MSP results keep `format: "msi_authenticode"`, `digests.package`, the optional
+`digests.extended`, and the existing MSI error codes/stages. This value identifies
 the signature family; it does not distinguish an installer from a patch or
 assert that either is installable. Detection uses bytes rather than extensions.
 The verifier does not validate patch database semantics, target products or
@@ -108,11 +108,12 @@ CRLs. PE page hashes remain PE-specific. SHA-1 package digests require explicit
 
 ## JSON contract
 
-MSI success has `format: "msi_authenticode"`. Each signature includes
-`package_digest` and, when present, `extended_digest`, with algorithm, expected,
-and computed values. PE successes retain `image_digest`; it is omitted for MSI.
-The Rust `SignatureReport.image_digest` field is now optional to represent this
-format distinction. Trust and revocation claims use the same explicit policy as
+MSI success has `format: "msi_authenticode"`. Each verified signature has
+`digests.package` and, when the signature is an extended one,
+`digests.extended`, each with `algorithm` and `value`, the signed digest, which
+the file was found to have. A PE file's signature has `digests.image`; an MSI's
+has none. In the library every member of `Digests` is optional for this
+distinction. Trust and revocation claims use the same explicit `policy` as
 PE verification.
 
 MSI-specific Problem Details codes are `invalid_msi` at stage `msi`, and

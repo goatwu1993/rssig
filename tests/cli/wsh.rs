@@ -1,4 +1,5 @@
 use super::support::*;
+use rssig_engine::domain::{PolicyRevocation, PolicyTrust};
 fn output(file: &str, mode: &str) -> Output {
     let mut args = vec!["verify"];
     if mode == "integrity" {
@@ -37,19 +38,24 @@ fn success(file: &str, mode: &str, format: &str) {
     expect_success(&out);
     let bundle = out.success();
     assert_eq!(bundle.format.as_str(), format);
-    for signature in &bundle.signatures {
-        assert_eq!(signature.chain_trusted, mode != "integrity");
-        assert_eq!(
-            signature.revocation_checked,
-            mode != "integrity" && mode != "no-revocation"
-        );
+    // The policy is the file's: every signature is judged under it.
+    assert_eq!(
+        bundle.policy.trust == PolicyTrust::Roots,
+        mode != "integrity"
+    );
+    assert_eq!(
+        bundle.policy.revocation == PolicyRevocation::Crl,
+        mode != "integrity" && mode != "no-revocation"
+    );
+    for signature in bundle.signatures.iter().filter(|s| s.verified) {
         if format != "pe_authenticode" {
-            let digest = signature.script_digest.as_ref().unwrap();
-            assert_eq!(digest.expected, digest.computed);
-            assert!(signature.image_digest.is_none());
-            assert!(signature.package_digest.is_none());
-            assert!(signature.extended_digest.is_none());
-            assert!(signature.page_hashes.is_none());
+            // A verified signature's digest is the file's: one value.
+            let digests = signature.digests.as_ref().unwrap();
+            assert!(digests.script.is_some());
+            assert!(digests.image.is_none());
+            assert!(digests.package.is_none());
+            assert!(digests.extended.is_none());
+            assert!(digests.page_hashes.is_none());
         }
     }
     assert!(bundle.appx.is_none() && bundle.rdp.is_none());
@@ -58,7 +64,7 @@ fn success(file: &str, mode: &str, format: &str) {
         assert_eq!(bundle.signatures[1].nested_depth, 1);
     }
     if file.contains("rfc3161") || file.contains("countersignature") {
-        assert!(bundle.signatures[0].timestamp_verification.is_some());
+        assert!(bundle.signatures[0].timestamp.is_some());
     }
 }
 fn failure(file: &str, mode: &str, code: &str, title: &str, stage: &str) {

@@ -579,7 +579,22 @@
       "cases": [
         "policy-011-trusted-reports-path-and-revocation",
         "policy-011-no-revocation-reports-the-path-alone",
-        "policy-011-integrity-only-reports-neither"
+        "policy-011-integrity-only-reports-neither",
+        "policy-011-integrity-only-warns-that-neither-was-checked",
+        "policy-011-no-revocation-warns-that-revocation-was-not-checked",
+        "policy-011-trusted-warns-of-nothing",
+        "policy-011-a-rejected-file-warns-of-what-its-policy-left-unchecked"
+      ]
+    },
+    {
+      "id": "warnings",
+      "claim": "Warnings of an accepted answer: unsigned RDP settings, an unverified catalog, a status a CRL without nextUpdate decided, a discounted listing of a signer and of a TSA",
+      "cases": [
+        "rdp-009-trusted",
+        "appx-001-catalog",
+        "crl-002-no-next-update-crl-clears-the-certificate",
+        "time-015-superseded-after-signing-stays-valid",
+        "time-017-tsa-superseded-after-gen-time-stays-valid"
       ]
     },
     {
@@ -669,6 +684,7 @@
       "cases": [
         "limit-005-input-over-the-limit",
         "limit-007-report-over-the-limit",
+        "limit-007-an-answer-fits-a-limit-the-certificates-it-names-would-pass",
         "limit-005-batch-input-over-the-limit",
         "limit-005-parse-input-over-the-limit",
         "limit-006-129-files",

@@ -169,5 +169,5 @@ fn cms_signer_embedded_duplicates_do_not_supply_trust() {
     let bytes = include_bytes!("../../../tests/fixtures/good-cms-signer-duplicate.exe");
     let empty = trust::TrustStore::default();
     let error = verify::verify_pe(bytes, &verify::VerifyOptions::trusted(&empty, NOW)).unwrap_err();
-    assert_eq!(error.code, domain::ErrorCode::UntrustedRoot);
+    assert_eq!(error.error().code, domain::ErrorCode::UntrustedRoot);
 }

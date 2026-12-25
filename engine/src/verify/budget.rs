@@ -471,6 +471,40 @@ mod tests {
         }
     }
 
+    /// LIMIT-003: a signature charges a report and, of report certificates,
+    /// each its SignedData carries and one more, its signer's. A content
+    /// digest that differs is charged so under `any` alone, which may set it
+    /// aside; under `all` it ends the run, and no counter changes its error.
+    #[test]
+    fn a_signature_is_charged_its_certificates_and_one_and_a_fatal_one_nothing() {
+        use crate::{SignaturePolicy, VerifyOptions, format::Format};
+        let options = |signatures| VerifyOptions {
+            signatures,
+            ..VerifyOptions::integrity_only(1_800_000_000)
+        };
+        let run = |file: &[u8], policy| {
+            let budget = Budget::default();
+            let result = verify_inner_budget(file, &options(policy), Format::Pe, &budget);
+            let charged = (budget.reports.used(), budget.report_certificates.used());
+            (result.is_ok(), charged)
+        };
+        let good = include_bytes!("../../../tests/fixtures/good-pe64.exe");
+        let signature = crate::parse::pe::Pe::parse(good).unwrap();
+        let signature = signature.certificate().unwrap();
+        let carried = crate::cms::SignedData::parse(signature)
+            .unwrap()
+            .certs
+            .len();
+        assert_ne!(carried, 0);
+        let whole = (1, carried + 1);
+        assert_eq!(run(good, SignaturePolicy::All), (true, whole));
+        let mut changed = good.to_vec();
+        // The DOS stub: hashed, and read by no parser.
+        changed[0x4e] ^= 1;
+        assert_eq!(run(&changed, SignaturePolicy::Any), (false, whole));
+        assert_eq!(run(&changed, SignaturePolicy::All), (false, (0, 0)));
+    }
+
     /// LIMIT-003: every signer verified is charged a report, so `reports`
     /// bounds signers and no counter of its own does (LIMIT-T021): a
     /// primary, a nested signer, an RFC 3161 token's signer, a PKCS#9

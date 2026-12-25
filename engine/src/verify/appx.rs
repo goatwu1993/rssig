@@ -11,6 +11,7 @@ use crate::{
         BundlePackageType,
         appx::{MAX_SIGNATURE_PART, zip::MAX_TOTAL},
     },
+    result::{Signature, Verification, VerifiedSignature},
 };
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::{Context, Result};
@@ -24,15 +25,18 @@ use anyhow::{Context, Result};
 /// primary SignedData holds one SignerInfo, so each side has one; under
 /// `any`, each verified signature binds.
 fn binding_signers(
-    signatures: &[SignatureReport],
+    signatures: &[Signature],
     policy: SignaturePolicy,
-) -> Option<Vec<&SignatureReport>> {
-    let signers: Vec<&SignatureReport> = match policy {
-        SignaturePolicy::All => signatures
-            .iter()
-            .filter(|signature| signature.nested_depth == 0)
+) -> Option<Vec<&VerifiedSignature>> {
+    let verified = signatures
+        .iter()
+        .filter_map(|signature| Some((signature.nested_depth(), signature.result().ok()?)));
+    let signers: Vec<&VerifiedSignature> = match policy {
+        SignaturePolicy::All => verified
+            .filter(|(depth, _)| *depth == 0)
+            .map(|(_, signature)| signature)
             .collect(),
-        SignaturePolicy::Any => signatures.iter().collect(),
+        SignaturePolicy::Any => verified.map(|(_, signature)| signature).collect(),
     };
     // Fail closed on a side with nothing to bind, a primary under `all`
     // included: two empty lists would otherwise compare equal.
@@ -46,26 +50,15 @@ fn binding_signers(
 /// bytes it was decoded from (PATH-031). A verification that checks the path
 /// verifies each copy over its own bytes (PATH-032), so such a pair is met in
 /// practice in integrity-only verification.
-fn binding_digest(signature: &SignatureReport) -> Result<String> {
-    let hex = signature.certificate.der_hex.as_bytes();
-    let der = hex
-        .chunks(2)
-        .map(|pair| {
-            core::str::from_utf8(pair)
-                .ok()
-                .and_then(|pair| u8::from_str_radix(pair, 16).ok())
-        })
-        .collect::<Option<Vec<u8>>>()
-        .context("malformed certificate report")?;
-    let certificate = crate::report::DecodedCertificate::decode(&der)?;
-    let reencoded =
-        crate::universal_string::certificate_der(&certificate).map_err(crate::compat_error)?;
+fn binding_digest(signature: &VerifiedSignature) -> Result<String> {
+    let reencoded = crate::universal_string::certificate_der(signature.signer.decoded())
+        .map_err(crate::compat_error)?;
     Ok(hex_digest(&reencoded))
 }
 
 /// The binding digests of `signatures`, taken once for a bundle's, not once
 /// per member.
-fn binding_digests(signatures: &[&SignatureReport]) -> Result<Vec<String>> {
+fn binding_digests(signatures: &[&VerifiedSignature]) -> Result<Vec<String>> {
     signatures
         .iter()
         .map(|signature| binding_digest(signature))
@@ -77,7 +70,11 @@ fn binding_digests(signatures: &[&SignatureReport]) -> Result<Vec<String>> {
 /// primary's signing certificate: an MSIX/AppX signature holds one primary,
 /// and comparing the two sides' primaries as lists stays fail-closed should
 /// a side ever hold more. Under `any` one shared certificate binds.
-fn binds(bundle: &[String], package: &[&SignatureReport], policy: SignaturePolicy) -> Result<bool> {
+fn binds(
+    bundle: &[String],
+    package: &[&VerifiedSignature],
+    policy: SignaturePolicy,
+) -> Result<bool> {
     match policy {
         SignaturePolicy::All => Ok(binding_digests(package)? == bundle),
         SignaturePolicy::Any => {
@@ -124,7 +121,7 @@ const SIGNATURE_LIMIT: &str = "bundle packages' total signature size limit";
 /// expand with its own to at most `MAX_SIGNATURE_PART`, as one does.
 pub(super) fn verify_bundle(
     appx: &Appx<'_>,
-    verification: &mut VerificationBundle,
+    verification: &mut Verification,
     options: &VerifyOptions<'_>,
     budget: &Budget,
 ) -> Result<()> {
@@ -139,7 +136,7 @@ pub(super) fn verify_bundle(
 /// expand to a parameter for the tests.
 fn verify_bundle_within(
     appx: &Appx<'_>,
-    verification: &mut VerificationBundle,
+    verification: &mut Verification,
     options: &VerifyOptions<'_>,
     budget: &Budget,
     caps: Caps,
@@ -152,6 +149,7 @@ fn verify_bundle_within(
     let bundle_digests = binding_digests(&bundle_signers)?;
     let packages = appx.bundle_packages().map_err(VerificationError::from)?;
     let mut package_reports = Vec::with_capacity(packages.len());
+    let mut members = Vec::with_capacity(packages.len());
     for package in &packages {
         // Charge before the preliminary child parse as well as its verification.
         budget.container(package.bytes)?;
@@ -249,11 +247,11 @@ fn verify_bundle_within(
             .detail("file_name", package.file_name.as_str())
             .detail(
                 "bundle_certificate_sha256",
-                bundle_signers[0].certificate_sha256.as_str(),
+                bundle_signers[0].signer.sha256(),
             )
             .detail(
                 "package_certificate_sha256",
-                package_signers[0].certificate_sha256.as_str(),
+                package_signers[0].signer.sha256(),
             )
             .into());
         }
@@ -268,14 +266,16 @@ fn verify_bundle_within(
             version: package.version.clone(),
             offset: package.offset,
             size: package.size,
-            verification: Box::new(package_verification),
+            verification: Box::new(package_verification.own_answer()),
         });
+        members.push(package_verification);
     }
     verification
         .appx
         .as_mut()
         .context("verified bundle has no AppX report")?
         .bundle_packages = Some(package_reports);
+    verification.members = members;
     Ok(())
 }
 
@@ -289,21 +289,23 @@ mod tests {
     /// so two such sides never bind as two empty lists.
     #[test]
     fn a_side_with_nothing_to_bind_has_no_binding_signers() {
-        let mut nested = verify_pe(
+        let primary = verify_pe(
             include_bytes!("../../../tests/fixtures/good-pe64.exe"),
             &VerifyOptions::integrity_only(1_800_000_000),
         )
         .unwrap()
         .signatures[0]
             .clone();
+        assert_eq!(primary.nested_depth(), 0);
         for policy in [SignaturePolicy::All, SignaturePolicy::Any] {
             assert!(binding_signers(&[], policy).is_none());
         }
         assert_eq!(
-            binding_signers(core::slice::from_ref(&nested), SignaturePolicy::All).map(|s| s.len()),
+            binding_signers(core::slice::from_ref(&primary), SignaturePolicy::All).map(|s| s.len()),
             Some(1)
         );
-        nested.nested_depth = 1;
+        // The same signature one level down.
+        let nested = Signature::verified(1, None, primary.result().unwrap().clone());
         assert!(binding_signers(core::slice::from_ref(&nested), SignaturePolicy::All).is_none());
         assert_eq!(
             binding_signers(core::slice::from_ref(&nested), SignaturePolicy::Any).map(|s| s.len()),
@@ -321,7 +323,7 @@ mod tests {
     fn one_certificate_written_two_ways_binds_alike() {
         let signer = |bytes: &[u8]| {
             let result = verify_pe(bytes, &VerifyOptions::integrity_only(1_800_000_000)).unwrap();
-            result.signatures[0].clone()
+            result.signatures[0].result().unwrap().clone()
         };
         let plain = signer(include_bytes!(
             "../../../tests/fixtures/good-intermediate.exe"
@@ -329,12 +331,12 @@ mod tests {
         let written = signer(include_bytes!(
             "../../../tests/fixtures/bad-explicit-false-signer.exe"
         ));
-        assert_ne!(plain.certificate_sha256, written.certificate_sha256);
+        assert_ne!(plain.signer().sha256(), written.signer().sha256());
         assert_eq!(
             binding_digest(&plain).unwrap(),
             binding_digest(&written).unwrap()
         );
-        assert_eq!(binding_digest(&plain).unwrap(), plain.certificate_sha256);
+        assert_eq!(binding_digest(&plain).unwrap(), plain.signer().sha256());
         // The comparison `verify_bundle` makes: written two ways binds, and
         // another certificate does not.
         let (one, two) = (
@@ -671,7 +673,8 @@ mod tests {
             &declaring(good, 256 * MIB + 1),
             &VerifyOptions::integrity_only(1_800_000_000),
         )
-        .unwrap_err();
+        .unwrap_err()
+        .into_error();
         assert_eq!(
             (error.code, error.stage, error.message.as_str()),
             (

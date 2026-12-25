@@ -6,6 +6,31 @@ use crate::trust::*;
 use ::der::{Decode, Encode};
 use alloc::boxed::Box;
 
+/// What a search asks of a code-signing signer without a timestamp, judged
+/// at 1,800,000,000: the requirements `SignerRequirements::check` makes of
+/// `path-leaf.der`, with `lifetime_signing` as given.
+fn code_signer(lifetime_signing: bool) -> SignerRequirements {
+    let leaf =
+        DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
+            .unwrap();
+    let mut requirements = SignerRequirements::check(
+        &leaf,
+        CODE_SIGNING,
+        false,
+        AbsentEku::Rejected,
+        None,
+        1_800_000_000,
+    )
+    .unwrap();
+    assert_eq!(requirements.eku_oid.to_string(), "1.3.6.1.5.5.7.3.3");
+    assert!(!requirements.lifetime_signing && !requirements.eku_free);
+    assert_eq!(requirements.validation_time, 1_800_000_000);
+    assert_eq!(requirements.lifetime_signed_at, None);
+    assert_eq!(requirements.now, 1_800_000_000);
+    requirements.lifetime_signing = lifetime_signing;
+    requirements
+}
+
 #[test]
 fn only_the_extensions_rssig_or_webpki_decode_are_judged() {
     let issuer = include_bytes!("../../../../tests/fixtures/path-issuer.der");
@@ -405,14 +430,7 @@ fn an_intermediate_with_an_unknown_critical_extension_is_named() {
         decisive: Decisive::Rejection(0),
         report: VerificationError::new(ErrorCode::UntrustedRoot, Stage::CertificateChain, "x"),
     };
-    let requirements = SignerRequirements {
-        eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
-        lifetime_signing: false,
-        eku_free: false,
-        validation_time: 1_800_000_000,
-        lifetime_signed_at: None,
-        now: 1_800_000_000,
-    };
+    let requirements = code_signer(false);
     let error = path_error(
         &failure,
         &PathState::default(),

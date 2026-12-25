@@ -150,7 +150,7 @@ interoperability evidence.
 ## Regression and validation
 
 The first focused run passed 37 cases and failed `good_path_root_selection`:
-verification succeeded, but `trust.chain` named the configured root whose DNS
+verification succeeded, but the path the result named ended at the configured root whose DNS
 constraints had rejected the leaf. The reporting lookup compared subject and
 SPKI only. Adding name-constraint equality makes it identify an anchor with the
 same complete trust inputs as webpki's selected anchor. Validation decisions and

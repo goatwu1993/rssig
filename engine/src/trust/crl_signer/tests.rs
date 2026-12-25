@@ -11,6 +11,7 @@ use crate::trust::revocation::tests::{at, reason};
 use crate::trust::rssig_path::tests::forge::{self, Cert, tlv};
 use crate::trust::*;
 use ::der::{Decode, Encode, asn1::BitString};
+use alloc::vec;
 use x509_cert::crl::{CertificateList, RevokedCert, TbsCertList};
 use x509_cert::ext::Extension;
 
@@ -56,7 +57,7 @@ fn verified(
     beside: &[&Cert],
     crls: &[Vec<u8>],
     signed_at: Option<u64>,
-) -> Result<TrustReport, VerificationError> {
+) -> Result<crate::result::CertificatePath, VerificationError> {
     let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
     let root = crl("R", ROOT, |_| {});
     let crls: Vec<&[u8]> = crls.iter().chain([&root]).map(Vec::as_slice).collect();
@@ -247,7 +248,7 @@ fn a_listing_after_the_signing_time_is_discounted_whichever_key_signed_it() {
     let verified = |crls: &[Vec<u8>], signed_at| verified(&[&signer], crls, signed_at);
     let superseded = || listing(SIGNER, AT - 50, AT - 100, 4);
     let report = verified(&[superseded()], SIGNED).unwrap();
-    assert_eq!(report.revocation.revoked_after_signing.len(), 1);
+    assert_eq!(report.revoked_after_signing.len(), 1);
     for (crls, signed_at) in [
         (vec![superseded()], None),
         (vec![listing(SIGNER, AT - 50, AT - 100, 1)], SIGNED),
@@ -427,7 +428,7 @@ fn verified_among(
     certificates: &[&Cert],
     crls: &[Vec<u8>],
     budget: &Budget,
-) -> Result<TrustReport, VerificationError> {
+) -> Result<crate::result::CertificatePath, VerificationError> {
     signed_among(certificates, crls, None, budget)
 }
 
@@ -437,7 +438,7 @@ fn signed_among(
     crls: &[Vec<u8>],
     signed_at: Option<u64>,
     budget: &Budget,
-) -> Result<TrustReport, VerificationError> {
+) -> Result<crate::result::CertificatePath, VerificationError> {
     let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
     let root = listing("R", ROOT, AT - 60, None);
     let crls: Vec<&[u8]> = crls.iter().chain([&root]).map(Vec::as_slice).collect();

@@ -200,6 +200,11 @@ fn tsa(filling: Fills, octets: usize) -> Vec<u8> {
 
 /// The attribute of `stamp` by the certificate `der` over `value`.
 fn stamped(der: &[u8], value: &[u8], stamp: Stamp) -> Vec<u8> {
+    stamped_beside(der, &[], value, stamp)
+}
+
+/// [`stamped`], whose token carries the certificates `beside` too.
+fn stamped_beside(der: &[u8], beside: &[u8], value: &[u8], stamp: Stamp) -> Vec<u8> {
     let id = identity_of(&signs(der));
     let field = match stamp {
         Stamp::Countersignature => {
@@ -226,7 +231,7 @@ fn stamped(der: &[u8], value: &[u8], stamp: Stamp) -> Vec<u8> {
         vec![2, 1, 3],
         tlv(0x31, &sha256_alg()),
         seq(&[oid(cms::TST_INFO), tlv(0xa0, &tlv(4, &info))]),
-        tlv(0xa0, der),
+        tlv(0xa0, &[der, beside].concat()),
         tlv(0x31, &signed),
     ]);
     let token = seq(&[oid(cms::SIGNED_DATA), tlv(0xa0, &token)]);
@@ -247,6 +252,42 @@ fn pe_stamped(der: Vec<u8>, stamp: Stamp) -> Input {
     let signature = failure_certificates::signed_over(&id, content, &held, unsigned);
     Input {
         file: attach(base, &signature, true),
+        ..Input::default()
+    }
+}
+
+/// (m) A PE of `signatures` signatures, all but the first nested in it, each
+/// stamped by an RFC 3161 token that carries `count` certificates of `octets`
+/// octets no path uses. A result keeps the decoding of each, which its
+/// timestamp gives as an object (LIMIT-T043), where a report kept its octets.
+pub(super) fn tokens_of_unused(
+    signatures: usize,
+    count: usize,
+    octets: usize,
+    shape: Shape,
+) -> Input {
+    let own = plain();
+    let id = identity_of(&signs(&own));
+    let mut tsa = Cert::leaf("authority", 1, "R", 3);
+    tsa.serial = vec![2, 1, 9];
+    let usage = tlv(0x30, &tlv(6, &[43, 6, 1, 5, 5, 7, 3, 8]));
+    tsa.extensions.as_mut().unwrap()[0] = forge::extension(&forge::id_ce(37), true, &usage);
+    let tsa = tsa.der();
+    let one = |signature: usize, nested: &[Vec<u8>]| {
+        let content = image_content(&base_pe(true), true, None);
+        let unused = |n| filled(shape, &format!("{signature} {n}"), octets);
+        let beside: Vec<u8> = (0..count).flat_map(unused).collect();
+        let value = value_over(&id, &content);
+        let mut unsigned = vec![stamped_beside(&tsa, &beside, &value, Stamp::Token)];
+        if !nested.is_empty() {
+            unsigned.push(attr(cms::NESTED, nested.concat()));
+        }
+        failure_certificates::signed_over(&id, content, core::slice::from_ref(&own), unsigned)
+    };
+    let nested: Vec<_> = (1..signatures).map(|n| one(n, &[])).collect();
+    Input {
+        file: pe_of(&one(0, &nested)),
+        crls: vec![full_crl(&forge::name("R"), 3)],
         ..Input::default()
     }
 }

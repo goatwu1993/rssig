@@ -26,6 +26,7 @@ use crate::{
     navx::Navx,
     pe::Pe,
     powershell::Powershell,
+    result::{Rejection, Verification},
     trust::TrustStore,
     wsh::{Kind, Wsh},
 };
@@ -69,7 +70,8 @@ pub struct VerifyOptions<'a> {
 pub enum RevocationPolicy {
     /// Require applicable, current local CRLs; unknown status fails closed.
     Required,
-    /// Explicitly omit revocation checks; reports record `revocation_checked: false`.
+    /// Explicitly omit revocation checks; an answer says so in `policy.revocation`
+    /// and in its warning `revocation_not_checked`.
     Disabled,
 }
 
@@ -138,9 +140,9 @@ impl<'a> VerifyOptions<'a> {
 /// let lines = Lines(Mutex::new(Vec::new()));
 /// let options = VerifyOptions::integrity_only(1800000000);
 /// let report = Verifier::new(&options).with_logger(&lines).verify(bytes)?;
-/// assert!(!report.signatures[0].chain_trusted);
+/// assert_eq!(report.policy().trust, rssig_engine::domain::PolicyTrust::None);
 /// assert!(!lines.0.lock().unwrap().is_empty());
-/// # Ok::<(), rssig_engine::VerificationError>(())
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy)]
 pub struct Verifier<'a> {
@@ -164,10 +166,7 @@ impl<'a> Verifier<'a> {
     }
 
     /// Detect the signed container from its bytes; see [`verify`].
-    pub fn verify(
-        &self,
-        bytes: &[u8],
-    ) -> core::result::Result<VerificationBundle, VerificationError> {
+    pub fn verify(&self, bytes: &[u8]) -> core::result::Result<Verification, Rejection> {
         self.verify_with_hint(bytes, None)
     }
 
@@ -177,15 +176,12 @@ impl<'a> Verifier<'a> {
         &self,
         bytes: &[u8],
         filename: Option<&str>,
-    ) -> core::result::Result<VerificationBundle, VerificationError> {
+    ) -> core::result::Result<Verification, Rejection> {
         let budget = Budget::with_logger(self.logger);
-        logged(&budget, self.options, || {
-            verify_inner_budget(
-                bytes,
-                self.options,
-                format::detect(bytes, filename)?,
-                &budget,
-            )
+        let format = format::detect(bytes, filename);
+        let rdp = matches!(format, Ok(Format::Rdp));
+        logged(&budget, self.options, rdp, || {
+            verify_inner_budget(bytes, self.options, format?, &budget)
         })
     }
 
@@ -194,9 +190,9 @@ impl<'a> Verifier<'a> {
         &self,
         bytes: &[u8],
         format: Format,
-    ) -> core::result::Result<VerificationBundle, VerificationError> {
+    ) -> core::result::Result<Verification, Rejection> {
         let budget = Budget::with_logger(self.logger);
-        logged(&budget, self.options, || {
+        logged(&budget, self.options, matches!(format, Format::Rdp), || {
             verify_inner_budget(bytes, self.options, format, &budget)
         })
     }
@@ -211,8 +207,9 @@ impl<'a> Verifier<'a> {
 pub(crate) fn logged(
     budget: &Budget,
     options: &VerifyOptions<'_>,
-    run: impl FnOnce() -> Result<VerificationBundle>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
+    rdp: bool,
+    run: impl FnOnce() -> Result<Verification>,
+) -> core::result::Result<Verification, Rejection> {
     let log = &budget.log;
     if options.trust.is_none() {
         log.warn(
@@ -240,10 +237,9 @@ pub(crate) fn logged(
         );
     }
     run()
-        .map_err(|e| {
-            VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-        })
-        .inspect_err(|error| {
+        .map_err(|e| rejected(e, options, rdp))
+        .inspect_err(|rejection| {
+            let error = rejection.error();
             log.warn(
                 error.stage,
                 format_args!("verification failed ({}): {}", error.code, error.message),
@@ -251,20 +247,28 @@ pub(crate) fn logged(
         })
 }
 
+/// The rejection of a file judged under `options`, an RDP file when `rdp`:
+/// the error as the public boundary converts it, with the signatures it
+/// carried there and the mode it was judged in.
+pub(crate) fn rejected(error: anyhow::Error, options: &VerifyOptions<'_>, rdp: bool) -> Rejection {
+    Rejection::new(
+        VerificationError::from_internal(error, ErrorCode::InvalidCertificate, Stage::Certificate),
+        Policy::of(options, rdp),
+    )
+}
+
 pub fn verify_pe(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_inner(bytes, options, Format::Pe).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_inner(bytes, options, Format::Pe).map_err(|e| rejected(e, options, false))
 }
 
 /// Detect the signed container from its bytes; file extensions are not trusted.
 pub fn verify(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
+) -> core::result::Result<Verification, Rejection> {
     verify_with_hint(bytes, None, options)
 }
 
@@ -277,7 +281,7 @@ pub fn verify_with_hint(
     bytes: &[u8],
     filename: Option<&str>,
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
+) -> core::result::Result<Verification, Rejection> {
     Verifier::new(options).verify_with_hint(bytes, filename)
 }
 
@@ -287,10 +291,9 @@ pub fn verify_as(
     bytes: &[u8],
     format: Format,
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_inner(bytes, options, format).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    let rdp = matches!(format, Format::Rdp);
+    verify_inner(bytes, options, format).map_err(|e| rejected(e, options, rdp))
 }
 
 /// Verify an MSI installer or MSP patch's embedded Authenticode signature.
@@ -301,59 +304,47 @@ pub fn verify_as(
 pub fn verify_msi(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_inner(bytes, options, Format::Msi).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_inner(bytes, options, Format::Msi).map_err(|e| rejected(e, options, false))
 }
 
 /// Verify a Microsoft Dynamics NAVX package with an embedded Authenticode signature.
 pub fn verify_navx(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_inner(bytes, options, Format::Navx).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_inner(bytes, options, Format::Navx).map_err(|e| rejected(e, options, false))
 }
 
 pub fn verify_cab(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_inner(bytes, options, Format::Cab).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_inner(bytes, options, Format::Cab).map_err(|e| rejected(e, options, false))
 }
 
 /// Verify a hash-comment PowerShell script with an embedded Authenticode block.
 pub fn verify_powershell(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_inner(bytes, options, Format::Powershell).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_inner(bytes, options, Format::Powershell).map_err(|e| rejected(e, options, false))
 }
 
 /// Verify XML-comment PowerShell Authenticode (.ps1xml), not XMLDSig.
 pub fn verify_powershell_xml(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_inner(bytes, options, Format::PowershellXml).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_inner(bytes, options, Format::PowershellXml).map_err(|e| rejected(e, options, false))
 }
 
 /// Verify a detached CMS signature over the explicitly scoped RDP settings.
 pub fn verify_rdp(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    crate::rdp::verify(bytes, options).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    crate::rdp::verify(bytes, options).map_err(|e| rejected(e, options, true))
 }
 
 /// Verify an embedded-signature MSIX/AppX package or bundle and its embedded packages.
@@ -361,29 +352,29 @@ pub fn verify_rdp(
 pub fn verify_appx(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_inner(bytes, options, Format::Appx).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_inner(bytes, options, Format::Appx).map_err(|e| rejected(e, options, false))
 }
 
 /// Verify Windows Script Host Authenticode, detecting the signature comment style.
 pub fn verify_wsh(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    let kind = crate::wsh::detect(bytes)
-        .map_err(|e| VerificationError::from_internal(e, ErrorCode::InvalidWsh, Stage::Wsh))?;
+) -> core::result::Result<Verification, Rejection> {
+    let kind = crate::wsh::detect(bytes).map_err(|e| {
+        Rejection::new(
+            VerificationError::from_internal(e, ErrorCode::InvalidWsh, Stage::Wsh),
+            Policy::of(options, false),
+        )
+    })?;
     verify_wsh_as(bytes, kind, options)
 }
 pub(crate) fn verify_wsh_as(
     bytes: &[u8],
     kind: Kind,
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_inner(bytes, options, Format::Wsh(kind)).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_inner(bytes, options, Format::Wsh(kind)).map_err(|e| rejected(e, options, false))
 }
 
 fn tagged<T, E: Into<anyhow::Error>>(
@@ -394,11 +385,7 @@ fn tagged<T, E: Into<anyhow::Error>>(
     result.map_err(|e| VerificationError::from_internal(e.into(), code, stage).into())
 }
 
-fn verify_inner(
-    bytes: &[u8],
-    options: &VerifyOptions<'_>,
-    format: Format,
-) -> Result<VerificationBundle> {
+fn verify_inner(bytes: &[u8], options: &VerifyOptions<'_>, format: Format) -> Result<Verification> {
     verify_inner_budget(bytes, options, format, &Budget::default())
 }
 
@@ -407,7 +394,7 @@ pub(crate) fn verify_inner_budget(
     options: &VerifyOptions<'_>,
     format: Format,
     budget: &Budget,
-) -> Result<VerificationBundle> {
+) -> Result<Verification> {
     budget.log.debug(
         Stage::Input,
         format_args!(
@@ -502,14 +489,14 @@ pub(crate) fn verify_inner_budget(
 /// step of each entry point, so the members of an AppX bundle, verified
 /// under the same store, list none of their own.
 pub(crate) fn with_crls(
-    mut verification: VerificationBundle,
+    mut verification: Verification,
     options: &VerifyOptions<'_>,
     budget: &Budget,
-) -> Result<VerificationBundle> {
+) -> Result<Verification> {
     if let Some(trust) = options.trust
         && options.check_revocation
     {
-        verification.crls = trust.crl_reports(&budget.trust)?;
+        verification.crls = trust.crl_objects(&budget.trust)?;
     }
     Ok(verification)
 }
@@ -531,22 +518,20 @@ pub(crate) fn with_crls(
 ///     allow_countersignature_content_type: false,
 /// };
 /// let report = verify_parsed_pe(pe, &options)?;
-/// assert!(!report.signatures[0].chain_trusted);
-/// # Ok::<(), rssig_engine::VerificationError>(())
+/// assert_eq!(report.policy().trust, rssig_engine::domain::PolicyTrust::None);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn verify_parsed_pe(
     pe: crate::parse::Pe<'_>,
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
+) -> core::result::Result<Verification, Rejection> {
     verify_container(
         pe.data,
         options,
         Format::Pe,
         Container::Pe(pe, core::marker::PhantomData),
     )
-    .map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+    .map_err(|e| rejected(e, options, false))
 }
 
 /// Verify a parsed CAB without reparsing its container layout.
@@ -557,10 +542,9 @@ pub fn verify_parsed_pe(
 pub fn verify_parsed_cab(
     cab: crate::parse::Cab<'_>,
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_container(cab.as_bytes(), options, Format::Cab, Container::Cab(cab)).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_container(cab.as_bytes(), options, Format::Cab, Container::Cab(cab))
+        .map_err(|e| rejected(e, options, false))
 }
 
 /// Verify a parsed NAVX without reparsing its container layout.
@@ -571,16 +555,14 @@ pub fn verify_parsed_cab(
 pub fn verify_parsed_navx(
     navx: crate::parse::Navx<'_>,
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
+) -> core::result::Result<Verification, Rejection> {
     verify_container(
         navx.as_bytes(),
         options,
         Format::Navx,
         Container::Navx(navx),
     )
-    .map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+    .map_err(|e| rejected(e, options, false))
 }
 
 /// Verify a reusable parsed MSI/MSP. Only the CFB read cursor changes;
@@ -589,10 +571,9 @@ pub fn verify_parsed_navx(
 pub fn verify_parsed_msi(
     msi: &mut crate::parse::Msi<'_>,
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
-    verify_container(msi.as_bytes(), options, Format::Msi, Container::Msi(msi)).map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+) -> core::result::Result<Verification, Rejection> {
+    verify_container(msi.as_bytes(), options, Format::Msi, Container::Msi(msi))
+        .map_err(|e| rejected(e, options, false))
 }
 
 /// Verify an immutable parsed AppX package/bundle. Digest evidence and reports
@@ -601,14 +582,12 @@ pub fn verify_parsed_msi(
 pub fn verify_parsed_appx(
     appx: &crate::parse::Appx<'_>,
     options: &VerifyOptions<'_>,
-) -> core::result::Result<VerificationBundle, VerificationError> {
+) -> core::result::Result<Verification, Rejection> {
     verify_container(
         appx.as_bytes(),
         options,
         Format::Appx,
         Container::Appx(appx),
     )
-    .map_err(|e| {
-        VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-    })
+    .map_err(|e| rejected(e, options, false))
 }

@@ -208,8 +208,12 @@ fn a_reader_gives_the_outer_signature_algorithm() {
     let der = crate::universal_string::crl_der(&crl).unwrap();
     let object = Crl::from_der(&der).unwrap();
     assert_eq!(object.signature_algorithm().oid, OUTER);
-    let report = crate::domain::CrlReport::parse(&der).unwrap();
-    assert_eq!(report.signature_algorithm.oid, OUTER);
+    // A trust store that holds the CRL gives the same of it (CRL-065).
+    let mut store = crate::trust::TrustStore::default();
+    store.add_crl(&der).unwrap();
+    let held = store.crl_objects(&Default::default()).unwrap();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].signature_algorithm().oid, OUTER);
 }
 
 /// An object is made of exactly the DER verification decodes as a
@@ -264,12 +268,14 @@ fn a_crl_object_holds_the_header_the_engine_decodes() {
         }
         let der = std::fs::read(&path).expect("a fixture reads");
         let object = Crl::from_der(&der);
-        let Ok(report) = crate::domain::CrlReport::parse(&der) else {
+        let Ok(decoded) = crate::oid::crl_from_der(&der) else {
             assert!(object.is_err(), "{}", path.display());
             others += 1;
             continue;
         };
         let object = object.unwrap_or_else(|error| panic!("{}: {error:#}", path.display()));
+        let tbs = &decoded.tbs_cert_list;
+        let seconds = |time: x509_cert::time::Time| time.to_unix_duration().as_secs();
         assert_eq!(
             serde_json::json!({
                 "sha256": object.sha256(),
@@ -277,22 +283,21 @@ fn a_crl_object_holds_the_header_the_engine_decodes() {
                 "this_update": object.this_update(),
                 "next_update": object.next_update(),
                 "signature_algorithm": object.signature_algorithm(),
-                "role": "supplied",
                 "extensions": object.extensions(),
             }),
-            {
-                let mut report = serde_json::to_value(report).unwrap();
-                // The report leaves an absent nextUpdate out.
-                report
-                    .as_object_mut()
-                    .unwrap()
-                    .entry("next_update")
-                    .or_insert(serde_json::Value::Null);
-                report
-            },
+            serde_json::json!({
+                "sha256": hex(&Hash::Sha256.digest(&der)),
+                "issuer": DistinguishedName::parse(&tbs.issuer),
+                "this_update": seconds(tbs.this_update),
+                "next_update": tbs.next_update.map(seconds),
+                "signature_algorithm": OidReport::new(&decoded.signature_algorithm.oid),
+                "extensions":
+                    report::extensions(tbs.crl_extensions.as_deref().unwrap_or_default()),
+            }),
             "{}",
             path.display()
         );
+        assert_eq!(object.der(), der);
         crls += 1;
     }
     assert!(crls > 100, "only {crls} CRLs");

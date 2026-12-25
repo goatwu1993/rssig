@@ -535,11 +535,13 @@ a byte above 0x7F does not decode.
   whose TSA subjectKeyIdentifier, basicConstraints, keyUsage or extKeyUsage
   does not decode, and one of a countersignature whose TSA extKeyUsage does
   not decode).
-- The rule judges a path, not a report. Every embedded certificate is
-  reported, with or without a path, and the report decodes basicConstraints,
+- The rule judges a path, not a report. Every certificate a signature
+  carries is given, with or without a path
+  (`VerifiedSignature::certificates`; `rssig parse` prints a report of each),
+  and its report decodes basicConstraints,
   keyUsage and extKeyUsage. One it cannot decode never fails the signature:
   the report marks it (PATH-015). So a signature whose path goes around a
-  candidate with a malformed basicConstraints verifies and reports that
+  candidate with a malformed basicConstraints verifies and gives that
   candidate.
 - A configured root is a key (PATH-011), but one that cannot be read is not
   trusted as one: a path fails when the configured root it ends at, or any
@@ -2326,10 +2328,11 @@ and is reported only when no candidate failed for a reason ranked higher
 
 ### PATH-012: The reported anchor is the one whose constraints accepted the path
 
-When configured roots share a subject and key, `trust.chain` reports the one
-whose name constraints accepted the path, and `path`, which names the same
-certificates (CLI rule `path-list`, [cli.md](cli.md#candidate-rules);
-CLI-T021), names it last.
+When configured roots share a subject and key, the one reported is the one
+whose name constraints accepted the path: `path` names it last (CLI rule
+`path-list`, [cli.md](cli.md#candidate-rules); CLI-T021), and in the library
+`CertificatePath::anchor` gives it, the last of
+`CertificatePath::certificates`.
 
 - **Status:** Decided
 - **Decided by:** review fix, PR #40 (the first run reported a root whose
@@ -2341,8 +2344,10 @@ CLI-T021), names it last.
 
 ### PATH-015: A certificate report marks an extension it cannot decode
 
-A certificate report (the signer, each embedded certificate, each chain
-certificate, a `parse` certificate choice) decodes basicConstraints, keyUsage and extKeyUsage. For one that is
+A certificate report (a `parse` certificate choice, and what
+`inspect::certificate` builds of a certificate a result gives: the signer,
+each certificate a signature carries, each certificate of a path) decodes
+basicConstraints, keyUsage and extKeyUsage. For one that is
 present and does not decode, or is repeated, the report is still built:
 
 - its field (`basic_constraints`, `key_usage`, `extended_key_usage`) is
@@ -2359,8 +2364,13 @@ present and does not decode, or is repeated, the report is still built:
 The field names only those three extensions, because they are the ones the
 report decodes: it says what the report could not show and is no verdict on
 the certificate. A repeat or a malformed value of another extension shows
-only in `extensions`. Whether the certificate may be on a path is PATH-013's
-and PATH-014's. An error names a certificate and reports none (PATH-042): for a
+only in `extensions`. The readers of an `x509::Certificate`
+(`basic_constraints`, `key_usage`, `extended_key_usage`) tell the two apart
+as the report does: `Ok(None)` for an absent extension, and the reason as
+the `Err` for one that does not decode or is repeated. Whether the
+certificate may be on a path is PATH-013's
+and PATH-014's. A verification's result and an error name a certificate and
+report none (PATH-042): for a
 signer that fails for such an extension, `details.reason` and `details.extension`
 say which one and why.
 
@@ -2630,15 +2640,18 @@ is present. The rejection is logged at debug level.
 
 ### PATH-031: A certificate report holds the bytes the certificate was decoded from
 
-A certificate report's `der_hex`, and the `sha256` computed from it, are the
+A certificate object's DER (`x509::Certificate::der`), a certificate
+report's `der_hex` (`rssig parse`, `inspect::certificate`), the `pem` of
+`--include certificates`, and the `sha256` computed from them, are the
 bytes the certificate was decoded from: the embedded certificate as the file
-holds it (the signer, an embedded certificate, a chain intermediate, a `parse`
+holds it (the signer, a certificate a signature carries, a path's
+intermediate, a `parse`
 certificate choice) or the configured
-root's file as given (a chain's root). They are never the decoded certificate
+root's file as given (a path's root). They are never the decoded certificate
 encoded again (`cert.to_der()`). The two differ only for a certificate that
 decodes and does not re-encode to itself, such as one that writes out a
 DEFAULT value DER leaves out (an extension's `critical FALSE`, X.690 section
-11.5): its report shows the encoding the input has and the fingerprint of
+11.5): its object and its report show the encoding the input has and the fingerprint of
 those bytes, the one a tool that hashes the certificate taken from the file
 computes. The decoded fields do not depend on it. Where the file holds one
 certificate twice, written two ways (they decode and re-encode alike), the
@@ -2646,20 +2659,21 @@ signer is the smaller encoding, whichever comes first (CMS-004), and an
 intermediate is the first copy in the file: the builder reads the copies that
 re-encode alike as one candidate, as the file holds it (PATH-032).
 
-This is the report of a certificate that was decoded from the input, and so
-is every name an error or a result gives it. The `certificate_sha256` of
+This holds of every certificate that was decoded from the input, and so
+of every name an error or a result gives it. The `certificate_sha256` of
 PATH-006, PATH-013, PATH-014, PATH-028 and PATH-030's errors and of CRL-054's
 `invalid_key_usage` (a path certificate's, the signer's or a configured
 root's extension defect) is the SHA-256 of those bytes (PATH-T030), so it is
 the `sha256` an error names that certificate by (`details.certificate`,
-PATH-042), the one of its report in the `chain` of a verification that passes, and that of
+PATH-042), the one `path` names it by in a verification that passes, and that of
 the certificate's bytes as the file holds them, which
 `VerificationError::certificate_der` gives. The evidence of a certificate's
 CRLs holds the bytes it was decoded from (CRL-T109), so the
 `affected_certificate` of a revocation error, the `certificate_sha256` of a
-CRL retrieval failure or artifact and of `decided_without_next_update`, and the `certificates_without_crl`,
+CRL retrieval failure or artifact and of the warnings `decided_without_next_update`
+and `revoked_after_signing`, and the `certificates_without_crl`,
 `certificates_with_expired_crl` and `certificates_with_replaceable_crl` lists
-are the `chain`'s, and a `CrlSource` is asked about those bytes
+are the `path`'s, and a `CrlSource` is asked about those bytes
 (`CrlRequest::certificate`). Which CRL applies, and every revocation verdict,
 are decided on the decoded certificate and do not depend on its encoding. One
 thing still reads a certificate by its re-encoding, which equals the input for
@@ -2706,8 +2720,9 @@ every certificate that round-trips:
 ### PATH-033: A certificate or CRL is read only when every OID in it is a DER OID, and each is written from its octets
 
 A certificate or CRL that rssig decodes (an embedded certificate, a
-configured root, a supplied or fetched CRL, the certificate of a `parse` choice
-or of a report given back to the library) is read only when each OID that
+configured root, a supplied or fetched CRL, the certificate of a `parse` choice,
+or one a caller gives `x509::Certificate::from_der` or `x509::Crl::from_der`)
+is read only when each OID that
 x509-cert decodes in it is a DER OID (X.690 8.19): the octets are not empty, the
 last ends an arc and no arc starts with a padding 0x80 octet (`exact_oid`,
 `engine/src/oid.rs`). Those are the OIDs of its AlgorithmIdentifiers (the
@@ -2744,15 +2759,16 @@ certificate: malformed OID`; `parse` the same), a configured root or CRL is a
 configuration error, exit 2 (`invalid root encoding` or `invalid CRL encoding
 in trust input entry N: malformed OID`). Every other OID x509-cert keeps is
 read exactly: a valid arc of 2^32 or more is accepted, as it was, and every
-`oid` a report prints for a certificate or CRL (a name attribute's, an
+`oid` a report, an error or a reader of an object gives for a certificate or
+CRL (a name attribute's, an
 extension's, `public_key_algorithm`, `signature_algorithm`, a purpose of an
 `extended_key_usage`), every name's short name and every comparison of an
 extension id (the CRL's issuingDistributionPoint and delta indicator, a lookup of an
 extension by OID) is made from
 the octets (`oid::dotted`, the reading of `exact_oid`), never from const-oid's
 printing. So a wide arc that const-oid prints as another OID is not that OID.
-A name's `display` and the signature's `subject` write an attribute type from its
-octets too (`2.5.4.4294967299=#0c04...`, never `CN=`), and an AppX Publisher is
+A name's `display`, and the `subject` a result names a certificate by, write an
+attribute type from its octets too (`2.5.4.4294967299=#0c04...`, never `CN=`), and an AppX Publisher is
 compared with the signing certificate's subject by the exact OIDs, so a subject
 whose type is a wide arc that const-oid printed as commonName no longer matches
 `CN=...` (accepted before, `appx_publisher_mismatch` now). An extension id with a padded arc is rejected here, which answers PATH-T015: it
@@ -2841,7 +2857,8 @@ does, in one boundary (`engine/src/universal_string.rs`):
   non-ASCII space, whichever side holds the UniversalString. Every other RDN
   folds the same way since CRL-T127 (owner, 2026-12-15, PR #293), so the
   comparison is the same whatever string types two names hold, and
-  transitive; before it CRL-041 folded Unicode in every other RDN. A report
+  transitive; before it CRL-041 folded Unicode in every other RDN. A name as
+  a report or a reader of an object gives it (`DistinguishedName`)
   names the attribute
   `asn1_tag: universal_string`, writes its text as `value` and the content
   octets as `raw_value_hex`, and the name's `display` writes the value under
@@ -3048,12 +3065,15 @@ detail of its own (`not_before`, `not_after`, TIME-013).
 - **Unit tests:** `a_failure_names_its_certificates_and_builds_no_report` and
   `what_a_failure_writes_does_not_grow_with_its_certificates`
   (`engine/src/tests/failure_certificates.rs`).
-- **Note:** what a result writes of a certificate is unchanged: a verified
-  signature's report holds it whole. Its `path` names each certificate of the
-  path by this rule, the cut included, which that rule's cases pin on each
-  side (CLI rule `path-list`, [cli.md](cli.md#candidate-rules)), and
-  `--include certificates` writes the certificates an error of a result
-  names (CLI rule `include`).
+- **Note:** a result names a certificate by this rule too, the cut
+  included: a verified signature's `signer`, its timestamp's `signer`, and
+  each element of a `path`, whose cases pin the cut on each side (CLI rule
+  `path-list`, [cli.md](cli.md#candidate-rules)). It holds none whole unless
+  asked: `--include certificates` writes them as `pem`, the certificates
+  named by the error of a signature that `--signatures any` set aside among
+  them (CLI rule `include`), and in the library
+  the result's objects give them (`VerifiedSignature::signer`,
+  `CertificatePath::certificates`).
 
 ### PATH-037: An issuer is found by its name as OpenSSL compares names
 
@@ -3091,7 +3111,8 @@ The same comparison decides, on the path:
 
 A name found this way is still only a candidate: its signature must verify
 under the found key (PATH-002), so a name alone never makes a certificate an
-issuer. The report keeps every name as the file writes it (PATH-031).
+issuer. A certificate object, and a report of one, keep every name as the
+file writes it (PATH-031).
 
 Before this entry the builder required the same bytes, as webpki 0.103.16
 does, so a valid path whose names differ only in case, white space or string

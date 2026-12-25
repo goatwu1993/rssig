@@ -573,14 +573,14 @@ mod tests {
                 assert_eq!(c.digest.expected, c.digest.computed);
                 assert_eq!(c.digest.expected.len(), 64);
             }
-            let value = serde_json::to_value(report).unwrap();
+            let value = serde_json::to_value(report.answer(crate::Include::none())).unwrap();
             assert_eq!(value["format"], "appx_authenticode");
-            assert!(value["signatures"][0].get("image_digest").is_none());
-            let roundtrip: VerificationBundle = serde_json::from_value(value.clone()).unwrap();
+            assert!(value.pointer("/signatures/0/digests/image").is_none());
+            let roundtrip: crate::domain::Answer = serde_json::from_value(value.clone()).unwrap();
             assert_eq!(serde_json::to_value(roundtrip).unwrap(), value);
             let mut without_kind = value.clone();
             without_kind["appx"].as_object_mut().unwrap().remove("kind");
-            let err = serde_json::from_value::<VerificationBundle>(without_kind).unwrap_err();
+            let err = serde_json::from_value::<crate::domain::Answer>(without_kind).unwrap_err();
             assert!(err.to_string().contains("missing field `kind`"), "{err}");
         }
         let bytes = fixture("good-appx-catalog.msix");
@@ -593,7 +593,8 @@ mod tests {
                 .unwrap()
                 .signature_verified
         );
-        let value = serde_json::to_value(crate::verify_appx(b"MZ", &options).unwrap_err()).unwrap();
+        let rejection = crate::verify_appx(b"MZ", &options).unwrap_err();
+        let value = serde_json::to_value(rejection.error()).unwrap();
         assert_eq!(value["code"], "invalid_appx");
         assert_eq!(value["stage"], "appx");
         assert!(has_extension(Path::new("P.MSIX")));

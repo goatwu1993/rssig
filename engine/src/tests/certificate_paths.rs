@@ -3551,7 +3551,7 @@ fn certificate_paths_fixtures_preserve_image_cms_and_certificate_signatures() {
             // x509-cert alone: its certificates are signed all the same.
             let error = integrity.expect_err(filename);
             assert_eq!(
-                error.code,
+                error.error().code,
                 crate::domain::ErrorCode::MalformedCms,
                 "{filename}"
             );
@@ -4989,7 +4989,8 @@ fn a_root_that_does_not_decode_is_reported_with_the_lifetime_details() {
 /// the first path when that root's own report has an extension that does not
 /// decode, as before PATH-T016 (PATH-T076). The file has three paths: two to
 /// roots of one key, which are two anchors by their name constraints, both
-/// revoked, and one a source's CRL completes.
+/// revoked, and one a source's CRL completes. An extension a report lists is
+/// any of basicConstraints, keyUsage and extendedKeyUsage alone.
 #[cfg(feature = "retrieval")]
 #[test]
 fn a_source_is_asked_past_every_damaged_root_unless_the_first_was_judged_before() {
@@ -5020,23 +5021,25 @@ fn a_source_is_asked_past_every_damaged_root_unless_the_first_was_judged_before(
             &verify::VerifyOptions::trusted(&store, NOW),
             &mut source,
         );
-        (result.map(|_| ()), source.1)
+        let result = result.map(|_| ()).map_err(crate::Rejection::into_error);
+        (result, source.1)
     };
     let root = committed("path-root.der");
     let ski = committed("path-other-root-undecodable-ski.der");
-    let mut constrained =
-        <Certificate as ::der::Decode>::from_der(&committed("path-other-root-undecodable-bc.der"))
-            .unwrap();
-    let subtree = seq(&[tlv(0x82, b"unrelated.invalid")]);
-    extension(
-        &mut constrained,
-        "2.5.29.30",
-        true,
-        Some(seq(&[tlv(0xa1, &subtree)])),
-    );
-    sign(&mut constrained, &key(44));
-    let constrained = constrained.to_der().unwrap();
-    for (first, second, verifies) in [(&ski, &constrained, true), (&constrained, &ski, false)] {
+    let constrained = ["2.5.29.19", "2.5.29.15", "2.5.29.37"].map(|undecodable| {
+        let mut constrained = committed_certificate("path-other-root.der");
+        let subtree = seq(&[tlv(0x82, b"unrelated.invalid")]);
+        let subtrees = seq(&[tlv(0xa1, &subtree)]);
+        extension(&mut constrained, "2.5.29.30", true, Some(subtrees));
+        let value = seq(&[vec![5, 0]]);
+        extension(&mut constrained, undecodable, false, Some(value));
+        sign(&mut constrained, &key(44));
+        constrained.to_der().unwrap()
+    });
+    let orders = constrained
+        .iter()
+        .flat_map(|constrained| [(&ski, constrained, true), (constrained, &ski, false)]);
+    for (first, second, verifies) in orders {
         let (result, asked) = verify(
             &[first, second, &root],
             &["path-issuer.crl", "crl-path-other-root-revoked-cross.crl"],
@@ -5251,6 +5254,7 @@ fn a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any() {
         } else {
             verify::verify_pe(&bytes, &options).unwrap_err()
         };
+        let error = error.error();
         assert_eq!(
             error.code,
             crate::domain::ErrorCode::CertificateChainInvalid,
@@ -5266,15 +5270,15 @@ fn a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any() {
     }
     options.signatures = crate::SignaturePolicy::Any;
     let error = verify::verify_pe(&committed("bad-nested-signature.exe"), &options).unwrap_err();
-    assert_eq!(error.details["reason"], "malformed_extension");
-    let outcomes = error.signature_outcomes.unwrap();
+    assert_eq!(error.error().details["reason"], "malformed_extension");
+    let outcomes = error.signatures();
     assert_eq!(outcomes.len(), 2);
     // Both signatures are valid but for the root, which each path ends at.
     let error = verify::verify_pe(&committed("good-nested.exe"), &options).unwrap_err();
-    let outcomes = error.signature_outcomes.unwrap();
+    let outcomes = error.signatures();
     assert_eq!(outcomes.len(), 2);
     for outcome in outcomes {
-        let error = outcome.error.unwrap();
+        let error = outcome.result().unwrap_err();
         assert_eq!(error.details["reason"], "malformed_extension");
     }
 }
@@ -5290,7 +5294,9 @@ fn basic_verified_under(roots: &[&Certificate]) -> Result<(), crate::domain::Ver
         NOW,
         verify::RevocationPolicy::Disabled,
     );
-    verify::verify_pe(&committed("good-path-basic.exe"), &options).map(|_| ())
+    verify::verify_pe(&committed("good-path-basic.exe"), &options)
+        .map(|_| ())
+        .map_err(crate::Rejection::into_error)
 }
 
 /// `root` with `value` as its extension `oid`. Its signature is not renewed:
@@ -5323,6 +5329,7 @@ fn a_root_whose_key_usage_does_not_decode_issues_no_usable_crl() {
             store.add_crl(&committed(crl)).unwrap();
         }
         verify::verify_pe(&bytes, &verify::VerifyOptions::trusted(&store, NOW))
+            .map_err(crate::Rejection::into_error)
     };
     let root = certificate("root", 100, &root_key, "root", &root_key, true);
     verify_with(&[&root]).unwrap();
@@ -5430,7 +5437,7 @@ fn a_root_restricts_crl_sign_by_its_subject_not_its_issuer() {
             let options = verify::VerifyOptions::trusted(&store, NOW);
             let code = verify::verify_pe(&bytes, &options)
                 .err()
-                .map(|error| error.code);
+                .map(|error| error.error().code);
             let expected = restricts.then_some(crate::domain::ErrorCode::InvalidKeyUsage);
             assert_eq!(
                 code, expected,
@@ -5937,7 +5944,10 @@ fn a_source_is_asked_before_nine_crl_signers_are_tried() {
             &verify::VerifyOptions::trusted(&store, NOW),
             &mut source,
         );
-        (result.map(|_| ()).map_err(|error| error.code), source.1)
+        (
+            result.map(|_| ()).map_err(|error| error.error().code),
+            source.1,
+        )
     };
     let supplied = ["crl-signer-root.crl", "crl-signer-ninth.crl"];
     let refused = Err(ErrorCode::ResourceLimitExceeded);
@@ -5983,7 +5993,10 @@ fn a_source_is_asked_for_the_issuers_own_crl_before_another_keys_clears() {
             &verify::VerifyOptions::trusted(&store, NOW),
             &mut source,
         );
-        (result.map(|_| ()).map_err(|error| error.code), source.1)
+        (
+            result.map(|_| ()).map_err(|error| error.error().code),
+            source.1,
+        )
     };
     let supplied = ["crl-signer-root.crl", "crl-signer-separate.crl"];
     let lists = "crl-signer-issuer-older-lists-signer.crl";

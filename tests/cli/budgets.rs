@@ -59,9 +59,10 @@ fn the_65th_is_refused_when_it_is_a_signature_set_aside_whole() {
         let good = run_fixture(&format!("limit-set-aside-{kind}-62.exe"), &any);
         expect_success(&good);
         let result = good.success();
-        assert_eq!(result.signatures.len(), 1);
-        assert!(result.signatures[0].timestamp.is_some());
-        let failed = result.signature_outcomes.iter().filter(|o| !o.verified);
+        let verified: Vec<_> = result.signatures.iter().filter(|s| s.verified).collect();
+        assert_eq!(verified.len(), 1);
+        assert!(verified[0].timestamp.is_some());
+        let failed = result.signatures.iter().filter(|s| !s.verified);
         assert_eq!(failed.count(), 62);
         refused(
             &run_fixture(&format!("limit-set-aside-{kind}-63.exe"), &any),
@@ -81,8 +82,13 @@ fn the_257th_certificate_choice_is_refused() {
     expect_success(&good);
     let signatures = &good.success().signatures;
     assert_eq!(signatures.len(), 1);
-    assert_eq!(signatures[0].embedded_certificates.len(), 2);
-    assert_eq!(signatures[0].unverified_certificate_choices.len(), 254);
+    assert!(signatures[0].verified);
+    // The command's JSON names the signer; the library gives what its
+    // SignedData carries.
+    let verification = verify_library_as("limit-certificates-256.exe", TRUSTED).unwrap();
+    let signature = verification.signatures()[0].result().unwrap();
+    assert_eq!(signature.certificates().len(), 2);
+    assert_eq!(signature.other_certificate_choices().len(), 254);
     refused(
         &run_fixture("limit-certificates-257.exe", TRUSTED),
         json!({"resource":"certificates","limit":256,"used":256,"requested":1}),
@@ -129,11 +135,17 @@ fn report_certificate_slots_past_4096_are_refused() {
     expect_success(&good);
     let signatures = &good.success().signatures;
     assert_eq!(signatures.len(), 64);
+    assert!(signatures.iter().all(|s| s.verified));
+    // The command's JSON names each signer; the library gives what its
+    // SignedData carries.
+    let verification = verify_library_as("limit-rdp-report-certificates-31.rdp", TRUSTED).unwrap();
+    assert_eq!(verification.signatures().len(), 64);
     assert!(
-        signatures
-            .iter()
-            .all(|s| s.embedded_certificates.len() == 31)
+        verification
+            .verified()
+            .all(|signature| signature.certificates().len() == 31)
     );
+    assert_eq!(verification.verified().count(), 64);
     refused(
         &run_fixture("limit-rdp-report-certificates-32.rdp", TRUSTED),
         json!({"resource":"report_certificates","limit":4096,"used":4092,"requested":33}),
@@ -155,7 +167,6 @@ fn wide_signer_sets_meet_the_one_signer_rule_first() {
     assert_eq!(error["code"], "malformed_cms");
     assert_eq!(error["stage"], "cms");
     assert_eq!(error["details"], json!({"signer_infos": 64}));
-    assert!(error.get("signature_outcomes").is_none());
     let good = run_fixture("limit-rdp-signers-64.rdp", TRUSTED);
     expect_success(&good);
     assert_eq!(good.success().signatures.len(), 64);

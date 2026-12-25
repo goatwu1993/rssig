@@ -8,10 +8,10 @@ and sources, are [Validation-time decisions](time.md) (`TIME-001` to `TIME-017`)
 
 | Subject | Time used | Notes |
 | --- | --- | --- |
-| Signer chain, timestamped | Timestamp `signing_time` | A valid timestamp lets an expired signer remain trusted. `TrustReport.validation_time` records the time used. |
-| Signer chain, untimestamped | Validation time | notBefore and notAfter are inclusive at whole seconds. |
-| Signer chain, lifetime-signing EKU | Validation time, and notBefore at the signing time | See below. `TrustReport.lifetime_signing` is `true`. |
-| TSA chain | Timestamp `signing_time` | The TSA EKU must be exclusively timeStamping, so lifetime signing never applies to it. |
+| Signer chain, timestamped | Timestamp `signing_time` | A valid timestamp lets an expired signer remain trusted. The signature's `time` records the time used: `at` equals `timestamp.signing_time`, and `from` is `timestamp`. |
+| Signer chain, untimestamped | Validation time | notBefore and notAfter are inclusive at whole seconds. `time.from` is `validation_time`, and the signature has no `timestamp`. |
+| Signer chain, lifetime-signing EKU | Validation time, and notBefore at the signing time | See below. `time.from` is `validation_time` although the signature has a `timestamp`, and `CertificatePath::lifetime_signing` is `true`. |
+| TSA chain | Timestamp `signing_time` | The TSA EKU must be exclusively timeStamping, so lifetime signing never applies to it. The result prints no time for this path beside `timestamp.signing_time`; `Timestamp::path` gives its `validation_time`. |
 | Timestamp itself | Validation time | `signing_time` equal to the validation time is accepted; any nonzero fraction in that second (only a token's genTime can have one, [TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly)), or a later second, is `timestamp_in_future`. |
 | Configured trust anchors | Not checked | rssig's path builder treats configured anchors as keys, as webpki does; see [certificate paths](certificate-paths.md). They are not checked at a lifetime signing time either ([PATH-011](path.md#path-011-configured-anchors-are-keys)). |
 | CRLs | Validation time | Which CRL decides, its scope, freshness and revocation are [CRL decisions](crl.md). A current CRL listing a certificate rejects it even after a valid timestamp, and a lifetime path is revocation-checked at the validation time ([TIME-007](time.md#time-007-a-lifetime-path-is-still-revocation-checked-at-the-validation-time)), except that a timestamped signer's own listing dated after the signing time for affiliationChanged, superseded or cessationOfOperation does not revoke it ([TIME-015](time.md#time-015-a-signer-revoked-after-its-timestamp-for-a-reason-that-states-no-compromise-stays-valid)), nor does a TSA's own listing dated after its token's time for those reasons or unspecified ([TIME-017](time.md#time-017-a-tsa-revoked-after-its-tokens-time-for-a-reason-rfc-3161-keeps-stays-valid)). |
@@ -62,9 +62,9 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   `certificate_not_yet_valid` with message "lifetime-signing certificate was
   not valid at the signing time". Details name the offending `certificate`, its
   `not_before`, the `signing_time` that failed, the `validation_time` (the
-  validation time, not the signing time) and `required_eku`. `certificate` is always present: a report holds the bytes it
-  was given and cannot fail (LIB-T018), and a malformed extension is marked in
-  the report instead (TIME-T006).
+  validation time, not the signing time) and `required_eku`. `certificate` is always present: it names the
+  certificate by its subject and SHA-256 (PATH-042), and naming a decoded
+  certificate cannot fail (TIME-T006).
 - Candidate rejection follows the path builder's ranking of failures
   (PATH-025, matched against webpki's): the signing-time
   rejection ranks as a certificate-validity error, above an intermediate
@@ -89,10 +89,16 @@ A signer certificate whose ExtendedKeyUsage contains Microsoft lifetime signing
   lifetime semantics. The rule is applied in the shared trust path, so it
   covers primary and nested Authenticode signatures, every format, and RDP
   signers. Fixtures pin PE primary and nested signatures and RDP signers.
-- Successful reports set `TrustReport.lifetime_signing` to `true` and
-  `validation_time` to the validation time. The field is `false` for every
-  other signer and every TSA report, and a report without it does not
-  deserialize (TIME-013).
+- An accepted signature of such a signer has
+  `time: {"at": <the validation time>, "from": "validation_time"}`, beside
+  its `timestamp` when it has one, whose `signing_time` is the time the
+  timestamp states. In the library its path
+  (`VerifiedSignature::path`) has `lifetime_signing()` `true`,
+  `validation_time()` the validation time and `time_from()`
+  `TimeSource::ValidationTime`. `lifetime_signing()` is `false` for every
+  other signer's path and for every TSA's (TIME-013). The command does not
+  print it: where it changes the time a path is judged at, the signature has
+  `time.from` `validation_time` beside a `timestamp`.
 
 These conservative rules do not claim Windows equivalence, including
 WinVerifyTrust flags that change timestamp or lifetime-signing treatment.

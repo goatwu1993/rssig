@@ -1,6 +1,6 @@
 //! In-process CLI regressions against committed PE fixtures.
 use super::support::*;
-use rssig_engine::domain::DigestAlgorithm;
+use rssig_engine::domain::{DigestAlgorithm, PolicyRevocation, PolicyTrust};
 use serde_json::json;
 
 fn expected_certificate_choice() -> serde_json::Value {
@@ -15,18 +15,20 @@ fn expected_certificate_choice() -> serde_json::Value {
 fn certificate_choice_in_publisher_is_unverified_metadata() {
     let output = run_fixture("good-pe-certificate-choice.exe", TRUSTED);
     expect_success(&output);
-    let signature = &output.json["results"][0]["signatures"][0];
+    let result = &output.json["results"][0];
+    assert_eq!(result["signatures"][0]["path"].as_array().unwrap().len(), 2);
+    assert_eq!(result["policy"]["revocation"], "crl");
+    // The answer names certificates; the library's result holds the
+    // certificate choices of other forms and the certificates carried.
+    let verification = verify_library_as("good-pe-certificate-choice.exe", TRUSTED).unwrap();
+    let verified = verification.verified().next().unwrap();
+    let choices = verified.other_certificate_choices();
     assert_eq!(
-        signature["unverified_certificate_choices"],
+        serde_json::to_value(choices).unwrap(),
         expected_certificate_choice()
     );
-    assert_eq!(
-        signature["embedded_certificates"].as_array().unwrap().len(),
-        2
-    );
-    assert_eq!(signature["trust"]["chain"].as_array().unwrap().len(), 2);
-    assert_eq!(signature["revocation_checked"], true);
-    let choices = &output.success().signatures[0].unverified_certificate_choices;
+    assert_eq!(verified.certificates().len(), 2);
+    assert_eq!(verified.path().unwrap().certificates().len(), 2);
     assert_eq!(choices.len(), 1);
     assert_eq!(choices[0].tag, 161);
     assert_eq!(choices[0].der, expected_certificate_choice()[0]["der"]);
@@ -36,25 +38,22 @@ fn certificate_choice_in_publisher_is_unverified_metadata() {
 fn certificate_choice_in_timestamp_is_unverified_metadata() {
     let output = run_fixture("good-rfc3161-certificate-choice.exe", TRUSTED);
     expect_success(&output);
-    let timestamp = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
+    let verification = verify_library_as("good-rfc3161-certificate-choice.exe", TRUSTED).unwrap();
+    let timestamp = verification.verified().next().unwrap().timestamp().unwrap();
     assert_eq!(
-        timestamp["unverified_certificate_choices"],
+        serde_json::to_value(timestamp.other_certificate_choices()).unwrap(),
         expected_certificate_choice()
     );
     assert_eq!(
-        timestamp["certificate"]["subject"]["common_names"],
-        json!(["rssig test TSA"])
+        timestamp.signer().subject().common_names,
+        ["rssig test TSA"]
     );
-    assert_eq!(timestamp["trust"]["revocation"]["status"], "good");
     assert_eq!(
-        output.success().signatures[0]
-            .timestamp_verification
-            .as_ref()
-            .unwrap()
-            .unverified_certificate_choices[0]
-            .tag,
-        161
+        timestamp.path().unwrap().revocation().status,
+        rssig_engine::domain::RevocationStatus::Good
     );
+    assert_eq!(timestamp.other_certificate_choices()[0].tag, 161);
 }
 
 #[test]
@@ -113,13 +112,24 @@ fn certificate_choice_cannot_replace_signer() {
 fn fractional_timestamp_preserves_precision() {
     let output = run_fixture("good-rfc3161-fractional.exe", TRUSTED);
     expect_success(&output);
-    let timestamp = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+    let timestamp = &output.json["results"][0]["signatures"][0]["timestamp"];
     assert_eq!(timestamp["signing_time"], 1799999999u64);
     assert_eq!(timestamp["fractional_seconds"], "5");
-    assert_eq!(timestamp["trust"]["validation_time"], 1799999999u64);
+    // The time the TSA's path was judged at is the library's to give.
+    let verification = verify_library_as("good-rfc3161-fractional.exe", TRUSTED).unwrap();
+    let verified = verification.verified().next().unwrap();
+    assert_eq!(
+        verified
+            .timestamp()
+            .unwrap()
+            .path()
+            .unwrap()
+            .validation_time(),
+        1799999999u64
+    );
     assert_eq!(
         output.success().signatures[0]
-            .timestamp_verification
+            .timestamp
             .as_ref()
             .unwrap()
             .fractional_seconds
@@ -185,81 +195,83 @@ fn pe32() {
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::None);
+    assert_eq!(signature.digest_algorithm, Some(DigestAlgorithm::Sha256));
 }
 
 #[test]
 fn pe64() {
     let output = run_fixture("good-pe64.exe", TRUSTED_NO_REVOCATION);
     expect_success(&output);
+    let verification = verify_library_as("good-pe64.exe", TRUSTED_NO_REVOCATION).unwrap();
+    let verified = verification.verified().next().unwrap();
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
-    assert_eq!(signature.certificate.subject.common_names.len(), 1);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::None);
+    assert_eq!(signature.digest_algorithm, Some(DigestAlgorithm::Sha256));
+    assert_eq!(verified.signer().subject().common_names.len(), 1);
     assert_eq!(
-        signature.certificate.subject.common_names[0],
+        verified.signer().subject().common_names[0],
         "rssig test publisher"
     );
     assert_eq!(
-        signature
-            .certificate
-            .extended_key_usage
-            .as_ref()
+        verified
+            .signer()
+            .extended_key_usage()
+            .unwrap()
             .unwrap()
             .usages
             .len(),
         1
     );
     assert_eq!(
-        signature
-            .certificate
-            .extended_key_usage
-            .as_ref()
+        verified
+            .signer()
+            .extended_key_usage()
+            .unwrap()
             .unwrap()
             .usages[0]
             .oid,
         "1.3.6.1.5.5.7.3.3"
     );
     assert_eq!(
-        signature
-            .certificate
-            .extended_key_usage
-            .as_ref()
+        verified
+            .signer()
+            .extended_key_usage()
+            .unwrap()
             .unwrap()
             .usages[0]
             .name
             .map(|name| name.as_str()),
         Some("code_signing")
     );
-    assert_eq!(signature.trust.as_ref().unwrap().chain.len(), 2);
+    assert_eq!(verified.path().unwrap().certificates().len(), 2);
     assert_eq!(
-        signature.trust.as_ref().unwrap().chain[0]
-            .subject
+        verified.path().unwrap().certificates()[0]
+            .subject()
             .common_names
             .len(),
         1
     );
     assert_eq!(
-        signature.trust.as_ref().unwrap().chain[0]
-            .subject
+        verified.path().unwrap().certificates()[0]
+            .subject()
             .common_names[0],
         "rssig test publisher"
     );
     assert_eq!(
-        signature.trust.as_ref().unwrap().chain[1]
-            .subject
+        verified.path().unwrap().certificates()[1]
+            .subject()
             .common_names
             .len(),
         1
     );
     assert_eq!(
-        signature.trust.as_ref().unwrap().chain[1]
-            .subject
+        verified.path().unwrap().certificates()[1]
+            .subject()
             .common_names[0],
         "rssig test root"
     );
@@ -272,9 +284,9 @@ fn page_hashes() {
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::None);
+    assert_eq!(signature.digest_algorithm, Some(DigestAlgorithm::Sha256));
 }
 
 #[test]
@@ -284,9 +296,9 @@ fn checksum_excluded() {
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::None);
+    assert_eq!(signature.digest_algorithm, Some(DigestAlgorithm::Sha256));
 }
 
 #[test]
@@ -294,10 +306,10 @@ fn integrity_only() {
     let output = run_fixture("good-pe64.exe", INTEGRITY);
     expect_success(&output);
     let report = output.success();
-    let signature = &report.signatures[0];
+    assert!(report.signatures[0].verified);
     assert_eq!(report.signatures.len(), 1);
-    assert!(!signature.chain_trusted);
-    assert!(!signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::None);
+    assert_eq!(report.policy.revocation, PolicyRevocation::None);
 }
 
 #[test]
@@ -314,30 +326,34 @@ fn nested_signatures() {
 fn current_crl() {
     let output = run_fixture("good-pe64.exe", TRUSTED);
     expect_success(&output);
+    let verification = verify_library_as("good-pe64.exe", TRUSTED).unwrap();
+    let verified = verification.verified().next().unwrap();
     let report = output.success();
-    let signature = &report.signatures[0];
+    assert!(report.signatures[0].verified);
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::Crl);
     assert!(matches!(
-        signature.trust.as_ref().unwrap().revocation.status,
+        verified.path().unwrap().revocation().status,
         rssig_engine::domain::RevocationStatus::Good
     ));
     assert_eq!(
-        signature
-            .trust
-            .as_ref()
+        verified
+            .path()
             .unwrap()
-            .revocation
+            .revocation()
             .method
             .map(|method| method.as_str()),
         Some("crl")
     );
-    assert_eq!(report.crls.len(), 1);
-    assert_eq!(report.crls[0].issuer.common_names.len(), 1);
-    assert_eq!(report.crls[0].issuer.common_names[0], "rssig test root");
-    assert_eq!(report.crls[0].this_update, 1799999900);
-    assert_eq!(report.crls[0].next_update, Some(1800001000));
+    assert_eq!(verification.crls().len(), 1);
+    assert_eq!(verification.crls()[0].issuer().common_names.len(), 1);
+    assert_eq!(
+        verification.crls()[0].issuer().common_names[0],
+        "rssig test root"
+    );
+    assert_eq!(verification.crls()[0].this_update(), 1799999900);
+    assert_eq!(verification.crls()[0].next_update(), Some(1800001000));
 }
 
 #[test]
@@ -493,46 +509,43 @@ fn wrong_tsa_eku() {
 fn rfc3161() {
     let output = run_fixture("good-rfc3161.exe", TRUSTED_NO_REVOCATION);
     expect_success(&output);
+    let verification = verify_library_as("good-rfc3161.exe", TRUSTED_NO_REVOCATION).unwrap();
+    let verified = verification.verified().next().unwrap();
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert_eq!(signature.timestamp, Some(1800000000));
-    assert!(signature.chain_trusted);
     assert_eq!(
         signature
-            .timestamp_verification
+            .timestamp
             .as_ref()
-            .unwrap()
-            .kind
-            .as_str(),
+            .map(|timestamp| timestamp.signing_time),
+        Some(1800000000)
+    );
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(
+        signature.timestamp.as_ref().unwrap().kind.as_str(),
         "rfc3161"
     );
     assert_eq!(
-        signature
-            .timestamp_verification
-            .as_ref()
-            .unwrap()
-            .signing_time,
+        signature.timestamp.as_ref().unwrap().signing_time,
         1800000000
     );
     assert_eq!(
-        signature
-            .timestamp_verification
-            .as_ref()
+        verified
+            .timestamp()
             .unwrap()
-            .certificate
-            .subject
+            .signer()
+            .subject()
             .common_names
             .len(),
         1
     );
     assert_eq!(
-        signature
-            .timestamp_verification
-            .as_ref()
+        verified
+            .timestamp()
             .unwrap()
-            .certificate
-            .subject
+            .signer()
+            .subject()
             .common_names[0],
         "rssig test TSA"
     );
@@ -545,8 +558,14 @@ fn legacy_counter() {
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert_eq!(signature.timestamp, Some(1800000000));
-    assert!(signature.chain_trusted);
+    assert_eq!(
+        signature
+            .timestamp
+            .as_ref()
+            .map(|timestamp| timestamp.signing_time),
+        Some(1800000000)
+    );
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
 }
 
 #[test]
@@ -569,8 +588,14 @@ fn expired_with_rfc3161() {
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert_eq!(signature.timestamp, Some(1800000000));
-    assert!(signature.chain_trusted);
+    assert_eq!(
+        signature
+            .timestamp
+            .as_ref()
+            .map(|timestamp| timestamp.signing_time),
+        Some(1800000000)
+    );
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
 }
 
 #[test]
@@ -580,8 +605,14 @@ fn expired_with_counter() {
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert_eq!(signature.timestamp, Some(1800000000));
-    assert!(signature.chain_trusted);
+    assert_eq!(
+        signature
+            .timestamp
+            .as_ref()
+            .map(|timestamp| timestamp.signing_time),
+        Some(1800000000)
+    );
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
 }
 
 #[test]
@@ -773,8 +804,8 @@ fn a_second_certificate_table_entry_is_a_duplicate() {
             );
             let error = &output.json["results"][0]["error"];
             assert_eq!(error["details"], json!({"entry": 1}), "{file} {policy}");
-            assert!(error.get("signature_outcomes").is_none(), "{file} {policy}");
-            assert!(error.get("signature_policy").is_none(), "{file} {policy}");
+            let listed = output.json["results"][0].get("signatures");
+            assert!(listed.is_none(), "{file} {policy}");
         }
         let output = run_fixture("pe-008-good-then-overlong-entries.exe", &arguments);
         expect_failure(
@@ -1121,10 +1152,10 @@ fn intermediate_current_crls() {
     let output = run_fixture("good-intermediate.exe", INTERMEDIATE_CRLS);
     expect_success(&output);
     let report = output.success();
-    let signature = &report.signatures[0];
+    assert!(report.signatures[0].verified);
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::Crl);
 }
 
 #[test]
@@ -1167,25 +1198,33 @@ const RSA_2052_TRUSTED: &[&str] = &[
 fn rsa_2052_signer_verifies() {
     let output = run_fixture("alg-rsa-2052.exe", INTEGRITY);
     expect_success(&output);
-    let signature = &output.json["results"][0]["signatures"][0];
+    let verification = verify_library_as("alg-rsa-2052.exe", INTEGRITY).unwrap();
     assert_eq!(
-        signature["certificate"]["subject"]["common_names"],
-        json!(["rssig RSA-2052 test signer"])
+        first_verified(&verification)
+            .signer()
+            .subject()
+            .common_names,
+        ["rssig RSA-2052 test signer"]
     );
-    assert_eq!(signature["chain_trusted"], false);
+    assert_eq!(output.json["results"][0]["policy"]["trust"], "none");
 }
 
 #[test]
 fn rsa_2052_root_and_signer_verify() {
     let output = run_fixture("alg-rsa-2052.exe", RSA_2052_TRUSTED);
     expect_success(&output);
-    let signature = &output.json["results"][0]["signatures"][0];
-    assert_eq!(signature["chain_trusted"], true);
-    assert_eq!(signature["revocation_checked"], true);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+    let policy = &output.json["results"][0]["policy"];
+    assert_eq!(policy["trust"], "roots");
+    assert_eq!(policy["revocation"], "crl");
+    let verification = verify_library_as("alg-rsa-2052.exe", RSA_2052_TRUSTED).unwrap();
+    let path = first_verified(&verification).path().unwrap();
     assert_eq!(
-        signature["trust"]["chain"][1]["subject"]["common_names"],
-        json!(["rssig RSA-2052 test root"])
+        path.revocation().status,
+        rssig_engine::domain::RevocationStatus::Good
+    );
+    assert_eq!(
+        path.certificates()[1].subject().common_names,
+        ["rssig RSA-2052 test root"]
     );
 }
 
@@ -1194,11 +1233,20 @@ fn rsa_2052_root_and_signer_verify() {
 /// trusted chain of ALG-006.
 #[test]
 fn rsa_signature_of_modulus_length_with_a_leading_zero_verifies() {
-    let output = run_fixture("alg-rsa-2052-signature-leading-zero.exe", RSA_2052_TRUSTED);
+    let input = "alg-rsa-2052-signature-leading-zero.exe";
+    let output = run_fixture(input, RSA_2052_TRUSTED);
     expect_success(&output);
-    let signature = &output.json["results"][0]["signatures"][0];
-    assert_eq!(signature["chain_trusted"], true);
-    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+    assert_eq!(output.json["results"][0]["policy"]["trust"], "roots");
+    assert_eq!(output.json["results"][0]["signatures"][0]["verified"], true);
+    let verification = verify_library_as(input, RSA_2052_TRUSTED).unwrap();
+    assert_eq!(
+        first_verified(&verification)
+            .path()
+            .unwrap()
+            .revocation()
+            .status,
+        rssig_engine::domain::RevocationStatus::Good
+    );
 }
 
 /// ALG-007: the same signature without its leading zero octet, 256 octets,

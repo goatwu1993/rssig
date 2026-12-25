@@ -784,19 +784,23 @@ fn msi_library_dispatch_and_digest_reports_are_format_specific() {
         let options = opts(None, false);
         let result = verify(&bytes, &options).unwrap();
         assert_eq!(result.format.as_str(), "msi_authenticode");
-        assert_eq!(result.signatures.len(), 1);
-        assert!(result[0].image_digest.is_none());
-        assert!(result[0].page_hashes.is_none());
-        let digest = result[0].package_digest.as_ref().unwrap();
-        assert_eq!(digest.expected, digest.computed);
+        assert_eq!(result.verified().count(), 1);
+        let digests = result.signatures[0].result().unwrap().digests();
+        assert!(digests.image.is_none());
+        assert!(digests.page_hashes.is_none());
+        // A verified signature gives the one value the signed and the
+        // computed digest share.
+        let digest = digests.package.as_ref().unwrap();
+        assert!(!digest.value.is_empty());
         assert!(verify_msi(&bytes, &options).is_ok());
         assert!(verify_pe(&bytes, &options).is_err());
     }
     let pe = committed("good-pe64.exe");
     let options = opts(None, false);
     let result = verify(&pe, &options).unwrap();
-    assert!(result[0].image_digest.is_some());
-    assert!(result[0].package_digest.is_none());
+    let digests = result.signatures[0].result().unwrap().digests();
+    assert!(digests.image.is_some());
+    assert!(digests.package.is_none());
     assert!(verify_msi(&pe, &options).is_err());
 }
 

@@ -1146,7 +1146,8 @@ fn signed_attributes_without_content_type_or_message_digest_are_refused() {
             ),
         ] {
             whole.unwrap();
-            let error = cut.unwrap_err();
+            let rejection = cut.unwrap_err();
+            let error = rejection.error();
             assert_eq!((error.code, error.stage), (code, stage), "{error:?}");
             assert!(error.message.ends_with(message), "{error:?}");
         }
@@ -1308,7 +1309,9 @@ fn values_put_out_of_order_after_signing_are_refused() {
         panic!("the values are not in the file once: {found:?}")
     };
     bytes[at..at + values.len()].copy_from_slice(&tlv(0x31, &[2, 1, 2, 2, 1, 1]));
-    let error = verify_pe(&bytes, &opts(None, false)).unwrap_err();
+    let error = verify_pe(&bytes, &opts(None, false))
+        .unwrap_err()
+        .into_error();
     assert_eq!(
         (error.code, error.stage),
         (
@@ -1470,7 +1473,8 @@ fn a_token_holds_one_signer_and_an_rdp_file_at_least_one() {
         (token(2), (ErrorCode::InvalidTimestamp, Stage::Timestamp)),
         (rdp(0), (ErrorCode::MalformedCms, Stage::Cms)),
     ] {
-        let error = error.unwrap_err();
+        let rejection = error.unwrap_err();
+        let error = rejection.error();
         assert_eq!((error.code, error.stage), expected, "{error:?}");
     }
 }
@@ -1485,7 +1489,8 @@ fn an_empty_attribute_of_a_timestamp_signer_fails_the_timestamp() {
         rfc3161_pe_signer(|tsa, info| signer_info(tsa, info, Some(cms::TST_INFO), empty(), vec![])),
         countersigned_pe_signer(|tsa, parent| signer_info(tsa, parent, None, empty(), vec![])),
     ] {
-        let error = crate::verify::verify_pe(&file, &opts(None, false)).unwrap_err();
+        let rejection = crate::verify::verify_pe(&file, &opts(None, false)).unwrap_err();
+        let error = rejection.error();
         assert_eq!(
             (error.code, error.stage),
             (ErrorCode::InvalidTimestamp, Stage::Timestamp),
@@ -1646,18 +1651,17 @@ fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
         );
         error.code == ErrorCode::ResourceLimitExceeded
     };
-    let set_aside =
-        |result: anyhow::Result<crate::domain::VerificationBundle>, code, detail: &str| {
-            let report = result.unwrap();
-            let outcomes = &report.signature_outcomes;
-            assert_eq!(outcomes.len(), 2);
-            let error = outcomes[0].error.as_ref().unwrap();
-            assert!(!outcomes[0].verified);
-            assert_eq!(error.code, code);
-            assert!(error.message.contains(detail), "{}", error.message);
-            assert!(outcomes[1].verified);
-            assert_eq!(outcomes[1].nested_depth, 1);
-        };
+    let set_aside = |result: anyhow::Result<crate::Verification>, code, detail: &str| {
+        let report = result.unwrap();
+        let outcomes = &report.signatures;
+        assert_eq!(outcomes.len(), 2);
+        let error = outcomes[0].result().unwrap_err();
+        assert!(!outcomes[0].is_verified());
+        assert_eq!(error.code, code);
+        assert!(error.message.contains(detail), "{}", error.message);
+        assert!(outcomes[1].is_verified());
+        assert_eq!(outcomes[1].nested_depth(), 1);
+    };
     // In the primary's own SignerInfo: set aside before its timestamp, so a
     // budget of two reports (primary, token, nested) is not exhausted.
     let reports = || Budget {
@@ -1777,22 +1781,18 @@ fn a_forbidden_signing_time_sets_a_signature_aside_before_its_paths() {
         Stage::Certificate,
     );
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    let outcomes = run(forbidden(), limit).unwrap().signature_outcomes;
+    let outcomes = run(forbidden(), limit).unwrap().signatures;
     assert_eq!(outcomes.len(), 2);
-    let error = outcomes[0].error.as_ref().unwrap();
+    let error = outcomes[0].result().unwrap_err();
     assert_eq!(error.code, ErrorCode::InvalidTimestamp);
-    assert!(outcomes[1].verified);
+    assert!(outcomes[1].is_verified());
     // Within the default budget both signatures verify.
     let both = crate::verify::verify(
         &countersigned_primary_beside_a_nested_signature(Some(utc_time(NOW))),
         &options,
     )
     .unwrap();
-    assert!(
-        both.signature_outcomes
-            .iter()
-            .all(|outcome| outcome.verified)
-    );
+    assert!(both.signatures.iter().all(crate::Signature::is_verified));
 }
 
 #[test]
@@ -1815,10 +1815,13 @@ fn a_second_signing_time_is_judged_after_the_signers_own_checks() {
     let counter = || attr(cms::COUNTERSIGN, seq(&[]));
     let one_time = signed_pe(vec![], vec![counter(), counter()]);
     let timestamps = verify_pe(&one_time, &opts(None, false)).unwrap_err();
-    assert_eq!(timestamps.code, crate::domain::ErrorCode::InvalidTimestamp);
+    assert_eq!(
+        timestamps.error().code,
+        crate::domain::ErrorCode::InvalidTimestamp
+    );
     let second_value = error(vec![counter(), counter()]);
     assert_eq!(
-        second_value.code,
+        second_value.error().code,
         crate::domain::ErrorCode::InvalidSignature
     );
     assert!(
@@ -1889,10 +1892,10 @@ fn a_second_signing_time_sets_a_signature_aside_before_its_paths() {
             Stage::Certificate,
         );
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{code:?}");
-        let outcomes = run(&refused, limit).unwrap().signature_outcomes;
-        assert_eq!(outcomes.len(), 2, "{code:?}");
-        assert_eq!(outcomes[0].error.as_ref().unwrap().code, code);
-        assert!(outcomes[1].verified, "{code:?}");
+        let signatures = run(&refused, limit).unwrap().signatures;
+        assert_eq!(signatures.len(), 2, "{code:?}");
+        assert_eq!(signatures[0].result().unwrap_err().code, code);
+        assert!(signatures[1].is_verified(), "{code:?}");
     }
 }
 
@@ -1960,12 +1963,12 @@ fn a_damaged_tsa_root_sets_a_signature_aside_before_its_path() {
         let limit = (1..=32)
             .find(|limit| run(roots, Any, &crypto(*limit)).is_ok())
             .expect("the nested signature verifies within some crypto budget");
-        let outcomes = run(roots, Any, &crypto(limit)).unwrap().signature_outcomes;
+        let outcomes = run(roots, Any, &crypto(limit)).unwrap().signatures;
         assert_eq!(outcomes.len(), 2);
-        let error = outcomes[0].error.as_ref().unwrap();
+        let error = outcomes[0].result().unwrap_err();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
         assert_eq!(error.details["reason"], "malformed_extension");
-        assert!(outcomes[1].verified);
+        assert!(outcomes[1].is_verified());
         let error = run(&[&clean], Any, &crypto(limit)).unwrap_err();
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
         // The other signature serves under `any` alone.
@@ -1974,10 +1977,6 @@ fn a_damaged_tsa_root_sets_a_signature_aside_before_its_path() {
     }
     // Within the default budget both signatures verify under the clean root.
     let both = run(&[&clean], Any, &Budget::default()).unwrap();
-    assert_eq!(both.signature_outcomes.len(), 2);
-    assert!(
-        both.signature_outcomes
-            .iter()
-            .all(|outcome| outcome.verified)
-    );
+    assert_eq!(both.signatures.len(), 2);
+    assert!(both.signatures.iter().all(crate::Signature::is_verified));
 }

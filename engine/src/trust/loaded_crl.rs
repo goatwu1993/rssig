@@ -8,12 +8,12 @@ use super::names::{CanonicalName, NameDigest, NameIndex, Sorted};
 use super::revocation::SignedAt;
 use super::rssig_crl;
 use crate::crypto::ALGORITHMS;
-use crate::domain::{CrlReport, FailureCrlReport};
+use crate::domain::FailureCrlReport;
 use crate::report::DecodedCertificate;
 use crate::set_order::extension_value;
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
-use alloc::{collections::BTreeSet, rc::Rc, string::String, vec, vec::Vec};
+use alloc::{collections::BTreeSet, rc::Rc, string::String, sync::Arc, vec, vec::Vec};
 use anyhow::{Context, Result};
 use core::cell::OnceCell;
 use x509_cert::{
@@ -370,15 +370,17 @@ impl CrlContent {
         })
     }
 
-    /// The CRL's report in a result's `crls` (CRL-065), from its loaded form: `load` decoded
-    /// `bytes` with the reader `CrlReport::parse` uses and holds what that
-    /// gave, not the copy with a stand-in nextUpdate that `rssig_crl::read`
-    /// judges and drops, so it is the report of the CRL's own bytes.
-    pub(super) fn report(&self) -> CrlReport {
-        CrlReport::of(&self.tbs, &self.algorithm, self.sha256().into())
+    /// The CRL as a result gives it (CRL-065), from its loaded form and
+    /// sharing `der`, the store's octets of it: `load` decoded `bytes`
+    /// with the reader [`crate::x509::Crl::from_der`] uses and holds what
+    /// that gave, not the copy with a stand-in nextUpdate that
+    /// `rssig_crl::read` judges and drops, so it is the object of the
+    /// CRL's own bytes.
+    pub(super) fn object(&self, der: Arc<[u8]>) -> crate::x509::Crl {
+        crate::x509::Crl::of(der, &self.tbs, &self.algorithm, self.sha256().into())
     }
 
-    /// The CRL as a failure names it (CRL-065): [`Self::report`], bounded
+    /// The CRL as a failure names it (CRL-065): a part of its header, bounded
     /// whatever the CRL holds. The issuer's length and digest are of its
     /// bytes in the CRL.
     pub(super) fn failure_report(&self) -> &FailureCrlReport {

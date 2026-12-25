@@ -66,15 +66,22 @@ fn parse_pe_reports_metadata_without_verifying_tampered_images_or_signatures() {
             serde_json::json!(["rssig test publisher"])
         );
         for key in [
-            "chain_trusted",
-            "revocation_checked",
-            "timestamp_verification",
-            "trust",
-            "image_digest",
+            "verified",
+            "signer",
+            "path",
+            "time",
+            "timestamp",
+            "digests",
+            "warnings",
         ] {
             assert!(cms.get(key).is_none(), "parse must not manufacture {key}");
         }
-        assert!(result.get("validation_time").is_none());
+        for key in ["policy", "warnings"] {
+            assert!(
+                result.get(key).is_none(),
+                "parse must not manufacture {key}"
+            );
+        }
         let bytes = std::fs::read(fixture(name)).unwrap();
         let pe = Pe::parse(&bytes).unwrap();
         let parsed = SignedData::parse(pe.signature().unwrap()).unwrap();
@@ -111,7 +118,7 @@ fn parse_pe_reports_metadata_without_verifying_tampered_images_or_signatures() {
         assert_eq!(
             rssig_engine::verify_pe(&bytes, &options)
                 .err()
-                .map(|e| e.code),
+                .map(|e| e.error().code),
             error
         );
     }
@@ -168,7 +175,10 @@ fn parse_preserves_unknown_algorithms_and_opaque_certificate_choices() {
         signatures: rssig_engine::domain::SignaturePolicy::All,
     };
     assert_eq!(
-        rssig_engine::verify_pe(&bad, &options).unwrap_err().code,
+        rssig_engine::verify_pe(&bad, &options)
+            .unwrap_err()
+            .error()
+            .code,
         ErrorCode::UnsupportedAlgorithm
     );
     let (exit, json) = invoke(&["good-pe-certificate-choice.exe"], &[]);

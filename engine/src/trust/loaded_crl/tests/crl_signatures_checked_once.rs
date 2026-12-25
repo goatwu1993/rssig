@@ -30,7 +30,7 @@ fn verified(
     bytes: &[u8],
     store: &TrustStore,
     budget: &Budget,
-) -> Result<crate::domain::VerificationBundle, VerificationError> {
+) -> Result<crate::result::Verification, VerificationError> {
     verify_inner_budget(
         bytes,
         &VerifyOptions::trusted(store, AT),
@@ -55,7 +55,7 @@ fn two_searches_check_each_crl_once_and_charge_as_before() {
         &budget,
     )
     .unwrap();
-    assert_eq!(bundle.signatures.len(), 1);
+    assert_eq!(bundle.verified().count(), 1);
     assert_eq!(budget.path_searches.used(), 2);
     // The signer's SignerInfo (1) and the token's (1); then, in each of
     // the two searches, the path's one certificate signature (1) and

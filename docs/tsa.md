@@ -476,8 +476,8 @@ is `invalid_timestamp` at `timestamp` with `details.reason`
 `tsa_name_mismatch`, `details.tsa_name` the GeneralName's DER in hex and
 `details.certificate` the TSA certificate, by its subject and SHA-256
 ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)).
-The verification budget is charged for the name, and for the certificate as a timestamp
-report's is. A malformed `tsa`
+The verification budget is charged for the name, and for the certificate as a verified
+timestamp's is. A malformed `tsa`
 field, or a subjectAltName that does not decode, is `invalid_timestamp`
 without that reason and without naming the extension or certificate
 (TSA-T006 tracks reporting PATH-013's details). OpenSSL rejects such a

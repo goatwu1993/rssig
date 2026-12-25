@@ -11,6 +11,7 @@ use crate::{
     crypto::Hash,
     domain::*,
     format::Format,
+    result::{CertificatePath, Signature, Verification, VerifiedSignature},
     trust,
 };
 use alloc::{boxed::Box, rc::Rc, vec::Vec};
@@ -21,7 +22,7 @@ pub(super) fn verify_container(
     options: &VerifyOptions<'_>,
     format: Format,
     container: Container<'_, '_>,
-) -> Result<VerificationBundle> {
+) -> Result<Verification> {
     let budget = Budget::default();
     budget.container(bytes)?;
     #[cfg(feature = "appx")]
@@ -49,7 +50,7 @@ pub(super) fn verify_container_budget(
     mut container: Container<'_, '_>,
     budget: &Budget,
     untyped: Untyped,
-) -> Result<VerificationBundle> {
+) -> Result<Verification> {
     let mut walk = Walk::new(options.signatures, untyped);
     // The container embeds one signature, the primary: a PE's certificate
     // table holds one entry (PE-008) and its SignedData one signer (CMS-017).
@@ -70,22 +71,16 @@ pub(super) fn verify_container_budget(
     }
     budget.hash_bytes.charge(bytes.len())?;
     #[allow(unused_mut)]
-    let mut verification = VerificationBundle {
-        crl_retrieval: None,
+    let mut verification = Verification {
         format: format.report_format(),
-        validation_time: options.now,
         file_sha256: hex(&Hash::Sha256.digest(bytes)),
-        signature_policy: options.signatures,
-        require_critical_tsa_eku: options.trust.is_some() && options.require_critical_tsa_eku,
-        allow_countersignature_content_type: options.allow_countersignature_content_type,
-        signature_outcomes: walk.outcomes,
-        signatures: walk.reports,
-        // A top-level result's are listed by its entry point (`with_crls`).
+        policy: Policy::of(options, false),
+        signatures: walk.outcomes,
         crls: Vec::new(),
-        certificates: Vec::new(),
         rdp: None,
-        // The walk holds the last reference by now, so this does not copy.
         appx: walk.appx.map(|appx| Box::new(Rc::unwrap_or_clone(appx))),
+        members: Vec::new(),
+        crl_retrieval: None,
     };
     #[cfg(feature = "appx")]
     if let Container::Appx(appx) = &container
@@ -101,17 +96,17 @@ pub(super) fn verify_container_budget(
 struct Walk {
     policy: SignaturePolicy,
     untyped: Untyped,
-    /// One per signature checked so far.
-    outcomes: Vec<SignatureOutcome>,
-    /// The verified signatures, in the order of their outcomes.
-    reports: Vec<SignatureReport>,
+    /// One per signature checked so far, verified or failed.
+    outcomes: Vec<Signature>,
+    /// How many of them verified.
+    verified: usize,
     /// The AppX evidence of the last verified signature, shared with the
     /// SignedData it came from.
     appx: Option<Rc<AppxReport>>,
     /// The outcome index of the primary whose signatures are being checked.
     primary: usize,
     /// How many signatures had verified when that primary started.
-    primary_reports: usize,
+    primary_verified: usize,
     /// The container's digests, kept by algorithm for every signature of
     /// the walk (LIMIT-T028).
     digests: integrity::Digests,
@@ -123,10 +118,10 @@ impl Walk {
             policy,
             untyped,
             outcomes: Vec::new(),
-            reports: Vec::new(),
+            verified: 0,
             appx: None,
             primary: 0,
-            primary_reports: 0,
+            primary_verified: 0,
             digests: integrity::Digests::default(),
         }
     }
@@ -134,33 +129,29 @@ impl Walk {
     /// The next signature checked is a primary (POLICY-012).
     fn start_primary(&mut self) {
         self.primary = self.outcomes.len();
-        self.primary_reports = self.reports.len();
+        self.primary_verified = self.verified;
     }
 
     /// Whether the current primary has failed and none of its nested
     /// signatures has verified yet.
     fn primary_failed_alone(&self) -> bool {
-        self.reports.len() == self.primary_reports
+        self.verified == self.primary_verified
             && self
                 .outcomes
                 .get(self.primary)
-                .is_some_and(|primary| !primary.verified)
+                .is_some_and(|primary| !primary.is_verified())
     }
 
     fn verified(
         &mut self,
         depth: usize,
         parent: Option<usize>,
-        report: SignatureReport,
+        signature: VerifiedSignature,
         appx: Option<Rc<AppxReport>>,
     ) {
-        self.outcomes.push(SignatureOutcome {
-            nested_depth: depth,
-            parent,
-            verified: true,
-            error: None,
-        });
-        self.reports.push(report);
+        self.outcomes
+            .push(Signature::verified(depth, parent, signature));
+        self.verified += 1;
         self.appx = appx;
     }
 
@@ -216,15 +207,7 @@ impl Walk {
         }
         // An outcome's error never carries outcomes of its own (POLICY-003),
         // even when it came from a walk of its own.
-        let mut error = error;
-        error.signature_policy = None;
-        error.signature_outcomes = None;
-        self.outcomes.push(SignatureOutcome {
-            nested_depth: depth,
-            parent,
-            verified: false,
-            error: Some(error),
-        });
+        self.outcomes.push(Signature::failed(depth, parent, error));
         if fatal || self.policy == SignaturePolicy::All {
             // Under `all` this is the first failure, the primary's when it is
             // the primary; under `any` a fatal error after the primary failed
@@ -245,7 +228,7 @@ impl Walk {
         };
         // A failed outcome always carries its error; fail closed if not.
         let mut error = failed
-            .and_then(|outcome| outcome.error.clone())
+            .and_then(|outcome| outcome.result().err().cloned())
             .unwrap_or_else(|| {
                 VerificationError::new(
                     ErrorCode::InternalError,
@@ -253,8 +236,7 @@ impl Walk {
                     "a failed signature has no recorded error",
                 )
             });
-        error.signature_policy = Some(self.policy);
-        error.signature_outcomes = Some(core::mem::take(&mut self.outcomes));
+        error.signatures = Some(core::mem::take(&mut self.outcomes));
         error.into()
     }
 }
@@ -326,9 +308,10 @@ fn own_failure(code: ErrorCode) -> bool {
 /// still reject the file, and only the returned bundle reports success.
 pub(crate) fn log_signer(
     budget: &Budget,
-    certificate: &CertificateReport,
+    signer: &crate::x509::Certificate,
+    subject: &str,
     timestamp: Option<u64>,
-    trust: Option<&TrustReport>,
+    path: Option<&CertificatePath>,
 ) {
     let log = &budget.log;
     match timestamp {
@@ -338,14 +321,14 @@ pub(crate) fn log_signer(
         ),
         None => log.debug(Stage::Timestamp, format_args!("signer has no timestamp")),
     }
-    if let Some(trust) = trust {
+    if let Some(path) = path {
         log.debug(
             Stage::CertificateChain,
             format_args!(
                 "certificate path of {} certificate(s) validated at {}; revocation status {}",
-                trust.chain.len(),
-                trust.validation_time,
-                trust.revocation.status
+                path.certificates.len(),
+                path.validation_time,
+                path.revocation.status
             ),
         );
     }
@@ -353,7 +336,8 @@ pub(crate) fn log_signer(
         Stage::Cms,
         format_args!(
             "signer verified: subject {:?}, certificate SHA-256 {}",
-            certificate.subject.display, certificate.sha256
+            subject,
+            signer.sha256()
         ),
     );
 }
@@ -476,19 +460,19 @@ fn verify_signature(
                     appx.as_deref(),
                     absent_eku,
                     options,
-                    depth,
                     budget,
                 ) {
-                    Ok((mut report, nested)) => {
-                        // The report its signer and path hold of each
-                        // certificate, each dropped decoded as it is listed:
+                    Ok((mut signature, nested)) => {
+                        // The object its signer and path hold of each
+                        // certificate, which shares the decoding; what the
+                        // checks read of each is dropped as it is listed:
                         // the signatures nested in this one are read next
                         // (LIMIT-T049).
-                        report.embedded_certificates = core::mem::take(&mut sd.certs)
+                        signature.certificates = core::mem::take(&mut sd.certs)
                             .into_iter()
-                            .map(|certificate| certificate.report())
+                            .map(|certificate| certificate.object())
                             .collect();
-                        walk.verified(depth, parent, report, appx.clone());
+                        walk.verified(depth, parent, signature, appx.clone());
                         nested
                     }
                     Err(error) => {
@@ -531,7 +515,7 @@ fn verify_signature(
                 container_bytes,
             )?;
         }
-        if depth == 0 && walk.reports.len() == walk.primary_reports {
+        if depth == 0 && walk.verified == walk.primary_verified {
             // Only `any` gets here: `all` stops at the first failure.
             return Err(walk.primary_failure());
         }
@@ -586,7 +570,7 @@ fn unread_nested<'a>(
 
 /// Log the failure `any` has just set aside, the walk's last outcome.
 fn set_aside(budget: &Budget, walk: &Walk, depth: usize) {
-    if let Some(error) = walk.outcomes.last().and_then(|o| o.error.as_ref()) {
+    if let Some(error) = walk.outcomes.last().and_then(|o| o.result().err()) {
         budget.log.warn(
             error.stage,
             format_args!(
@@ -603,9 +587,10 @@ fn set_aside(budget: &Budget, walk: &Walk, depth: usize) {
 pub(crate) fn primary_signer_failure(
     error: anyhow::Error,
     policy: SignaturePolicy,
-    outcomes: Vec<SignatureOutcome>,
+    outcomes: Vec<Signature>,
 ) -> anyhow::Error {
     let mut walk = Walk::new(policy, TOP_LEVEL);
+    walk.verified = outcomes.iter().filter(|o| o.is_verified()).count();
     walk.outcomes = outcomes;
     walk.start_primary();
     match walk.failed(0, None, error, false) {
@@ -639,9 +624,8 @@ fn verify_signer<'a>(
     #[cfg_attr(not(feature = "appx"), allow(unused_variables))] appx: Option<&AppxReport>,
     absent_eku: trust::AbsentEku,
     options: &VerifyOptions<'_>,
-    depth: usize,
     budget: &Budget,
-) -> Result<(SignatureReport, Vec<crate::der::Node<'a>>)> {
+) -> Result<(VerifiedSignature, Vec<crate::der::Node<'a>>)> {
     budget.report(sd.certs.len() + 1)?;
     budget.certificate_bytes(&sd.certs)?;
     for choice in &sd.unverified_certificate_choices {
@@ -671,20 +655,19 @@ fn verify_signer<'a>(
             Stage::Appx,
         )?;
     }
-    let timestamp_verification = tagged(
+    let timestamp = tagged(
         verify_timestamp(&sd.certs, &signer, options, budget, true),
         ErrorCode::InvalidTimestamp,
         Stage::Timestamp,
     )?;
-    let timestamp = timestamp_verification.as_ref().map(|t| t.signing_time);
-    let (trust_report, path) = if let Some(trust) = options.trust {
+    let path = if let Some(trust) = options.trust {
         let trusted = tagged(
             trust.verify(
                 trust::ChainRequest {
                     leaf: signer.cert,
                     certificates: &sd.certs,
                     eku: trust::CODE_SIGNING,
-                    signing_time: timestamp_verification.as_ref().map(trust::SigningTime::of),
+                    signing_time: timestamp.as_ref().map(trust::SigningTime::of),
                     now: options.now,
                     revocation: options.check_revocation,
                     critical_tsa_eku: false,
@@ -695,32 +678,27 @@ fn verify_signer<'a>(
             ErrorCode::CertificateChainInvalid,
             Stage::CertificateChain,
         )?;
-        (Some(trusted.report), trusted.path)
+        Some(trusted.path)
     } else {
-        (None, Vec::new())
+        None
     };
-    let certificate = signer.cert.report();
-    log_signer(budget, &certificate, timestamp, trust_report.as_ref());
-    let report = SignatureReport {
-        unverified_certificate_choices: sd.unverified_certificate_choices.as_slice().into(),
-        subject: signer.cert.subject(),
+    let certificate = signer.cert.object();
+    log_signer(
+        budget,
+        &certificate,
+        &signer.cert.subject(),
+        timestamp.as_ref().map(|t| t.signing_time),
+        path.as_ref(),
+    );
+    let report = VerifiedSignature {
         digest_algorithm: integrity.hash.algorithm(),
-        certificate_sha256: certificate.sha256.clone(),
-        timestamp,
-        chain_trusted: options.trust.is_some(),
-        revocation_checked: options.trust.is_some() && options.check_revocation,
-        nested_depth: depth,
-        certificate,
+        digests: integrity.digests(),
+        signer: certificate,
         // Listed by `verify_signature`, once nothing reads them decoded.
-        embedded_certificates: [].into(),
-        image_digest: integrity.image_digest.clone(),
-        package_digest: integrity.package_digest.clone(),
-        script_digest: integrity.script_digest.clone(),
-        extended_digest: integrity.extended_digest.clone(),
-        page_hashes: integrity.page_hashes.clone(),
-        trust: trust_report,
+        certificates: [].into(),
+        other_certificate_choices: sd.unverified_certificate_choices.as_slice().into(),
         path,
-        timestamp_verification,
+        timestamp,
     };
     let nested = signer
         .unsigned
@@ -790,10 +768,10 @@ mod tests {
             (error.code, error.stage),
             (ErrorCode::InvalidSignature, Stage::Cms)
         );
-        let outcomes = error.signature_outcomes.unwrap();
+        let outcomes = error.signatures.unwrap();
         let codes: Vec<_> = outcomes
             .iter()
-            .map(|o| (o.nested_depth, o.parent, o.error.as_ref().unwrap().code))
+            .map(|o| (o.nested_depth(), o.parent(), o.result().unwrap_err().code))
             .collect();
         assert_eq!(
             codes,
@@ -804,7 +782,7 @@ mod tests {
         );
         let error = one_cms_object(file, SignaturePolicy::All);
         assert_eq!(error.code, ErrorCode::InvalidSignature);
-        assert_eq!(error.signature_outcomes.unwrap().len(), 1);
+        assert_eq!(error.signatures.unwrap().len(), 1);
     }
 
     /// POLICY-004: a fatal error while the primary stands is the file's error
@@ -815,7 +793,7 @@ mod tests {
         for policy in [SignaturePolicy::All, SignaturePolicy::Any] {
             let error = one_cms_object(file, policy);
             assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-            assert!(error.signature_outcomes.is_none() && error.signature_policy.is_none());
+            assert!(error.signatures.is_none());
         }
     }
 
@@ -836,7 +814,7 @@ mod tests {
             .unwrap_err();
         let error = VerificationError::from_internal(error, TOP_LEVEL.0, TOP_LEVEL.1);
         assert_eq!(error.code, ErrorCode::InvalidCertificate);
-        assert!(error.signature_outcomes.is_none());
+        assert!(error.signatures.is_none());
         let typed = VerificationError::new(TOP_LEVEL.0, TOP_LEVEL.1, "typed");
         walk.failed(0, None, typed.into(), false).unwrap();
     }
@@ -848,20 +826,26 @@ mod tests {
         let mut walk = Walk::new(SignaturePolicy::Any, TOP_LEVEL);
         walk.start_primary();
         let mut carried = VerificationError::new(ErrorCode::InvalidSignature, Stage::Cms, "inner");
-        carried.signature_policy = Some(SignaturePolicy::All);
-        carried.signature_outcomes = Some(alloc::vec![SignatureOutcome {
-            nested_depth: 0,
-            parent: None,
-            verified: true,
-            error: None,
-        }]);
+        let options = VerifyOptions {
+            signatures: SignaturePolicy::Any,
+            ..VerifyOptions::integrity_only(1_800_000_000)
+        };
+        let verified = super::super::verify_pe(
+            include_bytes!("../../../tests/fixtures/good-pe64.exe"),
+            &options,
+        )
+        .unwrap()
+        .signatures;
+        assert!(verified.len() == 1 && verified[0].is_verified());
+        carried.signatures = Some(verified);
         walk.failed(0, None, carried.into(), false).unwrap();
-        let stored = walk.outcomes[0].error.as_ref().unwrap();
-        assert!(stored.signature_policy.is_none() && stored.signature_outcomes.is_none());
-        let file =
-            VerificationError::from_internal(walk.primary_failure(), TOP_LEVEL.0, TOP_LEVEL.1);
-        assert_eq!(file.signature_policy, Some(SignaturePolicy::Any));
-        assert_eq!(file.signature_outcomes.unwrap().len(), 1);
+        let stored = walk.outcomes[0].result().unwrap_err();
+        assert!(stored.signatures.is_none());
+        // The file's rejection gives the walk's outcomes and the policy.
+        let file = super::super::rejected(walk.primary_failure(), &options, false);
+        assert_eq!(file.policy().signatures, SignaturePolicy::Any);
+        assert_eq!(file.signatures().len(), 1);
+        assert!(file.error().signatures.is_none());
     }
 
     /// POLICY-013: every code outside a signature's own failures fails the

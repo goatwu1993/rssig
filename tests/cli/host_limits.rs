@@ -356,7 +356,8 @@ fn expect_trusted((code, stdout, stderr): (u8, Vec<u8>, String)) {
     assert_eq!(code, 0, "{stderr}");
     assert!(stderr.is_empty(), "{stderr}");
     let json: serde_json::Value = serde_json::from_slice(&stdout).unwrap();
-    assert_eq!(json["results"][0]["signatures"][0]["chain_trusted"], true);
+    assert_eq!(json["results"][0]["signatures"][0]["verified"], true);
+    assert_eq!(json["results"][0]["policy"]["trust"], "roots");
 }
 
 /// The run stopped on the loaded store, as a configuration error.
@@ -579,9 +580,10 @@ fn root_and_crl_files_share_the_read_budget() {
     let (code, stdout, stderr) = run(3, &crl);
     assert_eq!(code, 0, "{stderr}");
     let json: serde_json::Value = serde_json::from_slice(&stdout).unwrap();
-    let signature = &json["results"][0]["signatures"][0];
-    assert_eq!(signature["chain_trusted"], true);
-    assert_eq!(signature["revocation_checked"], true);
+    let result = &json["results"][0];
+    assert_eq!(result["signatures"][0]["verified"], true);
+    assert_eq!(result["policy"]["trust"], "roots");
+    assert_eq!(result["policy"]["revocation"], "crl");
     let small = format!("{}/tests/fixtures/good.crl", env!("CARGO_MANIFEST_DIR"));
     let (code, stdout, stderr) = run(4, &small);
     assert_eq!(code, 2, "{stderr}");

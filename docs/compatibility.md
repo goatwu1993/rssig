@@ -21,11 +21,11 @@ accepts or reports for a file, so no decision index asks their question
 ([Which index](decisions.md#which-index)) and none is a numbered entry. They
 were decided without asking under [AGENTS.md, "Ask the owner first"](../AGENTS.md#ask-the-owner-first) and are listed so in PR #148, where the 1.0 gate (DOC-T012) reviews
 them. Which members reflect each verification mode is
-[POLICY-011](policy.md#policy-011-each-signature-reports-whether-its-path-and-its-revocation-were-checked);
+[POLICY-011](policy.md#policy-011-a-result-reports-whether-paths-and-revocation-were-checked);
 the [state table](#verification-states) documents what POLICY-011's cases,
 and the entries and claims listed under the table, pin; its
-`require_critical_tsa_eku` and `allow_countersignature_content_type` rows
-document what
+`policy/require_critical_tsa_eku` and
+`policy/allow_countersignature_content_type` rows document what
 [POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)'s
 and [POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)'s
 cases pin.
@@ -48,8 +48,8 @@ today. From 1.0.0 they become promises.
 
 At 1.0.0 the following become stable for the whole 1.x series:
 
-- every member of a schema version 1 document as of 1.0.0: its name, JSON type
-  and meaning, and whether it is always present;
+- every member of each document as of 1.0.0, under the `schema_version` it
+  has then: its name, JSON type and meaning, and whether it is always present;
 - every value of every [vocabulary](#vocabularies) as of 1.0.0, with its
   meaning;
 - Problem type URIs and titles, and the `code` each type names;
@@ -74,32 +74,41 @@ change.
    value to absent ([absent versus null](#absent-versus-null)); under this
    convention that move changes nothing for a reader.
 3. **An absent list is an empty list**, unless its documentation gives
-   absence another meaning: `signature_outcomes` on an error is absent exactly
-   when `signature_policy` is, for a fatal error or one raised before any
-   signature was checked ([POLICY-004](policy.md#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none)),
-   and `appx.bundle_packages` when the package is not a bundle. The lists omitted when empty are named
-   in [absent versus null](#absent-versus-null).
+   absence another meaning: `signatures` of a rejected file's result is absent
+   when its `error` is no signature's, a fatal error or one raised before any
+   signature was checked ([POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)),
+   `warnings` of a verified signature in a rejected file's list is absent
+   because such an entry says nothing to rely on, and `appx.bundle_packages`
+   is absent when the package is not a bundle. The lists omitted when empty
+   are named in [absent versus null](#absent-versus-null).
 4. **Vocabularies are open.** A string from a [vocabulary](#vocabularies) may
    have a value the consumer does not know. An unknown `code` is a failure of
    unknown kind, never a success: `ok` decides success. An unknown `stage`,
-   `reason`, `source_error` or `status` is unknown, not the nearest known value.
+   `reason` or `source_error` is unknown, not the nearest known value, an
+   unknown `policy.trust` or `policy.revocation` is a mode the consumer does
+   not know, never `roots` or `crl`, and a `warnings` entry with an unknown
+   `code` is a qualification the consumer does not understand, not an empty
+   list.
    In Rust the report enums are `#[non_exhaustive]`, so a `match` needs a
    wildcard arm; a Rust consumer deserializes only the values of its own
    rssig version, so it reads a newer document as `serde_json::Value`, or
    upgrades.
-5. **Decide by `ok` and the state members.** Success is `ok`; trust and
-   revocation are `chain_trusted`, `revocation_checked` and
-   `trust.revocation.status` ([verification states](#verification-states)).
-   The presence of an optional object is not the test: `trust` is present
-   exactly when `chain_trusted` is `true` today, and the state table shows it
-   for that reason, but a reader tests `chain_trusted`.
+5. **Decide by `ok` and the state members.** Success is `ok`; what was
+   checked is `policy.trust` and `policy.revocation`
+   ([verification states](#verification-states)), which the warnings
+   `trust_not_checked` and `revocation_not_checked` repeat; of one signature,
+   `verified`. The presence of an optional member is not the test: a
+   signature's `path` is present exactly when `policy.trust` is `roots`, and
+   the state table shows it for that reason, but a reader tests
+   `policy.trust`. What else qualifies an answer is in `warnings`
+   ([cli.md](cli.md#warnings)).
 6. **Never match prose.** Match `code`, `type`, `stage` and documented
    `details` keys ([problems.md](problems.md)).
 7. **Order.** Object member order means nothing. List order means what the
-   documentation says: `results` in input order, `signatures` and
-   `signature_outcomes` in file order, `trust.chain` and `path` from the
-   signer to the anchor, `crls` in the trust store's order, and
-   `certificates` in the order each certificate is first met (CLI rule
+   documentation says: `results` in input order, `signatures` in file order,
+   `path` from the signer to the anchor, `warnings` in the order
+   [cli.md](cli.md#warnings) gives, `crls` in the trust store's order,
+   and `certificates` in the order each certificate is first met (CLI rule
    `include`, [cli.md](cli.md#candidate-rules)).
 
 ## How rssig changes
@@ -136,18 +145,24 @@ report struct with a struct literal or destructure one without `..`; every
 public struct in `engine/src/domain.rs` is `#[non_exhaustive]`, so the compiler
 enforces this. A consumer reads a report, or builds one by deserializing its
 JSON; the application builds the per-file and command documents with
-`FileSuccess::new`, `ParseFileSuccess::new`, `FileFailure::new` and
-`CommandReport::new`, and names a path that is not UTF-8 with `with_file_hex`. The report enums are `#[non_exhaustive]` already (reading convention
+`FileSuccess::new`, `ParseFileSuccess::new`, `FileFailure::new`,
+`FileFailure::rejected` and `CommandReport::new`, and names a path that is not
+UTF-8 with `with_file_hex`. What a verification returns, a `Verification` or a
+`Rejection`, is not a report type: it has no public field and does not
+serialize, a caller reads it through its methods, and `Verification::answer`
+and `Rejection::answer` build the report types (`Answer`, `RejectedAnswer`)
+that the JSON is written from ([library.md](library.md#the-verification-result)). The report enums are `#[non_exhaustive]` already (reading convention
 4); the two untagged results, `FileResult` and `ParseFileResult`, are success
 or failure and stay exhaustive.
 
 Check: `every_report_vocabulary_enum_is_non_exhaustive_and_listed` in
 `tests/repository/compatibility.rs` fails when a unit-only enum in
-`engine/src/domain.rs` lacks a bare `#[non_exhaustive]` (a `cfg_attr` form is
-reported too) or is missing from the [vocabularies](#vocabularies) table, when
-the table names an enum that is not there, or when an enum with data variants
-is not `#[serde(untagged)]`, since a tagged one would write a vocabulary of
-variant names. `every_public_report_struct_is_non_exhaustive` in the same file
+`engine/src/domain.rs`, or an enum serde tags by a member, as `Warning` is by
+`code`, lacks a bare `#[non_exhaustive]` (a `cfg_attr` form is reported too)
+or is missing from the [vocabularies](#vocabularies) table, when the table
+names an enum that is not there, or when any other enum with data variants is
+not `#[serde(untagged)]`, since one tagged by its variants' names as keys
+would write a vocabulary of variant names. `every_public_report_struct_is_non_exhaustive` in the same file
 fails when any public struct in `engine/src/domain.rs` lacks a bare
 `#[non_exhaustive]` (a `cfg_attr` form is reported too); it reads every top-level
 public struct, so a new one is caught with no list to update; one in an inline
@@ -246,44 +261,59 @@ own.
 
 | Document | `schema_version` today | Guarded by |
 | --- | --- | --- |
-| `verify` and `parse` output (`CommandReport`) | 1 | `expect_success` and `expect_failure` in `tests/cli/support.rs`, every case's pinned `json` |
+| `verify` and `parse` output (`CommandReport`) | 2 | `expect_success` and `expect_failure` in `tests/cli/support.rs`, every case's pinned `json` |
 | `tests/cases.json` | 1 | `tests/spec.rs` (`const: 1` in `tests/cases.schema.json`) |
 | `tests/fixtures/manifest.json` | 1 | `tests/manifest.rs` (`Rule::Schema`) |
 | `tests/coverage-inventory.json` | 1 | `tests/cli/coverage_inventory.rs` |
 
-**Convention.** Before 1.0, every `schema_version` stays 1: a 0.x change, additive or
-not, is listed in the migration notes and does not bump it. From 1.0.0,
-version 1 means the shape as of 1.0.0; an additive change keeps it, and a
-change that is not additive bumps that document's version and ships only in a
-major release. A 0.x document also says 1 but predates the promise.
+**Convention.** Before 1.0, a 0.x change, additive or not, is listed in the
+migration notes and does not bump a `schema_version`, with one exception: a
+change that replaces the shape of a document's result as a whole bumps that
+document's version. The `verify` and `parse` output, which share one constant
+(`domain::SCHEMA_VERSION`), are at 2 for that reason: under 1 a `verify`
+result is a report of every certificate and CRL of the file, and under 2 it
+is an answer that names them
+([migration note](library.md#a-verification-returns-a-verification-or-a-rejection-and-the-command-prints-an-answer)).
+From 1.0.0, the version a document has then means its shape as of 1.0.0; an
+additive change keeps it, and a change that is not additive bumps that
+document's version and ships only in a major release. A 0.x document says the
+same number but predates the promise.
 
 Reason: AGENTS.md rules out compatibility machinery before 1.0, and a bump per
 0.x change would rewrite every case's pinned `schema_version` for a promise no
-consumer has yet; the reading conventions make most changes additive in any case.
+consumer has yet; the reading conventions make most changes additive in any
+case. A reader written for the other shape of a whole result finds almost no
+member where it looks, and the number lets it say so in one test.
 
 ## Vocabularies
 
 A vocabulary is a closed set of strings rssig writes for one member. Every
-vocabulary is open to additions (reading convention 4). Those typed as Rust enums:
+vocabulary is open to additions (reading convention 4). Those typed as Rust
+enums, two of which name what only the library gives:
 
 | Rust enum | JSON members |
 | --- | --- |
-| `ErrorCode` | `code` of every error (a result's, a signature outcome's, a `crl_retrieval.failures` entry's), `details.original_code` |
+| `ErrorCode` | `code` of every error (a result's, a failed signature's, a `crl_retrieval.failures` entry's), `details.original_code` |
 | `Stage` | `stage` of every error, `details.original_stage` |
-| `SignaturePolicy` | `signature_policy` of a result and of a signature's failure |
+| `SignaturePolicy` | `policy.signatures` of a result and of a bundle member's answer |
+| `PolicyTrust` | `policy.trust` |
+| `PolicyRevocation` | `policy.revocation` |
+| `Warning` | `code` of every entry of a `warnings` list, a result's and a signature's |
+| `WarnedPath` | `path` of a signature's warning |
+| `TimeSource` | `time.from` of a signature |
 | `UndecodedReason` | `undecoded_extensions[].reason` |
-| `RevocationStatus` | `trust.revocation.status` of a signature and of `timestamp_verification` |
+| `RevocationStatus` | no member of the JSON: the `status` of a path's revocation in the library (`CertificatePath::revocation`), and the name a log record writes |
 | `CrlSourceErrorKind` | `crl_retrieval.failures[].source_error` |
 | `RdpValueType` | `rdp.signed_settings[].value_type`, `rdp.unsigned_settings[].value_type` |
 | `AppxKind` | `appx.kind` |
-| `DigestAlgorithm` | `digest_algorithm` of a signature; `algorithm` of `image_digest`, `package_digest`, `script_digest`, `extended_digest`, `page_hashes`, `appx.block_map`, `appx.components[].digest` and an error's `details.digest` and `details.page_hashes` |
+| `DigestAlgorithm` | `digest_algorithm` of a signature; `algorithm` of each member of its `digests` (`image`, `package`, `script`, `extended`, `page_hashes`), of `appx.block_map`, `appx.components[].digest` and an error's `details.digest` and `details.page_hashes` |
 | `CommandName` | `command` of the root document |
 | `VerifiedFormat` | `format` of a `verify` result |
 | `InspectedFormat` | `format` of a `parse` result |
-| `CrlRole` | `crls[].role` of a `verify` result |
-| `RevocationMethod` | `trust.revocation.method` of a signature and of `timestamp_verification` |
-| `DatedRevocationReason` | `trust.revocation.revoked_after_signing[].reason` |
-| `TimestampKind` | `timestamp_verification.kind` |
+| `CrlRole` | `role` of the CRL an error names (`details.crl`, and its `unusable_crl`'s) |
+| `RevocationMethod` | no member of the JSON: the `method` of a path's revocation in the library (`CertificatePath::revocation`) |
+| `DatedRevocationReason` | `reason` of a signature's `revoked_after_signing` warning |
+| `TimestampKind` | `timestamp.kind` of a signature |
 | `InspectionChildKind` | `inspection.signers[].children[].kind` |
 | `AppxPackageType` | `appx.bundle_packages[].package_type` |
 | `AppxComponent` | `appx.components[].component` |
@@ -291,7 +321,7 @@ vocabulary is open to additions (reading convention 4). Those typed as Rust enum
 | `RdpSignScope` | `rdp.signscope` |
 | `KeyUsageName` | `key_usage.usages` |
 | `NameAttributeName` | `rdns[][].name`, absent for an attribute rssig has no short name for |
-| `OidName` | the `name` of an `OidReport` (`extended_key_usage.usages[].name`, `signature_algorithm.name`, `public_key_algorithm.name`, `trust.required_eku.name`), absent for an OID rssig has no name for |
+| `OidName` | the `name` of an `OidReport` (`extended_key_usage.usages[].name`, `signature_algorithm.name` and `public_key_algorithm.name` of a certificate `parse` reports, `signature_algorithm.name` of the CRL an error names; in the library also `CertificatePath::required_eku`), absent for an OID rssig has no name for |
 
 [Values](#vocabulary-values) lists every string each of the enums from `CommandName` on writes.
 
@@ -418,16 +448,16 @@ content octets.
 ## Absent versus null
 
 **Convention.** An optional value that has no value is omitted. rssig does not
-write `null` for a new member. A list is written as `[]` when empty, except a
-list documented as omitted when empty (`undecoded_extensions`,
-`unverified_certificate_choices`, `crl_retrieval.failures`,
-`trust.revocation.decided_without_next_update`,
-`trust.revocation.revoked_after_signing`, a result's `crls` and
-`certificates`, a signature's and a timestamp's `path`); a new list may be
-either, and its documentation says which.
+write `null` for a new member. A list is written as `[]` when empty, as a
+result's `signatures` and `warnings` and a signature's `warnings` are, except
+a list documented as omitted when empty (`undecoded_extensions` of a
+certificate `parse` reports, `crl_retrieval.failures`, a result's `crls` and
+`certificates`, a signature's and a timestamp's `path`) or as absent for a
+reason of its own (reading convention 3); a new list may be either, and its
+documentation says which.
 
-Reason: format-specific members are absent already (`rdp`, `appx`,
-`image_digest`, `script_digest`), so a PE report does not list every other
+Reason: format-specific members are absent already (`rdp`, `appx`, each
+member of a signature's `digests`), so a PE report does not list every other
 format's members as `null`; an addition leaves existing documents unchanged;
 an absent member deserializes as Rust `None`; and with
 reading convention 2 the remaining `null` members can move to absent one at a time,
@@ -462,7 +492,8 @@ known.
 
 Check: `every_null_report_field_is_listed_with_an_open_task` in
 `tests/repository/compatibility.rs` reads `engine/src/domain.rs` and fails
-when an `Option` field of a struct that serde writes as `null` (one
+when an `Option` field of a struct, or of a variant of an enum tagged by a
+member, that serde writes as `null` (one
 without `skip_serializing_if = "Option::is_none"`, `flatten`, `skip` or
 `skip_serializing`) is missing from this table, when the table lists a field
 twice, or one that is omitted when absent or does not exist, when a row's task
@@ -476,59 +507,68 @@ read; a hand-written `Serialize` in any engine source is an item it cannot read.
 Members that carry an encoding (`der`, `der_hex`, `value_der_hex`,
 `version_der` and every member ending in `_der`) hold the
 exact original bytes as lowercase hexadecimal, with no prefix, separator or
-whitespace, never re-encoded. A certificate report's `der_hex`, and the
-`sha256` and `certificate_sha256` computed from it, are the bytes the
-certificate was decoded from, not the decoded certificate encoded again
+whitespace, never re-encoded. A certificate report's `der_hex` (a `parse`
+result's, and what the library's `inspect::certificate` builds), and every
+`sha256` and `certificate_sha256` that names a certificate, are of the bytes
+the certificate was decoded from, not the decoded certificate encoded again
 ([PATH-031](path.md#path-031-a-certificate-report-holds-the-bytes-the-certificate-was-decoded-from)):
 the two differ for a certificate that decodes and does not re-encode to
-itself, such as one that writes out `critical FALSE`. The
+itself, such as one that writes out `critical FALSE`. So a `signer`, an
+element of a `path` and an entry of `certificates` name one certificate by
+one `sha256`. The
 `details.certificate_sha256` of the path errors and of CRL-054's
 `invalid_key_usage` is computed from the same bytes (PATH-T030). The revocation results'
-`affected_certificate`, `decided_without_next_update`'s and
-`revoked_after_signing`'s `certificate_sha256` and certificate lists (`certificates_without_crl`,
+`affected_certificate`, the `certificate_sha256` of a
+`decided_without_next_update` and of a `revoked_after_signing` warning, the
+certificate lists (`certificates_without_crl`,
 `certificates_with_expired_crl`, `certificates_with_replaceable_crl`) and the
-CRL retrieval's `certificate_sha256` name it by the same bytes (CRL-T109). An
-error names a certificate and holds no DER of it in its JSON
-([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)). rssig keeps the DER of a value it does not
+CRL retrieval's `certificate_sha256` name it by the same bytes (CRL-T109). A
+`verify` result names a certificate and holds no DER of it, an error's too
+([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256));
+the bytes are in `certificates` when `--include certificates` asks for them,
+as PEM. rssig keeps the DER of a value it does not
 understand rather than dropping it (docs/architecture.md, "Constraints"), so a new decoded member beside a DER member is additive and the
 DER member stays. DER is evidence of what the file holds, not of what was
-verified: `unverified_certificate_choices`, `revocation_choices_der` and every
+verified: `revocation_choices_der` and every other
 member of a `parse` report are unauthenticated. Fingerprints (`sha256`,
-`certificate_sha256`, `file_sha256`) are lowercase hex too, and so is a name
+`certificate_sha256`, `crl_sha256`, `file_sha256`) are lowercase hex too, and so is a name
 attribute's `raw_value_hex`, which is not DER: it holds the value's content
 octets only, without tag or length; `asn1_tag` names the tag
 ([ASN.1 tags](#asn1-tags)).
 
-A `pem` member (in a result's `certificates` and in an entry of its `crls`,
+A `pem` member (in an entry of a result's `certificates` and of its `crls`,
 both only under `--include`: CLI rule `include`,
 [cli.md](cli.md#candidate-rules)) holds the same original bytes in base64,
-64 characters a line between its `BEGIN` and `END` lines, never re-encoded:
-for a certificate that a report gives, the bytes its `der_hex` gives in hex. The
-`sha256` beside a `pem` is of those bytes.
+64 characters a line between its `BEGIN` and `END` lines, never re-encoded.
+The `sha256` beside a `pem` is of those bytes.
 
 ## Verification states
 
 Four states, one per column below, are told apart by these members; a fifth,
-the AppX catalog's, is orthogonal to them and has its own row. They describe a
-successful result (`ok: true`); a failed one has `ok: false` and an `error`,
-and its state is the command's mode, which a failure does not repeat. Each
-column is the output of one command on a committed fixture; `absent` means
-the member is left out (never `null`), `present` means present and not `null`.
-`verification_performed` is written on every successful `parse` result only,
-`chain_trusted` and `revocation_checked` on every signature of a successful
-`verify` result, and `appx.code_integrity_catalog` only on an MSIX/AppX
-package that has a catalog. Each signature carries its own `chain_trusted`
-and `revocation_checked`; one verification uses one mode, so every signature
-in one result shows the same state, and `timestamp_verification.trust`
-follows it. `require_critical_tsa_eku` is written on every successful `verify`
-result; it is `true` only when the critical-TSA-EKU policy was in force
-(`--require-critical-tsa-eku` or `VerifyOptions::require_critical_tsa_eku`)
-outside integrity-only verification
+the AppX catalog's, is orthogonal to them and has its own row. Each column is
+the output of one command on a committed fixture, a file that verifies
+(`ok: true`); `absent` means the member is left out (never `null`), `present`
+means present and not `null`. `verification_performed` is written on every
+successful `parse` result only. `policy` is written once on every result a
+verification gives, an accepted file's and a rejected file's alike, and names
+the mode in `trust` (`roots` or `none`) and `revocation` (`crl` or `none`); no
+signature repeats it. A result that holds an `error` alone, for an input that
+was not read whole or a result a [host limit](host-limits.md) replaced, has no
+`policy`, and its state is the command's mode. One verification uses one mode,
+so every verified signature of an accepted file shows the same state: its
+`path` and `time` are written exactly when `policy.trust` is `roots`, and its
+timestamp's `path` follows them. A file's `warnings` say the same of the mode
+in an open vocabulary: `trust_not_checked` when `policy.trust` is `none`, and
+`revocation_not_checked` when `policy.revocation` is `none`.
+`appx.code_integrity_catalog` is written only on an MSIX/AppX package that
+has a catalog. `policy.require_critical_tsa_eku` is `true` only when the
+critical-TSA-EKU policy was in force (`--require-critical-tsa-eku` or
+`VerifyOptions::require_critical_tsa_eku`) outside integrity-only
+verification
 ([POLICY-005](policy.md#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical)).
-`allow_countersignature_content_type` is written on every successful `verify`
-result too; it is `true` only when the allowance for a legacy Authenticode
-countersignature's contentType id-data was in force
-(`--allow-countersignature-content-type` or
+`policy.allow_countersignature_content_type` is `true` only when the
+allowance for a legacy Authenticode countersignature's contentType id-data
+was in force (`--allow-countersignature-content-type` or
 `VerifyOptions::allow_countersignature_content_type`), in every mode, and
 always `false` for an RDP signature
 ([POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)).
@@ -537,14 +577,13 @@ always `false` for an RDP signature
 | --- | --- | --- | --- | --- |
 | `/command` | `"parse"` | `"verify"` | `"verify"` | `"verify"` |
 | `/results/0/verification_performed` | `false` | absent | absent | absent |
-| `/results/0/require_critical_tsa_eku` | absent | `false` | `false` | `false` |
-| `/results/0/allow_countersignature_content_type` | absent | `false` | `false` | `false` |
-| `/results/0/signatures/0/chain_trusted` | absent | `false` | `true` | `true` |
-| `/results/0/signatures/0/revocation_checked` | absent | `false` | `false` | `true` |
-| `/results/0/signatures/0/trust` | absent | absent | present | present |
-| `/results/0/signatures/0/trust/revocation/status` | absent | absent | `"not_checked"` | `"good"` |
-| `/results/0/signatures/0/trust/revocation/method` | absent | absent | absent | `"crl"` |
-| `/results/0/crls/0/role` | absent | absent | absent | `"supplied"` |
+| `/results/0/policy/require_critical_tsa_eku` | absent | `false` | `false` | `false` |
+| `/results/0/policy/allow_countersignature_content_type` | absent | `false` | `false` | `false` |
+| `/results/0/policy/trust` | absent | `"none"` | `"roots"` | `"roots"` |
+| `/results/0/policy/revocation` | absent | `"none"` | `"none"` | `"crl"` |
+| `/results/0/signatures/0/verified` | absent | `true` | `true` | `true` |
+| `/results/0/signatures/0/path` | absent | absent | present | present |
+| `/results/0/signatures/0/time` | absent | absent | present | present |
 | `/results/0/appx/code_integrity_catalog/signature_verified` | absent | `false` | `false` | `false` |
 
 - **parse-only**: `command` is `parse` and each successful result has
@@ -552,46 +591,51 @@ always `false` for an RDP signature
   digest, not a signature, not a certificate ([parse command](library.md#parse-command)).
 - **integrity-only** (`--integrity-only`, `VerifyOptions::integrity_only`): the
   file's digests and the signatures the [signature policy](policy.md#policy-001-the-signature-policy-selects-which-signatures-must-verify)
-  requires verified (under `any` a signature may have failed: read
-  `signature_outcomes`); no certificate path was built, so the publisher is
-  not trusted. `chain_trusted` and
-  `revocation_checked` are `false`.
+  requires verified (under `any` a signature may have failed: read `verified`
+  on each entry of `signatures`); no certificate path was built, so the
+  publisher is not trusted. `policy.trust` and `policy.revocation` are `none`,
+  and the result warns of both.
 - **revocation-disabled** (`--no-revocation`, `RevocationPolicy::Disabled`): a
   path to a configured root was validated; revocation was not checked.
-  `chain_trusted` is `true`, `revocation_checked` `false`, and
-  `trust.revocation.status` is `not_checked`.
+  `policy.trust` is `roots`, `policy.revocation` is `none`, and the result
+  warns `revocation_not_checked`.
 - **trusted**: a path to a configured root was validated and every
-  certificate's revocation status was found good from CRLs. `chain_trusted`
-  and `revocation_checked` are `true`.
+  certificate's revocation status was found good from CRLs. `policy.trust`
+  is `roots` and `policy.revocation` is `crl`.
 - **package-hashed but not independently verified catalog**: an MSIX/AppX
   package's `AppxMetadata/CodeIntegrity.cat` is covered by the package
   signature through its `AXCI` digest (listed in `appx.components`), but its
-  own catalog signature is never verified ([appx.md](appx.md)). The report
-  writes `appx.code_integrity_catalog` with `signature_verified: false` in
-  every mode, trusted included; it is orthogonal to the four states above.
+  own catalog signature is never verified ([appx.md](appx.md)). The result
+  writes `appx.code_integrity_catalog` with `signature_verified: false`, and
+  the warning `catalog_not_verified`, in every mode, trusted included; it is
+  orthogonal to the four states above.
 
 Cases pin most cells, each under its entry or its claim in
 `tests/decision-claims.json`:
 `inspect-001-tampered-image` pins `verification_performed` (INSPECT-001);
 `policy-011-integrity-only-reports-neither`,
 `policy-011-no-revocation-reports-the-path-alone` and
-`policy-011-trusted-reports-path-and-revocation` pin `chain_trusted` and
-`revocation_checked` (POLICY-011); `crl-012-current-crl` pins `status`
-`good` and `method` `crl` (CRL-012);
-`time-005-intermediate-not-after-exact` pins `not_checked` (TIME-005);
-`trust-006-good` pins `role` (TRUST-006); and `appx-001-catalog`
-pins `signature_verified: false` in trusted mode (APPX-001);
+`policy-011-trusted-reports-path-and-revocation` pin `policy.trust` and
+`policy.revocation`, and
+`policy-011-integrity-only-warns-that-neither-was-checked`,
+`policy-011-no-revocation-warns-that-revocation-was-not-checked` and
+`policy-011-trusted-warns-of-nothing` the warnings beside them, the first
+with `path` and `time` absent (POLICY-011);
+`cli-path-list-a-signer-and-its-timestamp-name-their-paths` pins `path` of a
+signature and of its timestamp in trusted mode and
+`cli-path-list-an-integrity-only-result-names-no-path` both absent under
+integrity-only (`CLI-` claim `path-list`), on `tsa-good.exe`; `pe-006-pe64`
+pins `path` without revocation (PE-006);
+`time-005-intermediate-not-after-exact` pins `time` without revocation
+(TIME-005) and `path-003-good-basic` in trusted mode (PATH-003); and
+`appx-001-catalog` pins `signature_verified: false` and its warning in trusted
+mode (APPX-001);
 `policy-005-integrity-only-reports-no-critical-tsa-eku-requirement` and
 `policy-005-the-default-reports-no-critical-tsa-eku-requirement` pin
-`require_critical_tsa_eku` `false` in integrity-only and trusted mode
-(POLICY-005), on `tsa-good.exe`;
-`cli-absent-values-integrity-only-signature-without-trust-or-timestamp-trust`
-pins `trust` absent under integrity-only, and
-`cli-absent-values-untimestamped-signature-without-revocation-method` pins
-`method` absent without revocation (`CLI-` claim `absent-values`), on
-`tsa-good.exe` and `good-pe64.exe`.
+`policy.require_critical_tsa_eku` `false` in integrity-only and trusted mode
+(POLICY-005), on `tsa-good.exe`.
 `policy-006-the-default-reports-no-countersignature-content-type-allowance`
-pins `allow_countersignature_content_type` `false` in trusted mode, on
+pins `policy.allow_countersignature_content_type` `false` in trusted mode, on
 `good-countersignature.exe`, and the `policy-006-the-allowance-is-reported`,
 `-reported-for-integrity-only` and `-reported-without-revocation` cases `true`
 with the option in trusted, integrity-only and revocation-disabled mode, on
@@ -601,50 +645,51 @@ with the option in trusted, integrity-only and revocation-disabled mode, on
 the row's `false` cells in integrity-only and revocation-disabled mode without
 the option, and its `absent` cell for `parse`, are pinned only by the check
 below.
-No case yet pins `require_critical_tsa_eku` absent from `parse` or `false` without
-revocation, or the catalog in the other two modes; until POLICY-T006 adds
-them, only the check below does, for the reasons in this document. The fixtures are `good-pe64.exe` for parse-only and
+No case yet pins `policy.require_critical_tsa_eku` absent from `parse` or
+`false` without revocation, or the catalog in the other two modes; until
+POLICY-T006 adds them, only the check below does, for the reasons in this
+document. The fixtures are `good-pe64.exe` for parse-only and
 `good-appx-catalog.msix`, with `root.der` and `good.crl`, for the rest. Check:
 `the_documented_verification_states_match_the_output` in
 `tests/cli/compatibility.rs` runs the four commands and compares every cell of
 this table with the output, so a changed member or a changed table fails. It
 runs the three `verify` commands on `time-nested-expired-timestamped.exe` too,
 a primary signature and a nested one with an RFC 3161 timestamp, and requires
-each `signatures/0` row of every signature and each `trust` row of every
-`timestamp_verification`.
+each `signatures/0` row of every signature and the `path` row of every
+`timestamp`.
 
 ## Supplied artifacts and selected evidence
 
 A **supplied artifact** is evidence offered to the verifier: embedded in the
 file, given with `--roots` or `--crl`, or fetched by a `CrlSource`. Listing it
 says nothing about whether it was used or valid. **Selected evidence** is what
-decided the result. A report never relabels a supplied artifact as selected;
+decided the result. A result never relabels a supplied artifact as selected;
 selected evidence gets its own member.
 
 | Selected evidence | Supplied artifacts |
 | --- | --- |
-| `signatures[].certificate`: the signer certificate the SignerInfo names | `signatures[].embedded_certificates`: every certificate the signature carries, untrusted chain candidates |
-| `signatures[].trust.chain`: the validated path, signer to anchor, and `signatures[].path`, which names its certificates by subject and SHA-256 | `unverified_certificate_choices`: non-X.509 certificate choices, kept as DER |
-| `timestamp_verification.certificate`, `timestamp_verification.trust.chain` and `timestamp_verification.path` | `crls` of the result: every CRL the trust store held, once and by SHA-256 and header ([CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)), each with `role: "supplied"`, used or not |
-| `signature_outcomes`: each signature's own result | `crl_retrieval.artifacts` and `crl_retrieval.failures`: what a source returned or failed to return |
-| `trust.revocation.decided_without_next_update`: each certificate of the chain whose status a CRL without nextUpdate decided, with that CRL's SHA-256 (CRL-002); left out when none did | |
-| `trust.revocation.revoked_after_signing`: the timestamped signer, when a CRL listing dated after the signing time for a reason that states no compromise did not revoke it (in `timestamp_verification.trust`, the TSA, against its token's time, for those reasons or unspecified, TIME-017), with that CRL's SHA-256, the revocationDate, the invalidityDate when present and the reason (TIME-016); left out when none was named | |
+| `signatures[].signer`: the signer certificate the SignerInfo names, by subject and SHA-256 | the certificates a signature's SignedData carries, untrusted path candidates: an answer names none of them unless it is the signer or on a path; `certificates` holds them under `--include certificates`, and the library gives them as `VerifiedSignature::certificates` |
+| `signatures[].path`: the validated path, signer to anchor, each certificate by subject and SHA-256 | non-X.509 certificate choices: `verify` prints none; the library keeps their DER (`VerifiedSignature::other_certificate_choices`, `Timestamp::other_certificate_choices`) and `parse` prints them in `certificate_choices` |
+| `signatures[].timestamp.signer` and `signatures[].timestamp.path` | the certificates an RFC 3161 token carries: in `certificates` under `--include certificates`, and `Timestamp::certificates` in the library |
+| `signatures`: each signature's own result, `verified` and, when it failed, its `error` | `crls` of the result, written under `--include crls`: every CRL the trust store held when revocation was checked, once, by SHA-256 and as PEM, used or not ([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem)); `Verification::crls` in the library |
+| a signature's `decided_without_next_update` warnings: each certificate of a path whose status a CRL without nextUpdate decided, with that CRL's SHA-256 (CRL-002) | `crl_retrieval.artifacts` and `crl_retrieval.failures`: what a source returned or failed to return |
+| a signature's `revoked_after_signing` warnings: the timestamped signer, when a CRL listing dated after the signing time for a reason that states no compromise did not revoke it (on the timestamp's path, the TSA, against its token's time, for those reasons or unspecified, TIME-017), with that CRL's SHA-256, the revocationDate, the invalidityDate when present and the reason (TIME-016) | |
 | | every member of a `parse` report |
 
-Only `decided_without_next_update` names CRLs that decided a certificate's
-revocation status, and only those without nextUpdate (`revoked_after_signing`
-names a CRL whose listing was discounted, TIME-016); CRL-T002 adds a member
-for every deciding CRL, and until then the result's `crls` is the supplied set
-only.
+Only a `decided_without_next_update` warning names a CRL that decided a
+certificate's revocation status, and only one without nextUpdate (a
+`revoked_after_signing` warning names a CRL whose listing was discounted,
+TIME-016); CRL-T002 adds a member for every deciding CRL, and until then the
+result's `crls` is the supplied set only.
 
 What `--include` adds is octets, and labels nothing as selected. A `crls`
 entry's `pem` is the supplied artifact itself. `certificates` holds, once
 each, the certificates of both columns: those the signatures and their
 timestamp tokens carry, which are supplied artifacts, those of the paths,
-the configured roots among them, and those that the error of an entry set
-aside names, which the file carries. Which of them decided the result is what
-`certificate`, `trust.chain` and `path` say, each naming a certificate by the
-`sha256` its entry in `certificates` has.
+the configured roots among them, and those that the error of a failed
+signature names, which the file carries. Which of them decided the result is
+what `signer` and `path` say, each naming a certificate by the `sha256` its
+entry in `certificates` has.
 
 ## Inconsistencies found
 
@@ -652,7 +697,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 
 | Inconsistency | Tracked |
 | --- | --- |
-| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (`SignatureReport.image_digest` omitted, `page_hashes` `null`, until LIB-T013; `TimestampReport.fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`, until INSPECT-T002; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null` until CRL-T029) | Certificate and CRL values fixed in LIB-T012, signature, timestamp and revocation values in LIB-T013, parse-report values in INSPECT-T002, AppX architectures in APPX-T004, a retrieval failure's `url` in CRL-T029; none is left in [Serialized as null today](#serialized-as-null-today) |
+| Some `Option` fields serialize as `null` while others are omitted, sometimes in one struct (a signature's image digest omitted and its page hashes `null`, until LIB-T013; a timestamp's `fractional_seconds` omitted, `ParsedTimeReport.fractional_seconds` `null`, until INSPECT-T002; `CrlRetrievalArtifact.url` omitted, `CrlRetrievalFailure.url` `null` until CRL-T029) | Certificate and CRL values fixed in LIB-T012, signature, timestamp and revocation values in LIB-T013, parse-report values in INSPECT-T002, AppX architectures in APPX-T004, a retrieval failure's `url` in CRL-T029; none is left in [Serialized as null today](#serialized-as-null-today) |
 | Only `UndecodedReason` and `CrlSourceErrorKind` were `#[non_exhaustive]`; `ErrorCode`, `Stage`, `SignaturePolicy`, `RevocationStatus`, `RdpValueType` and `AppxKind` were not | Fixed in DOC-T006; [migration note](library.md#report-enums-are-non_exhaustive) |
 | No report struct was `#[non_exhaustive]`, so a new field broke a consumer's struct literal | Fixed in LIB-T014; [migration note](library.md#report-structs-are-non_exhaustive) |
 | `digest_algorithm`, digest `algorithm` and `asn1_tag` were Rust `Debug` text (`Sha256`, `Tag(0x0c: UTF8String)`), unlike the snake-case `signature_algorithm.name` | Fixed in LIB-T015: [`DigestAlgorithm`](#vocabularies) and [ASN.1 tags](#asn1-tags) |
@@ -661,7 +706,7 @@ The DOC-T006 inventory found these; each is tracked where named.
 | Closed string sets (`role`, `method`, `kind`, `format`, `package_type`, `component`, key usage and OID names, `command`) were `String` in Rust, so their values were not typed | Fixed in LIB-T016: [vocabularies](#vocabularies) |
 | Members kept only for historical reports, against "Release status": codes `invalid_arguments`, `invalid_test_suite`, `test_assertion_failed`; stages `arguments`, `test_suite`; `CommandReport.error` and `CommandReport::failure`; the unused `InformationReport` | Fixed in LIB-T017: [migration note](library.md#members-kept-only-for-historical-reports-are-removed) |
 | `AppxReport.kind` defaulted to `package` when absent, a reader for reports older than the field | Fixed in APPX-T003: [migration note](library.md#required-appxreportkind) |
-| A result's `crls` lists every supplied CRL with `role: "supplied"`; no member names the CRL used, except `decided_without_next_update` for a CRL without nextUpdate (and `revoked_after_signing` for a listing discounted, TIME-016) | CRL-T002 |
+| A result's `crls` lists every supplied CRL, used or not; no member names the CRL used, except a `decided_without_next_update` warning for a CRL without nextUpdate (and a `revoked_after_signing` warning for a listing discounted, TIME-016) | CRL-T002 |
 | The output `schema_version` was written as a literal in two places (`CommandReport::failure` and `CommandReport::new`) | Fixed in LIB-T017: one constant, `domain::SCHEMA_VERSION`, and `CommandReport::failure` is removed |
-| `details.certificate_sha256` of the path errors and of CRL-054's `invalid_key_usage` named a certificate by its re-encoding, which differs from the bytes in `chain` for a certificate that does not re-encode to itself | Fixed in PATH-T030 |
+| `details.certificate_sha256` of the path errors and of CRL-054's `invalid_key_usage` named a certificate by its re-encoding, which differs from the bytes the file holds for a certificate that does not re-encode to itself | Fixed in PATH-T030 |
 | `CrlRetrievalFailure`'s comment cited RFC 7807, which RFC 9457 obsoletes | Fixed in DOC-T006 |

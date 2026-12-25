@@ -3,7 +3,11 @@
 //! (LIMIT-T053). `docs/verification-budgets.md`, "What a verification whose
 //! signatures fail holds", has the bound.
 use super::*;
-use crate::domain::{ErrorCode, VerificationBundle, VerificationError};
+use crate::{
+    domain::{ErrorCode, Policy, Stage, VerificationError},
+    format::Format,
+    result::{Rejection, Verification},
+};
 
 /// A file to verify whose signatures fail.
 pub(super) struct Row {
@@ -43,32 +47,41 @@ pub(super) fn room_for(what: &str, need: usize) {
     );
 }
 
+/// What the public boundary makes of a failure of a file of `format` judged
+/// under `options`: its error, the signatures it carried and the mode. A
+/// failure of no type is an `internal_error` whose message is its text.
+pub(super) fn rejection(
+    error: anyhow::Error,
+    options: &VerifyOptions<'_>,
+    format: Format,
+) -> Rejection {
+    let error = VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms);
+    Rejection::new(error, Policy::of(options, format == Format::Rdp))
+}
+
 /// How a verification ended: that the file verifies, or its error's code (and
 /// resource); and the codes of the signatures that failed, each with how many had it.
-pub(super) fn ended(result: &anyhow::Result<VerificationBundle>) -> String {
+pub(super) fn ended(result: &Result<Verification, Rejection>) -> String {
     let (mut said, outcomes) = match result {
-        Ok(bundle) => ("verifies".to_owned(), Some(&bundle.signature_outcomes[..])),
-        Err(error) => match error.downcast_ref::<VerificationError>() {
-            Some(error) => {
-                let resource = error
-                    .details
-                    .get("resource")
-                    .and_then(|value| value.as_str());
-                let resource = resource.map_or(String::new(), |name| format!(" {name}"));
-                (
-                    format!("{:?}{resource}", error.code),
-                    error.signature_outcomes.as_deref(),
-                )
-            }
-            None => (format!("not typed: {error:#}"), None),
-        },
+        Ok(bundle) => ("verifies".to_owned(), &bundle.signatures[..]),
+        Err(rejection) => {
+            let error = rejection.error();
+            let said = match error.code {
+                ErrorCode::InternalError => format!("not typed: {}", error.message),
+                code => {
+                    let resource = error
+                        .details
+                        .get("resource")
+                        .and_then(|value| value.as_str());
+                    let resource = resource.map_or(String::new(), |name| format!(" {name}"));
+                    format!("{code:?}{resource}")
+                }
+            };
+            (said, rejection.signatures())
+        }
     };
     let mut codes: Vec<(ErrorCode, usize)> = Vec::new();
-    for error in outcomes
-        .into_iter()
-        .flatten()
-        .filter_map(|one| one.error.as_ref())
-    {
+    for error in outcomes.iter().filter_map(|one| one.result().err()) {
         match codes.iter_mut().find(|(code, _)| *code == error.code) {
             Some((_, times)) => *times += 1,
             None => codes.push((error.code, 1)),
@@ -587,6 +600,7 @@ fn the_files_whose_signatures_fail_end_as_their_rows_say() {
             let budget = bundle_report_figures::budget(today);
             let format = format_of(&input.file);
             let result = crate::verify::verify_inner_budget(&input.file, &options, format, &budget);
+            let result = result.map_err(|error| rejection(error, &options, format));
             assert_eq!(ended(&result), ends, "{}, today {today}", row.what);
         }
     }

@@ -1,3 +1,4 @@
+mod answer_bounds;
 mod appx_fixtures;
 mod bundle_report_figures;
 mod cab_fixtures;
@@ -445,7 +446,7 @@ fn attach(mut bytes: Vec<u8>, signature: &[u8], plus: bool) -> Vec<u8> {
 fn image_content(bytes: &[u8], plus: bool, pages: Option<Vec<u8>>) -> Vec<u8> {
     let d = 152 + if plus { 144 } else { 128 };
     let digest =
-        crypto::Hash::Sha256.digest(&[&bytes[..216], &bytes[220..d], &bytes[d + 8..1024]].concat());
+        crypto::Hash::Sha256.digest(&[&bytes[..216], &bytes[220..d], &bytes[d + 8..]].concat());
     let link = match pages {
         None => tlv(0xa2, &tlv(0x80, &[])),
         Some(pages) => {
@@ -481,8 +482,10 @@ fn image_content(bytes: &[u8], plus: bool, pages: Option<Vec<u8>>) -> Vec<u8> {
     ])
 }
 fn make_pe(plus: bool, pages: bool, nested: bool) -> Vec<u8> {
+    sign_pe(base_pe(plus), plus, pages, nested)
+}
+fn sign_pe(base: Vec<u8>, plus: bool, pages: bool, nested: bool) -> Vec<u8> {
     let id = identity();
-    let base = base_pe(plus);
     let page_hashes = if pages {
         Some(
             pe::Pe::parse(&attach(base.clone(), &[0x30, 0], plus))
@@ -528,9 +531,11 @@ fn trust() -> TrustStore {
 fn verifies_pe32_and_pe32plus_and_nested_signatures() {
     for plus in [false, true] {
         let reports = verify_pe(&make_pe(plus, false, true), &opts(Some(&trust()), false)).unwrap();
-        assert_eq!(reports.len(), 2);
-        assert!(reports.iter().all(|r| r.chain_trusted));
-        assert_eq!(reports[1].nested_depth, 1);
+        assert_eq!(reports.verified().count(), 2);
+        assert_eq!(reports.policy().trust, crate::domain::PolicyTrust::Roots);
+        assert!(reports.verified().all(|r| r.path().is_some()));
+        assert!(reports.signatures()[1].is_verified());
+        assert_eq!(reports.signatures()[1].nested_depth(), 1);
     }
 }
 #[test]
@@ -630,7 +635,9 @@ fn a_revocation_by_a_large_crl_is_reported_small() {
     assert!(large.len() > 64 * 1024, "{}", large.len());
     let mut trust = trust();
     trust.add_crl(&large).unwrap();
-    let error = verify_pe(&bytes, &opts(Some(&trust), true)).unwrap_err();
+    let error = verify_pe(&bytes, &opts(Some(&trust), true))
+        .unwrap_err()
+        .into_error();
     assert_eq!(error.code, crate::domain::ErrorCode::CertificateRevoked);
     assert_eq!(
         error.details["crl"]["sha256"],
@@ -902,8 +909,8 @@ fn cms_objects_and_certificates_fixtures_verify_below_their_budget() {
         include_bytes!("../../tests/fixtures/limit-cms-objects-64.exe")
     );
     let report = verify_pe(&file, &opts(Some(&store), false)).unwrap();
-    assert_eq!(report.signatures.len(), 32);
-    assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
+    assert_eq!(report.verified().count(), 32);
+    assert!(report.verified().all(|s| s.timestamp().is_some()));
     let file = attach(base_pe(true), &rfc3161_signatures(32), true);
     assert_eq!(
         file,
@@ -922,19 +929,17 @@ fn cms_objects_and_certificates_fixtures_verify_below_their_budget() {
         &budget,
     )
     .unwrap();
-    assert_eq!(report.signatures.len(), 33);
-    assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
+    assert_eq!(report.verified().count(), 33);
+    assert!(report.verified().all(|s| s.timestamp().is_some()));
     let file = attach(base_pe(true), &signature_with_other_choices(254), true);
     assert_eq!(
         file,
         include_bytes!("../../tests/fixtures/limit-certificates-256.exe")
     );
     let report = verify_pe(&file, &opts(Some(&store), false)).unwrap();
-    assert_eq!(report.signatures.len(), 1);
-    assert_eq!(
-        report.signatures[0].unverified_certificate_choices.len(),
-        254
-    );
+    assert_eq!(report.verified().count(), 1);
+    let signature = report.signatures[0].result().unwrap();
+    assert_eq!(signature.other_certificate_choices().len(), 254);
     let file = attach(base_pe(true), &signature_with_other_choices(255), true);
     assert_eq!(
         file,
@@ -951,11 +956,9 @@ fn cms_objects_and_certificates_fixtures_verify_below_their_budget() {
         &budget,
     )
     .unwrap();
-    assert_eq!(report.signatures.len(), 1);
-    assert_eq!(
-        report.signatures[0].unverified_certificate_choices.len(),
-        255
-    );
+    assert_eq!(report.verified().count(), 1);
+    let signature = report.signatures[0].result().unwrap();
+    assert_eq!(signature.other_certificate_choices().len(), 255);
 }
 /// The `reports` fixtures are well-formed signatures that only the budget
 /// refuses: one countersigned signature alone and 32 in one entry
@@ -969,8 +972,8 @@ fn countersigned_signatures_verify_below_the_reports_budget() {
     for (nested, signatures) in [(0, 1), (31, 32)] {
         let file = attach(base_pe(true), &countersigned_signature(nested), true);
         let report = verify_pe(&file, &opts(Some(&store), false)).unwrap();
-        assert_eq!(report.signatures.len(), signatures);
-        assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
+        assert_eq!(report.verified().count(), signatures);
+        assert!(report.verified().all(|s| s.timestamp().is_some()));
     }
     let file = attach(base_pe(true), &countersigned_signature(32), true);
     assert_eq!(
@@ -989,8 +992,8 @@ fn countersigned_signatures_verify_below_the_reports_budget() {
         &budget,
     )
     .unwrap();
-    assert_eq!(report.signatures.len(), 33);
-    assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
+    assert_eq!(report.verified().count(), 33);
+    assert!(report.verified().all(|s| s.timestamp().is_some()));
 }
 #[test]
 fn rfc3161_and_legacy_timestamps_authenticate_time_and_extend_validity() {
@@ -1000,7 +1003,11 @@ fn rfc3161_and_legacy_timestamps_authenticate_time_and_extend_validity() {
         let mut options = opts(Some(&store), false);
         options.now += 20000; // Both leaf and TSA certificates have expired now.
         let report = verify_pe(&bytes, &options).unwrap();
-        assert_eq!(report[0].timestamp, Some(NOW));
+        let signature = report.signatures[0].result().unwrap();
+        let timestamp = signature
+            .timestamp()
+            .map(|timestamp| timestamp.signing_time());
+        assert_eq!(timestamp, Some(NOW));
         for bytes in [
             timestamped_pe(legacy, true, false, NOW),
             timestamped_pe(legacy, false, true, NOW),

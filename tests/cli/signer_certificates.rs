@@ -1,14 +1,13 @@
 //! What a certificate of a file `rssig parse` does not read (MSI, MSIX,
-//! PowerShell, RDP) holds, read through the library's certificate object
-//! from the DER a verification gives for it. Each test makes the checks of
-//! decoded fields that the `verify` cases it names make, or made, of the
-//! same file (`tests/decoded-field-homes.tsv`, and
-//! `tests/moved-assertions.tsv` for a check that left its case). The DER is the `der_hex` of today's
-//! result, but of a certificate an error names, which the library's error
-//! gives (`VerificationError::certificate_der`): the step of the redesigned
-//! result that removes that member (`docs/tasks/limit-t043.md`, "Order of
-//! work") takes the object from the library's result here.
-use crate::support::{named_by_the_error, run_fixture};
+//! PowerShell, RDP) holds, read through the library's certificate objects:
+//! the signer of a verified signature (`VerifiedSignature::signer`) and the
+//! certificates of its path (`CertificatePath::certificates`), which the
+//! library's result gives, and a certificate an error names, which the
+//! library's error gives (`VerificationError::certificate_der`). Each test
+//! makes the checks of decoded fields that the `verify` cases it names make,
+//! or made, of the same file (`tests/moved-assertions.tsv` for a check that
+//! left its case).
+use crate::support::{first_verified, named_by_the_error, run_fixture, verify_library_as};
 use rssig_engine::{domain::UndecodedReason, inspect, x509::Certificate};
 use serde_json::{Value, json};
 
@@ -32,26 +31,37 @@ const NO_REVOCATION: &[&str] = &[
     "1800000000",
 ];
 const INTEGRITY_ONLY: &[&str] = &["verify", "--integrity-only", "--time", "1800000000"];
-const SIGNER: &str = "/results/0/signatures/0/certificate";
-
-fn unhex(text: &str) -> Vec<u8> {
-    (0..text.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap())
-        .collect()
+/// Where a certificate sits in the first verified signature of a result.
+#[derive(Clone, Copy)]
+enum Place {
+    /// The signer's certificate.
+    Signer,
+    /// The certificate at this position of the signer's path.
+    Path(usize),
 }
+use Place::Signer;
 
-/// The certificate whose report the result of `arguments` on `input` holds
-/// at `pointer`, decoded again from the DER the report gives.
-fn certificate(input: &str, arguments: &[&str], exit_code: u8, pointer: &str) -> Certificate {
+/// The certificate at `place` in the library's result of `arguments` on
+/// `input`, which the command accepts with the signer the result holds.
+fn certificate(input: &str, arguments: &[&str], place: Place) -> Certificate {
     let output = run_fixture(input, arguments);
-    assert_eq!(output.exit_code, exit_code, "{input}: {}", output.json);
-    let der_hex = output
-        .json
-        .pointer(&format!("{pointer}/der_hex"))
-        .and_then(Value::as_str)
-        .unwrap_or_else(|| panic!("{input}: no certificate at {pointer}"));
-    Certificate::from_der(&unhex(der_hex)).unwrap()
+    assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
+    let verification = verify_library_as(input, arguments).unwrap();
+    let verified = first_verified(&verification);
+    let answered = &output.json["results"][0]["signatures"][0];
+    assert_eq!(
+        answered["signer"]["sha256"],
+        verified.signer().sha256(),
+        "{input}"
+    );
+    match place {
+        Place::Signer => verified.signer().clone(),
+        Place::Path(at) => {
+            let held = &verified.path().unwrap().certificates()[at];
+            assert_eq!(answered["path"][at]["sha256"], held.sha256(), "{input}");
+            held.clone()
+        }
+    }
 }
 
 fn purposes(certificate: &Certificate) -> Value {
@@ -66,7 +76,7 @@ fn an_msi_and_a_powershell_signer_name_the_code_signing_purpose() {
         ("msi-good-pe64.msi", NO_REVOCATION),
         ("good-powershell.ps1", TRUSTED),
     ] {
-        let signer = certificate(input, arguments, 0, SIGNER);
+        let signer = certificate(input, arguments, Signer);
         assert_eq!(
             purposes(&signer),
             json!([{"oid": "1.3.6.1.5.5.7.3.3", "name": "code_signing"}]),
@@ -78,7 +88,7 @@ fn an_msi_and_a_powershell_signer_name_the_code_signing_purpose() {
 /// `rdp-003-code-signing-and-server-auth`.
 #[test]
 fn an_rdp_signer_lists_its_purposes_in_the_order_of_the_extension() {
-    let signer = certificate("good-rdp-multiple-ekus.rdp", TRUSTED, 0, SIGNER);
+    let signer = certificate("good-rdp-multiple-ekus.rdp", TRUSTED, Signer);
     assert!(!signer.extended_key_usage().unwrap().unwrap().critical);
     let purposes = purposes(&signer);
     assert_eq!(purposes.as_array().unwrap().len(), 2);
@@ -94,7 +104,7 @@ fn an_rdp_signer_marks_the_extended_key_usage_it_cannot_decode() {
     let input = "bad-rdp-malformed-eku.rdp";
     for signer in [
         named_by_the_error(input, "root.der", &["good.crl"]),
-        certificate(input, INTEGRITY_ONLY, 0, SIGNER),
+        certificate(input, INTEGRITY_ONLY, Signer),
     ] {
         assert_eq!(
             signer.extended_key_usage().unwrap_err(),
@@ -110,7 +120,7 @@ fn an_rdp_signer_marks_the_extended_key_usage_it_cannot_decode() {
 /// `cli-report-vocabulary-asn1-tags-of-a-signer-subject`.
 #[test]
 fn an_msix_signer_subject_keeps_the_string_type_of_each_attribute() {
-    let signer = certificate("good-appx-publisher-keywords.msix", TRUSTED, 0, SIGNER);
+    let signer = certificate("good-appx-publisher-keywords.msix", TRUSTED, Signer);
     let read: Vec<Value> = signer
         .subject()
         .rdns
@@ -159,8 +169,7 @@ fn an_rdp_path_certificate_gives_its_not_after_without_the_fraction() {
     let renewed = certificate(
         "time-rdp-intermediate-not-after-fraction-rollover.rdp",
         NO_REVOCATION,
-        0,
-        "/results/0/signatures/0/trust/chain/1",
+        Place::Path(1),
     );
     assert_eq!(renewed.not_after(), 1_800_009_000);
 }

@@ -1088,7 +1088,7 @@ fn a_bundle_is_verified_under_the_4_mib_signature_cap() {
     verify(good).unwrap();
     let bad =
         include_bytes!("../../../tests/fixtures/bad-appxbundle-signatures-over-4-mib.msixbundle");
-    let error = verify(bad).unwrap_err();
+    let error = verify(bad).unwrap_err().into_error();
     assert_eq!(error.code, crate::domain::ErrorCode::InvalidAppx);
     assert_eq!(error.message, "bundle packages' total signature size limit");
 }
@@ -1460,7 +1460,8 @@ fn refused_part_stage(name: &str, root: &str) -> crate::domain::Stage {
         crate::verify::verify_appx(&file, &options)
     };
     verify(1_000).unwrap();
-    let error = verify(2_000).unwrap_err();
+    let rejection = verify(2_000).unwrap_err();
+    let error = rejection.error();
     assert_eq!(error.code, crate::domain::ErrorCode::InvalidAppx);
     assert_eq!(
         error.message,
@@ -1478,13 +1479,15 @@ fn attributes_after_a_repeated_declaration_of_xml_are_refused() {
         let elements = format!("<x{xml}{other}/><y{}/>", xml_shapes::attributes("", 4_000));
         let file = filled_package(MANIFEST, "Package", "", &elements);
         let options = crate::verify::VerifyOptions::integrity_only(NOW);
-        let error = crate::verify::verify_appx(&file, &options).unwrap_err();
+        let rejection = crate::verify::verify_appx(&file, &options).unwrap_err();
+        let error = rejection.error();
         assert_eq!(error.code, crate::domain::ErrorCode::InvalidAppx);
         assert!(error.message.contains("comparisons"), "{}", error.message);
         // Its signature is two octets that do not parse, and is not reached.
         let body = format!("<job>{elements}</job>\r\n");
         let file = wsh_fixtures::wsf_signed_by(&body, &|_| vec![0x30, 0]);
-        let error = crate::verify::verify_wsh(&file, &options).unwrap_err();
+        let rejection = crate::verify::verify_wsh(&file, &options).unwrap_err();
+        let error = rejection.error();
         assert_eq!(error.code, crate::domain::ErrorCode::InvalidWsh);
         assert!(error.message.contains("comparisons"), "{}", error.message);
     }

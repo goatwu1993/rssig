@@ -592,9 +592,9 @@ fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
     };
     let error = run(2).unwrap_err();
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    assert!(error.signature_outcomes.is_none());
+    assert!(error.signatures.is_none());
     // With room for all three, the nested signatures verify.
-    assert_eq!(run(3).unwrap().signatures.len(), 2);
+    assert_eq!(run(3).unwrap().verified().count(), 2);
 }
 
 /// POLICY-001, POLICY-013: signers that `any` sets aside for an integrity
@@ -628,7 +628,7 @@ fn set_aside_signers_are_charged_to_the_reports_budget() {
         crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, &budget)
     };
     let report = run(3).unwrap();
-    assert_eq!(report.signature_outcomes.len(), 3);
+    assert_eq!(report.signatures.len(), 3);
     let error = crate::domain::VerificationError::from_internal(
         run(2).unwrap_err(),
         ErrorCode::InvalidCertificate,
@@ -654,7 +654,7 @@ fn each_policy_signature_fails_only_by_its_own_fault() {
         let bytes = attach(base_pe(true), &cms(&pe_content, sig, &[]), true);
         crate::verify::verify_pe(&bytes, &options)
             .map(|_| ())
-            .map_err(|e| (e.code, e.stage))
+            .map_err(|e| (e.error().code, e.error().stage))
     };
     assert_eq!(alone(Sig::Good), Ok(()));
     assert_eq!(alone(Sig::OtherSigner), Ok(()));
@@ -691,7 +691,9 @@ fn each_policy_signature_fails_only_by_its_own_fault() {
             cms(&efi_content, Sig::Good, &[]),
         ],
     );
-    let error = crate::verify::verify_pe(&efi_two, &options).unwrap_err();
+    let error = crate::verify::verify_pe(&efi_two, &options)
+        .unwrap_err()
+        .into_error();
     assert_eq!(
         (error.code, error.stage),
         (
@@ -703,7 +705,9 @@ fn each_policy_signature_fails_only_by_its_own_fault() {
         cms(&pe_content, Sig::Good, &[]),
         cms(&pe_content, Sig::Good, &[]),
     ]);
-    let error = crate::verify::verify_pe(&two, &options).unwrap_err();
+    let error = crate::verify::verify_pe(&two, &options)
+        .unwrap_err()
+        .into_error();
     assert_eq!(
         (error.code, error.stage),
         (
@@ -773,8 +777,12 @@ fn an_untyped_integrity_error_fails_the_file_under_any() {
     let file = attach(base, &primary, true);
     for policy in [All, Any] {
         let error = crate::verify::verify_pe(&file, &options(policy)).unwrap_err();
-        assert_eq!(error.code, ErrorCode::InvalidCertificate, "{policy:?}");
-        assert!(error.signature_outcomes.is_none(), "{policy:?}");
+        assert_eq!(
+            error.error().code,
+            ErrorCode::InvalidCertificate,
+            "{policy:?}"
+        );
+        assert!(error.signatures().is_empty(), "{policy:?}");
     }
 }
 
@@ -857,13 +865,30 @@ fn crl_retrieval_asks_nothing_while_a_signature_fails_under_either_policy() {
         let (result, asked) = run(policy);
         let error = result.unwrap_err();
         assert_eq!(
-            (error.code, asked),
+            (error.error().code, asked),
             (ErrorCode::InvalidSignature, 0),
             "{policy:?}"
         );
-        assert_eq!(error.signature_policy, Some(policy));
-        let outcomes = error.signature_outcomes.unwrap();
-        assert_eq!(outcomes.last().unwrap().nested_depth, 1, "{policy:?}");
+        assert_eq!(error.policy().signatures, policy);
+        let outcomes = error.signatures();
+        assert_eq!(outcomes.last().unwrap().nested_depth(), 1, "{policy:?}");
+        // The first verified in the check without revocation, and the
+        // rejection says so (POLICY-011).
+        let path = outcomes[0].result().unwrap().path().unwrap();
+        assert_eq!(
+            path.revocation().status,
+            crate::domain::RevocationStatus::NotChecked
+        );
+        assert_eq!(
+            error.policy().revocation,
+            crate::domain::PolicyRevocation::None,
+            "{policy:?}"
+        );
+        assert_eq!(
+            error.warnings(),
+            [crate::domain::Warning::RevocationNotChecked],
+            "{policy:?}"
+        );
     }
     // With the CRL supplied, `any` sets the nested failure aside.
     let mut supplied = store.clone();
@@ -875,8 +900,8 @@ fn crl_retrieval_asks_nothing_while_a_signature_fails_under_either_policy() {
     assert_eq!(
         crate::verify::verify_pe(&file, &options)
             .unwrap()
-            .signatures
-            .len(),
+            .verified()
+            .count(),
         1
     );
 }
@@ -986,7 +1011,7 @@ fn each_signer_info_of_a_two_signer_fixture_verifies_alone() {
                 &crate::verify::budget::Budget::default(),
             )
             .unwrap_or_else(|error| panic!("{name}: one SignerInfo alone: {error:#}"));
-            assert_eq!(report.signatures.len(), 1, "{name}");
+            assert_eq!(report.verified().count(), 1, "{name}");
         }
     }
     let bundle = appx_fixtures::bundle(
@@ -1019,8 +1044,8 @@ fn each_signer_info_of_a_two_signer_fixture_verifies_alone() {
         committed("policy-good-then-bad-signers.exe")
     );
     let alone = |sig| crate::verify::verify_pe(&plain_signers_pe(&[sig]), &options);
-    assert_eq!(alone(Sig::Good).unwrap().signatures.len(), 1);
-    let error = alone(Sig::BadSignature).unwrap_err();
+    assert_eq!(alone(Sig::Good).unwrap().verified().count(), 1);
+    let error = alone(Sig::BadSignature).unwrap_err().into_error();
     assert_eq!(
         (error.code, error.stage),
         (ErrorCode::InvalidSignature, Stage::Cms)
@@ -1058,7 +1083,7 @@ fn counted(
     policy: crate::domain::SignaturePolicy,
     reports: usize,
 ) -> (
-    Result<VerificationBundle, crate::domain::VerificationError>,
+    Result<crate::Verification, crate::domain::VerificationError>,
     usize,
 ) {
     use crate::verify::budget::{Budget, Counter};
@@ -1097,13 +1122,13 @@ fn signatures_set_aside_whole_are_charged_to_the_reports_budget() {
     for nested in [Kind::Empty.der(), Kind::TwoSigners.der(), two_signers] {
         let file = carrying(nested.repeat(2));
         let (result, taken) = counted(&file, Any, 3);
-        let outcomes = result.unwrap().signature_outcomes;
+        let outcomes = result.unwrap().signatures;
         assert_eq!((outcomes.len(), failed(&outcomes)), (3, 2));
         assert_eq!(taken, slots);
         let error = counted(&file, Any, 2).0.unwrap_err();
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
         assert_eq!(error.details["resource"], "reports");
-        assert!(error.signature_outcomes.is_none());
+        assert!(error.signatures.is_none());
     }
 }
 
@@ -1125,10 +1150,10 @@ fn a_refusal_of_a_signature_set_aside_whole_does_not_mask_a_failed_primary() {
         };
         let error = counted(&file(whole.der().repeat(2)), Any, 2).0.unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidSignature);
-        let codes: Vec<_> = error.signature_outcomes.unwrap();
+        let codes: Vec<_> = error.signatures.unwrap();
         let codes: Vec<_> = codes
             .iter()
-            .map(|outcome| outcome.error.as_ref().unwrap().code)
+            .map(|outcome| outcome.result().unwrap_err().code)
             .collect();
         assert_eq!(
             codes,
@@ -1140,14 +1165,14 @@ fn a_refusal_of_a_signature_set_aside_whole_does_not_mask_a_failed_primary() {
         );
         let good = signature(&pe_content, Sig::Good, vec![]);
         let later = file([whole.der().repeat(2), good.clone()].concat());
-        assert_eq!(counted(&later, Any, 4).0.unwrap().signatures.len(), 1);
+        assert_eq!(counted(&later, Any, 4).0.unwrap().verified().count(), 1);
         let error = counted(&later, Any, 2).0.unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidSignature);
         let file = file([good, whole.der()].concat());
-        assert_eq!(counted(&file, Any, 3).0.unwrap().signatures.len(), 1);
+        assert_eq!(counted(&file, Any, 3).0.unwrap().verified().count(), 1);
         let error = counted(&file, Any, 2).0.unwrap_err();
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-        assert!(error.signature_outcomes.is_none());
+        assert!(error.signatures.is_none());
     }
 }
 
@@ -1164,7 +1189,7 @@ fn under_all_a_nested_signature_that_fails_whole_is_charged_nothing() {
         let file = set_aside_figures::carrying(whole.der());
         let error = counted(&file, All, 1).0.unwrap_err();
         assert_eq!(error.code, ErrorCode::MalformedCms);
-        assert_eq!(error.signature_outcomes.unwrap().len(), 2);
+        assert_eq!(error.signatures.unwrap().len(), 2);
     }
 }
 
@@ -1184,7 +1209,7 @@ fn a_primary_that_fails_whole_is_charged_nothing() {
         for policy in [All, Any] {
             let error = counted(&file, policy, 0).0.unwrap_err();
             assert_eq!(error.code, code, "{whole:?} {policy:?}");
-            assert!(error.signature_outcomes.is_none());
+            assert!(error.signatures.is_none());
         }
     }
 }
@@ -1213,18 +1238,19 @@ fn the_signer_count_is_found_before_integrity_or_any_signer_info() {
         };
         let one = crate::verify::verify_pe(&tamper(plain_signers_pe(&[Sig::Good])), &options)
             .unwrap_err();
-        assert_eq!(one.code, ErrorCode::ImageDigestMismatch);
+        assert_eq!(one.error().code, ErrorCode::ImageDigestMismatch);
         for file in [
             tamper(plain_signers_pe(&[Sig::Good, Sig::Good])),
             plain_signers_pe(&[Sig::BadSignature, Sig::Good]),
         ] {
-            let error = crate::verify::verify_pe(&file, &options).unwrap_err();
+            let rejection = crate::verify::verify_pe(&file, &options).unwrap_err();
+            let error = rejection.error();
             assert_eq!(
                 (error.code, error.stage),
                 (ErrorCode::MalformedCms, Stage::Cms)
             );
             assert_eq!(error.details["signer_infos"], 2);
-            assert!(error.signature_outcomes.is_none());
+            assert!(rejection.signatures().is_empty());
         }
     }
 }

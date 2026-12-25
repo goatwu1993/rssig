@@ -4,7 +4,7 @@
 //! `docs/verification-budgets.md`, and the tests of what keeps them under it.
 use super::*;
 use crate::trust::path_forge::{self as forge, Cert, tlv};
-use rdp_fixtures::{frame, signer as rdp_signer};
+use rdp_fixtures::{frame, objects_held, one_object, signer as rdp_signer};
 use x509_cert::ext::Extension;
 
 mod failures;
@@ -1059,7 +1059,7 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
     for shape in SHAPES {
         let der = filled(shape, "long", 20_000);
         let certificate = crate::report::DecodedCertificate::decode(&der).unwrap();
-        let report = certificate.report();
+        let report = certificate.object().report();
         let mut room = Room::default();
         room.text(&report.der_hex);
         room.reported_name(&report.subject);
@@ -1093,16 +1093,16 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
     ]) {
         let der = stored(1, 20_000, filling).crls.remove(0);
         let crl = crate::oid::crl_from_der(&der).unwrap();
-        let report = crate::domain::CrlReport::parse(&der).unwrap();
+        let object = crate::x509::Crl::from_der(&der).unwrap();
         let mut room = Room::default();
-        room.reported_name(&report.issuer);
-        room.reported_extensions(&report.extensions);
+        room.reported_name(&object.issuer());
+        room.reported_extensions(&object.extensions());
         let shape = match filling {
             Filling::Issuer(shape) => shape,
             _ => Shape::Rdns,
         };
         held(
-            &format!("the report of a CRL, {filling:?}"),
+            &format!("what the object of a CRL reports, {filling:?}"),
             room,
             der.len(),
             reported_times(shape),
@@ -1177,13 +1177,10 @@ fn a_decoded_certificate_and_crl_are_x509_certs_own() {
     );
 }
 
-/// The report of `input`'s verification under today's counters, how many
+/// The result of `input`'s verification under today's counters, how many
 /// certificate reports it built, and the most decoded certificates it held at
 /// once.
-fn verified(
-    input: &Input,
-    format: crate::format::Format,
-) -> (crate::domain::VerificationBundle, usize, isize) {
+fn verified(input: &Input, format: crate::format::Format) -> (crate::Verification, usize, isize) {
     use crate::report::{DECODED_HELD, REPORTS_BUILT};
     let mut store = TrustStore::default();
     store.add_roots(&root()).unwrap();
@@ -1204,15 +1201,14 @@ fn verified(
     (bundle, REPORTS_BUILT.with(core::cell::Cell::get), most)
 }
 
-/// A signature holds one report of each certificate its SignedData carries:
+/// A signature holds one object of each certificate its SignedData carries:
 /// that its signer and its path hold, but for the configured root's, is the
-/// one `embedded_certificates` lists, where the list held a second (LIMIT-T049).
-/// Compared by address, for a PE of two signatures and an RDP file of two
-/// signers.
+/// one `certificates` lists, not a second (LIMIT-T049), and a verification
+/// builds no report of one. Compared by address, for a PE of two signatures
+/// and an RDP file of two signers.
 #[test]
 fn a_signature_holds_one_report_of_each_certificate() {
     use crate::format::Format;
-    use alloc::sync::Arc;
     // Two signatures of a signer and two CAs each; two signers, their issuer
     // and a certificate neither uses in one SignedData.
     for (input, format, certificates, sets) in [
@@ -1220,76 +1216,70 @@ fn a_signature_holds_one_report_of_each_certificate() {
         (rdp_signers(2, 1, 1, Shape::Cns), Format::Rdp, 4, 1),
     ] {
         let (bundle, built, _) = verified(&input, format);
-        assert_eq!(bundle.signatures.len(), 2);
-        for (index, signature) in bundle.signatures.iter().enumerate() {
-            let listed = &signature.embedded_certificates;
+        assert_eq!(bundle.verified().count(), 2);
+        for (index, signature) in bundle.verified().enumerate() {
+            let listed = signature.certificates();
             assert_eq!(listed.len(), certificates);
-            let is_listed = |report: &Arc<crate::domain::CertificateReport>| {
-                listed.iter().any(|one| Arc::ptr_eq(one, report))
-            };
+            let is_listed =
+                |held: &crate::x509::Certificate| listed.iter().any(|one| one_object(one, held));
             assert!(
-                is_listed(&signature.certificate),
-                "signature {index} holds a second report of its signer"
+                is_listed(signature.signer()),
+                "signature {index} holds a second object of its signer"
             );
-            let (_, below) = signature
-                .trust
-                .as_ref()
-                .unwrap()
-                .chain
-                .split_last()
-                .unwrap();
+            let path = signature.path().unwrap().certificates();
+            let (_, below) = path.split_last().unwrap();
             assert!(
                 below.iter().all(is_listed),
-                "signature {index} holds a second report of a certificate of its path"
+                "signature {index} holds a second object of a certificate of its path"
             );
         }
         // And the root's, one for the file.
-        assert_eq!(built, certificates * sets + 1);
+        assert_eq!(objects_held(&bundle), certificates * sets + 1);
+        assert_eq!(built, 0);
     }
 }
 
-/// What a result gains when it is asked for its certificates and CRLs whole
+/// What an answer gains when it is asked for its certificates and CRLs whole
 /// is their PEM, held with the room it needs: at most seven fifths of the
 /// octets of each distinct certificate and of each CRL, and 64 octets of
-/// markers for each, beside what the verification held (CLI-T021). The
-/// octets a report's `der_hex` is read into take exactly their room, and a
-/// CRL's PEM is written from the octets its report held, read into nothing.
-/// A `path` holds a name for each of its certificates, and two paths that
-/// end at one root share the text of its subject.
+/// markers for each, beside what the verification held (CLI-T021). Each PEM
+/// is written from the octets its object holds, which are read into nothing:
+/// asking leaves the result's objects where they are. A path holds an object
+/// for each of its certificates, which gives its name, and two paths that
+/// end at one root share the root's.
 #[test]
 fn what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes() {
     use crate::format::Format;
-    use alloc::sync::Arc;
     let room = |octets: usize| octets * 7 / 5 + 64;
     for (input, format) in [
         (chains(2, 6, Shape::Pairs), Format::Pe),
         (rdp_signers(2, 2, 1, Shape::Cns), Format::Rdp),
     ] {
-        let (mut bundle, _, _) = verified(&input, format);
-        // The octets a CRL's PEM is written from are those its report held
+        let (bundle, _, _) = verified(&input, format);
+        // The octets a CRL's PEM is written from are those its object held
         // before it was asked: the same allocation, not a copy made to ask.
-        let held: Vec<_> = bundle.crls.iter().map(|crl| crl.der.0.clone()).collect();
-        bundle.include_certificates().unwrap();
-        bundle.include_crls();
-        let mut reports: Vec<_> = bundle
-            .signatures
-            .iter()
+        let held: Vec<_> = bundle.crls.iter().map(|crl| crl.der().as_ptr()).collect();
+        let include = crate::Include::none().certificates(true).crls(true);
+        let answer = bundle.answer(include);
+        let mut objects: Vec<_> = bundle
+            .verified()
             .flat_map(|signature| {
-                let path = signature.trust.iter().flat_map(|trust| &trust.chain);
-                signature.embedded_certificates.iter().chain(path)
+                let path = signature.path().into_iter();
+                let path = path.flat_map(|path| path.certificates());
+                signature.certificates().iter().chain(path)
             })
             .collect();
-        reports.sort_by(|a, b| a.sha256.cmp(&b.sha256));
-        reports.dedup_by(|a, b| a.sha256 == b.sha256);
-        assert_eq!(bundle.certificates.len(), reports.len());
-        for included in &bundle.certificates {
-            let report = reports.iter().find(|r| r.sha256 == included.sha256);
-            let octets = report.unwrap().der_hex.len() / 2;
-            let read = crate::domain::unhex(&report.unwrap().der_hex).unwrap();
+        objects.sort_by(|a, b| a.sha256().cmp(b.sha256()));
+        objects.dedup_by(|a, b| a.sha256() == b.sha256());
+        assert_eq!(answer.certificates.len(), objects.len());
+        for included in &answer.certificates {
+            let object = objects.iter().find(|o| o.sha256() == included.sha256);
+            let object = object.unwrap();
+            let octets = object.der().len();
             assert_eq!(
-                (read.len(), read.capacity()),
-                (octets, octets),
-                "a certificate is read into more than its own octets"
+                included.pem,
+                object.to_pem(),
+                "a certificate's PEM is not of its object's own octets"
             );
             assert!(
                 included.pem.capacity() <= room(octets),
@@ -1298,38 +1288,49 @@ fn what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes() {
             );
         }
         assert_eq!(bundle.crls.len(), input.crls.len());
-        for (crl, before) in bundle.crls.iter().zip(&held) {
-            assert!(Arc::ptr_eq(&crl.der.0[0], &before[0]));
-            let octets = crl.der.0[0].len();
-            let pem = crl.pem.as_ref().unwrap();
+        assert_eq!(answer.crls.len(), input.crls.len());
+        for ((crl, before), included) in bundle.crls.iter().zip(&held).zip(&answer.crls) {
+            assert_eq!(crl.der().as_ptr(), *before);
+            let octets = crl.der().len();
+            assert_eq!(
+                (&*included.sha256, &included.pem),
+                (crl.sha256(), &crl.to_pem())
+            );
             assert!(
-                pem.capacity() <= room(octets),
+                included.pem.capacity() <= room(octets),
                 "a CRL of {octets} octets is held as {} of PEM",
-                pem.capacity()
+                included.pem.capacity()
             );
             // They are a CRL the store was given.
-            let stored = input.crls.iter().find(|der| ***der == *crl.der.0[0]);
+            let stored = input.crls.iter().find(|der| ***der == *crl.der());
             assert!(stored.is_some());
         }
-        // The paths of two signatures share the subject of the root they
-        // end at.
-        let [first, second] = &bundle.signatures[..] else {
+        // The paths of two signatures share the object of the root they end
+        // at, whose subject each path's name of it is.
+        let verified: Vec<_> = bundle.verified().collect();
+        let [first, second] = &verified[..] else {
             panic!("two signatures")
         };
-        let root = |signature: &crate::domain::SignatureReport| {
-            Arc::clone(signature.path.last().unwrap().subject.as_ref().unwrap())
+        let root = |signature: &crate::VerifiedSignature| {
+            signature.path().unwrap().anchor().unwrap().clone()
         };
-        assert!(Arc::ptr_eq(&root(first), &root(second)));
+        assert!(one_object(&root(first), &root(second)));
+        let [first, second] = &answer.signatures[..] else {
+            panic!("two signatures")
+        };
+        let named = |signature: &crate::domain::SignatureAnswer| {
+            signature.path.last().unwrap().subject.clone().unwrap()
+        };
+        assert_eq!(named(first), named(second));
+        assert_eq!(*named(first), root(verified[0]).subject().display);
     }
 }
 
-/// A result's entry of a CRL holds the store's own octets and no copy of
-/// them: one allocation that the store and the entry hold while the store
-/// lives, and the entry alone after; and its `Debug` writes how many
-/// encodings it holds, not their octets (CLI-T021).
+/// A result's object of a CRL holds the store's own octets and no copy of
+/// them: the allocation the store's own objects give, while the store lives
+/// and after; and its `Debug` writes its SHA-256, not its octets (CLI-T021).
 #[test]
 fn a_result_holds_the_octets_of_its_stores_crls_and_no_copy() {
-    use alloc::sync::Arc;
     let input = rdp_signers(2, 2, 1, Shape::Cns);
     let mut store = TrustStore::default();
     store.add_roots(&root()).unwrap();
@@ -1348,23 +1349,20 @@ fn a_result_holds_the_octets_of_its_stores_crls_and_no_copy() {
     .unwrap();
     drop(budget);
     assert_eq!(bundle.crls.len(), input.crls.len());
-    let held = |crl: &crate::domain::CrlReport| Arc::strong_count(&crl.der.0[0]);
-    assert!(bundle.crls.iter().all(|crl| held(crl) == 2));
+    // The store's own octets, by address, in the store's order.
+    let stored = store.crl_objects(&Default::default()).unwrap();
+    let stored: Vec<_> = stored.iter().map(|crl| crl.der().as_ptr()).collect();
+    let held = |bundle: &crate::Verification| -> Vec<_> {
+        bundle.crls.iter().map(|crl| crl.der().as_ptr()).collect()
+    };
+    assert_eq!(held(&bundle), stored);
     drop(store);
-    assert!(bundle.crls.iter().all(|crl| held(crl) == 1));
-    assert_eq!(format!("{:?}", bundle.crls[0].der), "HeldDer(1)");
-}
-
-/// A report's octets are read from hex of either case, two digits a byte,
-/// and from nothing else (CLI-T021).
-#[test]
-fn a_reports_octets_are_read_from_hex_of_either_case() {
-    use crate::domain::unhex;
-    assert_eq!(unhex("00a9AfF0"), Some(vec![0x00, 0xa9, 0xaf, 0xf0]));
-    assert_eq!(unhex(""), Some(Vec::new()));
-    for text in ["0", "abc", "0g", "g0", " 0", "0x", "+1", "é"] {
-        assert_eq!(unhex(text), None, "{text:?}");
-    }
+    // The entry holds them after the store.
+    assert_eq!(held(&bundle), stored);
+    assert_eq!(
+        format!("{:?}", bundle.crls[0]),
+        format!("Crl {{ sha256: {:?}, .. }}", bundle.crls[0].sha256())
+    );
 }
 
 /// A PEM block is the base64 of its octets in lines of 64 characters, only
@@ -1387,15 +1385,13 @@ fn a_pem_block_is_written_in_exactly_its_room() {
     }
 }
 
-/// The report of the configured root a path ends at is the store's, the one
-/// exception: a file that carries the root lists a report of its own of it,
+/// The object of the configured root a path ends at is the store's, the one
+/// exception: a file that carries the root lists an object of its own of it,
 /// equal and not the same. The signer's is the list's without a trust store
-/// too, so `Arc::get_mut` gives no way to change it in place
-/// (docs/library.md, "A signature's certificate reports are shared").
+/// too, and no verification builds a report of either.
 #[test]
 fn a_carried_root_has_its_own_report_and_the_signer_never_has() {
     use crate::{format::Format, report::REPORTS_BUILT};
-    use alloc::sync::Arc;
     let der = Cert::leaf("signer", 1, "R", 3).der();
     let certificates = [der.clone(), root()];
     let input = Input {
@@ -1403,38 +1399,43 @@ fn a_carried_root_has_its_own_report_and_the_signer_never_has() {
         ..Input::default()
     };
     let (bundle, built, _) = verified(&input, Format::Pe);
-    let signature = &bundle.signatures[0];
+    let signature = bundle.signatures[0].result().unwrap();
     let (listed, chain) = (
-        &signature.embedded_certificates,
-        &signature.trust.as_ref().unwrap().chain,
+        signature.certificates(),
+        signature.path().unwrap().certificates(),
     );
-    assert_eq!((listed.len(), chain.len(), built), (2, 2, 3));
-    assert!(Arc::ptr_eq(&listed[0], &chain[0]));
-    assert!(!Arc::ptr_eq(&listed[1], &chain[1]));
-    let json = |report: &Arc<_>| serde_json::to_value::<&crate::domain::CertificateReport>(report);
+    assert_eq!(
+        (listed.len(), chain.len(), objects_held(&bundle), built),
+        (2, 2, 3, 0)
+    );
+    assert!(one_object(&listed[0], &chain[0]));
+    assert!(!one_object(&listed[1], &chain[1]));
+    assert_eq!(listed[1], chain[1]);
+    let json = |held: &crate::x509::Certificate| serde_json::to_value(held.report());
     assert_eq!(json(&listed[1]).unwrap(), json(&chain[1]).unwrap());
 
     REPORTS_BUILT.with(|built| built.set(0));
-    let mut bundle = crate::verify::verify_inner_budget(
+    let bundle = crate::verify::verify_inner_budget(
         &input.file,
         &opts(None, false),
         Format::Pe,
         &crate::verify::budget::Budget::default(),
     )
     .unwrap();
-    let signature = &mut bundle.signatures[0];
-    assert!(signature.trust.is_none());
-    assert_eq!(REPORTS_BUILT.with(core::cell::Cell::get), 2);
-    assert!(Arc::ptr_eq(
-        &signature.certificate,
-        &signature.embedded_certificates[0]
-    ));
-    assert!(Arc::get_mut(&mut signature.certificate).is_none());
+    let signature = bundle.signatures[0].result().unwrap();
+    assert!(signature.path().is_none());
+    assert_eq!(REPORTS_BUILT.with(core::cell::Cell::get), 0);
+    assert_eq!(objects_held(&bundle), 2);
+    assert!(one_object(signature.signer(), &signature.certificates()[0]));
 }
 
-/// The decoded certificates of a signature are dropped once its reports are
-/// made, before the signatures nested in it are read: a file of four holds no
-/// more of them at once than a file of one (LIMIT-T049).
+/// What a verification reads of a signature's certificates beside their
+/// octets and decoding (`DecodedCertificate`, with what the trust checks
+/// took from each) is dropped once the signature is judged, before the
+/// signatures nested in it are read: a file of four holds no more of them at
+/// once than a file of one (LIMIT-T049). The result keeps each certificate's
+/// object, which shares the octets and the decoding;
+/// `held_memory_figures` holds what that costs to the bound.
 #[test]
 fn a_verified_signature_drops_its_decoded_certificates() {
     let held = |signatures| {
@@ -1446,7 +1447,7 @@ fn a_verified_signature_drops_its_decoded_certificates() {
     assert_eq!(held(4), one);
 }
 
-/// A failed signature's decoded certificates are dropped before the
+/// A failed signature's `DecodedCertificate`s are dropped before the
 /// signatures nested in it are read too, whether its path fails or its content
 /// does not bind: six, each nested in the one before, hold no more of them at
 /// once than one (LIMIT-T053). No case can show it.
@@ -1492,14 +1493,14 @@ fn a_failed_signature_drops_its_decoded_certificates() {
         let error = error.unwrap_err();
         let error = error.downcast_ref::<crate::domain::VerificationError>();
         let error = error.unwrap();
-        let outcomes = error.signature_outcomes.as_ref().unwrap();
+        let outcomes = error.signatures.as_ref().unwrap();
         assert_eq!(outcomes.len(), depth, "{error:?}");
         let code = match bound {
             true => crate::domain::ErrorCode::RevocationUnknown,
             false => crate::domain::ErrorCode::ImageDigestMismatch,
         };
         for outcome in outcomes {
-            assert_eq!(outcome.error.as_ref().unwrap().code, code);
+            assert_eq!(outcome.result().unwrap_err().code, code);
         }
         let (left, most) = DECODED_HELD.with(core::cell::Cell::get);
         assert_eq!(left, 0, "a decoded certificate outlived its verification");
@@ -1512,11 +1513,12 @@ fn a_failed_signature_drops_its_decoded_certificates() {
     }
 }
 
-/// Each certificate is dropped decoded as its report is made, so listing many
-/// that no path goes through never holds them all in both forms, which would
-/// take a file of them over 40 times its octets (LIMIT-T049): as each report is
-/// built, the reports so far and the certificates still decoded are together
-/// no more than the certificates and a few.
+/// A certificate is held in one form, the decoding its object shares, so
+/// listing many that no path goes through never holds them all in two, which
+/// would take a file of them over 40 times its octets (LIMIT-T049): a
+/// verification builds no report, the certificates it holds decoded at once
+/// are no more than the certificates and a few, and each object of the result
+/// has its own decoding and no second one.
 #[test]
 fn a_certificate_is_not_held_decoded_beside_its_report() {
     use crate::{format::Format, report::DECODED_AND_REPORTED};
@@ -1526,16 +1528,27 @@ fn a_certificate_is_not_held_decoded_beside_its_report() {
         (rdp_signers(1, 1, 20, Shape::Cns), Format::Rdp, 22),
     ] {
         DECODED_AND_REPORTED.with(|most| most.set(0));
-        let (bundle, ..) = verified(&input, format);
-        let listed = bundle.signatures[0].embedded_certificates.len();
-        assert_eq!(listed, certificates);
-        let most = DECODED_AND_REPORTED.with(core::cell::Cell::get);
-        // The root, and the certificate being listed, in both forms, and
-        // those of the path, whose reports its result holds already.
+        let (bundle, built, decoded) = verified(&input, format);
+        let signature = bundle.signatures[0].result().unwrap();
+        let listed = signature.certificates();
+        assert_eq!(listed.len(), certificates);
+        // No report is built, beside a decoded certificate or after it.
+        let beside = DECODED_AND_REPORTED.with(core::cell::Cell::get);
+        assert_eq!((built, beside), (0, 0), "{format:?}");
+        // The root and those of the path are decoded beside the listed.
+        let most = built + usize::try_from(decoded).unwrap();
         assert!(
             (certificates..=certificates + 6).contains(&most),
             "{most} forms of {certificates} certificates were held together, {format:?}"
         );
+        // With the root's, which the path ends at.
+        let decodings: alloc::collections::BTreeSet<_> = listed
+            .iter()
+            .chain(signature.path().unwrap().certificates())
+            .map(|held| core::ptr::from_ref(held.decoded()))
+            .collect();
+        assert_eq!(decodings.len(), certificates + 1, "{format:?}");
+        assert_eq!(objects_held(&bundle), certificates + 1, "{format:?}");
     }
 }
 
@@ -1545,7 +1558,7 @@ fn a_certificate_is_not_held_decoded_beside_its_report() {
 fn the_signers_of_many_points_have_them_all_read() {
     crate::trust::point_names_read();
     let (bundle, ..) = verified(&rdp_points(2), crate::format::Format::Rdp);
-    assert_eq!(bundle.signatures.len(), 2);
+    assert_eq!(bundle.verified().count(), 2);
     assert_eq!(crate::trust::point_names_read(), 2 * (ROOM / 4));
 }
 
@@ -1647,6 +1660,10 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     const HELD: &str = "RSSIG_FIGURE_INPUT";
     let Ok(at) = std::env::var(HELD) else {
         let at = std::env::temp_dir().join(format!("rssig-held-{}", std::process::id()));
+        // A run that was killed left its input, and this process has its number.
+        if at.exists() {
+            std::fs::remove_dir_all(&at).unwrap();
+        }
         std::fs::create_dir(&at).unwrap();
         let input = make();
         std::fs::write(at.join("file"), &input.file).unwrap();
@@ -1735,35 +1752,39 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     let start = std::time::Instant::now();
     let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
     let took = start.elapsed();
-    // What the options hold, and what writing it takes, is in the peak.
+    // What the options hold, and what writing it takes, is in the peak: the
+    // result as the library gives it, a verification or a rejection, and the
+    // answer made of it, which holds the certificates and the CRLs whole
+    // when the row asks for them.
     let included = read("included").is_ok();
+    let result = result.map_err(|error| failures::rejection(error, &options, format));
+    let include = crate::Include::none().certificates(included).crls(included);
+    let answer = match &result {
+        Ok(verification) => Ok(verification.answer(include)),
+        Err(rejection) => Err(rejection.answer()),
+    };
     let mut listed = 0;
-    let result = result.map(|mut bundle| {
-        if included {
-            bundle.include_certificates().unwrap();
-            bundle.include_crls();
-            assert!(!bundle.certificates.is_empty());
-            assert!(bundle.crls.iter().all(|crl| crl.pem.is_some()));
-            listed = bundle.certificates.len() + bundle.crls.len();
-        }
-        bundle
-    });
+    if let (true, Ok(verification), Ok(answer)) = (included, &result, &answer) {
+        assert!(!answer.certificates.is_empty());
+        assert_eq!(answer.crls.len(), verification.crls.len());
+        assert!(answer.crls.iter().all(|crl| !crl.pem.is_empty()));
+        listed = answer.certificates.len() + answer.crls.len();
+    }
     let (peak, compared) = (status("VmHWM") - empty, crate::trust::time_compared());
+    drop(answer);
     let verifies = result.is_ok();
     let ends = read("ends").ok();
     let ends = ends.map(|text| String::from_utf8(text).unwrap());
     let ended = ends.as_ref().map(|_| failures::ended(&result));
     // Of an error that is no limit's, whose message has its own words.
     let message = result.as_ref().err().and_then(|error| {
-        let error = error.downcast_ref::<crate::domain::VerificationError>()?;
+        let error = error.error();
         (!error.details.contains_key("resource")).then(|| error.message.clone())
     });
     let said = match result {
-        Ok(bundle) => format!("{} signatures good", bundle.signatures.len()),
-        Err(error) => {
-            use crate::domain::{ErrorCode, Stage, VerificationError};
-            let error =
-                VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms);
+        Ok(bundle) => format!("{} signatures good", bundle.verified().count()),
+        Err(rejection) => {
+            let error = rejection.error();
             format!(
                 "{:?} {}",
                 error.code,
@@ -1787,9 +1808,9 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     let counted = file.len() - expands.stored + expands.parts + roots;
     let mut bound = times * counted + 50 * crls + (24 << 20) + expands.largest;
     if included {
-        // CLI-T021: seven fifths of each certificate and CRL held as PEM,
-        // a certificate's own octets once more while it is written, and
-        // 1 KiB for each that is listed.
+        // CLI-T021: seven fifths of each certificate and CRL held as PEM
+        // and 1 KiB for each that is listed, within the allowance of
+        // docs/verification-budgets.md for an answer asked for both.
         bound += 3 * counted + 2 * crls + (listed << 10);
     }
     let at_the_limit = what.contains("at the limit");
@@ -2129,6 +2150,15 @@ fn held_memory_figures() {
     }
     // (l) Certificates filled by what judging their extensions reads (LIMIT-T061).
     inputs.extend(names::rows());
+    // (m) Signatures whose tokens carry certificates no path uses, of which a
+    // result keeps the decoding: many signatures of a few each, and one of
+    // many (LIMIT-T043).
+    for (signatures, count) in [(32, 3), (1, 120)] {
+        inputs.push((
+            format!("(m) {signatures} signatures, each with a token of {count} unused of {ROOM}"),
+            Box::new(move || names::tokens_of_unused(signatures, count, ROOM, Shape::Pairs)),
+        ));
+    }
     // Before the rows are numbered: each process sees the same list.
     if let Ok(only) = std::env::var("RSSIG_FIGURE_ONLY") {
         inputs.retain(|(what, _)| what.contains(&only));

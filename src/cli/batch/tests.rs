@@ -91,6 +91,35 @@ fn io_kind_names_are_distinct_snake_case_and_documented() {
     assert_eq!(documented, names);
 }
 
+/// What a verification that rejected a file for `error` answers: the
+/// error, the policy it judged in, the signature that failed with it, and
+/// the file's warnings.
+fn rejected(error: VerificationError) -> Refused {
+    let error = serde_json::to_value(error).unwrap();
+    let answer = serde_json::json!({
+        "error": error,
+        "policy": {
+            "signatures": "all",
+            "trust": "none",
+            "revocation": "none",
+            "validation_time": 1_800_000_000,
+            "require_critical_tsa_eku": false,
+            "allow_countersignature_content_type": false,
+        },
+        "signatures": [
+            {"verified": false, "nested_depth": 0, "error": error, "warnings": []},
+        ],
+        "warnings": [{"code": "trust_not_checked"}, {"code": "revocation_not_checked"}],
+    });
+    Refused::Rejected(Box::new(serde_json::from_value(answer).unwrap()))
+}
+
+/// The members a rejected file's result has beside `error`, of what its
+/// verification answered.
+const ANSWERED: [&str; 3] = ["policy", "signatures", "warnings"];
+
+/// A failure over its reserve is replaced by the limit's error, whether an
+/// error alone or a verification's answer made it, and holds `error` alone.
 #[test]
 fn failure_evidence_is_bounded_too() {
     let limits = super::super::limits::Limits {
@@ -100,27 +129,166 @@ fn failure_evidence_is_bounded_too() {
         max_total_report_bytes: 100,
     };
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/good-pe64.exe");
-    let (json, code) = execute::<(), _>(
-        CommandName::Verify,
-        vec![path],
-        &limits,
-        |_, _| {
-            Err(
-                VerificationError::new(ErrorCode::InvalidSignature, Stage::Cms, "bad signature")
+    for refuse in [Refused::Error, rejected] {
+        let (json, code) = execute::<(), _, _>(
+            CommandName::Verify,
+            vec![path.clone()],
+            &limits,
+            |_, _| {
+                Err(refuse(
+                    VerificationError::new(
+                        ErrorCode::InvalidSignature,
+                        Stage::Cms,
+                        "bad signature",
+                    )
                     .detail("large_evidence", "x".repeat(100_000)),
-            )
+                ))
+            },
+            |_, _, _| serde_json::json!({"ok": true}),
+            |failure| serde_json::to_value(failure).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(code, 1);
+        assert!(serde_json::to_vec(&json).unwrap().len() < 4096);
+        let result = &json["results"][0];
+        let error = &result["error"];
+        assert_eq!(error["details"]["resource"], "failure_report_bytes");
+        assert_eq!(error["details"]["original_code"], "invalid_signature");
+        // A UTF-8 name gets no allowance: the reserve is the fixed one.
+        assert_eq!(error["details"]["limit"], FAILURE_REPORT_BYTES);
+        for member in ANSWERED {
+            assert!(result.get(member).is_none(), "{member}: {result}");
+        }
+    }
+}
+
+/// LIMIT-005, LIMIT-007: a refusal names the limit that was met. A file over
+/// `max_input_bytes` with the whole total still free is refused for
+/// `input_bytes`; a second report that fits one file's limit and not what the
+/// first left of the total is refused for `total_report_bytes`, and `used`
+/// counts the first report and the part of the second that was written.
+#[test]
+fn a_refusal_names_the_limit_that_was_met_and_counts_what_was_used() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/good-pe64.exe");
+    let report = || serde_json::json!({"ok": true, "pad": "x".repeat(40)});
+    let size = serde_json::to_vec(&report()).unwrap().len();
+    let run = |limits: super::super::limits::Limits| {
+        execute(
+            CommandName::Verify,
+            vec![path.clone(), path.clone()],
+            &limits,
+            |_, _| Ok::<_, VerificationError>(()),
+            |_, _, ()| report(),
+            |failure| serde_json::to_value(failure).unwrap(),
+        )
+        .unwrap()
+        .0
+    };
+    let json = run(super::super::limits::Limits {
+        max_input_bytes: 16,
+        max_total_input_bytes: 16,
+        max_report_bytes: 1 << 20,
+        max_total_report_bytes: 1 << 20,
+    });
+    let details = &json["results"][0]["error"]["details"];
+    assert_eq!(details["resource"], "input_bytes", "{details}");
+    assert_eq!(details["limit"], 16, "{details}");
+    let total = 2 * size - 1;
+    let json = run(super::super::limits::Limits {
+        max_input_bytes: 1 << 20,
+        max_total_input_bytes: 1 << 21,
+        max_report_bytes: 1 << 20,
+        max_total_report_bytes: total,
+    });
+    assert_eq!(json["results"][0], report());
+    let details = &json["results"][1]["error"]["details"];
+    assert_eq!(details["resource"], "total_report_bytes", "{details}");
+    let (used, requested) = (
+        details["used"].as_u64().unwrap() as usize,
+        details["requested"].as_u64().unwrap() as usize,
+    );
+    assert_eq!(details["limit"], total, "{details}");
+    assert!(used > size, "{details}");
+    assert!(used <= total && used + requested > total, "{details}");
+}
+
+/// LIMIT-T043: a file a verification rejected is written with the `policy`
+/// and the `warnings` its verification answered beside `error`, and with
+/// the `signatures` when the error is a signature's; a failure with no
+/// verification behind it has `error` alone.
+#[test]
+fn a_rejected_file_is_written_with_what_its_verification_answered() {
+    let limits = super::super::limits::Limits {
+        max_input_bytes: 1 << 20,
+        max_total_input_bytes: 1 << 20,
+        max_report_bytes: 1 << 20,
+        max_total_report_bytes: 1 << 20,
+    };
+    let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let options = rssig_engine::VerifyOptions::integrity_only(1_800_000_000);
+    let verify = |bytes: &[u8]| rssig_engine::verify(bytes, &options).map(|_| ());
+    let (json, code) = execute(
+        CommandName::Verify,
+        vec![
+            fixtures.join("bad-nested-signature.exe"),
+            fixtures.join("unsupported-format.mof"),
+            fixtures.join("no-such-file.exe"),
+        ],
+        &limits,
+        |_, bytes| {
+            verify(bytes).map_err(|rejection| Refused::Rejected(Box::new(rejection.answer())))
         },
-        |_, _, _| serde_json::json!({"ok": true}),
+        |_, _, ()| serde_json::json!({"ok": true}),
         |failure| serde_json::to_value(failure).unwrap(),
     )
     .unwrap();
     assert_eq!(code, 1);
-    assert!(serde_json::to_vec(&json).unwrap().len() < 4096);
-    let error = &json["results"][0]["error"];
-    assert_eq!(error["details"]["resource"], "failure_report_bytes");
-    assert_eq!(error["details"]["original_code"], "invalid_signature");
-    // A UTF-8 name gets no allowance: the reserve is the fixed one.
-    assert_eq!(error["details"]["limit"], FAILURE_REPORT_BYTES);
+    let results = json["results"].as_array().unwrap();
+    assert_eq!(results.len(), 3);
+    let answered = |name: &str| {
+        let bytes = std::fs::read(fixtures.join(name)).unwrap();
+        serde_json::to_value(verify(&bytes).unwrap_err().answer()).unwrap()
+    };
+
+    // A signature's error: every signature walked, the verified one bare.
+    let (result, answer) = (&results[0], answered("bad-nested-signature.exe"));
+    assert_eq!(result["ok"], false);
+    assert_eq!(result["error"]["code"], "invalid_signature");
+    for member in ["error", "policy", "signatures", "warnings"] {
+        assert!(!answer[member].is_null(), "{member}");
+        assert_eq!(result[member], answer[member], "{member}");
+    }
+    assert_eq!(result["policy"]["signatures"], "all");
+    assert_eq!(result["policy"]["trust"], "none");
+    assert_eq!(
+        result["signatures"][0],
+        serde_json::json!({"verified": true, "nested_depth": 0})
+    );
+    assert_eq!(result["signatures"][1]["verified"], false);
+    assert_eq!(result["signatures"][1]["error"], result["error"]);
+    assert_eq!(
+        result["warnings"],
+        serde_json::json!([{"code": "trust_not_checked"}, {"code": "revocation_not_checked"}])
+    );
+    for member in ["signature_policy", "signature_outcomes"] {
+        assert!(result["error"].get(member).is_none(), "{member}");
+    }
+
+    // The file's own error: no signature was walked, so none is listed.
+    let (result, answer) = (&results[1], answered("unsupported-format.mof"));
+    assert_eq!(result["error"]["code"], "unsupported_format");
+    for member in ["error", "policy", "warnings"] {
+        assert!(!answer[member].is_null(), "{member}");
+        assert_eq!(result[member], answer[member], "{member}");
+    }
+    assert!(result.get("signatures").is_none(), "{result}");
+
+    // No verification: `error` alone.
+    let result = &results[2];
+    assert_eq!(result["error"]["code"], "read_failed");
+    for member in ANSWERED {
+        assert!(result.get(member).is_none(), "{member}: {result}");
+    }
 }
 
 #[test]
@@ -194,7 +362,7 @@ fn a_result_that_does_not_serialize_is_that_files_internal_error() {
         CommandName::Verify,
         vec![path.clone(), path],
         &limits,
-        |_, _| Ok(()),
+        |_, _| Ok::<_, VerificationError>(()),
         |_, _, ()| Report::Unserializable,
         Report::Failure,
     )
@@ -256,7 +424,7 @@ fn a_read_failed_result_for_the_longest_name_fits_its_budget() {
             2 * (text + name.extra_bytes())
         );
         assert_eq!(name.failure_allowance(false), text + name.extra_bytes());
-        let (json, code) = execute::<(), _>(
+        let (json, code) = execute::<(), _, VerificationError>(
             CommandName::Verify,
             vec![path],
             &limits,
@@ -340,7 +508,7 @@ fn a_report_limit_counts_file_hex_in_used() {
             CommandName::Verify,
             vec![path.clone()],
             &limits,
-            |_, _| Ok(()),
+            |_, _| Ok::<_, VerificationError>(()),
             |_, hex, ()| Out::Named(named(hex)),
             Out::Failure,
         )
@@ -413,7 +581,7 @@ fn a_failure_reserve_for_a_name_that_is_not_utf8_holds_its_file_hex() {
             max_report_bytes: 1 << 20,
             max_total_report_bytes: 1 << 20,
         };
-        execute::<(), _>(
+        execute::<(), _, _>(
             CommandName::Verify,
             vec![path.clone()],
             &limits,
@@ -456,44 +624,51 @@ fn a_failure_report_that_does_not_serialize_keeps_the_document() {
         max_total_report_bytes: 1 << 20,
     };
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/good-pe64.exe");
-    let (json, code) = execute::<(), _>(
-        CommandName::Verify,
-        vec![path.clone(), path.clone()],
-        &limits,
-        |_, _| {
-            Err(VerificationError::new(
-                ErrorCode::InvalidSignature,
-                Stage::Cms,
-                "bad",
-            ))
-        },
-        |_, _, ()| Report::Unserializable,
-        Report::RefusedFailure,
-    )
-    .unwrap();
-    assert_eq!(code, 1);
-    let results = json["results"].as_array().unwrap();
-    assert_eq!(results.len(), 2);
-    for result in results {
-        assert_eq!(result["ok"], false);
-        assert_eq!(result["file"], path.to_str().unwrap());
-        assert_eq!(result["error"]["code"], "internal_error");
-        assert!(
-            result["error"]["message"]
-                .as_str()
-                .unwrap()
-                .contains("refused failure")
-        );
-        // The verdict it replaced, and a bounded message.
-        assert_eq!(
-            result["error"]["details"]["original_code"],
-            "invalid_signature"
-        );
-        assert_eq!(result["error"]["details"]["original_stage"], "cms");
-        assert!(result["error"]["message"].as_str().unwrap().len() <= 1100);
+    // An error alone, and what a verification that rejected the file answers.
+    for refuse in [Refused::Error, rejected] {
+        let (json, code) = execute::<(), _, _>(
+            CommandName::Verify,
+            vec![path.clone(), path.clone()],
+            &limits,
+            |_, _| {
+                Err(refuse(VerificationError::new(
+                    ErrorCode::InvalidSignature,
+                    Stage::Cms,
+                    "bad",
+                )))
+            },
+            |_, _, ()| Report::Unserializable,
+            Report::RefusedFailure,
+        )
+        .unwrap();
+        assert_eq!(code, 1);
+        let results = json["results"].as_array().unwrap();
+        assert_eq!(results.len(), 2);
+        for result in results {
+            assert_eq!(result["ok"], false);
+            assert_eq!(result["file"], path.to_str().unwrap());
+            assert_eq!(result["error"]["code"], "internal_error");
+            assert!(
+                result["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("refused failure")
+            );
+            // The verdict it replaced, and a bounded message.
+            assert_eq!(
+                result["error"]["details"]["original_code"],
+                "invalid_signature"
+            );
+            assert_eq!(result["error"]["details"]["original_stage"], "cms");
+            assert!(result["error"]["message"].as_str().unwrap().len() <= 1100);
+            // The error that took the failure's place stands alone.
+            for member in ANSWERED {
+                assert!(result.get(member).is_none(), "{member}: {result}");
+            }
+        }
+        // The root problem is the one the first result reports.
+        assert_eq!(json["type"], results[0]["error"]["type"]);
     }
-    // The root problem is the one the first result reports.
-    assert_eq!(json["type"], results[0]["error"]["type"]);
 }
 
 // Unix: a name that is not UTF-8 needs `OsStr::from_bytes`; the input is
@@ -512,7 +687,7 @@ fn a_failure_report_that_does_not_serialize_keeps_file_hex() {
         b"/nonexistent-rssig-dir/\xff-missing.exe",
     ))
     .to_path_buf();
-    let (json, code) = execute::<(), _>(
+    let (json, code) = execute::<(), _, VerificationError>(
         CommandName::Verify,
         vec![path],
         &limits,

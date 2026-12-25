@@ -13,8 +13,9 @@ use super::{
     *,
 };
 use crate::{
-    domain::{SignatureOutcome, SignaturePolicy, VerificationError},
+    domain::{SignaturePolicy, VerificationError},
     format::Format,
+    result::{Rejection, Signature, Verification},
     verify::verify_inner_budget,
 };
 use std::collections::BTreeMap;
@@ -197,32 +198,30 @@ fn build(input: Input) -> (Vec<u8>, Format) {
     }
 }
 
-fn run(file: &[u8], format: Format, today: bool) -> Result<VerificationBundle, VerificationError> {
+fn run(file: &[u8], format: Format, today: bool) -> Result<Verification, Rejection> {
     let options = VerifyOptions {
         signatures: SignaturePolicy::Any,
         ..VerifyOptions::integrity_only(NOW)
     };
     verify_inner_budget(file, &options, format, &budget(today)).map_err(|error| {
-        VerificationError::from_internal(
+        let error = VerificationError::from_internal(
             error,
             crate::domain::ErrorCode::InternalError,
             crate::domain::Stage::Cms,
-        )
+        );
+        Rejection::new(error, crate::domain::Policy::of(&options, false))
     })
 }
 
 /// How many signatures `outcomes` says failed.
-pub(super) fn failed(outcomes: &[SignatureOutcome]) -> usize {
-    outcomes.iter().filter(|outcome| !outcome.verified).count()
+pub(super) fn failed(outcomes: &[Signature]) -> usize {
+    let failed = outcomes.iter().filter(|outcome| !outcome.is_verified());
+    failed.count()
 }
 
-fn failures(result: &VerificationBundle) -> usize {
-    let members = result
-        .appx
-        .iter()
-        .filter_map(|a| a.bundle_packages.as_ref());
-    let of_members = members.flatten().map(|m| failures(&m.verification));
-    failed(&result.signature_outcomes) + of_members.sum::<usize>()
+fn failures(result: &Verification) -> usize {
+    let of_members = result.members.iter().map(failures);
+    failed(&result.signatures) + of_members.sum::<usize>()
 }
 
 /// How a verification ended: `verifies`, or its error; then each error of the
@@ -231,7 +230,7 @@ fn failures(result: &VerificationBundle) -> usize {
 /// neither, its message. So a row whose signatures fail for
 /// another reason than it is meant to measure ends otherwise, though the file
 /// verifies all the same.
-pub(super) fn ending(result: &Result<VerificationBundle, VerificationError>) -> String {
+pub(super) fn ending(result: &Result<Verification, Rejection>) -> String {
     fn said(error: &VerificationError) -> String {
         let named = ["failure", "resource"]
             .iter()
@@ -239,31 +238,26 @@ pub(super) fn ending(result: &Result<VerificationBundle, VerificationError>) -> 
         let why = named.map_or_else(|| error.message.clone(), str::to_owned);
         format!("{:?} ({why})", error.code)
     }
-    fn count(outcomes: &[SignatureOutcome], failed: &mut BTreeMap<String, usize>) {
-        for error in outcomes.iter().filter_map(|one| one.error.as_ref()) {
+    fn count(signatures: &[Signature], failed: &mut BTreeMap<String, usize>) {
+        for error in signatures.iter().filter_map(|one| one.result().err()) {
             *failed.entry(said(error)).or_default() += 1;
         }
     }
-    fn walk(bundle: &VerificationBundle, failed: &mut BTreeMap<String, usize>) {
-        count(&bundle.signature_outcomes, failed);
-        let packages = bundle
-            .appx
-            .iter()
-            .filter_map(|a| a.bundle_packages.as_ref());
-        for package in packages.flatten() {
-            walk(&package.verification, failed);
+    fn walk(result: &Verification, failed: &mut BTreeMap<String, usize>) {
+        count(&result.signatures, failed);
+        for member in &result.members {
+            walk(member, failed);
         }
     }
     let mut failed = BTreeMap::new();
     let mut ending = match result {
-        Ok(bundle) => {
-            walk(bundle, &mut failed);
+        Ok(result) => {
+            walk(result, &mut failed);
             "verifies".to_owned()
         }
-        Err(error) => {
-            let outcomes = error.signature_outcomes.as_deref();
-            count(outcomes.unwrap_or_default(), &mut failed);
-            said(error)
+        Err(rejection) => {
+            count(rejection.signatures(), &mut failed);
+            said(rejection.error())
         }
     };
     for (error, times) in failed {
@@ -371,9 +365,17 @@ fn print_row(input: Input, today: bool, ends: &str) {
     let (before, spent) = (peak(), processor_time());
     let start = std::time::Instant::now();
     let result = run(&file, format, today);
-    let (took, after) = (start.elapsed(), peak());
-    let spent = processor_time() - spent;
-    let size = result.as_ref().map_or_else(json, json);
+    let (took, spent) = (start.elapsed(), processor_time() - spent);
+    // The peak is of the result and the answer its JSON is written from.
+    let answer = match &result {
+        Ok(result) => Ok(result.answer(crate::Include::none())),
+        Err(rejection) => Err(rejection.answer()),
+    };
+    let after = peak();
+    let size = match &answer {
+        Ok(answer) => json(answer),
+        Err(answer) => json(answer),
+    };
     let ended = ending(&result);
     std::println!(
         "row: {input:?} of {} octets, {}: file {:.1} KiB, {took:.2?} ({spent:.2} s of processor time), peak {} MiB ({} before), JSON {:.3} MiB, {ended}",
@@ -550,11 +552,14 @@ pub(super) fn carrying(values: Vec<u8>) -> Vec<u8> {
 fn a_signature_set_aside_whole_has_an_outcome_of_bounded_size() {
     let outcomes = |nested: &[Vec<u8>]| -> Vec<usize> {
         let result = run(&carrying(nested.concat()), Format::Pe, false).unwrap();
-        let outcomes = &result.signature_outcomes[1..];
+        let outcomes = &result.signatures[1..];
         assert_eq!(
             (outcomes.len(), failed(outcomes)),
             (nested.len(), nested.len())
         );
+        // Each as the result's answer prints it.
+        let answer = result.answer(crate::Include::none());
+        let outcomes = &answer.signatures[1..];
         for (outcome, nested) in outcomes.iter().zip(nested) {
             assert!(json(outcome) <= 1024 + 8 * nested.len(), "{outcome:?}");
         }
@@ -604,9 +609,12 @@ fn signatures_set_aside_whole_without_a_countersignature_meet_cms_objects_first(
                 }
             };
             let result = run(&file(most), Format::Pe, true).unwrap();
-            assert_eq!(failed(&result.signature_outcomes), most);
-            assert_eq!(result.signatures[0].timestamp.is_some(), timestamped);
-            let error = run(&file(most + 1), Format::Pe, true).unwrap_err();
+            assert_eq!(failed(&result.signatures), most);
+            let primary = result.signatures[0].result().unwrap();
+            assert_eq!(primary.timestamp().is_some(), timestamped);
+            let error = run(&file(most + 1), Format::Pe, true)
+                .unwrap_err()
+                .into_error();
             assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
             assert_eq!(error.details["resource"], "cms_objects");
             assert_eq!(error.details["used"], 64);

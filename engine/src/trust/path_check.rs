@@ -19,10 +19,9 @@ use super::revocation::{
 };
 use super::signer::{SignerRequirements, SigningTime};
 use super::{issued_after, loading, not_after, not_before, policy};
-use crate::domain::{
-    DecidedWithoutNextUpdate, ErrorCode, RevokedAfterSigning, Stage, VerificationError,
-};
+use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::report::DecodedCertificate;
+use crate::result::{DecidedWithoutNextUpdate, RevokedAfterSigning};
 use crate::verify::budget::Budget;
 use alloc::{
     boxed::Box,

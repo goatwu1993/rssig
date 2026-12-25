@@ -104,6 +104,7 @@ required DOC-T043
 required INSPECT-T001
 required INSPECT-T005
 required INSPECT-T006
+required INSPECT-T007
 required LIB-T026
 required LIB-T031
 required LIB-T032
@@ -127,6 +128,7 @@ required LIMIT-T040
 required LIMIT-T041
 required LIMIT-T042
 required LIMIT-T043
+required LIMIT-T079
 required LIMIT-T044
 required LIMIT-T045
 required LIMIT-T046
@@ -306,6 +308,8 @@ out DOC-T051
 if-ready LIMIT-T063
 if-ready LIMIT-T065
 if-ready LIMIT-T069
+if-ready CLI-T022
+if-ready CLI-T023
 if-ready BUILD-T056
 if-ready DOC-T052
 if-ready DOC-T053

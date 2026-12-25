@@ -75,10 +75,10 @@ that.
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T079` | LIMIT-T078 fix: Keep what a CRL says of a certificate in 4 octets |
+| `LIMIT` | `LIMIT-T080` | LIMIT-T079 fix: Name a CRL in an error by four fields, its certificates as objects; make `details` private |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
-| `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
-| `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
+| `CLI` | `CLI-T024` | CLI-T023 fix: Print one prose member on an error, not `message` and `detail` both |
+| `INSPECT` | `INSPECT-T008` | INSPECT-T007 feat: Print each part of a signature once from `parse`, and raw bytes only when asked (owner decision) |
 | `PE` | `PE-T009` | PE-T008 docs: Trim the PE entries over the word limit |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T011` | CAB-T010 docs: Trim the CAB entries over the word limit |
@@ -126,11 +126,15 @@ that.
 - [ ] **LIMIT-T078** fix: Keep what a CRL says of a certificate in 4 octets.
   A certificate judged on a path keeps up to 120 octets for each CRL, so 64 RDP signers beside a library caller's
   1,000 CRLs pass the memory bound. Detail in [limit-t078.md](docs/tasks/limit-t078.md).
-- [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
-  Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go.
-  Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of
-  the DER LIMIT-T053 gave them ([limit-t043.md](docs/tasks/limit-t043.md#open-points)).
-  Owner decision (PR #373): "Inside the JSON (Recommended)" and "In 0.4.0 (Recommended)" (2026-12-23).
+- [ ] **LIMIT-T079** fix: Name a CRL in an error by four fields, its certificates as objects; make `details` private.
+  What the redesigned result left of an error ([limit-t079.md](docs/tasks/limit-t079.md)): each changes a member a
+  rejected file's JSON has today.
+- [ ] **CLI-T022** feat: Say in a result's `warnings` what only the log says of an accepted signature.
+  A listing not counted, a release by removeFromCRL, a weak algorithm permitted and nested signatures not examined are
+  log records only ([cli-t022.md](docs/tasks/cli-t022.md)).
+- [ ] **CLI-T023** fix: Print one prose member on an error, not `message` and `detail` both.
+  `message` always equals `detail`, and a rejected file's result prints one sentence up to seven times
+  ([cli-t023.md](docs/tasks/cli-t023.md)).
 - [ ] **LIMIT-T054** fix: Read a CRL's issuingDistributionPoint without holding every name decoded.
   `IssuingPoint::of` (`engine/src/trust/loaded_crl.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
   fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
@@ -140,7 +144,7 @@ that.
   keeps of its names, an allocation each, to look them up.
 - [ ] **LIMIT-T062** fix: Write long text an error quotes from a file by its length and SHA-256.
   A digest, a timestamp's `tsa_name`, an algorithm's parameters, an OID and other text of the file go into `details` and the message at any length, and
-  are held up to 12 times (LIMIT-T053's measurement). Settled with step 4 of the redesigned result (LIMIT-T043) or before it, as both
+  are held up to 12 times (LIMIT-T053's measurement). Settled with LIMIT-T079 or before it, as both
   change the same errors. Shorter errors can let a file pass LIMIT-007, the effect the owner approved for the redesign (2026-12-23), and
   `limit-007-failure-over-the-reserve` depends on a long `tsa_name`. Detail in [limit-t062.md](docs/tasks/limit-t062.md).
 - [ ] **LIMIT-T057** fix: Restate the time bound of LIMIT-T049's rows (a) on what a product build does.
@@ -152,7 +156,7 @@ that.
   far more than their directory entries. Detail in [limit-t059.md](docs/tasks/limit-t059.md).
 - [ ] **LIMIT-T060** test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md.
   LIMIT-T056's bound is of signatures, certificates and CRLs alone. Detail in [limit-t060.md](docs/tasks/limit-t060.md).
-- [ ] **LIMIT-T063** test: Count what `include_certificates` and `include_crls` allocate, which peak resident memory hides.
+- [ ] **LIMIT-T063** test: Count what an answer asked for certificates and CRLs allocates, which peak memory hides.
   A second copy made while a PEM is written, or of a token's certificates when a result takes them, would pass today's
   tests; [limit-t063.md](docs/tasks/limit-t063.md) has what is pinned, what to count and what stands in the way.
 - [ ] **LIMIT-T066** test: Give the row of `held_memory_figures` for a signer and a countersigner of 1 MB a margin over a process's spread.
@@ -163,9 +167,9 @@ that.
   No committed row shows the memory bound where a source returns CRLs of another key over many requests (CRL-T092):
   [limit-t069.md](docs/tasks/limit-t069.md).
 - [ ] **LIMIT-T065** fix: Name a path's certificates by the digests their reports hold, so that none is hashed again without revocation.
-  A `path` (CLI-T021) names a configured root by its report's digest, and hashes each other certificate of an accepted path once more for
-  its name when revocation is not checked. Waits for LIMIT-T043, whose result may leave no report to take a digest from;
-  [limit-t065.md](docs/tasks/limit-t065.md) has the count and the sentence to correct.
+  A `path` names each certificate by its object's digest, which is the one the verification makes of it once
+  (`DecodedCertificate::object`), with revocation checked or not. Left: a test that counts the digests made without revocation;
+  [limit-t065.md](docs/tasks/limit-t065.md) has the count that opened the task.
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by
@@ -400,16 +404,16 @@ that.
   TSA-003's count of signed files is stale: count again and give the command. Detail in [tsa-t015.md](docs/tasks/tsa-t015.md).
 - [ ] **TSA-T018** test: Assert the timestamp kind in every TSA-007 success control.
   The `appxbundle`, `navx`, `wsh` and PE and MSI countersignature cases assert no
-  `timestamp_verification.kind`. Found in TSA-T003.
+  `timestamp.kind`. Found in TSA-T003.
 
 ### CRL
 
 - [ ] **CRL-T002** feat: Report CRL evidence actually used. Distinguish supplied artifacts from CRLs authenticated and used for each selected chain. Detail in [crl-t002.md](docs/tasks/crl-t002.md).
-  Waits for LIMIT-T043: the redesigned result gives the CRL a path used its place ([limit-t043.md](docs/tasks/limit-t043.md#order-of-work)).
+  Its place in the library's result is beside `CertificatePath::revocation` ([library.md](docs/library.md)).
 - [ ] **CRL-T142** feat: Give a caller of the CLI the CRLs `--fetch-crls` retrieved.
   An accepted file's result holds them as PEM under `--include crls` (CLI-T021). Left: a rejected file's result names a CRL without
-  its bytes ([limit-t043.md](docs/tasks/limit-t043.md#--include)), and which CRLs an accepted result should hold, as none fits beside
-  more than about 6 MiB of them and each file's holds them all ([host-limits.md](docs/host-limits.md)): only the retrieved, or those a path used (CRL-T002). Waits for LIMIT-T043.
+  its bytes, as `--include` adds nothing to it ([cli.md](docs/cli.md)), and which CRLs an accepted result should hold, as none fits beside
+  more than about 6 MiB of them and each file's holds them all ([host-limits.md](docs/host-limits.md)): only the retrieved, or those a path used (CRL-T002).
 - [ ] **CRL-T141** fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision).
   OpenSSL fetches a CRL of at most 32 MiB over at most 50 redirections, and
   Bouncy Castle waits 15 s; neither caps the CRLs or the bytes a store holds,
@@ -504,9 +508,9 @@ that.
 - [ ] **CRL-T070** fix: Ask a source about every failing signature's certificates under `--signatures any` (owner
   decision). Retrieval reads the file's error, which under `any` is the primary's (POLICY-003), so a nested signature
   that fails only for want of a CRL is not asked about when the primary fails for another reason (a SHA-1 primary beside
-  a SHA-256 nested signature, say); the file fails where a fetched CRL could let it verify. Read `signature_outcomes`
-  instead (from POLICY-T001). Only matters if `any` comes to ask while a signature fails, which the owner declined in PR
-  #143 (POLICY-T005, CRL-011).
+  a SHA-256 nested signature, say); the file fails where a fetched CRL could let it verify. Read each failed
+  entry of `signatures` instead (from POLICY-T001). Only matters if `any` comes to ask while a signature fails, which
+  the owner declined in PR #143 (POLICY-T005, CRL-011).
 - [ ] **CRL-T072** fix: Decide whether a certificate whose issuer lacks cRLSign is offered to a source when no CRL from that issuer was supplied.
   It is offered, though a fetched CRL cannot be usable
   (`crl-015-fetched-root-crl-without-crl-sign-is-not-used`), so the request
@@ -1271,11 +1275,10 @@ that.
   The entry cites OpenSSL 3.3.2 and bcpkix 1.84, the releases whose sources
   were readable when it was written (found in PR #200).
 - [ ] **TSA-T016** feat: Report the digest algorithms of a timestamp.
-  `TimestampReport` names neither the messageImprint's digest nor its
-  signer's, so a result does not show that `--allow-sha1` let a SHA-1
-  timestamp through (ALG-001); a file's own digest is in `digest_algorithm`.
-  The `timestamp` object that replaces it ([limit-t043.md](docs/tasks/limit-t043.md)) names neither too.
-  Adds members and changes no verdict (found in ALG-T010). Waits for LIMIT-T043.
+  A signature's `timestamp` and the library's `Timestamp` name neither the
+  messageImprint's digest nor its signer's, so a result does not show that
+  `--allow-sha1` let a SHA-1 timestamp through (ALG-001); a file's own digest
+  is in `digest_algorithm`. Adds members and changes no verdict (found in ALG-T010).
 - [ ] **TSA-T017** docs: Trim the TSA entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
   TIME-T013 corrects some of their sources; either may go first, and the second takes what is left.
@@ -1425,7 +1428,6 @@ that.
 
 - [ ] **CLI-T001** refactor: Number the `CLI-` index. Fill [docs/cli.md](docs/cli.md).
   Its PR also finishes CLI-T018.
-  Waits for LIMIT-T043.
 
 ## P1 — CLI, reporting, and distribution
 
@@ -1565,6 +1567,9 @@ that.
 
 ### INSPECT
 
+- [ ] **INSPECT-T007** feat: Print each part of a signature once from `parse`, and raw bytes only when asked
+  (owner decision). As LIMIT-T043 did for `verify`; a file refused only for the size of its output would pass, so the
+  owner's answer is confirmed first. Detail in [inspect-t007.md](docs/tasks/inspect-t007.md).
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
   Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
   "missing MZ" where `verify` reports `unsupported_format` (`inspect-007-catalog-as-pe`,

@@ -328,25 +328,6 @@ pub enum SignaturePolicy {
     Any,
 }
 
-/// One signature's own result, in file order (POLICY-003).
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct SignatureOutcome {
-    /// 0 for a primary signature, one more for each nesting level.
-    pub nested_depth: usize,
-    /// The position, in the same outcome list, of the signature whose
-    /// nested-signature attribute carries this one; absent for a primary.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub parent: Option<usize>,
-    /// Whether this signature verified completely. The verified outcomes are,
-    /// in order, the entries of `VerificationBundle::signatures`.
-    pub verified: bool,
-    /// Why this signature failed; absent when it verified. It never carries
-    /// outcomes of its own.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<VerificationError>,
-}
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct VerificationError {
@@ -357,14 +338,12 @@ pub struct VerificationError {
     pub message: String,
     pub details: BTreeMap<String, Value>,
     pub causes: Vec<String>,
-    /// The signature policy, when this error is a signature's failure
-    /// (POLICY-004); absent for a fatal error or one before any signature.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signature_policy: Option<SignaturePolicy>,
-    /// Every signature checked before verification stopped, with its own
-    /// outcome; present exactly when `signature_policy` is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signature_outcomes: Option<Vec<SignatureOutcome>>,
+    /// Every signature checked before verification stopped, when this
+    /// error is a signature's failure (POLICY-004), on its way to the
+    /// [`crate::Rejection`] that gives them: never written, and absent from
+    /// an error a caller holds.
+    #[serde(skip)]
+    pub(crate) signatures: Option<Vec<crate::result::Signature>>,
     /// What the engine reads of this error, never written and absent from
     /// one read back from JSON.
     #[serde(skip)]
@@ -375,11 +354,11 @@ pub struct VerificationError {
 /// names a certificate (PATH-042).
 const NAMED_SUBJECT: u32 = 1024;
 
-/// A certificate as an error names it in `details` (PATH-042) and as a
-/// `path` names each certificate of a path (CLI-T021): which one it is, and
-/// nothing else of it. [`VerificationError::certificate_der`] gives the
-/// bytes of one an error names, and the report beside a `path`
-/// (`trust.chain`) those of one it names.
+/// A certificate as an error names it in `details` (PATH-042) and as an
+/// answer names a signer and each certificate of a `path` (CLI-T021): which
+/// one it is, and nothing else of it. [`VerificationError::certificate_der`]
+/// gives the bytes of one an error names, and the library's result the
+/// object of one an answer names ([`crate::CertificatePath::certificates`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct NamedCertificate {
@@ -387,10 +366,8 @@ pub struct NamedCertificate {
     /// (PATH-031).
     pub sha256: String,
     /// The subject, as `CertificateReport::subject.display` writes it; left
-    /// out when its DER is over 1,024 octets, never cut. The paths of one
-    /// verification share the text of a root they end at and of a
-    /// certificate of one SignedData they pass through, as they share its
-    /// report (LIMIT-T039); a name read back from JSON holds its own.
+    /// out when its DER is over 1,024 octets, never cut. A name read back
+    /// from JSON holds its own text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<Arc<str>>,
     /// How many octets of DER the subject's Name has, when `subject` is left
@@ -402,15 +379,16 @@ impl NamedCertificate {
     pub(crate) fn of(certificate: &DecodedCertificate) -> Self {
         Self::by(certificate, certificate.scope().sha256(certificate))
     }
-    /// `certificate` by the digest `report`, its own, gives, which is of the
-    /// same bytes: a configured root's, which no check has hashed.
-    pub(crate) fn of_reported(
-        certificate: &DecodedCertificate,
-        report: &CertificateReport,
-    ) -> Self {
-        Self::by(certificate, &report.sha256)
-    }
     fn by(certificate: &DecodedCertificate, sha256: &str) -> Self {
+        Self::named(certificate, sha256, || certificate.subject())
+    }
+    /// The name of `certificate`, whose octets `sha256` is of and whose
+    /// subject `subject` writes when it is within the cut.
+    pub(crate) fn named(
+        certificate: &x509_cert::Certificate,
+        sha256: &str,
+        subject: impl FnOnce() -> Arc<str>,
+    ) -> Self {
         use ::der::Encode;
         // A decoded Name encodes; one that did not would be left out.
         let length = certificate.tbs_certificate.subject.encoded_len();
@@ -418,7 +396,7 @@ impl NamedCertificate {
         let short = length <= NAMED_SUBJECT;
         Self {
             sha256: sha256.into(),
-            subject: short.then(|| certificate.subject()),
+            subject: short.then(subject),
             subject_length: (!short).then_some(length.into()),
         }
     }
@@ -436,6 +414,9 @@ pub(crate) struct Carried {
     certificate: Option<AskedCertificate>,
     /// Whether the signer has the lifetime-signing EKU.
     lifetime_signing: bool,
+    /// Whether the check before the first CRL request, without revocation,
+    /// failed with it (CRL-011).
+    before_requests: bool,
 }
 
 /// Each list as its count: the octets are the certificates'.
@@ -445,6 +426,7 @@ impl fmt::Debug for Carried {
             .field("asked", &self.asked.each_ref().map(Vec::len))
             .field("certificate", &self.certificate.is_some())
             .field("lifetime_signing", &self.lifetime_signing)
+            .field("before_requests", &self.before_requests)
             .finish()
     }
 }
@@ -459,8 +441,7 @@ impl VerificationError {
             message,
             details: BTreeMap::new(),
             causes: Vec::new(),
-            signature_policy: None,
-            signature_outcomes: None,
+            signatures: None,
             carried: None,
         }
     }
@@ -501,7 +482,7 @@ impl VerificationError {
     /// one that only `certificate_sha256` or `affected_certificate` gives
     /// included, and for every digest when the error was read back from JSON,
     /// which holds no certificate. An error does not look into another:
-    /// each of `signature_outcomes` has its own.
+    /// each failed signature of a result has its own.
     pub fn certificate_der(&self, sha256: &str) -> Option<&[u8]> {
         let carried = self.carried.as_ref()?;
         let listed = carried.asked.iter().flatten();
@@ -525,6 +506,19 @@ impl VerificationError {
     pub(crate) fn of_a_lifetime_signer(mut self) -> Self {
         self.carry().lifetime_signing = true;
         self.detail("lifetime_signing", true)
+    }
+    /// Say that the check before the first CRL request failed with this error.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn before_requests(mut self) -> Self {
+        self.carry().before_requests = true;
+        self
+    }
+    /// Whether the check before the first CRL request, which checks no
+    /// revocation, failed with this error (CRL-011).
+    pub(crate) fn is_before_requests(&self) -> bool {
+        self.carried
+            .as_ref()
+            .is_some_and(|carried| carried.before_requests)
     }
     fn carry(&mut self) -> &mut Carried {
         Arc::make_mut(self.carried.get_or_insert_default())
@@ -1082,11 +1076,10 @@ pub struct RevokedCertificateReport {
     pub extensions_omitted: Option<u64>,
 }
 /// A CRL as a failure names it, in an error's `details.crl` or its
-/// `unusable_crl`'s (CRL-065): [`CrlReport`] with every part that grows with
-/// the CRL bounded. One with nothing over a bound is the same JSON as the
-/// `CrlReport` of the CRL without its `pem`, which a failure never holds;
-/// the CRL is the one of that `sha256` in a result's `crls`, which are never
-/// cut.
+/// `unusable_crl`'s (CRL-065): its SHA-256 and its header, with every part
+/// that grows with the CRL bounded. A failure never holds the CRL's bytes;
+/// the CRL is the one of that `sha256` among the CRLs of the store, which
+/// [`crate::Verification::crls`] gives and `--include crls` prints.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct FailureCrlReport {
@@ -1114,48 +1107,9 @@ pub struct FailureCrlReport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extensions_omitted: Option<u64>,
 }
-/// A CRL in a result's `crls`, by its digest and header (CRL-065): which CRL
-/// it is, without its entries, and with its octets only as the `pem`
-/// [`VerificationBundle::include_crls`] adds. A failure names one as a
-/// [`FailureCrlReport`].
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct CrlReport {
-    /// SHA-256 of the CRL's DER.
-    pub sha256: String,
-    pub issuer: DistinguishedName,
-    pub this_update: u64,
-    /// Left out for a CRL without nextUpdate.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub next_update: Option<u64>,
-    pub signature_algorithm: OidReport,
-    /// A supplied artifact is not necessarily selected by path validation.
-    pub role: CrlRole,
-    /// The CRL's own extensions, not its entries'.
-    pub extensions: Vec<ExtensionReport>,
-    /// The CRL as a PEM `X509 CRL` block, written only when asked for
-    /// ([`VerificationBundle::include_crls`], CLI-T021).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pem: Option<String>,
-    /// The CRL's DER, shared with the trust store that held it: what
-    /// [`VerificationBundle::include_crls`] writes. A report read back from
-    /// JSON has none.
-    #[serde(skip)]
-    pub(crate) der: HeldDer,
-}
-/// Encodings a report holds for [`VerificationBundle::include_certificates`]
-/// and [`VerificationBundle::include_crls`], shared with what decoded them
-/// and never written. A report read back from JSON holds none.
-#[derive(Clone, Default)]
-pub(crate) struct HeldDer(pub(crate) Vec<Arc<[u8]>>);
 
-/// How many encodings: the octets are a certificate's or a CRL's.
-impl fmt::Debug for HeldDer {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "HeldDer({})", self.0.len())
-    }
-}
-/// What a CRL in a result's `crls` is for (LIB-T016).
+/// What a CRL that an error names is for (`FailureCrlReport::role`,
+/// LIB-T016): it has one value, and an answer's `crls` does not print it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum CrlRole {
@@ -1196,63 +1150,6 @@ impl fmt::Display for RevocationStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct RevocationReport {
-    pub status: RevocationStatus,
-    /// How the status was decided (`crl`); left out when revocation was not
-    /// checked.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub method: Option<RevocationMethod>,
-    /// Each certificate on the selected chain whose status a CRL without
-    /// nextUpdate decided, in chain order, signer first (CRL-002); left out
-    /// when there is none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub decided_without_next_update: Vec<DecidedWithoutNextUpdate>,
-    /// Each certificate of the selected chain, the timestamped signer only
-    /// (in a timestamp's report, the TSA, against its token's time,
-    /// TIME-017), whose CRL listing did not revoke it because it is dated
-    /// after the signing time for a reason that states no compromise (for a
-    /// TSA, RFC 3161's four, unspecified included) (TIME-015, TIME-016); left
-    /// out when there is none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub revoked_after_signing: Vec<RevokedAfterSigning>,
-}
-/// A certificate whose revocation status a CRL without nextUpdate decided.
-/// Such a CRL claims no expiry, so it is current however old it is (CRL-002);
-/// this names where the result relied on one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct DecidedWithoutNextUpdate {
-    /// SHA-256 of the certificate's DER, as its report's `sha256`: the bytes
-    /// it was decoded from (PATH-031, CRL-T109).
-    pub certificate_sha256: String,
-    /// SHA-256 of the deciding CRL's DER, as its report's `sha256`.
-    pub crl_sha256: String,
-}
-/// A CRL listing that did not revoke a timestamped signer because it is
-/// dated after the signing time, for a reason that states the key was not
-/// compromised (TIME-015), or a TSA's own certificate because it is dated
-/// after its token's time (TIME-017, in a timestamp's trust report). The
-/// result names it so that accepting a listed certificate is never silent
-/// (TIME-016).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct RevokedAfterSigning {
-    /// SHA-256 of the certificate's DER, as its report's `sha256`.
-    pub certificate_sha256: String,
-    /// SHA-256 of the DER of the CRL whose listing was discounted, as its
-    /// report's `sha256`.
-    pub crl_sha256: String,
-    /// The listing's revocationDate, in seconds since the Unix epoch.
-    pub revocation_time: u64,
-    /// The listing's invalidityDate, in seconds since the Unix epoch, when
-    /// it has one: later than the signing time too (TIME-015).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub invalidity_time: Option<u64>,
-    /// The listing's reasonCode.
-    pub reason: DatedRevocationReason,
 }
 /// A reasonCode whose revocation counts only from its date: for a
 /// timestamped signer, affiliationChanged, superseded and
@@ -1326,25 +1223,8 @@ impl fmt::Display for RevocationMethod {
         f.write_str(self.as_str())
     }
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct TrustReport {
-    /// Whole-second time at which the selected chain was validated.
-    pub validation_time: u64,
-    /// The signer has the lifetime-signing EKU, so its chain was validated at
-    /// the validation time rather than at the timestamp.
-    pub lifetime_signing: bool,
-    pub required_eku: OidReport,
-    /// The path, the signer or TSA first and the configured root last. The
-    /// first is the report `certificate` holds, and the paths of one
-    /// verification share the report of a root they end at and of a
-    /// certificate of one SignedData they pass through (LIMIT-T039); a
-    /// deserialized report holds its own.
-    pub chain: Vec<Arc<CertificateReport>>,
-    pub revocation: RevocationReport,
-}
-/// A certificate a result holds whole because it was asked to
-/// ([`VerificationBundle::include_certificates`], CLI-T021).
+/// A certificate an answer holds whole because it was asked to
+/// ([`crate::Include`], CLI-T021).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct IncludedCertificate {
@@ -1363,7 +1243,7 @@ pub struct UnverifiedCertificateChoice {
     /// Complete original DER, hex encoded. Not authenticated or used for trust.
     pub der: String,
 }
-/// The form of a verified timestamp (`TimestampReport::kind`, LIB-T016).
+/// The form of a verified timestamp ([`crate::Timestamp::kind`], LIB-T016).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum TimestampKind {
@@ -1387,39 +1267,6 @@ impl fmt::Display for TimestampKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct TimestampReport {
-    /// Exact decimal digits after the seconds, without a leading decimal point.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fractional_seconds: Option<String>,
-    pub kind: TimestampKind,
-    pub signing_time: u64,
-    /// The TSA's certificate, shared with `trust.chain`, whose first it is.
-    /// Several signers of an RDP signature may be timestamped with one
-    /// certificate of its SignedData; they share its report (LIMIT-T039). A
-    /// deserialized report holds its own.
-    pub certificate: Arc<CertificateReport>,
-    /// The TSA certificate's trust; left out in integrity-only verification,
-    /// which validates no chain.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trust: Option<TrustReport>,
-    /// The TSA's path by subject and SHA-256, the TSA first and the
-    /// configured root last: the certificates of `trust.chain`, in its
-    /// order, each named as an error names one (PATH-042). Left out in
-    /// integrity-only verification (CLI-T021).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub path: Vec<NamedCertificate>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub unverified_certificate_choices: Vec<UnverifiedCertificateChoice>,
-    /// The DER of each certificate an RFC 3161 token carries, shared with
-    /// the decoded certificates: what
-    /// [`VerificationBundle::include_certificates`] lists of a token beyond
-    /// the TSA and its path. Empty for a countersignature, whose
-    /// certificates are the signature's own.
-    #[serde(skip)]
-    pub(crate) token_certificates: HeldDer,
 }
 /// A digest algorithm, written as its lowercase OpenSSL name (LIB-T015).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -1460,61 +1307,6 @@ pub struct DigestReport {
     pub algorithm: DigestAlgorithm,
     pub expected: String,
     pub computed: String,
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct SignatureReport {
-    /// The signer certificate's subject, as `certificate.subject.display`
-    /// writes it; shared as `certificate` is.
-    pub subject: Arc<str>,
-    pub digest_algorithm: DigestAlgorithm,
-    pub certificate_sha256: String,
-    /// The verified timestamp's signing time; left out for an untimestamped
-    /// signature.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timestamp: Option<u64>,
-    pub chain_trusted: bool,
-    pub revocation_checked: bool,
-    pub nested_depth: usize,
-    /// The signer's certificate, shared with `trust.chain`, whose first it
-    /// is. The signers of one SignedData (an RDP signature's) that name one
-    /// certificate share its report (LIMIT-T039); a deserialized report holds
-    /// its own.
-    pub certificate: Arc<CertificateReport>,
-    /// Every certificate the signature's SignedData carries, untrusted chain
-    /// candidates. `certificate` and those of `trust.chain` but its last are
-    /// among these reports (LIMIT-T049); the last is the configured root's
-    /// own, even when the SignedData carries that root. The signers of one
-    /// SignedData (an RDP signature's) share one list (LIMIT-T037); each lists
-    /// it when serialized, and a deserialized report holds its own.
-    pub embedded_certificates: Arc<[Arc<CertificateReport>]>,
-    /// The SignedData's certificates of other forms, shared as
-    /// `embedded_certificates` is.
-    #[serde(default, skip_serializing_if = "<[_]>::is_empty")]
-    pub unverified_certificate_choices: Arc<[UnverifiedCertificateChoice]>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub image_digest: Option<DigestReport>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub package_digest: Option<DigestReport>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub script_digest: Option<DigestReport>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub extended_digest: Option<DigestReport>,
-    /// Left out when the signature carries no page hashes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page_hashes: Option<DigestReport>,
-    /// Left out in integrity-only verification, which validates no chain.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trust: Option<TrustReport>,
-    /// The signer's path by subject and SHA-256, the signer first and the
-    /// configured root last: the certificates of `trust.chain`, in its
-    /// order, each named as an error names one (PATH-042). Left out in
-    /// integrity-only verification (CLI-T021).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub path: Vec<NamedCertificate>,
-    /// Left out for an untimestamped signature.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub timestamp_verification: Option<TimestampReport>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -1841,7 +1633,9 @@ pub struct AppxBundlePackageReport {
     pub version: String,
     pub offset: usize,
     pub size: usize,
-    pub verification: Box<VerificationBundle>,
+    /// The member's answer, as the bundle's prints it. The member's result
+    /// is [`crate::Verification::bundle_members`]'s, in this list's order.
+    pub verification: Box<Answer>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -1987,51 +1781,7 @@ pub struct CrlRetrievalReport {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub failures: Vec<CrlRetrievalFailure>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[non_exhaustive]
-pub struct VerificationBundle {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crl_retrieval: Option<CrlRetrievalReport>,
-    pub format: VerifiedFormat,
-    pub validation_time: u64,
-    pub file_sha256: String,
-    /// The signature policy this result was verified under (POLICY-001).
-    pub signature_policy: SignaturePolicy,
-    /// Whether a TSA certificate's extKeyUsage had to be critical
-    /// (TSA-003's critical-TSA-EKU policy, POLICY-005). False in integrity-only verification, which
-    /// judges no TSA certificate.
-    pub require_critical_tsa_eku: bool,
-    /// Whether a legacy Authenticode countersignature could carry contentType
-    /// id-data (POLICY-006, CMS-006). False for an RDP signature, to which
-    /// the allowance does not apply.
-    pub allow_countersignature_content_type: bool,
-    /// Every signature, primary and nested, in file order, with its own
-    /// outcome (POLICY-003).
-    pub signature_outcomes: Vec<SignatureOutcome>,
-    /// The verified signatures, in file order.
-    pub signatures: Vec<SignatureReport>,
-    /// Every CRL the trust store held when revocation was checked, used or
-    /// not, once for the result and in the store's order, a retrieved one
-    /// after the supplied; each by digest and header, with `role`
-    /// `supplied` until CRL-T002 (CRL-065), and with its `pem` once
-    /// [`VerificationBundle::include_crls`] was called (CLI-T021). Left out when revocation was not
-    /// checked or the store held none, and always in the result of an AppX
-    /// bundle's member (`appx.bundle_packages[].verification`), which was
-    /// verified under the bundle's store: the bundle's result lists it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub crls: Vec<CrlReport>,
-    /// Each distinct certificate of the verified signatures, and of the
-    /// errors of those that failed, whole, once for the result; empty, and
-    /// left out, unless
-    /// [`Self::include_certificates`] filled it (CLI-T021).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub certificates: Vec<IncludedCertificate>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rdp: Option<RdpCoverage>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub appx: Option<Box<AppxReport>>,
-}
-/// The format a verification result is for (`VerificationBundle::format`, LIB-T016).
+/// The format a verification result is for ([`crate::Verification::format`], LIB-T016).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum VerifiedFormat {
@@ -2083,108 +1833,275 @@ impl fmt::Display for VerifiedFormat {
         f.write_str(self.as_str())
     }
 }
-impl VerificationBundle {
-    /// List in `certificates` each distinct certificate of the result, by
-    /// SHA-256 and as PEM, in the order first met: of each entry of
-    /// `signatures` in turn the signer, the certificates its SignedData
-    /// carries, its path with the configured root, its timestamp's signer,
-    /// that path and the certificates an RFC 3161 token carries; then, of
-    /// each entry of `signature_outcomes` that failed, the certificates its
-    /// error names, the one it is about first; then the same of each AppX
-    /// bundle member's result, whose own `certificates` stays empty.
-    /// Certificates of other forms (`unverified_certificate_choices`) are
-    /// not listed.
-    ///
-    /// A certificate is read from its report's `der_hex`, and a token's and
-    /// an error's from what the verification held
-    /// ([`VerificationError::certificate_der`]); a result read back from
-    /// JSON holds neither. An entry `certificates` already has stays where
-    /// it is, and only a certificate it lacks is added after it, the report
-    /// of one already listed not being read: a second call changes nothing,
-    /// and one on a result read back keeps the certificates of tokens and
-    /// of errors that the result was written with.
-    ///
-    /// # Errors
-    ///
-    /// `internal_error` when the `der_hex` of a report that is read is not
-    /// hexadecimal, or is not the octets its `sha256` names, which no
-    /// report a verification makes is; `certificates` is then left as it
-    /// was.
-    pub fn include_certificates(&mut self) -> Result<(), VerificationError> {
-        let kept = self.certificates.len();
-        let mut listed = core::mem::take(&mut self.certificates);
-        let mut seen = listed.iter().map(|held| held.sha256.clone()).collect();
-        let done = self.list_certificates(&mut seen, &mut listed);
-        if done.is_err() {
-            listed.truncate(kept);
-        }
-        self.certificates = listed;
-        done
-    }
-
-    fn list_certificates(
-        &self,
-        seen: &mut alloc::collections::BTreeSet<String>,
-        listed: &mut Vec<IncludedCertificate>,
-    ) -> Result<(), VerificationError> {
-        for signature in &self.signatures {
-            list_report(seen, listed, &signature.certificate)?;
-            for certificate in signature.embedded_certificates.iter() {
-                list_report(seen, listed, certificate)?;
-            }
-            for certificate in signature.trust.iter().flat_map(|trust| &trust.chain) {
-                list_report(seen, listed, certificate)?;
-            }
-            if let Some(timestamp) = &signature.timestamp_verification {
-                list_report(seen, listed, &timestamp.certificate)?;
-                for certificate in timestamp.trust.iter().flat_map(|trust| &trust.chain) {
-                    list_report(seen, listed, certificate)?;
-                }
-                for der in &timestamp.token_certificates.0 {
-                    let sha256 = hex(&crate::crypto::Hash::Sha256.digest(der));
-                    list_der(seen, listed, &sha256, der);
-                }
-            }
-        }
-        // What the error of each entry that failed names: only it holds them.
-        let failed = self.signature_outcomes.iter();
-        for error in failed.filter_map(|outcome| outcome.error.as_ref()) {
-            for certificate in error.held_certificates() {
-                list_der(seen, listed, certificate.sha256(), certificate.der());
-            }
-        }
-        for package in self
-            .appx
-            .iter()
-            .flat_map(|appx| appx.bundle_packages.iter().flatten())
-        {
-            package.verification.list_certificates(seen, listed)?;
-        }
-        Ok(())
-    }
-
-    /// Give each entry of `crls` that has none its CRL as PEM in `pem`. An
-    /// entry that has a `pem` keeps it, so a second call writes nothing,
-    /// and an entry of a result read back from JSON keeps what it has: it
-    /// holds no DER. A result with no `crls` (revocation not checked, or no
-    /// CRL held) gains nothing.
-    pub fn include_crls(&mut self) {
-        for crl in &mut self.crls {
-            // Not written again: the old text would be held with the new.
-            if crl.pem.is_none()
-                && let Some(der) = crl.der.0.first()
-            {
-                crl.pem = Some(crate::x509::pem("X509 CRL", der));
-            }
-        }
+/// The mode one verification judged in, printed once for a result
+/// (`policy`, LIMIT-T043): no signature repeats it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Policy {
+    /// Which of the file's signatures had to verify (POLICY-001).
+    pub signatures: SignaturePolicy,
+    /// Whether a path to a configured root was required (POLICY-011).
+    pub trust: PolicyTrust,
+    /// Whether revocation was checked, and how (POLICY-008).
+    pub revocation: PolicyRevocation,
+    /// The validation time the verification was given, in seconds since the
+    /// Unix epoch. A signature's `time` says what its path was judged at.
+    pub validation_time: u64,
+    /// Whether a TSA certificate's extKeyUsage had to be critical
+    /// (TSA-003's critical-TSA-EKU policy, POLICY-005). False when no path
+    /// was required, which judges no TSA certificate.
+    pub require_critical_tsa_eku: bool,
+    /// Whether a legacy Authenticode countersignature could carry
+    /// contentType id-data (POLICY-006, CMS-006). False for an RDP
+    /// signature, to which the allowance does not apply.
+    pub allow_countersignature_content_type: bool,
+}
+/// Whether a verification required a path to a configured root
+/// (`Policy::trust`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum PolicyTrust {
+    /// Every signer and TSA needs a path to a configured root.
+    Roots,
+    /// Integrity only: no path was built, and nothing says who signed.
+    None,
+}
+/// Whether a verification checked revocation (`Policy::revocation`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum PolicyRevocation {
+    /// Every certificate of a path below its root needed a CRL that does
+    /// not list it.
+    Crl,
+    /// Not checked: disabled, or no path was required, or the file failed the
+    /// check before the first CRL request, which has no revocation (CRL-011).
+    None,
+}
+/// Which path of a signature a warning is about (`Warning`'s `path`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum WarnedPath {
+    /// The signer's path.
+    Signer,
+    /// The path of the signature's timestamp.
+    Timestamp,
+}
+/// What qualifies an answer (`warnings`, LIMIT-T043): a fact about a file
+/// or a signature that a reader of `verified` would otherwise not see. The
+/// vocabulary is open: a reader ignores a `code` it does not know.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "code", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Warning {
+    /// No path to a configured root was required (POLICY-011): the file's
+    /// signatures say nothing about who signed.
+    TrustNotChecked,
+    /// Revocation was not checked (POLICY-008, POLICY-011).
+    RevocationNotChecked,
+    /// A CRL without nextUpdate decided a certificate's status. Such a CRL
+    /// claims no expiry, so it is current however old it is (CRL-002).
+    DecidedWithoutNextUpdate {
+        /// The path the certificate is on.
+        path: WarnedPath,
+        /// SHA-256 of the certificate's DER, as `path` names it.
+        certificate_sha256: String,
+        /// SHA-256 of the deciding CRL's DER.
+        crl_sha256: String,
+    },
+    /// A CRL lists a certificate that was accepted: a timestamped signer
+    /// listed after the signing time for a reason that states no compromise
+    /// (TIME-015, TIME-016), or a TSA listed after its token's time
+    /// (TIME-017).
+    RevokedAfterSigning {
+        /// The path the certificate is on.
+        path: WarnedPath,
+        /// SHA-256 of the certificate's DER, as `path` names it.
+        certificate_sha256: String,
+        /// SHA-256 of the DER of the CRL whose listing was discounted.
+        crl_sha256: String,
+        /// The listing's revocationDate, in seconds since the Unix epoch.
+        revocation_time: u64,
+        /// The listing's invalidityDate, in seconds since the Unix epoch,
+        /// when it has one: later than the signing time too (TIME-015).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        invalidity_time: Option<u64>,
+        /// The listing's reasonCode.
+        reason: DatedRevocationReason,
+    },
+    /// An RDP file has settings its signature does not cover, which
+    /// `rdp.unsigned_settings` lists.
+    UnsignedSettings,
+    /// A package's code-integrity catalog was not verified
+    /// (`appx.code_integrity_catalog.signature_verified` is false).
+    CatalogNotVerified,
+}
+/// One digest of a file that a signature signs (`digests`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Digest {
+    pub algorithm: DigestAlgorithm,
+    /// The digest in lowercase hex: the signed value, which the file's
+    /// content was found to have.
+    pub value: String,
+}
+impl Digest {
+    pub(crate) fn new(algorithm: DigestAlgorithm, value: String) -> Self {
+        Self { algorithm, value }
     }
 }
-// Preserve convenient library indexing while returning a named domain bundle.
-impl core::ops::Deref for VerificationBundle {
-    type Target = [SignatureReport];
-    fn deref(&self) -> &Self::Target {
-        &self.signatures
-    }
+/// The digests a verified signature signs, each left out when the format
+/// or the signature has none.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Digests {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<Digest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<Digest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub script: Option<Digest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extended: Option<Digest>,
+    /// Left out when the signature carries no page hashes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_hashes: Option<Digest>,
+}
+/// What gave the time a path was judged at (`time.from`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum TimeSource {
+    /// The signature's verified timestamp (TIME-005).
+    Timestamp,
+    /// The validation time: the signature has no timestamp, or its signer
+    /// has the lifetime-signing EKU.
+    ValidationTime,
+}
+/// The time a signer's path was judged at (`time`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SignatureTime {
+    /// Whole seconds since the Unix epoch.
+    pub at: u64,
+    pub from: TimeSource,
+}
+/// A verified timestamp as an answer prints it (`timestamp`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct TimestampAnswer {
+    pub kind: TimestampKind,
+    pub signing_time: u64,
+    /// Exact decimal digits after the seconds, without a leading decimal point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fractional_seconds: Option<String>,
+    /// The TSA's certificate.
+    pub signer: NamedCertificate,
+    /// The TSA's path, the TSA first and the configured root last. Left out
+    /// when no path was required.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<NamedCertificate>,
+}
+/// One signature of a file as an answer prints it, in file order
+/// (POLICY-003).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct SignatureAnswer {
+    /// Whether this signature verified completely.
+    pub verified: bool,
+    /// 0 for a primary signature, one more for each nesting level.
+    pub nested_depth: usize,
+    /// The position, in the same list, of the signature whose
+    /// nested-signature attribute carries this one; absent for a primary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<usize>,
+    /// Of a verified signature of an accepted file, as the six members
+    /// below are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest_algorithm: Option<DigestAlgorithm>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digests: Option<Digests>,
+    /// The signer's certificate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signer: Option<NamedCertificate>,
+    /// The signer's path, the signer first and the configured root last
+    /// (PATH-012). Left out when no path was required.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub path: Vec<NamedCertificate>,
+    /// The time the path was judged at. Left out when no path was required.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<SignatureTime>,
+    /// Left out for an untimestamped signature.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<TimestampAnswer>,
+    /// Why this signature failed; absent when it verified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<VerificationError>,
+    /// What qualifies this entry, empty or not; absent only for a verified
+    /// signature of a rejected file, of which an answer prints `verified`,
+    /// `nested_depth` and `parent` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<Warning>>,
+}
+/// A CRL a result holds whole because it was asked to
+/// ([`crate::Include::crls`], CLI-T021).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct IncludedCrl {
+    /// SHA-256 of the CRL's DER, the octets `pem` holds, in lowercase hex.
+    pub sha256: String,
+    /// The CRL as a PEM `X509 CRL` block.
+    pub pem: String,
+}
+/// What `rssig verify` prints of an accepted file, beside its name
+/// (LIMIT-T043): built by [`crate::Verification::answer`]. No member is a
+/// certificate or a CRL but the two lists a caller asks for.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct Answer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crl_retrieval: Option<CrlRetrievalReport>,
+    pub format: VerifiedFormat,
+    pub file_sha256: String,
+    pub policy: Policy,
+    /// Every signature, primary and nested, in file order, the failed ones
+    /// too: read `verified` on each.
+    pub signatures: Vec<SignatureAnswer>,
+    /// What qualifies the file's answer, empty or not.
+    pub warnings: Vec<Warning>,
+    /// Every CRL the trust store held when revocation was checked, used or
+    /// not, in the store's order, a retrieved one after the supplied
+    /// (CRL-065). Written only when asked for, and never in the answer of
+    /// an AppX bundle's member, whose bundle lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crls: Vec<IncludedCrl>,
+    /// Each distinct certificate of the result, whole, once. Written only
+    /// when asked for, and never in the answer of an AppX bundle's member.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub certificates: Vec<IncludedCertificate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rdp: Option<RdpCoverage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub appx: Option<Box<AppxReport>>,
+}
+/// What `rssig verify` prints of a file a verification rejected, beside its
+/// name: built by [`crate::Rejection::answer`]. It holds no certificate or
+/// CRL, whatever was asked for.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct RejectedAnswer {
+    /// Why the file was rejected: the deciding signature's error, or the
+    /// file's own (POLICY-003).
+    pub error: VerificationError,
+    pub policy: Policy,
+    /// Every signature checked before verification stopped; absent when
+    /// the error is no signature's (POLICY-004).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signatures: Option<Vec<SignatureAnswer>>,
+    /// What qualifies the file's answer, empty or not.
+    pub warnings: Vec<Warning>,
 }
 #[cfg(feature = "std")]
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2198,17 +2115,17 @@ pub struct FileSuccess {
     pub file_hex: Option<String>,
     pub ok: bool,
     #[serde(flatten)]
-    pub verification: VerificationBundle,
+    pub answer: Answer,
 }
 #[cfg(feature = "std")]
 impl FileSuccess {
     /// A verified file: `ok` is `true`.
-    pub fn new(file: std::path::PathBuf, verification: VerificationBundle) -> Self {
+    pub fn new(file: std::path::PathBuf, answer: Answer) -> Self {
         Self {
             file,
             file_hex: None,
             ok: true,
-            verification,
+            answer,
         }
     }
 
@@ -2349,16 +2266,44 @@ pub struct FileFailure {
     pub file_hex: Option<String>,
     pub ok: bool,
     pub error: VerificationError,
+    /// The mode the verification judged in; absent, as the two members
+    /// below are, when no verification is behind the failure: an
+    /// unreadable file, a refused option, a host limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<Policy>,
+    /// Every signature checked before verification stopped; absent when
+    /// the error is no signature's (POLICY-004).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signatures: Option<Vec<SignatureAnswer>>,
+    /// What qualifies the file's answer, empty or not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warnings: Option<Vec<Warning>>,
 }
 #[cfg(feature = "std")]
 impl FileFailure {
-    /// A failed file: `ok` is `false`.
+    /// A failed file with no verification behind it: `ok` is `false`.
     pub fn new(file: std::path::PathBuf, error: VerificationError) -> Self {
         Self {
             file,
             file_hex: None,
             ok: false,
             error,
+            policy: None,
+            signatures: None,
+            warnings: None,
+        }
+    }
+
+    /// A file a verification rejected: `ok` is `false`.
+    pub fn rejected(file: std::path::PathBuf, answer: RejectedAnswer) -> Self {
+        Self {
+            file,
+            file_hex: None,
+            ok: false,
+            error: answer.error,
+            policy: Some(answer.policy),
+            signatures: answer.signatures,
+            warnings: Some(answer.warnings),
         }
     }
 
@@ -2387,7 +2332,7 @@ pub enum ParseFileResult {
 }
 
 /// The `schema_version` every report document writes.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -2435,64 +2380,6 @@ impl fmt::Display for CommandName {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
-}
-/// List the certificate `der`, whose SHA-256 is `sha256`, unless `seen` has
-/// it.
-fn list_der(
-    seen: &mut alloc::collections::BTreeSet<String>,
-    listed: &mut Vec<IncludedCertificate>,
-    sha256: &str,
-    der: &[u8],
-) {
-    if seen.insert(sha256.into()) {
-        listed.push(IncludedCertificate {
-            sha256: sha256.into(),
-            pem: crate::x509::pem("CERTIFICATE", der),
-        });
-    }
-}
-/// List the certificate of `report` unless `seen` has its SHA-256.
-fn list_report(
-    seen: &mut alloc::collections::BTreeSet<String>,
-    listed: &mut Vec<IncludedCertificate>,
-    report: &CertificateReport,
-) -> Result<(), VerificationError> {
-    if seen.contains(&report.sha256) {
-        return Ok(());
-    }
-    let refused = |message: &'static str| {
-        VerificationError::new(ErrorCode::InternalError, Stage::Certificate, message)
-            .detail("sha256", report.sha256.as_str())
-    };
-    let der = unhex(&report.der_hex)
-        .ok_or_else(|| refused("a certificate report's der_hex is not hexadecimal"))?;
-    // An entry's `sha256` is of the octets its `pem` holds.
-    if hex(&crate::crypto::Hash::Sha256.digest(&der)) != report.sha256 {
-        return Err(refused(
-            "a certificate report's der_hex is not the certificate its sha256 names",
-        ));
-    }
-    list_der(seen, listed, &report.sha256, &der);
-    Ok(())
-}
-/// The octets `text` writes in hex, two digits a byte in either case, or
-/// `None` when it is anything else. They are held in exactly their room:
-/// collected through an `Option`, a vector grows by doubling.
-pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
-    let digit = |byte: u8| {
-        char::from(byte)
-            .to_digit(16)
-            .and_then(|d| u8::try_from(d).ok())
-    };
-    let (pairs, odd) = text.as_bytes().as_chunks::<2>();
-    if !odd.is_empty() {
-        return None;
-    }
-    let mut octets = Vec::with_capacity(pairs.len());
-    for [high, low] in pairs {
-        octets.push(digit(*high)? << 4 | digit(*low)?);
-    }
-    Some(octets)
 }
 /// `bytes` as lowercase hex, two digits a byte. Written from a table, not
 /// a `format!` per byte, as a report holds the DER of every certificate it
@@ -2754,9 +2641,10 @@ mod tests {
     fn detail_values_are_those_serde_json_wrote_before() {
         use super::{
             CrlRetrievalArtifact, CrlRetrievalFailure, CrlRetrievalReport, CrlSourceErrorKind,
-            DigestAlgorithm, DigestReport, NamedCertificate, ProblemDetails, SignatureOutcome,
-            SignaturePolicy,
+            DigestAlgorithm, DigestReport, NamedCertificate, Policy, PolicyRevocation, PolicyTrust,
+            ProblemDetails, SignaturePolicy,
         };
+        use crate::result::{Rejection, Signature};
         use serde_json::{Value, to_value};
         fn same<T: serde::Serialize>(value: T, converted: impl Into<Value>) {
             assert_eq!(converted.into(), to_value(value).unwrap());
@@ -2832,17 +2720,36 @@ mod tests {
             message: "y".to_owned(),
             details,
             causes: vec!["outer".to_owned(), "inner".to_owned()],
-            signature_policy: Some(SignaturePolicy::Any),
-            signature_outcomes: Some(vec![SignatureOutcome {
-                nested_depth: 1,
-                parent: Some(0),
-                verified: false,
-                error: Some(nested),
-            }]),
+            signatures: Some(vec![Signature::failed(1, Some(0), nested.clone())]),
             carried: None,
         };
         same(&error, &error);
-        same(error.clone(), error);
+        same(error.clone(), error.clone());
+        // The signatures an error carries are written beside it, by the
+        // rejection that takes them, and never inside it.
+        let written = to_value(&error).unwrap();
+        assert!(written.get("signatures").is_none(), "{written}");
+        let policy = Policy {
+            signatures: SignaturePolicy::Any,
+            trust: PolicyTrust::Roots,
+            revocation: PolicyRevocation::Crl,
+            validation_time: 1_800_000_000,
+            require_critical_tsa_eku: false,
+            allow_countersignature_content_type: false,
+        };
+        let answer = to_value(Rejection::new(error, policy).answer()).unwrap();
+        assert_eq!(answer["error"], written);
+        assert_eq!(answer["policy"]["signatures"], "any");
+        assert_eq!(
+            answer["signatures"],
+            serde_json::json!([{
+                "verified": false,
+                "nested_depth": 1,
+                "parent": 0,
+                "error": to_value(&nested).unwrap(),
+                "warnings": [],
+            }])
+        );
     }
 
     /// A parser error under contexts reports those contexts in front of its own

@@ -1,4 +1,5 @@
 use super::support::*;
+use rssig_engine::domain::{PolicyRevocation, PolicyTrust};
 
 #[test]
 fn cab_trusted() {
@@ -18,12 +19,11 @@ fn cab_trusted() {
     expect_success(&output);
     let bundle = output.success();
     assert_eq!(bundle.format.as_str(), "cab_authenticode");
-    assert!(
-        bundle
-            .signatures
-            .iter()
-            .all(|s| s.image_digest.is_none() && s.package_digest.is_some())
-    );
+    assert!(bundle.signatures.iter().all(|s| {
+        s.digests
+            .as_ref()
+            .is_some_and(|d| d.image.is_none() && d.package.is_some())
+    }));
 }
 
 #[test]
@@ -35,12 +35,11 @@ fn cab_integrity() {
     expect_success(&output);
     let bundle = output.success();
     assert_eq!(bundle.format.as_str(), "cab_authenticode");
-    assert!(
-        bundle
-            .signatures
-            .iter()
-            .all(|s| s.image_digest.is_none() && s.package_digest.is_some())
-    );
+    assert!(bundle.signatures.iter().all(|s| {
+        s.digests
+            .as_ref()
+            .is_some_and(|d| d.image.is_none() && d.package.is_some())
+    }));
 }
 
 #[test]
@@ -61,12 +60,11 @@ fn cab_sha384() {
     expect_success(&output);
     let bundle = output.success();
     assert_eq!(bundle.format.as_str(), "cab_authenticode");
-    assert!(
-        bundle
-            .signatures
-            .iter()
-            .all(|s| s.image_digest.is_none() && s.package_digest.is_some())
-    );
+    assert!(bundle.signatures.iter().all(|s| {
+        s.digests
+            .as_ref()
+            .is_some_and(|d| d.image.is_none() && d.package.is_some())
+    }));
 }
 
 #[test]
@@ -87,12 +85,11 @@ fn cab_sha512() {
     expect_success(&output);
     let bundle = output.success();
     assert_eq!(bundle.format.as_str(), "cab_authenticode");
-    assert!(
-        bundle
-            .signatures
-            .iter()
-            .all(|s| s.image_digest.is_none() && s.package_digest.is_some())
-    );
+    assert!(bundle.signatures.iter().all(|s| {
+        s.digests
+            .as_ref()
+            .is_some_and(|d| d.image.is_none() && d.package.is_some())
+    }));
 }
 
 #[test]
@@ -139,12 +136,11 @@ fn cab_sha1_allowed() {
     expect_success(&output);
     let bundle = output.success();
     assert_eq!(bundle.format.as_str(), "cab_authenticode");
-    assert!(
-        bundle
-            .signatures
-            .iter()
-            .all(|s| s.image_digest.is_none() && s.package_digest.is_some())
-    );
+    assert!(bundle.signatures.iter().all(|s| {
+        s.digests
+            .as_ref()
+            .is_some_and(|d| d.image.is_none() && d.package.is_some())
+    }));
 }
 
 #[test]
@@ -165,12 +161,11 @@ fn cab_nested() {
     expect_success(&output);
     let bundle = output.success();
     assert_eq!(bundle.format.as_str(), "cab_authenticode");
-    assert!(
-        bundle
-            .signatures
-            .iter()
-            .all(|s| s.image_digest.is_none() && s.package_digest.is_some())
-    );
+    assert!(bundle.signatures.iter().all(|s| {
+        s.digests
+            .as_ref()
+            .is_some_and(|d| d.image.is_none() && d.package.is_some())
+    }));
 }
 
 #[test]
@@ -191,12 +186,11 @@ fn cab_rfc3161() {
     expect_success(&output);
     let bundle = output.success();
     assert_eq!(bundle.format.as_str(), "cab_authenticode");
-    assert!(
-        bundle
-            .signatures
-            .iter()
-            .all(|s| s.image_digest.is_none() && s.package_digest.is_some())
-    );
+    assert!(bundle.signatures.iter().all(|s| {
+        s.digests
+            .as_ref()
+            .is_some_and(|d| d.image.is_none() && d.package.is_some())
+    }));
 }
 
 #[test]
@@ -217,12 +211,11 @@ fn cab_countersignature() {
     expect_success(&output);
     let bundle = output.success();
     assert_eq!(bundle.format.as_str(), "cab_authenticode");
-    assert!(
-        bundle
-            .signatures
-            .iter()
-            .all(|s| s.image_digest.is_none() && s.package_digest.is_some())
-    );
+    assert!(bundle.signatures.iter().all(|s| {
+        s.digests
+            .as_ref()
+            .is_some_and(|d| d.image.is_none() && d.package.is_some())
+    }));
 }
 
 #[test]
@@ -587,13 +580,22 @@ fn cab_independent_jsign() {
     let output = run_fixture("cab-independent-jsign.cab", INTEGRITY);
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "cab_authenticode");
+    let policy = &output.success().policy;
+    assert_eq!(policy.trust, PolicyTrust::None);
+    assert_eq!(policy.revocation, PolicyRevocation::None);
     let signature = &output.success().signatures[0];
-    assert!(!signature.chain_trusted);
-    assert!(!signature.revocation_checked);
-    let digest = signature.package_digest.as_ref().unwrap();
-    assert_eq!(digest.expected, digest.computed);
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    let verification = verify_library_as("cab-independent-jsign.cab", INTEGRITY).unwrap();
     assert_eq!(
-        signature.certificate.subject.common_names,
+        verification
+            .verified()
+            .next()
+            .unwrap()
+            .signer()
+            .subject()
+            .common_names,
         ["rssig independent MSI test signer"]
     );
 }

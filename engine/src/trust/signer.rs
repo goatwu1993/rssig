@@ -1,7 +1,7 @@
 //! What a chain asks of the signer itself: its KeyUsage and extKeyUsage, the
 //! signing time it is judged at, and the failures that need no path.
 use super::{TIME_STAMPING, issued_after, not_before};
-use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::domain::{ErrorCode, Stage, TimeSource, VerificationError};
 use crate::report::DecodedCertificate;
 use alloc::string::ToString;
 use anyhow::Result;
@@ -102,7 +102,7 @@ pub(crate) struct SigningTime<'a> {
 
 impl<'a> SigningTime<'a> {
     /// The signing time a verified timestamp reports.
-    pub(crate) fn of(timestamp: &'a crate::domain::TimestampReport) -> Self {
+    pub(crate) fn of(timestamp: &'a crate::result::Timestamp) -> Self {
         Self {
             seconds: timestamp.signing_time,
             fraction: timestamp.fractional_seconds.as_deref(),
@@ -126,12 +126,19 @@ pub(super) struct SignerRequirements {
     pub(super) eku_free: bool,
     /// The time the builder validates the path at.
     pub(super) validation_time: u64,
+    /// What gave `validation_time`.
+    time_from: TimeSource,
     /// The signing time, only for a lifetime-signing signer.
     pub(super) lifetime_signed_at: Option<u64>,
     pub(super) now: u64,
 }
 
 impl SignerRequirements {
+    /// What gave the time the path is validated at.
+    pub(super) fn time_from(&self) -> TimeSource {
+        self.time_from
+    }
+
     pub(super) fn check(
         leaf: &DecodedCertificate,
         eku: &'static [u8],
@@ -226,11 +233,12 @@ impl SignerRequirements {
     ) -> Result<Self> {
         // A lifetime-signing signer is not extended by its timestamp: the chain
         // must be valid at the validation time, as well as at the signing time.
-        let validation_time = match signing_time {
-            Some(at) if !lifetime_signing => at,
-            _ => now,
+        let (validation_time, time_from) = match signing_time {
+            Some(at) if !lifetime_signing => (at, TimeSource::Timestamp),
+            _ => (now, TimeSource::ValidationTime),
         };
         Ok(Self {
+            time_from,
             eku_oid: ::der::asn1::ObjectIdentifier::from_bytes(eku).map_err(crate::compat_error)?,
             lifetime_signing,
             eku_free,

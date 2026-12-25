@@ -1,10 +1,14 @@
 #![cfg(feature = "verify")]
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
+#[path = "common/whole.rs"]
+mod whole;
 use rssig_engine::{
-    TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind, TrustStore, VerifyOptions, parse::Pe,
+    Include, TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind, TrustStore, Verification,
+    VerifyOptions, parse::Pe,
 };
 use std::error::Error;
+use whole::Whole;
 
 // Pins the trust-loading signatures to `TrustLoadError`. It guards these three
 // loaders only (the application's OS adapter feeds `from_system_roots`); docs/architecture.md states the crate-wide rule that `anyhow` stays internal.
@@ -90,17 +94,23 @@ fn verification_can_repeat_after_success_and_policy_failure() {
         .unwrap();
     let trusted = VerifyOptions::trusted(&store, 1800000000);
     let integrity = VerifyOptions::integrity_only(1800000000);
-    let first = serde_json::to_value(rssig_engine::verify(bytes, &integrity).unwrap()).unwrap();
+    let first = rssig_engine::verify(bytes, &integrity).unwrap().whole();
     assert_eq!(
-        rssig_engine::verify(bytes, &trusted).unwrap_err().code,
+        rssig_engine::verify(bytes, &trusted)
+            .unwrap_err()
+            .error()
+            .code,
         rssig_engine::domain::ErrorCode::RevocationUnknown
     );
     assert_eq!(
-        serde_json::to_value(rssig_engine::verify(bytes, &integrity).unwrap()).unwrap(),
+        rssig_engine::verify(bytes, &integrity).unwrap().whole(),
         first
     );
     assert_eq!(parsed.signature().unwrap(), original_signature);
-    assert_eq!(first["signatures"][0]["chain_trusted"], false);
+    let (answer, _) = first;
+    assert_eq!(answer["policy"]["trust"], "none");
+    assert_eq!(answer["signatures"][0]["verified"], true);
+    assert!(answer["signatures"][0].get("path").is_none());
 }
 
 #[test]
@@ -115,34 +125,40 @@ fn reusable_package_adapters_recover_after_policy_failure() {
         rssig_engine::parse::Msi::parse(include_bytes!("../../tests/fixtures/msi-good-pe64.msi"))
             .unwrap();
     let msi_signature = msi.signature().to_vec();
-    let first =
-        serde_json::to_value(rssig_engine::verify_parsed_msi(&mut msi, &integrity).unwrap())
-            .unwrap();
+    let first = rssig_engine::verify_parsed_msi(&mut msi, &integrity)
+        .unwrap()
+        .whole();
     assert_eq!(
         rssig_engine::verify_parsed_msi(&mut msi, &trusted)
             .unwrap_err()
+            .error()
             .code,
         rssig_engine::domain::ErrorCode::RevocationUnknown
     );
     assert_eq!(
-        serde_json::to_value(rssig_engine::verify_parsed_msi(&mut msi, &integrity).unwrap())
-            .unwrap(),
+        rssig_engine::verify_parsed_msi(&mut msi, &integrity)
+            .unwrap()
+            .whole(),
         first
     );
     assert_eq!(msi.signature(), msi_signature);
     let appx =
         rssig_engine::parse::Appx::parse(include_bytes!("../../tests/fixtures/good.msix")).unwrap();
     let signature_pointer = appx.signature().as_ptr();
-    let first =
-        serde_json::to_value(rssig_engine::verify_parsed_appx(&appx, &integrity).unwrap()).unwrap();
+    let first = rssig_engine::verify_parsed_appx(&appx, &integrity)
+        .unwrap()
+        .whole();
     assert_eq!(
         rssig_engine::verify_parsed_appx(&appx, &trusted)
             .unwrap_err()
+            .error()
             .code,
         rssig_engine::domain::ErrorCode::RevocationUnknown
     );
     assert_eq!(
-        serde_json::to_value(rssig_engine::verify_parsed_appx(&appx, &integrity).unwrap()).unwrap(),
+        rssig_engine::verify_parsed_appx(&appx, &integrity)
+            .unwrap()
+            .whole(),
         first
     );
     assert_eq!(appx.signature().as_ptr(), signature_pointer);
@@ -171,12 +187,14 @@ fn digest_algorithm_serializes_as_its_documented_name() {
     }
 }
 
-/// LIB-T012: a certificate or CRL report leaves out a value it does not have,
-/// never writing `null`, and the library reads its own output back.
+/// LIB-T012: a certificate report, or what a failure holds of a CRL, leaves
+/// out a value it does not have, never writing `null`, and the library reads
+/// its own output back; a CRL an answer lists has no value to leave out.
 #[test]
 fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
     use rssig_engine::domain::{
-        BasicConstraintsReport, CertificateReport, CrlReport, DistinguishedName, OidReport,
+        BasicConstraintsReport, CertificateReport, DistinguishedName, FailureCrlReport,
+        IncludedCrl, OidReport,
     };
     // The report structs are `#[non_exhaustive]` (LIB-T014), so a consumer
     // builds one by reading its JSON, not with a struct literal.
@@ -231,7 +249,7 @@ fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
     let back: BasicConstraintsReport = serde_json::from_value(json).unwrap();
     assert!(back.path_length.is_none());
 
-    let crl: CrlReport = serde_json::from_value(serde_json::json!({
+    let crl: FailureCrlReport = serde_json::from_value(serde_json::json!({
         "sha256": "",
         "issuer": name,
         "this_update": 0,
@@ -242,16 +260,30 @@ fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
     .unwrap();
     let json = serde_json::to_value(&crl).unwrap();
     assert!(json.get("next_update").is_none(), "{json}");
-    let back: CrlReport = serde_json::from_value(json.clone()).unwrap();
+    let back: FailureCrlReport = serde_json::from_value(json.clone()).unwrap();
     assert!(back.next_update.is_none());
     assert_eq!(serde_json::to_value(&back).unwrap(), json);
+
+    // A CRL object reads `None` for a nextUpdate the CRL does not have.
+    let without = include_bytes!("../../tests/fixtures/crl-root-no-next-update.crl");
+    let without = rssig_engine::x509::Crl::from_der(without).unwrap();
+    assert!(without.next_update().is_none());
+    // An answer's entry of a CRL has both its members, and reads back.
+    let listed = serde_json::json!({"sha256": without.sha256(), "pem": without.to_pem()});
+    let back: IncludedCrl = serde_json::from_value(listed.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&back).unwrap(), listed);
+    for member in ["sha256", "pem"] {
+        let mut lacking = listed.clone();
+        lacking.as_object_mut().unwrap().remove(member);
+        assert!(serde_json::from_value::<IncludedCrl>(lacking).is_err());
+    }
 }
 
 /// CRL-065: what a failure holds of a CRL reads back whether it is whole or
-/// cut, and a whole one is a `CrlReport` too.
+/// cut.
 #[test]
 fn a_failures_crl_and_entries_read_back_whole_or_cut() {
-    use rssig_engine::domain::{CrlReport, FailureCrlReport, RevokedCertificateReport};
+    use rssig_engine::domain::{FailureCrlReport, RevokedCertificateReport};
     let crl = |issuer: &str, value: &str| {
         let json = format!(
             r#"{{"sha256": "aa", {issuer}, "this_update": 0, "role": "supplied",
@@ -282,18 +314,16 @@ fn a_failures_crl_and_entries_read_back_whole_or_cut() {
         let back: RevokedCertificateReport = serde_json::from_value(entry.clone()).unwrap();
         assert_eq!(serde_json::to_value(&back).unwrap(), entry);
     }
-    let back: CrlReport = serde_json::from_value(whole.clone()).unwrap();
-    assert_eq!(serde_json::to_value(&back).unwrap(), whole);
-    assert!(serde_json::from_value::<CrlReport>(cut).is_err());
 }
 
-/// LIB-T013: a signature, timestamp or revocation report leaves out a value it
-/// does not have, and the library's own types read that output back.
+/// LIB-T013: a signature or a timestamp of an answer leaves out a value it
+/// does not have, and the library's own types read that output back; a
+/// path's revocation has no method when it was not checked.
 #[test]
 fn absent_signature_timestamp_and_revocation_values_are_omitted_and_read_back() {
-    use rssig_engine::domain::{RevocationStatus, VerificationBundle};
+    use rssig_engine::domain::{Answer, PolicyRevocation, RevocationStatus};
     let read_back = |json: &serde_json::Value| {
-        let back: VerificationBundle = serde_json::from_value(json.clone()).unwrap();
+        let back: Answer = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(&serde_json::to_value(&back).unwrap(), json);
         back
     };
@@ -307,47 +337,55 @@ fn absent_signature_timestamp_and_revocation_values_are_omitted_and_read_back() 
         .unwrap();
     let mut options = VerifyOptions::trusted(&store, 1800000000);
     options.check_revocation = false;
-    let json = serde_json::to_value(rssig_engine::verify(bytes, &options).unwrap()).unwrap();
+    let verification = rssig_engine::verify(bytes, &options).unwrap();
+    let json = serde_json::to_value(verification.answer(Include::none())).unwrap();
     let signature = &json["signatures"][0];
-    for field in ["timestamp", "timestamp_verification", "page_hashes"] {
-        assert!(signature.get(field).is_none(), "{field} is written");
-    }
-    let revocation = &signature["trust"]["revocation"];
-    assert_eq!(revocation["status"], "not_checked");
-    assert!(revocation.get("method").is_none(), "{revocation}");
+    assert!(signature.get("timestamp").is_none(), "timestamp is written");
+    assert!(signature["digests"]["image"].is_object(), "{signature}");
+    let digests = signature["digests"].as_object().unwrap();
+    assert!(
+        !digests.contains_key("page_hashes"),
+        "page_hashes is written"
+    );
+    assert_eq!(json["policy"]["revocation"], "none");
+    assert!(!json.to_string().contains("null"), "{json}");
     let back = read_back(&json);
     let signature = &back.signatures[0];
-    assert!(signature.timestamp.is_none() && signature.timestamp_verification.is_none());
-    assert!(signature.page_hashes.is_none());
-    let revocation = &signature.trust.as_ref().unwrap().revocation;
+    assert!(signature.timestamp.is_none());
+    assert!(signature.digests.as_ref().unwrap().page_hashes.is_none());
+    assert_eq!(back.policy.revocation, PolicyRevocation::None);
+    let verified = verification.signatures()[0].result().unwrap();
+    assert!(verified.timestamp().is_none() && verified.digests().page_hashes.is_none());
+    let revocation = verified.path().unwrap().revocation();
     assert!(matches!(revocation.status, RevocationStatus::NotChecked));
     assert!(revocation.method.is_none());
 
     // Timestamped, integrity only: no trust for the signature or its timestamp.
     let bytes = include_bytes!("../../tests/fixtures/tsa-good.exe");
     let integrity = VerifyOptions::integrity_only(1800000000);
-    let json = serde_json::to_value(rssig_engine::verify(bytes, &integrity).unwrap()).unwrap();
+    let verification = rssig_engine::verify(bytes, &integrity).unwrap();
+    let json = serde_json::to_value(verification.answer(Include::none())).unwrap();
     let signature = &json["signatures"][0];
-    assert!(signature.get("trust").is_none(), "{signature}");
-    let timestamp = &signature["timestamp_verification"];
+    for field in ["path", "time"] {
+        assert!(signature.get(field).is_none(), "{field}: {signature}");
+    }
+    let timestamp = &signature["timestamp"];
     assert_eq!(timestamp["kind"], "rfc3161");
-    assert!(timestamp.get("trust").is_none(), "{timestamp}");
+    assert!(timestamp.get("path").is_none(), "{timestamp}");
+    assert!(!json.to_string().contains("null"), "{json}");
     let back = read_back(&json);
     let signature = &back.signatures[0];
-    assert!(signature.trust.is_none());
-    assert!(signature.timestamp.is_some());
-    assert!(
-        signature
-            .timestamp_verification
-            .as_ref()
-            .unwrap()
-            .trust
-            .is_none()
-    );
+    assert!(signature.path.is_empty() && signature.time.is_none());
+    assert!(signature.timestamp.as_ref().unwrap().path.is_empty());
+    let verified = verification.signatures()[0].result().unwrap();
+    assert!(verified.path().is_none() && verified.time().is_none());
+    assert!(verified.timestamp().unwrap().path().is_none());
 
     // A timestamp in the future without a fraction leaves the fraction out.
     let bytes = include_bytes!("../../tests/fixtures/bad-future-timestamp.exe");
-    let error = rssig_engine::verify(bytes, &integrity).unwrap_err();
+    let error = rssig_engine::verify(bytes, &integrity)
+        .unwrap_err()
+        .into_error();
     assert_eq!(
         error.code,
         rssig_engine::domain::ErrorCode::TimestampInFuture
@@ -360,16 +398,63 @@ fn absent_signature_timestamp_and_revocation_values_are_omitted_and_read_back() 
     );
 }
 
+/// The SHA-256 of each distinct certificate `verification` gives, in the
+/// order [`Verification::answer`] documents for `certificates`: of each
+/// verified signature in turn the signer, the certificates its SignedData
+/// carries, its path with the configured root, its timestamp's signer, that
+/// path and the certificates an RFC 3161 token carries; then, with
+/// `members`, the same of each bundle member. A signature that failed is
+/// refused: what its error names is not read here.
+fn documented_order(verification: &Verification, members: bool) -> Vec<String> {
+    fn list(verification: &Verification, members: bool, listed: &mut Vec<String>) {
+        let mut add = |certificate: &rssig_engine::x509::Certificate| {
+            let sha256 = certificate.sha256().to_owned();
+            if !listed.contains(&sha256) {
+                listed.push(sha256);
+            }
+        };
+        for signature in verification.signatures() {
+            let signature = signature.result().expect("every signature verified");
+            add(signature.signer());
+            signature.certificates().iter().for_each(&mut add);
+            let path = signature.path().into_iter();
+            path.flat_map(|path| path.certificates()).for_each(&mut add);
+            if let Some(timestamp) = signature.timestamp() {
+                add(timestamp.signer());
+                let path = timestamp.path().into_iter();
+                path.flat_map(|path| path.certificates()).for_each(&mut add);
+                timestamp.certificates().iter().for_each(&mut add);
+            }
+        }
+        if members {
+            for member in verification.bundle_members() {
+                list(member, members, listed);
+            }
+        }
+    }
+    let mut listed = Vec::new();
+    list(verification, members, &mut listed);
+    listed
+}
+
+/// The SHA-256 of each certificate an answer of `verification` lists when
+/// asked for them, in the answer's order.
+fn listed_certificates(verification: &Verification) -> Vec<String> {
+    let answer = verification.answer(Include::none().certificates(true));
+    let listed = answer.certificates.into_iter();
+    listed.map(|certificate| certificate.sha256).collect()
+}
+
 /// CLI-T021: a verified signature and timestamp name their path in `path`,
-/// left out without `trust`; `include_certificates` and `include_crls` add
-/// `certificates` and each CRL's `pem`, left out until asked; all are read
-/// back. A result read back holds the reports alone: no CRL's octets, and no
-/// certificate that only a timestamp token carried.
+/// left out without a path; an answer asked for them (`Include`) lists
+/// `certificates` and `crls`, left out until asked; all are read back. The
+/// list is made of the objects the result holds, in the documented order,
+/// each once.
 #[test]
 fn a_path_included_certificates_and_crl_pem_are_left_out_when_absent_and_read_back() {
-    use rssig_engine::domain::{ErrorCode, Stage, VerificationBundle};
+    use rssig_engine::domain::Answer;
     let read_back = |json: &serde_json::Value| {
-        let back: VerificationBundle = serde_json::from_value(json.clone()).unwrap();
+        let back: Answer = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(&serde_json::to_value(&back).unwrap(), json);
         back
     };
@@ -382,344 +467,211 @@ fn a_path_included_certificates_and_crl_pem_are_left_out_when_absent_and_read_ba
         .unwrap();
     let options = VerifyOptions::trusted(&store, 1800000000);
     let bytes = include_bytes!("../../tests/fixtures/tsa-good.exe");
+    let with_certificates = Include::none().certificates(true);
+    let everything = with_certificates.crls(true);
 
-    // Not asked: no `certificates`, no `pem`, and a path of each.
-    let plain = serde_json::to_value(rssig_engine::verify(bytes, &options).unwrap()).unwrap();
+    // Not asked: no `certificates`, no `crls`, and a path of each.
+    let verification = rssig_engine::verify(bytes, &options).unwrap();
+    let plain = serde_json::to_value(verification.answer(Include::none())).unwrap();
     assert!(plain.get("certificates").is_none(), "{plain}");
-    assert!(plain["crls"][0].get("pem").is_none(), "{plain}");
+    assert!(plain.get("crls").is_none(), "{plain}");
     let signature = &plain["signatures"][0];
     assert_eq!(signature["path"][1]["subject"], "CN=rssig test root");
-    let timestamp = &signature["timestamp_verification"];
+    let timestamp = &signature["timestamp"];
     assert_eq!(timestamp["path"][0]["subject"], "CN=rssig test TSA");
     let back = read_back(&plain);
-    assert!(back.certificates.is_empty() && back.crls[0].pem.is_none());
+    assert!(back.certificates.is_empty() && back.crls.is_empty());
     assert_eq!(back.signatures[0].path.len(), 2);
     assert_eq!(
         back.signatures[0].path[0].subject.as_deref(),
         Some("CN=rssig test publisher")
     );
-    let stamp = back.signatures[0].timestamp_verification.as_ref().unwrap();
+    let stamp = back.signatures[0].timestamp.as_ref().unwrap();
     assert_eq!(stamp.path.len(), 2);
 
-    // Asked: both are written and read back, and a second call lists the same.
-    let mut included = rssig_engine::verify(bytes, &options).unwrap();
-    included.include_certificates().unwrap();
-    included.include_crls();
+    // Asked: both are written and read back, and a second answer lists the
+    // same.
+    let included = verification.answer(everything);
     let listed = included.certificates.clone();
     assert_eq!(listed.len(), 3);
-    included.include_certificates().unwrap();
-    assert_eq!(included.certificates, listed);
+    assert_eq!(verification.answer(everything).certificates, listed);
     let with = serde_json::to_value(&included).unwrap();
     assert_eq!(with["certificates"].as_array().unwrap().len(), 3);
     let pem = with["crls"][0]["pem"].as_str().unwrap();
     assert!(pem.starts_with("-----BEGIN X509 CRL-----\n"), "{pem}");
-    // A second call writes no CRL again: the text is the one it was, where
-    // a new one would be held beside it while it was written.
-    let written = included.crls[0].pem.as_ref().unwrap().as_ptr();
-    included.include_crls();
-    let again = included.crls[0].pem.as_ref().unwrap();
-    assert!(core::ptr::eq(written, again.as_ptr()) && again == pem);
-    let mut back = read_back(&with);
+    // The CRL is the one the result holds, written as its PEM each time.
+    assert_eq!(verification.crls().len(), 1);
+    assert_eq!(with["crls"][0]["sha256"], verification.crls()[0].sha256());
+    assert_eq!(pem, verification.crls()[0].to_pem());
+    assert_eq!(verification.answer(everything).crls, included.crls);
+    let back = read_back(&with);
     assert_eq!(back.certificates, listed);
-    assert_eq!(back.crls[0].pem.as_deref(), Some(pem));
-    // Read back, an entry holds no DER, and keeps the PEM it has.
-    back.include_crls();
-    assert_eq!(back.crls[0].pem.as_deref(), Some(pem));
-
-    // A result read back: its reports give the certificates, nothing gives
-    // a CRL's octets.
-    let mut read = read_back(&plain);
-    read.include_crls();
-    assert!(read.crls[0].pem.is_none());
-    read.include_certificates().unwrap();
-    assert_eq!(read.certificates, listed);
+    assert_eq!(back.crls[0].pem, pem);
+    // Each is asked for alone.
+    let alone = verification.answer(with_certificates);
+    assert!(alone.certificates == listed && alone.crls.is_empty());
+    let alone = verification.answer(Include::none().crls(true));
+    assert!(alone.certificates.is_empty() && alone.crls == included.crls);
+    // Each entry is a certificate the result gives, as its PEM.
+    let signer = verification.signatures()[0].result().unwrap().signer();
+    assert_eq!(
+        (listed[0].sha256.as_str(), &listed[0].pem),
+        (signer.sha256(), &signer.to_pem())
+    );
 
     // The certificate only a timestamp token carried is held by the
-    // verification's result, and by none read back.
+    // verification's result, which lists it after the TSA's path: the
+    // signer, its root, the TSA, whose path ends at the same root, and the
+    // token's other.
     let token = include_bytes!("../../tests/fixtures/good-rfc3161-token-unused-certificate.msix");
-    let mut made = rssig_engine::verify(token, &options).unwrap();
-    let mut read = read_back(&serde_json::to_value(&made).unwrap());
-    made.include_certificates().unwrap();
-    read.include_certificates().unwrap();
-    assert_eq!(made.certificates.len(), 4);
-    assert_eq!(read.certificates, made.certificates[..3]);
-    // Written with it, a result read back keeps it: another call adds what
-    // the list lacks and takes nothing out.
-    let mut again = read_back(&serde_json::to_value(&made).unwrap());
-    again.include_certificates().unwrap();
-    assert_eq!(again.certificates, made.certificates);
-    // And one that lacks an entry in the middle gains it at the end.
-    again.certificates.remove(1);
-    again.include_certificates().unwrap();
-    let order = |at: &[usize]| -> Vec<_> { at.iter().map(|n| &made.certificates[*n]).collect() };
-    assert_eq!(
-        again.certificates.iter().collect::<Vec<_>>(),
-        order(&[0, 2, 3, 1])
-    );
-
-    // The TSA's path is listed after the TSA: here its root is given the
-    // report of a certificate nothing else of the result holds, as a TSA
-    // under a root of its own has it.
-    let elsewhere = VerifyOptions::integrity_only(1800000000);
-    let elsewhere = rssig_engine::verify(
-        include_bytes!("../../tests/fixtures/good-path-basic.exe"),
-        &elsewhere,
-    );
-    let elsewhere = elsewhere.unwrap().signatures.remove(0).certificate;
-    // And before what the token carries on no path: asked of the result the
-    // verification made, which holds the token's certificates.
-    let mut made = rssig_engine::verify(token, &options).unwrap();
-    made.include_certificates().unwrap();
-    let before: Vec<_> = made.certificates.drain(..).map(|c| c.sha256).collect();
-    let stamp = made.signatures[0].timestamp_verification.as_mut().unwrap();
-    let chain = &mut stamp.trust.as_mut().unwrap().chain;
-    assert_eq!(
-        (chain.len(), chain[1].sha256.as_str()),
-        (2, before[1].as_str())
-    );
-    chain[1] = elsewhere.clone();
-    made.include_certificates().unwrap();
-    let digests: Vec<_> = made.certificates.iter().map(|c| &c.sha256).collect();
-    // The signer, its root, the TSA, the TSA's new root, the token's other.
-    let expected = [
-        &before[0],
-        &before[1],
-        &before[2],
-        &elsewhere.sha256,
-        &before[3],
-    ];
-    assert_eq!(digests, expected);
-    let other = serde_json::to_value(&elsewhere).unwrap();
-    assert!(
-        listed
-            .iter()
-            .all(|entry| other["sha256"] != entry.sha256.as_str())
-    );
-    let mut stamped = plain.clone();
-    let chain = &mut stamped["signatures"][0]["timestamp_verification"]["trust"]["chain"];
-    assert_eq!(chain.as_array().unwrap().len(), 2);
-    chain[1] = other.clone();
-    let mut read: VerificationBundle = serde_json::from_value(stamped).unwrap();
-    read.include_certificates().unwrap();
-    let digests: Vec<_> = read
-        .certificates
-        .iter()
-        .map(|c| c.sha256.as_str())
-        .collect();
-    let tsa = plain["signatures"][0]["timestamp_verification"]["certificate"]["sha256"].as_str();
-    assert_eq!(digests.len(), 4);
-    assert_eq!(
-        digests[2..],
-        [tsa.unwrap(), other["sha256"].as_str().unwrap()]
-    );
+    let made = rssig_engine::verify(token, &options).unwrap();
+    let before = listed_certificates(&made);
+    assert_eq!(before.len(), 4);
+    let signature = made.signatures()[0].result().unwrap();
+    let stamp = signature.timestamp().unwrap();
+    let chain = stamp.path().unwrap().certificates();
+    assert_eq!((chain.len(), chain[1].sha256()), (2, before[1].as_str()));
+    let path = signature.path().unwrap();
+    assert_eq!(before[0], signature.signer().sha256());
+    assert_eq!(before[1], path.anchor().unwrap().sha256());
+    assert_eq!(before[2], stamp.signer().sha256());
+    let gives = |certificates: &[rssig_engine::x509::Certificate]| {
+        let mut certificates = certificates.iter();
+        certificates.any(|certificate| certificate.sha256() == before[3])
+    };
+    assert!(gives(&stamp.certificates()));
+    assert!(!gives(signature.certificates()) && !gives(path.certificates()) && !gives(chain));
+    assert_eq!(before, documented_order(&made, true));
+    // Written with it, an answer read back keeps it.
+    let written = made.answer(with_certificates);
+    let kept = read_back(&serde_json::to_value(&written).unwrap());
+    assert_eq!(kept.certificates, written.certificates);
+    assert_eq!(kept.certificates.len(), 4);
 
     // A timestamp's signer is listed where nothing else of the result holds
-    // it: without trust there is no path, and read back there are no
-    // token's certificates, while this file's signature does not carry it.
+    // it: without trust there is no path, while this file's signature does
+    // not carry it.
     let unchained = VerifyOptions::integrity_only(1800000000);
     let unchained = rssig_engine::verify(token, &unchained).unwrap();
-    let tsa = unchained.signatures[0].timestamp_verification.as_ref();
-    let tsa = tsa.unwrap().certificate.sha256.clone();
-    let mut read = read_back(&serde_json::to_value(&unchained).unwrap());
-    read.include_certificates().unwrap();
-    let digests: Vec<_> = read.certificates.iter().map(|c| &c.sha256).collect();
-    assert_eq!(digests, [&unchained.signatures[0].certificate.sha256, &tsa]);
+    let signature = unchained.signatures()[0].result().unwrap();
+    let stamp = signature.timestamp().unwrap();
+    assert!(signature.path().is_none() && stamp.path().is_none());
+    let tsa = stamp.signer().sha256();
+    let mut carried = signature.certificates().iter();
+    assert!(!carried.any(|certificate| certificate.sha256() == tsa));
+    let digests = listed_certificates(&unchained);
+    assert_eq!(digests[..2], [signature.signer().sha256(), tsa]);
+    assert_eq!(digests, documented_order(&unchained, true));
 
     // Integrity only: no trust, so no path; the certificates are listed.
     let integrity = VerifyOptions::integrity_only(1800000000);
-    let mut unchained = rssig_engine::verify(bytes, &integrity).unwrap();
-    unchained.include_certificates().unwrap();
-    unchained.include_crls();
-    let json = serde_json::to_value(&unchained).unwrap();
+    let unchained = rssig_engine::verify(bytes, &integrity).unwrap();
+    let json = serde_json::to_value(unchained.answer(everything)).unwrap();
     let signature = &json["signatures"][0];
     assert!(signature.get("path").is_none(), "{signature}");
-    let timestamp = &signature["timestamp_verification"];
+    let timestamp = &signature["timestamp"];
     assert!(timestamp.get("path").is_none(), "{timestamp}");
     assert!(json.get("crls").is_none());
     assert_eq!(json["certificates"].as_array().unwrap().len(), 3);
     let back = read_back(&json);
     assert!(back.signatures[0].path.is_empty());
 
-    // A `der_hex` that is not hexadecimal: an error, and nothing listed.
-    for not_hex in ["zz", "abc", "30 82"] {
-        let mut broken = plain.clone();
-        // The signer's report is the first met.
-        broken["signatures"][0]["certificate"]["der_hex"] = not_hex.into();
-        let mut read: VerificationBundle = serde_json::from_value(broken).unwrap();
-        let error = read.include_certificates().unwrap_err();
-        assert_eq!(error.code, ErrorCode::InternalError, "{not_hex}");
-        // The error names the report by the `sha256` it gives.
-        assert_eq!(error.stage, Stage::Certificate, "{not_hex}");
-        let named = &plain["signatures"][0]["certificate"]["sha256"];
-        assert_eq!(error.details.get("sha256"), Some(named), "{not_hex}");
-        assert!(read.certificates.is_empty(), "{not_hex}");
-    }
-    // Nor is one that is another certificate's octets: an entry's `sha256`
-    // is of what its `pem` holds. The list is left as it was, without the
-    // signer the call had added before it met the report: here it had the
-    // last entry alone.
-    let mut swapped = serde_json::to_value(&included).unwrap();
-    let signer = plain["signatures"][0]["certificate"].clone();
-    let carried = swapped["signatures"][0]["embedded_certificates"].as_array_mut();
-    let carried = carried.unwrap().iter_mut();
-    let mut others = carried.filter(|report| report["sha256"] != signer["sha256"]);
-    let other_report = others.next().unwrap();
-    other_report["der_hex"] = signer["der_hex"].clone();
-    let named = other_report["sha256"].clone();
-    swapped["certificates"].as_array_mut().unwrap().drain(..2);
-    let mut read: VerificationBundle = serde_json::from_value(swapped).unwrap();
-    let error = read.include_certificates().unwrap_err();
-    assert_eq!(error.code, ErrorCode::InternalError);
-    assert!(error.message.contains("sha256 names"), "{}", error.message);
-    assert_eq!(error.stage, Stage::Certificate);
-    assert_eq!(error.details.get("sha256"), Some(&named));
-    assert_eq!(read.certificates, listed[2..]);
-    // The report of a certificate the list already has is not read: a
-    // result that has its whole list is left as it was, whatever the
-    // `der_hex` of the first report met.
-    let mut whole = serde_json::to_value(&included).unwrap();
-    whole["signatures"][0]["certificate"]["der_hex"] = "zz".into();
-    let mut read: VerificationBundle = serde_json::from_value(whole).unwrap();
-    read.include_certificates().unwrap();
-    assert_eq!(read.certificates, listed);
-
-    // Each entry of `signatures` in turn: what a second entry alone names is
-    // listed after the first entry's timestamp, whose signer nothing before
-    // it in this file gives, and not before it.
-    let mut two = serde_json::to_value(rssig_engine::verify(token, &options).unwrap()).unwrap();
-    let mut second = two["signatures"][0].clone();
-    second["certificate"] = other.clone();
-    two["signatures"].as_array_mut().unwrap().push(second);
-    let mut read: VerificationBundle = serde_json::from_value(two).unwrap();
-    read.include_certificates().unwrap();
-    let digests: Vec<_> = read.certificates.iter().map(|c| &c.sha256).collect();
-    let expected = [&before[0], &before[1], &before[2], &elsewhere.sha256];
-    assert_eq!(digests, expected);
+    // Each signature in turn: what a second signature alone gives is listed
+    // after everything the first gives, and not before it.
+    let nested = include_bytes!("../../tests/fixtures/good-nested-signer-eku.exe");
+    let two = rssig_engine::verify(nested, &integrity).unwrap();
+    let signatures: Vec<_> = two.verified().collect();
+    assert_eq!(signatures.len(), 2);
+    let digests = listed_certificates(&two);
+    let at = |sha256: &str| digests.iter().position(|digest| digest == sha256).unwrap();
+    let first = signatures[0].certificates().iter();
+    let last_of_first = first.map(|certificate| at(certificate.sha256())).max();
+    assert_eq!(at(signatures[0].signer().sha256()), 0);
+    let mut first = signatures[0].certificates().iter();
+    let second = signatures[1].signer();
+    assert!(!first.any(|certificate| certificate == second));
+    assert!(Some(at(second.sha256())) > last_of_first);
+    assert_eq!(digests, documented_order(&two, true));
 
     // A certificate of another form is not listed, a signature's or a
-    // timestamp token's: each entry is a certificate one of the reports
+    // timestamp token's: each entry is a certificate one of the objects
     // gives, and each of those once.
-    fn reported(value: &serde_json::Value, found: &mut Vec<String>) {
-        match value {
-            serde_json::Value::Object(members) => {
-                if let (Some(digest), Some(_)) = (members.get("sha256"), members.get("der_hex")) {
-                    let digest = digest.as_str().unwrap().to_owned();
-                    if !found.contains(&digest) {
-                        found.push(digest);
-                    }
-                }
-                members.values().for_each(|member| reported(member, found));
-            }
-            serde_json::Value::Array(elements) => {
-                elements.iter().for_each(|element| reported(element, found));
-            }
-            _ => {}
-        }
-    }
-    let choices: [(&[u8], &str); 2] = [
+    let sha256 = |hex: &str| {
+        use sha2::Digest;
+        let octets = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+        let der: Vec<u8> = (0..hex.len()).step_by(2).map(octets).collect();
+        format!("{:x}", sha2::Sha256::digest(der))
+    };
+    let choices: [(&[u8], bool); 2] = [
         (
             include_bytes!("../../tests/fixtures/good-pe-certificate-choice.exe"),
-            "/signatures/0/unverified_certificate_choices/0/der",
+            false,
         ),
         (
             include_bytes!("../../tests/fixtures/good-rfc3161-certificate-choice.exe"),
-            "/signatures/0/timestamp_verification/unverified_certificate_choices/0/der",
+            true,
         ),
     ];
-    for (file, choice) in choices {
-        let mut made = rssig_engine::verify(file, &options).unwrap();
-        made.include_certificates().unwrap();
-        let json = serde_json::to_value(&made).unwrap();
-        assert!(json.pointer(choice).is_some(), "{choice}");
-        let mut given = Vec::new();
-        reported(&json["signatures"], &mut given);
-        let mut held: Vec<_> = made.certificates.iter().map(|c| c.sha256.clone()).collect();
+    for (file, of_timestamp) in choices {
+        let made = rssig_engine::verify(file, &options).unwrap();
+        let signature = made.signatures()[0].result().unwrap();
+        let others = match signature.timestamp() {
+            Some(timestamp) if of_timestamp => timestamp.other_certificate_choices(),
+            _ => signature.other_certificate_choices(),
+        };
+        assert!(!others.is_empty(), "{of_timestamp}");
+        let mut held = listed_certificates(&made);
+        for other in others {
+            assert!(!held.contains(&sha256(&other.der)), "{of_timestamp}");
+        }
+        let mut given = documented_order(&made, true);
         held.sort();
         given.sort();
-        assert_eq!(held, given, "{choice}");
+        assert_eq!(held, given, "{of_timestamp}");
     }
 
     // A bundle member's certificates are listed in the bundle's result, after
-    // the bundle's own, and the member's result lists none: here a member is
-    // given the report of a certificate the bundle's signature does not hold.
-    let bundle = include_bytes!("../../tests/fixtures/good-appxbundle-multi.msixbundle");
-    let mut json = serde_json::to_value(rssig_engine::verify(bundle, &options).unwrap()).unwrap();
-    let other = plain["signatures"][0]["timestamp_verification"]["certificate"].clone();
-    let own = json["signatures"][0]["certificate"]["sha256"].clone();
-    assert_ne!(other["sha256"], own);
-    let member = &mut json["appx"]["bundle_packages"][1]["verification"];
-    member["signatures"][0]["certificate"] = other.clone();
-    let mut read: VerificationBundle = serde_json::from_value(json).unwrap();
-    read.include_certificates().unwrap();
-    assert_eq!(read.certificates[0].sha256, own.as_str().unwrap());
-    let last = read.certificates.last().unwrap();
-    assert_eq!(last.sha256, other["sha256"].as_str().unwrap());
-    let members = read
-        .appx
-        .as_ref()
-        .unwrap()
-        .bundle_packages
-        .as_ref()
-        .unwrap();
-    assert!(
-        members
-            .iter()
-            .all(|member| member.verification.certificates.is_empty())
+    // the bundle's own, and the member's answer lists none: here a member's
+    // nested signature has a signer the bundle's signature does not hold.
+    let bundle = include_bytes!(
+        "../../tests/fixtures/policy-appxbundle-member-nested-signer-beside-primary.msixbundle"
     );
-
-    // The same of each member, in turn: here the first member's result is
-    // the one of a file whose timestamp token carries a certificate on no
-    // path, and the second's one of a file under another signer. The
-    // bundle's result lists its own certificates, then what the first
-    // member's result would list of itself, then the second's.
-    let listed_alone = |mut result: VerificationBundle| {
-        result.include_certificates().unwrap();
-        let digests: Vec<_> = result.certificates.drain(..).map(|c| c.sha256).collect();
-        (result, digests)
+    let made = rssig_engine::verify(bundle, &integrity).unwrap();
+    let digests = listed_certificates(&made);
+    let own = documented_order(&made, false);
+    assert_eq!(
+        digests[0],
+        made.signatures()[0].result().unwrap().signer().sha256()
+    );
+    assert_eq!(digests[..own.len()], own);
+    assert!(digests.len() > own.len());
+    assert_eq!(digests, documented_order(&made, true));
+    let lists_none = |answer: &Answer| {
+        let members = answer.appx.as_ref().unwrap().bundle_packages.as_ref();
+        let mut members = members.unwrap().iter();
+        members.all(|member| member.verification.certificates.is_empty())
     };
-    let (own, mut expected) = listed_alone(rssig_engine::verify(bundle, &options).unwrap());
-    let (first, of_first) = listed_alone(rssig_engine::verify(token, &options).unwrap());
-    let (second, of_second) = listed_alone(
-        rssig_engine::verify(
-            include_bytes!("../../tests/fixtures/good-path-basic.exe"),
-            &VerifyOptions::integrity_only(1800000000),
-        )
-        .unwrap(),
-    );
-    assert_eq!(of_first, before);
-    for digest in of_first.iter().chain(&of_second) {
-        if !expected.contains(digest) {
-            expected.push(digest.clone());
-        }
-    }
-    // The token's certificate on no path is the first member's last, and the
-    // second member gives at least its signer after it.
-    let unused = expected.iter().position(|digest| *digest == before[3]);
-    assert_eq!(unused, Some(expected.len() - 1 - of_second.len()));
-    let mut made = own;
-    let members = made
-        .appx
-        .as_mut()
-        .unwrap()
-        .bundle_packages
-        .as_mut()
-        .unwrap();
-    assert_eq!(members.len(), 2);
-    *members[0].verification = first;
-    *members[1].verification = second;
-    made.include_certificates().unwrap();
-    let digests: Vec<_> = made.certificates.iter().map(|c| c.sha256.clone()).collect();
-    assert_eq!(digests, expected);
+    assert!(lists_none(&made.answer(everything)));
+    // The same of each member, in turn, of a bundle of two.
+    let bundle = include_bytes!("../../tests/fixtures/good-appxbundle-multi.msixbundle");
+    let made = rssig_engine::verify(bundle, &options).unwrap();
+    assert_eq!(made.bundle_members().len(), 2);
+    assert_eq!(listed_certificates(&made), documented_order(&made, true));
+    let answer = made.answer(everything);
+    assert!(lists_none(&answer));
+    // The bundle's answer lists the store's CRLs, and no member's does.
+    assert_eq!(answer.crls.len(), 1);
+    let members = answer.appx.as_ref().unwrap().bundle_packages.as_ref();
+    let mut members = members.unwrap().iter();
+    assert!(members.all(|member| member.verification.crls.is_empty()));
 }
 
-/// CLI-T021: `include_certificates` lists, after the certificates of
-/// `signatures`, those that the error of each entry that failed names, from
-/// the DER the error holds. A result read back holds no error's DER: it
-/// lists none of them anew, and keeps those it was written with. An error of
-/// a bundle member's report is the bundle's, which keeps its list.
+/// CLI-T021: an answer asked for the certificates lists, after those of the
+/// verified signatures, those that the error of each signature that failed
+/// names, from the DER the error holds, and an answer read back keeps them.
 #[test]
 fn include_certificates_lists_what_the_error_of_a_failed_entry_names() {
-    use rssig_engine::domain::{ErrorCode, SignaturePolicy, VerificationBundle};
+    use rssig_engine::domain::{Answer, SignaturePolicy};
     let mut store = TrustStore::default();
     store
         .add_roots(include_bytes!("../../tests/fixtures/root.der"))
@@ -730,49 +682,218 @@ fn include_certificates_lists_what_the_error_of_a_failed_entry_names() {
     let mut options = VerifyOptions::trusted(&store, 1800000000);
     options.signatures = SignaturePolicy::Any;
     let file = include_bytes!("../../tests/fixtures/good-nested-signer-eku.exe");
-    let mut result = rssig_engine::verify(file, &options).unwrap();
-    let plain = serde_json::to_value(&result).unwrap();
-    let error = result.signature_outcomes[1].error.as_ref().unwrap();
+    let result = rssig_engine::verify(file, &options).unwrap();
+    let plain = serde_json::to_value(result.answer(Include::none())).unwrap();
+    let error = result.signatures()[1].result().unwrap_err();
     let named = error.details["certificate"]["sha256"].as_str().unwrap();
     let (named, der) = (named.to_owned(), error.certificate_der(named).unwrap());
     let pem = rssig_engine::x509::Certificate::from_der(der)
         .unwrap()
         .to_pem();
-    // No report of the result holds it: the signature's own two come first.
-    assert!(!plain["signatures"].to_string().contains(&named));
-    result.include_certificates().unwrap();
-    let listed: Vec<_> = result.certificates.iter().map(|c| &*c.sha256).collect();
-    let path: Vec<_> = result.signatures[0]
-        .path
+    // Nothing of the verified signature holds it: the signature's own two
+    // come first.
+    assert_eq!(plain["signatures"][0]["verified"], true);
+    assert!(!plain["signatures"][0].to_string().contains(&named));
+    assert!(plain.get("certificates").is_none(), "{plain}");
+    let verified = result.signatures()[0].result().unwrap();
+    let mut carried = verified.certificates().iter();
+    assert!(carried.all(|certificate| certificate.sha256() != named));
+    let with = result.answer(Include::none().certificates(true));
+    let listed: Vec<_> = with.certificates.iter().map(|c| &*c.sha256).collect();
+    let path: Vec<_> = verified
+        .path()
+        .unwrap()
+        .certificates()
         .iter()
-        .map(|c| &*c.sha256)
+        .map(|c| c.sha256())
         .collect();
     assert_eq!(listed, [path[0], path[1], &named]);
-    assert_eq!(result.certificates[2].pem, pem);
+    assert_eq!(with.certificates[2].pem, pem);
 
-    // Read back without its certificates, it lists those of its reports
-    // alone; read back with them, it keeps the error's.
-    let read = |json: &serde_json::Value| -> VerificationBundle {
-        serde_json::from_value(json.clone()).unwrap()
-    };
-    let mut back = read(&plain);
-    back.include_certificates().unwrap();
-    assert_eq!(back.certificates, result.certificates[..2]);
-    let mut kept = read(&serde_json::to_value(&result).unwrap());
-    kept.include_certificates().unwrap();
-    assert_eq!(kept.certificates, result.certificates);
+    // Read back, an answer keeps the error's.
+    let written = serde_json::to_value(&with).unwrap();
+    let kept: Answer = serde_json::from_value(written.clone()).unwrap();
+    assert_eq!(kept.certificates, with.certificates);
+    assert_eq!(serde_json::to_value(&kept).unwrap(), written);
+}
 
-    // A bundle member's report that cannot be read fails the bundle's call,
-    // which leaves the bundle's list as it was.
-    let bundle = include_bytes!("../../tests/fixtures/good-appxbundle-multi.msixbundle");
-    let options = VerifyOptions::trusted(&store, 1800000000);
-    let mut json = serde_json::to_value(rssig_engine::verify(bundle, &options).unwrap()).unwrap();
-    let member = &mut json["appx"]["bundle_packages"][1]["verification"];
-    member["signatures"][0]["certificate"]["sha256"] = "00".repeat(32).into();
-    let mut broken = read(&json);
-    let error = broken.include_certificates().unwrap_err();
-    assert_eq!(error.code, ErrorCode::InternalError);
-    assert!(broken.certificates.is_empty());
+/// LIMIT-T043: the results, their parts, the certificate and CRL objects
+/// and the answers are shareable across threads.
+/// A path gives its own warnings: the signer's path's and then the
+/// timestamp's path's are the signature's, for each kind of warning on each
+/// kind of path.
+#[test]
+fn a_paths_warnings_are_those_its_signature_gives() {
+    use rssig_engine::domain::{WarnedPath, Warning};
+    const ROOT: &[u8] = include_bytes!("../../tests/fixtures/root.der");
+    /// A file, its root, its CRLs, and the path and code of its warning.
+    type Warned<'a> = (&'a str, &'a [u8], &'a [&'a [u8]], WarnedPath, &'a str);
+    let cases: [Warned<'_>; 4] = [
+        (
+            "good-intermediate-explicit-false.exe",
+            include_bytes!("../../tests/fixtures/root-explicit-false.der"),
+            &[
+                include_bytes!("../../tests/fixtures/crl-root-no-next-update-aki.crl"),
+                include_bytes!("../../tests/fixtures/good-intermediate.crl"),
+            ],
+            WarnedPath::Signer,
+            "decided_without_next_update",
+        ),
+        (
+            "good-countersignature.exe",
+            ROOT,
+            &[include_bytes!(
+                "../../tests/fixtures/crl-root-issuer-universal-no-next-update.crl"
+            )],
+            WarnedPath::Timestamp,
+            "decided_without_next_update",
+        ),
+        (
+            "time-expired-timestamped.exe",
+            ROOT,
+            &[include_bytes!(
+                "../../tests/fixtures/time-root-revoked-leaf-superseded-after.crl"
+            )],
+            WarnedPath::Signer,
+            "revoked_after_signing",
+        ),
+        (
+            "time-expired-timestamped.exe",
+            ROOT,
+            &[include_bytes!(
+                "../../tests/fixtures/time-root-revoked-tsa-superseded-after.crl"
+            )],
+            WarnedPath::Timestamp,
+            "revoked_after_signing",
+        ),
+    ];
+    for (input, root, crls, warned, code) in cases {
+        let bytes = std::fs::read(format!("../tests/fixtures/{input}")).unwrap();
+        let mut store = TrustStore::default();
+        store.add_roots(root).unwrap();
+        for crl in crls {
+            store.add_crl(crl).unwrap();
+        }
+        let options = VerifyOptions::trusted(&store, 1_800_000_000);
+        let verification = rssig_engine::verify(&bytes, &options).unwrap();
+        let signature = verification.verified().next().unwrap();
+        let signer = signature.path().unwrap().warnings(WarnedPath::Signer);
+        let timestamp = signature
+            .timestamp()
+            .and_then(|timestamp| timestamp.path())
+            .map(|path| path.warnings(WarnedPath::Timestamp))
+            .unwrap_or_default();
+        let of_path = match warned {
+            WarnedPath::Signer => &signer,
+            _ => &timestamp,
+        };
+        let written = serde_json::to_value(of_path).unwrap();
+        assert_eq!(written[0]["code"], code, "{input}");
+        assert!(
+            of_path.iter().all(|warning| matches!(
+                warning,
+                Warning::DecidedWithoutNextUpdate { path, .. }
+                | Warning::RevokedAfterSigning { path, .. } if *path == warned
+            )),
+            "{input}"
+        );
+        let both: Vec<_> = signer.iter().chain(&timestamp).cloned().collect();
+        assert!(!both.is_empty(), "{input}");
+        assert_eq!(both, signature.warnings(), "{input}");
+    }
+}
+
+#[test]
+fn the_results_and_their_objects_are_send_and_sync() {
+    fn shareable<T: Send + Sync>() {}
+    shareable::<Verification>();
+    shareable::<rssig_engine::Rejection>();
+    shareable::<rssig_engine::Signature>();
+    shareable::<rssig_engine::VerifiedSignature>();
+    shareable::<rssig_engine::CertificatePath>();
+    shareable::<rssig_engine::Timestamp>();
+    shareable::<rssig_engine::Revocation>();
+    shareable::<Include>();
+    shareable::<rssig_engine::x509::Certificate>();
+    shareable::<rssig_engine::x509::Crl>();
+    shareable::<rssig_engine::domain::Answer>();
+    shareable::<rssig_engine::domain::RejectedAnswer>();
+}
+
+/// LIMIT-T043: a rejected file is never a value that reads as success. For
+/// a file rejected under `all` whose first signature verified, the `Err` is
+/// a `Rejection` whose `signatures` gives that verified signature and whose
+/// `error` is the second signature's; its answer prints of the verified one
+/// `verified` and where it is, and nothing to rely on; and `Rejection` has
+/// no method that returns a `Verification`, which the scan of
+/// `engine/src/result.rs` holds.
+#[test]
+fn a_rejection_gives_its_signatures_and_no_verification() {
+    use rssig_engine::domain::{ErrorCode, SignaturePolicy};
+    let file = include_bytes!("../../tests/fixtures/bad-nested-signature.exe");
+    let options = VerifyOptions::integrity_only(1800000000);
+    assert_eq!(options.signatures, SignaturePolicy::All);
+    let result: Result<Verification, rssig_engine::Rejection> =
+        rssig_engine::verify(file, &options);
+    let rejection = result.unwrap_err();
+    assert_eq!(rejection.error().code, ErrorCode::InvalidSignature);
+    assert_eq!(rejection.policy().signatures, SignaturePolicy::All);
+    let signatures = rejection.signatures();
+    assert_eq!(signatures.len(), 2);
+    let verified = signatures[0].result().unwrap();
+    assert!(signatures[0].is_verified());
+    assert_eq!(
+        (signatures[0].nested_depth(), signatures[0].parent()),
+        (0, None)
+    );
+    assert!(!verified.signer().sha256().is_empty());
+    let failed = signatures[1].result().unwrap_err();
+    assert!(!signatures[1].is_verified());
+    assert_eq!(
+        (signatures[1].nested_depth(), signatures[1].parent()),
+        (1, Some(0))
+    );
+    assert_eq!(
+        serde_json::to_value(failed).unwrap(),
+        serde_json::to_value(rejection.error()).unwrap()
+    );
+    let answer = serde_json::to_value(rejection.answer()).unwrap();
+    assert_eq!(
+        answer["signatures"][0],
+        serde_json::json!({"verified": true, "nested_depth": 0})
+    );
+    assert_eq!(answer["signatures"][1]["verified"], false);
+    assert_eq!(answer["signatures"][1]["error"], answer["error"]);
+    assert_eq!(
+        serde_json::to_value(rejection.clone().into_error()).unwrap(),
+        answer["error"]
+    );
+
+    // No function of `impl Rejection` names `Verification` in what it
+    // returns, and nothing converts a `Rejection` into one.
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/result.rs");
+    let source = std::fs::read_to_string(path).unwrap();
+    let (_, rest) = source.split_once("\nimpl Rejection {").unwrap();
+    let (body, _) = rest.split_once("\n}\n").unwrap();
+    let returns: Vec<&str> = body
+        .split("fn ")
+        .skip(1)
+        .map(|function| {
+            let (signature, _) = function.split_once('{').unwrap();
+            let (_, returned) = signature.split_once("->").unwrap_or((signature, ""));
+            returned.trim()
+        })
+        .collect();
+    assert!(returns.len() >= 6, "{returns:?}");
+    assert!(returns.contains(&"&VerificationError") && returns.contains(&"RejectedAnswer"));
+    for returned in returns {
+        let mut names = returned.split(|c: char| !c.is_alphanumeric() && c != '_');
+        assert!(names.all(|name| name != "Verification"), "{returned}");
+    }
+    let compact: String = source.split_whitespace().collect();
+    assert!(!compact.contains("From<Rejection>forVerification{"));
+    assert!(!compact.contains("From<&Rejection>forVerification{"));
+    assert!(!compact.contains("forRejection{typeTarget"));
 }
 
 /// LIB-T023: `VerificationError::detail` takes a value that converts to JSON
@@ -1083,7 +1204,7 @@ fn absent_parse_report_values_are_omitted_and_read_back() {
 /// back.
 #[test]
 fn absent_appx_architectures_are_omitted_and_read_back() {
-    use rssig_engine::domain::VerificationBundle;
+    use rssig_engine::domain::Answer;
     let mut store = TrustStore::default();
     store
         .add_roots(include_bytes!("../../tests/fixtures/root.der"))
@@ -1091,10 +1212,11 @@ fn absent_appx_architectures_are_omitted_and_read_back() {
     let mut options = VerifyOptions::trusted(&store, 1800000000);
     options.check_revocation = false;
     let verified = |bytes: &[u8]| {
-        serde_json::to_value(rssig_engine::verify(bytes, &options).unwrap()).unwrap()
+        let verification = rssig_engine::verify(bytes, &options).unwrap();
+        serde_json::to_value(verification.answer(Include::none())).unwrap()
     };
     let read_back = |json: &serde_json::Value| {
-        let back: VerificationBundle = serde_json::from_value(json.clone()).unwrap();
+        let back: Answer = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(&serde_json::to_value(&back).unwrap(), json);
         back
     };
@@ -1175,7 +1297,7 @@ fn a_command_report_is_ok_exactly_when_it_has_no_problem() {
     assert!(clean.ok);
     let json = serde_json::to_value(&clean).unwrap();
     assert_eq!(json["ok"], true);
-    assert_eq!(json["schema_version"], 1);
+    assert_eq!(json["schema_version"], 2);
     assert!(json.get("error").is_none(), "{json}");
     assert!(json.get("type").is_none(), "{json}");
 
