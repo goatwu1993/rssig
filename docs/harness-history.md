@@ -524,6 +524,10 @@ The counts are the ledgers' rows (`gh api repos/<owner>/<repo>/pulls/<n> --jq .b
   (#447 changed 13 entries, 10 of them by about a word).
 - Not measured yet: whether the reviews of such a change fall.
 
+BUILD-T029 then built an answer and raised no version: CI's `verify` job runs
+the release program with its standard output closed (owner, 2026-12-23, "Run
+the real binary (Recommended)", PR #375).
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -539,7 +543,6 @@ changed in its version's section, or in the last one where it raises none.
 |---|---|---|---|
 | typed "say what change but keep task id in title" | a pull request's title says what changed and keeps the task ID | DOC-T033 | PR #375 |
 | "One file per task (Recommended)" | each open task in a file of its own; the list and the next number are derived from the files, and the milestone file goes | DOC-T044 | PR #383, [its document](tasks/doc-t044.md) |
-| "Run the real binary (Recommended)" | CI runs the release program with its standard output closed | BUILD-T029 | PR #375 |
 | typed "keep the word. make sure task add fuzz target. and also make sure a agent do not run it unnecessary" | a check that a task adding a parser or a public parse or verify entry point adds its fuzz target; the rest of the answer is in version 8 | BUILD-T050 | PR #388 |
 | decisions on the development cycle, relayed by a parent session (2026-12-09) | a runner for the checks, with `make check-all`, `make doctor`, a summary and a log for each step; what picks steps from the changed files is read as superseded | BUILD-T022 | PR #233, [its document](tasks/build-t022.md) |
 | on architecture decision records, chose to make them a task (2026-12-10) | an `ARCH-` index of architecture and process decisions; the task's steps change the repository tests and AGENTS.md | DOC-T020 | PR #237, [its document](tasks/doc-t020.md) |

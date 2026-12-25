@@ -1063,11 +1063,6 @@ that.
   Step 1 is done (`make help`, `make quick`, the private `CARGO_HOME` of `make package-check`, BUILD-T020). Remaining, one small PR each and measured before and after: `BLOCKED:` lines, a parallel runner, the verdict report's two sides run side by side, and the edges of the private `CARGO_HOME`. DOC-T040 took the rest: docs/testing.md names the commands, and no command picks pre-push checks from the changed files, since CI runs the heavy ones. The list, the owner's decisions and the measurements are in [docs/tasks/build-t022.md](docs/tasks/build-t022.md).
 - [ ] **BUILD-T024** build: Add local commands for CI's reduced-feature tests and its no_std and macOS Clippy.
   CI's `library-features` and `verification-features` jobs test `rssig-engine` and `rssig` under each reduced feature set (`cargo test --locked -p rssig-engine --no-default-features ...`), the first also runs `cargo clippy ... --target thumbv7em-none-eabi -- -D warnings` three times (a check the host Clippy lacks, such as `absurd_extreme_comparisons` on a 32-bit `usize`), and the lint job runs Clippy for `aarch64-apple-darwin`; `make lint` only lints the reduced sets on the host and no local command runs the others, so a branch can pass the local commands and fail CI. Add `make` targets for both and name them in docs/testing.md, "Development cycle".
-- [ ] **BUILD-T029** build: Run the release binary with a closed stdout in CI.
-  Owner decision (PR #375): "Run the real binary (Recommended)" (2026-12-23). In `verify`, on each system it runs on, build the release
-  program, run `rssig --version >&-` and expect exit 2: no job builds the release `rssig` program, so losing the probe's link section
-  (`src/startup.rs`, one for Linux and one for macOS) would go unseen. `output-stream` in docs/cli.md names only the unit test: add this check.
-  Its cost, as the option stated: about 2 to 3 runner minutes a job (an estimate).
 - [ ] **BUILD-T037** build: Push the tags `v0.2.0` and `v0.3.0`, or correct the texts that name them (owner decision).
   `git ls-remote --tags origin` prints nothing, while [docs/release.md](docs/release.md#versioning-before-10) says 0.2.0 and
   0.3.0 "are tagged on GitHub only" and gives an install line with `--tag v<version>`. The release

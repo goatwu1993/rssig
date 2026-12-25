@@ -135,6 +135,17 @@ jobs:
           job: verify
       - name: Run Rust tests against committed fixtures
         run: cargo test --locked
+      # No other job builds the release program, so a startup probe that the
+      # release build lost (src/startup.rs; docs/cli.md, `output-stream`) would
+      # go unseen: the program would then exit 0 with its output lost
+      # (BUILD-T029; owner, 2026-12-23: "Run the real binary").
+      - name: Check that the release program notices a closed stdout
+        run: |
+          cargo build --release --locked
+          status=0
+          target/release/rssig --version >&- || status=$?
+          echo "rssig --version >&- exited $status"
+          test "$status" -eq 2
       - name: Save the build cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.build.outputs.hit != 'true'
         continue-on-error: true
