@@ -122,7 +122,8 @@ if [ -n "$base" ] && [ "$(lines_of HEAD -)" -gt "$(lines_of "$base" -)" ] &&
 fi
 
 # The lists of what was over a limit, or before a form, when its check came.
-for list in tests/repository/task-documents.txt tests/repository/task-entries.txt; do
+for list in tests/repository/task-documents.txt tests/repository/task-entries.txt \
+  tests/repository/task-entry-widths.txt; do
   if [ -n "$base" ] && was="$(git show "$base:$list" 2>/dev/null)"; then
     grown="$(awk '/^(#|$)/ { next }
       NR == FNR { most[$1] = $2; next }

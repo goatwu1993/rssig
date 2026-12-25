@@ -55,7 +55,7 @@ free. 0.4.0 adds no format, algorithm or network capability, and no option but
 2. Every index in [docs/decisions.md](../decisions.md#which-index) is
    numbered: none is marked "(skeleton)" and none keeps an "Unnumbered"
    section of candidate rules. DOC-T020 has given the `ARCH-` index its
-   entries, and its AGENTS.md step is answered. The record corrections of
+   entries. The record corrections of
    [workstream A](#a-every-case-names-a-decision) step 5 are finished, so
    each entry's Sources say what the references do.
 3. The limbo triage has no class-4 row: each is fixed (class 1), allowed by a
@@ -135,8 +135,8 @@ Gates exit criteria 1 and 2.
    (its step 3) sees the numbered entries: an `ARCH-` index for the
    architecture and process decisions (the own path builder, the
    engine/application split, no OpenSSL, absent values omitted, one OID
-   reader), so that the 1.0 gate has an entry to review for each. Its step
-   that links them from AGENTS.md is ask-first. Its development-cycle entry
+   reader), so that the 1.0 gate has an entry to review for each. Its
+   development-cycle entry
    depends on BUILD-T022, which 0.4.0 does not name: the session that takes
    DOC-T020 moves that entry into a new task to follow BUILD-T022, and
    finishes DOC-T020 without it.

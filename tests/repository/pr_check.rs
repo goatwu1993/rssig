@@ -419,7 +419,11 @@ mod on_a_branch {
     /// words, and gain neither.
     #[test]
     fn a_list_that_only_shrinks_has_not_grown() {
-        for list in ["task-documents.txt", "task-entries.txt"] {
+        for list in [
+            "task-documents.txt",
+            "task-entries.txt",
+            "task-entry-widths.txt",
+        ] {
             let path = format!("tests/repository/{list}");
             let branch = Branch::based("shrinks");
             branch.file(&path, "# a comment\n");

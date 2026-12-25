@@ -701,6 +701,10 @@ fn the_templates_and_the_table_of_limits_are_those_checked() {
         (format!("{} words", "1,200"), CUT_DESCRIPTION),
         (format!("{DOCUMENT_WORDS} words"), CUT_DOCUMENT),
         ("three lines".to_owned(), crate::tasks::CUT_ENTRY),
+        (
+            format!("{} characters", crate::tasks::ENTRY_WIDTH),
+            crate::tasks::CUT_WIDTH,
+        ),
     ] {
         let row = |line: &str| line.contains(&limit) && line.contains(cut);
         assert!(harness.lines().any(row), "no row of {limit} with: {cut}");

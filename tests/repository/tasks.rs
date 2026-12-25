@@ -10,7 +10,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-use crate::by_product::local_by_product;
+use crate::{by_product::local_by_product, milestones::wait_clause};
 
 /// The repository root, which is the root package's directory.
 pub(crate) fn root() -> &'static Path {
@@ -341,29 +341,273 @@ pub(crate) const CUT_ENTRY: &str = "cut first history and detail, to the task's 
 /// The entries over the limit when its check came: ID and lines.
 const LONGER_ENTRIES: &str = "tests/repository/task-entries.txt";
 
-/// The open entries of `todo` with more lines than [`ENTRY_LINES`] or than
-/// `listed` gives them. An entry is its first line and those after it up to a
-/// blank line, a heading or the next item at the margin; each is counted, a
-/// "Waits for" or an owner's answer too.
-fn long_entries(todo: &str, listed: &BTreeMap<String, usize>) -> Vec<String> {
-    let mut entries: Vec<(&str, usize)> = Vec::new();
+/// Whether `line` is no part of the entry above it: a blank line, a heading or
+/// the next item at the margin.
+fn ends_entry(line: &str) -> bool {
+    line.trim().is_empty() || line.starts_with(['#', '-'])
+}
+
+/// Each open entry of `todo`: its ID and lines. An entry is its first line
+/// and those after it up to one that `ends` it.
+fn entry_lines(todo: &str, ends: fn(&str) -> bool) -> Vec<(&str, Vec<&str>)> {
+    let mut entries: Vec<(&str, Vec<&str>)> = Vec::new();
     let mut inside = false;
     for line in todo.lines() {
         if let Some(id) = open_entry_heading(line) {
-            entries.push((id, 1));
+            entries.push((id, vec![line]));
             inside = true;
-        } else if line.trim().is_empty() || line.starts_with(['#', '-']) {
+        } else if ends(line) {
             inside = false;
         } else if let Some((_, lines)) = entries.last_mut().filter(|_| inside) {
-            *lines += 1;
+            lines.push(line);
         }
     }
     entries
+}
+
+/// The open entries of `todo` with more lines than [`ENTRY_LINES`] or than
+/// `listed` gives them. Each line is counted, a "Waits for" or an owner's
+/// answer too.
+fn long_entries(todo: &str, listed: &BTreeMap<String, usize>) -> Vec<String> {
+    entry_lines(todo, ends_entry)
         .into_iter()
-        .map(|(id, lines)| (id, lines, *listed.get(id).unwrap_or(&ENTRY_LINES)))
+        .map(|(id, lines)| (id, lines.len(), *listed.get(id).unwrap_or(&ENTRY_LINES)))
         .filter(|(_, lines, most)| lines > most)
         .map(|(id, lines, most)| {
             format!("TODO.md: {id} has {lines} lines, over {most}: {CUT_ENTRY}")
+        })
+        .collect()
+}
+
+/// The most characters of a line of an open entry, as TODO.md's first lines
+/// say.
+pub(crate) const ENTRY_WIDTH: usize = 120;
+/// What to do with a wider line, as docs/harness.md, "Size limits", says.
+pub(crate) const CUT_WIDTH: &str = "wrap the line, which still counts toward the entry's three";
+/// The entries with a longer line when the check came: ID and its longest.
+const WIDE_ENTRIES: &str = "tests/repository/task-entry-widths.txt";
+
+/// The open entries of `todo` with a line of more characters than
+/// [`ENTRY_WIDTH`] or than `listed` gives them.
+fn wide_entries(todo: &str, listed: &BTreeMap<String, usize>) -> Vec<String> {
+    entry_lines(todo, ends_entry)
+        .into_iter()
+        .filter_map(|(id, lines)| {
+            let widest = lines.iter().map(|line| line.chars().count()).max()?;
+            let most = *listed.get(id).unwrap_or(&ENTRY_WIDTH);
+            (widest > most).then(|| {
+                format!("TODO.md: {id} has a line of {widest} characters, over {most}: {CUT_WIDTH}")
+            })
+        })
+        .collect()
+}
+
+/// What follows the task ID that `text` starts with, if it starts with one.
+fn after_id(text: &str) -> Option<&str> {
+    let (scope, number) = text.split_once("-T")?;
+    let scope_is_one = scope.starts_with(|c: char| c.is_ascii_uppercase())
+        && scope
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+    let digits = number.chars().take_while(char::is_ascii_digit).count();
+    (scope_is_one && digits == 3).then(|| &number[digits..])
+}
+
+/// What follows one task of a "Waits for": an ID or a link of one, and then
+/// a reason in parentheses that names no task.
+fn after_waited(text: &str) -> Option<&str> {
+    let rest = match text.strip_prefix('[') {
+        Some(linked) => after_id(linked)?.strip_prefix("](")?.split_once(')')?.1,
+        None => after_id(text)?,
+    };
+    let reason = rest.strip_prefix(" (").and_then(|r| r.split_once(')'));
+    Some(match reason {
+        Some((inside, after)) if script_ids(inside) == 0 => after,
+        _ => rest,
+    })
+}
+
+/// How many IDs `scripts/status.sh` reads in `text`: it asks for no word's
+/// start or end, so `CRL-T0030` and `xCRL-T003` each hold one.
+fn script_ids(text: &str) -> usize {
+    text.match_indices("-T")
+        .filter(|(at, _)| {
+            let mut scope = text[..*at]
+                .bytes()
+                .rev()
+                .take_while(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+            let digits = text[at + 2..].bytes().take_while(u8::is_ascii_digit);
+            scope.any(|b| b.is_ascii_uppercase()) && digits.count() >= 3
+        })
+        .count()
+}
+
+/// How an entry, read as one line with single spaces, writes a wait that
+/// `scripts/status.sh` would not read as TODO.md's "Task IDs" means it.
+fn wait_problems(entry: &str) -> Vec<String> {
+    const SPELLING: &str = "Waits for ";
+    let mut problems = Vec::new();
+    let lower = entry.to_ascii_lowercase();
+    for words in [
+        "waits for",
+        "waiting for",
+        "wait for",
+        "waits on",
+        "waiting on",
+        "wait on",
+        "waits until",
+        "waiting until",
+        "wait until",
+        "blocked by",
+        "blocked on",
+        "depends on",
+    ] {
+        for (at, _) in lower.match_indices(words) {
+            let rest = entry[at + words.len()..].trim_start_matches([':', ' ']);
+            let exact = entry[at..].strip_prefix(SPELLING) == Some(rest);
+            if !exact {
+                // A wait however it is put: an ID in the clause the words open.
+                if script_ids(wait_clause(rest)) > 0 {
+                    let written = &entry[at..entry.len() - rest.len()];
+                    problems.push(format!(
+                        "{written:?} is written {SPELLING:?} with the task ID next; \
+                         what is no wait keeps the ID out of that clause"
+                    ));
+                }
+                continue;
+            }
+            let Some(mut after) = after_waited(rest) else {
+                problems.push(format!("no task ID follows {SPELLING:?}"));
+                continue;
+            };
+            while let Some(next) = [", and ", ", ", " and "]
+                .iter()
+                .find_map(|join| after_waited(after.strip_prefix(join)?))
+            {
+                after = next;
+            }
+            // `CRL-T002/003` and `and 003` name a task the script cannot read.
+            let shortened = ["/", ", and ", ", ", " and "].iter().any(|join| {
+                after.strip_prefix(join).is_some_and(|next| {
+                    let number = next.strip_prefix('T').unwrap_or(next);
+                    number.bytes().take_while(u8::is_ascii_digit).count() == 3
+                })
+            });
+            if shortened {
+                problems.push(format!("each ID after {SPELLING:?} is written whole"));
+            }
+            // The script reads every ID of the clause, wherever it ends.
+            if script_ids(wait_clause(rest)) != script_ids(&rest[..rest.len() - after.len()]) {
+                problems.push(format!(
+                    "`make status` would not read as waited for the IDs that follow {SPELLING:?}: \
+                     keep other IDs out of its clause, and no colon, semicolon or full stop \
+                     before the last of them"
+                ));
+            }
+        }
+    }
+    problems
+}
+
+/// How an entry, read as one line with single spaces, writes its
+/// owner-decision marker or an owner's answer otherwise than the one way.
+fn marker_problems(entry: &str) -> Vec<String> {
+    const MARKER: &str = "(owner decision";
+    let mut problems = Vec::new();
+    let lower = entry.to_ascii_lowercase();
+    for words in [
+        "owner decision",
+        "owner-decision",
+        "owner_decision",
+        "ownerdecision",
+    ] {
+        for (at, _) in lower.match_indices(words) {
+            let marker = entry[..at].ends_with('(')
+                && ["owner decision)", "owner decision: "]
+                    .iter()
+                    .any(|form| entry[at..].starts_with(form));
+            let answer = ["Owner decision (PR #", "Owner decision (20"]
+                .iter()
+                .any(|form| entry[at..].starts_with(form));
+            if !marker && !answer {
+                problems.push(format!(
+                    "write the marker \"{MARKER})\" or \"{MARKER}: why)\", an answer \
+                     \"Owner decision (PR #N)\" or \"Owner decision (date, ...)\", and in prose \
+                     \"the owner's call\""
+                ));
+            }
+        }
+    }
+    for words in [
+        "(owner's decision",
+        "(owner\u{2019}s decision",
+        "(owner's call",
+        "(owner\u{2019}s call",
+        "(owners decision",
+        "(owners call",
+    ] {
+        if lower.contains(words) {
+            problems.push(format!("{words:?} is written \"{MARKER})\""));
+        }
+    }
+    let markers: Vec<usize> = entry.match_indices(MARKER).map(|(at, _)| at).collect();
+    let title_goes_on = |at: usize| {
+        entry[..at]
+            .split_once("** ")
+            .is_none_or(|(_, title)| title.contains(". "))
+    };
+    let ends_title = format!(
+        "one marker ends the title, before its full stop, and the title ends at the first full \
+         stop before a space: \"title {MARKER}).\""
+    );
+    match markers.as_slice() {
+        [] => {}
+        [at] => match entry[at + 1..].split_once(')') {
+            // `scripts/rename-task.sh` cannot strip such a marker from a title.
+            Some((inside, _)) if inside.contains('(') || inside.contains(". ") => problems.push(
+                "a marker's reason holds no parenthesis and no full stop before a space".to_owned(),
+            ),
+            // The script strips " (owner decision...)" from a title it cut at ". ".
+            Some((_, after))
+                if (after == "." || after.starts_with(". "))
+                    && entry[..*at].ends_with(' ')
+                    && !title_goes_on(*at) => {}
+            _ => problems.push(ends_title),
+        },
+        _ => problems.push(ends_title),
+    }
+    problems
+}
+
+/// Each open entry of `todo` that spells a marker or a wait otherwise than
+/// TODO.md's "Task IDs" says.
+fn misspelled_entries(todo: &str) -> Vec<String> {
+    // Where `scripts/status.sh` ends an entry, further on than the line count.
+    entry_lines(todo, |line| line.is_empty() || line.starts_with('#'))
+        .into_iter()
+        .flat_map(|(id, lines)| {
+            // As `scripts/status.sh` joins an entry, and with single spaces.
+            let read = lines
+                .iter()
+                .map(|line| line.trim_start())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let entry = read.split_whitespace().collect::<Vec<_>>().join(" ");
+            let spaced = ["(owner decision", "Waits for "]
+                .into_iter()
+                .filter(|words| read.matches(words).count() < entry.matches(words).count())
+                .map(|words| format!("{words:?} takes one space, and none ends a line in it"))
+                .collect::<Vec<_>>();
+            // A script matches a space, not a tab.
+            let tab = read
+                .contains('\t')
+                .then(|| "an open entry holds no tab".to_owned());
+            marker_problems(&entry)
+                .into_iter()
+                .chain(wait_problems(&entry))
+                .chain(spaced)
+                .chain(tab)
+                .map(move |problem| format!("TODO.md: {id}: {problem}"))
         })
         .collect()
 }
@@ -406,6 +650,175 @@ fn an_entry_over_three_lines_is_named_with_what_to_cut() {
         (entry("CRL-T003", 1) + &entry("CRL-T001", 4), "CRL-T001"),
     ] {
         let found = long(&text);
+        assert!(
+            found.len() == 1 && found[0].contains(says),
+            "{says}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn each_open_entry_spells_its_marker_and_wait_one_way() {
+    assert_eq!(misspelled_entries(&read("TODO.md")), Vec::<String>::new());
+}
+
+#[test]
+fn a_marker_or_a_wait_spelled_otherwise_is_named() {
+    let found = |body: &str| misspelled_entries(&format!("- [ ] **CRL-T001** fix: {body}\n"));
+    for body in [
+        "Do it (owner decision). More.",
+        "Read `.wsf` in 0.21.3 (owner decision: it accepts more).",
+        "Do it (owner\n  decision).",
+        "Do it.\n  Owner decision (PR #1): \"yes\". Owner decision (2026-12-01, in chat): no.",
+        "Ask the owner's call, as the owner decided (owner, PR #1).",
+        "Do it. Waits for CRL-T002.",
+        "Do it. Waits\n  for CRL-T002, [CRL-T003](docs/tasks/crl-t003.md) (why) and CRL-T004: more.",
+        "Do it. Waits for CRL-T002, CRL-T003, and CRL-T004; then CRL-T005.",
+        "Do it. Waits for CRL-T002 (the limits), which may drop it: see CRL-T003.",
+        "It waits for EOF, and nothing depends on it. After CRL-T002.",
+        "Do it. Waits for P7S-T001.",
+        "Do it. Waits for CRL-T002 (why: x).",
+        "Do it. Waits for CRL-T002, not -T003 or 2-T004 or CRL-T05.",
+        "Do it. Waits for CRL-T002 and Thursday.",
+        "Do it.\n\n  This is past the entry: an owner decision.",
+        "Do it.\n## An owner decision",
+        "Do it.\n  \u{201c}Owner decision (PR #1): yes\u{201d}.",
+    ] {
+        assert_eq!(found(body), Vec::<String>::new(), "{body}");
+    }
+    for (body, says) in [
+        ("Do it (Owner decision).", "write the marker"),
+        ("Do it (owner-decision).", "write the marker"),
+        ("Do it (owner_decision).", "write the marker"),
+        ("Do it (ownerdecision).", "write the marker"),
+        ("Do it (owner\u{2019}s decision).", "is written"),
+        ("Do it. Waiting on CRL-T002.", "is written"),
+        ("Do it. Blocked on CRL-T002.", "is written"),
+        ("Do it. Wait for CRL-T002.", "is written"),
+        ("Do it. Waits for CRL-T002/003.", "written whole"),
+        ("Do it. Waits for CRL-T002 and T003.", "written whole"),
+        ("Do it. Waits for CRL-T002 and 003.", "written whole"),
+        ("Do it. Waits for CRL-T002, 003 and 004.", "written whole"),
+        (
+            "Do it (owner decision, it accepts more).",
+            "write the marker",
+        ),
+        ("Do it. It is an owner decision.", "write the marker"),
+        ("Do it (an owner decision).", "write the marker"),
+        ("Do it (owner's decision).", "is written"),
+        ("Do it (owner's call).", "is written"),
+        ("Do it. Then ask (owner decision).", "ends the title"),
+        ("Do it (owner decision), then more.", "ends the title"),
+        ("Do it (owner decision) (owner decision).", "ends the title"),
+        ("Do it. waits for CRL-T002.", "is written"),
+        ("Do it. Waiting for CRL-T002.", "is written"),
+        ("Do it. Blocked by [CRL-T002](d.md).", "is written"),
+        ("Do it. Depends on CRL-T002.", "is written"),
+        ("Do it. Wait on CRL-T002.", "is written"),
+        ("Do it. It waits until CRL-T002 merges.", "is written"),
+        ("Do it. Waiting until CRL-T002.", "is written"),
+        ("Do it. Must wait until CRL-T002 merges.", "is written"),
+        ("Do it (owners decision).", "is written"),
+        ("Do it (owners call).", "is written"),
+        (
+            "Do it. Waits for CRL-T002 (see CRL-T0030).",
+            "would not read",
+        ),
+        (
+            "Do it. Waits for CRL-T002 beside xAB2-T003.",
+            "would not read",
+        ),
+        ("Do it. Blocked by `CRL-T002`.", "is written"),
+        (
+            "Do it. It waits for both CRL-T002 and CRL-T003.",
+            "is written",
+        ),
+        ("Do it. Waiting for the CRL-T002 merge.", "is written"),
+        ("Do it (owner\u{2019}s call).", "is written"),
+        ("Do it (owner decision).More.", "ends the title"),
+        ("Do it(owner decision).", "ends the title"),
+        ("Do it (owner decision).\tMore.", "holds no tab"),
+        ("Do it.\n  \n  It is an owner decision.", "write the marker"),
+        ("Do it.\n- also an owner decision.", "write the marker"),
+        ("Do it. Waits for the release.", "no task ID follows"),
+        ("Do it. Waits for 1CRL-T002.", "no task ID follows"),
+        ("Do it. Waits for CrL-T002.", "no task ID follows"),
+        ("Do it. Waits for CRL-T02.", "no task ID follows"),
+        ("Do it. Waits for CRL-T0002.", "no task ID follows"),
+        (
+            "Do it (owner decision). Ask (owner decision).",
+            "ends the title",
+        ),
+        ("Do it, e.g. now (owner decision).", "ends the title"),
+        ("Do it (owner decision: e.g. a tag).", "reason holds"),
+        ("Do it (owner decision: see [a](b.md)).", "reason holds"),
+        ("Do it (owner  decision).", "takes one space"),
+        ("Do it. Waits  for CRL-T002.", "takes one space"),
+        ("Do it. Waits \n  for CRL-T002.", "takes one space"),
+        ("Do it. Waits for: CRL-T002.", "is written"),
+        ("Do it. Waits on: CRL-T002.", "is written"),
+        (
+            "Do it. Waits for CRL-T002 (e.g. the limits) and CRL-T003.",
+            "would not read",
+        ),
+        (
+            "Do it. Waits for CRL-T002 (limits; see below), CRL-T003.",
+            "would not read",
+        ),
+        (
+            "Do it. Waits for CRL-T002 (why: x) and CRL-T003.",
+            "would not read",
+        ),
+        (
+            "Do it. Waits for CRL-T002, whose PR ends CRL-T003.",
+            "would not read",
+        ),
+        (
+            "Do it. Waits for CRL-T002 (and CRL-T003).",
+            "would not read",
+        ),
+    ] {
+        let found = found(body);
+        assert!(
+            found.len() == 1 && found[0].contains(says),
+            "{body}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_line_of_an_open_entry_is_no_wider_than_120_characters_or_its_listed_width() {
+    let listed = shrinking(WIDE_ENTRIES, &read(WIDE_ENTRIES));
+    assert_eq!(
+        wide_entries(&read("TODO.md"), &listed),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_line_too_wide_is_named_in_any_line_of_an_entry() {
+    let listed = shrinking("a list", "CRL-T002 130\n");
+    let entry = |id: &str, width: usize| {
+        let head = format!("- [ ] **{id}** fix: ");
+        format!("{head}{}\n", "\u{e9}".repeat(width - head.len()))
+    };
+    let wide = |text: &str| wide_entries(text, &listed);
+    for text in [
+        entry("CRL-T001", 120),
+        entry("CRL-T002", 130),
+        entry("CRL-T001", 120) + &format!("\n{}\n", "x".repeat(200)),
+    ] {
+        assert_eq!(wide(&text), Vec::<String>::new(), "{text}");
+    }
+    for (text, says) in [
+        (entry("CRL-T001", 121), "121 characters, over 120"),
+        (entry("CRL-T002", 131), "131 characters, over 130"),
+        (
+            entry("CRL-T001", 40) + &format!("  {}\n", "x".repeat(119)),
+            "121 characters",
+        ),
+    ] {
+        let found = wide(&text);
         assert!(
             found.len() == 1 && found[0].contains(says),
             "{says}: {found:?}"
