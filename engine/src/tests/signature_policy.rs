@@ -1,4 +1,4 @@
-//! POLICY-001 to POLICY-004 fixtures: files with a primary and nested
+//! POLICY-001 to POLICY-004 and POLICY-013 fixtures: files with a primary and nested
 //! signatures that pass or fail on their own, so `--signatures all` and
 //! `--signatures any` can be told apart. Public deterministic test-only keys;
 //! never execute or install these files.
@@ -597,8 +597,8 @@ fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
     assert_eq!(run(3).unwrap().signatures.len(), 2);
 }
 
-/// POLICY-001: signers that `any` sets aside for an integrity failure are
-/// charged to the report budget like those it checks. Two nested
+/// POLICY-001, POLICY-013: signers that `any` sets aside for an integrity
+/// failure are charged to the report budget like those it checks. Two nested
 /// SignedData, each holding its one SignerInfo (CMS-017) over a SHA-1 image
 /// digest, fail their integrity check; room for two reports stops the
 /// second.
@@ -725,7 +725,7 @@ fn each_policy_signature_fails_only_by_its_own_fault() {
     );
 }
 
-/// POLICY-002 through `verify_signature`: an untyped integrity error fails
+/// POLICY-013 through `verify_signature`: an untyped integrity error fails
 /// the file under `any` too. The PE's headers (4608 bytes) exceed the 4096-byte
 /// page, so the primary's page hashes fail with an untyped error, while its
 /// nested signature, which has no page hashes, would verify.

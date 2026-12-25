@@ -2055,7 +2055,6 @@ const LONGER_ENTRIES: &[&str] = &[
     "PE-005",
     "PE-008",
     "POLICY-001",
-    "POLICY-002",
     "POLICY-003",
     "POLICY-004",
     "POLICY-007",
@@ -2439,7 +2438,8 @@ const EXCLUDED_INDEXES: &[(&str, &str)] = &[
     (
         "POLICY",
         "it states the modes themselves, but the signature policy \
-         (POLICY-001, POLICY-002) and repeated verification (POLICY-010), \
+         (POLICY-001, POLICY-002, POLICY-012, POLICY-013) and repeated \
+         verification (POLICY-010), \
          which PATH_FREE_ENTRIES holds",
     ),
     ("INSPECT", "it judges `parse`, which has no mode"),
@@ -2461,6 +2461,8 @@ const PATH_FREE_ENTRIES: &[&str] = &[
     "POLICY-001",
     "POLICY-002",
     "POLICY-010",
+    "POLICY-012",
+    "POLICY-013",
 ];
 
 /// Acceptance entries that judge the certificates of a signer's or a TSA's

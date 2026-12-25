@@ -2033,7 +2033,7 @@ known. The library's `parse::SignedData::parse` fails with
 limit; `x509::Crl::from_der` has none.
 
 It fails the file under every signature policy, as a budget refusal does
-(POLICY-001, POLICY-002). `malformed_cms` would not: a malformed nested
+(POLICY-001, POLICY-013). `malformed_cms` would not: a malformed nested
 SignedData is that signature's own failure, "and the others are still checked"
 (POLICY-001), so under `any` a file would verify through another signature with
 what is nested in the refused one never read, a nesting past eight, which
@@ -2084,7 +2084,7 @@ PATH-024 and PATH-029 do, not the work of a verification
     at, and those PATH-040 refuses, and PATH-034's placeholder, passed. This
     entry refuses the count; CMS-T018 is to refuse any such field.
   - Written argument for the code: above; a second place that makes a
-    `malformed_cms` fatal under `any` would be outside POLICY-002's one match over
+    `malformed_cms` fatal under `any` would be outside POLICY-013's one match over
     `ErrorCode`.
 - **Unit tests:** `a_certificates_names_are_read_up_to_a_mebibyte` and
   `every_certificate_x509_cert_decodes_has_its_names_located` in

@@ -97,7 +97,7 @@ pub(super) fn verify_container_budget(
 }
 
 /// A file's signatures as they are checked, in file order (POLICY-001 to
-/// POLICY-004).
+/// POLICY-004, POLICY-012, POLICY-013).
 struct Walk {
     policy: SignaturePolicy,
     untyped: Untyped,
@@ -131,7 +131,7 @@ impl Walk {
         }
     }
 
-    /// The next signature checked is a primary (POLICY-002).
+    /// The next signature checked is a primary (POLICY-012).
     fn start_primary(&mut self) {
         self.primary = self.outcomes.len();
         self.primary_reports = self.reports.len();
@@ -182,7 +182,7 @@ impl Walk {
 
     /// `error` as the boundary converts it, and whether it had a typed layer.
     /// An error with no typed layer has no code of its own to place, so it
-    /// fails the file: only a typed failure can be set aside (POLICY-002).
+    /// fails the file: only a typed failure can be set aside (POLICY-013).
     fn convert(&self, error: anyhow::Error) -> (VerificationError, bool) {
         Self::convert_as(self.untyped, error)
     }
@@ -260,9 +260,10 @@ impl Walk {
 }
 
 /// Whether a failure with `code` is one signature's own, which `any` sets
-/// aside, rather than one that fails the file (POLICY-001). A container or
-/// format error, an exhausted budget and any code not yet placed here fail
-/// the file; keep the match exhaustive so a new code is placed on purpose.
+/// aside, rather than one that fails the file (POLICY-001, POLICY-013). A
+/// container or format error, an exhausted budget and any code not yet placed
+/// here fail the file; keep the match exhaustive so a new code is placed on
+/// purpose.
 fn own_failure(code: ErrorCode) -> bool {
     match code {
         ErrorCode::MalformedCms
@@ -598,7 +599,7 @@ fn set_aside(budget: &Budget, walk: &Walk, depth: usize) {
 
 /// The file's error when signer `outcomes.len()` of a file whose signers are
 /// all primaries without nested signatures (RDP) fails with `error`, after
-/// `outcomes` verified (POLICY-002, POLICY-004).
+/// `outcomes` verified (POLICY-012, POLICY-004).
 pub(crate) fn primary_signer_failure(
     error: anyhow::Error,
     policy: SignaturePolicy,
@@ -818,7 +819,7 @@ mod tests {
         }
     }
 
-    /// POLICY-002: an error with no typed layer fails the file under `any`,
+    /// POLICY-013: an error with no typed layer fails the file under `any`,
     /// even though it converts to `invalid_certificate`, a code that a typed
     /// failure would have set aside.
     #[test]
@@ -863,7 +864,7 @@ mod tests {
         assert_eq!(file.signature_outcomes.unwrap().len(), 1);
     }
 
-    /// POLICY-002: every code outside a signature's own failures fails the
+    /// POLICY-013: every code outside a signature's own failures fails the
     /// file under `any`; a format's container code never becomes a set-aside failure.
     #[test]
     fn container_and_limit_codes_are_never_a_signatures_own_failure() {

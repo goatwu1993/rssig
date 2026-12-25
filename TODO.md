@@ -522,7 +522,7 @@ that.
   cover the certificate (found in the review of PR #130).
 - [ ] **CRL-T070** fix: Ask a source about every failing signature's certificates under `--signatures any`.
   Retrieval reads the file's error, which under `any` is the primary's
-  (POLICY-002), so a nested signature that fails only for want of a CRL is not
+  (POLICY-003), so a nested signature that fails only for want of a CRL is not
   asked about when the primary fails for another reason (a SHA-1 primary
   beside a SHA-256 nested signature, say); the file fails where a fetched CRL
   could let it verify. Read `signature_outcomes` instead (from POLICY-T001).
@@ -739,13 +739,6 @@ that.
   container code, so under `any` it fails the file although it is that
   signature's own defect and another signature may verify. A new code moves
   the `all` result too (found in the review of PR #134).
-- [ ] **POLICY-T010** refactor: Split the bundle binding out of POLICY-002 so its other statements return to Observed.
-  Named POLICY-T006 in PR #146's commit, a number PR #148 had already taken.
-  PR #146 made the whole entry Decided with the owner's bundle-binding point
-  (PR #143); the `own_failure` placement and the untyped-error rule were never
-  decided. A reindex, the agent's call unless it changes the rule of a Decided
-  entry that pins acceptance (AGENTS.md, "Ask the owner first"; found in
-  the review of PR #146).
 - [ ] **POLICY-T008** fix: Report the bundle's signature policy and outcomes on a bundle-binding `appx_publisher_mismatch`.
   The error is raised after the bundle's walk ended, so it carries neither,
   and POLICY-004 does not place it; under `any` a consumer cannot see which

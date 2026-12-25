@@ -109,7 +109,7 @@ Each package's Name must match the bundle Name. Its Version, effective architect
 (defaulting to neutral), ResourceId, and ResourcePackage flag must match its package
 entry. Each package binds to the bundle through a signing certificate that
 verified on both sides, compared by the SHA-256 of its DER encoding
-([POLICY-002](policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)):
+([POLICY-002](policy.md#policy-002-a-bundles-package-binds-to-the-bundle-by-a-signing-certificate-that-verified-on-both-sides)):
 under `--signatures all`, the default, the signing certificate of the
 package's primary signature must be that of the bundle's, nested signatures
 taking no part; under
