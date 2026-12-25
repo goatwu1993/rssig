@@ -1416,6 +1416,39 @@ does not decode or at a work limit. `crl_distribution_points` returns
 `ErrorCode::InvalidCertificate` for such a cRLDistributionPoints.
 Integrity-only verification builds no path and does not change.
 
+#### An extension with a name that is no Unicode text does not decode
+
+A directoryName holding a BMPString of odd length or with a surrogate unit, or a
+UTF8String that is not UTF-8, was compared by its bytes in an extension. The
+extension now does not decode (PATH-T069):
+
+- In the subjectAltName, nameConstraints, authorityKeyIdentifier or
+  cRLDistributionPoints of a signer, timestamp signer, RDP signer, intermediate
+  or configured root, the path fails as
+  [above](#a-certificate-extension-with-a-field-repeated-or-out-of-order-fails-the-path)
+  ([PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path)).
+  A CRL whose separate signer has such a certificate is not used, so a file only
+  that CRL revoked can verify by the issuer's own. A timestamp whose `tsa` name
+  has to be looked for in such a subjectAltName is `ErrorCode::InvalidTimestamp`,
+  under integrity-only verification too.
+- In a CRL's issuingDistributionPoint, the CRL clears no certificate, alone
+  `ErrorCode::InvalidCrl`, and what it lists does not count, so a certificate
+  only it revoked can verify by another CRL (CRL-013), unless it is the issuer's
+  own and that one another key's (CRL-007).
+- In a certificate's issuerAltName, no CRL covers the certificate by an entry of
+  it, and the listing of any CRL with a named issuingDistributionPoint counts
+  (CRL-010).
+- A CRL so left unused neither counts nor blocks, whoever signed it, also where
+  it gave the status of a CRL signer or an intermediate, and a source can be
+  asked where it was not. A file refused before as `certificate_revoked`,
+  `ambiguous_issuer_keys`, `invalid_crl` (for more than 16 issuer-relative
+  points) or for a damaged root's `malformed_extension` can so verify by the
+  other CRLs or another path, and a revocation in a readable CRL is lost where
+  only an unused CRL cleared that CRL's signer.
+
+`crl_distribution_points` returns `ErrorCode::InvalidCertificate` for such a
+cRLDistributionPoints.
+
 #### An email name under an rfc822Name constraint fails the path
 
 A signer, timestamp signer, RDP signer or intermediate with an emailAddress in

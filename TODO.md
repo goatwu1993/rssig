@@ -349,18 +349,6 @@ that.
 - [ ] **PATH-T072** docs: Record that a certificate or CRL whose RDN repeats an attribute is refused.
   `der` refuses it (`SetDuplicate`); OpenSSL 3a3f1356 pushes every member (`crypto/asn1/tasn_dec.c:662-692`) and Bouncy Castle e03fee0b keeps them (`ASN1InputStream.java:215-216`, `DLSet.java:70-96`).
   TSA-006 records this for a `tsa` name, PATH-037's departures do not. Reading one would accept more: ask first. Guarded by `what_is_put_in_order_decodes_as_what_was_written`. Found in LIMIT-T051.
-- [ ] **PATH-T069** fix: Decide whether a directoryName in an extension whose BMPString or UTF8String is no Unicode text fails its certificate or CRL.
-  PATH-040 refuses such a value in a certificate's or CRL's issuer or subject and in a TSTInfo `tsa` name;
-  in a directoryName of an authorityKeyIdentifier, subjectAltName, nameConstraints, cRLDistributionPoints,
-  issuingDistributionPoint or a CRL entry's certificateIssuer it still decodes and compares by its bytes
-  only. OpenSSL decodes extensions apart from the certificate and may mark it invalid instead of refusing it
-  (`crypto/x509/v3_purp.c`, not yet read for this); find what OpenSSL and Bouncy Castle do there.
-  Refusing rejects more. A fix that changes the rule of a Decided entry that pins acceptance is asked
-  first. Among them, PATH-040 and CRL-041 compare such a name by its bytes, PATH-013 fails a certificate
-  whose extension does not decode, CRL-013 never reads a CRL whose issuingDistributionPoint is malformed
-  (such a name beside one x509-cert does not decode makes it so), CRL-044 uses a CRL that verifies
-  whatever its authorityKeyIdentifier names by issuer and serial, and CRL-005 counts a listing in a CRL whose authorityKeyIdentifier is malformed beside a usable CRL. A fix
-  that changes no such rule is the agent's call. Found in PATH-T057.
 - [ ] **PATH-T059** fix: Charge the path builder's name preparation to the budget.
   The search decodes each distinct name once (`Names::class`, PATH-037) and charges nothing,
   where `rdp::usage_steers_the_path` charges `decoded_bytes` for the same work. Linear, so a

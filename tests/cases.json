@@ -91547,6 +91547,358 @@
           "/results/0/certificates"
         ]
       }
+    },
+    {
+      "id": "path-013-bad-leaf-san-name-not-utf8",
+      "input": "bad-path-leaf-san-name-not-utf8.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.17"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-leaf-aki-name-bmp-odd-length",
+      "input": "bad-path-leaf-aki-name-bmp-odd-length.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.35"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-leaf-crldp-name-bmp-surrogate",
+      "input": "bad-path-leaf-crldp-name-bmp-surrogate.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.31"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-good-integrity-only-leaf-san-name-not-utf8",
+      "input": "bad-path-leaf-san-name-not-utf8.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": false,
+                  "revocation_checked": false
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-san-name-not-utf8-beside-a-clean-copy",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-san-name-not-utf8.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.17"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--roots",
+        "fixtures/path-root-nc-name-not-utf8.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "reason": "malformed_extension",
+                  "extension": "2.5.29.30"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-013-partition-with-a-name-not-utf8-decides-nothing",
+      "input": "crl-leaf-crl-dp.exe",
+      "decision": "CRL-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-match-name-not-utf8.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-013-partition-with-a-name-not-utf8-listing-alone-is-no-revocation",
+      "input": "crl-leaf-crl-dp.exe",
+      "decision": "CRL-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-match-name-not-utf8-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-013-partition-with-a-name-not-utf8-listing-does-not-count",
+      "input": "crl-leaf-crl-dp.exe",
+      "decision": "CRL-013",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-match-name-not-utf8-revoked.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "crl-010-issuer-alt-name-with-a-name-not-utf8-decides-nothing",
+      "input": "crl-leaf-issuer-alt-not-utf8.exe",
+      "decision": "CRL-010",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/crl-issuer-idp-issuer-alt.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_crl",
+                "stage": "revocation",
+                "details": {
+                  "reason": "distribution_point_scope"
+                }
+              }
+            }
+          ]
+        }
+      }
     }
   ]
 }

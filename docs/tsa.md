@@ -308,7 +308,7 @@ field alone also reads a UniversalString (UCS-4) in a directoryName, which
 the subjectAltName decoder refuses ([PATH-034](path.md#path-034-a-name-with-a-universalstring-is-read-as-ucs-4-text-and-written-as-it-was-read)),
 so it matches a subject written as a UTF8String of the same text, and refuses
 a directoryName holding a BMPString or UTF8String value that is no Unicode
-text, as OpenSSL refuses the TSTInfo
+text, as OpenSSL refuses the TSTInfo and as the subjectAltName decoder does
 ([PATH-040](path.md#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it)). This
 decoding is stricter than OpenSSL's in ways that only reject more (and a
 subjectAltName of more than 16,384 entries fails the token, TSA-T006), among
@@ -342,7 +342,9 @@ built, so integrity-only mode checks it too.
   as OpenSSL's does, where it folded Unicode case and white space before;
   owner, PR #319 (2026-12-16, Claude conversation, PATH-T057, "1 A"): a
   directoryName holding a value that is no Unicode text refuses the token
-  (PATH-040), where it matched only a name of its own bytes
+  (PATH-040), where it matched only a name of its own bytes; owner, PR #490
+  (2026-12-25, Claude conversation, PATH-T069, "Refuse it (Recommended)"): so
+  does a subjectAltName searched that has one, as PATH-013 refuses it
 - **Pins:** acceptance
 - **Sources:**
   - RFC 3161 section 2.4.2 ([rfc/rfc3161.txt](rfc/rfc3161.txt), lines
@@ -376,8 +378,8 @@ built, so integrity-only mode checks it too.
 - **Unit tests:** `tests::timestamp_structure::tsa_name` in
   `engine/src/tests/timestamp_structure.rs` (a directoryName in another
   string type or in the subjectAltName, a dNSName in another case or as
-  another kind of name, an x400Address and a non-IA5 dNSName rejected as
-  PATH-013 rejects them,
+  another kind of name, an x400Address, a non-IA5 dNSName and a directoryName
+  that is no Unicode text rejected as PATH-013 rejects them,
   a field that is not one GeneralName, a malformed otherName, ediPartyName or
   registeredID before or after the matching entry, the stricter-than-OpenSSL
   decoding, every subjectAltName searched, one that does not decode, the

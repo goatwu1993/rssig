@@ -49,7 +49,8 @@
 //! `crate::trust::written_names` (CRL-010). A GeneralName is decoded only to
 //! be judged well formed (its Name is compared from its own bytes), so a value
 //! under 0xDC in it is not refused: it decoded before, and nothing reads it as a UniversalString.
-//! A value that is no Unicode text is refused there too (PATH-040).
+//! A value that is no Unicode text is refused there too (PATH-040), and in an
+//! extension by `crate::set_order`.
 //!
 //! A certificate is refused before any of this when its issuer or subject is
 //! over 1 MiB, or when it has more fields than the walk to its names reads

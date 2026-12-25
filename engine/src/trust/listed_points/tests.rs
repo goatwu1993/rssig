@@ -241,7 +241,8 @@ fn unread_relative() -> Vec<u8> {
 }
 
 /// The points a certificate may list, one list for each form CRL-010
-/// tells apart, and none that cannot be read among them.
+/// tells apart, and with a name that is no Unicode text, which leaves the list
+/// unread (PATH-013).
 fn lists() -> Vec<Vec<Extension>> {
     let b = || full_name(&[uri("http://b/")]);
     let reasons = || vec![0x81, 2, 6, 0x40];
@@ -278,8 +279,8 @@ fn lists() -> Vec<Vec<Extension>> {
         listed(&[b(), reasons(), x()]),
         listed(&[x()]),
         listed(&[other()]),
-        // Names that do not decode, which compare by their octets (PATH-040):
-        // the RDN, the name it is relative to, and both.
+        // Names that are no Unicode text, which are not read: the RDN, the name
+        // it is relative to, and both.
         listed(&[unread_relative()]),
         listed(&[relative("sub"), issued_by(&[unread_name(), directory("X")])]),
         listed(&[

@@ -309,8 +309,9 @@ their class ("Keep all 86").
   asks (a UniversalString in an extension's names); PATH-T057's (PR #319,
   PATH-040) refuses a BMPString or UTF8String that is no Unicode text in
   every RDN, multi-valued ones included, where PATH-T050 asks about a
-  UniversalString; and PATH-T069's decides the BMPString and UTF8String
-  values of an extension's names, beside PATH-T050's UniversalString there.
+  UniversalString; and PATH-T069's (PR #490) refuses the BMPString and
+  UTF8String values of an extension's names that are no Unicode text, and
+  leaves PATH-T050's UniversalString there as it is.
   PATH-T050 is not otherwise asked for 0.4.0.
 - **P2 interoperability fixtures**: they widen evidence, and the gate does
   not need them.

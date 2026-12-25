@@ -25,9 +25,10 @@
 //! RDN that `der` never comes to may be put in order too, which nothing sees.
 //!
 //! The octets rssig hashes, verifies, compares and reports are the file's, not
-//! this copy's: only the names' decoders (`crate::universal_string`) and
-//! `extension_value`, through which `certificate_extension_value` reads, and
-//! `judge`, which keeps none of a certificate extension's names, call this.
+//! this copy's: only the names' decoders (`crate::universal_string`),
+//! `extension_value`, through which `certificate_extension_value` reads,
+//! `crl_authority_key_identifier`, and `judge`, which keeps none of a
+//! certificate extension's names, call this.
 #[cfg(feature = "verify-core")]
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -247,13 +248,52 @@ holds_names! {
     x509_cert::ext::pkix::AuthorityKeyIdentifier: AuthorityKey,
 }
 
-/// The value of an extension that holds names, decoded as x509-cert does. With
-/// [`certificate_extension_value`], which calls it, and [`judge`], which keeps
-/// none of its names, the only way to decode one in the engine, as `crate::universal_string` is for a name; `make
-/// lint-decoders` pins both.
+/// The value of an extension that holds names, decoded as x509-cert does, which
+/// fails too for a name that is no Unicode text (PATH-013, CRL-013). With
+/// [`certificate_extension_value`], which calls it,
+/// [`crl_authority_key_identifier`] and [`judge`], which keeps none of its
+/// names, the only way to decode one in the engine, as
+/// `crate::universal_string` is for a name; `make lint-decoders` pins both.
 #[cfg(feature = "verify-core")]
 pub(crate) fn extension_value<T: HoldsNames>(value: &[u8]) -> Result<T, ::der::Error> {
-    T::from_der(&in_order(value, T::SHAPE))
+    let read = T::from_der(&in_order(value, T::SHAPE))?;
+    names_are_text(value, T::SHAPE)?;
+    Ok(read)
+}
+
+/// A CRL's authorityKeyIdentifier, decoded as x509-cert does: one with a name
+/// that is no Unicode text is read, and the name matches its own bytes only,
+/// since the CRL's signature decides whose it is (CRL-044).
+#[cfg(feature = "verify-core")]
+pub(crate) fn crl_authority_key_identifier(
+    value: &[u8],
+) -> Result<x509_cert::ext::pkix::AuthorityKeyIdentifier, ::der::Error> {
+    use ::der::Decode;
+    x509_cert::ext::pkix::AuthorityKeyIdentifier::from_der(&in_order(value, Shape::AuthorityKey))
+}
+
+/// Fails at the first attribute value in the names of `value`, which decodes
+/// as `shape`, that is no Unicode text (`crate::universal_string`, PATH-040).
+/// `der` checks no value of an attribute.
+#[cfg(feature = "verify-core")]
+fn names_are_text(value: &[u8], shape: Shape) -> Result<(), ::der::Error> {
+    let mut refused = None;
+    each_rdn(value, shape, &mut |rdn| {
+        for attribute in elements(rdn) {
+            // The type, then the value.
+            let Some(text) = elements(attribute.body).nth(1) else {
+                continue;
+            };
+            if refused.is_none()
+                && let Some(kind) = crate::universal_string::no_unicode_text(text.tag, text.body)
+            {
+                let at = text.full.as_ptr() as usize - value.as_ptr() as usize;
+                let at = ::der::Length::try_from(at).unwrap_or(::der::Length::ZERO);
+                refused = Some(::der::Error::new(kind, at));
+            }
+        }
+    });
+    refused.map_or(Ok(()), Err)
 }
 
 /// [`extension_value`] of a certificate's extension, which also fails unless
@@ -318,6 +358,7 @@ pub(crate) fn judge<T: Judged>(value: &[u8]) -> Result<bool, ::der::Error> {
 #[cfg(feature = "verify-core")]
 fn judged_as<R: for<'a> ::der::Decode<'a>>(value: &[u8], shape: Shape) -> Result<R, ::der::Error> {
     let read = R::from_der(&in_order(value, shape))?;
+    names_are_text(value, shape)?;
     if !fields_ascend(value, shape) {
         let tag = ::der::Tag::Sequence;
         return Err(::der::ErrorKind::Noncanonical { tag }.into());

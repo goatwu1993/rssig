@@ -198,9 +198,8 @@ struct RelativeName {
     /// The first directoryName of the point's cRLIssuer, which it is relative
     /// to; `None` for the certificate's issuer (OpenSSL `crldp_full_name`).
     base: Option<CanonicalName>,
-    /// The RDN's encoding, and its prepared form when it has one.
-    rdn: Vec<u8>,
-    prepared: Option<Box<[u8]>>,
+    /// The RDN's prepared form.
+    prepared: Box<[u8]>,
 }
 
 impl RelativeName {
@@ -214,31 +213,24 @@ impl RelativeName {
         super::counts::add(&super::counts::CERT_NAMES_READ, 1);
         let rdn = rdn.to_der().ok()?;
         let alone = CanonicalName::new([&name_header(rdn.len())[..], &rdn].concat());
-        let prepared = alone.prepared_octets().map(Into::into);
+        let prepared = alone.prepared_octets();
+        // The extension decoded, so its names do (PATH-013).
+        debug_assert!(prepared.is_some(), "a name that does not decode");
         Some(Self {
             point,
             base,
-            rdn,
-            prepared,
+            prepared: prepared?.into(),
         })
     }
 
     /// Whether the name, expanded under `issuer` or its cRLIssuer's, is one of
     /// `directories`. A name is prepared RDN by RDN, so the expanded one's
-    /// form is its base's and then its RDN's; when either does not decode, nor
-    /// does the whole, which is then its octets (PATH-040).
+    /// form is its base's and then its RDN's.
     fn is_in(&self, directories: &Sorted, issuer: &CanonicalName) -> bool {
         let base = self.base.as_ref().unwrap_or(issuer);
-        if let (Some(base), Some(rdn)) = (base.prepared_octets(), &self.prepared) {
-            return directories.find(&[&[0], base, rdn]).is_some();
-        }
-        let Ok(base) = crate::der::one(base.der(), 0x30) else {
-            return false;
-        };
-        let header = name_header(base.body.len() + self.rdn.len());
-        directories
-            .find(&[&[1], &header, base.body, &self.rdn])
-            .is_some()
+        let base = base.prepared_octets();
+        debug_assert!(base.is_some(), "a name that does not decode");
+        base.is_some_and(|base| directories.find(&[&[0], base, &self.prepared]).is_some())
     }
 }
 
@@ -850,8 +842,7 @@ impl CertificateScope {
             let relative = listed.relative.iter().map(|relative| {
                 size_of::<RelativeName>()
                     + relative.base.as_ref().map_or(0, name)
-                    + relative.rdn.capacity()
-                    + relative.prepared.as_ref().map_or(0, |rdn| rdn.len())
+                    + relative.prepared.len()
             });
             let points = listed.points.as_ref().map_or(0, Vec::capacity);
             points * size_of::<ListedPoint>()

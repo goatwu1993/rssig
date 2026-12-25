@@ -10,7 +10,7 @@ use super::rssig_crl;
 use crate::crypto::ALGORITHMS;
 use crate::domain::{CrlReport, FailureCrlReport};
 use crate::report::DecodedCertificate;
-use crate::set_order::extension_value;
+use crate::set_order::{crl_authority_key_identifier, extension_value};
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use alloc::{collections::BTreeSet, rc::Rc, string::String, vec, vec::Vec};
@@ -616,7 +616,7 @@ impl LoadedCrl {
             .iter()
             .flatten()
             .find(|e| e.extn_id == AuthorityKeyIdentifier::OID)
-            .map(|e| extension_value::<AuthorityKeyIdentifier>(e.extn_value.as_bytes()));
+            .map(|e| crl_authority_key_identifier(e.extn_value.as_bytes()));
         let authority_key = match &aki {
             None => Ok(None),
             Some(Ok(aki)) => Ok(aki.key_identifier.as_ref().map(|k| k.as_bytes().to_vec())),
