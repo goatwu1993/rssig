@@ -2458,9 +2458,10 @@ const PATH_FREE_ENTRIES: &[&str] = &[
 
 /// Acceptance entries that judge the certificates of a signer's or a TSA's
 /// path, which integrity-only verification does not build (POLICY-009): it
-/// accepts what they reject, the TSA's EKU (TSA-003) and the EKU (PATH-007)
-/// and KeyUsage (PATH-008) of a signer and its CAs.
-const PATH_ENTRIES: &[&str] = &["TSA-003", "PATH-007", "PATH-008"];
+/// accepts what they reject, the TSA's EKU (TSA-003), the EKU (PATH-007) and
+/// KeyUsage (PATH-008) of a signer and its CAs, and an RDP signer's EKU
+/// (RDP-003).
+const PATH_ENTRIES: &[&str] = &["TSA-003", "PATH-007", "PATH-008", "RDP-003"];
 
 /// Acceptance entries of those indexes that judge no file under
 /// `--integrity-only`, each for the reason given.
@@ -2901,17 +2902,11 @@ fn no_excluded_entry_rejects_a_file_alike_under_integrity_only() {
     );
 }
 
-/// Candidate rules of the unnumbered format indexes that judge a
-/// certificate on a path, which integrity-only verification does not build:
-/// it accepts what they reject (POLICY-009).
-const FORMAT_PATH_CLAIMS: &[(&str, &str)] = &[("RDP", "eku")];
-
 /// POLICY-009's Note for the format indexes not yet numbered: every claimed
 /// `verify` case of their candidate rules (`tests/decision-claims.json`)
 /// that rejects a file still rejects it, with the same code, under
 /// `--integrity-only` (as written if it runs so, else again without its trust
-/// options), but those of [`FORMAT_PATH_CLAIMS`], whose file verifies there
-/// instead. Once an index is numbered its entries are held by
+/// options). Once an index is numbered its entries are held by
 /// [`every_check_that_needs_no_path_is_pinned_under_integrity_only`].
 #[test]
 fn every_claimed_format_rejection_holds_under_integrity_only() {
@@ -2929,19 +2924,12 @@ fn every_claimed_format_rejection_holds_under_integrity_only() {
         json.and_then(|j| j.pointer("/results/0/error/code"))
             .cloned()
     };
-    for (format, key) in FORMAT_PATH_CLAIMS {
-        assert!(
-            claims["claims"][format][key].is_array(),
-            "{format}/{key} is not a claimed candidate rule"
-        );
-    }
     let (mut checked, mut differ) = (0, Vec::new());
     for format in formats {
         let Some(keys) = claims["claims"][format].as_object() else {
             continue;
         };
         for (key, ids) in keys {
-            let path = FORMAT_PATH_CLAIMS.contains(&(format, key.as_str()));
             for id in ids.as_array().unwrap() {
                 let case = suite.cases.iter().find(|c| c.id == *id).unwrap();
                 let expected = code(case.expect.json.as_ref());
@@ -2953,19 +2941,11 @@ fn every_claimed_format_rejection_holds_under_integrity_only() {
                     continue;
                 }
                 checked += 1;
-                let io = case.command.iter().any(|a| a == "--integrity-only");
-                if io && !path {
+                if case.command.iter().any(|a| a == "--integrity-only") {
                     continue;
                 }
                 let result = run_integrity_only(case, &parent, &fixtures, prefix);
-                let alike = result.exit_code == 1 && code(Some(&result.output)) == expected;
-                // A path rule's file verifies; any other check's fails alike.
-                let holds = if path {
-                    !io && result.exit_code == 0
-                } else {
-                    alike
-                };
-                if !holds {
+                if result.exit_code != 1 || code(Some(&result.output)) != expected {
                     differ.push(format!("{format}/{key} ({})", case.id));
                 }
             }
@@ -2977,8 +2957,7 @@ fn every_claimed_format_rejection_holds_under_integrity_only() {
     );
     assert!(
         differ.is_empty(),
-        "these claimed format checks do not reject alike under --integrity-only \
-         (or, for a path rule, verify): \
+        "these claimed format checks do not reject alike under --integrity-only: \
          {differ:?}"
     );
 }

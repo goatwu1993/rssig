@@ -79,9 +79,9 @@
       "id": "rdp-scope",
       "claim": "RDP signed and unsigned settings",
       "cases": [
-        "rdp-trusted",
-        "bad-rdp-independent-setting",
-        "good-rdp-independent-unsigned-change"
+        "rdp-009-trusted",
+        "rdp-001-independent-signed-setting",
+        "rdp-001-independent-unsigned-setting"
       ]
     },
     {
@@ -123,7 +123,7 @@
       "id": "key-algorithms",
       "claim": "RSA/ECDSA and digest/key binding",
       "cases": [
-        "rdp-rsa",
+        "rdp-009-rsa",
         "pe-006-pe64",
         "alg-005-bad-signature-digest-algorithm",
         "cms-002-bad-signature-key-algorithm",
@@ -777,9 +777,9 @@
     },
     "invalid_rdp": {
       "cases": [
-        "rdp-duplicate",
-        "rdp-case-duplicate",
-        "rdp-duplicate-signature"
+        "rdp-004-repeated-setting",
+        "rdp-004-repeated-setting-in-another-case",
+        "rdp-004-repeated-signature"
       ],
       "gap": ""
     },
@@ -822,7 +822,7 @@
     },
     "unsupported_rdp_scope": {
       "cases": [
-        "rdp-unknown-scope"
+        "rdp-002-unknown-name"
       ],
       "gap": ""
     },
@@ -1194,9 +1194,9 @@
     "ps-008-independent-jsign-utf16le",
     "ps-008-independent-jsign-utf16be",
     "ps-001-independent-changed-text",
-    "rdp-independent-nfedera",
-    "bad-rdp-independent-setting",
-    "good-rdp-independent-unsigned-change",
+    "rdp-009-independent-nfedera",
+    "rdp-001-independent-signed-setting",
+    "rdp-001-independent-unsigned-setting",
     "ps-007-xml-independent-jsign",
     "ps-008-xml-independent-jsign-utf8-with-byte-order-mark",
     "ps-008-xml-independent-jsign-utf16le",

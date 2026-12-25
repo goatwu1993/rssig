@@ -26,7 +26,7 @@ section; a skeleton index has only the latter.
 | `NAVX-` | [navx-decisions.md](navx-decisions.md) | NAVX parsing and hashing |
 | `PS-` | [ps-decisions.md](ps-decisions.md) | PowerShell and PowerShell XML scripts |
 | `WSH-` | [wsh-decisions.md](wsh-decisions.md) (one entry; the rest candidate rules) | Windows Script Host scripts |
-| `RDP-` | [rdp-decisions.md](rdp-decisions.md) (skeleton) | RDP signed settings |
+| `RDP-` | [rdp-decisions.md](rdp-decisions.md) | RDP signed settings |
 | `APPX-` | [appx-decisions.md](appx-decisions.md) | MSIX/AppX packages and bundles |
 
 A new subject gets its own prefix and index file directly under `docs/`, and

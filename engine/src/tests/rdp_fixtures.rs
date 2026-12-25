@@ -1,5 +1,6 @@
 //! Deterministic, inert RDP fixtures. Never open these in an RDP client.
 use super::*;
+use crate::domain::{ErrorCode, Stage, VerificationBundle, VerificationError};
 use base64ct::{Base64, Encoding};
 use rand::SeedableRng;
 
@@ -765,6 +766,156 @@ fn write_eku_retry_ca_fixture(out: &mut Generated) {
 #[ignore = "explicit fixture maintenance only"]
 fn regenerate_rdp_eku_retry_fixture() {
     regenerate("rdp_fixtures::write_eku_retry_fixtures");
+}
+
+fn verified(bytes: &[u8], format: crate::format::Format) -> anyhow::Result<VerificationBundle> {
+    let budget = crate::verify::budget::Budget::default();
+    crate::verify::verify_inner_budget(bytes, &opts(None, false), format, &budget)
+}
+
+/// The error a file is refused with, as code, stage and full message.
+fn refusal(bytes: &[u8], format: crate::format::Format) -> (ErrorCode, Stage, String) {
+    let error = verified(bytes, format).expect_err("accepted");
+    let message = format!("{error:#}");
+    let error = VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms);
+    (error.code, error.stage, message)
+}
+
+/// CMS-021: a signer without signed attributes verifies in an RDP file alone.
+/// Each other signer here signs its content directly and correctly, and the
+/// message shows that the missing attributes refuse it: an Authenticode signer,
+/// the signer of a token and a countersigner, the last two on an RDP file. The
+/// last row is a countersigner whose signature is wrong and whose certificate
+/// is not in the file: the missing attributes are still what refuses it.
+#[test]
+fn only_an_rdp_signer_may_lack_signed_attributes() {
+    let read = |name: &str| std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+    let missing = "SignerInfo must contain authenticated attributes";
+    let (code, stage, message) = refusal(
+        &read("bad-rdp-pe-no-attributes.exe"),
+        crate::format::Format::Pe,
+    );
+    assert_eq!((code, stage), (ErrorCode::InvalidSignature, Stage::Cms));
+    assert!(message.contains(missing), "{message}");
+
+    let (id, tsa) = (identity(), tsa_identity());
+    let si = ec_signer(&id.cert, false);
+    let signature = der::one(fields(&si).last().unwrap(), 4)
+        .unwrap()
+        .body
+        .to_vec();
+    let bare = |content: &[u8]| {
+        let signed: Signature = tsa.key.sign(content);
+        seq(&[
+            vec![2, 1, 1],
+            seq(&[
+                tsa.cert.tbs_certificate.issuer.to_der().unwrap(),
+                tsa.cert.tbs_certificate.serial_number.to_der().unwrap(),
+            ]),
+            alg(crypto::Hash::Sha256),
+            seq(&[oid(&[42, 134, 72, 206, 61, 4, 3, 2])]),
+            tlv(4, signed.to_der().as_bytes()),
+        ])
+    };
+    let info = seq(&[
+        vec![2, 1, 1],
+        oid(&[42, 3, 4]),
+        seq(&[
+            sha256_alg(),
+            tlv(4, &crypto::Hash::Sha256.digest(&signature)),
+        ]),
+        vec![2, 1, 1],
+        tm(NOW).to_der().unwrap(),
+    ]);
+    let file = |unsigned: Option<Vec<u8>>, others: &[Vec<u8>]| {
+        let mut parts = fields(&si);
+        parts.extend(unsigned.map(|attribute| tlv(0xa1, &attribute)));
+        frame(&envelope(
+            &id.cert,
+            crypto::Hash::Sha256,
+            &seq(&parts),
+            others,
+        ))
+    };
+    let rdp = crate::format::Format::Rdp;
+    let known = [tsa.cert.to_der().unwrap()];
+    verified(file(None, &known).as_bytes(), rdp).unwrap();
+    for (unsigned, others) in [
+        (
+            attr(
+                cms::RFC3161,
+                signed_data(&tsa, tlv(4, &info), cms::TST_INFO, bare(&info)),
+            ),
+            &known[..],
+        ),
+        (attr(cms::COUNTERSIGN, bare(&signature)), &known[..]),
+        (attr(cms::COUNTERSIGN, bare(b"another signature")), &[]),
+    ] {
+        let (code, stage, message) = refusal(file(Some(unsigned), others).as_bytes(), rdp);
+        assert_eq!(
+            (code, stage),
+            (ErrorCode::InvalidTimestamp, Stage::Timestamp)
+        );
+        assert!(message.contains(missing), "{message}");
+    }
+}
+
+/// RDP-006: the CMS of an RDP file is refused for a content type other than
+/// id-data and for embedded content, each alone.
+#[test]
+fn an_rdp_cms_is_id_data_and_embeds_no_content() {
+    let id = identity();
+    let cms = envelope(
+        &id.cert,
+        crypto::Hash::Sha256,
+        &ec_signer(&id.cert, false),
+        &[],
+    );
+    let with = |content_info: Vec<u8>| {
+        let mut outer = fields(&cms);
+        let mut signed = fields(der::one(&outer[1], 0xa0).unwrap().body);
+        signed[2] = content_info;
+        outer[1] = tlv(0xa0, &seq(&signed));
+        frame(&seq(&outer))
+    };
+    let rdp = crate::format::Format::Rdp;
+    let same = with(seq(&[oid(DATA)]));
+    assert_eq!(same, frame(&cms));
+    verified(same.as_bytes(), rdp).unwrap();
+    for content_info in [
+        seq(&[oid(cms::TST_INFO)]),
+        seq(&[oid(DATA), tlv(0xa0, &tlv(4, &canonical()))]),
+    ] {
+        let (code, stage, message) = refusal(with(content_info).as_bytes(), rdp);
+        assert_eq!((code, stage), (ErrorCode::MalformedCms, Stage::Cms));
+        assert!(
+            message.contains("must use id-data without embedded content"),
+            "{message}"
+        );
+    }
+}
+
+/// RDP-007: a nested signature, here one that is no CMS at all, refuses the
+/// file, but a wrong signature of the signer that holds it is told first.
+#[test]
+fn a_nested_rdp_signature_is_refused_after_its_signer_verifies() {
+    let id = identity();
+    let file = |wrong: bool| {
+        let mut parts = fields(&ec_signer(&id.cert, false));
+        if wrong {
+            let signature = parts.last_mut().unwrap();
+            let signed: Signature = id.key.sign(b"another file");
+            *signature = tlv(4, signed.to_der().as_bytes());
+        }
+        parts.push(tlv(0xa1, &attr(cms::NESTED, vec![5, 0])));
+        frame(&envelope(&id.cert, crypto::Hash::Sha256, &seq(&parts), &[]))
+    };
+    let rdp = crate::format::Format::Rdp;
+    let (code, stage, message) = refusal(file(false).as_bytes(), rdp);
+    assert_eq!((code, stage), (ErrorCode::MalformedCms, Stage::Cms));
+    assert!(message.contains("nested RDP signatures"), "{message}");
+    let (code, stage, _) = refusal(file(true).as_bytes(), rdp);
+    assert_eq!((code, stage), (ErrorCode::InvalidSignature, Stage::Cms));
 }
 
 /// PATH-039 (PATH-T032): `bad-rdp-no-aki.rdp` holds the certificates of

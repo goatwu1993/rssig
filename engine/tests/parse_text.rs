@@ -461,6 +461,275 @@ fn text_parser_errors_and_unsupported_scope_details_are_typed() {
     assert_eq!(error.rdp_scope_entry(), Some("Unknown Scope"));
 }
 
+/// Every check of the RDP parser refuses a file that breaks it and nothing
+/// else (RDP-002, RDP-004, RDP-005, RDP-010): each row changes good.rdp in one
+/// place, and the message tells which check refused it.
+#[test]
+fn each_check_of_the_rdp_parser_rejects_alone() {
+    use base64ct::{Base64, Encoding};
+    let good = core::str::from_utf8(include_bytes!("../../tests/fixtures/good.rdp")).unwrap();
+    let parse = |bytes: &[u8]| match Rdp::parse(bytes) {
+        Ok(_) => "accepted".to_owned(),
+        Err(e) => format!("{:?}: {e:#}", e.kind()),
+    };
+    let mut wrong = Vec::new();
+    let mut check = |what: &str, bytes: &[u8], expected: &str| {
+        let got = parse(bytes);
+        if !got.contains(expected) {
+            wrong.push(format!("{what}: expected {expected:?}, got {got:?}"));
+        }
+    };
+
+    // A line put before the good ones.
+    for (line, expected) in [
+        ("username:s:a", "accepted"),
+        ("username:s:", "accepted"),
+        ("username:s:a:b", "accepted"),
+        // A name that only starts like a scoped one is another setting.
+        ("server port 2:s:a", "accepted"),
+        ("username:i:-2147483648", "accepted"),
+        ("username:i:+5", "accepted"),
+        ("username:b:", "accepted"),
+        ("username:b:0aFF", "accepted"),
+        ("username:s:a\0b", "NUL or unsupported RDP encoding"),
+        ("username:s:a\rb", "lone CR in RDP text"),
+        ("", "blank or padded RDP line"),
+        (" username:s:a", "blank or padded RDP line"),
+        ("username:s:a ", "blank or padded RDP line"),
+        ("username", "missing RDP value type"),
+        ("username:s", "missing RDP setting value"),
+        (":s:a", "invalid RDP setting name"),
+        ("username :s:a", "invalid RDP setting name"),
+        ("user_name:s:a", "invalid RDP setting name"),
+        ("usernamé:s:a", "invalid RDP setting name"),
+        // Two keys that a scope may name have a hyphen (RDP-T008).
+        (
+            "pre-authentication server address:s:a",
+            "invalid RDP setting name",
+        ),
+        ("Username:s:a", "noncanonical RDP setting name casing"),
+        ("server port:i:3389", "duplicate RDP setting: server port"),
+        (
+            "signscope:s:Full Address",
+            "duplicate RDP setting: signscope",
+        ),
+        ("signature:s:AQ==", "duplicate RDP setting: signature"),
+        ("username:s:a\tb", "control character in RDP setting"),
+        ("username:s:a\u{85}b", "control character in RDP setting"),
+        ("username:i:", "invalid RDP integer"),
+        ("username:i:a", "invalid RDP integer"),
+        ("username:i:2147483648", "invalid RDP integer"),
+        ("username:b:abc", "invalid binary RDP setting"),
+        ("username:b:zz", "invalid binary RDP setting"),
+        ("username:x:a", "unsupported RDP value type"),
+        ("username:S:a", "unsupported RDP value type"),
+    ] {
+        check(line, format!("{line}\r\n{good}").as_bytes(), expected);
+    }
+    check(
+        "a repeat in another case",
+        format!("{good}Server Port:i:3389\r\n").as_bytes(),
+        "duplicate RDP setting: Server Port",
+    );
+    for (what, text) in [
+        (
+            "a blank line between two",
+            good.replacen("\r\n", "\r\n\r\n", 1),
+        ),
+        ("a blank last line", format!("{good}\r\n")),
+    ] {
+        check(what, text.as_bytes(), "blank or padded RDP line");
+    }
+    let text = format!("username:s:a:b\r\n{good}");
+    let parsed = Rdp::parse(text.as_bytes()).unwrap();
+    assert_eq!(parsed.unsigned_settings()[0].value, "a:b");
+    // The parser's cap of 16 MiB, reached by one long value.
+    for (more, expected) in [(0, "accepted"), (1, "RDP file exceeds 16 MiB limit")] {
+        let fill = 16 * 1024 * 1024 - good.len() - "username:s:\r\n".len() + more;
+        let text = format!("username:s:{}\r\n{good}", "a".repeat(fill));
+        check("16 MiB", text.as_bytes(), expected);
+    }
+    // The parser's cap of 4,096 settings: the good file has six.
+    for (more, expected) in [(4090, "accepted"), (4091, "too many RDP settings")] {
+        let more: String = (0..more).map(|i| format!("setting{i}:s:x\r\n")).collect();
+        check("settings", format!("{more}{good}").as_bytes(), expected);
+    }
+
+    // The bytes the text is decoded from.
+    let utf16 =
+        |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+    let marked = utf16(&format!("\u{feff}{good}"));
+    check("UTF-16LE", &marked, "accepted");
+    let swapped: Vec<u8> = marked.chunks(2).flat_map(|b| [b[1], b[0]]).collect();
+    check("UTF-16BE", &swapped, "accepted");
+    check(
+        "two byte order marks",
+        format!("\u{feff}\u{feff}{good}").as_bytes(),
+        "invalid RDP setting name",
+    );
+    check(
+        "an odd byte",
+        &[marked.as_slice(), &[0]].concat(),
+        "odd-length UTF-16 RDP file",
+    );
+    check(
+        "UTF-16LE without a byte order mark",
+        &utf16(good),
+        "NUL or unsupported RDP encoding",
+    );
+    let mut surrogate = utf16("\u{feff}username:s:");
+    surrogate.extend([0, 0xd8]);
+    surrogate.extend(utf16(&format!("\r\n{good}")));
+    check("a lone surrogate", &surrogate, "invalid utf-16");
+    check(
+        "a legacy code page",
+        &[b"username:s:caf\xe9\r\n", good.as_bytes()].concat(),
+        "invalid utf-8",
+    );
+
+    // A line of the good file changed or, with nothing in its place, taken out.
+    let line = |name: &str| {
+        let start = good.find(&format!("{name}:")).unwrap();
+        let end = start + good[start..].find("\r\n").unwrap() + 2;
+        &good[start..end]
+    };
+    let scope = "Full Address,Server Port,RedirectClipboard";
+    assert_eq!(line("signscope"), format!("signscope:s:{scope}\r\n"));
+    for (name, new, expected) in [
+        ("signscope", "", "RDP signature without signscope"),
+        ("signature", "", "RDP scope without signature"),
+        (
+            "signscope",
+            "signscope:b:00\r\n",
+            "metadata must have string type",
+        ),
+        (
+            "signature",
+            "signature:i:1\r\n",
+            "metadata must have string type",
+        ),
+        ("signscope", "signscope:s:\r\n", "empty RDP signature scope"),
+        (
+            "signscope",
+            "signscope:s:Full Address,Full Address\r\n",
+            "duplicate RDP scope entry",
+        ),
+        (
+            "signscope",
+            "signscope:s:Full Address,DesktopWidth\r\n",
+            "UnsupportedRdpScope: ",
+        ),
+        (
+            "signscope",
+            "signscope:s:full address\r\n",
+            "UnsupportedRdpScope: ",
+        ),
+        (
+            "signscope",
+            "signscope:s:Full Address, Server Port\r\n",
+            "UnsupportedRdpScope: ",
+        ),
+        (
+            "signscope",
+            "signscope:s:Server Port\r\n",
+            "must include a nonempty Full Address",
+        ),
+        (
+            "full address",
+            "",
+            "missing RDP scoped setting: Full Address",
+        ),
+        (
+            "full address",
+            "full address:s:\r\n",
+            "must include a nonempty Full Address",
+        ),
+        (
+            "server port",
+            "server port:s:3389\r\n",
+            "incorrect type: Server Port",
+        ),
+    ] {
+        let text = good.replace(line(name), new);
+        check(&format!("{name} as {new:?}"), text.as_bytes(), expected);
+    }
+    let text = good.replace(
+        line("signscope"),
+        "alternate full address:s:a\r\nsignscope:s:Alternate Full Address\r\n",
+    );
+    check(
+        "Alternate Full Address alone",
+        text.as_bytes(),
+        "must include a nonempty Full Address",
+    );
+    let bare = good
+        .replace(line("signscope"), "")
+        .replace(line("signature"), "");
+    check("neither property", bare.as_bytes(), "UnsignedRdp: ");
+    check(
+        "neither property, and a line that is refused",
+        format!("Username:s:a\r\n{bare}").as_bytes(),
+        "InvalidRdp: invalid RDP file: noncanonical RDP setting name casing",
+    );
+
+    // The framing of the signature value.
+    let value = line("signature").trim_end()["signature:s:".len()..].to_owned();
+    let blob = Base64::decode_vec(&value).unwrap();
+    let framed = |blob: &[u8]| good.replace(&value, &Base64::encode_string(blob));
+    check("the same blob", framed(&blob).as_bytes(), "accepted");
+    check(
+        "no base64",
+        good.replace(&value, "!!!!").as_bytes(),
+        "invalid RDP signature base64",
+    );
+    let padded = (1..3)
+        .map(|more| framed(&[&blob[..], &[0; 2][..more]].concat()))
+        .find(|text| text.contains('='))
+        .unwrap();
+    check(
+        "no padding",
+        padded.replace('=', "").as_bytes(),
+        "invalid RDP signature base64",
+    );
+    assert!(padded.contains("A="));
+    check(
+        "bits set beside the padding",
+        padded.replacen("A=", "B=", 1).as_bytes(),
+        "invalid RDP signature base64",
+    );
+    check(
+        "eleven bytes",
+        framed(&blob[..11]).as_bytes(),
+        "truncated RDP signature header",
+    );
+    for at in 0..8 {
+        let mut changed = blob.clone();
+        changed[at] ^= 2;
+        check(
+            &format!("header byte {at}"),
+            framed(&changed).as_bytes(),
+            "unsupported RDP signature header",
+        );
+    }
+    let mut empty = blob[..12].to_vec();
+    empty[8..].fill(0);
+    let mut longer = blob.clone();
+    longer[10] ^= 1;
+    for (what, changed) in [
+        ("no CMS", empty),
+        ("a length 65,536 too long", longer),
+        ("a byte after the CMS", [&blob[..], &[0]].concat()),
+        ("a byte missing", blob[..blob.len() - 1].to_vec()),
+    ] {
+        check(
+            what,
+            framed(&changed).as_bytes(),
+            "RDP signature length mismatch or trailing data",
+        );
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 #[test]
 fn truncated_script_and_rdp_inputs_fail_without_panicking() {
     for bytes in [

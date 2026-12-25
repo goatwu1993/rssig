@@ -356,10 +356,9 @@ extKeyUsage until the owner decides (PATH-T063):
   (`invalid_eku` at `certificate_chain`); an intermediate without one is
   unrestricted.
 
-RDP signers follow RDP's own EKU rule (codeSigning, serverAuth or Remote
-Desktop signing; see [RDP](rdp.md)), which rejects a signer without an
-extKeyUsage and which a future `RDP-` entry will state; TSA certificates
-follow TSA-003.
+RDP signers follow RDP's own EKU rule
+([RDP-003](rdp-decisions.md#rdp-003-an-rdp-signer-lists-code-signing-server-authentication-or-remote-desktop-authentication)),
+which rejects a signer without an extKeyUsage; TSA certificates follow TSA-003.
 
 Every `invalid_eku` at `certificate` carries the two details a path's
 `invalid_eku` carries: `details.certificate`, which names the signer (PATH-042), and

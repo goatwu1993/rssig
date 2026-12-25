@@ -3,7 +3,8 @@
 `rssig verify connection.rdp` verifies the detached CMS signature in an RDP file.
 It parses text, reconstructs the scoped settings, verifies the signature, and
 validates certificates and local CRLs entirely in Rust. It never opens an RDP
-client or connects to the named host.
+client or connects to the named host. The rules, each with its sources, are
+RDP-001 to RDP-010 in [rdp-decisions.md](rdp-decisions.md).
 
 ## Coverage and JSON
 
@@ -161,8 +162,8 @@ codeSigning (`1.3.6.1.5.5.7.3.3`), the first purpose RDP tries, though any of
 the three would do
 ([PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus)).
 The unit test `a_signer_with_no_accepted_usage_reports_its_certificate` in
-`engine/src/rdp.rs` and the cases `rdp-eku` and `rdp-no-eku` pin it
-(RDP-T006).
+`engine/src/rdp.rs` and the cases
+`rdp-003-client-auth` and `rdp-003-no-eku` pin it (RDP-T006).
 
 For direct signatures, changing signed settings or signature bytes returns
 `invalid_signature` at stage `cms`: there is no separate signed digest to compare.

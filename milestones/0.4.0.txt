@@ -183,6 +183,11 @@ required POLICY-T014
 required PS-T001
 required RDP-T002
 required RDP-T007
+required RDP-T008
+if-ready RDP-T009
+required RDP-T010
+if-ready RDP-T011
+required RDP-T012
 required TEST-T003
 required TEST-T014
 required TEST-T044
