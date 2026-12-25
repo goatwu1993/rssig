@@ -131,13 +131,6 @@ that.
   Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of
   the DER LIMIT-T053 gave them ([limit-t043.md](docs/tasks/limit-t043.md#open-points)).
   Owner decision (PR #373): "Inside the JSON (Recommended)" and "In 0.4.0 (Recommended)" (2026-12-23).
-- [ ] **LIMIT-T054** fix: Read a CRL's issuingDistributionPoint without holding every name decoded.
-  `IssuingPoint::of` (`engine/src/trust/loaded_crl.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
-  fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
-  803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
-  8 MB of empty URIs takes 44.5 times, within the 50 of [verification-budgets.md](docs/verification-budgets.md), and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
-  LIMIT-T061's reader of one name (`OneName`, `engine/src/set_order.rs`) and its comparison with the whole decode are there to use; what is left is also what a CRL
-  keeps of its names, an allocation each, to look them up.
 - [ ] **LIMIT-T062** fix: Write long text an error quotes from a file by its length and SHA-256.
   A digest, a timestamp's `tsa_name`, an algorithm's parameters, an OID and other text of the file go into `details` and the message at any length, and
   are held up to 12 times (LIMIT-T053's measurement). Settled with step 4 of the redesigned result (LIMIT-T043) or before it, as both

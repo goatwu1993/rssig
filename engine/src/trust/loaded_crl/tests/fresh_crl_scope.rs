@@ -107,7 +107,7 @@ fn names_issuer(scope: &[PointName], cert: &Certificate) -> Option<bool> {
             .filter_map(PointName::of)
             .collect(),
         Err(_) => {
-            let names = written_names::issuer_alt_names(&cert.tbs_certificate)?;
+            let names: Vec<PointName> = written_names::issuer_alt_names(&cert.tbs_certificate)?;
             let plain = names.iter().chain(scope).all(PointName::plain);
             if !any_of(scope, &names) && !(plain && plain_certificate(cert)) {
                 return None;

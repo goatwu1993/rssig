@@ -182,11 +182,29 @@ impl Sorted {
         sorted
     }
 
-    /// `strings` sorted, each once.
-    pub(super) fn once(mut strings: Vec<Vec<u8>>) -> Self {
-        strings.sort_unstable();
-        strings.dedup();
-        Self::of(strings.iter().map(Vec::as_slice))
+    /// `strings` sorted, each once. They are gathered in one run too, as an
+    /// allocation for each, until they are sorted, would hold many times the
+    /// octets of short ones (LIMIT-T054).
+    pub(super) fn once<S: AsRef<[u8]>>(strings: impl IntoIterator<Item = S>) -> Self {
+        let mut gathered = Self::default();
+        for string in strings {
+            gathered.push(string.as_ref());
+        }
+        gathered.sorted()
+    }
+
+    /// Adds `string` last, whatever its order: [`Self::sorted`] follows.
+    pub(super) fn push(&mut self, string: &[u8]) {
+        self.octets.extend(string);
+        self.ends.push(self.octets.len());
+    }
+
+    /// What was pushed, sorted, each once.
+    pub(super) fn sorted(self) -> Self {
+        let mut order: Vec<usize> = (0..self.len()).collect();
+        order.sort_unstable_by(|&a, &b| self.get(a).cmp(self.get(b)));
+        order.dedup_by(|a, b| self.get(*a) == self.get(*b));
+        Self::of(order.iter().map(|&at| self.get(at)))
     }
 
     pub(super) fn len(&self) -> usize {
@@ -255,13 +273,12 @@ fn compare(string: &[u8], parts: &[&[u8]]) -> core::cmp::Ordering {
 /// Names to look others up in, by their prepared form: one is found exactly
 /// when it `match`es one of them, by a binary search and not by comparing it
 /// with each (LIMIT-T046). Each is held once.
+#[derive(Default)]
 pub(super) struct NameIndex(Sorted);
 
 impl FromIterator<CanonicalName> for NameIndex {
     fn from_iter<T: IntoIterator<Item = CanonicalName>>(names: T) -> Self {
-        Self(Sorted::once(
-            names.into_iter().map(|name| name.octets()).collect(),
-        ))
+        Self(Sorted::once(names.into_iter().map(|name| name.octets())))
     }
 }
 

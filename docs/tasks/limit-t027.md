@@ -489,9 +489,7 @@ one and its timestamp another. What that leaves, on these figures:
   `certificates`, `decoded_bytes` and `hash_bytes` each refuse. With only the 64
   reports left, the command line's limit of 128 MiB on its input is all that
   caps that file, and the library has none: whether it may stay so is a
-  question for the owner, which this task puts. One CRL is not in that bound,
-  one whose issuingDistributionPoint lists so many names that they fill it:
-  reading it takes about 100 times its octets, today too (LIMIT-T054). What reading the file's own structure holds is not in it either; it is each
+  question for the owner, which this task puts. What reading the file's own structure holds is not in that bound; it is each
   format's own ([parser-bounds.md](../parser-bounds.md#what-reading-a-structure-holds)). A name inside a
   certificate's extension has no limit of length, as its issuer and subject have, but
   a file filled with such names holds about 9 times its octets at 127 MiB (an MSI that verifies for integrity only, 1,145 MB; a PE of 48 MiB about 7 times), and one filled with one

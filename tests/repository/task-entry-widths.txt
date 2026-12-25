@@ -3,7 +3,6 @@
 # `make pr-check` fails when a line is added or raised.
 LIMIT-T027 165
 LIMIT-T043 136
-LIMIT-T054 243
 LIMIT-T062 151
 LIMIT-T057 130
 LIMIT-T059 127

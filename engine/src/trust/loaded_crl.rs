@@ -10,7 +10,7 @@ use super::rssig_crl;
 use crate::crypto::ALGORITHMS;
 use crate::domain::{CrlReport, FailureCrlReport};
 use crate::report::DecodedCertificate;
-use crate::set_order::extension_value;
+use crate::set_order;
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use alloc::{collections::BTreeSet, rc::Rc, string::String, vec, vec::Vec};
@@ -326,15 +326,15 @@ impl CrlScope {
 
 impl IssuingPoint {
     fn of(value: &[u8], issuer: &CanonicalName) -> Self {
-        use x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint;
+        use x509_cert::ext::pkix::name::DistributionPointName;
         #[cfg(test)]
         counts::add(&counts::CRL_POINTS_READ, 1);
-        let (point, named) = match extension_value::<IssuingDistributionPoint>(value) {
-            Ok(point) => {
-                let name = point.distribution_point.as_ref();
-                let names = name.map(|name| point_names(name, issuer.der()));
-                (point, names.map(|names| names.into_iter().collect()))
-            }
+        let relative = |rdn| {
+            let name = DistributionPointName::NameRelativeToCRLIssuer(rdn);
+            point_names(&name, issuer.der()).into_iter().collect()
+        };
+        let (point, named) = match set_order::issuing_point(value, PointName::of, relative) {
+            Ok(read) => read,
             // A name x509-cert does not decode, or a malformed point.
             Err(_) => match super::written_names::issuing_point(value, issuer.der()) {
                 Some((point, names)) => (point, Some(ScopeNames::written(names))),
@@ -616,25 +616,22 @@ impl LoadedCrl {
             .iter()
             .flatten()
             .find(|e| e.extn_id == AuthorityKeyIdentifier::OID)
-            .map(|e| extension_value::<AuthorityKeyIdentifier>(e.extn_value.as_bytes()));
+            .map(|e| {
+                set_order::authority_key::<_, NameIndex>(e.extn_value.as_bytes(), |name| {
+                    let GeneralName::DirectoryName(name) = name else {
+                        return None;
+                    };
+                    name.to_der().ok().map(CanonicalName::new)
+                })
+            });
         let authority_key = match &aki {
             None => Ok(None),
-            Some(Ok(aki)) => Ok(aki.key_identifier.as_ref().map(|k| k.as_bytes().to_vec())),
+            Some(Ok((aki, _))) => Ok(aki.key_identifier.as_ref().map(|k| k.as_bytes().to_vec())),
             Some(Err(_)) => Err(()),
         };
         let authority_cert = match aki {
-            Some(Ok(aki)) => Some(AuthorityCert {
-                issuers: aki
-                    .authority_cert_issuer
-                    .iter()
-                    .flatten()
-                    .filter_map(|name| match name {
-                        GeneralName::DirectoryName(name) => {
-                            name.to_der().ok().map(CanonicalName::new)
-                        }
-                        _ => None,
-                    })
-                    .collect(),
+            Some(Ok((aki, issuers))) => Some(AuthorityCert {
+                issuers: issuers.unwrap_or_default(),
                 serial: aki
                     .authority_cert_serial_number
                     .map(|serial| serial.as_bytes().to_vec()),
@@ -804,7 +801,7 @@ pub(super) struct ScopeNames {
 
 impl FromIterator<PointName> for ScopeNames {
     fn from_iter<T: IntoIterator<Item = PointName>>(names: T) -> Self {
-        let (mut others, mut plain) = (Vec::new(), true);
+        let (mut others, mut plain) = (Sorted::default(), true);
         let directories = names
             .into_iter()
             .inspect(|name| plain &= name.plain())
@@ -813,14 +810,14 @@ impl FromIterator<PointName> for ScopeNames {
                 PointName::Directory(name) if name.der().is_empty() => None,
                 PointName::Directory(name) => Some(name),
                 PointName::Other(name) => {
-                    others.push(name);
+                    others.push(&name);
                     None
                 }
             })
             .collect();
         Self {
             directories,
-            others: Sorted::once(others),
+            others: others.sorted(),
             plain,
             written: false,
         }
@@ -828,11 +825,11 @@ impl FromIterator<PointName> for ScopeNames {
 }
 
 impl ScopeNames {
-    /// Of names that `super::written_names` read.
-    pub(super) fn written(names: Vec<PointName>) -> Self {
+    /// These, which `super::written_names` read.
+    pub(super) fn written(self) -> Self {
         Self {
             written: true,
-            ..names.into_iter().collect()
+            ..self
         }
     }
 

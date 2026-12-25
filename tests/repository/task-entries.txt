@@ -3,7 +3,6 @@
 # fails when a line is added or raised.
 LIMIT-T027 16
 LIMIT-T043 5
-LIMIT-T054 7
 LIMIT-T062 5
 LIMIT-T057 4
 LIMIT-T066 4
