@@ -1,8 +1,8 @@
 # Changelog
 
-One line for each merged pull request, which its own commit adds at the top of its group
-under "Unreleased", or under the release it makes ([AGENTS.md](AGENTS.md#task-tracking)): Features for a `feat`, Fixes for a
-`fix`, Others for every other type. A line has at most 120 characters, no task ID in front and
+One line for each merged pull request, which the release writes from the commit titles
+([release](docs/release.md#release-checklist)): Features for a `feat`, Fixes for a `fix`, Others
+for every other type. A line has at most 120 characters, no task ID in front and
 no scope where the title has none:
 
 - **crl:** keep a crl without a crlnumber usable (#305)

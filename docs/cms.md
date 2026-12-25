@@ -887,15 +887,14 @@ digestAlgorithms to check (CMS-007).
   - The code is CMS-007's, `invalid_signature` at `cms` for a signer whose
     algorithm digestAlgorithms does not list, as the rule narrows that
     relation between the signer and its envelope (decided without asking: a
-    diagnostics choice, AGENTS.md "Pre-1.0 flow" item 2).
+    diagnostics choice, AGENTS.md, "Ask the owner first").
 - **Unit tests:** `an_authenticode_signature_names_its_signers_digest_algorithm_alone`
   and `a_sha1_signer_over_a_sha256_content_digest_is_not_told_to_opt_in`
   in `tests/cli/cms_audit.rs`;
   `each_cms_018_fixture_breaks_only_its_digest_algorithms` in
   `engine/src/tests/digest_algorithms.rs`.
 - **Note:** added in PR #291 (CMS-T009), decided without asking as a rule
-  beside CMS-007 and PE-001 that only rejects more (AGENTS.md "Pre-1.0 flow"
-  item 2). Microsoft documents it for PE, and its content-digest half for
+  beside CMS-007 and PE-001 that only rejects more (AGENTS.md, "Ask the owner first"). Microsoft documents it for PE, and its content-digest half for
   MSIX/AppX; the other formats rest on the written argument in Sources, which
   neither Microsoft nor the references settle, so the entry is Observed
   until the owner's 1.0 review (DOC-T012).
@@ -1004,7 +1003,7 @@ the ESS and cmsAlgorithmProtect attributes may sit is CMS-T013's question.
   `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work` in
   `engine/src/tests/cms_audit.rs`.
 - **Note:** added in PR #302 (CMS-T011), decided without asking as a rule
-  beside CMS-009 that only rejects more (AGENTS.md "Pre-1.0 flow" item 2);
+  beside CMS-009 that only rejects more (AGENTS.md, "Ask the owner first");
   CMS-009's rule, how often an attribute may occur, is unchanged. Found by
   the decision audit ([cms-t012.md](tasks/cms-t012.md), F4). One input it
   accepts that main rejected was asked first: owner, PR #302 (2026-12-16, in

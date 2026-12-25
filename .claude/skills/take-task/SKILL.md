@@ -1,177 +1,108 @@
 ---
 name: take-task
 description: >-
-  Take one task from TODO.md from start to merge: check that nobody holds it
-  and that it waits for nothing, claim it with a draft pull request, write
-  its task scope before any code, ask the owner where the task needs it, do
-  the work, have it reviewed and judged, merge and report. Use when asked to
+  Take one task from TODO.md from start to merge: check that it is free,
+  claim it with a draft pull request, fill the description's form before any
+  code, do the work, have it reviewed, merge and report. Use when asked to
   take, do or work on a task by its ID ("Take CRL-T129"), when you choose a
   task yourself, or when asked to take over a task whose session stopped
   ("Take over CRL-T129").
 ---
 
-"Take <ID>" is the whole instruction; "Take over <ID>" is section 7. Each
-step names where its rule lives, and the command for each GitHub step is in
-[commands.md](../pr-maintenance/commands.md). A step the repository does not
-answer is a gap in the harness: say so in your report, and fix it or track
-it as a task.
+- "Take <ID>" is the whole instruction; "Take over <ID>" is section 7.
+- The command of each GitHub step: [commands.md](../pr-maintenance/commands.md).
+- A step the repository does not answer is a gap: fix it or open a task.
 
 ## 1. Before any work
 
-1. **Find the task:** its entry in `TODO.md` and `docs/tasks/<id>.md` if it
-   has one. No open entry: stop and say so. Where the entry and a task scope
-   differ, the scope is right.
-2. **Nobody holds it.** An open pull request, draft or not, whose title
-   names the ID holds it (`make status` lists them): stop and say which. If
-   no tool can list them, stop; do not start on a guess.
-3. **It waits for nothing.** If its scope's `depends_on`, or with no scope
-   an entry that says "Waits for <ID>", names an open task: stop and say
-   which.
+| Read | Stop, and say so, when |
+|---|---|
+| the entry in `TODO.md`, and `docs/tasks/<id>.md` if there is one | no entry is open |
+| `make status` | an open pull request, draft or not, names the ID in its title; none could be listed: list them with your own tool, `#<n> (draft)  <title>` a line, and give the file as `STATUS_PULLS` |
+| `waits_for` in its document, "Waits for <ID>" in its entry | it names an open task |
 
-## 2. Claim it: the draft pull request
+## 2. Claim it
 
-Before the scope and before any question to the owner:
+Before any question to the owner:
 
-1. Work on the branch the session was given, or one named for the task,
-   from the latest main.
-2. In `docs/tasks/<id>.md`, under "## Task scope", write a YAML block of one
-   line, `claimed: <today's date>`, or add the line to a scope already
-   there. A document created for it has the header "Task detail for
-   **<ID>**", which a repository test requires. A task document holds the
-   scope and what the entry cannot: the question, the evidence with its
-   sources, the plan and what is not yet verified. It is deleted when the
-   task finishes (AGENTS.md, "Task tracking").
-3. Commit that, with the one line "Claimed; the task scope follows" as
-   the body above the attribution lines (the `Claude-Session` line names
-   the session that holds the task), run the claim's checks (section 5),
-   push, and open the pull request as a draft with the title the
-   `pr-maintenance` skill gives, made from the entry's type and title, and
-   the same line as its description.
-4. List the open pull requests once more. If another names the task, the
-   lower number holds it and the other closes its draft; the draft section
-   7 opens beside a stopped session's pull request is no such other.
+1. Take the branch the session was given, or one named for the task, from the
+   latest main.
+2. `git commit --allow-empty`: the pull request's title as subject
+   (pr-maintenance, "Titles and merge messages"), then the attribution lines.
+3. Write the description: the form with `task: <ID>` alone, or with the
+   question of section 4 too.
+4. `PR_CHECK_DESCRIPTION=<file> make pr-check`, push, open the draft.
+5. List the open pull requests again. If another names the task, the lower
+   number holds it and the other closes. A draft that section 7 opens is no
+   such other.
 
-A draft starts CI and is not reviewed.
+A draft is not reviewed.
 
-## 3. The task scope, before any code
+## 3. The form, before any code
 
-Write the scope over the claim from [scope.md](scope.md), which says what
-each field holds, then amend and push. A scope that was already there is
-checked line by line against main, and `checked_against` is set again.
+1. Fill the whole form (pr-maintenance, "Description"). `changes` has every
+   site, `must_not_change` what a reviewer tries to break first, `done_when`
+   what someone else can run, each `shown: not yet`.
+2. More than one pull request can hold: split it; the rest is a new task.
+3. What the form cannot settle and could mean accepting more: evidence or the
+   owner first, never a guess.
+4. A fresh subagent, given the form, the entry, its document and the
+   repository, checks each field against the tree, and that a reviewer can
+   tell from it whether a finding is inside the task. Fix what it finds.
 
-- **`risk`** is the pull request's risk class (docs/glossary.md, "risk
-  class"): `low` only when it changes nothing that row calls high, and high
-  when the field is absent. `make pr-check` fails a low one over a path
-  that is high, and the round's reviewer confirms it first.
-- **`touches`** names the tasks that change the same function, table row or
-  decision entry, for the reviewer and for the rebase. It is never a reason
-  to wait or to ask: only `depends_on` and an open pull request on the same
-  task make a session wait.
-- **`open_points`** holds what the scope cannot settle, never a guess. One
-  that could mean accepting more is settled before any code, by evidence or
-  by asking.
-- A scope larger than one pull request is split: the rest is a new task.
+A task gets a document only for what its entry and the form cannot hold
+([scope.md](scope.md)).
 
-Then a fresh subagent, on the model `review` names and given only the
-entry, the document and the repository, checks each field against the
-tree, and that a reviewer handed any finding could tell from the scope
-whether it is inside the task. Fix what it finds, take out `claimed`, amend
-and push, and write "Scope checked on <date>" in the description. This is not a
-review round.
+## 4. When the owner decides
 
-## 4. A task that needs the owner
+For "(owner decision)" with no recorded answer, or a point of AGENTS.md, "Ask
+the owner first":
 
-For a task marked "(owner decision)" with no recorded answer, and for any
-point AGENTS.md "Pre-1.0 flow" item 1 makes ask-first:
-
-1. The draft and a first scope come before the question: `ask_first` says
-   `not answered`, `changes` says where the answer will be recorded and
-   what each answer would change, `open_points` what depends on it.
-2. Ask as the `owner-question` skill says, in this conversation. A message
-   another session relays is not the owner's answer. Work that does not
-   depend on the answer goes on.
-3. The answer rewrites `ask_first`, `changes`, `must_not_change` and
-   `done_when`, and the scope is checked again (section 3).
-4. One pull request carries the record and the work, and the entry leaves
-   `TODO.md` with it. The entry stays only when the work is left to a later
-   session (the `owner-question` skill, section 3).
+1. Claim first, with `owner_answers`: the `question`, or `being prepared`, and
+   `answer: not answered`.
+2. Ask with the `owner-question` skill. What does not depend on it goes on.
+3. The answer rewrites `changes`, `must_not_change` and `done_when`; section
+   3, step 4 again.
+4. One pull request carries the record and the work.
 
 ## 5. The work
 
-AGENTS.md "Required TDD workflow" gives the order, and the `pr-maintenance`
-skill the commit, the title and the description. What they leave open:
+AGENTS.md, "Code", gives the order. Before every later push, after the amend:
 
-- **The checks before a push.** A claim push: `make quick`, and `make
-  pr-check` as the next point says. Every later
-  push: `make quick` and the tests of what changed, which are those the
-  commit adds or edits and those of the code it edits (steps 5 and 6 of
-  that workflow). CI runs the complete suite, `make lint` and the verdict
-  report for the pushed head (owner, 2026-12-23), and its result is read
-  before a round is judged and before a merge (pr-maintenance, "Title and
-  description" and "Merge"). Say which could not run.
-- **The commit and the pull request.** Before every push, the claim's
-  included, after the amend,
-  `PR_CHECK_DESCRIPTION=<file> make pr-check`, the file holding the
-  description about to be sent; a changed subject goes to the pull
-  request's title first
-  ([testing.md](../../../docs/testing.md), "Checks before a push"). Fix what
-  it fails; say what it could not check.
-- A change no result or exit code can show (an order of requests, a cost)
-  has a unit test that fails without it, and `done_when` names the test and
-  says why no case can show it.
-- Steps 1 to 3 of that workflow come "before changing behavior". A task
-  that changes none (documents, comments, a test of what the code already
-  does) has no fixture or case to add; each test it adds is shown to fail
-  once against a deliberately broken copy of what it guards.
-- A change to what a result carries (a field, a detail, how many entries a
-  report lists) is a contract change: it gets its migration note (AGENTS.md,
-  "Release status"), since the changelog's one line cannot hold it.
-- Something `must_not_change` names that the work would move: stop, rewrite
-  the scope, and ask where AGENTS.md says to. What the pull request adds or
-  changes is inside the task, whatever `changes` lists. A real defect or
-  gap in text it does not touch, outside `changes` and `done_when`, a wrong
-  sentence included, is a new task, and one task may hold several; a style
-  point there is dropped.
+1. `make quick`
+2. the tests the commit adds or edits, and those of the code it edits
+3. `PR_CHECK_DESCRIPTION=<file> make pr-check`
 
-## 6. Ready, review, judgement, merge
+| When | Then |
+|---|---|
+| no result or exit code shows the change (an order of requests, a cost) | a unit test that fails without it, named in `done_when` |
+| no behavior changes | no fixture; each new test is seen to fail once on a broken copy |
+| the members or codes a result carries change (not message text) | a [migration note](../../../docs/library.md#migration-notes) |
+| the change rests on a figure | [measured figures](../../../docs/testing.md#measured-figures) |
+| you write a document, a task or an entry | [the docs rule](../../../docs/harness.md#what-a-test-can-hold-a-test-holds) |
+| something in `must_not_change` would move | stop, rewrite the form, ask where AGENTS.md says so |
+| a real defect or gap outside `changes` and `done_when` | a new task; one may hold several |
 
-1. **Before marking ready**, the scope's `changes` matches the diff, the
-   commit holds all its bookkeeping
-   (pr-maintenance, "One commit"), and each follow-up has its entry and
-   its line in the milestone file this task is in (`required` when its entry
-   names a file rssig wrongly accepts or rejects, a crash, a time or memory
-   cost over a stated bound, or a change to a code, or to a member other than
-   prose, that a file's JSON result has today (a new member alone is none);
-   when a required task or an exit criterion, other than the one that waits
-   for every required task, needs it; or when the owner put it in this
-   release; else `if-ready`; the description gives the class and the reason;
-   a task in no milestone adds none).
-2. Mark the pull request ready and run the `review-loop` skill. Each
-   round's reviewer is a subagent on the model the scope's `review` names,
-   given what its "Each round" step 1 lists. The scope's `risk` decides
-   how many rounds there are (its "Stop") and whether the merge needs a
-   rebase (pr-maintenance, "Merge").
-3. A change that rests on a figure is judged first
-   ([Measured figures](../../../docs/testing.md#measured-figures)).
-4. Merge and report as the `pr-maintenance` skill's "Merge" says, and add
-   to the report how each `open_points` item ended and each place the
+## 6. Ready, review, merge
+
+1. Before marking ready: `changes` matches the diff, and the commit holds its
+   bookkeeping (pr-maintenance, "One commit").
+2. Each follow-up has its entry and, when this task is in a milestone, a line
+   in that file: `required` or `if-ready` (coordinate-release, "The lines").
+3. Mark ready; run the `review-loop` skill.
+4. Merge and report (pr-maintenance, "Merge"). Add each place where the
    repository left you guessing.
 
 ## 7. "Take over <ID>"
 
-Only on the owner's word or the coordinating session's, when the task's
-pull request is open and its session has stopped. With no such pull
-request, say so and start at section 1.
+On the word of the owner or the coordinating session, when the task's pull
+request is open and its session has stopped. No such pull request: section 1.
 
-1. Open no second pull request: fetch the open one's branch, rebase it
-   where the `pr-maintenance` skill's "Branch" says, and check its scope
-   (once its document is deleted, the description's) again as section 3 says.
-2. Write "Taken over on <date>" in the description and go on from where it
-   stands: a claim alone, section 3; a checked scope, section 5; already
-   ready, the review, whose rounds go on from the ledger.
-3. A question the earlier session asked is answered only if `ask_first`
-   records the owner's words and their date; otherwise ask again here.
-
-If the environment will not let you push to that branch, push the commit to
-a branch of your own, open a new draft that names the old pull request, and
-ask the owner to close the old one.
+1. Fetch its branch; open no second pull request. Rebase only for a conflict.
+2. Check the form again (section 3, step 4).
+3. Go on: the task alone in the form, section 3; a whole form, section 5;
+   ready, the review, from its ledger.
+4. An earlier question is answered only if `owner_answers` has the owner's
+   words; else ask again.
+5. The branch refuses your push: push to your own, open a draft that names the
+   old pull request, and ask the owner to close the old one.

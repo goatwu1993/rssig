@@ -13,8 +13,8 @@ Part of this design is read as superseded by the owner's answer of
 which the answer does not state): CI runs the heavy checks, so no command picks pre-push
 checks from the files a branch changes, `make pr-check` checks the commit
 and its pull request (BUILD-T033) and runs no step of "The cycle", and the
-"AGENTS.md text" below was not taken; AGENTS.md's "Commands" says what a
-session runs.
+"AGENTS.md text" below was not taken; AGENTS.md, "Code", says what a session
+runs.
 
 ## Goal
 
@@ -119,7 +119,7 @@ output is included when it ran.
 
 The session pastes the summary into the PR description. The PR must not be
 merged with exit 1. With exit 3, each blocked step is either one CI runs
-(x509-limbo) or tracked as a task (AGENTS.md "Review findings", "Nothing ends as a note"); PKITS
+(x509-limbo) or tracked as a task (AGENTS.md, "Never": no "known limit" without a task); PKITS
 blocked stays visible until it runs in CI (BUILD-T019).
 
 ### Overrides
@@ -185,7 +185,7 @@ what `make lint` runs besides the repository tests) and the private
 docs/testing.md. The owner chose this smaller first step on 2026-12-10, after
 a first version of the whole design proved heavy (a rebase onto a moved `main`
 recompiled everything and a full run took 15 minutes), and then dropped two
-parts of it from this PR: AGENTS.md's "Commands" section and TDD step 6
+parts of it from this PR: the section of commands and TDD step 6 of AGENTS.md
 naming the commands (an ask-first change, and "run all of them before every
 push" is not settled: in review `make lint` and `make package-check` never
 failed in ten runs, the bugs came from the review rounds, and the verdict
@@ -193,7 +193,7 @@ report and the PKITS and limbo harnesses matter only for verifier code), and
 the `BLOCKED:` lines of the corpus scripts and `package-check.sh` (nothing
 reads them until a runner exists). The `BLOCKED:` lines stay wanted for the
 later steps and are listed in the task's entry in TODO.md; DOC-T040 wrote
-AGENTS.md's "Commands" and its steps 5 and 6, by the owner's answer of
+them in AGENTS.md, now docs/testing.md "Development cycle", by the owner's answer of
 2026-12-23.
 
 **Owner decisions made while the whole design was built (2026-12-09, relayed

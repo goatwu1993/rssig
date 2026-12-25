@@ -7,7 +7,7 @@ use rssig_engine::{
 use std::error::Error;
 
 // Pins the trust-loading signatures to `TrustLoadError`. It guards these three
-// loaders only (the application's OS adapter feeds `from_system_roots`); AGENTS.md states the crate-wide rule that `anyhow` stays internal.
+// loaders only (the application's OS adapter feeds `from_system_roots`); docs/architecture.md states the crate-wide rule that `anyhow` stays internal.
 #[test]
 fn trust_loading_signatures_return_trust_load_error() {
     let _: fn(&mut TrustStore, &[u8]) -> Result<(), TrustLoadError> = TrustStore::add_roots;

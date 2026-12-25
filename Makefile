@@ -44,7 +44,7 @@ quick: ## Formatting, lockfile drift, repository tests, Clippy, old toolchain no
 	$(CARGO) clippy --all-targets --locked -- -D warnings
 	@CARGO="$(CARGO)" scripts/toolchain-check.sh
 
-# BUILD-T054: before round 1 of a pull request that adds or changes a
+# BUILD-T054: before a review of a pull request that adds or changes a
 # repository check (docs/testing.md, "Breaking each condition of a check").
 # CHECK names one check to break whole, such as tests/repository/names.rs. The
 # test reads CHECK from the environment, where make puts it.
@@ -223,7 +223,7 @@ check-coverage-tools:
 	}
 
 # BUILD-T035: cargo-mutants over the functions the branch changes since it left
-# MUTANTS_BASE, before round 1 of a review (docs/testing.md, "Mutants of the
+# MUTANTS_BASE, before a review (docs/testing.md, "Mutants of the
 # changed functions"). MUTANTS_FILE names whole files to take instead, such as
 # engine/src/parse/cab.rs, and MUTANTS_FLAGS more of cargo-mutants' options, such as
 # `--shard 0/4`.

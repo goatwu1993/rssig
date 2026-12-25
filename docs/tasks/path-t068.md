@@ -35,7 +35,7 @@ present and to name something, and judges nothing in it.
 ## To decide
 
 Each of the three rejects more than rssig does today, so each was the
-agent's call (AGENTS.md, "Pre-1.0 flow" item 2), compared with Bouncy
+agent's call (AGENTS.md, "Ask the owner first"), compared with Bouncy
 Castle e03fee0b, which uses an authorityKeyIdentifier only in CRL
 processing (`RFC3280CertPathUtilities.java:373-390`, `:667-688`).
 

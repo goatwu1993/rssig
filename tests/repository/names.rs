@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use pulldown_cmark::{Event, Parser};
 
 use crate::{
-    harness::scope_block,
+    forms::form_block,
     links::repository_paths,
     markdown_options,
     tasks::{read, root},
@@ -159,7 +159,7 @@ fn add_names(span: &str, after: &str, found: &mut BTreeSet<String>) {
 }
 
 /// The names of code that the document at `path` gives: those of its code
-/// spans, and, in a task document, of the spans of its task scope, a YAML
+/// spans, and, in a task document, of the spans of its task form, a YAML
 /// block whose backticks Markdown does not read.
 fn named(path: &str, text: &str) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
@@ -169,7 +169,7 @@ fn named(path: &str, text: &str) -> BTreeSet<String> {
         }
     }
     let task = path.starts_with("docs/tasks/");
-    if let Some(Ok(scope)) = scope_block(text).filter(|_| task) {
+    if let Some(Ok(scope)) = form_block(text).filter(|_| task) {
         let parts: Vec<&str> = scope.split('`').collect();
         for at in (1..parts.len()).step_by(2) {
             add_names(
@@ -180,6 +180,15 @@ fn named(path: &str, text: &str) -> BTreeSet<String> {
         }
     }
     found
+}
+
+/// Markdown reads no code span inside a block of code.
+#[test]
+fn the_names_of_a_task_form_are_read_in_a_task_document_alone() {
+    let text = "`a_name`\n\n## Task form\n\n```yaml\ngoal: \"`b_name`, not `c_name` (new)\"\n```\n";
+    let names = |path: &str| named(path, text).into_iter().collect::<Vec<_>>();
+    assert_eq!(names("docs/tasks/crl-t001.md"), ["a_name", "b_name"]);
+    assert_eq!(names("docs/crl.md"), ["a_name"]);
 }
 
 /// The lines of `list` that take names: each without its `#` comment.
@@ -275,8 +284,8 @@ fn a_stale_name_and_an_unneeded_listed_name_are_reported() {
     );
     // What this file only spells in a test's input is no code.
     assert!(!code_words().contains("gone_name"));
-    // A task scope's spans are read, a planned name of one marked.
-    let block = |span: &str| format!("{good}\n## Task scope\n\n```yaml\nx: \"{span}\"\n```\n");
+    // A task form's spans are read, a planned name of one marked.
+    let block = |span: &str| format!("{good}\n## Task form\n\n```yaml\nx: \"{span}\"\n```\n");
     let scope = |span: &str| vec![("docs/tasks/x-t001.md".to_owned(), block(span))];
     // The same block elsewhere, as in the template of a skill, is not read.
     assert_eq!(

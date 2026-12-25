@@ -11,7 +11,11 @@ only for the default CRL source's URL policy (`check_url`). They need a
 nightly toolchain and [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz), so
 they are optional: `cargo test --locked` and the stable build never compile or
 run them, and `make lint` type-checks them on stable and runs none. `fuzz/` has
-its own `[workspace]` and lockfile.
+its own `[workspace]` and lockfile; `make lint` fails when `fuzz/Cargo.lock`
+drifts from the root lock.
+
+A change that adds a parser or a public parse or verify entry point adds its
+target too: the source file, its `[[bin]]` and a line of `fuzz/targets.txt`.
 
 ## Property
 
@@ -322,11 +326,12 @@ shows that nothing crashed.
    The time it prints may cover two executions, the second to look for a leak; to
    time a slow input, add `-- -detect_leaks=0`.
 2. Minimize: `cargo +nightly fuzz tmin <target> <file>`.
-3. Follow the [AGENTS.md](../AGENTS.md) TDD workflow: commit the minimized
+3. In the order of [AGENTS.md](../AGENTS.md), "Code": commit the minimized
    input under `tests/fixtures/` with manifest provenance, add a case to
    `tests/cases.json` and a named Rust test, observe the failure, then fix.
 4. Never commit a crashing input only to the fuzz corpus; ordinary tests must
    cover the regression without the fuzzing toolchain.
+5. Never weaken a target to pass.
 
 ## Recorded runs
 

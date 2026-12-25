@@ -31,16 +31,15 @@ For a change to CRL or path handling:
 
 - generate inputs, loosely equal names among them;
 - run each through main, the head and OpenSSL;
-- show, before round 1, each difference between the head and main that OpenSSL
+- show, before a review, each difference between the head and main that OpenSSL
   does not share.
 
 It is a separate maintenance step: never inside `cargo test` or the product,
-and OpenSSL is no dependency of either package (AGENTS.md, "Architecture and
-constraints").
+and OpenSSL is no dependency of either package (docs/architecture.md, "Constraints").
 
 Its session decides how inputs are generated and replayed, which OpenSSL build
 is run and how its version is recorded (docs/decisions.md, "Reference
 sources", says the clones are read, never built: the task says where its
 binary comes from, or changes that sentence), and how its verdict is matched with
-rssig's. Naming the run in the `review-loop` skill's "Before round 1" adds a
-command and changes neither who decides, the rounds nor what merges.
+rssig's. Naming the run in the `review-loop` skill's "Before a review" adds a
+command and changes neither who decides, the review nor what merges.

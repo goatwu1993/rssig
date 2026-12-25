@@ -7,11 +7,10 @@ versions are supported, is in [SECURITY.md](../SECURITY.md).
 rssig is pre-release (0.x). **It has had no independent security review or
 audit.** Its code, its decision entries, its tests and the reviews of its
 pull requests are written with AI assistance; the repository owner answers
-the questions [AGENTS.md](../AGENTS.md#pre-10-flow) reserves for them. A
+the questions [AGENTS.md](../AGENTS.md#ask-the-owner-first) reserves for them. A
 passing test suite, a fuzz run with no findings, or high coverage shows that
 the code does what its cases pin, not that the pins are right
-([AGENTS.md](../AGENTS.md#pinned-expectations): "A case pins what the
-verifier does, not proof that it is right"), and it is not an audit or a
+([decisions](decisions.md#pinned-expectations)), and it is not an audit or a
 certification. rssig does not reproduce Windows trust policy
 ([boundaries](boundaries.md)). Do not describe it as audited, certified or
 Windows-equivalent.

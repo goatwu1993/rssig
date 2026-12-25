@@ -46,8 +46,8 @@ PATH-T073 (PR #390) put the same question for its own rule. The owner
 answered it on 2026-12-24, "Allow it (Recommended)", for that rule only (PR
 #390's description). The owner also answered, for that rule, the case of the
 failed path's CRL download, whatever it would have brought or used up: "Allow
-it (Recommended)". Those answers do not carry to PATH-023 or PATH-039: "an
-answer does not carry to another question" (owner-question skill, section 3).
+it (Recommended)". Those answers do not carry to PATH-023 or PATH-039: an
+answer "carries to no other question" (owner-question skill, section 4).
 
 Not verified: the variant where a CRL fetch aborts on the first path. Measure
 it with the rest.

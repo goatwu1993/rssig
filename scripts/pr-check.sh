@@ -5,42 +5,33 @@
 #
 # Usage: scripts/pr-check.sh
 #
-# The commit: one on main, which is fetched; a subject in the form of a
-# title; no message line that starts with `#`. Its risk class (DOC-T040;
-# docs/glossary.md, "risk class"): high unless its task's scope says
-# `risk: "low: ..."` or, once the commit deletes the task's document, its
-# message says `Risk: low`; with no task, low unless it changes a decision index
-# or the claims file; and high in every case when it changes a path listed
-# under "The risk class" below, or deletes a task's document whose scope on
-# main does not say low. Main is the ancestor of a high-risk
-# commit; a low-risk one that main has moved past merges with it without a
-# conflict. The text of the
-# message and of the description: no `snake_case` name in the message that
-# only Markdown writes or nothing does, no count of tests, cases or fixtures
-# with no command on its line, no field over five lines but a list. The pull
-# request: its title is the subject, and its verdict report was made from
-# what the head holds; and it holds the scope of the subject's task once the
-# commit holds no document of it, and of another task whose document the commit
-# deletes while main has it claimed, not answered or unread, by the rules of
-# `tests/repository/harness.rs`. The changelog, which merges by union
-# (BUILD-T034): no section main has as released gains an entry, and a commit
-# that adds a release leaves none under "Unreleased"; an entry main took out or
-# reworded is named, and what the commit changes there printed, and neither
-# fails anything. Once a pull request is open, one line there ends with its
-# number, under the group of its title's type and with its scope (DOC-T057).
+# What it fails:
+#   - the commit: not one on main, which is fetched; a subject that is no title;
+#     a line that starts with `#`;
+#   - the message: a `snake_case` name that only Markdown writes or nothing
+#     does; a count of tests, cases or fixtures with no command on its line; a
+#     field over five lines that is no list;
+#   - the changelog: a line more and no release;
+#   - the lists that only shrink: a name more, or a higher number;
+#   - the pull request: a title that is not the subject; a description that is
+#     not the form (`tests/repository/forms.rs`) or has a count with no
+#     command; out of draft, one with an open question, an item not shown or
+#     a path the commit leaves alone.
 #
-# The title and the description are those of the branch's open pull request.
+# It prints, and does not fail, that main has moved.
+#
+# The title and the description are those of the branch's open pull request, or
+# of the one PR_CHECK_NUMBER names: that one must be read.
 # PR_CHECK_DESCRIPTION names a file to read as the description in its place,
 # before it is sent. PR_CHECK_ROOT names another tree and PR_CHECK_GH another
-# program to run as `gh`. PR_CHECK_SCOPE names a program to run in place of
+# program to run as `gh`. PR_CHECK_FORM names a program to run in place of
 # cargo's build of the repository tests. The script's test uses all four.
 #
-# PR_CHECK_REBASED_FROM names the head before a rebase for a conflict
-# (DOC-T042). The script then makes that rebase again, in a repository of its
-# own, and prints each reason it finds for a review round, or that it found
-# none, which is no proof: the session judges (review-loop, "Stop").
+# PR_CHECK_REBASED_FROM names the head before a rebase (DOC-T060). The script
+# then prints what git could not merge by itself and what the head holds by
+# hand, for the session to judge (pr-maintenance, "Rebase").
 # PR_CHECK_RENUMBERED holds the new tasks renumbered in it,
-# `CRL-T012=CRL-T013`, a blank between. A round that is due is no failure.
+# `CRL-T012=CRL-T013`, a blank between.
 #
 # Exit 0: passed. 1: a check failed. 3: none failed, but one could not run.
 set -uo pipefail
@@ -97,205 +88,48 @@ fi
 [ -n "$titled" ] ||
   fail "the subject is not \`type(scope): ID description\` (pr-maintenance, \"Titles and merge messages\"): $subject"
 
-# The risk class. What makes a commit high by its paths alone: product code
-# and what else `scripts/verdict-inputs.sh` lists, an AGENTS.md, CLAUDE.md
-# or CLAUDE.local.md and all of a `.claude/` in any directory (the skills,
-# and settings that can add hooks and permissions; a session reads nested
-# ones too), and a checking script (docs/glossary.md): `scripts/`,
-# the repository checks, the manifest test, a makefile, all of `.github/`,
-# Cargo's configuration, the toolchain file, Clippy's and rustfmt's
-# configuration, a build script and the detached crates. A rename counts
-# under both of its names, and a symbolic link the commit adds, changes or
-# removes makes it high wherever it is: it can stand for one of these paths.
-high_paths='^(engine/src/|src/|engine/Cargo\.toml$|Cargo\.toml$|Cargo\.lock$|tests/cases\.json$|tests/cases\.schema\.json$|tests/fixtures/|tests/spec\.rs$|tests/common/|(.*/)?AGENTS\.md$|(.*/)?CLAUDE(\.local)?\.md$|(.*/)?\.claude/|scripts/|tests/repository/|tests/repository\.rs$|tests/manifest\.rs$|Makefile$|GNUmakefile$|makefile$|\.github/|\.cargo/|build\.rs$|.*/build\.rs$|(.*/)?rust-toolchain(\.toml)?$|(.*/)?\.?clippy\.toml$|(.*/)?\.?rustfmt\.toml$|fuzz/|limbo/|pkits/)'
-# The block of the scope in a text on stdin, a task's document or a
-# description, under the heading $1, and the `risk` it gives.
-scope_of() {
-  awk -v heading="${1:-## Task scope}" '
-    { line = $0; sub(/[ \t\r]+$/, "", line) }
-    line == heading { at = 1; next }
-    at == 1 && line == "```yaml" { at = 2; next }
-    at == 2 && line == "```" { exit }
-    at == 2 { print line }'
-}
-scope_risk() { scope_of "${1:-}" | sed -nE '/^risk: "(low|high): /{ s/^risk: "([a-z]+): .*$/\1/p; q; }'; }
-# The class a commit's message gives: its one `Risk:` line, `Risk: low` or
-# `Risk: high`, the last line before the attribution lines (`Word-Word: ...`).
-# Nothing when it has two, or one in another place, such as a sentence's.
-message_risk() {
-  git log -1 --format=%B "$1" | awk '
-    /^Risk:/ { said++ }
-    /^[ \t]*$/ || /^[A-Za-z]+(-[A-Za-z]+)+: / { next }
-    { last = $0 }
-    END { if (said == 1 && last ~ /^Risk: (low|high)$/) print substr(last, 7) }'
-}
-# The task a commit's subject names, and the path of a task's document.
+# The task a commit's subject names.
 task_of() { git log -1 --format=%s "$1" | sed -nE 's/^[a-z]+\([a-z0-9]+\): ([A-Z][A-Z0-9]*-T[0-9]{3}) .*$/\1/p'; }
-document_of() { echo "docs/tasks/$(tr '[:upper:]' '[:lower:]' <<<"$1").md"; }
-# Whether the commit $1 lacks the file $2: 0 it does, 1 it holds it, 2 git did
-# not say.
-lacks() {
-  local listed
-  listed="$(git ls-tree --name-only "$1" -- "$2" 2>/dev/null)" || return 2
-  [ -z "$listed" ]
-}
-# The decision indexes the table of docs/decisions.md links, as a commit
-# holds it.
-indexes_of() {
-  git show "$1:docs/decisions.md" 2>/dev/null |
-    sed -nE 's/^\| `[A-Z0-9]+-` \| \[[^]]*\]\(([^)#]+)[)#].*$/docs\/\1/p'
-}
 # What grep prints, none where nothing matches; a grep that fails gives no
 # answer and fails.
 found() { grep "$@" || [ $? -eq 1 ]; }
-# A heading that reads as the scope's, whether or not `scope_of` reads it.
-scope_heading='^[[:space:]]*#+[^[:alnum:]]*task[^[:alnum:]]+scope'
-# The risk class of the commit $2 on the commit $1, in `risk`, with the reason
-# in `because` and the path that makes it high whatever its scope says in
-# `floor`.
-risk_of() {
-  local task listed raw document indexes entry held headed class low
-  risk=high
-  because="its task's scope does not say low"
-  # What the commit changes, as git holds it, two lines a file: its modes
-  # and then its path. `-z` leaves a name outside ASCII unquoted. Every
-  # line that is no line of modes is read as a path, so a name that holds a
-  # line break hides none after it. A list git could not make is no list of
-  # nothing: the commit stays high and the check is not a pass.
-  task="$(task_of "$2")"
-  listed=yes
-  raw="$(git diff --raw --no-renames -z "$1" "$2" | tr '\0' '\n')" || listed=""
-  changed="$(found -vE '^:[0-7]{6} [0-7]{6} [0-9a-f]+ [0-9a-f]+ [A-Z]$' <<<"$raw")" || listed=""
-  floor="$(found -m 1 -E "$high_paths" <<<"$changed")" || listed=""
-  # The symbolic links among them: mode 120000 before the commit or after.
-  links="$(awk '/^:120000 [0-7]+ [0-9a-f]+ [0-9a-f]+ [A-Z]$/ || /^:[0-7]+ 120000 [0-9a-f]+ [0-9a-f]+ [A-Z]$/ { getline; print }' <<<"$raw")" || listed=""
-  # The tasks' documents it deletes.
-  deleted="$(git diff --name-only --no-renames --diff-filter=D -z "$1" "$2" -- docs/tasks |
-    while IFS= read -r -d '' document; do
-      if [[ $document =~ ^docs/tasks/[a-z0-9]+-t[0-9]{3}\.md$ ]]; then echo "$document"; fi
-    done)" || listed=""
-  if [ -z "$listed" ]; then
-    not_checked "the risk class: the paths the commit changes could not be listed"
-    changed=""
-    floor=""
-    links=""
-    deleted=""
-    because="the paths it changes could not be listed"
-  elif [ -n "$task" ]; then
-    document="$(document_of "$task")"
-    if [ "$(git show "$2:$document" 2>/dev/null | scope_risk)" = low ]; then
-      risk=low
-      because="the scope in $document says so"
-      low="the scope in $document says \`risk: \"low: ...\"\`"
-    elif lacks "$2" "$document" && [ "$(message_risk "$2")" = low ]; then
-      risk=low
-      because="its message says so, and the commit holds no $document"
-      low="the message says \`Risk: low\`"
-    fi
-  else
-    # No task and so no scope: an acceptance entry cannot be told from
-    # another, so a decision index or the claims file makes it high. The
-    # indexes are those listed before the commit or by it; none listed is
-    # no reason to call it low.
-    indexes="$({
-      indexes_of "$1"
-      indexes_of "$2"
-    } | sort -u)"
-    if ! entry="$(found -m 1 -xF -e tests/decision-claims.json -e "${indexes:-tests/decision-claims.json}" <<<"$changed")"; then
-      not_checked "the risk class: whether the commit changes a decision index could not be read"
-      entry="what could not be read"
-    fi
-    if [ -z "$indexes" ]; then
-      because="it has no task and docs/decisions.md lists no index"
-    elif [ -n "$entry" ]; then
-      because="it has no task and changes $entry"
-    else
-      risk=low
-      because="it has no task and changes no decision index"
-    fi
-  fi
-  # A document it deletes keeps the class its scope had before the commit,
-  # high when that scope gave none or was not read as one; one with no "task
-  # scope" heading in any form gives no class.
-  for document in $deleted; do
-    if ! held="$(git show "$1:$document" 2>/dev/null)" ||
-      ! headed="$(found -m 1 -iE "$scope_heading" <<<"$held")"; then
-      not_checked "the risk class: $document could not be read as it was"
-      risk=high
-      because="the scope of $document, which it deletes, was not read"
-    elif [ -n "$headed" ]; then
-      class="$(scope_risk <<<"$held")"
-      [ "$class" != low ] || continue
-      class="${class:-high, as it gives no class}"
-      [ "$risk" = high ] || [ -z "$task" ] ||
-        fail "$low, and the commit deletes $document, whose scope on main is $class, which makes it high risk (docs/glossary.md, \"risk class\")"
-      risk=high
-      because="the scope of $document, which it deletes, is $class"
-    fi
-  done
-  [ -n "$floor" ] || [ -z "$links" ] || floor="the symbolic link $(head -n 1 <<<"$links")"
-  [ -n "$floor" ] || return 0
-  [ "$risk" = high ] || [ -z "$task" ] ||
-    fail "$low, and the commit changes $floor, which makes it high risk (docs/glossary.md, \"risk class\")"
-  risk=high
-  because="it changes $floor"
+
+# git's own merge: no setting of the caller's has it join two sides.
+own_merge() {
+  git -c merge.default=text -c core.attributesFile=/dev/null merge-tree --write-tree "$@"
 }
-risk=high
+
+# Where the branch left main. That main has moved since is a fact for the
+# session; GitHub says whether the pull request is in conflict.
 base=""
-deleted=""
 if ! git rev-parse --quiet --verify origin/main >/dev/null; then
   : # Said above: there is nothing to compare with.
-elif base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
-  risk_of "$base" HEAD
-  echo "risk class: $risk ($because)"
-  if ! git merge-base --is-ancestor origin/main HEAD; then
-    if [ "$risk" = high ]; then
-      fail "main has moved: origin/main is no ancestor of HEAD; rebase on it"
-    elif git merge-tree --write-tree origin/main HEAD >/dev/null 2>&1; then
-      echo "main has moved; a low-risk commit that git merges with it is not rebased, unless GitHub reports a conflict (it need not merge by union, as git does here)"
-    else
-      fail "main has moved and git does not merge the commit with it (a conflict, or a git older than 2.38); rebase on it"
-    fi
-  fi
+elif ! base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
+  fail "HEAD shares no commit with origin/main"
+elif git merge-base --is-ancestor origin/main HEAD; then
+  :
+elif own_merge origin/main HEAD >/dev/null 2>&1; then
+  echo "main has moved, and git merges the commit with it: no rebase is needed"
 else
-  # No commit shared with main: an unrelated history, or a clone too
-  # shallow to hold one.
-  echo "risk class: high (it shares no commit with origin/main)"
-  fail "main has moved: origin/main is no ancestor of HEAD; rebase on it"
+  echo "main has moved, and git does not merge the commit with it (a conflict, or a git older than 2.38): rebase"
 fi
 
-# The changelog. A union merge reports no conflict, so a rebase past a release
-# leaves the commit's entry under it, and one past an entry that main took out
-# or reworded brings the old one back beside the commit's own.
-changelog_of() { git show "$1:CHANGELOG.md" 2>/dev/null | tr -d '\000'; }
-# The first line of each entry, after its section's heading and a tab.
-changelog_entries() {
-  changelog_of "$1" |
-    awk '/^## / { section = $0 } section != "" && /^- / { print section "\t" $0 }'
-}
-if [ -n "$base" ]; then
-  mains_entries="$(changelog_entries "$base")"
-  our_entries="$(changelog_entries HEAD)"
-  while IFS= read -r section; do
-    [ "$(cut -f 1 <<<"$our_entries" | grep -cxF -e "$section")" -le "$(cut -f 1 <<<"$mains_entries" | grep -cxF -e "$section")" ] ||
-      fail "CHANGELOG.md has more entries under \"$section\" than main; a new one goes under \"## Unreleased\""
-  done < <(cut -f 1 <<<"$mains_entries" | sort -u | grep -vxF -e "## Unreleased" -e "")
-  # The commit that releases: what main added since is in the release too.
-  # It has a section more: a heading alone may be corrected.
-  if [ "$(changelog_of HEAD | grep -c '^## ')" -gt "$(changelog_of "$base" | grep -c '^## ')" ] &&
-    grep -qxF "## Unreleased" <<<"$(cut -f 1 <<<"$our_entries")"; then
-    fail "CHANGELOG.md gains a release and has entries under \"## Unreleased\": move them into it, as main may have added them since"
-  fi
-  while IFS= read -r entry; do
-    [ -z "$(git log -1 --format=%h -S"$entry" "$base" -- CHANGELOG.md)" ] ||
-      echo "main had this changelog entry and took it out or reworded it: $entry"
-  done < <(cut -f 2- <<<"$our_entries" | grep -vxF -f <(cut -f 2- <<<"$mains_entries") -e "")
-  # What no check above sees, such as a line this commit took out or reworded
-  # and the merge kept, is for the session to read.
-  changelog_lines="$(git diff --no-color --no-ext-diff --text -U0 "$base" HEAD -- CHANGELOG.md | tr -d '\000' | sed -n '/^@@/,$p' | grep -v '^@@')"
-  [ -z "$changelog_lines" ] ||
-    printf '%s\n' "read what the commit changes in CHANGELOG.md, which merges by union:" "$changelog_lines"
+# The changelog's lines are written by the release (docs/release.md).
+lines_of() { git show "$1:CHANGELOG.md" 2>/dev/null | grep -c "^$2 "; }
+if [ -n "$base" ] && [ "$(lines_of HEAD -)" -gt "$(lines_of "$base" -)" ] &&
+  [ "$(lines_of HEAD '##')" -le "$(lines_of "$base" '##')" ]; then
+  fail "CHANGELOG.md gains a line and no release: the release writes its lines (docs/release.md)"
 fi
+
+# The lists of what was over a limit, or before a form, when its check came.
+for list in tests/repository/task-documents.txt tests/repository/task-entries.txt; do
+  if [ -n "$base" ] && was="$(git show "$base:$list" 2>/dev/null)"; then
+    grown="$(awk '/^(#|$)/ { next }
+      NR == FNR { most[$1] = $2; next }
+      $2 > most[$1] { print $1; exit }' <(printf '%s\n' "$was") <(git show "HEAD:$list" 2>/dev/null))"
+    [ -z "$grown" ] || fail "$list only shrinks, and has $grown added or raised"
+  fi
+done
 
 hashed="$(grep -n '^#' <<<"$message" || true)"
 [ -z "$hashed" ] || fail "a message line starts with \`#\`: $(head -n 1 <<<"$hashed")"
@@ -308,7 +142,8 @@ for name in $names; do
     fail "the message names \`$name\`, which the tree lacks (a removed name goes without backticks)"
 done
 
-# The counts and fields of a text read from stdin: `message` or `description`.
+# The counts and fields of a text read from stdin: the `message`, or the texts
+# of the `description`, an item a line.
 text_problems() {
   awk -v mode="$1" '
     function flush() {
@@ -384,17 +219,14 @@ text_problems() {
     fence { next }
     /^(Co-Authored-By|Claude-Session):/ { next }
     /Generated with \[Claude Code\]/ || /^https:\/\/claude\.ai\/code\// { next }
-    # What a host puts under a description in place of those: a rule and
-    # its own line.
+    # What a host puts there in place of those: a rule and its own line.
     /^---[ \t]*$/ || /^_Generated by \[Claude Code\]/ { next }
     mode == "message" && NR == 1 { next }
-    mode == "description" && /^## / { flush(); section = substr($0, 4); next }
     mode == "message" && /^[ \t]*$/ { flush(); section = ""; next }
-    mode == "message" && /^(Entries|Cases|Owner|Also finishes|Follow-ups|Risk):/ {
+    mode == "message" && /^(Entries|Cases|Renamed|Owner|Also finishes|Follow-ups):/ {
       flush(); section = $0; sub(/:.*/, "", section)
     }
     /^[ \t]*$/ { tail = ""; open_span = 0; next }
-    section ~ /^(Verdict report|Review ledger)/ { next }
     {
       if (lines == 0) first = $0
       # A list item, or the bare label over a list.
@@ -402,7 +234,7 @@ text_problems() {
         other++
       lines++
     }
-    section == "Owner" || section ~ /^Owner.*answers/ { next }
+    section == "Owner" { next }
     { counted() }
     END {
       flush()
@@ -425,13 +257,17 @@ report_text_problems message "$message"
 # The pull request.
 pull=""
 gh="${PR_CHECK_GH:-gh}"
-if ! branch="$(git symbolic-ref --quiet --short HEAD)"; then
+slug="$({ git remote get-url origin 2>/dev/null || true; } |
+  sed -E 's#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')"
+fields='"\(.draft)\n\(.title)\n\(.body // "")"'
+if [ -n "${PR_CHECK_NUMBER:-}" ]; then
+  pull="$("$gh" api "repos/$slug/pulls/$PR_CHECK_NUMBER" --jq "$fields" 2>/dev/null)" || pull=""
+  [ -n "$pull" ] || fail "the pull request $PR_CHECK_NUMBER could not be read"
+elif ! branch="$(git symbolic-ref --quiet --short HEAD)"; then
   not_checked "the pull request: HEAD is on no branch"
 elif ! command -v "$gh" >/dev/null 2>&1; then
   not_checked "the pull request: gh is not installed"
 else
-  slug="$({ git remote get-url origin 2>/dev/null || true; } |
-    sed -E 's#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')"
   # A branch pushed under another name has that name's pull request: asked
   # for when this name has none. Not the parent of a stacked branch, which
   # HEAD has only gone past.
@@ -450,7 +286,7 @@ else
   for name in "$branch" "$other"; do
     [ -n "$name" ] || continue
     if ! pull="$("$gh" api "repos/$slug/pulls?state=open&head=${slug%%/*}:$name" \
-      --jq '.[0] // empty | "\(.number)\n\(.title)\n\(.body // "")"' 2>/dev/null)"; then
+      --jq ".[0] // empty | $fields" 2>/dev/null)"; then
       not_checked "the pull request: gh could not read it"
       pull=""
       asked=""
@@ -463,34 +299,13 @@ else
   fi
 fi
 body=""
+ready=""
 if [ -n "$pull" ]; then
   title="$(sed -n 2p <<<"$pull" | tr -d '\r')"
   body="$(sed -n '3,$p' <<<"$pull" | tr -d '\r')"
   [ "$title" = "$subject" ] ||
     fail "the pull request's title is not the commit's subject: $title"
-  # Its line in the changelog, which ends with its number. The form of every
-  # line is the repository test's (tests/repository/tasks.rs).
-  number="$(head -n 1 <<<"$pull")"
-  case $subject in
-  feat[\(:]*) group="### Features" ;;
-  fix[\(:]*) group="### Fixes" ;;
-  *) group="### Others" ;;
-  esac
-  if ! lacks HEAD CHANGELOG.md; then
-    # The group of each line of its own, and "another scope" for one whose
-    # scope is not the title's.
-    own="$(changelog_of HEAD | awk -v end="(#$number)" -v named="${scope:+- **$scope:** }" '
-      /^#/ { group = $0 }
-      substr($0, length($0) - length(end) + 1) == end {
-        right = named == "" ? !/^- \*\*/ : index($0, named) == 1
-        print group (right ? "" : " with another scope")
-      }')"
-    if [ -z "$own" ]; then
-      fail "CHANGELOG.md has no line that ends with (#$number), the pull request's: add it under \"$group\" of \"## Unreleased\" or, for the pull request that makes a release, of that release"
-    elif [ "$own" != "$group" ]; then
-      fail "CHANGELOG.md does not have one line that ends with (#$number) under \"$group\" with the title's scope, or none where it has none, but under: $(paste -sd , - <<<"$own")"
-    fi
-  fi
+  [ "$(head -n 1 <<<"$pull")" != false ] || ready=yes
 fi
 if [ -n "${PR_CHECK_DESCRIPTION:-}" ]; then
   if [ -f "$PR_CHECK_DESCRIPTION" ]; then
@@ -500,278 +315,126 @@ if [ -n "${PR_CHECK_DESCRIPTION:-}" ]; then
     body=""
   fi
 fi
-if [ -n "$body" ]; then
-  report_text_problems description "$body"
-  if grep -qE '^## Verdict report|^[[:space:]]*base: merge-base of' <<<"$body"; then
-    reported="$(sed -nE 's/^[[:space:]]*head: [0-9a-f]+, inputs ([0-9a-f]+)[[:space:]]*$/\1/p' <<<"$body")"
-    if [ -z "$reported" ]; then
-      fail "the verdict report names no inputs; take it out of the description, push, and paste the report CI makes for the head (pr-maintenance, \"Title and description\")"
-    elif ! current="$("$scripts/verdict-inputs.sh" "$root" HEAD)"; then
-      not_checked "the verdict report: the head's inputs could not be listed"
-    elif grep -qvxF -e "$current" <<<"$reported"; then
-      fail "the verdict report was made from other inputs than the head's (an uncommitted file under them counts); take it out of the description, push, and paste the report CI makes for the head (pr-maintenance, \"Title and description\")"
-    fi
-  fi
-fi
-
-# The scopes the description must hold, since no document does: under "## Task
-# scope" that of the subject's task, whose class the message gives too, so that
-# an edit of the description does not change it; under "## Task scope: <ID>"
-# that of each other task whose document the commit deletes while its scope is
-# still claimed or not answered, or cannot be read. They are read by the rules for a finished
-# task's.
-task="$(task_of HEAD)"
-scoped=""
-unread_scopes=""
-said=""
-if [ -n "$task" ]; then
-  absent=0
-  lacks HEAD "$(document_of "$task")" || absent=$?
-  if [ "$absent" = 2 ]; then
-    not_checked "the scope of $task: git did not say whether the commit holds its document"
-  elif [ "$absent" = 0 ]; then
-    scoped="$task"
-    said="$(message_risk HEAD)"
-    [ -n "$said" ] ||
-      fail "the message has no one line \`Risk: low\` or \`Risk: high\` right before the attribution lines, and the commit holds no document of $task"
-  fi
-fi
-for document in $deleted; do
-  id="$(basename "$document" .md | tr '[:lower:]' '[:upper:]')"
-  [ "$id" != "$task" ] || continue
-  held="$(git show "$base:$document" 2>/dev/null)"
-  block="$(scope_of <<<"$held")"
-  # YAML may fold the line anywhere in "not answered: <the question>".
-  unfinished="$(sed 's/^claimed:/not answered:/' <<<"$block" | tr -s '[:space:]' ' ' | grep -o 'not answered:')"
-  if [ -z "$block" ]; then
-    unfinished="$(found -m 1 -iE "$scope_heading" <<<"$held")"
-    [ -z "$unfinished" ] || unread_scopes+=" $id"
-  fi
-  [ -z "$unfinished" ] || scoped+=" $id"
-done
-for id in $scoped; do
-  if [ -z "$body" ]; then
-    not_checked "the scope of $id: the commit holds no document of it and there is no description to read"
-    continue
-  fi
-  heading="## Task scope"
-  [ "$id" = "$task" ] || heading+=": $id"
+if [ -z "$body" ]; then
+  [ -z "$pull" ] || fail "the pull request has no description"
+else
+  # Its form. A commit that changes no file is a claim, whose form is the task.
+  claim=""
+  [ -z "$base" ] || ! git diff --quiet "$base" HEAD || claim=yes
   given="$(mktemp)"
   printf '%s\n' "$body" >"$given"
-  test=harness::the_scope_a_description_holds_is_a_finished_tasks
-  if [ -n "${PR_CHECK_SCOPE:-}" ]; then
-    run=("$PR_CHECK_SCOPE")
+  test=forms::the_description_given_has_the_form
+  if [ -n "${PR_CHECK_FORM:-}" ]; then
+    run=("$PR_CHECK_FORM")
   else
     run=(cargo test --quiet --locked --manifest-path "$scripts/../Cargo.toml" --test repository --)
   fi
-  read_scope="$(PR_CHECK_TASK="$id" PR_CHECK_HEADING="$heading" PR_CHECK_SCOPE_IN="$given" "${run[@]}" --ignored --exact --nocapture "$test" 2>&1)"
+  read_form="$(PR_CHECK_TASK="$(task_of HEAD)" PR_CHECK_CLAIM="$claim" PR_CHECK_FORM_IN="$given" "${run[@]}" --ignored --exact --nocapture "$test" 2>&1)"
   rm -f "$given"
-  if ! grep -qx 'scope: read' <<<"$read_scope"; then
-    not_checked "the scope of $id in the description: $test did not run"
-  fi
-  why=""
-  [[ " $unread_scopes " != *" $id "* ]] || why=" (the scope of $(document_of "$id") on main could not be read)"
-  while IFS= read -r problem; do
-    fail "the description: ${problem#scope: problem: }$why"
-  done < <(grep '^scope: problem: ' <<<"$read_scope")
-  class="$(scope_risk "$heading" <<<"$body")"
-  if [ "$id" != "$task" ]; then
-    [ "$risk" = high ] || [ "$class" != high ] ||
-      fail "the scope of $id in the description says high, and the commit is not high risk: give its own task's scope and message that class"
-  elif [ -n "$said" ] && [ "${class:-high}" != "$said" ]; then
-    fail "the message says \`Risk: $said\` and the scope in the description says ${class:-high}"
-  fi
-done
-
-# Reasons for a review round after a rebase for a conflict (docs/glossary.md,
-# "list-only rebase"; DOC-T042). A veto and no verdict: the session judges,
-# and what is found here can only add a round. git merges the commit before
-# the rebase, its new tasks renumbered, with the new base once more. The lists
-# aside, the head must be that merge; in them it must change the same items.
-reasons=""
-reason() { reasons+="rebase: a review round is due: $1"$'\n'; }
-# Runs a command of which a status above $1 is no answer. The mark that all
-# was answered is then taken away, which a full disk does not prevent.
-ran() {
-  local most="$1" status=0
-  shift
-  "$@" 2>/dev/null || status=$?
-  [ "$status" -le "$most" ] || rm -f "$scratch/answered"
-  return "$status"
-}
-# git on a repository of its own that has this one's objects: no setting,
-# attribute or variable of the caller's reaches it, and it writes there.
-ask() {
-  local most="$1"
-  shift
-  ran "$most" env -i PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 \
-    GIT_DIR="$scratch/repository" git -c user.name=pr-check -c user.email=pr-check "$@"
-}
-patch() { ask 0 diff --text --no-renames "$@"; }
-names() { ask 0 diff --name-only -z "$@" | ran 0 tr '\0' '\n'; }
-# The file $2 on stdin: its list, an item a line (`items`), or all but its list
-# (`rest`). A changelog item is an entry or a heading with the lines under it,
-# but not the blank ones after. In TODO.md each row of the number table is one;
-# for the scope of a renumbered task its entries from that number on are, main's
-# among them, and its row is neither.
-lists() {
-  ran 0 awk -v want="$1" -v path="$2" -v olds="$olds" '
-    function put(text) { if (want == "items") print text }
-    function flush() { if (item != "") put(item); item = "" }
-    function add(text) {
-      if (text ~ /^[ \t\r]*$/) { gap++; return }
-      for (; gap > 0; gap--) if (item != "") item = item sep
-      item = item == "" ? text : item sep text
-    }
-    # Whether a renumbered task has the scope of this ID, and, unless any
-    # number will do, one no higher.
-    function moved(id, any,   i) {
-      for (i = 1; i <= n; i++)
-        if (index(id, substr(old[i], 1, index(old[i], "-"))) == 1 && (any || id >= old[i])) return 1
-      return 0
-    }
-    BEGIN { sep = sprintf("%c", 2); n = split(olds, old, " ") }
-    path ~ /^milestones\/[^\/]*\.txt$/ { put($0); next }
-    path == "CHANGELOG.md" && /^## / { flush(); inside = ($0 ~ /^## Unreleased[ \t]*$/) }
-    path == "CHANGELOG.md" && inside && !/^## / { if (/^(- |#)/) flush(); add($0); next }
-    path == "TODO.md" {
-      if (/^#/) table = ($0 ~ /^### Next task numbers[ \t]*$/)
-      if (/^(- |#|[ \t]*$)/) { flush(); entry = 0 }
-      if (split($0, part, "`") > 2 && table && part[1] == "| ") {
-        if (!moved(part[2] "-", 1)) put($0)
-        next
-      }
-      if (/^- (\[.\] )?\*\*[A-Z][A-Z0-9]*-T[0-9][0-9][0-9]\*\*/) {
-        split($0, part, /\*\*/)
-        entry = moved(part[2], 0)
-      }
-      if (entry) { add($0); next }
-    }
-    want == "rest" { print }
-    END { flush() }'
-}
-# The commit $1 written again in that repository: with the sed script $2 on
-# what it changes, the names included, or, with no script, without its lists.
-# The files go first, since one can take the name another leaves.
-written_again() {
-  local commit="$1" script="$2" path entry blob
-  local -a paths=()
-  ask 0 read-tree "$commit"
-  while IFS= read -r -d '' path; do paths+=("$path"); done < <(
-    if [ -n "$script" ]; then
-      ask 0 diff --name-only --diff-filter=d -z "$commit~" "$commit"
-    else
-      ask 0 ls-tree --name-only -z "$commit" -- CHANGELOG.md TODO.md milestones/
-    fi)
-  {
-    for path in "${paths[@]}"; do printf '0 %040d\t%s\0' 0 "$path"; done
-    for path in "${paths[@]}"; do
-      entry="$(ask 0 ls-tree "$commit" -- ":(literal)$path")"
-      blob="$(ask 0 cat-file blob "$commit:$path" |
-        if [ -n "$script" ]; then ran 0 sed -E "$script"; else lists rest "$path"; fi |
-        ask 0 hash-object -w --stdin)"
-      printf '%s %s\t%s\0' "${entry%% *}" "$blob" "$(printf '%s\n' "$path" | ran 0 sed -E "$script")"
-    done
-  } | ask 0 update-index -z --index-info
-  ask 0 commit-tree "$(ask 0 write-tree)" -m "written again"
-}
-# git's merge of two commits: its tree, then the names of what is in conflict.
-merged() { ask 1 merge-tree --write-tree --name-only --no-messages --merge-base="$1" "$2" "$3"; }
-# The items of the file $3 that only one of two commits has.
-items() { ask 0 cat-file blob "$1:$2" | lists items "$2" | ran 0 sort; }
-moved_items() { ran 0 comm -3 <(items "$1" "$3") <(items "$2" "$3"); }
-rebase_reasons() {
-  local old="$1" made tree path pair next again
-  if [ "$(ask 128 rev-parse --verify "$old~")" != "$(ask 1 merge-base "$main_head" "$old")" ]; then
-    reason "$old was not one commit on main"
-    return
-  elif [ "$(ask 0 rev-parse "$old~")" = "$base" ] || ! ask 1 merge-base --is-ancestor "$old~" "$base"; then
-    reason "it is no rebase onto a later main"
-    return
-  fi
-  made="$old"
-  [ -z "$renumber" ] || made="$(written_again "$old" "$renumber")"
-  # A tree that a partial clone lacks is an empty one to git's merge.
-  for tree in "$old~" "$base" "$made"; do ask 0 ls-tree -r "$tree" >/dev/null; done
-  merge="$(merged "$old~" "$base" "$made")"
-  conflict="$(printf '%s\n' "$merge" | ran 0 sed 1d | ran 0 tr '\n' ' ')"
-  [ -n "$conflict" ] || return
-  [ "$risk" = low ] || reason "the commit is high risk"
-  # What it was, it stays, whatever of it main has taken since.
-  [ "$(risk_of "$old~" "$old" >/dev/null && echo "$risk")" = low ] || reason "$old was high risk"
-  [ -z "$({ patch -U999999 "$old~" "$old"; patch -U999999 "$base" "$head"; } | ran 0 tr -dc '\000' | ran 0 tr '\000' 0)" ] ||
-    reason "a file the commit changes holds a NUL byte"
-  [ "$(ask 0 log -1 --format=%B "$old" | ran 0 sed -E "$renumber")" = "$message" ] || reason "the message changed"
-  if [ -n "$renumber" ]; then
-    for pair in $PR_CHECK_RENUMBERED; do
-      next="$(ask 0 cat-file blob "$base:TODO.md" | ran 0 sed -nE "s/^\\| \`${pair%%-*}\` \\| \`([^\`]*)\`.*/\\1/p")"
-      ! [[ ${pair#*=} < $next ]] || reason "$pair takes a number that main has"
-    done
-    [ -n "$body" ] || not_checked "the description, for a renumbered task's old number: none was read"
-    # A pair says that a task was renumbered, now or before.
-    again="$(printf '%s\n' "$body" | ran 0 sed -E 's/[A-Z][A-Z0-9]*-T[0-9]{3}=[A-Z][A-Z0-9]*-T[0-9]{3}//g' |
-      ran 1 grep -oiE "($ids)([^0-9]|\$)" | ran 0 tr '\n' ' ')"
-    [ -z "$again" ] || reason "the description holds the number of a renumbered task: $again"
-  fi
-  # Without the lists, the head is what git makes with no conflict.
-  tree="$(merged "$(written_again "$old~" "")" "$(written_again "$base" "")" "$(written_again "$made" "")")"
-  while IFS= read -r path; do
-    [ -z "$path" ] || reason "$path was in conflict or is not as git merges it, the lists aside"
-  done < <({
-    printf '%s\n' "$tree" | ran 0 sed 1d
-    names "${tree%%$'\n'*}" "$(written_again "$head" "")"
-  } | ran 0 sort -u)
-  while IFS= read -r path; do
-    [ "$(moved_items "$old~" "$made" "$path")" = "$(moved_items "$base" "$head" "$path")" ] ||
-      reason "the commit does not change the items of $path it changed before: one was lost, added, edited or split"
-  done < <({
-    names "$old~" "$made"
-    names "$base" "$head"
-  } | ran 1 grep -E '^(CHANGELOG\.md|TODO\.md|milestones/[^/]*\.txt)$' | ran 0 sort -u)
-  # What was put together by hand. With no reason it is in the lists alone.
-  by_hand="$(patch "${merge%%$'\n'*}" "$head")"
-}
-olds=" " news=" " ids="" conflict="" by_hand="" merge=""
-renumber="" # A sed script: each old ID to its new one, where it stands whole.
-for pair in ${PR_CHECK_RENUMBERED:-}; do
-  if [[ $pair =~ ^([A-Z][A-Z0-9]*)-T[0-9]{3}=([A-Z][A-Z0-9]*)-T[0-9]{3}$ ]] &&
-    [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ] &&
-    [[ $olds != *" ${pair%=*} "* && $news != *" ${pair#*=} "* ]]; then
-    olds+="${pair%=*} "
-    news+="${pair#*=} "
-    ids+="${ids:+|}${pair%=*}"
-    for pair in "$pair" "$(tr '[:upper:]' '[:lower:]' <<<"$pair")"; do
-      renumber+="s/${pair%=*}([^0-9]|\$)/${pair#*=}\\1/g;"
-    done
+  # What it found of a kind, a line each.
+  said() { sed -n "s/^form: $1: //p" <<<"$read_form"; }
+  if grep -qx 'form: read' <<<"$read_form"; then
+    echo "description: words: $(said words)"
   else
-    fail "PR_CHECK_RENUMBERED holds \`$pair\`, not \`CRL-T012=CRL-T013\` with each ID once on its side"
+    not_checked "the description's form: $test did not run"
+  fi
+  while IFS= read -r problem; do
+    [ -z "$problem" ] || fail "the description: $problem"
+  done <<<"$(said problem)"
+  # What a draft may hold and a ready pull request may not.
+  unfinished() {
+    if [ -n "$ready" ]; then
+      fail "the description: $1, and the pull request is out of draft"
+    else
+      echo "not ready for review: $1"
+    fi
+  }
+  while IFS= read -r open; do
+    [ -z "$open" ] || unfinished "$open"
+  done <<<"$(said open)"
+  if [ -n "$base" ] && [ -z "$claim" ]; then
+    if ! changed="$(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD)"; then
+      not_checked "the paths in \`changes\`: git could not list the commit's"
+    else
+      # A path is a file, or a directory with its last slash.
+      while IFS= read -r path; do
+        [ -z "$path" ] || awk -v path="$path" '
+          $0 == path || (path ~ /\/$/ && index($0, path) == 1) { seen = 1 }
+          END { exit !seen }' <<<"$changed" ||
+          unfinished "\`changes\` names $path, which the commit leaves alone"
+      done <<<"$(said path)"
+    fi
+  fi
+  report_text_problems description "$(said text)"
+fi
+
+# The new tasks a rebase renumbered: each new number is past main's, and the
+# description holds no old one but in a pair, which says a task was renumbered.
+olds=""
+for pair in ${PR_CHECK_RENUMBERED:-}; do
+  if ! [[ $pair =~ ^([A-Z][A-Z0-9]*)-T[0-9]{3}=([A-Z][A-Z0-9]*)-T[0-9]{3}$ ]] ||
+    [ "${BASH_REMATCH[1]}" != "${BASH_REMATCH[2]}" ]; then
+    fail "PR_CHECK_RENUMBERED holds \`$pair\`, not \`CRL-T012=CRL-T013\`"
+    continue
+  fi
+  olds+="${olds:+|}${pair%=*}"
+  [ -n "$base" ] || continue
+  if ! next="$(git show "$base:TODO.md" 2>/dev/null | sed -nE "s/^\\| \`${pair%%-*}\` \\| \`([^\`]*)\`.*/\\1/p")"; then
+    not_checked "main's next number, for $pair: TODO.md could not be read"
+  elif [[ ${pair#*=} < $next ]]; then
+    fail "$pair takes a number that main has"
   fi
 done
+if [ -n "$olds" ] && [ -z "$body" ]; then
+  not_checked "the description, for a renumbered task's old number: none was read"
+elif [ -n "$olds" ]; then
+  if ! again="$(sed -E 's/[A-Z][A-Z0-9]*-T[0-9]{3}=[A-Z][A-Z0-9]*-T[0-9]{3}//g' <<<"$body" |
+    found -oiE "($olds)([^0-9]|\$)" | tr '\n' ' ')"; then
+    not_checked "the description, for a renumbered task's old number: a tool failed"
+  elif [ -n "$again" ]; then
+    fail "the description holds the old number of a renumbered task (call main's task \"main's entry\"): $again"
+  fi
+fi
+
+# What the rebase from the commit $1 changed: facts for the session, which
+# judges them (pr-maintenance, "Rebase"). git merges that commit with the
+# new base once more, and what differs in the head was solved or edited by
+# hand. Fails when git or a tool gives no answer.
+rebase_facts() {
+  local old="$1" from merge tree conflict by_hand was path status=0
+  from="$(git merge-base "$base" "$old")" || return 1
+  if [ "$from" = "$base" ]; then
+    # Such as the head itself, against which nothing would be by hand.
+    fail "PR_CHECK_REBASED_FROM names $old, which stands on $base already: name the head before the rebase"
+    return 0
+  fi
+  merge="$(own_merge --name-only --no-messages "$base" "$old")" || status=$?
+  [ "$status" -le 1 ] || return 1
+  tree="${merge%%$'\n'*}"
+  conflict="${merge#"$tree"}"
+  by_hand="$(git diff-tree -r --name-only "$tree" HEAD)" || return 1
+  echo "rebase: from $old onto $base"
+  while IFS= read -r path; do
+    echo "rebase: in conflict: ${path:-nothing}"
+  done <<<"${conflict#$'\n'}"
+  while IFS= read -r path; do
+    echo "rebase: by hand: ${path:-nothing}"
+  done <<<"$by_hand"
+  was="$(git log -1 --format=%B "$old")" || return 1
+  if [ "$was" != "$message" ]; then
+    echo "rebase: the message changed:"
+    diff <(printf '%s\n' "$was") <(printf '%s\n' "$message") || [ $? = 1 ] || return 1
+  fi
+  [ -n "$by_hand" ] || return 0
+  echo "rebase: read this whole, from git's own merge to the head:"
+  git diff-tree -r -p "$tree" HEAD
+}
 if [ -n "${PR_CHECK_REBASED_FROM:-}" ]; then
-  scratch="$(mktemp -d)" || exit 1
-  trap 'rm -rf "$scratch"' EXIT
-  : >"$scratch/answered"
   if ! old="$(git rev-parse --quiet --verify "$PR_CHECK_REBASED_FROM^{commit}")"; then
     fail "PR_CHECK_REBASED_FROM names no commit here: \`git fetch origin $PR_CHECK_REBASED_FROM\` with its full ID"
-  elif [ -n "$base" ] && [ "$failures" -eq 0 ]; then
-    head="$(git rev-parse HEAD)" main_head="$(git rev-parse origin/main)"
-    ask 0 init --quiet --bare --template= "$scratch/repository"
-    git rev-parse --path-format=absolute --git-path objects >"$scratch/repository/objects/info/alternates"
-    rebase_reasons "$old"
-    [ -e "$scratch/answered" ] ||
-      not_checked "the rebase from $old: git or a tool gave no answer (a git before 2.40, a partial clone, or a changed milestone file that one of the commits does not have)"
-  fi
-  if [ "$failures" -gt 0 ] || [ "$unread" -ne 0 ]; then
-    reason "a check above failed or could not run"
-  fi
-  if [ -n "$reasons" ]; then
-    printf '%s' "$reasons"
-  elif [ -z "$conflict" ]; then
-    echo "rebase: git reports no conflict between $old and $base, so the rule for a rebase for a conflict does not apply"
-  else
-    echo "rebase: this check found no reason for a round: from $old onto $base; in conflict: ${conflict% }; renumbered: ${PR_CHECK_RENUMBERED:-nothing}"
-    echo "rebase: read what was put together by hand in the lists, from git's own merge to the head:"
-    printf '%s\n' "$by_hand"
+  elif [ -n "$base" ]; then
+    rebase_facts "$old" ||
+      not_checked "the rebase from $old: git or a tool gave no answer (a git older than 2.38, or a clone without the history)"
   fi
 fi
 

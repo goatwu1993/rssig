@@ -356,7 +356,7 @@ line puts in the store is `TRUST-`'s.
 - **Decided by:** —
 - **Pins:** acceptance
 - **Sources:**
-  - AGENTS.md, "Architecture and constraints": "Trust anchors must come
+  - docs/architecture.md, "Constraints": "Trust anchors must come
     from the configured root store", "A mathematically valid signature alone
     is not a trusted signature", and "Fail closed for malformed/unsupported
     data and unknown revocation status. Any integrity-only or
@@ -490,7 +490,7 @@ bytes do not match a signature fails in this mode as in any other.
     signed, which this mode does not claim (POLICY-011).
   - Written argument: integrity-only verification reports what the file's
     bytes prove, that they are the bytes its signatures cover, and nothing
-    about the signer (AGENTS.md: "A mathematically valid signature alone is
+    about the signer (docs/architecture.md: "A mathematically valid signature alone is
     not a trusted signature").
 - **Unit tests:** `integrity_only_is_explicit_and_cannot_claim_revocation`
   in `engine/tests/verification_policy.rs`;
@@ -702,7 +702,7 @@ a TSA EKU failure names what it failed in `details.reason` (TSA-009).
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - Written choice (TSA-T008), by analogy with AGENTS.md's "Any
+  - Written choice (TSA-T008), by analogy with docs/architecture.md's "Any
     integrity-only or revocation-disabled mode must be explicit and
     reflected in JSON": a consumer reading an accepted result can tell
     whether its timestamp had to meet RFC 3161's critical requirement or
@@ -737,7 +737,7 @@ the value is not id-data, or is not an OBJECT IDENTIFIER).
 - **Sources:**
   - Written choice (CMS-T006), after the owner's instruction (2026-12-09, in
     the Claude conversation) to follow TSA-003's option, POLICY-005, for
-    naming, plumbing and JSON, and AGENTS.md's "Any integrity-only or
+    naming, plumbing and JSON, and docs/architecture.md's "Any integrity-only or
     revocation-disabled mode must be explicit and reflected in JSON". The
     flag is named as an allowance, like `--allow-sha1`, since it relaxes a
     rule; it is the long name of what it allows, as the other options are.
@@ -762,7 +762,7 @@ revocation-disabled verification starts.
 - **Decided by:** —
 - **Pins:** diagnostics
 - **Sources:**
-  - Written choice, after AGENTS.md's "Any integrity-only or
+  - Written choice, after docs/architecture.md's "Any integrity-only or
     revocation-disabled mode must be explicit and reflected in JSON": the
     members are on each signature, though a run has one mode, so a reader
     of one signature needs nothing else. Neither reference has an

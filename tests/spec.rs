@@ -87,7 +87,7 @@ fn decided_by_problem(by: &str) -> Option<String> {
     })
 }
 
-/// Reads every decision entry (AGENTS.md, "Pinned expectations") from the
+/// Reads every decision entry (docs/decisions.md, "Pinned expectations") from the
 /// given documents, each ID with what it pins (`acceptance` or
 /// `diagnostics`): a level-three heading `### PREFIX-NNN: title`
 /// followed by `- **Status:**`, `- **Decided by:**` and `- **Pins:**` fields
@@ -2246,7 +2246,7 @@ fn every_entry_keeps_to_its_shape() {
         problems.is_empty(),
         "an entry holds its rule, who decided it, its reason with the source and its tests, in at \
          most {MAX_ENTRY_WORDS} words beside \"Decided by\" and \"Unit tests\" \
-         (docs/decisions.md, \"Entry format\"): {problems:#?}"
+         (docs/decisions.md, \"Length and shape\", which says what to cut first): {problems:#?}"
     );
 }
 

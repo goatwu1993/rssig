@@ -77,8 +77,7 @@ cryptographically valid cycle (A→B→A) terminates with `untrusted_root` in
 either order.
 
 - **Status:** Decided
-- **Decided by:** written argument (AGENTS.md, "Architecture and
-  constraints": trust anchors come only from the configured root store)
+- **Decided by:** written argument (docs/architecture.md, "Constraints": trust anchors come only from the configured root store)
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 section 6.1: a path starts at a trust anchor the relying party
@@ -413,7 +412,7 @@ the member has one type in every error.
     Authenticode signer), not certificate-path processing, which leaves
     extKeyUsage to the application (RFC 5280 section 4.2.1.12); so
     Microsoft, then osslsigncode, jsign and relic, are its authority
-    (AGENTS.md), and OpenSSL and Bouncy Castle are context below.
+    (docs/decisions.md, "Sources"), and OpenSSL and Bouncy Castle are context below.
   - osslsigncode 2.16 (04c9aa7e) accepts a signer without an extKeyUsage and
     reads no intermediate's or root's: it verifies the chain under
     `X509_PURPOSE_ANY` (`osslsigncode.c:1981`), then the signer's
@@ -1345,7 +1344,7 @@ fail.
     two, as webpki 0.103.16 does (`subject_name/mod.rs`, `dns_name.rs`).
     Written argument for rejecting all three, a departure from the
     references that rejects more, taken without asking (AGENTS.md,
-    "Pre-1.0 flow" item 2; PATH-T033) and left to the 1.0 gate (DOC-T012):
+    "Ask the owner first"; PATH-T033) and left to the 1.0 gate (DOC-T012):
     each is a
     constraint whose meaning its issuer and a verifier can read differently,
     and rssig would have to pick a reading. x509-limbo reads an empty
@@ -1353,7 +1352,7 @@ fail.
     as no constraint; an excluded `.example.com`, read as the names below
     it, does not exclude `example.com`, which an issuer who wrote it for
     `example.com` and its subdomains meant it to. Failing the path takes no
-    reading, as AGENTS.md asks for malformed data; a conforming CA issues
+    reading, as docs/architecture.md asks for malformed data; a conforming CA issues
     none of them. A leading period is judged only where a dNSName is
     compared, as webpki judges every other malformed dNSName constraint, so
     a code-signing chain that holds no dNSName, as most do, is not failed by
@@ -1544,8 +1543,7 @@ signer before any path is built, an intermediate in rssig's check, with
   PATH-027 recorded that reading and left the rule to PATH-T042, outside
   PATH-T039's owner decision, as PATH-T042's task said ("Rejecting it rejects
   more, so it is the agent's call, outside PATH-T039's owner decision").
-  PATH-T042 decided it, rejecting more, without asking (AGENTS.md, "Pre-1.0
-  flow" item 2); it narrows PATH-027 without changing the section 6.1
+  PATH-T042 decided it, rejecting more, without asking (AGENTS.md, "Ask the owner first"); it narrows PATH-027 without changing the section 6.1
   processing PATH-027 pins.
 
 ### PATH-029: A policy tree holds at most 1000 nodes, and one search's trees take at most 100000 steps
@@ -1630,7 +1628,7 @@ to carry.
     extensions (`:476`). Both accept such a signer, as webpki 0.103.16 does,
     which ignores it.
   - Written argument, a departure from the references that rejects more,
-    taken without asking (AGENTS.md, "Pre-1.0 flow" item 2; PATH-T033) and
+    taken without asking (AGENTS.md, "Ask the owner first"; PATH-T033) and
     left to the 1.0 gate (DOC-T012): the constraints of a signer constrain no
     certificate, so accepting them trusts nothing more; but a signer that
     carries them was issued outside RFC 5280's profile, and rssig fails
@@ -1728,7 +1726,7 @@ a signer and in an intermediate (a case of each).
     open, checks the issuer's CRLs under the point it assumes, the issuer's
     own name (`:1838-1860`).
   - Written argument, a departure from Bouncy Castle that rejects more,
-    taken without asking (AGENTS.md, "Pre-1.0 flow" item 2; PATH-T060) and
+    taken without asking (AGENTS.md, "Ask the owner first"; PATH-T060) and
     left to the 1.0 gate (DOC-T012): RFC 5280 forbids the point, OpenSSL
     rejects the certificate, and a point that names no CRL has no meaning
     a verifier could give it; rssig fails closed on it wherever it is, as
@@ -1836,7 +1834,7 @@ an intermediate's extensions after it, and fails either way.
     certificate, which OpenSSL refuses in either mode and Bouncy Castle and
     webpki accept.
   - Written choice, a rule that rejects more, taken without asking (AGENTS.md,
-    "Pre-1.0 flow" item 2; PATH-T032) and left to the 1.0 gate (DOC-T012):
+    "Ask the owner first"; PATH-T032) and left to the 1.0 gate (DOC-T012):
     rssig follows OpenSSL's strict check, scoped to the certificates rssig
     judges (a configured root is a key, PATH-011, where OpenSSL's strict
     check also asks a root CA for its subjectKeyIdentifier). A certificate
@@ -2076,7 +2074,7 @@ PATH-024 and PATH-029 do, not the work of a verification
     from an `ASN1Sequence`) holds every RDN, and `StreamUtil.java:47`
     (`findLimit`) bounds an element by its input, the heap or a property the
     caller sets. The references differ; rssig takes OpenSSL's figure, which
-    rejects more (LIMIT-T056, the agent's call, AGENTS.md "Pre-1.0 flow" item 2).
+    rejects more (LIMIT-T056, the agent's call, AGENTS.md, "Ask the owner first").
   - The fields: 16,384 is the parser's bound on an element's children
     (`Node::children`, `engine/src/der.rs`). Neither reference has a count, as
     neither reads a field RFC 5280 section 4.1 does not name: OpenSSL
@@ -2768,7 +2766,7 @@ does, in one boundary (`engine/src/universal_string.rs`):
   an unfamiliar string; this rejects more than before, as OpenSSL rejects a
   name value of any class but universal (`ASN1_R_MSTRING_NOT_UNIVERSAL`,
   `crypto/asn1/tasn_dec.c:268-271`). The agent's call, decided without asking
-  (AGENTS.md "Pre-1.0 flow" item 2, 2026-12-10), so it may change without the
+  (AGENTS.md, "Ask the owner first", 2026-12-10), so it may change without the
   owner; the owner's decision is the rest of this entry.
 - It leaves a UniversalString in an RDN of several attributes as it is, so
   x509-cert refuses it as before: `der` sorts the attributes of an RDN as it
@@ -3019,7 +3017,7 @@ UTF8String) are now accepted, as PKITS expects
   question named the places the path compares names (roots, intermediates,
   the loop check and the self-issued test of policy processing), and the
   answer applies OpenSSL's rule to each. The RDP check following the same
-  comparison is the agent's (AGENTS.md "Pre-1.0 flow" item 2), needed so that
+  comparison is the agent's (AGENTS.md, "Ask the owner first"), needed so that
   it finds every certificate the builder could take.
 - **Pins:** acceptance
 - **Sources:**

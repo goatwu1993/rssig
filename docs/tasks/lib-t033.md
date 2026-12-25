@@ -3,7 +3,7 @@
 Task detail for **LIB-T033** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. It follows LIB-T032, whose lists it uses (`UNITS` and
 `DIFFERENTIAL_REACH` in `engine/src/trust/tests/boundary_tests.rs`), and is the
-agent's decision under the pre-1.0 flow (AGENTS.md, "Pre-1.0 flow" item 2),
+agent's decision under the pre-1.0 flow (AGENTS.md, "Ask the owner first"),
 told to the owner when its PR merges.
 
 This task does no refactor itself. For each candidate below it opens a task in
@@ -17,7 +17,7 @@ stays. A candidate with neither is unfinished.
   builder, so it names no `serde_json` or `anyhow`.
 - `PathBuilder`'s signatures (`trust/path.rs`, crate-internal today) without
   `anyhow::Result`, and the `DecodedCertificate` its rejection types carry:
-  a package would make the trait public, and AGENTS.md keeps `anyhow` out of a
+  a package would make the trait public, and [architecture.md](../architecture.md#constraints) keeps `anyhow` out of a
   public API.
 - `not_before` and `not_after` moved out of `trust.rs` next to the certificate
   reading that needs them; LIB-T036 left them in `trust.rs`, which its modules share.

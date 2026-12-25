@@ -5,7 +5,7 @@ title and checkbox. The job is described in [pkits.md](../pkits.md#a-ci-job),
 "A CI job".
 
 It needs no answer from the owner while it does nothing that
-[AGENTS.md](../../AGENTS.md#pre-10-flow), item 1, lists: `limbo.yml` is such a
+[AGENTS.md](../../AGENTS.md#ask-the-owner-first), "Ask the owner first", lists: `limbo.yml` is such a
 job, with read permission and actions at their pinned commits.
 
 ## What says that PKITS is not in CI

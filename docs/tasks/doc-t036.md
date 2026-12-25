@@ -17,10 +17,6 @@ In the `coordinate-release` skill, unless another place is named:
 - **Merge reports.** "From the commit the last report named" names a commit
   no file holds, so a new coordinator may never tell the owner what was
   decided without asking.
-- **Never together.** "The same file under `changes`", read literally, makes
-  nearly every pair of tasks wait on `TODO.md` or `tests/cases.json`.
-- **Run alone.** DOC-T034 moves the anchors of AGENTS.md, and only its
-  document says it lands best with few pull requests open.
 - **Order.** How the plan's order, priority and "waited for" rank is not said,
   nor which model a "Decide whether" task gets before it has a scope.
 - **The release gate.** The release task is taken when the exit criteria
@@ -37,9 +33,6 @@ In the `coordinate-release` skill, unless another place is named:
 - **Hidden owner questions.** `make status` prints a task that waits for the
   owner and for another task under the other task alone, as it did LIMIT-T025
   and TEST-T046, so its question surfaces late (cold-start audit of PR #416).
-- **One worker for the LIMIT chain.** The skill says one session a task, and
-  the release task's document that one session holds that chain; `make status`
-  lists its tasks as ready beside each other (the same audit).
 - **Checks no test makes.** A follow-up with no milestone line passes, and
   nothing says whether the coordinator's milestone pull requests are reviewed.
 
@@ -56,4 +49,4 @@ BUILD-T054. In text that change did not make:
   are stale.
 - **"Picking it up".** That section of
   [harness-history.md](../harness-history.md#picking-it-up) speaks to a
-  coordinator, and neither the skill nor AGENTS.md "Start here" sends one there.
+  coordinator, and neither the skill nor AGENTS.md sends one there.

@@ -1,137 +1,89 @@
 # The harness
 
-Version 17 of the harness; [its history](harness-history.md) has each one.
-The number is whole. It rises when a change to AGENTS.md, a project skill or
-a checking script ([glossary](glossary.md)) changes what a session does. The
-pull request that makes the change raises it here and adds the version's
-section to the history: a heading under "Versions",
-`### <number>: <title> (<date>)`, placed last. After a rebase that finds the
-number taken, it takes the next one. A pull request that was open when this
-rule landed follows it too, in the push that rebases it onto the rule.
+Version 18 of the harness; [its history](harness-history.md) has each one, and
+the reasons.
 
-A change to a rule that another document holds, such as testing.md "Measured
-figures" or the release checklist, raises none today, though AGENTS.md or a
-skill sends a session there (DOC-T046 holds this open). A pull request that
-builds an answer listed under the history's "Answered, not yet on main"
-removes the row and says what it changed in its version's section, or in the
-last one where it raises none, as a CI change may that asks nothing new of a
-session. `tests/repository/harness.rs` fails when the version line and the
-history's last version differ.
+- The harness is AGENTS.md, the project skills and the checking scripts
+  ([glossary](glossary.md)). One line starts a session: "Take <ID>" or
+  "Coordinate the next release".
+- The version rises when a change to one of them changes what a session does.
+  That pull request raises it here and adds `### <number>: <title> (<date>)`
+  last under the history's "Versions"
+  (`the_harness_version_is_the_history_pages_last`). A rebase that finds the
+  number taken takes the next.
+- A change to another document's rule, such as testing.md "Measured figures",
+  raises none (DOC-T046 holds this open).
+- A pull request that builds an answer listed under the history's "Answered,
+  not yet on main" removes that row.
 
-How work on rssig is kept, so that a session with no memory needs one line:
-"Take <ID>" or "Coordinate the next release". The steps are in the skills
-(AGENTS.md, "Start here") and the forms are checked by
-`tests/repository/harness.rs` and `tests/repository/milestones.rs`. Besides
-the rules above for the version and its history, this page holds only what
-neither says: what each part is for. The owner's words that set it are in
-[version 5 of the history](harness-history.md#5-a-task-scope-and-a-session-with-no-memory-2026-12-22-to-2026-12-23).
+## What a test can hold, a test holds
 
-## Write less, check by machine
+For every document, task and decision entry, in this order of choice:
 
-Review rounds found a wrong fact in text far more often than a defect in
-the product ([version 4](harness-history.md#4-the-review-retrospective-2026-12-22)). The owner's
-answer (2026-12-22) is the name of this section, and the reviewer still
-reads everything. So:
+1. a test case, or a check in `make pr-check`;
+2. where no test can hold it, a row or a field: the fact, its source, its
+   reason;
+3. prose, only where neither can carry it.
 
-- **A fact is written once**, where a test or a command reads it. What
-  else needs it links to it or is built from it.
-- **Text a person keeps has a fixed form with short fields**, and nothing
-  beside them:
+A document keeps:
 
-  | Text | Its form |
-  |---|---|
-  | a task's entry | [TODO.md](../TODO.md#prioritized-roadmap): ID, type, title, at most three lines |
-  | a task's scope | [scope.md](../.claude/skills/take-task/scope.md), checked by `tests/repository/harness.rs` |
-  | a commit body, a description | the pr-maintenance skill, "Title and description" |
-  | a changelog line | the first lines of [CHANGELOG.md](../CHANGELOG.md), checked by `tests/repository/tasks.rs` |
-  | a milestone's tasks | `milestones/<version>.txt`, checked by `tests/repository/milestones.rs` |
-  | a count of progress | never written: `make status` |
+- a reason, a citation, an owner's answer, a pinned decision;
+- what a user needs: a migration note, the output contract in
+  [cli.md](cli.md) and [library.md](library.md), [boundaries.md](boundaries.md);
+- the name of the test that holds a fact.
 
-- **A name is checked.** Where a document under `docs/` or a skill names
-  AGENTS.md or [testing.md](testing.md) and quotes it directly after the
-  name, or before it with "in" or "of", a test finds the words there. The
-  names of code, tests and predicted differences that documents give are
-  checked too ([testing](testing.md#repository-checks)).
-- **A commit is checked.** `make pr-check` reads a commit and its
-  description before each push
-  ([Checks before a push](testing.md#checks-before-a-push)).
+A fact is written once; what else needs it links to it.
 
-## Risk decides the review, and CI runs the heavy checks
+To take out a sentence that a test holds:
 
-Every pull request had the full review loop on the latest main, and every
-head ran the complete suite three times: in the session before the push, in
-CI and in each review round. The owner's answers of 2026-12-23:
+1. Name the test.
+2. Break the behavior once, and see that test fail.
+3. Delete the sentence. No test failed: write the test first.
 
-- **"Risk decides both."** A pull request's risk class
-  ([glossary](glossary.md)) decides how much review it gets and whether it
-  is rebased before it merges; the rule is item 3 of AGENTS.md's "Pre-1.0
-  flow". The cost the owner accepted: a mistake a fix introduces in a
-  document goes unreviewed, and main may briefly carry a stale sentence. A
-  scope names the class, the reviewer confirms it, and `make pr-check`
-  refuses a low one over a path that is high by itself.
-- **"CI runs the heavy checks."** A session runs the quick checks before a
-  push; CI runs the complete suite, `make lint` and the verdict report for
-  the pushed head. A review round starts at the push, beside CI, and its
-  reviewer reads CI's result before it reports. The cost: a failure the
-  complete suite would have caught in the session costs a round trip
-  through CI.
-- **"Skip list-only conflicts."** Asked the same day whether a low-risk pull
-  request's rebase for a conflict keeps its round
-  (DOC-T042), the owner freed a **list-only rebase**
-  ([glossary](glossary.md)). The cost accepted: "the session judges; a lost
-  list line or missed rename could merge unread". `make pr-check` can add a
-  round to such a rebase and never frees one.
+For a decision entry, [Length and shape](decisions.md#length-and-shape) alone
+applies.
 
-## The task scope
+## Forms
 
-The owner asked for a spec for each task, "so the reviewer know the scope".
-The [glossary](glossary.md) keeps "spec" for the cases, so it is the **task
-scope**: what one task changes, what it must not and when it is done, as a
-YAML block in the task's document, written before any code.
+| Text | Form | Checked by |
+|---|---|---|
+| a pull request's description | pr-maintenance, "Description" | `make pr-check` |
+| its `verdict_moves` | as CI's verdict report writes a move | `scripts/ci-state.sh verdicts` |
+| a commit's message | pr-maintenance, "Titles and merge messages" | `make pr-check` |
+| a task's entry | [TODO.md](../TODO.md#prioritized-roadmap) | `tests/repository/tasks.rs` |
+| a task's document | [scope.md](../.claude/skills/take-task/scope.md) | `tests/repository/forms.rs` |
+| a milestone's tasks | `milestones/<version>.txt` | `tests/repository/milestones.rs` |
+| a decision entry | [Entry format](decisions.md#entry-format) | `tests/spec.rs` |
+| a changelog line | the head of [CHANGELOG.md](../CHANGELOG.md) | `tests/repository/tasks.rs` |
+| a name of code, a quotation of AGENTS.md or [testing.md](testing.md) | as the source has it | [repository checks](testing.md#repository-checks) |
+| progress | never written | `make status` |
 
-- **The claim comes first** (owner, 2026-12-22: "Draft PR at once"). A
-  draft pull request opened before anything else is the only sign that a
-  task is held, so two sessions do not start the same one and the owner
-  sees what is in flight.
-- **The scope wins over the entry.** An entry is written when the task is
-  opened and goes stale; the scope was checked against the tree later.
-- **It bounds the review.** A finding in a line the pull request adds or
-  changes, or inside `changes` or `done_when`, is fixed in it; a real
-  defect in text it did not touch, outside them, is a new task.
-- **Review starts at "ready"**, with the bookkeeping already in the commit,
-  so no later push reopens the review for it.
-- **Adoption is by task, with no migration.** A document without the block
-  stays valid until its task is taken.
+## Size limits
 
-While the document stands, CI checks the block's form and references. Once it
-is deleted, `make pr-check` checks what the description holds
-([testing](testing.md#checks-before-a-push) says what it does not see), and CI
-nothing. Whether a scope says the right thing is for the subagent that checks it
-before the work and for the review.
+Over a limit, the check fails and prints what to cut.
 
-## Milestones
+| Limit | Cut | Checked by |
+|---|---|---|
+| a description, its ledger left out: 1,200 words; an item: 40 words; a ledger row: 50 words; all of it: 60,000 characters | cut first how the work went, then what a test or a linked file shows; never `owner_answers`, `decided_without_asking` or `not_checked` | `make pr-check` |
+| a task's document: 600 words | cut first history and what is finished; never `done_when`, `ask` or an owner's answer | `tests/repository/forms.rs` |
+| a task's entry: three lines | cut first history and detail, to the task's document; never the title, a marker or an owner's answer | `tests/repository/tasks.rs` |
+| a decision entry: 250 words | as [Length and shape](decisions.md#length-and-shape) says | `tests/spec.rs` |
+| a changelog line: 120 characters | to one change | `tests/repository/tasks.rs` |
 
-A release's goal and exit criteria are prose in its release task's
-document; its tasks are lines in `milestones/<version>.txt`, and done is
-computed from `TODO.md`. The list of 0.4.0 was kept by hand in pull request
-#296, which the file replaces (owner, 2026-12-22: "Close it; the file
-replaces it").
+- What was longer when its limit came is listed in
+  `tests/repository/task-documents.txt` and `tests/repository/task-entries.txt`.
+  `make pr-check` fails when a list grows; take a line out or lower it when you
+  shorten the text.
+- A document listed there needs no form until it is rewritten.
 
 ## The cold-start audit
 
-The test of the harness: a fresh subagent with a clean checkout is given
-one line and reports each step the repository does not answer
-([the prompts](../.claude/skills/coordinate-release/cold-start.md)). A run
-is recorded in the description of the pull request it was run for, under
-"Checks".
+The harness's own test, run before a milestone starts: a session with a clean checkout, given one line,
+reports each step the repository does not answer
+([the prompts](../.claude/skills/coordinate-release/cold-start.md)).
 
 ## Not taken
 
-Generating `TODO.md` from one file a task, a changelog of one fragment a
-change, and decision entries with checked fields were not taken when the task
-scope was designed (DOC-T027). Each rewrites a file every open pull request
-edits, so they waited for a milestone boundary and for evidence that the scope
-and the milestone file were not enough. On 2026-12-23 the owner chose one
-file a task (DOC-T044, not built) and did not choose decision entries as
-files. [The history](harness-history.md#offered-and-not-taken) has what was
-offered since.
+- `TODO.md` from one file a task: chosen 2026-12-23, not built (DOC-T044).
+- One changelog fragment a change; decision entries as files.
+- What else was offered: [the history](harness-history.md#offered-and-not-taken).

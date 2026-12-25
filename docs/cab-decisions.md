@@ -30,7 +30,7 @@ key covers is in [Format indexes](decisions.md#format-indexes).
   says nothing about how a cabinet is hashed for signing or what the reserve
   then holds. [MS-CAB] itself is listed only as an archived PDF on
   [[MS-OXPROTLP]: Archive Documents](https://learn.microsoft.com/en-us/openspecs/exchange_server_protocols/ms-oxprotlp/5641c1b2-35ed-4542-9058-a07ccab5b0a1).
-- Windows-format references, as AGENTS.md describes: osslsigncode 2.16
+- Windows-format references ([Sources](decisions.md#sources)): osslsigncode 2.16
   (04c9aa7e) `cab.c`; jsign 7.6 (cf5d2ce) `MSCabinetFile.java`,
   `CFHeader.java`, `CFReserve.java` and `CABSignature.java` in
   `jsign-core/src/main/java/net/jsign/mscab/`; relic 02c54d58

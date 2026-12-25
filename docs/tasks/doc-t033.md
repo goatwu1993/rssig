@@ -25,13 +25,13 @@ title as today. That is the first option, with the ID said outright.
 
 ## The work
 
-- [AGENTS.md](../../AGENTS.md#task-tracking), "Task tracking": "The entry's
-  type and title make the PR title."
+- The `pr-maintenance` skill, "Titles and merge messages": the title comes from
+  the entry's.
 - [TODO.md](../../TODO.md#task-ids), "Task IDs": "with the scope and ID they
   make the PR title".
-- The `take-task` skill, section 2 step 3: the draft's title is "made from
-  the entry's type and title".
-- The `pr-maintenance` skill says so already ("not the task's title copied"):
-  check that the four agree.
+- The `take-task` skill, section 2 step 2: the draft's title is the commit's
+  subject.
+- The `pr-maintenance` skill says so already ("lowercase imperative, what
+  the change does"): check that the four agree.
 
-PR #367 (DOC-T040) edited AGENTS.md too: read it as it left it.
+AGENTS.md holds no rule about titles any more (DOC-T034).

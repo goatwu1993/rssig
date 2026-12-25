@@ -19,8 +19,7 @@ when the code or this document stops agreeing with it.
 These conventions say how the report contract changes, not what the verifier
 accepts or reports for a file, so no decision index asks their question
 ([Which index](decisions.md#which-index)) and none is a numbered entry. They
-were decided without asking under [AGENTS.md, "Pre-1.0 flow"](../AGENTS.md#pre-10-flow)
-item 2 and are listed so in PR #148, where the 1.0 gate (DOC-T012) reviews
+were decided without asking under [AGENTS.md, "Ask the owner first"](../AGENTS.md#ask-the-owner-first) and are listed so in PR #148, where the 1.0 gate (DOC-T012) reviews
 them. Which members reflect each verification mode is
 [POLICY-011](policy.md#policy-011-each-signature-reports-whether-its-path-and-its-revocation-were-checked);
 the [state table](#verification-states) documents what POLICY-011's cases,
@@ -33,7 +32,7 @@ cases pin.
 
 ## Today: pre-1.0, nothing is frozen
 
-rssig is 0.x and unpublished ([AGENTS.md, "Release status"](../AGENTS.md#release-status)).
+rssig is 0.x and unpublished.
 Any 0.x release may change any member, type, value or file named here, with no
 deprecation period and no compatibility layer. A change that is not additive
 (see [How rssig changes](#how-rssig-changes)) updates the specification, the
@@ -491,8 +490,7 @@ itself, such as one that writes out `critical FALSE`. The
 CRL retrieval's `certificate_sha256` name it by the same bytes (CRL-T109). An
 error names a certificate and holds no DER of it in its JSON
 ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)). rssig keeps the DER of a value it does not
-understand rather than dropping it (AGENTS.md, "Architecture and
-constraints"), so a new decoded member beside a DER member is additive and the
+understand rather than dropping it (docs/architecture.md, "Constraints"), so a new decoded member beside a DER member is additive and the
 DER member stays. DER is evidence of what the file holds, not of what was
 verified: `unverified_certificate_choices`, `revocation_choices_der` and every
 member of a `parse` report are unauthenticated. Fingerprints (`sha256`,

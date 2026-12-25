@@ -193,7 +193,7 @@ token's time is [TIME-017](#time-017-a-tsa-revoked-after-its-tokens-time-for-a-r
   listings to TIME-017
 - **Pins:** acceptance
 - **Sources:**
-  - AGENTS.md, "Fail closed" for unknown revocation status; CRL-001.
+  - docs/architecture.md, "Constraints": fail closed for unknown revocation status; CRL-001.
 
 ### TIME-015: A signer revoked after its timestamp for a reason that states no compromise stays valid
 
@@ -628,14 +628,14 @@ signer's own path carries both (TIME-010).
   made required with the owner's approval in PR #96 (TIME-T009); the
   signing-time details, the builder's errors and the TSA's CRL errors
   stated in TIME-T008, PR #267; the CRL-008 rejection's lifetime details,
-  decided without asking (AGENTS.md "Pre-1.0 flow" item 2) in TIME-T014,
+  decided without asking (AGENTS.md, "Ask the owner first") in TIME-T014,
   PR #337, and the configured root's likewise in PATH-T016; the fractional-expiry error's lack of `required_eku`, decided
-  without asking (AGENTS.md "Pre-1.0 flow" item 2) in PATH-T053, PR #353
+  without asking (AGENTS.md, "Ask the owner first") in PATH-T053, PR #353
 - **Pins:** diagnostics
 - **Sources:**
   - Written argument: a change in the path builder's search order must not
     name the wrong certificate.
-  - AGENTS.md, "Release status": no compatibility shims for earlier shapes.
+  - AGENTS.md: no compatibility shims for earlier shapes.
   - The builder's errors: `path_error` (`engine/src/trust/path_check.rs`) adds the
     signer's name to every error but the two it returns early (the
     signing-time and fractional-expiry errors), and an issuer's

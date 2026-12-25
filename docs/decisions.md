@@ -39,6 +39,33 @@ one index and one of its candidate rules in `tests/decision-claims.json`;
 index's "Candidate rules". Filling an index moves its cases from the claims
 file to their entries.
 
+## Sources
+
+| Question | Evidence, in this order |
+|---|---|
+| how a Windows format is parsed, hashed and embeds its signature | Microsoft: format specifications, learn.microsoft.com, security bulletins; quoted, with title, URL and date |
+| the same, where Microsoft has nothing or conflicts | osslsigncode, jsign and relic together; another implementation, with its commit, breaks a tie |
+| CMS, signatures, timestamps, certificates, paths, CRLs, revocation | OpenSSL and Bouncy Castle; never osslsigncode, jsign or relic, even where they wrap one |
+
+- Commit no copy of a document whose licence forbids it.
+- A rule that departs from what Microsoft documents says so and why.
+- A reference is read and cited, never built, linked or run by rssig.
+
+## Pinned expectations
+
+1. A case pins what the verifier does, not that it is right: "the code did
+   this" is no reason. The entry it names is.
+2. An acceptance pin is never loosened without a Decided reason. A question of
+   wording blocks no correct fix.
+3. A review finding that contradicts a pinned case on `main` and may be right:
+   ask the owner, and name the case. A case the same branch added is no reason
+   to decline a fix.
+4. Before adding or changing an entry, check it against every index: it
+   neither duplicates, contradicts nor overlaps another, and it sits in the
+   index that asks its question.
+5. An entry in the wrong index, or in conflict with another, is a task, fixed
+   in a [reindex](#ids).
+
 ## Which index
 
 Each index answers one question; an entry goes where its question is asked.
@@ -98,10 +125,12 @@ An entry is a level-three heading `### PREFIX-NNN: Title`, a short statement
 of the rule, and these fields as list items:
 
 - **Status:** exactly one of
-  - `Decided`: argued right; changes only with the repository owner's
-    approval, recorded in the PR and in "Decided by".
+  - `Decided`: argued right. One that pins acceptance changes only with the
+    repository owner's approval, recorded in the PR and in "Decided by"; one
+    that pins diagnostics is the agent's call.
   - `Observed`: current behavior, pinned so that a change is visible; may
-    change when a better result is argued.
+    change when a better result is argued. A new entry is Observed unless
+    Microsoft or the references settle it.
 - **Decided by:** who or what settled it, with the PR where it applies:
   `owner, PR #N` (the owner decided or delegated the call),
   `Microsoft documents` (a Windows-format rule Microsoft's documentation
@@ -128,7 +157,7 @@ of the rule, and these fields as list items:
   first and, where Microsoft documents nothing or conflicts with itself,
   osslsigncode 2.16 (04c9aa7e), jsign 7.6 (cf5d2ce) and relic 02c54d58; where
   those disagree, it may name another implementation as a tiebreaker, with its
-  commit, in its own Sources (see AGENTS.md).
+  commit, in its own Sources ([Sources](#sources)).
 - **Unit tests** and **Note**, where an entry has them. In "Unit tests", which
   is the label however many tests it names, each `snake_case` code span outside
   parentheses is a test: a `fn` or `mod` in one of the `.rs` files the field
@@ -167,6 +196,9 @@ not cut for the merge; it opens a trim task for an index that has none. An
 entry ends at the next entry or at a level-two heading outside a code block;
 the check fails on any other line in it that starts with `#`.
 
+Cut first the history of the rule and of its review, then what a named case or
+test shows. Never cut the rule, an owner's answer or a source.
+
 A pull request that cuts an entry down:
 
 - where cases name the entry, leaves in its "Unit tests" only a test of an
@@ -176,8 +208,8 @@ A pull request that cuts an entry down:
   that no test shows;
 - before it cuts a claim about what rssig does, finds the case or the test
   that shows it, adds one, or opens a task for it;
-- keeps the meaning of a Decided rule that pins acceptance, and shows the old
-  rule beside the new in its description.
+- keeps the meaning of a Decided rule that pins acceptance: the reviewer
+  compares the old rule with the new in the diff.
 
 ### Disputed results
 
@@ -253,11 +285,12 @@ dropped.
 An ID is a prefix and a three-digit number. Each index orders its entries by
 importance when it is first numbered and says how; a later entry takes the
 next free number. A changed rule keeps its ID while git history keeps the
-earlier text. An ID is not renumbered except in a reindex the repository
-owner approves: a PR whose title and description say so, which moves
+earlier text. An ID is not renumbered except in a reindex, which
+is the agent's call unless it changes the rule of a Decided entry that pins
+acceptance: a PR whose title and description say so, which moves
 misplaced entries to the right index, renumbers every affected index to keep
 its order, updates every case ID, decision and reference in the same change,
-and lists its old-to-new mapping in the PR description. There are no
+and lists its old-to-new mapping in the commit message, under `Renamed:`. There are no
 tombstones: a rule that is dropped or merged leaves its index in a reindex, its
 cases move to the entry that now states their rule, and the repository keeps
 no record of retired IDs. Older PRs, reviews and commit messages cite IDs as

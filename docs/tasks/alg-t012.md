@@ -34,5 +34,5 @@ entry decides them and no case pins them.
 
 Keep each limit (an Observed entry in the ALG index with a case at each side
 of it, the agent's call) or raise it to the references' (accepts more: the
-owner's, AGENTS.md "Pre-1.0 flow"). ALG-T001's "excessive key sizes" is this
+owner's, AGENTS.md, "Ask the owner first". ALG-T001's "excessive key sizes" is this
 task's for RSA.

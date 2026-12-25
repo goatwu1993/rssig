@@ -263,7 +263,7 @@ See [the negative fixture coverage](docs/mismatch-fixtures.md) for isolated
 CMS, timestamp, certificate, and algorithm mismatch cases.
 See [MSI support and fixture provenance](docs/msi.md) for container hashing,
 extended metadata, format-specific JSON fields, and limits.
-See [AGENTS.md](AGENTS.md) for the TDD workflow and
+See [docs/testing.md](docs/testing.md) for the TDD workflow and
 [tests/cases.json](tests/cases.json) for the portable CLI specification and
 [tests/cli](tests/cli) for individually named Rust regressions.
 See [CAB support and fixture provenance](docs/cab.md) for supported layouts,
@@ -296,7 +296,7 @@ root sets can differ from Windows publisher roots, and the native root loader fo
 roots for controlled publisher policies. [Root/CRL loading](docs/trust-loading.md)
 is atomic: unsupported anchors, malformed bundles and partial native enumeration
 reject configuration; exact DER duplicates are deduplicated. Loading a CRL does
-not authenticate it. See `AGENTS.md` for supported algorithms
+not authenticate it. See [docs/boundaries.md](docs/boundaries.md) for supported algorithms
 and additional compatibility limits. GitHub Actions runs formatting, Clippy,
 and Rust tests on Linux, and the Rust tests on macOS daily (every push to main and
 every pull request type-checks the macOS build from Linux). A coverage job publishes Cobertura XML and

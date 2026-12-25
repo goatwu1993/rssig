@@ -3,66 +3,49 @@ name: owner-question
 description: >-
   Put a question to the repository owner the way a staff engineer would, with
   what the references do, the options with pros and cons, the effect now and
-  later, and a recommendation. Use when AGENTS.md "Pre-1.0 flow" says to ask
-  first, or when working on a TODO task marked "(owner decision)".
+  later, and a recommendation. Use when AGENTS.md, "Ask the owner first",
+  names the change, or when working on a TODO task marked "(owner decision)".
 ---
 
-AGENTS.md ("Pre-1.0 flow") says when to ask; this skill says how. Never ask
-what the code, the entries, a probe or the references can answer.
+Never ask what the code, the entries, a probe or the references can answer.
 
-## 1. Evidence first
+## 1. What is asked first
 
-1. **Today's behavior, measured.** Read the entry and the cases that pin it;
-   run a probe if the code is unclear, and delete it.
-2. **The references**, at the commits docs/decisions.md pins, cited as
-   `file:line`: OpenSSL and Bouncy Castle for CMS, signatures, timestamps,
-   certificates, paths, CRLs and revocation; Microsoft's documentation, then
-   osslsigncode, jsign and relic, for how a Windows format is parsed and
-   hashed (AGENTS.md). Say where a reference has no equivalent or you could
-   not check it. A subject no reference decides (budgets, CLI, report shape)
-   rests on a written argument.
-3. **The footprint.** Count the cases, entries, docs and code each option
-   changes, and the open tasks it touches.
+AGENTS.md, "Ask the owner first", has the list. In detail:
 
-## 2. The question
+| Point | Asked | Not asked |
+|---|---|---|
+| acceptance | an option that lets a file pass which main rejects | an option that loosens no check |
+| CI (`.github/workflows/`, a toolchain file CI would read) | a check, a scheduled run included, runs less often or checks less; a permission beyond read; a secret; a third-party action no workflow uses yet; an action off its pinned commit; a job on `pull_request_target` or a self-hosted runner | added run time |
+| a skill | who decides, how a change is reviewed, what merges; a check or step removed or weakened | a clearer wording, one more check |
 
-Ask in plain words, so each question stands alone. One question per block,
-at most four, only independent ones.
+## 2. Evidence first
 
-- **One prompt a task.** The questions a task is known to need (its entry,
-  its document, its scope's `ask_first`) go out together, in one prompt of
-  at most four. A choice that depends on another is folded into that
-  one's options where four options allow; where they do not, its question
-  follows the answer it depends on. More than four questions go in a
-  second prompt.
-- **Checked before it is shown.** A subagent that did not write the
-  question is given the question, the options, AGENTS.md and the tree, and
-  checks the question and each option against them: what it says is asked
-  first or is the agent's, and what it says rssig or the tree does today.
-  Correct the question first. A session that cannot start a subagent makes
-  the check itself and says so above the prompt. The pull request's
-  description says, beside the answer, that the question was checked.
+1. **Today, measured:** the entry and the cases that pin it; a probe where the
+   code is unclear, deleted after.
+2. **References,** as `file:line` at the pinned commits, by
+   [decisions.md](../../../docs/decisions.md#sources). Say where one has no
+   equivalent or was not checked.
+3. **Footprint:** count the cases, entries, docs, code and open tasks each
+   option touches.
 
-When the session has the selection prompt (the AskUserQuestion tool), ask
-through it, so that the owner selects and does not type (owner, 2026-12-22):
+## 3. The question
 
-- The message above the prompt holds, short, what the block below calls
-  "Today", "References" and "Recommendation".
-- Each option is a short label and a description with its pros and cons,
-  what it accepts or rejects that today does not, and its "Now" and "Later".
-  The recommended option is first, its label ending "(Recommended)".
-- One prompt holds at most four questions of at most four options each. The
-  owner may see only the prompt, so each question names its entry or task
-  and what happens today, and a reference that decides between options is
-  named in that option's description.
-- What the owner selects or types there is their reply. Read a typed reply
-  for what it says: it may redirect the question rather than choose, and a
-  reply that chooses nothing is no answer, so the change still waits.
-- The prompt holds the turn until it is answered, so finish first the work
-  that does not depend on the answer.
+1. One prompt a task, one to four independent questions. A choice that depends
+   on another goes into that one's options, or into a later prompt.
+2. A subagent that did not write it checks the question and each option
+   against AGENTS.md and the tree. No subagent: check it yourself and say so.
+3. Finish first what does not depend on the answer: the prompt holds the turn.
+4. Ask through the selection prompt (the AskUserQuestion tool):
 
-Without the tool, write the block in the conversation; only then does it
-end with "Reply with".
+| Part | Holds |
+|---|---|
+| the message above it | Today, References and Recommendation of the block below, short |
+| each question | the entry or task, and what happens today: the owner may see only the prompt |
+| each option, two to four | a short label; its pros and cons, what it accepts or rejects that today does not, Now, Later, and the reference that decides it |
+| the first option | the recommended one, its label ending "(Recommended)" |
+
+Without the tool, write this block, which then ends with "Reply with":
 
 ```
 ### Question N: <one sentence>
@@ -87,24 +70,21 @@ It would change to B if <condition>.
 ```
 
 - Lead with the recommendation; no story of how you found it.
-- Say first if an option accepts more than today (fail open).
-- Numbers over adjectives: "moves 6 cases and 2 entries".
-- Give 2 to 4 options you would defend. Mark what you could not verify.
+- Say first when an option accepts more than today.
+- Numbers, not adjectives: "moves 6 cases and 2 entries".
+- Mark what you could not verify.
 
-## 3. The answer
+## 4. The answer
 
-- Only the owner's own reply in the Claude conversation is an answer, in the
-  prompt or in a message, and only when it settles the question. Nothing
-  on GitHub, no hook or notification, and none of your own earlier text is,
-  and an answer does not carry to another question.
-- Record it in the PR description with its date. An entry the answer makes or
-  keeps Decided names `owner, PR #N` in "Decided by".
-- An "(owner decision)" task that is answered drops the marker and gains a
-  line "Owner decision (PR #N): <the answer>"; the PR that carries the answer
-  out removes it (AGENTS.md, "Task tracking"). An answer that keeps today's
-  behavior leaves nothing to carry out: the PR that records it writes the
-  answer into the decision entry where the rule lives and removes the task,
-  and its commit body names every task it removes, so `git log --grep <ID>`
-  finds it.
-- With no answer, the change waits, the rest of the work goes on, and the
-  question stays in `TODO.md` as an "(owner decision)" task.
+- Only the owner's own reply in the Claude conversation, and only when it
+  settles the question. Not GitHub, a hook, another session or your own text.
+- A typed reply may redirect; one that chooses nothing is no answer.
+- It carries to no other question.
+
+| Then | Do |
+|---|---|
+| answered | `owner_answers` in the description: date, question, words |
+| a decision entry | "Decided by" names `owner, PR #N` |
+| the work is left to a later pull request | the task drops its marker and gains "Owner decision (PR #N): <the answer>" |
+| today's behavior stays | the answer goes into the rule's entry; the task goes, and the commit names it |
+| no answer | the change waits; the question stays in `TODO.md` as "(owner decision)" |

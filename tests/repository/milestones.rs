@@ -1,5 +1,5 @@
 //! The milestone files under `milestones/` and `scripts/status.sh`, which
-//! counts a milestone from them, `TODO.md`, the task scopes and the open
+//! counts a milestone from them, `TODO.md`, the task forms and the open
 //! pull requests.
 
 use std::{
@@ -242,12 +242,12 @@ fn entry_waits_for(entry: &str) -> Vec<String> {
     found
 }
 
-/// The tasks a task document's scope says the task waits for, as the
-/// script reads them: the IDs of the block's `depends_on` line, `None` when
-/// the document has no scope or its scope no such line.
-fn scope_waits_for(document: &str) -> Option<Vec<String>> {
-    let yaml = crate::harness::scope_block(document)?.ok()?;
-    let line = yaml.lines().find(|line| line.starts_with("depends_on:"))?;
+/// The tasks a task document's form says the task waits for, as the
+/// script reads them: the IDs of the block's `waits_for` line, `None` when
+/// the document has no form or its form no such line.
+fn form_waits_for(document: &str) -> Option<Vec<String>> {
+    let yaml = crate::forms::form_block(document)?.ok()?;
+    let line = yaml.lines().find(|line| line.starts_with("waits_for:"))?;
     Some(
         task_ids(line)
             .into_iter()
@@ -261,7 +261,7 @@ fn scope_waits_for(document: &str) -> Option<Vec<String>> {
 /// task (`counted`) waits only for counted tasks, an `if-ready` task for
 /// counted or `if-ready` ones. A waited task that is `out` or has no line
 /// is outside the count although a listed one cannot start before it.
-/// `document` gives a task's document, whose scope's `depends_on` is read
+/// `document` gives a task's document, whose form's `waits_for` is read
 /// before the entry, as the script does.
 fn waits_outside_the_milestone(
     todo: &str,
@@ -277,7 +277,7 @@ fn waits_outside_the_milestone(
             continue;
         }
         let waits = document(id)
-            .and_then(|text| scope_waits_for(&text))
+            .and_then(|text| form_waits_for(&text))
             .unwrap_or_else(|| entry_waits_for(entry));
         for waited in waits {
             let held = counted.contains(&waited) || (!firm && if_ready.contains(&waited));
@@ -326,23 +326,23 @@ fn an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists() {
             "CRL-T006 waits for CRL-T005",
         ]
     );
-    // A scope's `depends_on` is read in place of the entry; a scope that is
-    // only a claim has none.
+    // A form's `waits_for` is read in place of the entry; a form with
+    // no such line has none.
     // The line is the first that starts with the key: not a comment that
     // holds it, and not a key nested under another.
-    let scope = |line: &str| {
+    let form = |line: &str| {
         format!(
-            "# T\n\n## Task scope\n\n```yaml\n# depends_on: [CRL-T003]\nouter:\n  \
-             depends_on: [CRL-T003]\n{line}\n```\n"
+            "# T\n\n## Task form\n\n```yaml\n# waits_for: [CRL-T003]\nouter:\n  \
+             waits_for: [CRL-T003]\n{line}\n```\n"
         )
     };
     assert_eq!(
         waits_outside_the_milestone(todo, &counted, &if_ready, |id| {
             Some(match id {
-                "CRL-T001" => scope("depends_on: [CRL-T002, CRL-T004]\ndepends_on: [CRL-T003]"),
-                "CRL-T002" => scope("depends_on: [CRL-T007, CRL-T009]"),
-                "CRL-T006" => scope("claimed: 2026-12-22"),
-                _ => "# T\n\ndepends_on: [CRL-T003]\n".to_owned(),
+                "CRL-T001" => form("waits_for: [CRL-T002, CRL-T004]\nwaits_for: [CRL-T003]"),
+                "CRL-T002" => form("waits_for: [CRL-T007, CRL-T009]"),
+                "CRL-T006" => form("goal: One read"),
+                _ => "# T\n\nwaits_for: [CRL-T003]\n".to_owned(),
             })
         }),
         [
@@ -353,7 +353,7 @@ fn an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists() {
         ]
     );
     assert_eq!(
-        waits_outside_the_milestone(todo, &counted, &if_ready, |_| Some(scope("depends_on: []"))),
+        waits_outside_the_milestone(todo, &counted, &if_ready, |_| Some(form("waits_for: []"))),
         Vec::<String>::new()
     );
     let scopes = scopes();
@@ -382,7 +382,7 @@ fn an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists() {
 
 /// `scripts/status.sh` on a small tree. A task with no open entry is done.
 /// An open one is held, first that applies, by being the release task, by
-/// an open task (its scope's `depends_on` when it has one, else the entry's
+/// an open task (its form's `waits_for` when it has one, else the entry's
 /// "Waits for"), by the owner ("(owner decision" in any spelling), or by an
 /// open pull request whose title names it; else it is ready. An entry's
 /// marker may wrap, a task taken `out` is
@@ -423,7 +423,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
          - [ ] **CRL-T003** fix: Two (owner decision: it changes a skill).\n  \
          Waits for CRL-T009.\n\
          - [ ] **CRL-T004** fix: Three.\n  Its second line (owner\n  decision) says so.\n\
-         - [ ] **CRL-T005** fix: Four.\n  Waits for CRL-T009: its scope says otherwise.\n\
+         - [ ] **CRL-T005** fix: Four.\n  Waits for CRL-T009: its form says otherwise.\n\
          - [ ] **CRL-T006** fix: Five.\n\
          - [ ] **CRL-T008** fix: Six.\n  \
          Waits for CRL-T009 and CRL-T001 (a reason): then CRL-T002 is no wait.\n\
@@ -435,7 +435,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
          - [ ] **CRL-T019** fix: Seventeen (owner decision).\n  Waits for CRL-T009.\n\
          - [ ] **CRL-T020** fix: Eighteen.\n  \
          Waits for [CRL-T004](docs/tasks/crl-t004.md) (why) and CRL-T009.\n\
-         - [ ] **P7S-T001** feat: A scope with a digit.\n\
+         - [ ] **P7S-T001** feat: A subject with a digit.\n\
          - [ ] **CRL-T015** fix: Thirteen (owner decision).\n\
          - [ ] **CRL-T017** fix: Fifteen.\n  Waits for CRL-T004. CRL-T002 is no wait; it also\n  \
          Waits for CRL-T009; then CRL-T003 is no wait.\n\
@@ -474,63 +474,60 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
         assert_eq!(entry_waits_for(&waits[task]), waited, "{task}");
     }
     std::fs::write(top.join("TODO.md"), todo).unwrap();
-    // A scope's `depends_on` is read in place of the entry's words, each
+    // A form's `waits_for` is read in place of the entry's words, each
     // task once and only from the block, which the repository test reads the
     // same way: a blank may end the heading and a fence, a comment of the
     // YAML may start as a heading does, and the line is the first that
-    // starts with the key. A scope that is only a claim has none, so the
+    // starts with the key. A form without the line has none, so the
     // entry is read, whatever follows the block.
-    let scope = "# CRL-T005 fix: Four\n\n## Task scope \n\n```yaml \nouter:\n  depends_on: [CRL-T002]\n\
-         ## depends_on: [CRL-T002]\n\
-         depends_on: [CRL-T008, CRL-T001, CRL-T004, CRL-T008]\ndepends_on: [CRL-T002]\n```\n\n\
-         ## Later\n\ndepends_on: [BUILD-T001]\n";
-    std::fs::write(top.join("docs/tasks/crl-t005.md"), scope).unwrap();
-    let block = crate::harness::scope_block(scope).unwrap().unwrap();
-    assert!(block.contains("\ndepends_on: [CRL-T008, ") && !block.contains("BUILD-T001"));
+    let form = "# CRL-T005 fix: Four\n\n## Task form \n\n```yaml \nouter:\n  waits_for: [CRL-T002]\n\
+         ## waits_for: [CRL-T002]\n\
+         waits_for: [CRL-T008, CRL-T001, CRL-T004, CRL-T008]\nwaits_for: [CRL-T002]\n```\n\n\
+         ## Later\n\nwaits_for: [BUILD-T001]\n";
+    std::fs::write(top.join("docs/tasks/crl-t005.md"), form).unwrap();
+    let block = crate::forms::form_block(form).unwrap().unwrap();
+    assert!(block.contains("\nwaits_for: [CRL-T008, ") && !block.contains("BUILD-T001"));
     assert_eq!(
-        scope_waits_for(scope).unwrap(),
+        form_waits_for(form).unwrap(),
         ["CRL-T008", "CRL-T001", "CRL-T004", "CRL-T008"]
     );
-    // A scope that waits for nothing is believed over an entry that waits.
+    // A form that waits for nothing is believed over an entry that waits.
     std::fs::write(
         top.join("docs/tasks/crl-t008.md"),
-        "# CRL-T008 fix: Six\n\n## Task scope\n\n```yaml\ndepends_on: []\n```\n",
+        "# CRL-T008 fix: Six\n\n## Task form\n\n```yaml\nwaits_for: []\n```\n",
     )
     .unwrap();
     std::fs::write(
         top.join("docs/tasks/crl-t011.md"),
-        "# CRL-T011 fix: Nine\n\n## Task scope\n\n```yaml\nclaimed: 2026-12-22\n``` \n\n\
-         depends_on: [CRL-T002]\n\n## Later\n\ndepends_on: [CRL-T002]\n",
+        "# CRL-T011 fix: Nine\n\n## Task form\n\n```yaml\ngoal: One read\n``` \n\n\
+         waits_for: [CRL-T002]\n\n## Later\n\nwaits_for: [CRL-T002]\n",
     )
     .unwrap();
-    // What the repository test does not read as a scope's block is no scope
+    // What the repository test does not read as a form's block is no form
     // here either, so each of these tasks waits as its entry says: more
     // words in the heading, an indent before it, the heading twice, a fence
     // of another kind, text before the fence.
     for (task, document) in [
         (
             "crl-t013",
-            "## Task scope (draft)\n\n```yaml\ndepends_on: []\n```\n",
+            "## Task form (draft)\n\n```yaml\nwaits_for: []\n```\n",
         ),
         (
             "crl-t017",
-            "  ## Task scope\n\n```yaml\ndepends_on: []\n```\n",
+            "  ## Task form\n\n```yaml\nwaits_for: []\n```\n",
         ),
         (
             "crl-t020",
-            "## Task scope\n\n## Task scope\n\n```yaml\ndepends_on: []\n```\n",
+            "## Task form\n\n## Task form\n\n```yaml\nwaits_for: []\n```\n",
         ),
-        (
-            "crl-t003",
-            "## Task scope\n\n```text\ndepends_on: []\n```\n",
-        ),
+        ("crl-t003", "## Task form\n\n```text\nwaits_for: []\n```\n"),
         (
             "crl-t019",
-            "## Task scope\n\nNot yet.\n\n```yaml\ndepends_on: []\n```\n",
+            "## Task form\n\nNot yet.\n\n```yaml\nwaits_for: []\n```\n",
         ),
     ] {
         assert!(
-            !matches!(crate::harness::scope_block(document), Some(Ok(_))),
+            !matches!(crate::forms::form_block(document), Some(Ok(_))),
             "{task}"
         );
         std::fs::write(
@@ -542,11 +539,8 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
     // The open pull requests: number, draft, title. One names four tasks,
     // two of them `if-ready` tasks that the owner or another task holds, and
     // one names a task twice. Two name the same task. One names a task
-    // whose scope holds a digit.
-    // The last four name none: an ID is a whole word. #9, which names none,
-    // and #3 have the label `merge-turn`; that of the draft #8 is no turn,
-    // and neither is another label.
-    let has_label = |number: i32| [9, 8, 3].contains(&number);
+    // whose subject holds a digit.
+    // The last four name none: an ID is a whole word.
     let open_pulls = [
         (7, false, "fix(crl): CRL-T003 ask the owner"),
         (8, true, "fix(crl): CRL-T010 eight"),
@@ -561,7 +555,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
             false,
             "docs(build): BUILD-T001 release, BUILD-T001 again",
         ),
-        (3, false, "feat(p7s): P7S-T001 a scope with a digit"),
+        (3, false, "feat(p7s): P7S-T001 a subject with a digit"),
         (9, false, "docs: group the tasks"),
         (6, false, "fix(crl): CRL-T0090 another"),
         (2, false, "fix(crl): xCRL-T009 another"),
@@ -572,13 +566,8 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
         .iter()
         .map(|(number, draft, title)| {
             format!(
-                "#{number}{}{}  {title}\n",
-                if *draft { " (draft)" } else { "" },
-                if has_label(*number) {
-                    " (merge-turn)"
-                } else {
-                    ""
-                }
+                "#{number}{}  {title}\n",
+                if *draft { " (draft)" } else { "" }
             )
         })
         .collect();
@@ -614,7 +603,6 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
         read,
         [
             "8.0.0  [##......................................]  1 / 16  6%   (release task BUILD-T001)",
-            "Merge turn: #3 #9",
             "Required and open: 15",
             "ready: nothing holds it (3):",
             "CRL-T008 CRL-T009 CRL-T016",
@@ -645,11 +633,11 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
             "If ready and open: 0",
             "Open pull requests that name a task:",
             "#7  fix(crl): CRL-T003 ask the owner",
-            "#8 (draft) (merge-turn)  fix(crl): CRL-T010 eight",
+            "#8 (draft)  fix(crl): CRL-T010 eight",
             "#10  fix(crl): CRL-T010 again",
             "#4  fix(crl): CRL-T015, CRL-T006, CRL-T012 and CRL-T013 together",
             "#5  docs(build): BUILD-T001 release, BUILD-T001 again",
-            "#3 (merge-turn)  feat(p7s): P7S-T001 a scope with a digit",
+            "#3  feat(p7s): P7S-T001 a subject with a digit",
         ]
     );
     // A version names its milestone alone, open or finished.
@@ -665,16 +653,11 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
         lines_of(Some("8.0.0"), &from_file),
         [&read[..second], &read[pulls_at..]].concat()
     );
-    // The merge turn is said once, under the first milestone printed.
+    assert_eq!(lines_of(Some("9.0.0"), &from_file), read[second..]);
     assert_eq!(
-        lines_of(Some("9.0.0"), &from_file),
-        [&read[second..=second], &read[1..2], &read[second + 1..]].concat()
-    );
-    assert_eq!(
-        lines_of(Some("7.0.0"), &from_file)[..4],
+        lines_of(Some("7.0.0"), &from_file)[..3],
         [
             "7.0.0  [##########################..............]  2 / 3  66%   (release task BUILD-T002)",
-            "Merge turn: #3 #9",
             "Required and open: 1",
             "ready: nothing holds it (1):",
         ]
@@ -683,9 +666,8 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
     // the ready list says it may hold a task in flight.
     let unread = lines(&[("STATUS_OFFLINE", OsStr::new("1"))]);
     assert_eq!(
-        unread[1..5],
+        unread[1..4],
         [
-            "Merge turn: not read",
             "Required and open: 15",
             "ready, unless a pull request holds it (pull requests not read) (5):",
             "CRL-T008 CRL-T009 CRL-T010 CRL-T016 P7S-T001"
@@ -726,14 +708,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
     let json: Vec<String> = open_pulls
         .iter()
         .map(|(number, draft, title)| {
-            let label = if has_label(*number) {
-                "merge-turn"
-            } else {
-                "not-merge-turn"
-            };
-            format!(
-                r#"{{"number": {number}, "draft": {draft}, "title": "{title}", "labels": [{{"name": "{label}"}}]}}"#
-            )
+            format!(r#"{{"number": {number}, "draft": {draft}, "title": "{title}"}}"#)
         })
         .collect();
     std::fs::write(top.join("pulls.json"), format!("[{}]", json.join(","))).unwrap();
@@ -746,25 +721,17 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
          else cat \"$here/pulls.txt\"; fi\n",
     );
     assert_eq!(lines(&[("STATUS_GH", answering.as_os_str())]), read);
-    // Read: none names a task and none has the turn, whatever a title says.
-    std::fs::write(&pulls, "#9  docs: group the (merge-turn) tasks\n").unwrap();
-    let none = lines(&from_file);
+    // Read, and none names a task.
+    std::fs::write(&pulls, "#9  docs: group the tasks\n").unwrap();
     assert_eq!(
-        [&none[1], none.last().unwrap()],
-        [
-            "Merge turn: none",
-            "Open pull requests that name a task: none"
-        ]
+        last(&from_file),
+        "Open pull requests that name a task: none"
     );
-    // A full page may not be every pull request, nor every one with the turn.
+    // A full page may not be every pull request.
     std::fs::write(&pulls, "#9  docs: group the tasks\n".repeat(100)).unwrap();
-    let full = lines(&from_file);
     assert_eq!(
-        [&full[1], full.last().unwrap()],
-        [
-            "Merge turn: not read",
-            "Open pull requests: 100 were read, and there may be more"
-        ]
+        last(&from_file),
+        "Open pull requests: 100 were read, and there may be more"
     );
     // Carriage returns change nothing the script prints.
     std::fs::write(
@@ -775,7 +742,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
     std::fs::write(top.join("TODO.md"), todo.replace('\n', "\r\n")).unwrap();
     std::fs::write(
         top.join("docs/tasks/crl-t005.md"),
-        scope.replace('\n', "\r\n"),
+        form.replace('\n', "\r\n"),
     )
     .unwrap();
     assert_eq!(lines(&[("STATUS_OFFLINE", OsStr::new("1"))]), unread);
