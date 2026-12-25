@@ -92,7 +92,7 @@ that.
 | `TEST` | `TEST-T073` | TEST-T072 docs: Shorten the PS-T003 entry so that main passes its line width check |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T065` | DOC-T064 docs: Review a change of more than five entries with several reviewers at once |
-| `BUILD` | `BUILD-T070` | BUILD-T069 build: Have `make pr-check` report a milestone-file conflict that GitHub sees |
+| `BUILD` | `BUILD-T071` | BUILD-T070 build: Run the repository tests on a pull request merged with current main before it merges |
 
 ## P0 — Verification correctness and bounded work
 
@@ -1136,6 +1136,9 @@ that.
 - [ ] **BUILD-T069** build: Have `make pr-check` report a milestone-file conflict that GitHub sees.
   It merges with the clone's git, which applies `merge=union` of `.gitattributes`; GitHub does not, so `make pr-check`
   says no rebase is needed while the pull request is in conflict and CI does not run. Found on PR #444 (BUILD-T008).
+- [ ] **BUILD-T070** build: Run the repository tests on a pull request merged with current main before it merges.
+  The latest main stays not needed, but a new check and a text that fails it can merge apart and turn main red, as
+  #443 and #449 did (repaired in #459). One more check is not asked first (`owner-question`). Found in TEST-T054.
 
 ### CRL
 
