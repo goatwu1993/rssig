@@ -9,8 +9,8 @@ gap says so, from PR #348 and from the cold-start audit of PR #367.
 
 Two rules land close together: DOC-T038's, which change to a skill is the
 agent's (the `owner-question` skill, "What is asked first"), and TEST-T052's, when a task gets the "(owner
-decision)" marker. TEST-T054 marks the entries by TEST-T052's rule, so this
-task waits for it and judges only what it left of:
+decision)" marker. TEST-T054 marked the entries by TEST-T052's rule. This
+task judges only what it left:
 
 - the markers of DOC-T036 and DOC-T037 (DOC-T028, whose entry gave a change
   to a skill as the reason, left with DOC-T040; DOC-T033, which gave it as

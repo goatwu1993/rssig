@@ -1,6 +1,6 @@
 # The harness
 
-Version 18 of the harness; [its history](harness-history.md) has each one, and
+Version 19 of the harness; [its history](harness-history.md) has each one, and
 the reasons.
 
 - The harness is AGENTS.md, the project skills and the checking scripts
@@ -67,11 +67,13 @@ Over a limit, the check fails and prints what to cut.
 | a description, its ledger left out: 1,200 words; an item: 40 words; a ledger row: 50 words; all of it: 60,000 characters | cut first how the work went, then what a test or a linked file shows; never `owner_answers`, `decided_without_asking` or `not_checked` | `make pr-check` |
 | a task's document: 600 words | cut first history and what is finished; never `done_when`, `ask` or an owner's answer | `tests/repository/forms.rs` |
 | a task's entry: three lines | cut first history and detail, to the task's document; never the title, a marker or an owner's answer | `tests/repository/tasks.rs` |
+| a line of a task's entry: 120 characters | wrap the line, which still counts toward the entry's three | `tests/repository/tasks.rs` |
 | a decision entry: 250 words | as [Length and shape](decisions.md#length-and-shape) says | `tests/spec.rs` |
 | a changelog line: 120 characters | to one change | `tests/repository/tasks.rs` |
 
 - What was longer when its limit came is listed in
-  `tests/repository/task-documents.txt` and `tests/repository/task-entries.txt`.
+  `tests/repository/task-documents.txt`, `tests/repository/task-entries.txt` and
+  `tests/repository/task-entry-widths.txt`.
   `make pr-check` fails when a list grows; take a line out or lower it when you
   shorten the text.
 - A document listed there needs no form until it is rewritten.

@@ -173,7 +173,7 @@ It runs on the committed head, after the amend. Its tests are in
 | the message | a line starts with `#`; a backticked `snake_case` name is written by no tracked file but Markdown (a removed name goes without backticks) |
 | the message and the description | a code block is not closed; a count of tests, cases or fixtures (one word may stand between, and a singular noun counts only after `1`; numbers in digits only) has no command in backticks on its line (`make`, `cargo`, `git`, `gh`, `bash`, `sh`, `grep`, `rg`, `python3` or a script's path); a field of the message over five lines is not a list |
 | the changelog | the commit adds a line and no release (`a_changelog_line_without_a_release_fails`) |
-| the lists that only shrink | `tests/repository/task-documents.txt` or `task-entries.txt` has a line added or raised (`a_list_that_only_shrinks_has_not_grown`) |
+| the lists that only shrink | `tests/repository/task-documents.txt`, `task-entries.txt` or `task-entry-widths.txt` has a line added or raised (`a_list_that_only_shrinks_has_not_grown`) |
 | the description | it is missing, is not [the form](../.claude/skills/pr-maintenance/SKILL.md), or is over [a limit](harness.md#size-limits); once out of draft, it has an open question, an item not shown, or a path the commit leaves alone (`shown: after merge, <task ID or check>` passes) |
 | the pull request | its title is not the subject |
 

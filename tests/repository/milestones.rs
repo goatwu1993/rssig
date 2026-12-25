@@ -216,6 +216,35 @@ fn open_entries(todo: &str) -> BTreeMap<String, String> {
     entries
 }
 
+/// What follows a "Waits for", up to a colon, a semicolon or the full stop
+/// that ends the sentence.
+pub(crate) fn wait_clause(rest: &str) -> &str {
+    let end = rest
+        .char_indices()
+        .find(|&(at, c)| {
+            c == ':'
+                || c == ';'
+                || (c == '.' && matches!(rest[at + 1..].chars().next(), None | Some(' ' | '\t')))
+        })
+        .map_or(rest.len(), |(at, _)| at);
+    &rest[..end]
+}
+
+#[test]
+fn a_clause_of_a_wait_ends_at_a_colon_a_semicolon_or_a_full_stop() {
+    for (rest, clause) in [
+        ("A: B", "A"),
+        ("A; B", "A"),
+        ("A. B", "A"),
+        ("A.\tB", "A"),
+        ("A.", "A"),
+        ("[A](a.md) B", "[A](a.md) B"),
+    ] {
+        assert_eq!(wait_clause(rest), clause, "{rest:?}");
+    }
+    assert_eq!(entry_waits_for("A. Waits for CRL-T002: B."), ["CRL-T002"]);
+}
+
 /// The tasks an entry says it waits for, as the script reads them: after
 /// each "Waits for", the IDs up to a colon, a semicolon or the full stop
 /// that ends the sentence.
@@ -224,17 +253,8 @@ fn entry_waits_for(entry: &str) -> Vec<String> {
     let mut rest = entry;
     while let Some(at) = rest.find("Waits for ") {
         rest = &rest[at + "Waits for ".len()..];
-        let end = rest
-            .char_indices()
-            .find(|&(at, c)| {
-                c == ':'
-                    || c == ';'
-                    || (c == '.'
-                        && matches!(rest[at + 1..].chars().next(), None | Some(' ' | '\t')))
-            })
-            .map_or(rest.len(), |(at, _)| at);
         found.extend(
-            task_ids(&rest[..end])
+            task_ids(wait_clause(rest))
                 .into_iter()
                 .map(|(scope, number)| format!("{scope}-T{number:03}")),
         );

@@ -4,10 +4,11 @@ Open tasks only, grouped by priority and then by scope, a confirmed correctness
 regression first. An unchecked audit item is work to investigate, not a
 confirmed vulnerability.
 
-- **An entry** is an ID, a type, a title, a checkbox and at most three lines,
-  the marker lines ("Waits for", "Owner decision") counted. `make quick` fails
-  a longer one; those listed in `tests/repository/task-entries.txt` were longer
-  before the check, and only shrink.
+- **An entry** is an ID, a type, a title, a checkbox and at most three lines of
+  120 characters, the marker lines ("Waits for", "Owner decision") counted.
+  `make quick` fails a longer or wider one; those listed in
+  `tests/repository/task-entries.txt` (lines) and `task-entry-widths.txt` (the
+  widest line) were so before the check, and only shrink.
 - **The rest** goes in the task's document, `docs/tasks/<id>.md`
   ([its form](.claude/skills/take-task/scope.md)).
 - **A finished task** leaves this file, with its document, in the pull request
@@ -36,15 +37,16 @@ one subject belongs to that subject. A task for a format with no scope yet
 waits for the owner to add one to `scopes.yml`. An entry starts with its type
 (`feat`, `fix`, `refactor`, `test`, `docs` or `build`) and its title; with the
 scope and ID they make the PR title, `type(scope): ID title`
-(the `pr-maintenance` skill, "Titles and merge messages"). A task adds "(owner decision)" after the
-title when it cannot be finished without the owner: its goal is a change AGENTS.md, "Ask the owner
+(the `pr-maintenance` skill, "Titles and merge messages"). A task adds "(owner decision)", or
+"(owner decision: why)", after the title, before its full stop, when it cannot be finished without the owner: its goal is a change AGENTS.md, "Ask the owner
 first", lists, or to decide whether to make one, or it needs what only the owner may do or
 has reserved (a tag, a repository setting, the 1.0 review). A task that can be finished
 without asking, a reindex included, is not marked, though its session may still ask (owner, PR #348).
 One that must not start before another task merges says "Waits for <ID>" in its entry: the IDs
 follow those words directly, joined by commas or "and", before any other
 words, and the clause ends at a colon, a semicolon or the sentence's full stop. `make status` reads both
-markers, so a rewrite of an entry keeps them.
+markers, so a rewrite of an entry keeps them, and `each_open_entry_spells_its_marker_and_wait_one_way`
+fails the other spellings it lists. An owner's answer reads "Owner decision (PR #N)" or "Owner decision (date, ...)".
 Fixtures, case IDs and test functions are named after the decision entry
 they pin or what they check, never after a task.
 
@@ -87,7 +89,7 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T071` | TEST-T070 test: Catch a pull request that cites a decision entry for a rule a merged reindex moved to another entry |
+| `TEST` | `TEST-T072` | TEST-T071 test: Fail a width row above its entry's line, and an unmarked entry whose document asks first |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T064` | DOC-T063 docs: Say four things the first sessions under the new forms had to guess |
 | `BUILD` | `BUILD-T070` | BUILD-T069 build: Have `make pr-check` report a milestone-file conflict that GitHub sees |
@@ -447,7 +449,7 @@ that.
   support itself, an indirect CRL as the only CRL, and reporting set-aside CRLs (CRL-T002).
   Owner decision (PR #143, 2026-12-01, in the Claude conversation): add delta-CRL support (CRL-T079); an indirect CRL that is the only CRL stays unusable; reporting set-aside CRLs is CRL-T002.
 - [ ] **CRL-T007** test: Finish CRL rejection reason coverage. Deliberately skipped in PR #46. Detail in [crl-t007.md](docs/tasks/crl-t007.md).
-- [ ] **CRL-T013** feat: Identify a CRL's issuer by issuer and serial outside verification.
+- [ ] **CRL-T013** feat: Identify a CRL's issuer by issuer and serial outside verification (owner decision).
   Retrieval and CRL-008 read only key identifiers. Detail in
   [crl-t013.md](docs/tasks/crl-t013.md).
 - [ ] **CRL-T014** feat: Bound CRL retrieval across a batch. The CLI's fetch
@@ -520,14 +522,12 @@ that.
   trusted) is reported as a replaceable `invalid_crl`, which outranks the
   certificate's own expired CRL, so the error describes a CRL that does not
   cover the certificate (found in the review of PR #130).
-- [ ] **CRL-T070** fix: Ask a source about every failing signature's certificates under `--signatures any`.
-  Retrieval reads the file's error, which under `any` is the primary's
-  (POLICY-003), so a nested signature that fails only for want of a CRL is not
-  asked about when the primary fails for another reason (a SHA-1 primary
-  beside a SHA-256 nested signature, say); the file fails where a fetched CRL
-  could let it verify. Read `signature_outcomes` instead (from POLICY-T001).
-  Only matters if `any` comes to ask while a signature fails, which the owner
-  declined in PR #143 (POLICY-T005, CRL-011).
+- [ ] **CRL-T070** fix: Ask a source about every failing signature's certificates under `--signatures any` (owner
+  decision). Retrieval reads the file's error, which under `any` is the primary's (POLICY-003), so a nested signature
+  that fails only for want of a CRL is not asked about when the primary fails for another reason (a SHA-1 primary beside
+  a SHA-256 nested signature, say); the file fails where a fetched CRL could let it verify. Read `signature_outcomes`
+  instead (from POLICY-T001). Only matters if `any` comes to ask while a signature fails, which the owner declined in PR
+  #143 (POLICY-T005, CRL-011).
 - [ ] **CRL-T072** fix: Decide whether a certificate whose issuer lacks cRLSign is offered to a source when no CRL from that issuer was supplied.
   It is offered, though a fetched CRL cannot be usable
   (`crl-015-fetched-root-crl-without-crl-sign-is-not-used`), so the request
@@ -579,10 +579,9 @@ that.
   for byte. Record such a spelling as the point as listed, or screen it out
   (found in PR #141 review; predates CRL-T057).
 - [ ] **CRL-T096** docs: Compare CRL-056's reading rules with OpenSSL and Bouncy Castle.
-  Except for a point relative to the issuer and a role-only partition, CRL-056
-  cites only webpki 0.103.16, which rssig's reader matches, and RFC 5280. Cite, rule by rule, what OpenSSL and Bouncy Castle do at the commits
-  in docs/decisions.md, and open a task for each rule where they reject or
-  admit otherwise (found in PR #174 review).
+  Except for a point relative to the issuer and a role-only partition, CRL-056 cites only webpki 0.103.16, which rssig's
+  reader matches, and RFC 5280. Cite, rule by rule, what OpenSSL and Bouncy Castle do at the commits in
+  docs/decisions.md, and open a task for each rule where they reject or admit otherwise (found in PR #174 review).
 - [ ] **CRL-T153** fix: Decide whether a role-only partition decides alone (owner decision).
   OpenSSL and Bouncy Castle use a CRL scoped by onlyContainsUserCerts or onlyContainsCACerts alone for a certificate of
   that role; rssig's reader refuses it as webpki does (CRL-056, "Sources"). Using it accepts more: ask first.
@@ -615,12 +614,12 @@ that.
   would decide. Raised by the orchestrator on 2026-12-10; the owner has not ruled on it. After 0.3.0. CRL-T118 added
   `CrlResponse::note_unread_body`, but it reads a whole envelope: a prefix of a CRL has no complete outer SEQUENCE and
   leaves no marker (it is still charged), so a prefix needs a reader of a truncated envelope first.
-- [ ] **CRL-T124** fix: Decide whose issuer a marker a source notes may name.
+- [ ] **CRL-T124** fix: Decide whose issuer a marker a source notes may name (owner decision).
   `fetch_each` and `CrlResponse::note_unread_body` read a body against the issuer of the `CrlRequest` the source passes,
   and `settle_unread` keeps the markers whatever issuer they name (the engine compares nothing with the issuer it asked
   about). A delegating source that passes another request marks another issuer, so a certificate of that issuer can
   become unknown. That rejects more, but only because of the source's mistake; dropping markers not of the asked issuer
-  would accept more than today for such a source, so it is the owner's call (owner decision). Found in the review of
+  would accept more than today for such a source, so it is the owner's call. Found in the review of
   PR #256 (CRL-T118).
 - [ ] **CRL-T125** fix: Reconcile CRL-027 with a higher-ranked failure on another path that hides a revocation.
   Decided CRL-027 says a revocation is reported over another path's failure, with a lifetime-signing validity failure
@@ -665,10 +664,10 @@ that.
   `unsupported_or_malformed` (`bad_der`) or `crl_version`. OpenSSL and Bouncy
   Castle decode the version and crlExtensions as optional.
   CRL-063 covers a CRL with other extensions only (PR #305 review).
-- [ ] **CRL-T150** feat: Ask a CRL source for the CRLs that a CRL signer's own path lacks.
-  A CRL that another certified key of the issuer signed (CRL-T092) counts only when that key's certificate
-  has a status on a path of its own. With `--fetch-crls` rssig asks for the CRLs of the accepted path's
-  certificates only, so where the store lacks one that path needs, the status stays `revocation_unknown`. Count its requests in CRL-039's limits.
+- [ ] **CRL-T150** feat: Ask a CRL source for the CRLs that a CRL signer's own path lacks (owner decision). A CRL that
+  another certified key of the issuer signed (CRL-T092) counts only when that key's certificate has a status on a path
+  of its own. With `--fetch-crls` rssig asks for the CRLs of the accepted path's certificates only, so where the store
+  lacks one that path needs, the status stays `revocation_unknown`. Count its requests in CRL-039's limits.
 - [ ] **CRL-T152** feat: Report what the status of a CRL signer relied on.
   `decided_without_next_update` names nothing for the certificates of a CRL signer's own path (CRL-T092),
   where a CRL without nextUpdate may have decided, and what is logged of the accepted path (a listing that did not count or was
@@ -697,7 +696,7 @@ that.
   Owner decision (PR #429): fail closed in all four ways; the fourth is a revoking full CRL whose issuer name only OpenSSL finds
   equal to the certificate's, which rssig skips beside a clean CRL and OpenSSL can revoke by. Changes CRL-010 and CRL-041 (Decided)
   that far and no further: nothing rssig rejects today is accepted. Detail in [crl-t147.md](docs/tasks/crl-t147.md).
-- [ ] **CRL-T133** fix: Reverify the certificates a fetched partition named after their issuer covers.
+- [ ] **CRL-T133** fix: Reverify the certificates a fetched partition named after their issuer covers (owner decision).
   Since CRL-T126 such a partition decides for every certificate of its issuer
   that no point matches, but retrieval reverifies only after a full CRL
   (`crl_issuers`), so it still asks the source about the issuer's other
@@ -719,11 +718,10 @@ that.
 
 ### POLICY
 
-- [ ] **POLICY-T004** fix: Give an MSIX/AppX signature whose digest algorithm differs from the block map's a code `--signatures any` can set aside.
-  It is `invalid_appx` today (an untyped check in `appx::block_map`), a
-  container code, so under `any` it fails the file although it is that
-  signature's own defect and another signature may verify. A new code moves
-  the `all` result too (found in the review of PR #134).
+- [ ] **POLICY-T004** fix: Give an MSIX/AppX signature whose digest algorithm differs from the block map's a code
+  `--signatures any` can set aside (owner decision). It is `invalid_appx` today (an untyped check in `appx::block_map`),
+  a container code, so under `any` it fails the file although it is that signature's own defect and another signature
+  may verify. A new code moves the `all` result too (found in the review of PR #134).
 - [ ] **POLICY-T008** fix: Report the bundle's signature policy and outcomes on a bundle-binding `appx_publisher_mismatch`.
   The error is raised after the bundle's walk ended, so it carries neither,
   and POLICY-004 does not place it; under `any` a consumer cannot see which
@@ -962,10 +960,6 @@ that.
   A number below its scope's next one that no task took counts as done in `make status`, and no test fails. Some
   finished tasks are named nowhere else in the tree, so the check needs git history or a list of finished IDs.
   Nothing guards "a line is never deleted" from an open milestone's file either; the same check can.
-- [ ] **TEST-T054** test: Check the form of an entry in TODO.md, and mark the entries that ask first without saying so.
-  `make status` reads an entry's owner-decision marker and its "Waits for". A repository test for one spelling of
-  each, and for a line's length, which has no bound; mark or unmark by [Task IDs](#task-ids). The release plan
-  ([build-t027.md](docs/tasks/build-t027.md)) says CRL-T034 and DOC-T020 may need the owner, and neither is marked.
 - [ ] **TEST-T055** test: Fail on a count of tests, cases or fixtures written by hand in a document.
   Such a count goes stale as the tree grows, and `make pr-check` reads only a description and a commit
   message; a dated record of one run keeps its count. Found in review of TIME-T018 (see TIME-T019).
@@ -1008,6 +1002,9 @@ that.
 - [ ] **TEST-T070** test: Catch a pull request that cites a decision entry for a rule a merged reindex moved to another entry.
   PR #447 split POLICY-002; PR #437's `docs/rdp-decisions.md` still cited it for several signers, and no git conflict showed it.
   Rebased on 8a511a7, `cargo test --test repository` passed all 253 tests. A pull request need not sit on the latest main (`pr-maintenance`, "Merge").
+- [ ] **TEST-T071** test: Fail a width row above its entry's line, and an unmarked entry whose document asks first.
+  A width row above its entry lets a longer line pass, and an entry whose document asks first shows as ready unmarked.
+  Judge CMS-T024's mark too: rejecting that value changes CMS-009. Found in TEST-T054.
 
 ### BUILD
 
@@ -1133,12 +1130,12 @@ that.
 - [ ] **BUILD-T067** test: Fail each condition of the CI workflow check that no broken copy fails without.
   `make break-conditions CHECK=tests/repository/ci.rs` lists them; the library and lint checks also pass a
   workflow-level `defaults` whose shell runs nothing. Found in BUILD-T008.
-- [ ] **BUILD-T068** build: Move CI's pinned actions off Node.js 20 (owner decision: a new action commit is asked first).
-  GitHub runs `actions/checkout`, `actions/cache` and `actions/upload-artifact` on Node.js 24 instead and warns. The pins
-  are also in `tests/repository/build_cache.rs`. Found in BUILD-T008.
+- [ ] **BUILD-T068** build: Move CI's pinned actions off Node.js 20 (owner decision: a new action commit is asked
+  first). GitHub runs `actions/checkout`, `actions/cache` and `actions/upload-artifact` on Node.js 24 instead and warns.
+  The pins are also in `tests/repository/build_cache.rs`. Found in BUILD-T008.
 - [ ] **BUILD-T069** build: Have `make pr-check` report a milestone-file conflict that GitHub sees.
-  It merges with the clone's git, which applies `merge=union` of `.gitattributes`; GitHub does not, so `make pr-check` says
-  no rebase is needed while the pull request is in conflict and CI does not run. Found on PR #444 (BUILD-T008).
+  It merges with the clone's git, which applies `merge=union` of `.gitattributes`; GitHub does not, so `make pr-check`
+  says no rebase is needed while the pull request is in conflict and CI does not run. Found on PR #444 (BUILD-T008).
 
 ### CRL
 
@@ -1255,8 +1252,8 @@ that.
 - [ ] **PATH-T063** fix: Decide whether an MSIX/AppX signer without an EKU is accepted on a chain free of EKUs (owner decision).
   MSIX/AppX keep rejecting one; accepting accepts more, so ask first. Detail
   in [path-t063.md](docs/tasks/path-t063.md).
-- [ ] **PATH-T064** test: Observe how Windows treats Microsoft's Application Policies in Authenticode's EKU-free rule.
-  PATH-007 does not read it as an EKU (owner); Windows unobserved. Detail in
+- [ ] **PATH-T064** test: Observe how Windows treats Microsoft's Application Policies in Authenticode's EKU-free rule
+  (owner decision). PATH-007 does not read it as an EKU (owner); Windows unobserved. Detail in
   [path-t064.md](docs/tasks/path-t064.md).
 - [ ] **PATH-T065** fix: Decide whether one public key encoded two ways is one key for CRL-053, PATH-007 and PATH-013 (owner decision).
   Each compares keys as SubjectPublicKeyInfo bytes, so a compressed and an
@@ -1286,7 +1283,7 @@ that.
 - [ ] **TSA-T003** refactor: Attach the claimed `TSA-` cases. Name existing
   entries for the cases claimed under `attach`.
 - [ ] **TSA-T006** fix: Decode the TSA subjectAltName once for the tsa name
-  check. Iterate the decoded `SubjectAltName` instead of re-reading it with
+  check (owner decision). Iterate the decoded `SubjectAltName` instead of re-reading it with
   the DER reader, whose 16,384-element cap rejects a larger well-formed one,
   and report PATH-013's `malformed_extension` details for one that does not
   decode, which TSA-006's check now reports as a bare `invalid_timestamp`
@@ -1330,7 +1327,7 @@ that.
   State it in docs/boundaries.md and docs/trust-loading.md. Narrowing it by
   macOS trust settings rejects more and no Decided entry states it, so it is
   the agent's call (AGENTS.md, "Ask the owner first"), recorded as a `TRUST-`
-  entry; narrowing it by root EKUs is PATH-T037, an owner decision because
+  entry; narrowing it by root EKUs is PATH-T037, the owner's call because
   it changes PATH-011's rule (PATH-T054's answer counts the root in
   PATH-007's chain-wide rule, but leaves this open).
 - [ ] **TRUST-T007** docs: Trim the TRUST entries over the word limit.
@@ -1553,7 +1550,7 @@ that.
   Commands a skill needs and lacks, and the review's level; the list is in
   [doc-t037.md](docs/tasks/doc-t037.md).
 - [ ] **DOC-T039** docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills.
-  Waits for TEST-T054. Which markers and sentences, and each gap, are in
+  Which markers and sentences, and each gap, are in
   [doc-t039.md](docs/tasks/doc-t039.md).
 - [ ] **DOC-T041** docs: Say what jsign commit cf5d2ce is, where documents call it 7.6.
   The 7.6 tag is edc7b87 and is not its ancestor: cf5d2ce is a later `master` commit, "Merged Jsign 7.6
@@ -1564,7 +1561,7 @@ that.
 - [ ] **DOC-T046** docs: Say in a skill when a change raises the harness's version.
   No skill or check makes a session read the rules of `docs/harness.md` for the version and for the history's
   answered rows. Detail in [doc-t046.md](docs/tasks/doc-t046.md).
-- [ ] **DOC-T048** docs: Add the checks the LIMIT-T052 review named.
+- [ ] **DOC-T048** docs: Add the checks the LIMIT-T052 review named (owner decision: some items change a skill).
   Candidates for its session to weigh, some held in part by other tasks and some asked first. Detail in
   [doc-t048.md](docs/tasks/doc-t048.md).
 - [ ] **DOC-T049** docs: Close the gaps the cold-start audit of PR #382 found outside its change (owner decision: some items change AGENTS.md or what a skill asks).
@@ -1590,7 +1587,7 @@ that.
 
 ### BUILD
 
-- [ ] **BUILD-T027** build: Release 0.4.0, the release where every verdict names its reason.
+- [ ] **BUILD-T027** build: Release 0.4.0, the release where every verdict names its reason (owner decision).
   The milestone: every case names a decision, every index is numbered, the
   limbo class-4 and PKITS fail-closed rows are decided, and the known contract
   changes are made before the 1.0 freeze. Its exit criteria, workstreams and
@@ -1676,7 +1673,7 @@ that.
 - [ ] **PE-T003** test: Extend PE layout evidence before broadening support. Cover
   PE layouts, page sizes and certificate placement, and add a case for each PE
   rule no case pins yet. Detail in [pe-t003.md](docs/tasks/pe-t003.md).
-- [ ] **PE-T004** fix: Decide skipped WIN_CERTIFICATE entries. PE-004 rejects
+- [ ] **PE-T004** fix: Decide skipped WIN_CERTIFICATE entries (owner decision). PE-004 rejects
   entries Microsoft's documents allow and osslsigncode and jsign skip. Detail
   in [pe-t004.md](docs/tasks/pe-t004.md).
 - [ ] **PE-T007** docs: Reindex the PE index so Decided PE-008 comes before Observed PE-004 and PE-005.
@@ -1700,7 +1697,7 @@ that.
 
 ### CAB
 
-- [ ] **CAB-T002** test: Expand CAB envelope interoperability. Add independent
+- [ ] **CAB-T002** test: Expand CAB envelope interoperability (owner decision). Add independent
   reserve/padding/hash-range cases. Consider CAB layouts with unambiguous
   hashing rules and producer evidence; multipart handling needs a separate
   design. Include jsign's signature of a per-folder-reserve cabinet (a 20-byte
@@ -1812,7 +1809,7 @@ that.
   timestamped under Microsoft's Time-Stamp PCA 2010 (`MicTimStaPCA_2010-07-01.crl`,
   no nextUpdate) then fail revocation, so the docs say so. The owner declined a
   general maximum CRL age (2026-12-10). After 0.3.0.
-- [ ] **CRL-T031** feat: Add OCSP with explicit evidence rules. Require responder
+- [ ] **CRL-T031** feat: Add OCSP with explicit evidence rules (owner decision). Require responder
   authorization, signature/freshness checks, issuer/serial binding, and tested
   unknown/revoked/error behavior. Define interaction with CRLs, caches, offline
   operation, and timestamped verification. Network failure must not silently
@@ -1822,7 +1819,7 @@ that.
 
 ### PATH
 
-- [ ] **PATH-T005** feat: Add bounded AIA issuer retrieval. Extend the retrieval
+- [ ] **PATH-T005** feat: Add bounded AIA issuer retrieval (owner decision). Extend the retrieval
   boundary to missing intermediate certificates, always as untrusted candidates,
   never new trust anchors. Define pre-trust destination discovery, loop/work
   limits and provenance. HTTPS transport and persistent caching also remain
@@ -1830,14 +1827,14 @@ that.
 
 ### ALG
 
-- [ ] **ALG-T003** feat: Add RSA-PSS where interoperability justifies it. Specify
+- [ ] **ALG-T003** feat: Add RSA-PSS where interoperability justifies it (owner decision). Specify
   digest/MGF/salt/trailer parameters and rules for CMS, certificates, CRLs, and
   timestamps independently. Add good/bad parameter and key fixtures and audit
   RustCrypto/webpki support; never reinterpret PSS as v1.5.
 
 ### CAT
 
-- [ ] **CAT-T001** feat: Add catalog signature and membership verification. Verify
+- [ ] **CAT-T001** feat: Add catalog signature and membership verification (owner decision). Verify
   trusted catalog signatures and target membership separately. Design standalone
   catalogs first, then explicitly wire AppX CodeIntegrity catalogs into reports
   if supported. Until then retain `signature_verified: false` for package-hashed
@@ -1847,7 +1844,7 @@ that.
 
 ### P7S
 
-- [ ] **P7S-T001** feat: Design generic detached signature verification. Specify
+- [ ] **P7S-T001** feat: Design generic detached signature verification (owner decision). Specify
   how a sidecar binds to supplied content, format/SIP selection, CMS profile,
   algorithms, trust, timestamps, and revocation. Reuse the engine while keeping
   RDP canonicalization separate. Parsing a `.p7s` alone must never be presented
@@ -1855,7 +1852,7 @@ that.
 
 ### POLICY
 
-- [ ] **POLICY-T011** feat: Add presets that bundle the legacy options for signatures of an era.
+- [ ] **POLICY-T011** feat: Add presets that bundle the legacy options for signatures of an era (owner decision).
   The owner's rule of thumb ([Defaults and legacy options](docs/policy.md#defaults-and-legacy-options),
   2026-12-09): a signature made today verifies with no option, a legacy one
   needs each legacy option named until presets exist, such as `--preset
@@ -1866,7 +1863,7 @@ that.
 
 ## Deferred and outside the current verification scope
 
-- [ ] **TEST-T013** test: Add a Windows oracle integration. Deferred at the
+- [ ] **TEST-T013** test: Add a Windows oracle integration (owner decision). Deferred at the
   user's request. Do not add a Windows/SignTool/WinVerifyTrust runner as part of these
   tasks. If explicitly resumed, pin tool/OS versions, roots, time, revocation/
   network configuration, and behavior differences; replay captured expectations

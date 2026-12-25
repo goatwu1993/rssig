@@ -8,7 +8,7 @@ appx-t008.md 212
 build-t009.md 482
 build-t019.md 181
 build-t022.md 2222
-build-t027.md 3161
+build-t027.md 3146
 build-t045.md 408
 build-t050.md 316
 build-t053.md 256
@@ -42,7 +42,7 @@ doc-t023.md 542
 doc-t033.md 271
 doc-t036.md 502
 doc-t037.md 248
-doc-t039.md 608
+doc-t039.md 602
 doc-t044.md 855
 doc-t046.md 314
 doc-t048.md 1395
