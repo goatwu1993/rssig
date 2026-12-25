@@ -18,8 +18,8 @@ signature probe uses the original TBS bytes.
 For a CRL issuer without cRLSign, `details.certificate` names the leaf being
 checked rather than the issuer whose KeyUsage fails; add the issuer (or a
 `reason`) before consumers depend on the current detail. The same leaf
-report is attached when an intermediate is revoked (`crl-revoked-issuer`)
-or has unknown status (`crl-ca-crl-dp-user-scope-excludes-issuer`), so
+report is attached when an intermediate is revoked (`crl-016-revoked-issuer`)
+or has unknown status (`crl-013-ca-crl-dp-user-scope-excludes-issuer`), so
 the error does not identify the affected certificate; no test asserts it.
 `details.reason` values are string literals in `engine/src/trust.rs` and its modules under `engine/src/trust/`, documented in
 `docs/problems.md` but not a Serde domain enum in `engine/src/domain.rs` and not

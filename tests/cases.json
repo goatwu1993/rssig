@@ -631,7 +631,8 @@
       }
     },
     {
-      "id": "current-crl",
+      "id": "crl-012-current-crl",
+      "decision": "CRL-012",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -1367,7 +1368,8 @@
       }
     },
     {
-      "id": "revoked",
+      "id": "crl-016-revoked",
+      "decision": "CRL-016",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -1405,7 +1407,8 @@
       }
     },
     {
-      "id": "expired-crl",
+      "id": "crl-012-expired-crl",
+      "decision": "CRL-012",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -1443,7 +1446,8 @@
       }
     },
     {
-      "id": "forged-crl",
+      "id": "crl-003-forged-crl",
+      "decision": "CRL-003",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -3617,7 +3621,8 @@
       }
     },
     {
-      "id": "bad-crl-not-yet-valid",
+      "id": "crl-012-bad-crl-not-yet-valid",
+      "decision": "CRL-012",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -3656,7 +3661,8 @@
       }
     },
     {
-      "id": "intermediate-current-crls",
+      "id": "crl-012-intermediate-current-crls",
+      "decision": "CRL-012",
       "input": "good-intermediate.exe",
       "command": [
         "verify",
@@ -3823,7 +3829,8 @@
       }
     },
     {
-      "id": "msi-current-crl",
+      "id": "crl-012-msi-current-crl",
+      "decision": "CRL-012",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -4191,7 +4198,8 @@
       }
     },
     {
-      "id": "msi-revoked",
+      "id": "crl-016-msi-revoked",
+      "decision": "CRL-016",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -4229,7 +4237,8 @@
       }
     },
     {
-      "id": "msi-expired-crl",
+      "id": "crl-012-msi-expired-crl",
+      "decision": "CRL-012",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -4267,7 +4276,8 @@
       }
     },
     {
-      "id": "msi-forged-crl",
+      "id": "crl-003-msi-forged-crl",
+      "decision": "CRL-003",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -5222,7 +5232,8 @@
       }
     },
     {
-      "id": "msi-bad-crl-not-yet-valid",
+      "id": "crl-012-msi-bad-crl-not-yet-valid",
+      "decision": "CRL-012",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -5261,7 +5272,8 @@
       }
     },
     {
-      "id": "msi-intermediate-current-crls",
+      "id": "crl-012-msi-intermediate-current-crls",
+      "decision": "CRL-012",
       "input": "msi-good-intermediate.msi",
       "command": [
         "verify",
@@ -12106,7 +12118,8 @@
       }
     },
     {
-      "id": "cab-revoked",
+      "id": "crl-016-cab-revoked",
+      "decision": "CRL-016",
       "input": "good.cab",
       "command": [
         "verify",
@@ -14686,7 +14699,8 @@
       }
     },
     {
-      "id": "powershell-revoked",
+      "id": "crl-016-powershell-revoked",
+      "decision": "CRL-016",
       "input": "good-powershell.ps1",
       "command": [
         "verify",
@@ -14716,7 +14730,8 @@
       }
     },
     {
-      "id": "powershell-expired-crl",
+      "id": "crl-012-powershell-expired-crl",
+      "decision": "CRL-012",
       "input": "good-powershell.ps1",
       "command": [
         "verify",
@@ -17344,7 +17359,8 @@
       }
     },
     {
-      "id": "rdp-revoked",
+      "id": "crl-016-rdp-revoked",
+      "decision": "CRL-016",
       "input": "good.rdp",
       "command": [
         "verify",
@@ -17374,7 +17390,8 @@
       }
     },
     {
-      "id": "rdp-expired-crl",
+      "id": "crl-012-rdp-expired-crl",
+      "decision": "CRL-012",
       "input": "good.rdp",
       "command": [
         "verify",
@@ -18985,7 +19002,8 @@
       }
     },
     {
-      "id": "psxml-revoked",
+      "id": "crl-016-psxml-revoked",
+      "decision": "CRL-016",
       "input": "good-psxml.ps1xml",
       "command": [
         "verify",
@@ -21653,7 +21671,8 @@
       }
     },
     {
-      "id": "appx-revoked",
+      "id": "crl-016-appx-revoked",
+      "decision": "CRL-016",
       "input": "good.msix",
       "command": [
         "verify",
@@ -29581,7 +29600,8 @@
       }
     },
     {
-      "id": "wsh-revoked",
+      "id": "crl-016-wsh-revoked",
+      "decision": "CRL-016",
       "input": "good-wsh.vbs",
       "command": [
         "verify",
@@ -30121,7 +30141,8 @@
       }
     },
     {
-      "id": "navx-revoked",
+      "id": "crl-016-navx-revoked",
+      "decision": "CRL-016",
       "input": "good.navx",
       "command": [
         "verify",
@@ -31392,7 +31413,8 @@
       }
     },
     {
-      "id": "msp-revoked",
+      "id": "crl-016-msp-revoked",
+      "decision": "CRL-016",
       "input": "msp-good.msp",
       "command": [
         "verify",
@@ -34873,7 +34895,8 @@
       }
     },
     {
-      "id": "crl-discovery-local",
+      "id": "crl-014-discovery-local",
+      "decision": "CRL-014",
       "input": "good-crl-discovery.exe",
       "command": [
         "verify",
@@ -34943,7 +34966,8 @@
       }
     },
     {
-      "id": "crl-fetch-integrity-first",
+      "id": "crl-011-fetch-integrity-first",
+      "decision": "CRL-011",
       "input": "bad-crl-discovery-image.exe",
       "command": [
         "verify",
@@ -34970,7 +34994,8 @@
       }
     },
     {
-      "id": "crl-fetch-injected-good",
+      "id": "crl-048-fetch-injected-good",
+      "decision": "CRL-048",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "good.crl"
@@ -35016,7 +35041,8 @@
       }
     },
     {
-      "id": "crl-fetch-injected-revoked",
+      "id": "crl-048-fetch-injected-revoked",
+      "decision": "CRL-048",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "revoked.crl"
@@ -35050,7 +35076,8 @@
       }
     },
     {
-      "id": "crl-fetch-injected-forged",
+      "id": "crl-048-fetch-injected-forged",
+      "decision": "CRL-048",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "forged.crl"
@@ -35084,7 +35111,8 @@
       }
     },
     {
-      "id": "crl-fetch-injected-undecodable",
+      "id": "crl-048-fetch-injected-undecodable",
+      "decision": "CRL-048",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "root.der"
@@ -35129,7 +35157,8 @@
       }
     },
     {
-      "id": "crl-fetch-injected-expired",
+      "id": "crl-048-fetch-injected-expired",
+      "decision": "CRL-048",
       "input": "good-crl-discovery.exe",
       "crl_responses": {
         "http://crl.example.invalid/test.crl": "expired.crl"
@@ -37221,7 +37250,8 @@
       }
     },
     {
-      "id": "crl-offline-provider-unused",
+      "id": "crl-033-offline-provider-unused",
+      "decision": "CRL-033",
       "input": "good-crl-discovery.exe",
       "command": [
         "verify",
@@ -37254,7 +37284,8 @@
       "crl_responses": {}
     },
     {
-      "id": "crl-local-provider-unused",
+      "id": "crl-033-local-provider-unused",
+      "decision": "CRL-033",
       "input": "good-crl-discovery.exe",
       "command": [
         "verify",
@@ -47943,7 +47974,8 @@
       }
     },
     {
-      "id": "crl-revoked-issuer-of-a-signer-without-eku",
+      "id": "crl-016-revoked-issuer-of-a-signer-without-eku",
+      "decision": "CRL-016",
       "input": "good-path-leaf-no-eku.exe",
       "command": [
         "verify",
@@ -53962,7 +53994,8 @@
       }
     },
     {
-      "id": "crl-bundle-forged",
+      "id": "crl-003-bundle-forged",
+      "decision": "CRL-003",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -65248,7 +65281,8 @@
       }
     },
     {
-      "id": "crl-unrelated-expired-crl-excluded",
+      "id": "crl-001-unrelated-expired-crl-excluded",
+      "decision": "CRL-001",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -65275,7 +65309,8 @@
       }
     },
     {
-      "id": "crl-unrelated-not-yet-valid-crl-excluded",
+      "id": "crl-001-unrelated-not-yet-valid-crl-excluded",
+      "decision": "CRL-001",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -65302,7 +65337,8 @@
       }
     },
     {
-      "id": "crl-unrelated-no-next-update-crl-excluded",
+      "id": "crl-001-unrelated-no-next-update-crl-excluded",
+      "decision": "CRL-001",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -65362,7 +65398,8 @@
       }
     },
     {
-      "id": "crl-only-unrelated-crl-is-unknown",
+      "id": "crl-001-only-unrelated-crl-is-unknown",
+      "decision": "CRL-001",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -65391,7 +65428,8 @@
       }
     },
     {
-      "id": "crl-root-name-other-aki-crl-excluded",
+      "id": "crl-001-root-name-other-aki-crl-excluded",
+      "decision": "CRL-001",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -65587,7 +65625,8 @@
       }
     },
     {
-      "id": "crl-unrelated-malformed-aki-crl-excluded",
+      "id": "crl-001-unrelated-malformed-aki-crl-excluded",
+      "decision": "CRL-001",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -65746,7 +65785,8 @@
       }
     },
     {
-      "id": "crl-root-unknown-noncritical-extension-crl-accepted",
+      "id": "crl-012-root-unknown-noncritical-extension-crl-accepted",
+      "decision": "CRL-012",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -66325,7 +66365,8 @@
       }
     },
     {
-      "id": "crl-ca-no-crl-sign",
+      "id": "crl-015-ca-no-crl-sign",
+      "decision": "CRL-015",
       "input": "crl-ca-no-crl-sign.exe",
       "command": [
         "verify",
@@ -66356,7 +66397,8 @@
       }
     },
     {
-      "id": "crl-ca-crl-sign",
+      "id": "crl-015-ca-crl-sign",
+      "decision": "CRL-015",
       "input": "crl-ca-crl-sign.exe",
       "command": [
         "verify",
@@ -66404,7 +66446,8 @@
       }
     },
     {
-      "id": "crl-ca-crl-sign-fallback",
+      "id": "crl-017-ca-crl-sign-fallback",
+      "decision": "CRL-017",
       "input": "crl-ca-crl-sign-fallback.exe",
       "command": [
         "verify",
@@ -67068,7 +67111,8 @@
       }
     },
     {
-      "id": "crl-competing-crls-good-first-revoked",
+      "id": "crl-016-competing-crls-good-first-revoked",
+      "decision": "CRL-016",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -67099,7 +67143,8 @@
       }
     },
     {
-      "id": "crl-competing-crls-revoked-first-revoked",
+      "id": "crl-016-competing-crls-revoked-first-revoked",
+      "decision": "CRL-016",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -67130,7 +67175,8 @@
       }
     },
     {
-      "id": "crl-dp-matching-idp",
+      "id": "crl-010-dp-matching-idp",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67217,7 +67263,8 @@
       }
     },
     {
-      "id": "crl-dp-matching-idp-revoked",
+      "id": "crl-010-dp-matching-idp-revoked",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67248,7 +67295,8 @@
       }
     },
     {
-      "id": "crl-dp-other-idp-first",
+      "id": "crl-010-dp-other-idp-first",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67380,7 +67428,8 @@
       }
     },
     {
-      "id": "crl-dp-full-crl",
+      "id": "crl-014-dp-full-crl",
+      "decision": "CRL-014",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67428,7 +67477,8 @@
       }
     },
     {
-      "id": "crl-dp-matching-idp-first",
+      "id": "crl-010-dp-matching-idp-first",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67478,7 +67528,8 @@
       }
     },
     {
-      "id": "crl-dp-other-idp-with-full-crl",
+      "id": "crl-014-dp-other-idp-with-full-crl",
+      "decision": "CRL-014",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67528,7 +67579,8 @@
       }
     },
     {
-      "id": "crl-partition-crl-no-listed-point",
+      "id": "crl-009-partition-crl-no-listed-point",
+      "decision": "CRL-009",
       "input": "good-path-basic.exe",
       "command": [
         "verify",
@@ -67562,7 +67614,8 @@
       }
     },
     {
-      "id": "crl-dp-other-idp-revoked-unknown",
+      "id": "crl-013-dp-other-idp-revoked-unknown",
+      "decision": "CRL-013",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67593,7 +67646,8 @@
       }
     },
     {
-      "id": "crl-dp-case-variant-idp-unknown",
+      "id": "crl-010-dp-case-variant-idp-unknown",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67624,7 +67678,8 @@
       }
     },
     {
-      "id": "crl-dp-user-scope-covers-signer",
+      "id": "crl-010-dp-user-scope-covers-signer",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67672,7 +67727,8 @@
       }
     },
     {
-      "id": "crl-dp-ca-scope-excludes-signer",
+      "id": "crl-013-dp-ca-scope-excludes-signer",
+      "decision": "CRL-013",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67703,7 +67759,8 @@
       }
     },
     {
-      "id": "crl-ca-crl-dp-ca-scope-covers-issuer",
+      "id": "crl-010-ca-crl-dp-ca-scope-covers-issuer",
+      "decision": "CRL-010",
       "input": "crl-ca-crl-dp.exe",
       "command": [
         "verify",
@@ -67751,7 +67808,8 @@
       }
     },
     {
-      "id": "crl-ca-crl-dp-user-scope-excludes-issuer",
+      "id": "crl-013-ca-crl-dp-user-scope-excludes-issuer",
+      "decision": "CRL-013",
       "input": "crl-ca-crl-dp.exe",
       "command": [
         "verify",
@@ -67782,7 +67840,8 @@
       }
     },
     {
-      "id": "crl-dp-idp-second-name-matches",
+      "id": "crl-010-dp-idp-second-name-matches",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp.exe",
       "command": [
         "verify",
@@ -67830,7 +67889,8 @@
       }
     },
     {
-      "id": "crl-dp-multi-second-point-matches",
+      "id": "crl-010-dp-multi-second-point-matches",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp-multi.exe",
       "command": [
         "verify",
@@ -67878,7 +67938,8 @@
       }
     },
     {
-      "id": "crl-dp-multi-unlisted-point-unknown",
+      "id": "crl-030-dp-multi-unlisted-point-unknown",
+      "decision": "CRL-030",
       "input": "crl-leaf-crl-dp-multi.exe",
       "command": [
         "verify",
@@ -67909,7 +67970,8 @@
       }
     },
     {
-      "id": "crl-dp-multi-full-crl",
+      "id": "crl-014-dp-multi-full-crl",
+      "decision": "CRL-014",
       "input": "crl-leaf-crl-dp-multi.exe",
       "command": [
         "verify",
@@ -67996,7 +68058,8 @@
       }
     },
     {
-      "id": "crl-dp-dns-full-crl",
+      "id": "crl-014-dp-dns-full-crl",
+      "decision": "CRL-014",
       "input": "crl-leaf-crl-dp-dns.exe",
       "command": [
         "verify",
@@ -69699,7 +69762,8 @@
       }
     },
     {
-      "id": "crl-dp-relative-full-crl",
+      "id": "crl-014-dp-relative-full-crl",
+      "decision": "CRL-014",
       "input": "crl-leaf-crl-dp-relative.exe",
       "command": [
         "verify",
@@ -69747,7 +69811,8 @@
       }
     },
     {
-      "id": "crl-dp-reasons-point-unknown",
+      "id": "crl-010-dp-reasons-point-unknown",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp-reasons.exe",
       "command": [
         "verify",
@@ -69827,7 +69892,8 @@
       }
     },
     {
-      "id": "crl-dp-crl-issuer-point-unknown",
+      "id": "crl-010-dp-crl-issuer-point-unknown",
+      "decision": "CRL-010",
       "input": "crl-leaf-crl-dp-crl-issuer.exe",
       "command": [
         "verify",
@@ -69858,7 +69924,8 @@
       }
     },
     {
-      "id": "crl-dp-crl-issuer-full-crl",
+      "id": "crl-014-dp-crl-issuer-full-crl",
+      "decision": "CRL-014",
       "input": "crl-leaf-crl-dp-crl-issuer.exe",
       "command": [
         "verify",
@@ -69906,7 +69973,8 @@
       }
     },
     {
-      "id": "crl-revoked-issuer",
+      "id": "crl-016-revoked-issuer",
+      "decision": "CRL-016",
       "input": "good-path-basic.exe",
       "command": [
         "verify",
@@ -69937,7 +70005,8 @@
       }
     },
     {
-      "id": "crl-revoked-issuer-after-good-root-crl",
+      "id": "crl-016-revoked-issuer-after-good-root-crl",
+      "decision": "CRL-016",
       "input": "good-path-basic.exe",
       "command": [
         "verify",
@@ -69970,7 +70039,8 @@
       }
     },
     {
-      "id": "crl-revoked-issuer-before-good-root-crl",
+      "id": "crl-016-revoked-issuer-before-good-root-crl",
+      "decision": "CRL-016",
       "input": "good-path-basic.exe",
       "command": [
         "verify",
@@ -70003,7 +70073,8 @@
       }
     },
     {
-      "id": "crl-partition-crl-relative-no-listed-point",
+      "id": "crl-009-partition-crl-relative-no-listed-point",
+      "decision": "CRL-009",
       "input": "good-path-basic.exe",
       "command": [
         "verify",
@@ -70037,7 +70108,8 @@
       }
     },
     {
-      "id": "crl-revoked-issuer-issuer-crl-first",
+      "id": "crl-016-revoked-issuer-issuer-crl-first",
+      "decision": "CRL-016",
       "input": "good-path-basic.exe",
       "command": [
         "verify",
@@ -73627,7 +73699,8 @@
       }
     },
     {
-      "id": "crl-this-update-one-second-ahead",
+      "id": "crl-012-this-update-one-second-ahead",
+      "decision": "CRL-012",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -73663,7 +73736,8 @@
       }
     },
     {
-      "id": "crl-this-update-exact",
+      "id": "crl-012-this-update-exact",
+      "decision": "CRL-012",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -73702,7 +73776,8 @@
       }
     },
     {
-      "id": "crl-next-update-one-second-left",
+      "id": "crl-012-next-update-one-second-left",
+      "decision": "CRL-012",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -73741,7 +73816,8 @@
       }
     },
     {
-      "id": "crl-next-update-exact",
+      "id": "crl-012-next-update-exact",
+      "decision": "CRL-012",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -73777,7 +73853,8 @@
       }
     },
     {
-      "id": "crl-fetch-other-idp-fetches-listed-point",
+      "id": "crl-030-fetch-other-idp-fetches-listed-point",
+      "decision": "CRL-030",
       "input": "crl-leaf-crl-dp.exe",
       "crl_responses": {
         "http://crl.invalid/sec10-a.crl": "crl-issuer-idp-match.crl"
@@ -73817,7 +73894,8 @@
       }
     },
     {
-      "id": "crl-fetch-other-idp-fetched-revoked",
+      "id": "crl-048-fetch-other-idp-fetched-revoked",
+      "decision": "CRL-048",
       "input": "crl-leaf-crl-dp.exe",
       "crl_responses": {
         "http://crl.invalid/sec10-a.crl": "crl-issuer-idp-match-revoked.crl"
@@ -73855,7 +73933,8 @@
       }
     },
     {
-      "id": "crl-fetch-other-idp-fetched-other-unknown",
+      "id": "crl-030-fetch-other-idp-fetched-other-unknown",
+      "decision": "CRL-030",
       "input": "crl-leaf-crl-dp.exe",
       "crl_responses": {
         "http://crl.invalid/sec10-a.crl": "crl-issuer-idp-other.crl"
@@ -73893,7 +73972,8 @@
       }
     },
     {
-      "id": "crl-fetch-ca-scope-idp-fetches-listed-point",
+      "id": "crl-033-fetch-ca-scope-idp-fetches-listed-point",
+      "decision": "CRL-033",
       "input": "crl-leaf-crl-dp.exe",
       "crl_responses": {
         "http://crl.invalid/sec10-a.crl": "crl-issuer-idp-match.crl"
@@ -73933,7 +74013,8 @@
       }
     },
     {
-      "id": "crl-fetch-matching-idp-not-fetched",
+      "id": "crl-033-fetch-matching-idp-not-fetched",
+      "decision": "CRL-033",
       "input": "crl-leaf-crl-dp.exe",
       "crl_responses": {},
       "command": [
@@ -73969,7 +74050,8 @@
       }
     },
     {
-      "id": "crl-fetch-user-scope-idp-not-fetched",
+      "id": "crl-033-fetch-user-scope-idp-not-fetched",
+      "decision": "CRL-033",
       "input": "crl-leaf-crl-dp.exe",
       "crl_responses": {},
       "command": [
@@ -74005,7 +74087,8 @@
       }
     },
     {
-      "id": "crl-fetch-full-crl-not-fetched",
+      "id": "crl-033-fetch-full-crl-not-fetched",
+      "decision": "CRL-033",
       "input": "crl-leaf-crl-dp.exe",
       "crl_responses": {},
       "command": [
@@ -74041,7 +74124,8 @@
       }
     },
     {
-      "id": "crl-fetch-ca-user-scope-idp-fetches-listed-point",
+      "id": "crl-033-fetch-ca-user-scope-idp-fetches-listed-point",
+      "decision": "CRL-033",
       "input": "crl-ca-crl-dp.exe",
       "crl_responses": {
         "http://crl.invalid/sec10-issuer.crl": "crl-path-root-idp-ca.crl"
@@ -74081,7 +74165,8 @@
       }
     },
     {
-      "id": "crl-fetch-ca-ca-scope-idp-not-fetched",
+      "id": "crl-033-fetch-ca-ca-scope-idp-not-fetched",
+      "decision": "CRL-033",
       "input": "crl-ca-crl-dp.exe",
       "crl_responses": {},
       "command": [
@@ -74117,7 +74202,8 @@
       }
     },
     {
-      "id": "crl-fetch-no-listed-point-not-fetched",
+      "id": "crl-021-fetch-no-listed-point-not-fetched",
+      "decision": "CRL-021",
       "input": "good-path-basic.exe",
       "command": [
         "verify",

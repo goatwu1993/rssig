@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T154` | CRL-T153 fix: Decide whether a role-only partition decides alone (owner decision) |
+| `CRL` | `CRL-T155` | CRL-T154 docs: State the CRL rules that cases pin and no entry states |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T082` | PATH-T081 fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts |
 | `TSA` | `TSA-T018` | TSA-T017 docs: Trim the TSA entries over the word limit |
@@ -574,6 +574,9 @@ that.
 - [ ] **CRL-T153** fix: Decide whether a role-only partition decides alone (owner decision).
   OpenSSL and Bouncy Castle use a CRL scoped by onlyContainsUserCerts or onlyContainsCACerts alone for a certificate of
   that role; rssig's reader refuses it as webpki does (CRL-056, "Sources"). Using it accepts more: ask first.
+- [ ] **CRL-T154** docs: State the CRL rules that cases pin and no entry states.
+  When a CRL with a nextUpdate is current, its boundaries included (`crl-012-next-update-exact` and three beside it),
+  and that a named partition excluding the certificate's role leaves it unknown (`crl-013-dp-ca-scope-excludes-signer`).
 - [ ] **CRL-T146** refactor: Classify the built-in CRL source's failures by typed values, not by what `details` holds.
   `HttpCrlSource` (`src/crl.rs`) reads `source_spent` and `io_error`, which it writes itself, and `resource`, `limit`, `used` and `requested`,
   which the engine's public `retrieval::limit` writes, back out of `details` to choose an error's kind and what it keeps. No output changes.
@@ -916,7 +919,7 @@ that.
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
   Waits for CLI-T001, INSPECT-T001, MSI-T001,
-  CRL-T027, TSA-T003 and PATH-T019.
+  TSA-T003 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
   report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s
@@ -1120,9 +1123,6 @@ that.
 ### CRL
 
 - [ ] **CRL-T025** test: Consolidate CRL fixture builders and CRL-T001 fixture provenance. Recorded from PR #44 to #53 reviews; none affects verifier behavior. Detail in [crl-t025.md](docs/tasks/crl-t025.md).
-- [ ] **CRL-T027** refactor: Attach the claimed `CRL-` cases. Name existing
-  entries for the cases claimed under `attach` (remaining CRL-T001 audit
-  cases, every format's revocation case).
 - [ ] **CRL-T028** test: Commit fixtures for CRLs without nextUpdate. When such a
   CRL revokes, clears an older listing or is set aside is pinned by unit
   tests on `evaluate_crls` (`engine/src/trust/revocation.rs`); the cRLSign, delta,
@@ -1174,7 +1174,7 @@ that.
   on a wrong reading of Bouncy Castle; the PR tells the owner. Detail in
   [crl-t128.md](docs/tasks/crl-t128.md).
 - [ ] **CRL-T148** docs: Trim the CRL entries over the word limit.
-  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how. CRL-003 also needs a test it can name.
+  They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
   CRL-T128 corrects some of their sources; either may go first, and the second takes what is left.
 
 ### TIME

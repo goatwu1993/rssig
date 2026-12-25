@@ -576,8 +576,8 @@ Cases pin most cells, each under its entry or its claim in
 `policy-011-integrity-only-reports-neither`,
 `policy-011-no-revocation-reports-the-path-alone` and
 `policy-011-trusted-reports-path-and-revocation` pin `chain_trusted` and
-`revocation_checked` (POLICY-011); `current-crl` pins `status`
-`good` and `method` `crl` (`CRL-` claim `attach`);
+`revocation_checked` (POLICY-011); `crl-012-current-crl` pins `status`
+`good` and `method` `crl` (CRL-012);
 `time-005-intermediate-not-after-exact` pins `not_checked` (TIME-005);
 `trust-006-good` pins `role` (TRUST-006); and `appx-001-catalog`
 pins `signature_verified: false` in trusted mode (APPX-001);

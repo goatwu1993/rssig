@@ -1780,7 +1780,7 @@ fn case_decisions_name_committed_entries() {
 ///   name a case since removed; a family of removed cases (`pe-001-gone-*`)
 ///   is not counted.
 ///
-/// A case ID without a hyphen (`revoked`) is also a word, so prose naming it
+/// A case ID without a hyphen (`rfc3161`) is also a word, so prose naming it
 /// is not told apart from a case and is not counted.
 fn cases_named<'t>(text: &'t str, ids: &BTreeSet<&str>) -> BTreeSet<&'t str> {
     let family = |word: &str| {
@@ -2076,7 +2076,7 @@ const ENTRIES_WITHOUT_SOURCES: &[&str] = &["CRL-040"];
 
 /// The entries that no case names and that have no "Unit tests", until their
 /// index's trim task names a test.
-const ENTRIES_WITHOUT_A_TEST: &[&str] = &["CRL-003"];
+const ENTRIES_WITHOUT_A_TEST: &[&str] = &[];
 
 /// A decision entry's shape: its words outside "Decided by" and "Unit tests",
 /// whether its "Sources" hold text, and whether its "Unit tests" name a `.rs`
@@ -2817,11 +2817,18 @@ fn format_indexes(index: &str) -> Vec<&str> {
 /// Cases of [`EXCLUDED_INDEXES`]' acceptance entries whose entry's check
 /// does not run under `--integrity-only`, though their file still fails
 /// there, with the same code, on another index's check.
-const REJECTED_ELSEWHERE: &[(&str, &str)] = &[(
-    "crl-011-fetch-invalid-nested-signature-requests-nothing",
-    "CRL-011 says nothing is fetched for an input that cannot verify; this \
-     file fails a nested signature's CMS check (CMS-001) in every mode",
-)];
+const REJECTED_ELSEWHERE: &[(&str, &str)] = &[
+    (
+        "crl-011-fetch-integrity-first",
+        "CRL-011 says nothing is fetched for an input that cannot verify; this \
+         file fails its image hash in every mode",
+    ),
+    (
+        "crl-011-fetch-invalid-nested-signature-requests-nothing",
+        "CRL-011 says nothing is fetched for an input that cannot verify; this \
+         file fails a nested signature's CMS check (CMS-001) in every mode",
+    ),
+];
 
 /// The entry this rule belongs to: its integrity-only cases pin the checks
 /// of other entries in this mode, and none of its own.
@@ -5402,7 +5409,7 @@ fn specification_detects_incorrect_provider_request_expectations() {
     let case = suite
         .cases
         .iter_mut()
-        .find(|c| c.id == "crl-fetch-injected-good")
+        .find(|c| c.id == "crl-048-fetch-injected-good")
         .unwrap();
     case.expect.crl_requests = Some(Vec::new());
     let result = execute(

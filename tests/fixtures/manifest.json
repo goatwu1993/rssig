@@ -105,7 +105,7 @@
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
         "crl-034-fetch-by-certificate-unusable-answer-records-unused-points",
-        "crl-fetch-injected-expired",
+        "crl-048-fetch-injected-expired",
         "crl-012-root-expired-crl-still-rejected",
         "crl-012-root-expired-crl-still-rejected-beside-good-crl",
         "crl-020-malformed-aki-beside-expired-local-refreshed-by-provider",
@@ -120,7 +120,7 @@
       "description": "Current CRL with a modified signature byte.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
-        "crl-fetch-injected-forged",
+        "crl-048-fetch-injected-forged",
         "crl-018-forged-local-asks-nothing"
       ]
     },
@@ -132,28 +132,28 @@
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
         "crl-002-root-crl-no-next-update",
-        "crl-unrelated-expired-crl-excluded",
-        "crl-unrelated-not-yet-valid-crl-excluded",
-        "crl-unrelated-no-next-update-crl-excluded",
+        "crl-001-unrelated-expired-crl-excluded",
+        "crl-001-unrelated-not-yet-valid-crl-excluded",
+        "crl-001-unrelated-no-next-update-crl-excluded",
         "crl-012-root-expired-crl-still-rejected",
-        "crl-only-unrelated-crl-is-unknown",
-        "crl-root-name-other-aki-crl-excluded",
+        "crl-001-only-unrelated-crl-is-unknown",
+        "crl-001-root-name-other-aki-crl-excluded",
         "crl-012-root-aki-crl-still-rejected",
         "crl-012-root-crl-malformed-aki",
         "crl-012-root-signed-other-aki-crl-still-rejected",
-        "crl-unrelated-malformed-aki-crl-excluded",
+        "crl-001-unrelated-malformed-aki-crl-excluded",
         "crl-056-root-unknown-critical-extension-crl-unsupported",
         "crl-056-root-delta-crl-unsupported",
         "crl-056-root-indirect-crl-unsupported",
-        "crl-root-unknown-noncritical-extension-crl-accepted",
+        "crl-012-root-unknown-noncritical-extension-crl-accepted",
         "crl-056-root-entry-critical-extension-crl-unsupported",
         "crl-057-root-delta-expired-crl-reports-feature",
         "crl-056-root-idp-user-certs-crl-unsupported",
         "crl-056-root-idp-ca-certs-crl-unsupported",
         "crl-012-root-aki-issuer-serial-crl-name-matched",
         "crl-012-root-idp-named-point-crl-rejected",
-        "crl-competing-crls-good-first-revoked",
-        "crl-competing-crls-revoked-first-revoked",
+        "crl-016-competing-crls-good-first-revoked",
+        "crl-016-competing-crls-revoked-first-revoked",
         "crl-012-root-crl-no-next-update-beside-good-crl",
         "crl-012-root-expired-crl-still-rejected-beside-good-crl",
         "crl-012-root-aki-crl-still-rejected-beside-good-crl",
@@ -390,10 +390,10 @@
         "limit-005-batch-input-over-the-limit",
         "limit-005-parse-input-over-the-limit",
         "limit-006-129-files",
-        "crl-this-update-one-second-ahead",
-        "crl-this-update-exact",
-        "crl-next-update-one-second-left",
-        "crl-next-update-exact",
+        "crl-012-this-update-one-second-ahead",
+        "crl-012-this-update-exact",
+        "crl-012-next-update-one-second-left",
+        "crl-012-next-update-exact",
         "crl-028-no-next-update-crl-revocation-alone-revokes",
         "crl-028-no-next-update-crl-revocation-cleared-by-newer-crl",
         "crl-028-no-next-update-crl-revocation-beside-older-clearing-crl-revokes",
@@ -432,33 +432,33 @@
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
         "crl-027-rdp-eku-retry-ca-revoked-usage-is-revoked",
-        "crl-fetch-injected-good",
+        "crl-048-fetch-injected-good",
         "crl-002-root-crl-no-next-update",
-        "crl-unrelated-expired-crl-excluded",
-        "crl-unrelated-not-yet-valid-crl-excluded",
-        "crl-unrelated-no-next-update-crl-excluded",
+        "crl-001-unrelated-expired-crl-excluded",
+        "crl-001-unrelated-not-yet-valid-crl-excluded",
+        "crl-001-unrelated-no-next-update-crl-excluded",
         "crl-012-root-expired-crl-still-rejected",
-        "crl-root-name-other-aki-crl-excluded",
+        "crl-001-root-name-other-aki-crl-excluded",
         "crl-012-root-aki-crl-still-rejected",
         "crl-012-root-crl-malformed-aki",
         "crl-012-root-signed-other-aki-crl-still-rejected",
-        "crl-unrelated-malformed-aki-crl-excluded",
+        "crl-001-unrelated-malformed-aki-crl-excluded",
         "crl-056-root-unknown-critical-extension-crl-unsupported",
         "crl-056-root-delta-crl-unsupported",
         "crl-056-root-indirect-crl-unsupported",
-        "crl-root-unknown-noncritical-extension-crl-accepted",
+        "crl-012-root-unknown-noncritical-extension-crl-accepted",
         "crl-056-root-entry-critical-extension-crl-unsupported",
         "crl-057-root-delta-expired-crl-reports-feature",
         "crl-056-root-idp-user-certs-crl-unsupported",
         "crl-056-root-idp-ca-certs-crl-unsupported",
         "crl-012-root-aki-issuer-serial-crl-name-matched",
         "crl-012-root-idp-named-point-crl-rejected",
-        "crl-competing-crls-good-first-revoked",
-        "crl-competing-crls-revoked-first-revoked",
-        "crl-this-update-one-second-ahead",
-        "crl-this-update-exact",
-        "crl-next-update-one-second-left",
-        "crl-next-update-exact",
+        "crl-016-competing-crls-good-first-revoked",
+        "crl-016-competing-crls-revoked-first-revoked",
+        "crl-012-this-update-one-second-ahead",
+        "crl-012-this-update-exact",
+        "crl-012-next-update-one-second-left",
+        "crl-012-next-update-exact",
         "crl-033-fetch-excluded-name-match-fetches-listed-point",
         "crl-012-root-crl-no-next-update-beside-good-crl",
         "crl-012-root-expired-crl-still-rejected-beside-good-crl",
@@ -551,9 +551,9 @@
       "description": "Authentic current root-issued CRL listing the test publisher serial.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
-        "crl-fetch-injected-revoked",
-        "crl-competing-crls-good-first-revoked",
-        "crl-competing-crls-revoked-first-revoked",
+        "crl-048-fetch-injected-revoked",
+        "crl-016-competing-crls-good-first-revoked",
+        "crl-016-competing-crls-revoked-first-revoked",
         "crl-048-an-authentic-crl-from-a-source-revokes",
         "crl-047-an-abort-beside-a-revoking-crl-leaves-the-result-unmarked",
         "policy-008-a-revoking-crl-decides-nothing-without-revocation",
@@ -606,10 +606,10 @@
       "description": "Test root certificate. Trusted explicitly by corpus cases, never installed in the OS store.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
-        "crl-this-update-one-second-ahead",
-        "crl-this-update-exact",
-        "crl-next-update-one-second-left",
-        "crl-next-update-exact",
+        "crl-012-this-update-one-second-ahead",
+        "crl-012-this-update-exact",
+        "crl-012-next-update-one-second-left",
+        "crl-012-next-update-exact",
         "crl-033-fetch-excluded-name-match-fetches-listed-point",
         "crl-026-fetch-source-denied-is-no-evidence",
         "crl-026-fetch-source-failed-is-no-evidence",
@@ -1764,7 +1764,7 @@
         "msi::intermediate_current_crls"
       ],
       "cases": [
-        "msi-intermediate-current-crls",
+        "crl-012-msi-intermediate-current-crls",
         "path-007-msi-intermediate-without-eku"
       ]
     },
@@ -1814,15 +1814,15 @@
         "msi::bad_crl_not_yet_valid"
       ],
       "cases": [
-        "msi-bad-crl-not-yet-valid",
-        "msi-current-crl",
-        "msi-expired-crl",
+        "crl-012-msi-bad-crl-not-yet-valid",
+        "crl-012-msi-current-crl",
+        "crl-012-msi-expired-crl",
         "time-006-msi-expired-untimestamped",
-        "msi-forged-crl",
+        "crl-003-msi-forged-crl",
         "policy-009-msi-integrity-only",
         "msi-missing-crl-policy",
         "msi-pe64",
-        "msi-revoked",
+        "crl-016-msi-revoked",
         "msi-rfc9457-invalid-arguments",
         "path-001-msi-unrelated-root"
       ]
@@ -2288,7 +2288,7 @@
       "cases": [
         "cab-006-trusted",
         "policy-009-cab-integrity-only",
-        "cab-revoked",
+        "crl-016-cab-revoked",
         "path-001-cab-unrelated-root",
         "inspect-parse-cab",
         "policy-008-cab-without-revocation"
@@ -2914,8 +2914,8 @@
         "ps-007-script",
         "policy-009-powershell-integrity-only",
         "policy-008-powershell-without-revocation",
-        "powershell-revoked",
-        "powershell-expired-crl",
+        "crl-016-powershell-revoked",
+        "crl-012-powershell-expired-crl",
         "path-001-powershell-unrelated-root",
         "time-006-powershell-expired-untimestamped"
       ]
@@ -3586,8 +3586,8 @@
         "rdp-009-trusted",
         "policy-009-rdp-integrity-only",
         "policy-008-rdp-without-revocation",
-        "rdp-revoked",
-        "rdp-expired-crl",
+        "crl-016-rdp-revoked",
+        "crl-012-rdp-expired-crl",
         "path-001-rdp-unrelated-root",
         "time-006-rdp-expired-untimestamped"
       ]
@@ -4005,7 +4005,7 @@
         "ps-007-xml-script",
         "policy-009-psxml-integrity-only",
         "policy-008-psxml-without-revocation",
-        "psxml-revoked",
+        "crl-016-psxml-revoked",
         "path-001-psxml-unrelated-root",
         "time-006-psxml-expired-untimestamped"
       ]
@@ -4768,7 +4768,7 @@
         "appx-012-msix",
         "policy-009-appx-integrity-only",
         "policy-008-appx-without-revocation",
-        "appx-revoked",
+        "crl-016-appx-revoked",
         "path-001-appx-unrelated-root",
         "time-006-appx-expired-untimestamped"
       ]
@@ -7008,7 +7008,7 @@
         "wsh-007-sha256-vbs",
         "policy-009-wsh-integrity-only",
         "policy-008-wsh-without-revocation",
-        "wsh-revoked",
+        "crl-016-wsh-revoked",
         "path-001-wsh-unrelated-root"
       ],
       "provenance": {
@@ -7612,7 +7612,7 @@
       "cases": [
         "navx-004-trusted",
         "policy-009-navx-integrity-only",
-        "navx-revoked",
+        "crl-016-navx-revoked",
         "path-001-navx-unrelated-root",
         "inspect-parse-navx",
         "policy-008-navx-without-revocation"
@@ -7678,7 +7678,7 @@
       ],
       "cases": [
         "msp-trusted",
-        "msp-revoked",
+        "crl-016-msp-revoked",
         "path-001-msp-unrelated-root",
         "policy-008-msp-without-revocation"
       ]
@@ -8428,15 +8428,15 @@
       },
       "cases": [
         "crl-034-fetch-by-certificate-unusable-answer-records-unused-points",
-        "crl-discovery-local",
-        "crl-fetch-injected-expired",
-        "crl-fetch-injected-forged",
-        "crl-fetch-injected-good",
-        "crl-fetch-injected-revoked",
-        "crl-fetch-injected-undecodable",
+        "crl-014-discovery-local",
+        "crl-048-fetch-injected-expired",
+        "crl-048-fetch-injected-forged",
+        "crl-048-fetch-injected-good",
+        "crl-048-fetch-injected-revoked",
+        "crl-048-fetch-injected-undecodable",
         "crl-026-fetch-injected-unavailable",
-        "crl-offline-provider-unused",
-        "crl-local-provider-unused",
+        "crl-033-offline-provider-unused",
+        "crl-033-local-provider-unused",
         "crl-019-stale-local-asks-provider",
         "crl-033-fetch-excluded-name-match-fetches-listed-point",
         "crl-026-fetch-source-denied-is-no-evidence",
@@ -8594,7 +8594,7 @@
         "license": "Apache-2.0"
       },
       "cases": [
-        "crl-fetch-integrity-first"
+        "crl-011-fetch-integrity-first"
       ]
     },
     {
@@ -11004,7 +11004,7 @@
         "path-007-bad-leaf-no-eku-under-root-and-root-eku",
         "path-007-bad-leaf-no-eku-under-root-eku-and-root",
         "path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku",
-        "crl-revoked-issuer-of-a-signer-without-eku",
+        "crl-016-revoked-issuer-of-a-signer-without-eku",
         "path-007-bad-leaf-no-eku-under-root-server-eku",
         "trust-003-root-whose-eku-is-no-sequence-is-refused-when-loaded",
         "path-007-bad-leaf-no-eku-under-root-eku-not-oids",
@@ -11616,13 +11616,13 @@
         "crl-015-root-without-key-usage-issues-crls",
         "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
         "crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order",
-        "crl-partition-crl-no-listed-point",
-        "crl-revoked-issuer",
-        "crl-revoked-issuer-after-good-root-crl",
-        "crl-revoked-issuer-before-good-root-crl",
-        "crl-partition-crl-relative-no-listed-point",
-        "crl-revoked-issuer-issuer-crl-first",
-        "crl-fetch-no-listed-point-not-fetched",
+        "crl-009-partition-crl-no-listed-point",
+        "crl-016-revoked-issuer",
+        "crl-016-revoked-issuer-after-good-root-crl",
+        "crl-016-revoked-issuer-before-good-root-crl",
+        "crl-009-partition-crl-relative-no-listed-point",
+        "crl-016-revoked-issuer-issuer-crl-first",
+        "crl-021-fetch-no-listed-point-not-fetched",
         "crl-009-fetch-no-listed-point-role-excluded-scope-rejected",
         "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate",
         "crl-010-issuer-named-partition-listing-revokes-a-certificate-without-points",
@@ -12183,29 +12183,29 @@
         "path-005-good-root-name",
         "path-005-bad-root-name",
         "path-012-good-root-selection",
-        "crl-ca-no-crl-sign",
-        "crl-ca-crl-sign",
-        "crl-ca-crl-sign-fallback",
+        "crl-015-ca-no-crl-sign",
+        "crl-015-ca-crl-sign",
+        "crl-017-ca-crl-sign-fallback",
         "crl-015-root-without-crl-sign-is-not-a-crl-issuer",
         "crl-015-root-without-key-usage-issues-crls",
         "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
         "crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order",
-        "crl-dp-full-crl",
-        "crl-dp-other-idp-with-full-crl",
-        "crl-ca-crl-dp-ca-scope-covers-issuer",
-        "crl-ca-crl-dp-user-scope-excludes-issuer",
-        "crl-dp-multi-full-crl",
-        "crl-dp-dns-full-crl",
-        "crl-dp-relative-full-crl",
+        "crl-014-dp-full-crl",
+        "crl-014-dp-other-idp-with-full-crl",
+        "crl-010-ca-crl-dp-ca-scope-covers-issuer",
+        "crl-013-ca-crl-dp-user-scope-excludes-issuer",
+        "crl-014-dp-multi-full-crl",
+        "crl-014-dp-dns-full-crl",
+        "crl-014-dp-relative-full-crl",
         "crl-066-full-crl-clears-a-reasons-point",
-        "crl-dp-crl-issuer-full-crl",
-        "crl-revoked-issuer",
-        "crl-revoked-issuer-after-good-root-crl",
-        "crl-revoked-issuer-before-good-root-crl",
-        "crl-revoked-issuer-issuer-crl-first",
-        "crl-fetch-full-crl-not-fetched",
-        "crl-fetch-ca-user-scope-idp-fetches-listed-point",
-        "crl-fetch-ca-ca-scope-idp-not-fetched",
+        "crl-014-dp-crl-issuer-full-crl",
+        "crl-016-revoked-issuer",
+        "crl-016-revoked-issuer-after-good-root-crl",
+        "crl-016-revoked-issuer-before-good-root-crl",
+        "crl-016-revoked-issuer-issuer-crl-first",
+        "crl-033-fetch-full-crl-not-fetched",
+        "crl-033-fetch-ca-user-scope-idp-fetches-listed-point",
+        "crl-033-fetch-ca-ca-scope-idp-not-fetched",
         "crl-014-chain-crl-dp-full-crls",
         "crl-033-fetch-covered-signer-point-not-requested",
         "crl-033-fetch-covered-signer-is-not-asked",
@@ -12242,7 +12242,7 @@
         "path-025-leaf-no-eku-under-ca-server-eku-then-ca-eku-reports-the-builders-eku",
         "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku",
         "path-007-bad-leaf-no-eku-under-ca-eku-without-cert-sign",
-        "crl-revoked-issuer-of-a-signer-without-eku",
+        "crl-016-revoked-issuer-of-a-signer-without-eku",
         "path-007-good-leaf-no-eku-under-ca-app-policies",
         "path-025-leaf-no-eku-empty-eku-outranks-chain-carries-eku",
         "path-007-bad-leaf-no-eku-under-root-server-eku",
@@ -13052,55 +13052,55 @@
         "path-005-good-root-name",
         "path-005-bad-root-name",
         "path-012-good-root-selection",
-        "crl-ca-no-crl-sign",
-        "crl-ca-crl-sign",
-        "crl-ca-crl-sign-fallback",
+        "crl-015-ca-no-crl-sign",
+        "crl-015-ca-crl-sign",
+        "crl-017-ca-crl-sign-fallback",
         "crl-015-root-without-crl-sign-is-not-a-crl-issuer",
         "crl-015-root-without-key-usage-issues-crls",
         "crl-053-same-anchor-root-without-crl-sign-forbids-crls",
         "crl-053-same-anchor-root-without-crl-sign-forbids-crls-in-either-order",
-        "crl-dp-matching-idp",
+        "crl-010-dp-matching-idp",
         "crl-030-dp-other-idp-unknown",
-        "crl-dp-matching-idp-revoked",
-        "crl-dp-other-idp-first",
+        "crl-010-dp-matching-idp-revoked",
+        "crl-010-dp-other-idp-first",
         "crl-013-dp-other-partition-revocation-is-ignored",
         "crl-013-dp-other-partition-revocation-is-ignored-first",
-        "crl-dp-full-crl",
-        "crl-dp-matching-idp-first",
-        "crl-dp-other-idp-with-full-crl",
-        "crl-partition-crl-no-listed-point",
-        "crl-dp-other-idp-revoked-unknown",
-        "crl-dp-case-variant-idp-unknown",
-        "crl-dp-user-scope-covers-signer",
-        "crl-dp-ca-scope-excludes-signer",
-        "crl-dp-idp-second-name-matches",
-        "crl-dp-multi-second-point-matches",
-        "crl-dp-multi-unlisted-point-unknown",
-        "crl-dp-multi-full-crl",
+        "crl-014-dp-full-crl",
+        "crl-010-dp-matching-idp-first",
+        "crl-014-dp-other-idp-with-full-crl",
+        "crl-009-partition-crl-no-listed-point",
+        "crl-013-dp-other-idp-revoked-unknown",
+        "crl-010-dp-case-variant-idp-unknown",
+        "crl-010-dp-user-scope-covers-signer",
+        "crl-013-dp-ca-scope-excludes-signer",
+        "crl-010-dp-idp-second-name-matches",
+        "crl-010-dp-multi-second-point-matches",
+        "crl-030-dp-multi-unlisted-point-unknown",
+        "crl-014-dp-multi-full-crl",
         "crl-010-dns-name-partition-alone-decides",
-        "crl-dp-dns-full-crl",
+        "crl-014-dp-dns-full-crl",
         "crl-010-relative-partition-alone-decides-for-a-relative-point",
         "crl-010-relative-partition-alone-decides-for-a-directory-name-point",
         "crl-010-relative-partition-listing-alone-revokes",
         "crl-010-relative-partition-newer-than-a-listing-decides",
         "crl-010-relative-partition-for-another-point-decides-nothing",
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
-        "crl-dp-relative-full-crl",
-        "crl-dp-reasons-point-unknown",
+        "crl-014-dp-relative-full-crl",
+        "crl-010-dp-reasons-point-unknown",
         "crl-066-full-crl-clears-a-reasons-point",
-        "crl-dp-crl-issuer-point-unknown",
-        "crl-dp-crl-issuer-full-crl",
-        "crl-revoked-issuer-after-good-root-crl",
-        "crl-revoked-issuer-before-good-root-crl",
-        "crl-partition-crl-relative-no-listed-point",
-        "crl-fetch-other-idp-fetches-listed-point",
-        "crl-fetch-other-idp-fetched-revoked",
-        "crl-fetch-other-idp-fetched-other-unknown",
-        "crl-fetch-ca-scope-idp-fetches-listed-point",
-        "crl-fetch-matching-idp-not-fetched",
-        "crl-fetch-user-scope-idp-not-fetched",
-        "crl-fetch-full-crl-not-fetched",
-        "crl-fetch-no-listed-point-not-fetched",
+        "crl-010-dp-crl-issuer-point-unknown",
+        "crl-014-dp-crl-issuer-full-crl",
+        "crl-016-revoked-issuer-after-good-root-crl",
+        "crl-016-revoked-issuer-before-good-root-crl",
+        "crl-009-partition-crl-relative-no-listed-point",
+        "crl-030-fetch-other-idp-fetches-listed-point",
+        "crl-048-fetch-other-idp-fetched-revoked",
+        "crl-030-fetch-other-idp-fetched-other-unknown",
+        "crl-033-fetch-ca-scope-idp-fetches-listed-point",
+        "crl-033-fetch-matching-idp-not-fetched",
+        "crl-033-fetch-user-scope-idp-not-fetched",
+        "crl-033-fetch-full-crl-not-fetched",
+        "crl-021-fetch-no-listed-point-not-fetched",
         "crl-026-fetch-reasons-point-denied",
         "crl-026-fetch-crl-issuer-point-denied",
         "crl-026-fetch-dns-name-point-denied",
@@ -13254,57 +13254,57 @@
         "path-001-bad-cross-untrusted",
         "path-001-bad-cycle",
         "path-001-bad-cycle-reversed",
-        "crl-ca-no-crl-sign",
-        "crl-ca-crl-sign",
-        "crl-ca-crl-sign-fallback",
-        "crl-dp-matching-idp",
+        "crl-015-ca-no-crl-sign",
+        "crl-015-ca-crl-sign",
+        "crl-017-ca-crl-sign-fallback",
+        "crl-010-dp-matching-idp",
         "crl-030-dp-other-idp-unknown",
-        "crl-dp-matching-idp-revoked",
-        "crl-dp-other-idp-first",
+        "crl-010-dp-matching-idp-revoked",
+        "crl-010-dp-other-idp-first",
         "crl-013-dp-other-partition-revocation-is-ignored",
         "crl-013-dp-other-partition-revocation-is-ignored-first",
-        "crl-dp-full-crl",
-        "crl-dp-matching-idp-first",
-        "crl-dp-other-idp-with-full-crl",
-        "crl-partition-crl-no-listed-point",
-        "crl-dp-other-idp-revoked-unknown",
-        "crl-dp-case-variant-idp-unknown",
-        "crl-dp-user-scope-covers-signer",
-        "crl-dp-ca-scope-excludes-signer",
-        "crl-ca-crl-dp-ca-scope-covers-issuer",
-        "crl-ca-crl-dp-user-scope-excludes-issuer",
-        "crl-dp-idp-second-name-matches",
-        "crl-dp-multi-second-point-matches",
-        "crl-dp-multi-unlisted-point-unknown",
-        "crl-dp-multi-full-crl",
+        "crl-014-dp-full-crl",
+        "crl-010-dp-matching-idp-first",
+        "crl-014-dp-other-idp-with-full-crl",
+        "crl-009-partition-crl-no-listed-point",
+        "crl-013-dp-other-idp-revoked-unknown",
+        "crl-010-dp-case-variant-idp-unknown",
+        "crl-010-dp-user-scope-covers-signer",
+        "crl-013-dp-ca-scope-excludes-signer",
+        "crl-010-ca-crl-dp-ca-scope-covers-issuer",
+        "crl-013-ca-crl-dp-user-scope-excludes-issuer",
+        "crl-010-dp-idp-second-name-matches",
+        "crl-010-dp-multi-second-point-matches",
+        "crl-030-dp-multi-unlisted-point-unknown",
+        "crl-014-dp-multi-full-crl",
         "crl-010-dns-name-partition-alone-decides",
-        "crl-dp-dns-full-crl",
+        "crl-014-dp-dns-full-crl",
         "crl-010-relative-partition-alone-decides-for-a-relative-point",
         "crl-010-relative-partition-alone-decides-for-a-directory-name-point",
         "crl-010-relative-partition-listing-alone-revokes",
         "crl-010-relative-partition-newer-than-a-listing-decides",
         "crl-010-relative-partition-for-another-point-decides-nothing",
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
-        "crl-dp-relative-full-crl",
-        "crl-dp-reasons-point-unknown",
+        "crl-014-dp-relative-full-crl",
+        "crl-010-dp-reasons-point-unknown",
         "crl-066-full-crl-clears-a-reasons-point",
-        "crl-dp-crl-issuer-point-unknown",
-        "crl-dp-crl-issuer-full-crl",
-        "crl-revoked-issuer",
-        "crl-revoked-issuer-after-good-root-crl",
-        "crl-revoked-issuer-before-good-root-crl",
-        "crl-partition-crl-relative-no-listed-point",
-        "crl-revoked-issuer-issuer-crl-first",
-        "crl-fetch-other-idp-fetches-listed-point",
-        "crl-fetch-other-idp-fetched-revoked",
-        "crl-fetch-other-idp-fetched-other-unknown",
-        "crl-fetch-ca-scope-idp-fetches-listed-point",
-        "crl-fetch-matching-idp-not-fetched",
-        "crl-fetch-user-scope-idp-not-fetched",
-        "crl-fetch-full-crl-not-fetched",
-        "crl-fetch-ca-user-scope-idp-fetches-listed-point",
-        "crl-fetch-ca-ca-scope-idp-not-fetched",
-        "crl-fetch-no-listed-point-not-fetched",
+        "crl-010-dp-crl-issuer-point-unknown",
+        "crl-014-dp-crl-issuer-full-crl",
+        "crl-016-revoked-issuer",
+        "crl-016-revoked-issuer-after-good-root-crl",
+        "crl-016-revoked-issuer-before-good-root-crl",
+        "crl-009-partition-crl-relative-no-listed-point",
+        "crl-016-revoked-issuer-issuer-crl-first",
+        "crl-030-fetch-other-idp-fetches-listed-point",
+        "crl-048-fetch-other-idp-fetched-revoked",
+        "crl-030-fetch-other-idp-fetched-other-unknown",
+        "crl-033-fetch-ca-scope-idp-fetches-listed-point",
+        "crl-033-fetch-matching-idp-not-fetched",
+        "crl-033-fetch-user-scope-idp-not-fetched",
+        "crl-033-fetch-full-crl-not-fetched",
+        "crl-033-fetch-ca-user-scope-idp-fetches-listed-point",
+        "crl-033-fetch-ca-ca-scope-idp-not-fetched",
+        "crl-021-fetch-no-listed-point-not-fetched",
         "crl-026-fetch-reasons-point-denied",
         "crl-026-fetch-crl-issuer-point-denied",
         "crl-026-fetch-dns-name-point-denied",
@@ -13365,7 +13365,7 @@
         "path-025-leaf-no-eku-under-ca-server-eku-then-ca-eku-reports-the-builders-eku",
         "path-025-leaf-no-eku-under-ca-eku-then-ca-server-eku-reports-chain-carries-eku",
         "path-007-bad-leaf-no-eku-under-ca-eku-without-cert-sign",
-        "crl-revoked-issuer-of-a-signer-without-eku",
+        "crl-016-revoked-issuer-of-a-signer-without-eku",
         "path-007-good-leaf-no-eku-under-ca-app-policies",
         "path-025-leaf-no-eku-empty-eku-outranks-chain-carries-eku",
         "path-007-good-leaf-app-policies-no-eku",
@@ -13954,7 +13954,7 @@
         "generator": "engine/src/tests/trust_loading.rs::regenerate_trust_loading_fixtures"
       },
       "cases": [
-        "crl-bundle-forged"
+        "crl-003-bundle-forged"
       ]
     },
     {
@@ -17414,8 +17414,8 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-unrelated-expired-crl-excluded",
-        "crl-only-unrelated-crl-is-unknown"
+        "crl-001-unrelated-expired-crl-excluded",
+        "crl-001-only-unrelated-crl-is-unknown"
       ]
     },
     {
@@ -17426,7 +17426,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-unrelated-not-yet-valid-crl-excluded"
+        "crl-001-unrelated-not-yet-valid-crl-excluded"
       ]
     },
     {
@@ -17437,7 +17437,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-unrelated-no-next-update-crl-excluded"
+        "crl-001-unrelated-no-next-update-crl-excluded"
       ]
     },
     {
@@ -17459,7 +17459,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-root-name-other-aki-crl-excluded",
+        "crl-001-root-name-other-aki-crl-excluded",
         "crl-033-fetch-excluded-name-match-fetches-listed-point"
       ]
     },
@@ -17694,7 +17694,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-unrelated-malformed-aki-crl-excluded"
+        "crl-001-unrelated-malformed-aki-crl-excluded"
       ]
     },
     {
@@ -17882,7 +17882,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-root-unknown-noncritical-extension-crl-accepted"
+        "crl-012-root-unknown-noncritical-extension-crl-accepted"
       ]
     },
     {
@@ -17999,7 +17999,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-ca-no-crl-sign"
+        "crl-015-ca-no-crl-sign"
       ]
     },
     {
@@ -18015,7 +18015,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-ca-crl-sign"
+        "crl-015-ca-crl-sign"
       ]
     },
     {
@@ -18031,7 +18031,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-ca-crl-sign-fallback"
+        "crl-017-ca-crl-sign-fallback"
       ]
     },
     {
@@ -18201,28 +18201,28 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-matching-idp",
+        "crl-010-dp-matching-idp",
         "crl-030-dp-other-idp-unknown",
-        "crl-dp-matching-idp-revoked",
-        "crl-dp-other-idp-first",
+        "crl-010-dp-matching-idp-revoked",
+        "crl-010-dp-other-idp-first",
         "crl-013-dp-other-partition-revocation-is-ignored",
         "crl-013-dp-other-partition-revocation-is-ignored-first",
-        "crl-dp-full-crl",
-        "crl-dp-matching-idp-first",
-        "crl-dp-other-idp-with-full-crl",
-        "crl-dp-other-idp-revoked-unknown",
-        "crl-dp-case-variant-idp-unknown",
-        "crl-dp-user-scope-covers-signer",
-        "crl-dp-ca-scope-excludes-signer",
-        "crl-dp-idp-second-name-matches",
+        "crl-014-dp-full-crl",
+        "crl-010-dp-matching-idp-first",
+        "crl-014-dp-other-idp-with-full-crl",
+        "crl-013-dp-other-idp-revoked-unknown",
+        "crl-010-dp-case-variant-idp-unknown",
+        "crl-010-dp-user-scope-covers-signer",
+        "crl-013-dp-ca-scope-excludes-signer",
+        "crl-010-dp-idp-second-name-matches",
         "crl-010-relative-partition-for-another-point-decides-nothing",
-        "crl-fetch-other-idp-fetches-listed-point",
-        "crl-fetch-other-idp-fetched-revoked",
-        "crl-fetch-other-idp-fetched-other-unknown",
-        "crl-fetch-ca-scope-idp-fetches-listed-point",
-        "crl-fetch-matching-idp-not-fetched",
-        "crl-fetch-user-scope-idp-not-fetched",
-        "crl-fetch-full-crl-not-fetched",
+        "crl-030-fetch-other-idp-fetches-listed-point",
+        "crl-048-fetch-other-idp-fetched-revoked",
+        "crl-030-fetch-other-idp-fetched-other-unknown",
+        "crl-033-fetch-ca-scope-idp-fetches-listed-point",
+        "crl-033-fetch-matching-idp-not-fetched",
+        "crl-033-fetch-user-scope-idp-not-fetched",
+        "crl-033-fetch-full-crl-not-fetched",
         "crl-020-fetch-unusable-scope-supplied-crl-refreshed",
         "crl-030-expired-partition-for-another-point-leaves-status-unknown",
         "crl-030-fetch-expired-partition-for-another-point-still-fetches",
@@ -18248,19 +18248,19 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-matching-idp",
-        "crl-dp-other-idp-first",
+        "crl-010-dp-matching-idp",
+        "crl-010-dp-other-idp-first",
         "crl-013-dp-other-partition-revocation-is-ignored",
         "crl-013-dp-other-partition-revocation-is-ignored-first",
-        "crl-dp-matching-idp-first",
-        "crl-partition-crl-no-listed-point",
-        "crl-dp-multi-unlisted-point-unknown",
-        "crl-dp-reasons-point-unknown",
-        "crl-dp-crl-issuer-point-unknown",
-        "crl-fetch-other-idp-fetches-listed-point",
-        "crl-fetch-ca-scope-idp-fetches-listed-point",
-        "crl-fetch-matching-idp-not-fetched",
-        "crl-fetch-no-listed-point-not-fetched",
+        "crl-010-dp-matching-idp-first",
+        "crl-009-partition-crl-no-listed-point",
+        "crl-030-dp-multi-unlisted-point-unknown",
+        "crl-010-dp-reasons-point-unknown",
+        "crl-010-dp-crl-issuer-point-unknown",
+        "crl-030-fetch-other-idp-fetches-listed-point",
+        "crl-033-fetch-ca-scope-idp-fetches-listed-point",
+        "crl-033-fetch-matching-idp-not-fetched",
+        "crl-021-fetch-no-listed-point-not-fetched",
         "crl-026-fetch-reasons-point-denied",
         "crl-026-fetch-crl-issuer-point-denied",
         "crl-020-fetch-unusable-scope-supplied-crl-refreshed",
@@ -18296,8 +18296,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-matching-idp-revoked",
-        "crl-fetch-other-idp-fetched-revoked"
+        "crl-010-dp-matching-idp-revoked",
+        "crl-048-fetch-other-idp-fetched-revoked"
       ]
     },
     {
@@ -18551,12 +18551,12 @@
       },
       "cases": [
         "crl-030-dp-other-idp-unknown",
-        "crl-dp-other-idp-first",
-        "crl-dp-matching-idp-first",
-        "crl-dp-other-idp-with-full-crl",
-        "crl-fetch-other-idp-fetches-listed-point",
-        "crl-fetch-other-idp-fetched-revoked",
-        "crl-fetch-other-idp-fetched-other-unknown",
+        "crl-010-dp-other-idp-first",
+        "crl-010-dp-matching-idp-first",
+        "crl-014-dp-other-idp-with-full-crl",
+        "crl-030-fetch-other-idp-fetches-listed-point",
+        "crl-048-fetch-other-idp-fetched-revoked",
+        "crl-030-fetch-other-idp-fetched-other-unknown",
         "crl-033-fetch-asks-each-certificate-without-crl",
         "crl-033-fetch-mixed-point-requests-plain-uri",
         "crl-026-fetch-dns-name-point-denied"
@@ -18594,7 +18594,7 @@
       "cases": [
         "crl-013-dp-other-partition-revocation-is-ignored",
         "crl-013-dp-other-partition-revocation-is-ignored-first",
-        "crl-dp-other-idp-revoked-unknown",
+        "crl-013-dp-other-idp-revoked-unknown",
         "path-013-bad-leaf-crldp-name-repeated",
         "path-013-bad-leaf-crldp-name-repeated-after-reasons"
       ]
@@ -18612,7 +18612,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-case-variant-idp-unknown"
+        "crl-010-dp-case-variant-idp-unknown"
       ]
     },
     {
@@ -18628,9 +18628,9 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-multi-second-point-matches",
-        "crl-dp-multi-unlisted-point-unknown",
-        "crl-dp-multi-full-crl",
+        "crl-010-dp-multi-second-point-matches",
+        "crl-030-dp-multi-unlisted-point-unknown",
+        "crl-014-dp-multi-full-crl",
         "crl-033-fetch-bad-response-is-no-evidence-beside-another-point"
       ]
     },
@@ -18648,7 +18648,7 @@
       },
       "cases": [
         "crl-010-dns-name-partition-alone-decides",
-        "crl-dp-dns-full-crl",
+        "crl-014-dp-dns-full-crl",
         "crl-026-fetch-dns-name-point-denied",
         "crl-010-dns-name-partition-listing-revokes"
       ]
@@ -18670,7 +18670,7 @@
         "crl-010-relative-partition-listing-alone-revokes",
         "crl-010-relative-partition-newer-than-a-listing-decides",
         "crl-010-directory-name-partition-alone-decides-for-a-relative-point",
-        "crl-dp-relative-full-crl",
+        "crl-014-dp-relative-full-crl",
         "crl-010-relative-partition-listing-for-a-relative-point-revokes",
         "crl-010-directory-name-partition-listing-for-a-relative-point-revokes"
       ]
@@ -18725,7 +18725,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-reasons-point-unknown",
+        "crl-010-dp-reasons-point-unknown",
         "crl-066-full-crl-clears-a-reasons-point",
         "crl-026-fetch-reasons-point-denied",
         "crl-010-partition-listing-for-a-reasons-point-revokes"
@@ -18744,8 +18744,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-crl-issuer-point-unknown",
-        "crl-dp-crl-issuer-full-crl",
+        "crl-010-dp-crl-issuer-point-unknown",
+        "crl-014-dp-crl-issuer-full-crl",
         "crl-026-fetch-crl-issuer-point-denied",
         "crl-010-partition-listing-for-a-point-of-another-crl-issuer-is-ignored"
       ]
@@ -18798,10 +18798,10 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-ca-crl-dp-ca-scope-covers-issuer",
-        "crl-ca-crl-dp-user-scope-excludes-issuer",
-        "crl-fetch-ca-user-scope-idp-fetches-listed-point",
-        "crl-fetch-ca-ca-scope-idp-not-fetched"
+        "crl-010-ca-crl-dp-ca-scope-covers-issuer",
+        "crl-013-ca-crl-dp-user-scope-excludes-issuer",
+        "crl-033-fetch-ca-user-scope-idp-fetches-listed-point",
+        "crl-033-fetch-ca-ca-scope-idp-not-fetched"
       ]
     },
     {
@@ -18864,8 +18864,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-user-scope-covers-signer",
-        "crl-fetch-user-scope-idp-not-fetched"
+        "crl-010-dp-user-scope-covers-signer",
+        "crl-033-fetch-user-scope-idp-not-fetched"
       ]
     },
     {
@@ -18881,8 +18881,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-ca-scope-excludes-signer",
-        "crl-fetch-ca-scope-idp-fetches-listed-point",
+        "crl-013-dp-ca-scope-excludes-signer",
+        "crl-033-fetch-ca-scope-idp-fetches-listed-point",
         "crl-009-fetch-no-listed-point-role-excluded-scope-rejected",
         "crl-021-fetch-no-listed-point-scope-crl-replaced-by-certificate"
       ]
@@ -18900,7 +18900,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-idp-second-name-matches"
+        "crl-010-dp-idp-second-name-matches"
       ]
     },
     {
@@ -18916,7 +18916,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-dp-multi-second-point-matches",
+        "crl-010-dp-multi-second-point-matches",
         "crl-033-fetch-bad-response-is-no-evidence-beside-another-point"
       ]
     },
@@ -18970,7 +18970,7 @@
         "crl-010-relative-partition-newer-than-a-listing-decides",
         "crl-010-relative-partition-alone-decides-for-a-directory-name-point",
         "crl-010-relative-partition-for-another-point-decides-nothing",
-        "crl-partition-crl-relative-no-listed-point"
+        "crl-009-partition-crl-relative-no-listed-point"
       ]
     },
     {
@@ -18986,9 +18986,9 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "crl-ca-crl-dp-ca-scope-covers-issuer",
-        "crl-fetch-ca-user-scope-idp-fetches-listed-point",
-        "crl-fetch-ca-ca-scope-idp-not-fetched",
+        "crl-010-ca-crl-dp-ca-scope-covers-issuer",
+        "crl-033-fetch-ca-user-scope-idp-fetches-listed-point",
+        "crl-033-fetch-ca-ca-scope-idp-not-fetched",
         "crl-027-cross-unusable-crl-decides-beside-path-failing-key-usage"
       ]
     },
@@ -19006,8 +19006,8 @@
       },
       "cases": [
         "crl-029-fetch-path-failing-key-usage-with-unusable-crl-keeps-the-crl-failure",
-        "crl-ca-crl-dp-user-scope-excludes-issuer",
-        "crl-fetch-ca-user-scope-idp-fetches-listed-point",
+        "crl-013-ca-crl-dp-user-scope-excludes-issuer",
+        "crl-033-fetch-ca-user-scope-idp-fetches-listed-point",
         "crl-033-fetch-covered-signer-is-not-asked"
       ]
     },
@@ -19025,14 +19025,14 @@
       },
       "cases": [
         "crl-029-fetch-path-failing-key-usage-with-revoked-issuer-is-revoked",
-        "crl-revoked-issuer",
-        "crl-revoked-issuer-after-good-root-crl",
-        "crl-revoked-issuer-before-good-root-crl",
-        "crl-revoked-issuer-issuer-crl-first",
+        "crl-016-revoked-issuer",
+        "crl-016-revoked-issuer-after-good-root-crl",
+        "crl-016-revoked-issuer-before-good-root-crl",
+        "crl-016-revoked-issuer-issuer-crl-first",
         "crl-027-cross-revoked-path-beside-path-failing-key-usage-is-revoked",
         "path-013-bad-ca-malformed-ski-revoked-reports-the-extension",
         "path-007-bad-leaf-no-eku-revoked-issuer-under-root-eku",
-        "crl-revoked-issuer-of-a-signer-without-eku",
+        "crl-016-revoked-issuer-of-a-signer-without-eku",
         "path-038-bad-ca-empty-point-revoked-reports-the-extension"
       ]
     },
