@@ -36,6 +36,7 @@ engine/src/inspect.rs cab: inspect
 engine/src/inspect.rs cms: inspect
 engine/src/inspect.rs navx: inspect
 engine/src/inspect.rs pe: inspect
+engine/src/lib.rs fuzz_algorithm_protection: match_algorithm_protect
 engine/src/lib.rs fuzz_appx_publisher: parse_appx_publisher
 engine/src/lib.rs fuzz_compare_crls: compare_crls
 engine/src/lib.rs fuzz_detect_markers: detect_markers

@@ -52,7 +52,12 @@ among the signed ones, is rejected, as RFC 5652 section 11 requires
 ([CMS-019](cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it),
 which rejects more than OpenSSL), and so is a signingTime with a second value
 ([CMS-022](cms.md#cms-022-a-signingtime-attribute-holds-one-value), which
-rejects more than OpenSSL). A PKCS#9 countersignature's signingTime is a
+rejects more than OpenSSL). There too a signingCertificate,
+signingCertificateV2, receiptRequest or cmsAlgorithmProtect attribute is
+rejected among the unsigned attributes, repeated or with a second value, and so
+is a cmsAlgorithmProtect that names other algorithms than the SignerInfo's
+([CMS-023](cms.md#cms-023-an-ess-or-cmsalgorithmprotect-attribute-is-signed-occurs-once-and-names-the-signers-algorithms),
+which rejects more than OpenSSL and Bouncy Castle). A PKCS#9 countersignature's signingTime is a
 UTCTime before 2050 and a GeneralizedTime without a fraction from 2050 on, as
 RFC 5652 section 11.3 requires
 ([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly),

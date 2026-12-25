@@ -179,6 +179,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "match_algorithm_protect"
+path = "fuzz_targets/match_algorithm_protect.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "order_names"
 path = "fuzz_targets/order_names.rs"
 test = false

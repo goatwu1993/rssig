@@ -64,6 +64,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-020](#cms-020-a-nested-signature-or-timestamp-among-the-signed-attributes-is-not-read) | A nested signature or timestamp among the signed attributes is not read | Observed | acceptance |
 | [CMS-021](#cms-021-only-an-rdp-signer-may-lack-signed-attributes) | Only an RDP signer may lack signed attributes | Observed | acceptance |
 | [CMS-022](#cms-022-a-signingtime-attribute-holds-one-value) | A signingTime attribute holds one value | Observed | acceptance |
+| [CMS-023](#cms-023-an-ess-or-cmsalgorithmprotect-attribute-is-signed-occurs-once-and-names-the-signers-algorithms) | An ESS or cmsAlgorithmProtect attribute is signed, occurs once and names the signer's algorithms | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -317,11 +318,11 @@ a SignerInfo. A repeat, and an attribute with an empty value SET, are
 countersignature or an RFC 3161 token's) either, or a second value, is
 `invalid_timestamp` at `timestamp`. A repeat of any other OID, signed or
 unsigned, passes this rule; another may still reject it (TSA-004 a second
-timestamp, CMS-019 a misplaced attribute).
+timestamp, CMS-019 a misplaced attribute, CMS-023 four more attributes).
 
 - **Status:** Decided
 - **Decided by:** owner, PR #72 (moved from TSA-004) and PR #73 (CMS-T003,
-  narrowed to the attributes the references limit); first a written choice in
+  narrowed to those RFC 5652 limits); first a written choice in
   PR #37 (CMS-T001) and PR #42 (TSA-T001); owner, PR #143 (2026-12-01, in the
   Claude conversation, CMS-T005, option A), for `--signatures any`: a repeated
   nested-signature attribute fails the file under both policies; owner, PR #435
@@ -336,10 +337,8 @@ timestamp, CMS-019 a misplaced attribute).
     `cms/SignerInformation.java:678-715`.
   - Any other OID: RFC 5652 section 5.3 sets no uniqueness rule, and section 11.4
     allows "multiple instances of the countersignature attribute", as RFC 5126
-    section 6.1.1 does of a timestamp; TSA-004 rejects more. OpenSSL also
-    limits three ESS attributes (`crypto/cms/cms_att.c:49-51`) and Bouncy
-    Castle cmsAlgorithmProtect (`cms/SignerInformation.java:588-589`); rssig
-    limits none of them yet (CMS-T013).
+    section 6.1.1 does of a timestamp; TSA-004 rejects more. CMS-023 has
+    four of those another RFC limits; the rest stay unknown (CMS-011).
   - An empty value SET: a written choice where the RFC sets no minimum, since
     an attribute without a value states nothing.
   - The nested-signature attribute: a written choice. No RFC covers it, and the
@@ -410,10 +409,12 @@ count. A primary of another version fails the file under `--signatures all` and
 An unknown attribute's value is kept as opaque DER and does not affect
 verification, whatever the length of its OID. Its OID must still be a valid,
 minimally encoded OBJECT IDENTIFIER: a subidentifier starting with 0x80 is
-`invalid_signature` at `cms`, signed or unsigned.
+`invalid_signature` at `cms`, signed or unsigned. The four attributes of CMS-023
+are not unknown ones.
 
 - **Status:** Decided
-- **Decided by:** written choice, PR #24 (LIB-T002) and PR #37 (CMS-T001)
+- **Decided by:** written choice, PR #24 (LIB-T002) and PR #37 (CMS-T001);
+  owner, PR #375 (2026-12-23, CMS-T013: CMS-023's attributes are judged)
 - **Pins:** acceptance
 - **Sources:**
   - X.690 section 8.19.2: a subidentifier is encoded in the fewest octets.
@@ -622,8 +623,7 @@ Only the signature that carries it fails, so under `--signatures any` another
 may pass the file (POLICY-001). It is set aside before the timestamp and
 certificate-path work that would follow, so a budget only that work would
 exhaust no longer fails the file (owner, PR #302, 2026-12-16, option A). Other
-attributes are CMS-011's and CMS-020's; ESS and cmsAlgorithmProtect ones are
-CMS-T013's question.
+attributes are CMS-011's, CMS-020's and CMS-023's.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -756,6 +756,46 @@ once"), whether the value is the publisher's or its token's.
 - **Unit tests:**
   `a_second_signing_time_sets_a_signature_aside_before_its_paths` and
   `a_second_signing_time_is_judged_after_the_signers_own_checks` in
+  `engine/src/tests/cms_audit.rs`.
+
+### CMS-023: An ESS or cmsAlgorithmProtect attribute is signed, occurs once and names the signer's algorithms
+
+In every SignerInfo rssig verifies, a signingCertificate, signingCertificateV2,
+receiptRequest or cmsAlgorithmProtect attribute sits among the signed
+attributes, once, with one value. A cmsAlgorithmProtect names the SignerInfo's
+digest and signature algorithms by the same OIDs and parameters; NULL parameters
+are the same as none. Anything else is `invalid_signature` at `cms`; in a
+timestamp's signer, `invalid_timestamp` at `timestamp`.
+
+It is judged after the signature's timestamp and both certificate paths, so it
+spares no budgeted work and an earlier failure stays the error, but before a CRL
+source is asked (CRL-011); the signer comes before its timestamp's. Which
+certificate a signingCertificate names is not checked. A file refused only for
+size (LIMIT-007), or because an earlier file closed the CRL source (CRL-039),
+can pass where this rule refuses a signature or file.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #375 (2026-12-23, CMS-T013: "Also repeats and
+  algorithms") and PR #482 (2026-12-25, in the Claude conversation, "Allow for
+  CMS-023"; for a later file, by size and by CRL source, "Allow, CMS-023 only")
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 2634 sections 1.3.4 and 5.4, RFC 5035 sections 3 and 5 and RFC 6211
+    section 2: signed, one instance, one value. RFC 6211 section 3.1: where an
+    algorithm is not the same "(modulo encoding), then signature validation MUST
+    fail"; section 3 leaves NULL against absent parameters to the implementer.
+  - OpenSSL holds the first three to it (`crypto/cms/cms_att.c:49-51`, checked at
+    `:213-232`), in the signers CMS-019 names, and does not read
+    cmsAlgorithmProtect.
+  - Bouncy Castle holds cmsAlgorithmProtect to it
+    (`cms/SignerInformation.java:585-605`), takes NULL as absent
+    (`cms/CMSUtils.java:200-220`) and does not limit the first three. So rssig
+    rejects more than either.
+- **Unit tests:** `each_guarded_attribute_is_signed_once_with_one_value`,
+  `an_algorithm_protection_names_the_signers_algorithms`,
+  `a_guarded_attribute_spares_none_of_a_signatures_work`,
+  `a_guarded_attribute_hides_no_other_error` and
+  `a_guarded_attribute_leaves_the_crl_source_open_for_a_later_file` in
   `engine/src/tests/cms_audit.rs`.
 
 ## Tier 3: result diagnostics

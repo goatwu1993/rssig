@@ -749,19 +749,16 @@ that.
 ### CMS
 
 - [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
-  Sixteen findings, six finished on their own (F2 done as CMS-018 in
+  Sixteen findings, eight finished on their own (F2 done as CMS-018 in
   PR #291, CMS-T009; F1 done as CMS-010's version rule in PR #292, CMS-T010;
   F3 done as PE-008 in PR #294, PE-T005, which also corrected POLICY-002's
   and PE-004's Sources; F4 done as CMS-019 in PR #302, CMS-T011; F7 done in CMS-008 in
-  PR #389, CMS-T017; F14 done in CMS-009 in PR #435, CMS-T022). The rest:
+  PR #389, CMS-T017; F14 done in CMS-009 in PR #435, CMS-T022; F5 and F6
+  done as CMS-023, CMS-T013). The rest:
   wrong "Decided by" labels, references described wrongly (LIMIT-001's
   bounds), unrecorded departures (CMS-003, the SpcSpOpusInfo profile) and drifted citations. No verdict
-  changes. F5 and F6 now belong to CMS-T013, and F8 to
-  CMS-T015: F8 stays here if CMS-T015 has not merged first.
+  changes. F8 now belongs to CMS-T015, and stays here if that has not merged first.
   Detail in [cms-t012.md](docs/tasks/cms-t012.md).
-- [ ] **CMS-T013** fix: Reject a misplaced or repeated ESS or cmsAlgorithmProtect attribute, and one that names other algorithms.
-  Owner decision (PR #375): "Also repeats and algorithms" (2026-12-23), not the recommended option: it needs new parsing. Changes
-  CMS-011 and CMS-009 (both Decided) and CMS-019 (Observed). Detail in [cms-t013.md](docs/tasks/cms-t013.md).
 - [ ] **CMS-T015** fix: Match a signer's issuer name as OpenSSL compares names.
   Owner decision (PR #375): "Match like OpenSSL (Recommended)" (2026-12-23); it changes CMS-003 and CMS-004 (both Decided).
   Detail in [cms-t015.md](docs/tasks/cms-t015.md).

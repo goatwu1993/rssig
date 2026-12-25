@@ -65,8 +65,8 @@ not try that reading.
   under `tests/fixtures/` holds either attribute's OID (read on 2026-12-23),
   so each such token lacks both, `good-rfc3161.exe`'s among them.
 - A legacy countersignature has no such rule.
-- CMS-T013 rules where these attributes may sit and that they may not repeat;
-  this task is their presence in a token. One reader serves both.
+- CMS-023 rules where these attributes may sit and that they may not repeat;
+  this task is their presence in a token and what they name.
 
 ## Where to judge
 
