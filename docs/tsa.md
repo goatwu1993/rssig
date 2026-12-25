@@ -539,9 +539,3 @@ timeStamping`, `TSA EKU must be critical under --require-critical-tsa-eku`.
     or without the policy, so the reason does not depend on it. OpenSSL reports one purpose failure for
     either (`v3_purp.c:1149-1157`); Bouncy Castle checks criticality first
     (`TSPUtil.java:181-191`), with distinct messages only.
-
-## Candidate rules
-
-Unnumbered. `tests/decision-claims.json` assigns these cases here until they name an entry.
-
-- `attach`: cases that pin an existing TSA entry but do not name it yet: every format's RFC 3161 and countersignature success controls, including the legacy countersignature (TSA-007).
