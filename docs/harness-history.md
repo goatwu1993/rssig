@@ -561,6 +561,18 @@ one that failed while the bug is still there.
 - Decided without asking: a tracked file says a run is handled. A GitHub issue
   would need `issues: write`, and a later green run shows no fix (BUILD-T047).
 
+### 23: the repository checks run on the merge before it is made (2026-12-25)
+
+BUILD-T070. #443 added a check and #449 a text that fails it; each passed
+alone, and main went red (repaired in #459).
+
+- What a session does differently: `scripts/merge-check.sh` runs just before
+  the squash (pr-maintenance, "Merge"). A rebase is still not needed because
+  main has moved, only when this fails or GitHub reports a conflict.
+- Decided without asking: a script and not a CI job, since a run sees the main
+  of its own start; three suites of checks, not the run of every case, which
+  took longer than all the rest.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

@@ -1108,11 +1108,8 @@ that.
   first). GitHub runs `actions/checkout`, `actions/cache` and `actions/upload-artifact` on Node.js 24 instead and warns.
   The pins are also in `tests/repository/build_cache.rs`. Found in BUILD-T008.
 - [ ] **BUILD-T069** build: Have `make pr-check` report a milestone-file conflict that GitHub sees.
-  It merges with the clone's git, which applies `merge=union` of `.gitattributes`; GitHub does not, so `make pr-check`
-  says no rebase is needed while the pull request is in conflict and CI does not run. Found on PR #444 (BUILD-T008).
-- [ ] **BUILD-T070** build: Run the repository tests on a pull request merged with current main before it merges.
-  The latest main stays not needed, but a new check and a text that fails it can merge apart and turn main red, as
-  #443 and #449 did (repaired in #459). One more check is not asked first (`owner-question`). Found in TEST-T054.
+  It merges with the clone's git, which applies `merge=union` of `.gitattributes`; GitHub does not, so it says no rebase
+  is needed while there is a conflict and CI does not run (PR #444). `scripts/merge-check.sh` merges the same way.
 - [ ] **BUILD-T071** build: Check what the first weekly, overlapping, waiting and failing fuzz runs show.
   None since BUILD-T043 and BUILD-T047 had happened when BUILD-T045 merged; the next weekly one is due 2026-12-28.
   Detail in [build-t071.md](docs/tasks/build-t071.md).
@@ -1554,8 +1551,8 @@ that.
   `docs/decisions.md`, "Length and shape", says never to cut a source and gives 250 words: PR #435 could not keep both.
   It also found a Decided entry wrong on main: say whether a trim corrects it with the owner's answer, or opens a task.
 - [ ] **DOC-T066** docs: Say whether a head red from main's own failure rebases once main is repaired.
-  `pr-maintenance` has a rebase only when GitHub reports a conflict. PR #462 had none and rebased over #459, the repair
-  of main's width check, so that its CI could pass. Waits for BUILD-T070, which changes that sentence.
+  `pr-maintenance` has a rebase only for a conflict or a `scripts/merge-check.sh` that fails. PR #462 had neither and
+  rebased over #459, the repair of main's width check, so that its CI could pass.
 - [ ] **DOC-T068** docs: Decide whether one prompt may take the owner's open questions past three (owner decision).
   `coordinate-release` allows three open at once and `owner-question` up to four in one prompt, which the coordinator
   cannot count before it is asked. Cap a prompt, or say that the limit only holds back new sessions.

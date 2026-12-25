@@ -5,7 +5,7 @@
 //! MSRV and the packaged files), the task-tracking files (`tasks`), the forms of a description and of a
 //! task document (`forms`) and the
 //! development commands (`cycle`: `make help`, `make quick`, bare `make`;
-//! `pr_check`: `make pr-check`; `toolchain`: the note on an old toolchain), when
+//! `pr_check`: `make pr-check`; `merge_check`: `scripts/merge-check.sh`; `toolchain`: the note on an old toolchain), when
 //! CI tests macOS (`ci`) and what its build cache holds (`build_cache`). See
 //! `docs/testing.md`, "Repository checks".
 //!
@@ -45,6 +45,8 @@ mod harness;
 mod links;
 #[path = "repository/lint_doc.rs"]
 mod lint_doc;
+#[path = "repository/merge_check.rs"]
+mod merge_check;
 #[path = "repository/milestones.rs"]
 mod milestones;
 #[path = "repository/moved_assertions.rs"]
