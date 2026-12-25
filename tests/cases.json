@@ -28385,7 +28385,8 @@
       }
     },
     {
-      "id": "navx-good",
+      "id": "navx-004-trusted",
+      "decision": "NAVX-004",
       "input": "good.navx",
       "command": [
         "verify",
@@ -28422,7 +28423,8 @@
       }
     },
     {
-      "id": "navx-good-navx-sha384",
+      "id": "navx-004-sha384",
+      "decision": "NAVX-004",
       "input": "good-navx-sha384.navx",
       "command": [
         "verify",
@@ -28457,7 +28459,8 @@
       }
     },
     {
-      "id": "navx-good-navx-sha512",
+      "id": "navx-004-sha512",
+      "decision": "NAVX-004",
       "input": "good-navx-sha512.navx",
       "command": [
         "verify",
@@ -28725,7 +28728,8 @@
       }
     },
     {
-      "id": "navx-independent",
+      "id": "navx-004-independent-jsign",
+      "decision": "NAVX-004",
       "input": "navx-independent-jsign.navx",
       "command": [
         "verify",
@@ -28758,7 +28762,8 @@
       }
     },
     {
-      "id": "navx-independent-digest",
+      "id": "navx-001-independent-tampered-payload",
+      "decision": "NAVX-001",
       "input": "bad-navx-independent-digest.navx",
       "command": [
         "verify",
@@ -28919,7 +28924,8 @@
       }
     },
     {
-      "id": "navx-block",
+      "id": "navx-002-opening-block-marker",
+      "decision": "NAVX-002",
       "input": "bad-navx-block.navx",
       "command": [
         "verify",
@@ -28949,7 +28955,8 @@
       }
     },
     {
-      "id": "navx-header",
+      "id": "navx-002-closing-header-marker",
+      "decision": "NAVX-002",
       "input": "bad-navx-header.navx",
       "command": [
         "verify",
@@ -28979,7 +28986,8 @@
       }
     },
     {
-      "id": "navx-size",
+      "id": "navx-002-content-size",
+      "decision": "NAVX-002",
       "input": "bad-navx-size.navx",
       "command": [
         "verify",
@@ -29009,7 +29017,8 @@
       }
     },
     {
-      "id": "navx-offset",
+      "id": "navx-002-block-offset",
+      "decision": "NAVX-002",
       "input": "bad-navx-offset.navx",
       "command": [
         "verify",
@@ -29039,7 +29048,8 @@
       }
     },
     {
-      "id": "navx-trailer",
+      "id": "navx-002-closing-block-marker",
+      "decision": "NAVX-002",
       "input": "bad-navx-trailer.navx",
       "command": [
         "verify",
@@ -29069,7 +29079,8 @@
       }
     },
     {
-      "id": "navx-trailing",
+      "id": "navx-002-trailing-data",
+      "decision": "NAVX-002",
       "input": "bad-navx-trailing.navx",
       "command": [
         "verify",
@@ -29099,7 +29110,36 @@
       }
     },
     {
-      "id": "navx-truncated",
+      "id": "navx-002-trailing-data-integrity-only",
+      "decision": "NAVX-002",
+      "input": "bad-navx-trailing.navx",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_navx",
+                "stage": "navx",
+                "title": "Invalid NAVX container",
+                "message": "invalid NAVX signature block markers"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "navx-002-truncated-header",
+      "decision": "NAVX-002",
       "input": "bad-navx-truncated.navx",
       "command": [
         "verify",
@@ -29129,7 +29169,8 @@
       }
     },
     {
-      "id": "navx-sip-type",
+      "id": "navx-003-cab-data-type",
+      "decision": "NAVX-003",
       "input": "bad-navx-sip-type.navx",
       "command": [
         "verify",
@@ -29159,7 +29200,8 @@
       }
     },
     {
-      "id": "navx-sip-version",
+      "id": "navx-003-sip-version",
+      "decision": "NAVX-003",
       "input": "bad-navx-sip-version.navx",
       "command": [
         "verify",
@@ -29189,7 +29231,8 @@
       }
     },
     {
-      "id": "navx-sip-uuid",
+      "id": "navx-003-sip-uuid",
+      "decision": "NAVX-003",
       "input": "bad-navx-sip-uuid.navx",
       "command": [
         "verify",
@@ -29219,7 +29262,36 @@
       }
     },
     {
-      "id": "navx-sip-reserved",
+      "id": "navx-003-sip-uuid-integrity-only",
+      "decision": "NAVX-003",
+      "input": "bad-navx-sip-uuid.navx",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "title": "Malformed CMS data",
+                "message": "invalid NAVX SIP UUID"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "navx-003-sip-reserved",
+      "decision": "NAVX-003",
       "input": "bad-navx-sip-reserved.navx",
       "command": [
         "verify",
@@ -29342,7 +29414,8 @@
       }
     },
     {
-      "id": "navx-digest",
+      "id": "navx-001-tampered-payload",
+      "decision": "NAVX-001",
       "input": "bad-navx-digest.navx",
       "command": [
         "verify",
@@ -29441,7 +29514,8 @@
       }
     },
     {
-      "id": "navx-unsigned",
+      "id": "navx-005-no-signature-block",
+      "decision": "NAVX-005",
       "input": "unsigned.navx",
       "command": [
         "verify",
@@ -31442,7 +31516,8 @@
       }
     },
     {
-      "id": "navx-framing-before-digest",
+      "id": "navx-006-trailing-data-before-digest",
+      "decision": "NAVX-006",
       "input": "bad-navx-framing-and-digest.navx",
       "command": [
         "verify",
