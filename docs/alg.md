@@ -28,7 +28,7 @@ Digest and signature algorithms, SHA-1 and its explicit opt-in, key types and si
 - Microsoft, [BlockMap](https://learn.microsoft.com/en-us/uwp/schemas/blockmapschema/element-blockmap) (Microsoft Learn, UWP package block map schema, `ms.date` 2017-04-05, read 2026-12-15).
 - RFC 3370 section 3.2 (RSA PKCS #1 v1.5 in CMS), RFC 5754 sections 2 and 3.2 (SHA-2 and RSA with SHA-2 in CMS) and RFC 5758 section 3.2 (ECDSA with SHA-2).
 
-The SignTool page states no rule for verifying a SHA-1 file digest, no minimum RSA key size and no list of signature algorithms, so ALG-001, ALG-002, ALG-004 and ALG-005 are Observed: what rssig does, pinned so that a change shows. The BlockMap page lists the hash methods a block map may name, which settles ALG-003. The references the crypto rules owe a comparison with (OpenSSL 3a3f1356 and bc-java e03fee0b, [decisions.md](decisions.md#entry-format)) were not reachable from the session that numbered this index, so none of ALG-001 to ALG-005 cites a line of either; ALG-T011 does the comparison for ALG-001, ALG-002, ALG-004 and ALG-005. ALG-006 to ALG-008 were compared with both when they were added.
+The SignTool page states no rule for verifying a SHA-1 file digest, no minimum RSA key size and no list of signature algorithms, and OpenSSL 3a3f1356 and bc-java e03fee0b each accept by default some of what ALG-001, ALG-002, ALG-004 and ALG-005 reject. So those four are Observed: what rssig does, narrower than either reference, pinned so that a change shows. The BlockMap page lists the hash methods a block map may name, which settles ALG-003.
 
 ## Order
 
@@ -108,7 +108,21 @@ that digests with SHA-256 needs no opt-in.
     SignerInfo's digest, by what it signs), `engine/src/verify/timestamp.rs`
     (`verify_timestamp`: the messageImprint),
     `src/cli/verify.rs` (the flag).
-  - References: not compared (Sources above, ALG-T011).
+  - OpenSSL 3a3f1356 accepts it with no option. It fetches a digest by its OID,
+    for a CMS content (`crypto/cms/cms_lib.c:398-407`), a SignerInfo with signed
+    attributes (`crypto/cms/cms_sd.c:1333-1351`), a token's signer
+    (`crypto/pkcs7/pk7_doit.c:1135`) and a messageImprint
+    (`crypto/ts/ts_rsp_verify.c:470-475`), and the default provider has SHA-1 (`providers/defltprov.c:99`). The
+    security level rates SHA-1 at 63 bits (`crypto/x509/x509_set.c:250-256`), but
+    judges only certificates (`crypto/x509/x509_vfy.c:222-247`) and is unset by
+    default (`crypto/x509/x509_vpm.c:382`).
+  - bc-java e03fee0b accepts it with no option:
+    `pkix/src/main/java/org/bouncycastle/operator/bc/BcDefaultDigestProvider.java:54-60`
+    (its lightweight API) and `operator/jcajce/OperatorHelper.java:383-421` (its
+    JCA one) for a SignerInfo's digest, and `ALLOWED` in
+    `pkix/src/main/java/org/bouncycastle/tsp/TSPAlgorithms.java:51` for a
+    messageImprint's, which a caller or a property can narrow
+    (`TimeStampToken.java:316-360`).
 - **Unit tests:** `cab_sha1_denied`, `cab_sha1_allowed` (`tests/cli/cab.rs`),
   `good_sha1`, `sha1_explicit_opt_in` (`tests/cli/msi.rs`), `navx_sha1_denied`,
   `navx_sha1_allowed`, `powershell_sha1_denied`, `powershell_sha1_allowed`,
@@ -160,7 +174,19 @@ read the option.
     provides 112 bits of security strength, a 1024-bit one at most 80. The SignTool
     page (Sources above) states no minimum RSA key size, so the minimum is
     rssig's own choice, and it rejects a file that Windows may accept.
-  - References: not compared (Sources above, ALG-T011).
+  - OpenSSL 3a3f1356 has no minimum by default. `CMS_SignerInfo_verify`
+    (`crypto/cms/cms_sd.c:1303-1392`) checks no key size. `X509_verify_cert`
+    compares each key's security bits with the security level
+    (`crypto/x509/x509_vfy.c:386`, `:237`, `check_key_level` at `:4322-4343`),
+    which is unset, so no check, unless the caller sets it
+    (`crypto/x509/x509_vpm.c:382`). Level 2 asks for 112 bits, the strength
+    OpenSSL gives a 2048-bit key (`crypto/rsa/rsa_lib.c:307-308`).
+  - bc-java e03fee0b has no minimum by default:
+    `core/src/main/java/org/bouncycastle/crypto/params/RSAKeyParameters.java:46-97`
+    sets a maximum size and no minimum, and the strength that
+    `crypto/engines/RSACoreEngine.java:46` reports is judged by constraints,
+    of which there are none unless configured
+    (`crypto/CryptoServicesRegistrar.java:526-547`).
 - **Unit tests:** `independent_signtool` (`tests/cli/msi.rs`: asserts
   `details.key_bits` 1024 and `details.minimum_key_bits` 2048).
 - **Note:** The case is an unmodified jsign test resource,
@@ -236,7 +262,20 @@ or not `--allow-sha1` is given.
     stronger validate on Windows 11 and Windows 10 from the November 2022
     update. Neither lists the digests Windows verifies, so the table is
     rssig's own, narrower than RFC 5754's (SHA-224 is left out).
-  - References: not compared (Sources above, ALG-T011).
+  - Both references reject a SignerInfo's digest OID they do not know, as the
+    cases' is, and both accept SHA-224, SHA-3 and MD5 beside an RSA signature,
+    which rssig rejects. OpenSSL 3a3f1356 fetches the digest by its OID
+    (`crypto/cms/cms_sd.c:1333-1351`) from the default provider
+    (`providers/defltprov.c:99-164`), and its RSA verification allows them
+    (`providers/common/digest_to_nid.c:43-55`,
+    `providers/common/securitycheck_default.c:23-31`). bc-java e03fee0b has them in
+    `pkix/src/main/java/org/bouncycastle/operator/bc/BcDefaultDigestProvider.java:50-226`
+    and pairs them with RSA in
+    `pkix/src/main/java/org/bouncycastle/operator/DefaultSignatureAlgorithmIdentifierFinder.java:104-158`.
+  - An unknown OID that only the SignedData's digestAlgorithms lists fails in
+    OpenSSL (`crypto/cms/cms_lib.c:398-407`), as in rssig, and not in Bouncy
+    Castle, whose `SignerInformation.java:357-508` does not read that list.
+  - Whether rssig should take more is ALG-T017.
 - **Unit tests:** `unsupported_digest` (`tests/cli/pe.rs`,
   `tests/cli/msi.rs`).
 - **Note:** The cases give a SignerInfo the digest OID
@@ -293,7 +332,25 @@ and CRL-003.
   - The SignTool page (Sources above) lists no signature algorithms Windows
     verifies; the set is rssig's own, and it rejects what Windows may accept
     (DSA, other curves, RSA-PSS).
-  - References: not compared (Sources above, ALG-T011).
+  - Both references accept more. For a CMS signer with an RSA key, OpenSSL
+    3a3f1356 takes `rsaEncryption`, any `...WithRSAEncryption` it knows whatever
+    digest it names, and RSA-PSS (`crypto/cms/cms_rsa.c:253-277`); for an EC or
+    DSA key it does not read the identifier (`crypto/cms/cms_sd.c:238-275`). For
+    a timestamp token's signer it reads the identifier for no key, and an
+    `rsaEncryption` key's signature is PKCS#1 v1.5 (`PKCS7_signatureVerify`,
+    `crypto/pkcs7/pk7_doit.c:1056-1177`). bc-java e03fee0b takes RSA, RSA-PSS,
+    DSA, ECDSA on other curves and more
+    (`pkix/src/main/java/org/bouncycastle/cms/DefaultCMSSignatureAlgorithmNameGenerator.java:67-276`),
+    `id-ecPublicKey` as an ECDSA identifier included (`:165`).
+  - An identifier that names another digest than the signer's: OpenSSL verifies
+    with the signer's digest (`crypto/cms/cms_sd.c:1363`, `:1508`). Bouncy Castle
+    verifies with the identifier's (`:352-359` of the file above), but for a
+    signer without signed attributes its JCA API uses the signer's too
+    (`SignerInformation.java:479-493`, `operator/jcajce/OperatorHelper.java:494-525`).
+    So with signed attributes no one signature verifies in both, and without
+    them, a form rssig reads in an RDP file, both accept what rssig rejects.
+  - Which of the algorithms and forms both accept rssig should take is ALG-T017;
+    RSA-PSS is ALG-T003.
 - **Unit tests:** `unsupported_signature`, `bad_signature_digest_algorithm`
   (`tests/cli/pe.rs`, `tests/cli/msi.rs`).
 - **Note:** CMS-002's `invalid_signature` covers the key's type and the

@@ -73,7 +73,7 @@ that.
 | `PATH` | `PATH-T082` | PATH-T081 fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
-| `ALG` | `ALG-T017` | ALG-T016 docs: Trim the ALG entries over the word limit |
+| `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
 | `LIMIT` | `LIMIT-T076` | LIMIT-T075 fix: Settle the error of a CRL signer's search at a limit before a ninth try (owner decision) |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
@@ -747,6 +747,9 @@ that.
   the next free number after Observed entries. A reindex PR renumbers them, their
   cases, fixtures and tests; a reindex is the agent's call, decided and reported
   (AGENTS.md, "Ask the owner first").
+- [ ] **ALG-T017** feat: Decide which digests and signature algorithms of both references to accept (owner decision).
+  Both verify, among others, SHA-224, SHA-3, MD5, DSA, `id-ecPublicKey` as an ECDSA identifier, ECDSA on other
+  curves, and a bare signer's identifier naming another digest (ALG-004, ALG-005). First find which signed files use.
 - [ ] **ALG-T005** test: Pin that a signer whose key is DSA or P-192 fails its signature.
   The limbo triage judges `webpki::forbidden-dsa-leaf` and
   `webpki::forbidden-p192-leaf` not applicable because rssig verifies a
@@ -1422,17 +1425,8 @@ that.
 
 ### ALG
 
-- [ ] **ALG-T011** docs: Compare ALG-001, ALG-002, ALG-004 and ALG-005 with OpenSSL 3a3f1356 and bc-java e03fee0b.
-  The session that numbered the index (ALG-T002) could not read either source: its
-  network policy refused `git.openssl.org` and every GitHub repository but rssig's. So
-  the four entries cite no line of a reference. Read OpenSSL's `CMS_verify` and
-  `X509_verify_cert` (security level) and Bouncy Castle's `SignerInformation.verify` and
-  its digest and signature finders, add the lines to each entry's Sources, record where a
-  reference accepts what rssig rejects, and promote an entry to Decided where the
-  references agree with it ([docs/alg.md](docs/alg.md#sources)).
 - [ ] **ALG-T016** docs: Trim the ALG entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
-  ALG-T011 adds to the Sources of four of them; either may go first, and the second takes what is left.
 
 ### POLICY
 
