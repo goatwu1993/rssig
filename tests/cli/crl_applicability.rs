@@ -1372,6 +1372,37 @@ fn crl_a_listing_in_an_authenticated_crl_counts_even_with_a_malformed_aki() {
     revocation_failure(&output, "certificate_revoked", "Certificate revoked");
 }
 
+/// CRL-005: the root signed each CRL, so one whose authorityKeyIdentifier has a
+/// field the decoder drops is used, alone, to clear and to revoke; one whose
+/// identifier does not decode decides nothing alone, whatever it lists.
+#[test]
+fn crl_005_a_crl_whose_aki_has_a_dropped_field_is_used() {
+    for tags in ["1-0-2", "1-0", "0-0", "1-1-2"] {
+        let output = run_alone(&format!("crl-root-aki-fields-{tags}.crl"));
+        expect_success(&output);
+        let trust = &output.json["results"][0]["signatures"][0]["trust"];
+        assert_eq!(trust["revocation"]["status"], "good", "{tags}");
+        let output = run_alone(&format!("crl-root-aki-fields-{tags}-revoked.crl"));
+        revocation_failure(&output, "certificate_revoked", "Certificate revoked");
+    }
+    for crl in [
+        "crl-root-aki-fields-1-2-0.crl",
+        "crl-root-aki-fields-1-2-0-revoked.crl",
+        "crl-root-aki-fields-0-1-2-2.crl",
+        "crl-root-aki-fields-0-1-2-2-revoked.crl",
+        "crl-root-malformed-aki.crl",
+        "crl-root-malformed-aki-revoked.crl",
+    ] {
+        let output = run_alone(crl);
+        revocation_failure(&output, "invalid_crl", "Invalid CRL");
+        let details = &output.json["results"][0]["error"]["details"];
+        assert_eq!(
+            details["reason"], "malformed_authority_key_identifier",
+            "{crl}"
+        );
+    }
+}
+
 /// CRL-T004: a self-issued key rollover. The chain verifies without
 /// revocation. With CRLs that carry no authorityKeyIdentifier nothing tells
 /// the two same-name issuers' CRLs apart: OpenSSL and BoringSSL reject (CRL

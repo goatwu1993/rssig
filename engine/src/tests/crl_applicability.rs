@@ -443,6 +443,45 @@ fn aki_value(id: &[u8]) -> Vec<u8> {
     .unwrap()
 }
 
+/// CRL-005: authorityKeyIdentifier values with a field out of order or
+/// repeated, by the tags in the order they stand: `[0]` keyIdentifier (the test
+/// root's, but another key's where it repeats), `[1]` authorityCertIssuer (the
+/// test root's name, but another where it repeats) and `[2]`
+/// authorityCertSerialNumber (the test root's, 1, but 2 where it repeats).
+fn misordered_akis() -> [(&'static str, Vec<u8>); 6] {
+    let issuer = |name: &str| {
+        let name = Name::from_str(name).unwrap().to_der().unwrap();
+        tlv(0xa1, &tlv(0xa4, &name))
+    };
+    let key = tlv(0x80, &ski(&identity().root));
+    let other_key = tlv(0x80, &[0xaa; 20]);
+    let root = issuer("CN=rssig test root");
+    let other_issuer = issuer("CN=unrelated test root");
+    let serial = tlv(0x82, &[1]);
+    let other_serial = tlv(0x82, &[2]);
+    [
+        ("1-0-2", seq(&[root.clone(), key.clone(), serial.clone()])),
+        ("1-0", seq(&[root.clone(), key.clone()])),
+        ("0-0", seq(&[key.clone(), other_key])),
+        ("1-1-2", seq(&[root.clone(), other_issuer, serial.clone()])),
+        ("1-2-0", seq(&[root.clone(), serial.clone(), key.clone()])),
+        ("0-1-2-2", seq(&[key, root, serial, other_serial])),
+    ]
+}
+
+/// A fresh CRL the test root signed, with this authorityKeyIdentifier value.
+fn root_crl_with_aki(aki: Vec<u8>, revoked: Option<Vec<x509_cert::crl::RevokedCert>>) -> Vec<u8> {
+    crl_full(
+        "CN=rssig test root",
+        &identity().root_key,
+        NOW - 100,
+        Some(NOW + 1000),
+        Some(aki),
+        vec![],
+        revoked,
+    )
+}
+
 /// IDP whose distributionPoint fullName is one URI.
 pub(super) fn idp_named_point(uri: &str) -> Vec<u8> {
     seq(&[single_uri_point(uri)])
@@ -1594,6 +1633,23 @@ fn regenerate_crl_fixtures() {
 pub(super) fn write(out: &mut Generated) {
     for (name, bytes) in crls() {
         out.put(name, bytes);
+    }
+    for (tags, aki) in misordered_akis() {
+        out.put(
+            format!("crl-root-aki-fields-{tags}.crl"),
+            root_crl_with_aki(aki.clone(), None),
+        );
+        out.put(
+            format!("crl-root-aki-fields-{tags}-revoked.crl"),
+            root_crl_with_aki(
+                aki,
+                Some(vec![x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(2u32),
+                    revocation_date: tm(NOW - 50),
+                    crl_entry_extensions: None,
+                }]),
+            ),
+        );
     }
     out.put(
         "crl-root-other-ski.der",

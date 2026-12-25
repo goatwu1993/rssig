@@ -690,9 +690,6 @@ that.
   `X` (key 2), a clean CRL of each key. Predict each outcome exactly, and
   correct the variant's comment and `docs/testing.md`.
 
-- [ ] **CRL-T145** fix: Keep using a CRL whose authorityKeyIdentifier has a field the decoder drops, and pin it.
-  Owner decision (PR #402): "Keep using it (Recommended)" (2026-12-24). Record it in CRL-005 (Decided), pin which forms are used and
-  which are refused, and complete CRL-067's `tasn_dec.c` citation. Detail in [crl-t145.md](docs/tasks/crl-t145.md).
 - [ ] **CRL-T147** fix: Fail closed where OpenSSL finds a name of a CRL equal and rssig keeps it apart.
   Owner decision (PR #429): fail closed in all four ways; the fourth is a revoking full CRL whose issuer name only OpenSSL finds
   equal to the certificate's, which rssig skips beside a clean CRL and OpenSSL can revoke by. Changes CRL-010 and CRL-041 (Decided)

@@ -171,6 +171,19 @@
         "crl-016-stale-crl-revocation-beside-fresh-crl-is-ignored",
         "crl-016-stale-crl-revocation-alone-is-expired",
         "crl-005-malformed-aki-crl-revocation-beside-good-crl-revokes",
+        "crl-005-aki-fields-1-0-2-crl-alone-clears",
+        "crl-005-aki-fields-1-0-2-crl-alone-revokes",
+        "crl-005-aki-fields-1-0-crl-alone-clears",
+        "crl-005-aki-fields-1-0-crl-alone-revokes",
+        "crl-005-aki-fields-0-0-crl-alone-clears",
+        "crl-005-aki-fields-0-0-crl-alone-revokes",
+        "crl-005-aki-fields-1-1-2-crl-alone-clears",
+        "crl-005-aki-fields-1-1-2-crl-alone-revokes",
+        "crl-005-aki-fields-1-2-0-crl-alone-is-rejected",
+        "crl-005-aki-fields-1-2-0-crl-alone-that-lists-the-signer-is-rejected",
+        "crl-005-aki-fields-0-1-2-2-crl-alone-is-rejected",
+        "crl-005-aki-fields-0-1-2-2-crl-alone-that-lists-the-signer-is-rejected",
+        "crl-005-malformed-aki-crl-alone-that-lists-the-signer-is-rejected",
         "crl-016-superseded-crl-revocation-beside-newer-crl-is-ignored",
         "crl-016-superseded-crl-revocation-alone-revokes",
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
@@ -632,6 +645,19 @@
         "crl-016-stale-crl-revocation-beside-fresh-crl-is-ignored",
         "crl-016-stale-crl-revocation-alone-is-expired",
         "crl-005-malformed-aki-crl-revocation-beside-good-crl-revokes",
+        "crl-005-aki-fields-1-0-2-crl-alone-clears",
+        "crl-005-aki-fields-1-0-2-crl-alone-revokes",
+        "crl-005-aki-fields-1-0-crl-alone-clears",
+        "crl-005-aki-fields-1-0-crl-alone-revokes",
+        "crl-005-aki-fields-0-0-crl-alone-clears",
+        "crl-005-aki-fields-0-0-crl-alone-revokes",
+        "crl-005-aki-fields-1-1-2-crl-alone-clears",
+        "crl-005-aki-fields-1-1-2-crl-alone-revokes",
+        "crl-005-aki-fields-1-2-0-crl-alone-is-rejected",
+        "crl-005-aki-fields-1-2-0-crl-alone-that-lists-the-signer-is-rejected",
+        "crl-005-aki-fields-0-1-2-2-crl-alone-is-rejected",
+        "crl-005-aki-fields-0-1-2-2-crl-alone-that-lists-the-signer-is-rejected",
+        "crl-005-malformed-aki-crl-alone-that-lists-the-signer-is-rejected",
         "crl-016-superseded-crl-revocation-beside-newer-crl-is-ignored",
         "crl-016-superseded-crl-revocation-alone-revokes",
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
@@ -17595,7 +17621,140 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-005-malformed-aki-crl-revocation-beside-good-crl-revokes"
+        "crl-005-malformed-aki-crl-revocation-beside-good-crl-revokes",
+        "crl-005-malformed-aki-crl-alone-that-lists-the-signer-is-rejected"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-1-0-2.crl",
+      "sha256": "262e5adb27768f9f1eb887b99f20a5c67ec116d3ccbf6683ec3cd52ae0b49b9e",
+      "bytes": 254,
+      "description": "CRL-005: Fresh, correctly signed root CRL that omits serial 2 (the test signer), whose authorityKeyIdentifier holds authorityCertIssuer, keyIdentifier, authorityCertSerialNumber. Alone it is used: it clears the test signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-1-0-2-crl-alone-clears"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-1-0-2-revoked.crl",
+      "sha256": "8f77cefd8171e1835878ea265a320b8c71be9b661a0820f965bc44a82aecc448",
+      "bytes": 279,
+      "description": "CRL-005: Fresh, correctly signed root CRL that lists serial 2 (the test signer), whose authorityKeyIdentifier holds authorityCertIssuer, keyIdentifier, authorityCertSerialNumber. Alone it is used: it revokes. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-1-0-2-crl-alone-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-1-0.crl",
+      "sha256": "9816f77f3609190af4a225f1d67b42edef804aacc5e36d3cd316a1fab2af007f",
+      "bytes": 249,
+      "description": "CRL-005: Fresh, correctly signed root CRL that omits serial 2 (the test signer), whose authorityKeyIdentifier holds authorityCertIssuer, keyIdentifier. Alone it is used: it clears the test signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-1-0-crl-alone-clears"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-1-0-revoked.crl",
+      "sha256": "19d36d1705f3233f66ba36ab436dab9b0e491a87ae3689a81d4178070aef0198",
+      "bytes": 276,
+      "description": "CRL-005: Fresh, correctly signed root CRL that lists serial 2 (the test signer), whose authorityKeyIdentifier holds authorityCertIssuer, keyIdentifier. Alone it is used: it revokes. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-1-0-crl-alone-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-0-0.crl",
+      "sha256": "9c8bffd9983ff0c79e673c7b401fd7cf358f4b14145138466b0e29eda7f5d5dc",
+      "bytes": 241,
+      "description": "CRL-005: Fresh, correctly signed root CRL that omits serial 2 (the test signer), whose authorityKeyIdentifier holds keyIdentifier twice, the second another key's. Alone it is used: it clears the test signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-0-0-crl-alone-clears"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-0-0-revoked.crl",
+      "sha256": "0fa67fca93b969810c03d6c8d84c61ec6a873be355f734aa0ee678a05d0840c1",
+      "bytes": 264,
+      "description": "CRL-005: Fresh, correctly signed root CRL that lists serial 2 (the test signer), whose authorityKeyIdentifier holds keyIdentifier twice, the second another key's. Alone it is used: it revokes. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-0-0-crl-alone-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-1-1-2.crl",
+      "sha256": "a6a94025ca4ba852dcffc1a679c8b5e173c8225fa2c1c910cb4206192e370c47",
+      "bytes": 268,
+      "description": "CRL-005: Fresh, correctly signed root CRL that omits serial 2 (the test signer), whose authorityKeyIdentifier holds authorityCertIssuer twice, the second another name, then authorityCertSerialNumber. Alone it is used: it clears the test signer. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-1-1-2-crl-alone-clears"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-1-1-2-revoked.crl",
+      "sha256": "31ac745df3a4a63bff8bc0cea7b9e31791ea8550d8825787cfe2765af31ace7d",
+      "bytes": 293,
+      "description": "CRL-005: Fresh, correctly signed root CRL that lists serial 2 (the test signer), whose authorityKeyIdentifier holds authorityCertIssuer twice, the second another name, then authorityCertSerialNumber. Alone it is used: it revokes. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-1-1-2-crl-alone-revokes"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-1-2-0.crl",
+      "sha256": "54d4b32529d9e977af2c920731b68a29a8c9325d6c5cfcca30cd7bbfa677366e",
+      "bytes": 253,
+      "description": "CRL-005: Fresh, correctly signed root CRL that omits serial 2 (the test signer), whose authorityKeyIdentifier holds authorityCertIssuer, authorityCertSerialNumber, keyIdentifier. Alone it is refused as malformed. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-1-2-0-crl-alone-is-rejected"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-1-2-0-revoked.crl",
+      "sha256": "270127fab27d10a713665a552379cd962fdd940892b25116f4e44b5a01bf4815",
+      "bytes": 279,
+      "description": "CRL-005: Fresh, correctly signed root CRL that lists serial 2 (the test signer), whose authorityKeyIdentifier holds authorityCertIssuer, authorityCertSerialNumber, keyIdentifier. Alone it is refused as malformed. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-1-2-0-crl-alone-that-lists-the-signer-is-rejected"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-0-1-2-2.crl",
+      "sha256": "bff5de8364e4c45f5b1c2dd80795ae04700d9f2bb3c954810adc781a4c4eb747",
+      "bytes": 255,
+      "description": "CRL-005: Fresh, correctly signed root CRL that omits serial 2 (the test signer), whose authorityKeyIdentifier holds each field in order, then a second authorityCertSerialNumber. Alone it is refused as malformed. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-0-1-2-2-crl-alone-is-rejected"
+      ]
+    },
+    {
+      "file": "crl-root-aki-fields-0-1-2-2-revoked.crl",
+      "sha256": "fda174a58022ad30a06ce8d8fc2b497fc77e1b03e2d62e7857659a4877ed45df",
+      "bytes": 281,
+      "description": "CRL-005: Fresh, correctly signed root CRL that lists serial 2 (the test signer), whose authorityKeyIdentifier holds each field in order, then a second authorityCertSerialNumber. Alone it is refused as malformed. Deterministic public test keys.",
+      "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "crl-005-aki-fields-0-1-2-2-crl-alone-that-lists-the-signer-is-rejected"
       ]
     },
     {
