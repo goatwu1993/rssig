@@ -22,10 +22,10 @@ Asked on 2026-12-23, in the Claude conversation, in two parts:
   supported. Con: the most new security-critical matching; the URI part was
   not sized by the research." It changes PATH-022 (Observed).
 
-Part 2 is split. This task takes directoryName, PATH-T074 takes rfc822Name
-and URI ([path-t074.md](path-t074.md)): each form has its own matching rules,
-which are security-critical and reviewed better apart, and the URI form has
-not been sized.
+Part 2 is split. This task takes directoryName, PATH-T074 took rfc822Name
+and PATH-T082 takes URI ([path-t082.md](path-t082.md)): each form has its own matching rules,
+which are security-critical and reviewed better apart, each in
+a pull request.
 
 ## Today
 
@@ -79,10 +79,10 @@ not been sized.
   4.13 agree only for that
   ([what the agreement is worth](../pkits.md#triage-of-2026-12-08)). Derive their expected
   result again once the form is processed.
-- Since PATH-T073 an email name fails an rfc822Name constraint on its own, so
+- Since PATH-T073 an email name fails a constraint it breaks, so
   a processed directoryName constraint beside one uncovers no broken email
   constraint. The exemption reverses the self-issued intermediate that
-  `an_email_name_fails_under_any_email_constraint`
+  `an_intermediates_email_name_must_be_within_the_subtree`
   (`engine/src/trust/rssig_path/tests.rs`) pins as rejected.
 - **What states today's behaviour and carries no task ID.** The 4.6.16
   paragraph of [pkits.md](../pkits.md#triage-of-2026-12-08) ("both builders

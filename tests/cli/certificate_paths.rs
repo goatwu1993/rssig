@@ -2076,7 +2076,7 @@ fn bad_path_ca_empty_subtrees() {
 /// PATH-022 (PATH-T073): an emailAddress in the signer's subject, with a
 /// subjectAltName or without one, and a SmtpUTF8Mailbox in its subjectAltName
 /// fail under a root that permits another host's email names or excludes
-/// theirs, as an rfc822Name does.
+/// theirs, as an rfc822Name does (PATH-T074).
 #[test]
 fn bad_path_email_name_under_an_email_constraint() {
     for (input, root) in [
@@ -2085,6 +2085,8 @@ fn bad_path_email_name_under_an_email_constraint() {
         ("good-path-email-subject-dns-name.exe", "excluded"),
         ("good-path-smtp-utf8-mailbox.exe", "permitted"),
         ("good-path-smtp-utf8-mailbox.exe", "excluded"),
+        ("good-path-email-name.exe", "permitted"),
+        ("good-path-email-name.exe", "excluded"),
     ] {
         builder_failure(
             input,
@@ -2092,6 +2094,23 @@ fn bad_path_email_name_under_an_email_constraint() {
             "a certificate's name violates a name constraint",
             "name_constraint_violation",
         );
+    }
+}
+
+/// PATH-022 (PATH-T074): the same signers verify under a root that permits
+/// their host's email names or excludes another's.
+#[test]
+fn good_path_email_name_within_an_email_constraint() {
+    for input in [
+        "good-path-email-name.exe",
+        "good-path-email-subject.exe",
+        "good-path-smtp-utf8-mailbox.exe",
+    ] {
+        for root in ["host-permitted", "elsewhere-excluded"] {
+            let output = run(input, &format!("fixtures/path-root-email-{root}.der"));
+            assert_eq!(output.exit_code, 0, "{input} {root}: {}", output.json);
+            expect_success(&output);
+        }
     }
 }
 

@@ -12794,7 +12794,7 @@
       "file": "good-path-email-subject.exe",
       "sha256": "08eef638f3cf67ce015f64c3b5d7f89219d2354492104760aab2729ecc3364d2",
       "bytes": 2240,
-      "description": "PATH-T073 signed inert PE; email-subject: the signer of good-path-basic.exe with emailAddress=publisher@mail.invalid in its subject and no subjectAltName. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root with an rfc822Name constraint.",
+      "description": "PATH-T073 signed inert PE; email-subject: the signer of good-path-basic.exe with emailAddress=publisher@mail.invalid in its subject and no subjectAltName. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root whose rfc822Name constraint does not permit mail.invalid or excludes it.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -12805,14 +12805,34 @@
       "cases": [
         "path-022-good-email-subject",
         "path-022-bad-email-subject-not-permitted",
-        "path-022-bad-email-subject-excluded"
+        "path-022-bad-email-subject-excluded",
+        "path-022-good-email-subject-permitted"
+      ]
+    },
+    {
+      "file": "good-path-email-name.exe",
+      "sha256": "e9b2787c5fa53d93b0dbe5f76f9b7699874f258915762a7ebc7c2f9ca48f263c",
+      "bytes": 2240,
+      "description": "PATH-T074 signed inert PE; email-name: the signer of good-path-basic.exe with a subjectAltName of one rfc822Name, publisher@mail.invalid. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation under a root whose rfc822Name constraint permits mail.invalid or excludes elsewhere.invalid; certificate_chain_invalid at certificate_chain, name_constraint_violation, under one that does the reverse.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-email-name-permitted",
+        "path-022-good-email-name-not-excluded",
+        "path-022-bad-email-name-not-permitted",
+        "path-022-bad-email-name-excluded"
       ]
     },
     {
       "file": "good-path-email-subject-dns-name.exe",
       "sha256": "4f5310120de61f914b408461c4199a858bf166b6ab191b12f926dfe0c18bf7c3",
       "bytes": 2272,
-      "description": "PATH-T073 signed inert PE; email-subject-dns-name: the signer of good-path-root-name.exe (dNSName app.allowed.invalid) with emailAddress=publisher@mail.invalid in its subject. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root with an rfc822Name constraint.",
+      "description": "PATH-T073 signed inert PE; email-subject-dns-name: the signer of good-path-root-name.exe (dNSName app.allowed.invalid) with emailAddress=publisher@mail.invalid in its subject. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root whose rfc822Name constraint does not permit mail.invalid or excludes it.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -12829,7 +12849,7 @@
       "file": "good-path-smtp-utf8-mailbox.exe",
       "sha256": "8eb24ac299cfadf2530bb6e5f6bbd4e4b00d49639b023c7516527373e1bd4ced",
       "bytes": 2248,
-      "description": "PATH-T073 signed inert PE; smtp-utf8-mailbox: the signer of good-path-basic.exe with a subjectAltName holding one SmtpUTF8Mailbox (RFC 9598) at mail.invalid. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root with an rfc822Name constraint.",
+      "description": "PATH-T073 signed inert PE; smtp-utf8-mailbox: the signer of good-path-basic.exe with a subjectAltName holding one SmtpUTF8Mailbox (RFC 9598) at mail.invalid. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root whose rfc822Name constraint does not permit mail.invalid or excludes it.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -12840,7 +12860,8 @@
       "cases": [
         "path-022-good-smtp-utf8-mailbox",
         "path-022-bad-smtp-utf8-mailbox-not-permitted",
-        "path-022-bad-smtp-utf8-mailbox-excluded"
+        "path-022-bad-smtp-utf8-mailbox-excluded",
+        "path-022-good-smtp-utf8-mailbox-permitted"
       ]
     },
     {
@@ -12899,7 +12920,7 @@
       "file": "path-root-email-permitted.der",
       "sha256": "89034909333af77235c4abb9fed2b73c524c04651bbe6020d60e9327078f5db9",
       "bytes": 426,
-      "description": "PATH-T073 certificate witness/configured anchor: root-email-permitted, path-root.der with one critical nameConstraints added: a permitted rfc822Name elsewhere.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer that has an email name: certificate_chain_invalid at certificate_chain, name_constraint_violation; with good-path-basic.exe, which has none: trusted chain.",
+      "description": "PATH-T073 certificate witness/configured anchor: root-email-permitted, path-root.der with one critical nameConstraints added: a permitted rfc822Name elsewhere.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer whose email name is at mail.invalid: certificate_chain_invalid at certificate_chain, name_constraint_violation; with good-path-basic.exe, which has none: trusted chain.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -12910,14 +12931,49 @@
       "cases": [
         "path-022-bad-email-subject-not-permitted",
         "path-022-bad-smtp-utf8-mailbox-not-permitted",
-        "path-022-good-no-email-under-email-constraint"
+        "path-022-good-no-email-under-email-constraint",
+        "path-022-bad-email-name-not-permitted"
+      ]
+    },
+    {
+      "file": "path-root-email-host-permitted.der",
+      "sha256": "9e3b46150577f8b5433bbf6d29963b33272440c9a003fd21c3bcdd6f7cc9a8ad",
+      "bytes": 420,
+      "description": "PATH-T074 certificate witness/configured anchor: root-email-host-permitted, path-root.der with one critical nameConstraints added: a permitted rfc822Name mail.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer whose email name is at mail.invalid: trusted chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-email-name-permitted",
+        "path-022-good-email-subject-permitted",
+        "path-022-good-smtp-utf8-mailbox-permitted"
+      ]
+    },
+    {
+      "file": "path-root-email-elsewhere-excluded.der",
+      "sha256": "015e6f7e283769b722153aa8578636c265953e19c3021c4aed8d2c949aa9e26b",
+      "bytes": 425,
+      "description": "PATH-T074 certificate witness/configured anchor: root-email-elsewhere-excluded, path-root.der with one critical nameConstraints added: an excluded rfc822Name elsewhere.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer whose email name is at mail.invalid: trusted chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-email-name-not-excluded"
       ]
     },
     {
       "file": "path-root-email-excluded.der",
       "sha256": "858701bf10c09c2eab15d9e1bcf61b6b41c9c8977a20f437539338b15cbf7cbf",
       "bytes": 420,
-      "description": "PATH-T073 certificate witness/configured anchor: root-email-excluded, path-root.der with one critical nameConstraints added: an excluded rfc822Name mail.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer that has an email name: certificate_chain_invalid at certificate_chain, name_constraint_violation, unless a path to another configured root is valid.",
+      "description": "PATH-T073 certificate witness/configured anchor: root-email-excluded, path-root.der with one critical nameConstraints added: an excluded rfc822Name mail.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer whose email name is at mail.invalid: certificate_chain_invalid at certificate_chain, name_constraint_violation, unless a path to another configured root is valid.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -12929,7 +12985,8 @@
         "path-022-bad-email-subject-excluded",
         "path-022-bad-email-subject-beside-dns-name-excluded",
         "path-022-bad-smtp-utf8-mailbox-excluded",
-        "path-022-good-rollover-beside-a-root-with-an-email-constraint"
+        "path-022-good-rollover-beside-a-root-with-an-email-constraint",
+        "path-022-bad-email-name-excluded"
       ]
     },
     {

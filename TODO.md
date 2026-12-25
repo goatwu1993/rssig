@@ -68,9 +68,9 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T156` | CRL-T155 test: Give the retrieval fuzz target a source that names the URL a body came from |
+| `CRL` | `CRL-T157` | CRL-T156 test: Stop the revocation cross-check at a certificate whose issuer's key a path writes two ways |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
-| `PATH` | `PATH-T082` | PATH-T081 fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts |
+| `PATH` | `PATH-T083` | PATH-T082 fix: Process URI name constraints |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
@@ -304,10 +304,10 @@ that.
   signer listing it alone is refused, for an Authenticode format and for RDP.
 - [ ] **PATH-T036** fix: Exempt a self-issued certificate from pathLenConstraint and name constraints, and process directoryName constraints.
   Owner decision (PR #375): "Exempt from both (Recommended)" and, for directoryName, "Names, emails, URIs (Recommended)" (2026-12-23); the first
-  changes the rules of PATH-004 and PATH-005 (Decided). Emails and URIs are PATH-T074's. Detail in [path-t036.md](docs/tasks/path-t036.md).
-- [ ] **PATH-T074** fix: Process rfc822Name and URI name constraints.
-  Owner decision (PR #375): "Names, emails, URIs (Recommended)" (2026-12-23). Split from PATH-T036, which takes directoryName.
-  Detail in [path-t074.md](docs/tasks/path-t074.md).
+  changes the rules of PATH-004 and PATH-005 (Decided). URIs are PATH-T082's. Detail in [path-t036.md](docs/tasks/path-t036.md).
+- [ ] **PATH-T082** fix: Process URI name constraints.
+  Owner decision (PR #375): "Names, emails, URIs (Recommended)" (2026-12-23).
+  Detail in [path-t082.md](docs/tasks/path-t082.md).
 - [ ] **PATH-T077** fix: Say, and ask the owner about, what PATH-023 and PATH-039 newly accept other than at a work limit (owner decision).
   By an uncommitted probe, a path they refuse can let a file verify on a second path where it would otherwise have failed; neither entry
   says so. Detail in [path-t077.md](docs/tasks/path-t077.md).
@@ -1145,6 +1145,9 @@ that.
   releases a certificate on a removeFromCRL listing though another CRL of the issuer is usable, or that clears a
   certificate beside a refused body no older than the chosen CRL (CRL-061). Only the unit tests of `evaluate_crls`
   and the cases catch those. Found in TIME-T015.
+- [ ] **CRL-T156** test: Stop the revocation cross-check at a certificate whose issuer's key a path writes two ways.
+  `Watch.stop` matches the key's octets, so on leaf, X, X (one key, two point forms), R, with the leaf in X's CRL as
+  removeFromCRL, it predicts `Stopped`, webpki says `CertRevoked`, and a test build panics. Found by PR #478's review.
 - [ ] **CRL-T042** test: Add a `tests/cases.json` case and CLI test for a certificate listing more than 16 distribution points (CRL-024): all reach the source, and the report keeps 16 entries plus one `details.omitted` entry. Needs a fixture with a many-point certificate.
 - [ ] **CRL-T043** refactor: Bound the engine's per-point state for a certificate listing many URIs; measure again after CRL-T041. Detail in [crl-t043.md](docs/tasks/crl-t043.md).
 - [ ] **CRL-T045** feat: Decide whether the CLI reuses fetched CRLs across the files of one invocation. Detail in [crl-t045.md](docs/tasks/crl-t045.md).

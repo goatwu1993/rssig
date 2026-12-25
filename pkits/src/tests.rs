@@ -270,17 +270,15 @@ fn a_conditional_result_resolves_to_the_one_for_rssigs_capabilities() {
     assert!(!mapped.valid);
     assert_eq!(mapped.reason.as_deref(), Some("policy"));
     assert_eq!(mapped.scope(), Scope::Inputs);
-    // 4.13.27: two name forms; lacking either rejects.
+    // 4.13.27: two name forms; lacking either rejects, and since PATH-T074
+    // rssig lacks only the first.
     let forms = row(
         "4.13.27",
         "valid|invalid:directory-name-constraints+rfc822-name-constraints",
         "-|name-constraints",
         "default",
     );
-    assert_eq!(
-        forms.lacking,
-        ["directory-name-constraints", "rfc822-name-constraints"]
-    );
+    assert_eq!(forms.lacking, ["directory-name-constraints"]);
     assert_eq!(forms.reason.as_deref(), Some("name-constraints"));
     // 4.15.5: not applicable without delta CRLs.
     let delta = row("4.15.5", "valid|n/a:delta-crls", "-|-", "default");

@@ -46,7 +46,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-019](#path-019-a-distrusted-key-fails-the-path) | A distrusted key fails the path | Observed | acceptance |
 | [PATH-020](#path-020-validity-times-are-read-in-whole-seconds-from-1970) | Validity times are read in whole seconds from 1970 | Observed | acceptance |
 | [PATH-021](#path-021-an-unsupported-signature-algorithm-names-the-algorithm-or-the-key) | An unsupported signature algorithm names the algorithm or the key | Observed | diagnostics |
-| [PATH-022](#path-022-only-dns-and-ip-name-constraints-are-processed) | Only DNS and IP name constraints are processed | Observed | acceptance |
+| [PATH-022](#path-022-dns-ip-and-email-name-constraints-are-processed) | DNS, IP and email name constraints are processed | Decided | acceptance |
 | [PATH-023](#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | A name constraint outside RFC 5280's syntax fails the path | Observed | acceptance |
 | [PATH-024](#path-024-a-path-holds-at-most-six-intermediates) | A path holds at most six intermediates | Observed | acceptance |
 | [PATH-025](#path-025-a-search-reports-its-most-specific-failure) | A search reports its most specific failure | Observed | diagnostics |
@@ -1231,72 +1231,82 @@ Mozilla distrusted in 2024, as webpki 0.103.16 ships them.
 - **Unit tests:** `a_distrusted_key_fails_wherever_it_is`
   (`engine/src/trust/rssig_path/tests.rs`).
 
-### PATH-022: Only DNS and IP name constraints are processed
+### PATH-022: DNS, IP and email name constraints are processed
 
-A name constraint (PATH-005) on the path constrains dNSName and iPAddress
-names. An iPAddress is within an address-and-mask subtree of its own family
-(IPv4 or IPv6); a mask that is not a prefix fails the path
-(`InvalidNetworkMaskConstraint`). The other forms are not processed: a
-directoryName or URI constraint never permits and always excludes a name of
-its form, the subject counting as a directoryName, and a name of any other
-form fails a constraint of the same form. An emailAddress in the subject,
-whether the certificate has a subjectAltName or not, and a SmtpUTF8Mailbox in
-the subjectAltName fail an rfc822Name constraint as an rfc822Name does; so do
-a subject and an otherName that cannot be read far enough to tell. Each
-failure is `certificate_chain_invalid` at `certificate_chain`.
+A name constraint (PATH-005) on the path constrains dNSName, iPAddress and
+email names. An iPAddress is within an address-and-mask subtree of its own
+family (IPv4 or IPv6); a mask that is not a prefix fails the path
+(`InvalidNetworkMaskConstraint`).
 
-- **Status:** Observed
-- **Decided by:** —
+An rfc822Name constraint applies to each rfc822Name and SmtpUTF8Mailbox of the
+subjectAltName and each emailAddress of the subject, with a subjectAltName or
+without one. `host` holds the mailboxes at that host, `.domain` those at any
+host below it, and `local@host` one mailbox; hosts compare without regard to
+ASCII case, A-labels as written. A local part in another ASCII case is not
+permitted by `local@host` and is excluded by it, and so is every
+SmtpUTF8Mailbox at that host. These fail under any rfc822Name constraint: a
+subject or an otherName that cannot be read far enough to tell; a name that is
+not a `Dot-string` local part, one "@" and a DNS host in 255 octets; a
+SmtpUTF8Mailbox with an ASCII local part or a byte order mark; and an
+emailAddress that is no IA5String. A constraint in none of the three forms fails
+each email name compared with it.
+
+The other forms are not processed: a directoryName or URI constraint never
+permits and always excludes a name of its form, the subject counting as a
+directoryName, and a name of any other form fails a constraint of the same
+form. Each failure is `certificate_chain_invalid` at `certificate_chain`.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #375 (2026-12-23, "Names, emails, URIs
+  (Recommended)": "Accepts more: signers inside a subject-name, email or URI
+  limit"); owner, PR #390 (below)
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 5280 section 4.2.1.10: "If a name constraints extension that is
-    marked as critical imposes constraints on a particular name form, and an
-    instance of that name form appears in the subject field or
-    subjectAltName extension of a subsequent certificate, then the
-    application MUST either process the constraint or reject the
-    certificate." Without a subjectAltName, "the rfc822Name constraint MUST
-    be applied to the attribute of type emailAddress in the subject
-    distinguished name"; it does not say what holds beside one.
-  - RFC 9598 section 6, which updates that section "to extend rfc822Name name
-    constraints to SmtpUTF8Mailbox subjectAltNames": validators "will apply
-    name constraint comparison to the subject distinguished name and both
-    forms of subject alternative names, rfc822Name and SmtpUTF8Mailbox".
-  - OpenSSL 3a3f1356 checks every emailAddress of the subject, beside a
-    subjectAltName or not (`crypto/x509/v3_ncons.c:300-331`), and a
-    SmtpUTF8Mailbox as an email name (`:508-516`). Bouncy Castle e03fee0b
-    checks every emailAddress of the subject alike
-    (`prov/.../RFC3280CertPathUtilities.java:1024-1038`), and compares a
-    SmtpUTF8Mailbox with otherName constraints only
-    (`core/.../PKIXNameConstraintValidator.java:65-125`), so it accepts one
-    an rfc822Name constraint excludes; rssig follows RFC 9598 there. Both
-    skip a self-issued certificate that is not the last, which rssig does not
-    until PATH-T036.
-  - rssig's path builder, `rssig_path/names.rs`, matched against webpki
-    0.103.16 `subject_name/mod.rs`
-    (`check_presented_id_conforms_to_constraints`) and `ip_address.rs`
-    (`presented_id_matches_constraint`), but for the subject's emailAddress
-    and the SmtpUTF8Mailbox, which webpki compares with no rfc822Name
-    constraint: the path differential predicts webpki there
+  - RFC 5280 section 4.2.1.10 gives the three forms of an rfc822Name
+    constraint, and has an application "either process the constraint or
+    reject the certificate"; section 7.5: the local part is "an exact match",
+    the host "a case-insensitive ASCII comparison".
+  - RFC 9598 section 6 applies it to "the subject distinguished name and both
+    forms of subject alternative names", and deprecates `local@host`. A
+    U-label host fails: rssig does not convert one. Its figure 1 (2) permits a
+    SmtpUTF8Mailbox at `xn--pss25c.example.com` under that constraint, which
+    rssig follows against OpenSSL (`nc_email_eai`): that turns the constraint
+    alone into a U-label, so it neither permits nor excludes that mailbox.
+  - OpenSSL 3a3f1356 (`crypto/x509/v3_ncons.c:300-331`, `:508-516`,
+    `:664-777`) and Bouncy Castle e03fee0b
+    (`core/.../PKIXNameConstraintValidator.java`, `isEmailConstrained`) match
+    the three forms so for an rfc822Name. OpenSSL compares a local part exactly,
+    Bouncy Castle without regard to case, and the name fails where either fails
+    it; Bouncy Castle refuses a second "@" and compares no
+    SmtpUTF8Mailbox with one, where rssig follows RFC 9598. Neither refuses a
+    quoted local part, which can spell an excluded mailbox otherwise.
+  - webpki 0.103.16 `subject_name/mod.rs` and `ip_address.rs`, matched but for
+    email names: it fails every rfc822Name and compares no other email name
     (`PredictedDifference::EmailNameConstraint`).
   - Departures to end (owner, PR #375, 2026-12-23): PATH-T036 processes
-    directoryName constraints and PATH-T074 rfc822Name and URI ones.
+    directoryName constraints and PATH-T082 URI ones.
 - **Unit tests:** `an_ip_address_must_be_within_the_subtree`,
   `directory_names_uris_and_other_forms_are_not_processed`,
-  `an_email_name_fails_under_any_email_constraint`,
+  `an_email_name_must_be_within_the_subtree`,
+  `every_email_name_must_be_within_an_email_subtree`,
+  `an_unreadable_email_name_fails_under_any_email_constraint`,
+  `an_intermediates_email_name_must_be_within_the_subtree`,
+  `a_subjects_email_names_are_charged_as_other_names_are`,
   `a_subject_that_does_not_read_counts_as_an_email_name` and
   `a_path_failed_for_an_email_name_does_not_stop_the_search`
   (`engine/src/trust/rssig_path/tests.rs`);
   `an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_prediction`
   (`engine/src/trust/differential/tests.rs`);
-  `bad_path_email_name_under_an_email_constraint` and
+  `a_signer_within_an_email_constraint_is_still_judged` and
+  `a_name_outside_its_constraint_is_not_predicted`
+  (`engine/src/trust/crosscheck/tests.rs`);
+  `bad_path_email_name_under_an_email_constraint`,
+  `good_path_email_name_within_an_email_constraint` and
   `good_path_email_name_without_an_email_constraint`
   (`tests/cli/certificate_paths.rs`); and
   `the_email_name_cases_rest_on_one_added_name_or_constraint`
   (`engine/src/tests/certificate_paths.rs`), which pins what each fixture
   changes.
-- **Note:** before PATH-T073 an emailAddress in the subject and a
-  SmtpUTF8Mailbox were compared with no rfc822Name constraint, as webpki
-  compares them with none, so one that broke it passed.
 - **Owner decision (2026-12-24, PR #390, "Keep simple rule
   (Recommended)"):** a path that fails for an email name does not stop the
   search: it spends no later comparison and nothing of what rssig's check

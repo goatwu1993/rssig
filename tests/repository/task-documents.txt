@@ -67,7 +67,6 @@ path-t061.md 98
 path-t063.md 224
 path-t064.md 137
 path-t065.md 325
-path-t074.md 337
 path-t077.md 412
 path-t079.md 196
 path-t080.md 108

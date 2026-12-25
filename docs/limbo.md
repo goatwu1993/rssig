@@ -231,11 +231,9 @@ and nothing else; classes 2 to 4 are as above.
 | `pathlen::self-issued-certs-pathlen` | `certificate_chain_invalid` | Inherited from webpki, which counts a self-issued intermediate against pathLenConstraint; RFC 5280 section 6.1.4 (l) does not. PATH-T036. |
 | `rfc5280::nc::permitted-self-issued` | `certificate_chain_invalid` | Inherited from webpki, which applies name constraints to a self-issued intermediate; RFC 5280 section 6.1.3 (b) does not. PATH-T036. |
 | `rfc5280::nc::permitted-dn-match` | `certificate_chain_invalid` | Inherited from webpki 0.103.16, which rejects every name under a directoryName constraint rather than process it (`subject_name/mod.rs`), as RFC 5280 section 4.2.1.10 allows. PATH-T036. |
-| `rfc5280::nc::nc-permits-email-exact` | `certificate_chain_invalid` | Inherited from webpki, which rejects a name of a form it does not process (rfc822Name) under a constraint of that form. PATH-T074. |
-| `rfc5280::nc::nc-permits-email-domain` | `certificate_chain_invalid` | As above. |
-| `rfc5280::nc::nc-permits-email-literal-asterisk-exact-match` | `certificate_chain_invalid` | As above. |
-| `rfc5280::nc::nc-permits-email-literal-double-asterisk` | `certificate_chain_invalid` | As above. |
-| `rfc5280::nc::nc-permits-email-literal-mid-asterisk` | `certificate_chain_invalid` | As above. |
+
+PATH-T074 fixed the five `rfc5280::nc::nc-permits-email-*` rows of the triage run
+(PATH-022).
 
 ### rssig and webpki differ
 
@@ -249,4 +247,6 @@ expects FAILURE for 26 of them: the CRL rules rssig adds
 cases whose name webpki then rejects, `webpki::eku::ee-without-eku`, the seven
 name-constraint rows fixed as PATH-023 and PATH-036 (PATH-T033), and the three
 key-identifier rows fixed as PATH-039 (PATH-T032). The 27th is
-`rfc5280::eku::ee-without-eku`, in the fail-closed list.
+`rfc5280::eku::ee-without-eku`, in the fail-closed list. Since PATH-T074 five
+more differ the other way, `rfc5280::nc::nc-permits-email-*` (PATH-022): rssig
+accepts them, as limbo expects, and webpki rejects them.

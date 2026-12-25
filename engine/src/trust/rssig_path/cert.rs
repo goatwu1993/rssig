@@ -211,8 +211,8 @@ impl<'a> Cert<'a> {
     }
 
     /// Whether the subject holds an emailAddress
-    /// (`names::holds_email_address`), read when a name constraint is first
-    /// applied to this copy of the certificate and once however many are: a
+    /// (`names::holds_email_address`), read when an rfc822Name constraint is
+    /// first applied to this copy of the certificate, and the answer kept: a
     /// path holds its own copy of an issuer, and the signer's serves the
     /// whole search.
     pub(super) fn subject_holds_email(&self) -> bool {

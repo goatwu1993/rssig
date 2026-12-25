@@ -1708,8 +1708,9 @@ fn a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction() {
 
 /// PATH-022 (PATH-T073): a search in which a root or a candidate has an
 /// rfc822Name constraint and the signer or a candidate an email name webpki
-/// 0.103.16 compares with none is compared with the prediction, which
-/// compares neither, and counted as predicted: webpki as it is matches it, and
+/// 0.103.16 compares with none, or an rfc822Name, which webpki fails under any
+/// (PATH-T074), is compared with the prediction, which does as webpki does, and
+/// counted as predicted: webpki as it is matches it, and
 /// rssig's own builder in webpki's place does not. Without either half there
 /// is no predicted difference.
 #[test]
@@ -1723,6 +1724,14 @@ fn an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_predictio
         forge::SMTP_UTF8_MAILBOX,
         "\u{51fa}@example.com",
     )]));
+    let upn = [0x2b, 6, 1, 4, 1, 0x82, 0x37, 0x14, 2, 3];
+    let other_name = leaf
+        .clone()
+        .with(forge::san(&[forge::other_name(&upn, "a@example.com")]));
+    let of_dns = root.clone().with(forge::name_constraints(
+        Some(&[forge::dns("example.com")]),
+        None,
+    ));
     let mut named_ca = ca.clone();
     named_ca.subject = forge::name_with_email("issuer", "ca@example.com");
     let mut under = leaf.clone();
@@ -1730,7 +1739,8 @@ fn an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_predictio
     // The rfc822Name second, after a leading-period dNSName no name is
     // compared with, is still found.
     let bases = [forge::dns(".example.com"), forge::email("example.com")];
-    let permitted = forge::name_constraints(Some(&bases[1..]), None);
+    let elsewhere = [forge::email("example.org")];
+    let permitted = forge::name_constraints(Some(&elsewhere), None);
     let excluded = forge::name_constraints(None, Some(&bases));
     let inputs = |signer: &Forged, candidate: &Forged, root: &Forged| Inputs {
         signer: signer.der(),
@@ -1745,6 +1755,23 @@ fn an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_predictio
             .map(|(_, kind)| kind)
             .collect::<Vec<_>>()
     };
+    // An rfc822Name inside a permitted subtree, or outside an excluded one:
+    // rssig's builder accepts it, and webpki fails it.
+    let name = leaf
+        .clone()
+        .with(forge::san(&[forge::email("a@example.com")]));
+    for constraint in [
+        forge::name_constraints(Some(&bases[1..]), None),
+        forge::name_constraints(None, Some(&elsewhere)),
+    ] {
+        let inputs = inputs(&name, &ca, &root.clone().with(constraint));
+        assert_eq!(found(&inputs), [PredictedDifference::EmailNameConstraint]);
+        assert_eq!(
+            compared::<Webpki>(&inputs, &|_| Ok(()), &Budget::default()),
+            (None, Some(Compared::Predicted))
+        );
+        assert!(compare::<Rssig>(&inputs, &|_| Ok(()), &Budget::default()).is_some());
+    }
     for constraint in [permitted, excluded] {
         let constrained = root.clone().with(constraint.clone());
         for inputs in [
@@ -1761,10 +1788,13 @@ fn an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_predictio
             // The prediction is webpki's acceptance, not rssig's rejection.
             assert!(compare::<Rssig>(&inputs, &|_| Ok(()), &Budget::default()).is_some());
         }
-        // The constraint with no email name, and an email name with no such
-        // constraint: rssig's builder is compared itself.
+        // The constraint with no email name, another otherName among them,
+        // and an email name with no such constraint or one of another form:
+        // rssig's builder is compared itself.
         for inputs in [
             inputs(&leaf, &ca, &constrained),
+            inputs(&other_name, &ca, &constrained),
+            inputs(&subject, &ca, &of_dns),
             inputs(&subject, &ca, &root),
             inputs(&mailbox, &ca, &root),
         ] {

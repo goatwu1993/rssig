@@ -1416,22 +1416,27 @@ does not decode or at a work limit. `crl_distribution_points` returns
 `ErrorCode::InvalidCertificate` for such a cRLDistributionPoints.
 Integrity-only verification builds no path and does not change.
 
-#### An email name under an rfc822Name constraint fails the path
+#### An email name must be within an rfc822Name constraint
 
 A signer, timestamp signer, RDP signer or intermediate with an emailAddress in
 its subject, or a SmtpUTF8Mailbox in its subjectAltName, could verify under a
-root or intermediate whose rfc822Name name constraint it broke. Under any such
-constraint, one that permits the address included, it now fails with
+root or intermediate whose rfc822Name name constraint it broke, and one with an
+rfc822Name failed under any such constraint, one that permits the address
+included. Each is now compared with the constraint: inside it, it can verify,
+and outside it, or when either does not read, it fails with
 `ErrorCode::CertificateChainInvalid` at `Stage::CertificateChain`, its
-`details` `failure` `name_constraint_violation`, as a certificate with an
-rfc822Name does
-([PATH-022](path.md#path-022-only-dns-and-ip-name-constraints-are-processed);
-PATH-T073). A signature whose first path fails so can now verify by a later
+`details` `failure` `name_constraint_violation`
+([PATH-022](path.md#path-022-dns-ip-and-email-name-constraints-are-processed);
+PATH-T073, PATH-T074). The path of a CRL's own signer (CRL-007) follows the same
+rule, so a CRL whose signer's email name is inside the constraint is now used. A signature whose first path fails so can now verify by a later
 path that is valid on its own, where that first path failed as
 `ambiguous_issuer_keys`, at a root whose extension does not decode or at a work
 limit. The `CrlSource` is not asked about a certificate only on that path, so an abort,
 a CRL that revokes another certificate, a body that does not load or a full
 store that only such a request would have caused no longer rejects the file.
+A path whose rfc822Name is inside the constraint is now chosen where it was
+passed over, so what then rejects the file, such as `ambiguous_issuer_keys`, a
+work limit or a CRL its request brings, does so though a later path is valid.
 Integrity-only verification builds no path and does not change.
 
 #### XML for which the parser would reserve over 288 MiB is refused

@@ -2578,7 +2578,7 @@ fn an_ip_address_must_be_within_the_subtree() {
 fn directory_names_uris_and_other_forms_are_not_processed() {
     let directory = tlv(0xa4, &forge::name("x"));
     let uri = tlv(0x86, b"https://example.com");
-    let email = tlv(0x81, b"a@example.com");
+    let registered = tlv(0x88, &[0x2a, 3, 4]);
     // Every subject is a directoryName: any directoryName constraint fails
     // it, permitted or excluded (PATH-T036).
     constrained(Some(std::slice::from_ref(&directory)), None, &[])
@@ -2606,18 +2606,20 @@ fn directory_names_uris_and_other_forms_are_not_processed() {
     .accepts(&[0]);
     // A name of an unsupported form fails a constraint of the same form only.
     constrained(
-        Some(std::slice::from_ref(&email)),
+        Some(std::slice::from_ref(&registered)),
         None,
-        std::slice::from_ref(&email),
+        std::slice::from_ref(&registered),
     )
     .fails(PathError::NameConstraintViolation);
     constrained(
         None,
-        Some(std::slice::from_ref(&email)),
-        std::slice::from_ref(&email),
+        Some(std::slice::from_ref(&registered)),
+        std::slice::from_ref(&registered),
     )
     .fails(PathError::NameConstraintViolation);
-    constrained(Some(&[email]), None, &[forge::dns("example.com")]).accepts(&[0]);
+    constrained(Some(&[registered]), None, &[forge::dns("example.com")]).accepts(&[0]);
+    // An ediPartyName under an x400Address constraint.
+    constrained(Some(&[tlv(0xa3, &[])]), None, &[tlv(0xa5, &[])]).accepts(&[0]);
     // A name of no GeneralName form.
     constrained(Some(&[forge::dns("example.com")]), None, &[tlv(0x89, b"x")])
         .fails(PathError::BadDer);
@@ -2663,84 +2665,328 @@ fn directory_names_uris_and_other_forms_are_not_processed() {
     Chain::new(&leaf, &[&ca], &root.with(trailing)).fails(PathError::BadDer);
 }
 
-/// PATH-022 (PATH-T073): an emailAddress in a subject and a SmtpUTF8Mailbox in
-/// a subjectAltName fail under any rfc822Name constraint, permitted or
-/// excluded, whether the address is inside the subtree or not, as an
-/// rfc822Name does; webpki 0.103.16 compares neither with one. A constraint
-/// of another form is not compared with them.
+/// PATH-022 (PATH-T074): how an email name compares with an rfc822Name
+/// constraint, in each place a certificate holds one: `permits` and
+/// `excludes` say whether the name passes under a permitted and an excluded
+/// subtree of the constraint. What does not read passes neither.
 #[test]
-fn an_email_name_fails_under_any_email_constraint() {
+fn an_email_name_must_be_within_the_subtree() {
+    // The name, the constraint, passes permitted, passes excluded.
+    let ascii: &[(&str, &str, bool, bool)] = &[
+        // A host, in any case, and nothing below or above it.
+        ("a@example.com", "example.com", true, false),
+        ("a@EXAMPLE.com", "example.COM", true, false),
+        ("a@sub.example.com", "example.com", false, true),
+        ("a@example.com", "sub.example.com", false, true),
+        ("a@badexample.com", "example.com", false, true),
+        ("a@localhost", "localhost", true, false),
+        // A domain: one label more, or several, never the domain itself.
+        ("a@sub.example.com", ".example.com", true, false),
+        ("a@x.y.Example.com", ".example.com", true, false),
+        ("a@example.com", ".example.com", false, true),
+        ("a@badexample.com", ".example.com", false, true),
+        // A mailbox: its local part in another case is not permitted, and is
+        // excluded, since Bouncy Castle takes the two for one.
+        ("root@example.com", "root@example.com", true, false),
+        ("root@Example.com", "root@example.COM", true, false),
+        ("Root@example.com", "root@example.com", false, false),
+        ("other@example.com", "root@example.com", false, true),
+        ("root@sub.example.com", "root@example.com", false, true),
+        ("*@example.com", "*@example.com", true, false),
+        ("user@example.com", "*@example.com", false, true),
+        ("a.b+c@example.com", "a.b+c@example.com", true, false),
+        // A name that does not read.
+        ("", "example.com", false, false),
+        ("example.com", "example.com", false, false),
+        ("@example.com", "example.com", false, false),
+        ("a@", "example.com", false, false),
+        ("a@b@example.com", "example.com", false, false),
+        ("\"a\"@example.com", "example.org", false, false),
+        (".a@example.com", "example.org", false, false),
+        ("a..b@example.com", "example.org", false, false),
+        ("a b@example.com", "example.org", false, false),
+        ("a\0@example.com", "example.org", false, false),
+        ("\u{e9}@example.com", "example.org", false, false),
+        ("a@example.com.", "example.org", false, false),
+        ("a@.example.com", "example.org", false, false),
+        ("a@example..com", "example.org", false, false),
+        ("a@*.example.com", "example.org", false, false),
+        ("a@[192.0.2.1]", "example.org", false, false),
+        ("a@192.0.2.1", "example.org", false, false),
+        ("a@ex\0ample.com", "example.org", false, false),
+        // A constraint that does not read.
+        ("a@example.com", "", false, false),
+        ("a@example.com", ".", false, false),
+        ("a@example.com", "..example.org", false, false),
+        ("a@example.com", "example.org.", false, false),
+        ("a@example.com", "*.example.org", false, false),
+        ("a@example.com", "@example.org", false, false),
+        ("a@example.com", "b@", false, false),
+        ("a@example.com", "b@.example.org", false, false),
+        ("a@example.com", "b@c@example.org", false, false),
+        ("a@example.com", "\"b\"@example.org", false, false),
+        ("a@example.com", "ex ample.org", false, false),
+    ];
+    let mailbox: &[(&str, &str, bool, bool)] = &[
+        ("\u{51fa}@example.com", "example.com", true, false),
+        ("\u{51fa}@EXAMPLE.com", "example.com", true, false),
+        ("a.\u{e9}@sub.example.com", ".example.com", true, false),
+        ("\u{51fa}@example.com", ".example.com", false, true),
+        ("\u{51fa}@example.org", "example.com", false, true),
+        (
+            "\u{533b}@xn--pss25c.example.com",
+            "xn--pss25c.example.com",
+            true,
+            false,
+        ),
+        // A constraint of one mailbox permits none, and excludes its host's.
+        ("\u{51fa}@example.com", "root@example.com", false, false),
+        ("\u{51fa}@example.org", "root@example.com", false, true),
+        // No SmtpUTF8Mailbox: an ASCII local part, and a U-label.
+        ("a@example.com", "example.com", false, false),
+        ("\u{51fa}@\u{51fa}.example.com", "example.org", false, false),
+        ("\u{51fa}", "example.org", false, false),
+        // A byte order mark, before an ASCII local part and in another.
+        ("\u{feff}a@example.com", "example.com", false, false),
+        ("\u{51fa}\u{feff}@example.com", "example.org", false, false),
+        ("\u{51fa} x@example.com", "example.org", false, false),
+    ];
     let (root, ca, leaf) = basic();
-    let mailbox = forge::other_name(forge::SMTP_UTF8_MAILBOX, "\u{51fa}@example.com");
-    let mut subject = leaf.clone();
-    subject.subject = forge::name_with_email("publisher", "a@example.com");
-    let beside = subject
-        .clone()
-        .with(forge::san(&[forge::dns("a.example.com")]));
-    // The attribute after another in one RDN, and one whose value is no
-    // IA5String, count alike.
-    let mut multi_valued = leaf.clone();
-    let cn = forge::name("publisher")[4..].to_vec();
-    multi_valued.subject = forge::seq(&[tlv(
-        0x31,
-        &[cn, forge::email_attribute("a@example.com")].concat(),
-    )]);
-    let mut utf8 = leaf.clone();
+    let check = |signer: &Forged, row: &(&str, &str, bool, bool), place: &str| {
+        let (name, base, permits, excludes) = *row;
+        let bases = [forge::email(base)];
+        for (constraint, passes) in [
+            (forge::name_constraints(Some(&bases), None), permits),
+            (forge::name_constraints(None, Some(&bases)), excludes),
+        ] {
+            // At the root and at an intermediate.
+            for (ca, root) in [
+                (ca.clone(), root.clone().with(constraint.clone())),
+                (ca.clone().with(constraint.clone()), root.clone()),
+            ] {
+                match Chain::new(signer, &[&ca], &root).run() {
+                    Outcome::Accepted(..) => assert!(passes, "{place}: {name:?} {base:?}"),
+                    Outcome::Failed(_, text) => {
+                        assert!(!passes, "{place}: {name:?} {base:?}");
+                        assert_eq!(text, message(&PathError::NameConstraintViolation));
+                    }
+                    other => panic!("{place}: {name:?} {base:?}: {other:?}"),
+                }
+            }
+        }
+    };
+    for row in ascii {
+        check(
+            &leaf.clone().with(forge::san(&[forge::email(row.0)])),
+            row,
+            "rfc822Name",
+        );
+        let mut subject = leaf.clone();
+        subject.subject = forge::name_with_email("publisher", row.0);
+        check(&subject, row, "subject");
+        // Beside a subjectAltName with no email name.
+        let beside = subject.with(forge::san(&[forge::dns("a.example.com")]));
+        check(&beside, row, "subject beside a subjectAltName");
+    }
+    for row in mailbox {
+        let name = forge::other_name(forge::SMTP_UTF8_MAILBOX, row.0);
+        check(&leaf.clone().with(forge::san(&[name])), row, "mailbox");
+    }
+    // Each ASCII octet as a local part: RFC 5322's `atext` reads, no other.
+    for octet in 0..=0x7f_u8 {
+        let reads = octet.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~".contains(&octet);
+        let name = alloc::format!("{}@example.com", char::from(octet));
+        check(
+            &leaf.clone().with(forge::san(&[forge::email(&name)])),
+            &(&name, "example.com", reads, false),
+            "octet",
+        );
+    }
+    // The longest address read, and one octet more.
+    let long = |length: usize| "a".repeat(length - "@example.com".len()) + "@example.com";
+    let signer = |name: &str| leaf.clone().with(forge::san(&[forge::email(name)]));
+    check(
+        &signer(&long(255)),
+        &("255", "example.com", true, false),
+        "length",
+    );
+    check(
+        &signer(&long(256)),
+        &("256", "example.com", false, false),
+        "length",
+    );
+}
+
+/// PATH-022 (PATH-T074): each email name of a certificate must pass, whatever
+/// permitted subtree each matches, and an excluded subtree wins over a
+/// permitted one. A constraint of another form is not compared with one.
+#[test]
+fn every_email_name_must_be_within_an_email_subtree() {
+    let (root, ca, leaf) = basic();
+    let (com, org) = (forge::email("example.com"), forge::email("example.org"));
+    let names = |names: &[&str]| {
+        let mut subject = leaf.clone();
+        subject.subject = forge::seq(
+            &names
+                .iter()
+                .map(|n| forge::email_rdn(n))
+                .collect::<Vec<_>>(),
+        );
+        let mut multi_valued = leaf.clone();
+        let attributes: Vec<_> = names.iter().map(|n| forge::email_attribute(n)).collect();
+        multi_valued.subject = forge::seq(&[tlv(0x31, &attributes.concat())]);
+        let san: Vec<_> = names.iter().map(|n| forge::email(n)).collect();
+        [subject, multi_valued, leaf.clone().with(forge::san(&san))]
+    };
+    let under = |signer: &Forged, permitted: Option<&[Vec<u8>]>, excluded: Option<&[Vec<u8>]>| {
+        let root = root
+            .clone()
+            .with(forge::name_constraints(permitted, excluded));
+        match Chain::new(signer, &[&ca], &root).run() {
+            Outcome::Accepted(..) => true,
+            Outcome::Failed(_, text) => {
+                assert_eq!(text, message(&PathError::NameConstraintViolation));
+                false
+            }
+            other => panic!("{other:?}"),
+        }
+    };
+    let both = [com.clone(), org.clone()];
+    for signer in names(&["a@example.com", "b@example.org"]) {
+        assert!(under(&signer, Some(&both), None));
+        assert!(!under(&signer, Some(&both[..1]), None));
+        assert!(!under(&signer, Some(&both[1..]), None));
+        assert!(!under(&signer, None, Some(&both[1..])));
+        assert!(!under(
+            &signer,
+            Some(&both),
+            Some(&[forge::email("b@example.org")])
+        ));
+        assert!(under(
+            &signer,
+            Some(&both),
+            Some(&[forge::email("c@example.org")])
+        ));
+    }
+    // One name that does not read fails beside one that passes.
+    for signer in names(&["a@example.com", "b"]) {
+        assert!(!under(&signer, Some(&both[..1]), None));
+        // Other forms: not compared, though the name does not read.
+        let ip = tlv(0x87, &[10, 0, 0, 0, 255, 0, 0, 0]);
+        for base in [ip, tlv(0x86, b"example.org"), forge::dns("example.org")] {
+            let base = std::slice::from_ref(&base);
+            assert!(under(&signer, Some(base), None));
+            assert!(under(&signer, None, Some(base)));
+        }
+    }
+    // No email name, or none an rfc822Name constraint is on: another
+    // otherName, one whose type has an arc past 128 bits among them, and an
+    // emailAddress in a directoryName of the subjectAltName, which RFC 5280
+    // does not name.
+    let upn = forge::other_name(&[0x2b, 6, 1, 4, 1, 0x82, 0x37, 0x14, 2, 3], "a@example.com");
+    let directory = tlv(0xa4, &forge::name_with_email("x", "a@example.com"));
+    let long = forge::other_name(
+        &[&[0x2a][..], &[0xff; 20], &[0x7f]].concat(),
+        "a@example.com",
+    );
+    for name in [upn, long, directory] {
+        let signer = leaf.clone().with(forge::san(&[name]));
+        assert!(under(&signer, Some(std::slice::from_ref(&org)), None));
+        assert!(under(&signer, None, Some(std::slice::from_ref(&com))));
+    }
+}
+
+/// PATH-022: what cannot be told from an email name, or is one of another
+/// encoding, fails under any rfc822Name constraint, and passes with none.
+#[test]
+fn an_unreadable_email_name_fails_under_any_email_constraint() {
+    let (root, ca, leaf) = basic();
+    let mailbox = |content: &[u8]| {
+        let id = tlv(0x06, forge::SMTP_UTF8_MAILBOX);
+        leaf.clone()
+            .with(forge::san(&[tlv(0xa0, &[&id, content].concat())]))
+    };
+    let address = "\u{51fa}@example.com".as_bytes();
+    let mut utf8_attribute = leaf.clone();
     let mut attribute = forge::email_attribute("a@example.com");
     attribute[13] = 0x0c;
-    utf8.subject = forge::seq(&[tlv(0x31, &attribute)]);
+    utf8_attribute.subject = forge::seq(&[tlv(0x31, &attribute)]);
+    let typed = |id: &[u8], after: &[u8]| {
+        let value = tlv(0x16, b"a@example.com");
+        let attribute = forge::seq(&[tlv(0x06, id), value, after.to_vec()]);
+        let mut signer = leaf.clone();
+        signer.subject = forge::seq(&[tlv(0x31, &attribute)]);
+        signer
+    };
+    let email = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x01];
+    let padded = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x80, 0x01];
     let signers = [
-        subject,
-        beside.clone(),
-        multi_valued,
-        utf8,
-        leaf.clone()
-            .with(forge::san(std::slice::from_ref(&mailbox))),
-        leaf.clone()
-            .with(forge::san(&[forge::dns("a.example.com"), mailbox.clone()])),
+        // An emailAddress that is no IA5String.
+        utf8_attribute,
+        // One with octets after its value, and one whose type is no DER OID.
+        typed(&email, &[5, 0]),
+        typed(&padded, &[]),
         // An otherName whose type is no DER OID (a padded arc), or that holds
         // no type, cannot be told from a mailbox.
         leaf.clone().with(forge::san(&[forge::other_name(
             &[0x2b, 6, 1, 5, 5, 7, 8, 0x80, 9],
-            "a@example.com",
+            "\u{51fa}@example.com",
         )])),
         leaf.clone().with(forge::san(&[tlv(0xa0, &[])])),
+        // A mailbox with no value, one of another type, one that is not
+        // UTF-8, and one with octets after it, inside and outside its tag.
+        mailbox(&[]),
+        mailbox(&tlv(0xa0, &tlv(0x16, address))),
+        mailbox(&tlv(0xa0, &tlv(0x0c, b"\xff@example.com"))),
+        mailbox(&tlv(0xa0, &[tlv(0x0c, address), vec![5, 0]].concat())),
+        mailbox(&[tlv(0xa0, &tlv(0x0c, address)), vec![5, 0]].concat()),
     ];
-    let constraints = |bases: &[Vec<u8>]| {
-        [
-            forge::name_constraints(Some(bases), None),
-            forge::name_constraints(None, Some(bases)),
-        ]
-    };
     for signer in &signers {
         Chain::new(signer, &[&ca], &root).accepts(&[0]);
         for host in ["example.com", "example.org"] {
-            for constraint in constraints(&[forge::email(host)]) {
-                // At the root and at an intermediate.
-                Chain::new(signer, &[&ca], &root.clone().with(constraint.clone()))
+            let bases = [forge::email(host)];
+            for constraint in [
+                forge::name_constraints(Some(&bases), None),
+                forge::name_constraints(None, Some(&bases)),
+            ] {
+                Chain::new(signer, &[&ca], &root.clone().with(constraint))
                     .fails(PathError::NameConstraintViolation);
-                Chain::new(signer, &[&ca.clone().with(constraint)], &root)
-                    .fails(PathError::NameConstraintViolation);
-            }
-        }
-        // A constraint of another form beside them is not one on them.
-        let ip = tlv(0x87, &[10, 0, 0, 0, 255, 0, 0, 0]);
-        for bases in [vec![ip], vec![tlv(0x86, b"example.org")]] {
-            for constraint in constraints(&bases) {
-                Chain::new(signer, &[&ca], &root.clone().with(constraint)).accepts(&[0]);
             }
         }
     }
-    // An intermediate's own subject.
-    let mut named_ca = ca.clone();
-    named_ca.subject = forge::name_with_email("issuer", "ca@example.com");
-    let mut under = leaf.clone();
-    under.issuer = named_ca.subject.clone();
-    Chain::new(&under, &[&named_ca], &root).accepts(&[0]);
-    for constraint in constraints(&[forge::email("example.com")]) {
-        Chain::new(&under, &[&named_ca], &root.clone().with(constraint))
+    // A mailbox still fails any otherName constraint.
+    let name = forge::other_name(forge::SMTP_UTF8_MAILBOX, "\u{51fa}@example.com");
+    let signer = leaf.with(forge::san(std::slice::from_ref(&name)));
+    for constraint in [
+        forge::name_constraints(Some(std::slice::from_ref(&name)), None),
+        forge::name_constraints(None, Some(std::slice::from_ref(&name))),
+    ] {
+        Chain::new(&signer, &[&ca], &root.clone().with(constraint))
             .fails(PathError::NameConstraintViolation);
     }
+}
+
+/// PATH-022: an email name in an intermediate's own subject is compared too.
+#[test]
+fn an_intermediates_email_name_must_be_within_the_subtree() {
+    let (root, ca, leaf) = basic();
+    let mut named_ca = ca;
+    named_ca.subject = forge::name_with_email("issuer", "ca@example.com");
+    let mut under = leaf;
+    under.issuer = named_ca.subject.clone();
+    let excluded = |host: &str| forge::name_constraints(None, Some(&[forge::email(host)]));
+    Chain::new(
+        &under,
+        &[&named_ca],
+        &root.clone().with(excluded("example.org")),
+    )
+    .accepts(&[0]);
+    Chain::new(
+        &under,
+        &[&named_ca],
+        &root.clone().with(excluded("example.com")),
+    )
+    .fails(PathError::NameConstraintViolation);
     // A self-issued intermediate, a CA's new key under its own name, is not
     // exempt until PATH-T036, though the signer holds no email name. What is
     // reported is the shorter path's failure, which skips the new key.
@@ -2749,36 +2995,40 @@ fn an_email_name_fails_under_any_email_constraint() {
     new_key.issuer = named_ca.subject.clone();
     let mut below = Forged::leaf("publisher", 3, "issuer", 5);
     below.issuer = named_ca.subject.clone();
-    Chain::new(&below, &[&new_key, &named_ca], &root).accepts(&[0, 1]);
-    for constraint in constraints(&[forge::email("example.com")]) {
-        let above = named_ca.clone().with(constraint);
-        Chain::new(&below, &[&new_key, &above], &root)
-            .fails(PathError::InvalidSignatureForPublicKey);
-    }
-    // No email name: another otherName, one whose type has an arc past 128
-    // bits among them, and an emailAddress in a directoryName of the
-    // subjectAltName, which RFC 5280 does not name.
-    let upn = forge::other_name(&[0x2b, 6, 1, 4, 1, 0x82, 0x37, 0x14, 2, 3], "a@example.com");
-    let directory = tlv(0xa4, &forge::name_with_email("x", "a@example.com"));
-    let long = forge::other_name(
-        &[&[0x2a][..], &[0xff; 20], &[0x7f]].concat(),
-        "a@example.com",
-    );
-    for name in [upn, long, directory] {
-        for constraint in constraints(&[forge::email("example.com")]) {
-            let signer = leaf.clone().with(forge::san(std::slice::from_ref(&name)));
-            Chain::new(&signer, &[&ca], &root.clone().with(constraint)).accepts(&[0]);
-        }
-    }
-    // An otherName, a mailbox among them, still fails any otherName
-    // constraint.
-    for constraint in constraints(std::slice::from_ref(&mailbox)) {
-        let signer = leaf
+    let above = |host: &str| named_ca.clone().with(excluded(host));
+    Chain::new(&below, &[&new_key, &above("example.org")], &root).accepts(&[0, 1]);
+    Chain::new(&below, &[&new_key, &above("example.com")], &root)
+        .fails(PathError::InvalidSignatureForPublicKey);
+}
+
+/// PATH-022 with LIMIT-T015: each emailAddress of a subject is charged a
+/// comparison for each subtree, as a subjectAltName's name is, and only where
+/// a subtree is an rfc822Name.
+#[test]
+fn a_subjects_email_names_are_charged_as_other_names_are() {
+    let (root, ca, mut leaf) = basic();
+    let emails: Vec<_> = (0..20)
+        .map(|i| forge::email_rdn(&alloc::format!("n{i}@example.com")))
+        .collect();
+    leaf.subject = forge::seq(&emails);
+    let mut bases: Vec<_> = (0..99)
+        .map(|i| forge::dns(&alloc::format!("d{i}.example")))
+        .collect();
+    let used = |bases: &[Vec<u8>]| {
+        let budget = Budget::default();
+        let root = root
             .clone()
-            .with(forge::san(std::slice::from_ref(&mailbox)));
-        Chain::new(&signer, &[&ca], &root.clone().with(constraint))
-            .fails(PathError::NameConstraintViolation);
-    }
+            .with(forge::name_constraints(None, Some(bases)));
+        match Chain::new(&leaf, &[&ca], &root).run_in(&budget, &|_| Ok(())) {
+            Outcome::Accepted(path, _) => assert_eq!(path, [0]),
+            other => panic!("{other:?}"),
+        }
+        budget.name_constraint_comparisons.used()
+    };
+    // The two subjects as directoryNames.
+    assert_eq!(used(&bases), 2 * 99);
+    bases.push(forge::email("example.org"));
+    assert_eq!(used(&bases), (2 + 20) * 100);
 }
 
 /// A subject that does not read as far as each attribute's type, or that holds

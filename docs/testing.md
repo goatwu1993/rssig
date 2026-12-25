@@ -926,8 +926,9 @@ cannot read.
 name-constraint rules of rssig's search are not webpki's: a nameConstraints
 with neither subtree list or an empty one fails the path, a dNSName
 constraint with a leading period is malformed where a dNSName is compared
-with it, a signer that carries nameConstraints fails, and an emailAddress in a
-subject or a SmtpUTF8Mailbox fails an rfc822Name constraint. They read no
+with it, a signer that carries nameConstraints fails, and an email name is
+compared with an rfc822Name constraint, where webpki fails an rfc822Name and
+compares no emailAddress in a subject and no SmtpUTF8Mailbox. They read no
 certificate otherwise, so `PredictedDifference::of` does not see them:
 `PredictedDifference::of_constraints` asks `rssig_path::constraint_rules`
 which rule, if any, the signer, each candidate and each configured root
@@ -944,8 +945,18 @@ the four (`Reading::Webpki` in `rssig_path/names.rs`), and counted as
 `predicted` alike; the signer reads alike in both, so it has a search
 (`a_name_constraint_rule_webpki_lacks_is_compared_with_the_prediction`,
 `an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_prediction`).
-rssig only rejects more paths under them, so the revocation cross-check, which
-judges accepted paths, needs no skip for them. PATH-039's key-identifier rule
+rssig accepts a path webpki rejects under the last alone: an rfc822Name within
+its constraint. Where rssig's own rules pass the names
+(`a_name_outside_its_constraint_is_not_predicted`), the revocation cross-check then predicts webpki's
+`NameConstraintViolation` for the run that ends at the signer
+(`rssig_path::webpki_refuses_names`), or an acceptance, where webpki finds
+another path without the constraint
+(`an_email_constraint_webpki_finds_a_path_around_is_no_disagreement`), or, looking for
+one, its limit of name comparisons
+(`an_email_constraint_webpki_reaches_its_comparison_limit_under_is_no_disagreement`).
+Either of the first two comes only after it has judged every status of the path
+it ends on: rssig's own path, where there is no way around the constraint
+(`a_signer_within_an_email_constraint_is_still_judged`). PATH-039's key-identifier rule
 (PATH-T032) is predicted the same way: `PredictedDifference::of_key_identifiers`
 asks `rssig_path::key_identifier_rules` whether the signer, judged as a
 signer, or a candidate that may issue (its basicConstraints says cA, or
