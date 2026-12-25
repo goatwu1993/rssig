@@ -43,6 +43,12 @@ use rustls_pki_types::CertificateDer;
 /// certificate's key once more for each such key (LIMIT-011).
 pub(super) const MAX_CRL_SIGNERS: usize = 8;
 
+/// How many certificates of other keys an ask can reach of those a CRL names:
+/// each certificate of another key an ask passes has taken a unit of
+/// `CrlSigners::tried` first, in this ask or an earlier one, so the last it
+/// reaches is the one whose try is refused.
+const REACHED: usize = MAX_CRL_SIGNERS + 1;
+
 /// At most this many CRL signatures are checked in one path search, those of
 /// its CRL signers' own searches included: one for each CRL and key asked
 /// about, however many paths ask (LIMIT-012).
@@ -59,9 +65,10 @@ pub(super) struct CrlSigners<'a> {
     /// Those of `held` that may sign CRLs, in order: read once, when a CRL
     /// first names one.
     may_sign: OnceCell<Vec<MaySign<'a>>>,
-    /// The certificates each CRL names as its signer, by CRL index: compared
-    /// once in a search, however many paths and certificates ask.
-    named: RefCell<BTreeMap<usize, Rc<[Named]>>>,
+    /// Those each CRL names as its signer that an ask can reach, by CRL index,
+    /// as places in `may_sign` (`named_signers`): compared once in a search,
+    /// however many paths and certificates ask.
+    named: RefCell<BTreeMap<usize, Rc<[u32]>>>,
     /// The signers tried, each a unit (LIMIT-011).
     pub(super) tried: Counter,
     /// The pairs of a CRL and a key the search has asked about, whichever
@@ -86,37 +93,12 @@ struct MaySign<'a> {
     key: Rc<IssuerKey>,
 }
 
-/// A certificate a CRL names as its signer, in the list of them the CRL keeps,
-/// in the order the file holds them. A file may hold any number of one key,
-/// which an ask for a certificate of that key passes over together. The end of
-/// each run of one key stands with its certificates and not in a list of its
-/// own: a store may hold any number of CRLs that name every certificate, so
-/// each takes 8 octets, whatever its key (LIMIT-T072).
-#[derive(Clone, Copy)]
-struct Named {
-    /// Its place in `CrlSigners::may_sign`.
-    place: u32,
-    /// Where in the list the run of its key ends.
-    end: u32,
-}
-
 /// A place among the embedded certificates, or a number of them.
 fn place(at: usize) -> u32 {
     // Two SignedData at most hold the certificates, an RFC 3161 token's own and
     // its signature's, and each no more than `MAX_CHILDREN` of them.
     const { assert!(2 * crate::der::MAX_CHILDREN <= u32::MAX as usize) };
     u32::try_from(at).expect("two SignedData hold at most 2 * MAX_CHILDREN certificates")
-}
-
-/// The runs of one key of the certificates a CRL names.
-fn runs(named: &[Named]) -> impl Iterator<Item = &[Named]> {
-    let mut start = 0;
-    core::iter::from_fn(move || {
-        let end = named.get(start)?.end as usize;
-        let run = &named[start..end];
-        start = end;
-        Some(run)
-    })
 }
 
 /// A signer by its place in `CrlSigners::candidates`, the first configured
@@ -179,21 +161,27 @@ impl<'a> CrlSigners<'a> {
     }
 
     /// Those of `named` whose key is not `own`, in the order the file holds
-    /// them.
+    /// them. Those of `own` are passed over by its number once one is read.
     fn of_other_keys<'n>(
         &'n self,
-        named: &'n [Named],
+        named: &'n [u32],
         own: &'n [u8],
     ) -> impl Iterator<Item = &'n MaySign<'a>> {
         let may_sign = self.may_sign.get().map_or(&[][..], Vec::as_slice);
-        let others = runs(named).filter(move |run| {
+        let mut own_number = None;
+        let signers = named.iter().map(|&at| &may_sign[at as usize]);
+        signers.filter(move |signer| {
+            if own_number == Some(signer.number) {
+                return false;
+            }
             #[cfg(test)]
             super::counts::add(&super::counts::SIGNER_KEYS_READ, 1);
-            may_sign[run[0].place as usize].key.value() != own
-        });
-        others
-            .flatten()
-            .map(move |named| &may_sign[named.place as usize])
+            let other = signer.key.value() != own;
+            if !other {
+                own_number = Some(signer.number);
+            }
+            other
+        })
     }
 }
 
@@ -290,33 +278,34 @@ impl PathEvaluator<'_, '_> {
     }
 
     /// The embedded certificates with the name of `crl`'s issuer that it names
-    /// as its signer and that may sign CRLs.
-    fn named_signers(&self, index: usize, crl: &LoadedCrl) -> Rc<[Named]> {
+    /// as its signer and that may sign CRLs, in the order the file holds them,
+    /// as far as an ask can reach: `REACHED` of a key and twice as many in all,
+    /// so that whichever key is a certificate's own, the first `REACHED` of
+    /// other keys are among them. A store may hold any number of CRLs that name
+    /// every certificate, so none keeps them all (LIMIT-T077).
+    fn named_signers(&self, index: usize, crl: &LoadedCrl) -> Rc<[u32]> {
         let signers = &self.crl_signers;
         let may_sign = signers.may_sign.get_or_init(|| signers.read_may_sign());
         let mut named = signers.named.borrow_mut();
         let named = named.entry(index).or_insert_with(|| {
-            let names = |signer: &MaySign<'_>| {
+            let mut kept: Vec<u32> = Vec::new();
+            for (at, signer) in may_sign.iter().enumerate() {
+                if kept.len() == 2 * REACHED {
+                    break;
+                }
+                let of_its_key = |&&at: &&u32| may_sign[at as usize].number == signer.number;
                 let certificate = signer.certificate;
-                names_signer(crl, &signer.key)
+                if names_signer(crl, &signer.key)
                     && certificate
                         .scope()
                         .subject(certificate)
                         .matches(&crl.issuer)
-            };
-            let places = (0..may_sign.len()).filter(|&at| names(&may_sign[at]));
-            let one = |at| Named {
-                place: place(at),
-                end: 0,
-            };
-            let mut list: Vec<_> = places.map(one).collect();
-            let number = |named: &Named| may_sign[named.place as usize].number;
-            let mut end = 0;
-            for run in list.chunk_by_mut(|a, b| number(a) == number(b)) {
-                end += run.len();
-                run.iter_mut().for_each(|named| named.end = place(end));
+                    && kept.iter().filter(of_its_key).count() < REACHED
+                {
+                    kept.push(place(at));
+                }
             }
-            list.into()
+            kept.into()
         });
         Rc::clone(named)
     }
@@ -353,8 +342,11 @@ impl PathEvaluator<'_, '_> {
                 let sought = (signer.at as usize, root, apart_from.map(<[u8]>::to_vec));
                 let tried = signers.standings.borrow().contains_key(&sought);
                 if !tried {
-                    // Past the bound no signer is tried, and the exhausted
-                    // counter ends the verification after path building.
+                    // Each certificate of another key an ask passes has taken a
+                    // unit of `tried` first, in this ask or an earlier one: what
+                    // makes nine enough (`REACHED`). Past the bound no signer is
+                    // tried, and the exhausted counter ends the verification after
+                    // path building.
                     if signers.tried.charge(1).is_err() {
                         return AnotherKey::Unknown;
                     }

@@ -346,23 +346,26 @@ fn serial(n: u16) -> Vec<u8> {
     [&[1][..], &n.to_be_bytes()].concat()
 }
 
-/// The certificates of [`own_keys`] that its CRLs name.
+/// The certificates of [`own_keys`] that its CRLs name, and how many small
+/// ones: with its own, close to the 16,384 a SignedData holds.
 const NAMED: u16 = 15_000;
+const NAMED_SMALL: u16 = 16_300;
 
 /// The keys of the certificates [`own_keys`] has named.
 #[derive(Clone, Copy, PartialEq)]
 enum Keys {
     /// The signers' own.
     Own,
-    /// One each, so that every one is a run of its own.
+    /// One each.
     Each,
-    /// The same, in small certificates. Still smaller ones may sign CRLs
-    /// (LIMIT-T077).
+    /// The same, in small certificates: a compressed point and a short issuer
+    /// name. Smaller ones may still be named, and what a CRL keeps does not
+    /// depend on how many are (LIMIT-T077).
     EachSmall,
 }
 
 /// An RDP file of `signers` signers of one key, issued by `X`, and its store's
-/// CRLs: 15,000 certificates of `X`'s name and of `keys`, which nobody issued
+/// CRLs: certificates of `X`'s name and of `keys`, which nobody issued
 /// and `naming` CRLs that list each signer name. The root revoked every
 /// certificate of `X` but the last, so each search judges `paths` paths.
 fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<Vec<u8>>) {
@@ -394,6 +397,14 @@ fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<
         }
         if keys == Keys::EachSmall {
             cert.extensions = Some(vec![forge::subject_key_identifier(NOBODY)]);
+            cert.issuer = forge::name("n");
+            // id-ecPublicKey, prime256v1.
+            let algorithm = seq(&[
+                oid(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 2, 1]),
+                oid(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 3, 1, 7]),
+            ]);
+            let point = [&[0, 2][..], &n.to_be_bytes(), &[7; 30]].concat();
+            cert.spki = seq(&[algorithm, tlv(3, &point)]);
             return seq(&[cert.tbs(), cert.outer_algorithm.clone(), tlv(3, &[0, 1])]);
         }
         cert.der()
@@ -402,10 +413,14 @@ fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<
     let leaves: Vec<_> = (0..signers).map(leaf).collect();
     let infos = leaves.iter().flat_map(|der| rdp_info(der)).collect();
     let issuers = (0..paths).map(issuer);
+    let count = match keys {
+        Keys::EachSmall => NAMED_SMALL,
+        Keys::Own | Keys::Each => NAMED,
+    };
     let certificates: Vec<_> = leaves
         .into_iter()
         .chain(issuers)
-        .chain((0..NAMED).map(named))
+        .chain((0..count).map(named))
         .collect();
     let listing = |issuer: &str, key: u8, age: u16, listed: core::ops::Range<u16>| {
         let naming = x509_cert::ext::Extension {
@@ -437,12 +452,12 @@ fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<
 /// signature checks. A search makes 100 signature checks and a path of two
 /// certificates takes two, so 50 paths are the most. Each file verifies, and reads
 /// each key once in a search and one more for each CRL and path. Where each has
-/// a key of its own the ninth try ends the verification, and what is kept of
-/// them for each CRL is the most. A library caller's store may hold 1,000 CRLs.
-/// Each file holds what docs/verification-budgets.md allows. For the figures,
+/// a key of its own the ninth try ends the verification. A library caller's store
+/// may hold 1,000 CRLs, each of which keeps no more of them than its asks can
+/// reach (LIMIT-T077). Each file holds what docs/verification-budgets.md allows. For the figures,
 /// each a process of its own (26 or 50 paths, 1 or 4 signers; and
-/// "50 paths, 1 signers, 1000 CRLs", which ", a key each" and
-/// ", a key each, small" may follow):
+/// "50 paths, 1 signers, 1000 CRLs", which ", a key each" may follow, and
+/// "50 paths, 1 signers, 1015 CRLs, a key each, small"):
 ///
 /// `RSSIG_FIGURE_ONLY="26 paths, 1 signers" cargo test --release --locked -p rssig-engine --lib certificates_of_the_signers_own_key -- --ignored --nocapture`
 #[cfg(feature = "path-differential")]
@@ -459,14 +474,14 @@ fn certificates_of_the_signers_own_key_are_passed_over_together() {
         (50, 4, 60, Keys::Own),
         (50, 1, 1_000, Keys::Own),
         (50, 1, 1_000, Keys::Each),
-        (50, 1, 1_000, Keys::EachSmall),
+        (50, 1, 1_015, Keys::EachSmall),
     ] {
         let mut what = format!("{paths} paths, {signers} signers");
         what += match (naming, kind) {
             (60, _) => "",
             (_, Keys::Own) => ", 1000 CRLs",
             (_, Keys::Each) => ", 1000 CRLs, a key each",
-            (_, Keys::EachSmall) => ", 1000 CRLs, a key each, small",
+            (_, Keys::EachSmall) => ", 1015 CRLs, a key each, small",
         };
         if only.as_ref().is_some_and(|only| *only != what) {
             continue;
