@@ -100,7 +100,7 @@ fn hex_digest(bytes: &[u8]) -> String {
 struct Caps {
     /// The uncompressed bytes their ZIPs declare.
     declared: usize,
-    /// Their signature parts (APPX-001).
+    /// Their signature parts (APPX-014).
     signatures: usize,
 }
 
@@ -182,7 +182,7 @@ fn verify_bundle_within(
         let declared = nested.declared_total();
         total = expanded(total, declared, caps.declared, DECLARED_LIMIT).map_err(named)?;
         // What a report holds of a signature grows with what it expands to,
-        // not with the file (APPX-001).
+        // not with the file (APPX-014).
         let part = nested.signature_part_len();
         signatures = expanded(signatures, part, caps.signatures, SIGNATURE_LIMIT).map_err(named)?;
         let package_verification = verify_container_budget(
@@ -456,7 +456,7 @@ mod tests {
         name.as_str()
     }
 
-    /// APPX-001: a bundle's own signature part and every package's are one
+    /// APPX-014: a bundle's own signature part and every package's are one
     /// sum, bounded by one inclusive cap, and the package that takes it past
     /// the cap is named.
     #[test]
@@ -489,7 +489,7 @@ mod tests {
         }
     }
 
-    /// APPX-001: a package past the cap is refused before it is verified. The
+    /// APPX-014: a package past the cap is refused before it is verified. The
     /// package here has a bad signature, which is what fails at the cap; one
     /// octet under it, the cap does, under either signature policy.
     #[test]

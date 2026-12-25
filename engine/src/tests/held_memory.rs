@@ -440,7 +440,7 @@ fn long_signers(count: usize, shape: Shape) -> Input {
 
 /// (f) An integrity-only MSIX package whose signature holds, unused, three
 /// certificates of an issuer as long as rssig reads: a few KB, as its
-/// signature part is compressed, which the 4 MiB of APPX-001 bound expanded.
+/// signature part is compressed, which the 4 MiB of APPX-014 bound expanded.
 #[cfg(feature = "path-differential")]
 fn long_names_in_a_package(shape: Shape) -> Input {
     let sign = |content: Vec<u8>| {
@@ -502,9 +502,9 @@ fn small_attributes() -> Input {
     manifest_of("", &format!("<x{attributes}/>").repeat(97_000))
 }
 
-/// What refuses the documents over the limit of APPX-002.
+/// What refuses the documents over the limit of APPX-015.
 #[cfg(feature = "path-differential")]
-const APPX_002: &str =
+const APPX_015: &str =
     "InvalidAppx \"XML takes too many namespace and attribute comparisons to read\"";
 /// What refuses a `.wsf` over the limit of WSH-001.
 #[cfg(feature = "path-differential")]
@@ -517,7 +517,7 @@ const WSH_001: &str =
 #[cfg(feature = "path-differential")]
 fn namespaces(count: usize) -> Input {
     Input {
-        refused: (count > 0).then_some(APPX_002),
+        refused: (count > 0).then_some(APPX_015),
         ..manifest_of(
             &xml_shapes::namespaces(count),
             &"<x xmlns:z=\"u\"/>".repeat(99_000),
@@ -532,7 +532,7 @@ fn attributes(count: usize) -> Input {
     let attributes: String = (0..count).map(|n| format!(" a{n:x}=\"\"")).collect();
     let element = format!("<x{attributes}/>");
     Input {
-        refused: Some(APPX_002),
+        refused: Some(APPX_015),
         ..manifest_of("", &element)
     }
 }
@@ -565,7 +565,7 @@ fn namespaces_in_a_wsf(signed: bool) -> Input {
     }
 }
 
-/// What a document is filled with to the limit of APPX-002 and WSH-001.
+/// What a document is filled with to the limit of APPX-015 and WSH-001.
 #[cfg(feature = "path-differential")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Xml {
@@ -1604,7 +1604,7 @@ fn format_of(file: &[u8]) -> crate::format::Format {
 }
 
 /// The largest share of its limit that an XML document of a package, a bundle
-/// or a WSF takes (APPX-002, WSH-001).
+/// or a WSF takes (APPX-015, WSH-001).
 #[cfg(feature = "path-differential")]
 fn xml_share(file: &[u8]) -> f64 {
     use appx_fixtures::{BM, BUNDLE_MANIFEST, CT};
@@ -1631,10 +1631,10 @@ fn xml_share(file: &[u8]) -> f64 {
 /// and the store, so with both; that as a multiple of their octets, with those
 /// a package's signature and XML parts expand to; what the bound of
 /// `docs/verification-budgets.md` allows, and for a package what its structure may
-/// hold too; for a document at the limit of APPX-002, its share of that limit; and what
+/// hold too; for a document at the limit of APPX-015, its share of that limit; and what
 /// refused it. A file that verifies
 /// and is no exception to the bound fails the test if it holds more, as one at the limit of
-/// APPX-002 does even if it is refused, and so does a row that,
+/// APPX-015 does even if it is refused, and so does a row that,
 /// with none but the reports, neither verifies nor is refused as its input says it
 /// is, or whose process ends any other way, as one out of memory does. A file whose signatures
 /// fail is held to the bound too, and to how it ends in both modes (`Input::ends`). MB and KB are of 2^20 and 2^10 octets. The input is made by
@@ -1826,7 +1826,7 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         let ended = (!verifies).then_some(said);
         assert_eq!(ended, refused, "{what}: what refuses it, if anything");
     }
-    // A document at the limit of APPX-002 is read whole, whatever refuses it after.
+    // A document at the limit of APPX-015 is read whole, whatever refuses it after.
     let asserted = verifies || ends.is_some() || at_the_limit;
     assert!(
         !asserted || excepted.is_ok() || peak <= bound,
@@ -1982,7 +1982,7 @@ fn held_memory_figures() {
         "(g) a package's manifest of 97,000 elements of 16 attributes".into(),
         Box::new(small_attributes),
     ));
-    // (h) What the limit of APPX-002 and WSH-001 refuses (LIMIT-T058).
+    // (h) What the limit of APPX-015 and WSH-001 refuses (LIMIT-T058).
     for count in [0, 300, 600] {
         inputs.push((
             format!("(h) a package's manifest of {count} namespaces"),

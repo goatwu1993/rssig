@@ -380,6 +380,37 @@ mod tests {
             ErrorCode::AppxPublisherMismatch
         );
     }
+    /// APPX-002: the block map names the algorithm of the signed digest, or it
+    /// is refused before a block is hashed.
+    #[test]
+    fn a_block_map_of_another_algorithm_than_the_signature_is_refused() {
+        for (name, own) in [
+            ("good.msix", Hash::Sha256),
+            ("good-appx-sha384.msix", Hash::Sha384),
+            ("good-appx-sha512.msix", Hash::Sha512),
+        ] {
+            let bytes = fixture(name);
+            let package = Appx::parse(&bytes).unwrap();
+            for signed in [Hash::Sha256, Hash::Sha384, Hash::Sha512] {
+                let components = digests(&package, signed).unwrap().1;
+                let result = validate(&package, signed, components);
+                if signed == own {
+                    result.unwrap();
+                    continue;
+                }
+                let error = result.unwrap_err();
+                let error = error.downcast_ref::<VerificationError>().unwrap();
+                assert_eq!(
+                    (error.code, error.stage),
+                    (ErrorCode::InvalidAppx, Stage::BlockMap)
+                );
+                assert_eq!(
+                    error.message,
+                    "block-map and signed package digest algorithms differ"
+                );
+            }
+        }
+    }
     /// LIB-T015 pin: the Publisher comparison writes a signer attribute it
     /// cannot decode as `<tag>:<hex>`, in the spelling it had before the
     /// report's `asn1_tag` became a documented value, so changing that value

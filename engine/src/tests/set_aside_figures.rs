@@ -456,7 +456,7 @@ fn set_aside_figures() {
             VALUES,
             [&today, &most("reports")],
         );
-        // As many as the 4 MiB of the signature parts hold (APPX-001).
+        // As many as the 4 MiB of the signature parts hold (APPX-014).
         let room = 4 * MIB - 64 * 2000;
         let most = (room / kind.der().len()).min(64 * VALUES);
         let carriers = most.div_ceil(VALUES);

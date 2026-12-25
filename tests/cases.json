@@ -18592,7 +18592,8 @@
       }
     },
     {
-      "id": "appx-trusted",
+      "id": "appx-012-msix",
+      "decision": "APPX-012",
       "input": "good.msix",
       "command": [
         "verify",
@@ -18669,7 +18670,8 @@
       }
     },
     {
-      "id": "appx-appx-extension",
+      "id": "appx-012-appx",
+      "decision": "APPX-012",
       "input": "good.appx",
       "command": [
         "verify",
@@ -18810,7 +18812,8 @@
       }
     },
     {
-      "id": "appx-zip64",
+      "id": "appx-013-zip64",
+      "decision": "APPX-013",
       "input": "good-appx-zip64.msix",
       "command": [
         "verify",
@@ -18846,7 +18849,8 @@
       }
     },
     {
-      "id": "appx-descriptor",
+      "id": "appx-013-descriptor",
+      "decision": "APPX-013",
       "input": "good-appx-descriptor.msix",
       "command": [
         "verify",
@@ -18882,7 +18886,8 @@
       }
     },
     {
-      "id": "appx-deflate",
+      "id": "appx-013-deflate",
+      "decision": "APPX-013",
       "input": "good-appx-deflate.msix",
       "command": [
         "verify",
@@ -18918,7 +18923,8 @@
       }
     },
     {
-      "id": "appx-multi",
+      "id": "appx-013-several-blocks",
+      "decision": "APPX-013",
       "input": "good-appx-multi.msix",
       "command": [
         "verify",
@@ -18954,7 +18960,8 @@
       }
     },
     {
-      "id": "appx-empty",
+      "id": "appx-013-empty-part",
+      "decision": "APPX-013",
       "input": "good-appx-empty.msix",
       "command": [
         "verify",
@@ -19025,7 +19032,8 @@
       }
     },
     {
-      "id": "appx-catalog",
+      "id": "appx-001-catalog",
+      "decision": "APPX-001",
       "input": "good-appx-catalog.msix",
       "command": [
         "verify",
@@ -19245,7 +19253,8 @@
       }
     },
     {
-      "id": "appx-sha384",
+      "id": "appx-012-sha384",
+      "decision": "APPX-012",
       "input": "good-appx-sha384.msix",
       "command": [
         "verify",
@@ -19284,7 +19293,8 @@
       }
     },
     {
-      "id": "appx-sha512",
+      "id": "appx-012-sha512",
+      "decision": "APPX-012",
       "input": "good-appx-sha512.msix",
       "command": [
         "verify",
@@ -19323,7 +19333,8 @@
       }
     },
     {
-      "id": "appx-digest-AXPC",
+      "id": "appx-001-axpc",
+      "decision": "APPX-001",
       "input": "bad-appx-digest-AXPC.msix",
       "command": [
         "verify",
@@ -19355,7 +19366,8 @@
       }
     },
     {
-      "id": "appx-digest-AXCD",
+      "id": "appx-001-axcd",
+      "decision": "APPX-001",
       "input": "bad-appx-digest-AXCD.msix",
       "command": [
         "verify",
@@ -19387,7 +19399,8 @@
       }
     },
     {
-      "id": "appx-digest-AXCT",
+      "id": "appx-001-axct",
+      "decision": "APPX-001",
       "input": "bad-appx-digest-AXCT.msix",
       "command": [
         "verify",
@@ -19419,7 +19432,8 @@
       }
     },
     {
-      "id": "appx-digest-AXBM",
+      "id": "appx-001-axbm",
+      "decision": "APPX-001",
       "input": "bad-appx-digest-AXBM.msix",
       "command": [
         "verify",
@@ -19451,7 +19465,8 @@
       }
     },
     {
-      "id": "appx-payload",
+      "id": "appx-001-payload",
+      "decision": "APPX-001",
       "input": "bad-appx-payload.msix",
       "command": [
         "verify",
@@ -19481,7 +19496,8 @@
       }
     },
     {
-      "id": "appx-block-hash",
+      "id": "appx-002-block-hash",
+      "decision": "APPX-002",
       "input": "bad-appx-block-hash.msix",
       "command": [
         "verify",
@@ -19511,7 +19527,8 @@
       }
     },
     {
-      "id": "appx-block-missing",
+      "id": "appx-002-missing-file",
+      "decision": "APPX-002",
       "input": "bad-appx-block-missing.msix",
       "command": [
         "verify",
@@ -19541,7 +19558,8 @@
       }
     },
     {
-      "id": "appx-block-extra",
+      "id": "appx-002-extra-file",
+      "decision": "APPX-002",
       "input": "bad-appx-block-extra.msix",
       "command": [
         "verify",
@@ -19571,7 +19589,8 @@
       }
     },
     {
-      "id": "appx-lfh",
+      "id": "appx-002-local-header-size",
+      "decision": "APPX-002",
       "input": "bad-appx-lfh.msix",
       "command": [
         "verify",
@@ -19601,7 +19620,8 @@
       }
     },
     {
-      "id": "appx-dtd",
+      "id": "appx-010-dtd",
+      "decision": "APPX-010",
       "input": "bad-appx-dtd.msix",
       "command": [
         "verify",
@@ -19631,7 +19651,8 @@
       }
     },
     {
-      "id": "appx-namespace",
+      "id": "appx-010-block-map-namespace",
+      "decision": "APPX-010",
       "input": "bad-appx-namespace.msix",
       "command": [
         "verify",
@@ -19751,7 +19772,8 @@
       }
     },
     {
-      "id": "appx-publisher-keywords",
+      "id": "appx-005-every-keyword",
+      "decision": "APPX-005",
       "input": "good-appx-publisher-keywords.msix",
       "command": [
         "verify",
@@ -19782,7 +19804,8 @@
       }
     },
     {
-      "id": "appx-publisher-keyword-mismatch",
+      "id": "appx-003-keyword-mismatch",
+      "decision": "APPX-003",
       "input": "bad-appx-publisher-keyword-mismatch.msix",
       "command": [
         "verify",
@@ -19812,7 +19835,8 @@
       }
     },
     {
-      "id": "appx-publisher-keywords-2010",
+      "id": "appx-005-windows-8-keywords",
+      "decision": "APPX-005",
       "input": "good-appx-publisher-keywords-2010.msix",
       "command": [
         "verify",
@@ -19843,7 +19867,8 @@
       }
     },
     {
-      "id": "appx-publisher-keyword-2010-phone",
+      "id": "appx-005-windows-8-phone",
+      "decision": "APPX-005",
       "input": "bad-appx-publisher-keyword-2010-phone.msix",
       "command": [
         "verify",
@@ -19873,7 +19898,8 @@
       }
     },
     {
-      "id": "appx-publisher-keyword-2010-postalcode",
+      "id": "appx-005-windows-8-postalcode",
+      "decision": "APPX-005",
       "input": "bad-appx-publisher-keyword-2010-postalcode.msix",
       "command": [
         "verify",
@@ -19903,7 +19929,8 @@
       }
     },
     {
-      "id": "appx-publisher-keyword-empty",
+      "id": "appx-004-empty-value",
+      "decision": "APPX-004",
       "input": "bad-appx-publisher-keyword-empty.msix",
       "command": [
         "verify",
@@ -19933,7 +19960,8 @@
       }
     },
     {
-      "id": "appx-publisher-trailing-escape",
+      "id": "appx-004-trailing-escape",
+      "decision": "APPX-004",
       "input": "bad-appx-publisher-trailing-escape.msix",
       "command": [
         "verify",
@@ -19963,7 +19991,8 @@
       }
     },
     {
-      "id": "appx-publisher-hex",
+      "id": "appx-004-hex",
+      "decision": "APPX-004",
       "input": "bad-appx-publisher-hex.msix",
       "command": [
         "verify",
@@ -19993,7 +20022,8 @@
       }
     },
     {
-      "id": "appx-publisher-oid-keyword",
+      "id": "appx-005-oid-of-a-keyword",
+      "decision": "APPX-005",
       "input": "bad-appx-publisher-oid-keyword.msix",
       "command": [
         "verify",
@@ -20023,7 +20053,8 @@
       }
     },
     {
-      "id": "appx-publisher-relic",
+      "id": "appx-004-relic",
+      "decision": "APPX-004",
       "input": "good-appx-publisher-relic.msix",
       "command": [
         "verify",
@@ -20054,7 +20085,8 @@
       }
     },
     {
-      "id": "appx-publisher-quoted",
+      "id": "appx-004-quoted",
+      "decision": "APPX-004",
       "input": "good-appx-publisher-quoted.msix",
       "command": [
         "verify",
@@ -20085,7 +20117,8 @@
       }
     },
     {
-      "id": "appx-publisher-quoted-mismatch",
+      "id": "appx-003-quoted-mismatch",
+      "decision": "APPX-003",
       "input": "bad-appx-publisher-quoted-mismatch.msix",
       "command": [
         "verify",
@@ -20115,7 +20148,8 @@
       }
     },
     {
-      "id": "appx-publisher-bare-comma",
+      "id": "appx-004-bare-comma",
+      "decision": "APPX-004",
       "input": "bad-appx-publisher-bare-comma.msix",
       "command": [
         "verify",
@@ -20145,7 +20179,35 @@
       }
     },
     {
-      "id": "appx-publisher-escape",
+      "id": "appx-004-bare-comma-integrity-only",
+      "decision": "APPX-004",
+      "input": "bad-appx-publisher-bare-comma.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-004-escape",
+      "decision": "APPX-004",
       "input": "bad-appx-publisher-escape.msix",
       "command": [
         "verify",
@@ -20175,7 +20237,8 @@
       }
     },
     {
-      "id": "appx-publisher-multivalued",
+      "id": "appx-004-multivalued",
+      "decision": "APPX-004",
       "input": "bad-appx-publisher-multivalued.msix",
       "command": [
         "verify",
@@ -20205,7 +20268,8 @@
       }
     },
     {
-      "id": "appx-publisher-lowercase",
+      "id": "appx-005-lowercase",
+      "decision": "APPX-005",
       "input": "bad-appx-publisher-lowercase.msix",
       "command": [
         "verify",
@@ -20235,7 +20299,35 @@
       }
     },
     {
-      "id": "appx-publisher-oid-overflow",
+      "id": "appx-005-lowercase-integrity-only",
+      "decision": "APPX-005",
+      "input": "bad-appx-publisher-lowercase.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-005-oid-overflow",
+      "decision": "APPX-005",
       "input": "bad-appx-publisher-oid-overflow.msix",
       "command": [
         "verify",
@@ -20265,7 +20357,8 @@
       }
     },
     {
-      "id": "appxbundle-publisher-keywords",
+      "id": "appx-005-bundle-every-keyword",
+      "decision": "APPX-005",
       "input": "good-appxbundle-publisher-keywords.msixbundle",
       "command": [
         "verify",
@@ -20294,7 +20387,8 @@
       }
     },
     {
-      "id": "appxbundle-publisher-keyword-mismatch",
+      "id": "appx-003-bundle-keyword-mismatch",
+      "decision": "APPX-003",
       "input": "bad-appxbundle-publisher-keyword-mismatch.msixbundle",
       "command": [
         "verify",
@@ -20324,7 +20418,8 @@
       }
     },
     {
-      "id": "appx-publisher",
+      "id": "appx-003-mismatch",
+      "decision": "APPX-003",
       "input": "bad-appx-publisher.msix",
       "command": [
         "verify",
@@ -20360,7 +20455,8 @@
       }
     },
     {
-      "id": "appx-content-types",
+      "id": "appx-010-signature-content-type",
+      "decision": "APPX-010",
       "input": "bad-appx-content-types.msix",
       "command": [
         "verify",
@@ -20390,7 +20486,35 @@
       }
     },
     {
-      "id": "appx-pkcx",
+      "id": "appx-010-signature-content-type-integrity-only",
+      "decision": "APPX-010",
+      "input": "bad-appx-content-types.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-009-header",
+      "decision": "APPX-009",
       "input": "bad-appx-pkcx.msix",
       "command": [
         "verify",
@@ -20420,7 +20544,8 @@
       }
     },
     {
-      "id": "appx-signature-order",
+      "id": "appx-008-signature-not-last",
+      "decision": "APPX-008",
       "input": "bad-appx-signature-order.msix",
       "command": [
         "verify",
@@ -20450,7 +20575,35 @@
       }
     },
     {
-      "id": "appx-duplicate",
+      "id": "appx-008-signature-not-last-integrity-only",
+      "decision": "APPX-008",
+      "input": "bad-appx-signature-order.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-008-repeated-name",
+      "decision": "APPX-008",
       "input": "bad-appx-duplicate.msix",
       "command": [
         "verify",
@@ -20480,7 +20633,8 @@
       }
     },
     {
-      "id": "appx-path",
+      "id": "appx-008-parent-path",
+      "decision": "APPX-008",
       "input": "bad-appx-path.msix",
       "command": [
         "verify",
@@ -20510,7 +20664,8 @@
       }
     },
     {
-      "id": "appx-trailing",
+      "id": "appx-008-trailing-byte",
+      "decision": "APPX-008",
       "input": "bad-appx-trailing.msix",
       "command": [
         "verify",
@@ -20540,7 +20695,8 @@
       }
     },
     {
-      "id": "appx-truncated",
+      "id": "appx-008-truncated",
+      "decision": "APPX-008",
       "input": "bad-appx-truncated.msix",
       "command": [
         "verify",
@@ -20570,7 +20726,8 @@
       }
     },
     {
-      "id": "appx-bundle-mixed-manifests",
+      "id": "appx-010-both-manifests",
+      "decision": "APPX-010",
       "input": "bad-appx-bundle.msix",
       "command": [
         "verify",
@@ -20600,7 +20757,8 @@
       }
     },
     {
-      "id": "appx-bundle",
+      "id": "appx-012-appxbundle",
+      "decision": "APPX-012",
       "input": "good.appxbundle",
       "command": [
         "verify",
@@ -20740,7 +20898,8 @@
       }
     },
     {
-      "id": "appx-unsigned",
+      "id": "appx-016-msix",
+      "decision": "APPX-016",
       "input": "unsigned.msix",
       "command": [
         "verify",
@@ -20770,7 +20929,8 @@
       }
     },
     {
-      "id": "appx-appx-jsign-input",
+      "id": "appx-016-jsign-input",
+      "decision": "APPX-016",
       "input": "appx-jsign-input.msix",
       "command": [
         "verify",
@@ -20888,7 +21048,8 @@
       }
     },
     {
-      "id": "appx-independent-jsign",
+      "id": "appx-012-independent-jsign",
+      "decision": "APPX-012",
       "input": "appx-independent-jsign.msix",
       "command": [
         "verify",
@@ -20924,7 +21085,8 @@
       }
     },
     {
-      "id": "appx-independent-signtool",
+      "id": "appx-013-independent-signtool",
+      "decision": "APPX-013",
       "input": "appx-independent-signtool.msix",
       "command": [
         "verify",
@@ -20960,7 +21122,8 @@
       }
     },
     {
-      "id": "appx-independent-tampered",
+      "id": "appx-001-independent-payload",
+      "decision": "APPX-001",
       "input": "bad-appx-independent-payload.msix",
       "command": [
         "verify",
@@ -20988,7 +21151,8 @@
       }
     },
     {
-      "id": "appx-compressed-size",
+      "id": "appx-002-compressed-block-size",
+      "decision": "APPX-002",
       "input": "bad-appx-compressed-size.msix",
       "command": [
         "verify",
@@ -21013,7 +21177,8 @@
       }
     },
     {
-      "id": "appxbundle-msix-extension",
+      "id": "appx-012-msixbundle",
+      "decision": "APPX-012",
       "input": "good.msixbundle",
       "command": [
         "verify",
@@ -21052,7 +21217,8 @@
       }
     },
     {
-      "id": "appxbundle-multi",
+      "id": "appx-013-several-packages",
+      "decision": "APPX-013",
       "input": "good-appxbundle-multi.msixbundle",
       "command": [
         "verify",
@@ -21103,7 +21269,8 @@
       }
     },
     {
-      "id": "appxbundle-zip64",
+      "id": "appx-013-bundle-zip64",
+      "decision": "APPX-013",
       "input": "good-appxbundle-zip64.msixbundle",
       "command": [
         "verify",
@@ -21142,7 +21309,8 @@
       }
     },
     {
-      "id": "appxbundle-descriptor",
+      "id": "appx-013-bundle-descriptor",
+      "decision": "APPX-013",
       "input": "good-appxbundle-descriptor.msixbundle",
       "command": [
         "verify",
@@ -21181,7 +21349,8 @@
       }
     },
     {
-      "id": "appxbundle-schema5",
+      "id": "appx-013-schema-5",
+      "decision": "APPX-013",
       "input": "good-appxbundle-schema5.msixbundle",
       "command": [
         "verify",
@@ -21325,7 +21494,8 @@
       }
     },
     {
-      "id": "appxbundle-offset",
+      "id": "appx-007-offset",
+      "decision": "APPX-007",
       "input": "bad-appxbundle-offset.msixbundle",
       "command": [
         "verify",
@@ -21355,7 +21525,8 @@
       }
     },
     {
-      "id": "appxbundle-size",
+      "id": "appx-007-size",
+      "decision": "APPX-007",
       "input": "bad-appxbundle-size.msixbundle",
       "command": [
         "verify",
@@ -21385,7 +21556,8 @@
       }
     },
     {
-      "id": "appxbundle-duplicate",
+      "id": "appx-007-repeated-package",
+      "decision": "APPX-007",
       "input": "bad-appxbundle-duplicate.msixbundle",
       "command": [
         "verify",
@@ -21415,7 +21587,8 @@
       }
     },
     {
-      "id": "appxbundle-missing",
+      "id": "appx-007-missing-package",
+      "decision": "APPX-007",
       "input": "bad-appxbundle-missing.msixbundle",
       "command": [
         "verify",
@@ -21445,7 +21618,8 @@
       }
     },
     {
-      "id": "appxbundle-orphan",
+      "id": "appx-007-unlisted-package",
+      "decision": "APPX-007",
       "input": "bad-appxbundle-orphan.msixbundle",
       "command": [
         "verify",
@@ -21475,7 +21649,35 @@
       }
     },
     {
-      "id": "appxbundle-architecture",
+      "id": "appx-007-unlisted-package-integrity-only",
+      "decision": "APPX-007",
+      "input": "bad-appxbundle-orphan.msixbundle",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-006-architecture",
+      "decision": "APPX-006",
       "input": "bad-appxbundle-architecture.msixbundle",
       "command": [
         "verify",
@@ -21505,7 +21707,8 @@
       }
     },
     {
-      "id": "appxbundle-version",
+      "id": "appx-006-version",
+      "decision": "APPX-006",
       "input": "bad-appxbundle-version.msixbundle",
       "command": [
         "verify",
@@ -21535,7 +21738,8 @@
       }
     },
     {
-      "id": "appxbundle-name",
+      "id": "appx-006-name",
+      "decision": "APPX-006",
       "input": "bad-appxbundle-name.msixbundle",
       "command": [
         "verify",
@@ -21565,7 +21769,8 @@
       }
     },
     {
-      "id": "appxbundle-namespace",
+      "id": "appx-010-bundle-namespace",
+      "decision": "APPX-010",
       "input": "bad-appxbundle-namespace.msixbundle",
       "command": [
         "verify",
@@ -21595,7 +21800,8 @@
       }
     },
     {
-      "id": "appxbundle-unknown",
+      "id": "appx-011-unknown-element",
+      "decision": "APPX-011",
       "input": "bad-appxbundle-unknown.msixbundle",
       "command": [
         "verify",
@@ -21625,7 +21831,8 @@
       }
     },
     {
-      "id": "appxbundle-empty",
+      "id": "appx-007-no-package",
+      "decision": "APPX-007",
       "input": "bad-appxbundle-empty.msixbundle",
       "command": [
         "verify",
@@ -21655,7 +21862,8 @@
       }
     },
     {
-      "id": "appxbundle-compressed",
+      "id": "appx-011-compressed-package",
+      "decision": "APPX-011",
       "input": "bad-appxbundle-compressed.msixbundle",
       "command": [
         "verify",
@@ -21685,7 +21893,8 @@
       }
     },
     {
-      "id": "appxbundle-content-types",
+      "id": "appx-010-bundle-manifest-content-type",
+      "decision": "APPX-010",
       "input": "bad-appxbundle-content-types.msixbundle",
       "command": [
         "verify",
@@ -21715,7 +21924,8 @@
       }
     },
     {
-      "id": "appxbundle-stub",
+      "id": "appx-011-stub",
+      "decision": "APPX-011",
       "input": "bad-appxbundle-stub.msixbundle",
       "command": [
         "verify",
@@ -21745,7 +21955,35 @@
       }
     },
     {
-      "id": "appxbundle-flat",
+      "id": "appx-011-stub-integrity-only",
+      "decision": "APPX-011",
+      "input": "bad-appxbundle-stub.msixbundle",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-007-offset-of-a-flat-bundle",
+      "decision": "APPX-007",
       "input": "bad-appxbundle-flat.msixbundle",
       "command": [
         "verify",
@@ -21775,7 +22013,8 @@
       }
     },
     {
-      "id": "appxbundle-publisher",
+      "id": "appx-003-bundle-mismatch",
+      "decision": "APPX-003",
       "input": "bad-appxbundle-publisher.msixbundle",
       "command": [
         "verify",
@@ -21811,7 +22050,8 @@
       }
     },
     {
-      "id": "appxbundle-child-digest",
+      "id": "appx-006-package-digest",
+      "decision": "APPX-006",
       "input": "bad-appxbundle-child-digest.msixbundle",
       "command": [
         "verify",
@@ -21872,7 +22112,8 @@
       }
     },
     {
-      "id": "appxbundle-child-unsigned",
+      "id": "appx-006-unsigned-package",
+      "decision": "APPX-006",
       "input": "bad-appxbundle-child-unsigned.msixbundle",
       "command": [
         "verify",
@@ -21881,6 +22122,33 @@
         "fixtures/root.der",
         "--crl",
         "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "appx",
+                "title": "Missing embedded signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-006-unsigned-package-integrity-only",
+      "decision": "APPX-006",
+      "input": "bad-appxbundle-child-unsigned.msixbundle",
+      "command": [
+        "verify",
+        "--integrity-only",
         "--time",
         "1800000000"
       ],
@@ -21929,7 +22197,8 @@
       }
     },
     {
-      "id": "appxbundle-nested-bundle",
+      "id": "appx-011-nested-bundle",
+      "decision": "APPX-011",
       "input": "bad-appxbundle-nested-bundle.msixbundle",
       "command": [
         "verify",
@@ -21959,7 +22228,8 @@
       }
     },
     {
-      "id": "appxbundle-block-hash",
+      "id": "appx-002-bundle-block-hash",
+      "decision": "APPX-002",
       "input": "bad-appxbundle-block-hash.msixbundle",
       "command": [
         "verify",
@@ -21989,7 +22259,8 @@
       }
     },
     {
-      "id": "appxbundle-sip",
+      "id": "appx-009-package-uuid-on-a-bundle",
+      "decision": "APPX-009",
       "input": "bad-appxbundle-sip.msixbundle",
       "command": [
         "verify",
@@ -22019,7 +22290,35 @@
       }
     },
     {
-      "id": "appxbundle-independent-jsign",
+      "id": "appx-009-package-uuid-on-a-bundle-integrity-only",
+      "decision": "APPX-009",
+      "input": "bad-appxbundle-sip.msixbundle",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "malformed_cms",
+                "stage": "cms",
+                "title": "Malformed CMS data"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-012-bundle-independent-jsign",
+      "decision": "APPX-012",
       "input": "appxbundle-independent-jsign.msixbundle",
       "command": [
         "verify",
@@ -22054,7 +22353,8 @@
       }
     },
     {
-      "id": "appxbundle-independent-payload",
+      "id": "appx-001-bundle-independent-payload",
+      "decision": "APPX-001",
       "input": "bad-appxbundle-independent-payload.msixbundle",
       "command": [
         "verify",
@@ -22080,7 +22380,8 @@
       }
     },
     {
-      "id": "appxbundle-jsign-input",
+      "id": "appx-016-bundle-jsign-input",
+      "decision": "APPX-016",
       "input": "appxbundle-jsign-input.msixbundle",
       "command": [
         "verify",
@@ -22106,7 +22407,8 @@
       }
     },
     {
-      "id": "appxbundle-resource-id",
+      "id": "appx-006-resource-id",
+      "decision": "APPX-006",
       "input": "bad-appxbundle-resource-id.msixbundle",
       "command": [
         "verify",
@@ -22136,7 +22438,8 @@
       }
     },
     {
-      "id": "appxbundle-resource-type",
+      "id": "appx-006-resource-type",
+      "decision": "APPX-006",
       "input": "bad-appxbundle-resource-type.msixbundle",
       "command": [
         "verify",
@@ -22166,7 +22469,8 @@
       }
     },
     {
-      "id": "appxbundle-architecture-default",
+      "id": "appx-006-default-architecture",
+      "decision": "APPX-006",
       "input": "bad-appxbundle-architecture-default.msixbundle",
       "command": [
         "verify",
@@ -22196,7 +22500,8 @@
       }
     },
     {
-      "id": "appxbundle-package-child",
+      "id": "appx-011-unknown-package-child",
+      "decision": "APPX-011",
       "input": "bad-appxbundle-package-child.msixbundle",
       "command": [
         "verify",
@@ -22226,7 +22531,8 @@
       }
     },
     {
-      "id": "appxbundle-package-ctype",
+      "id": "appx-010-package-content-type",
+      "decision": "APPX-010",
       "input": "bad-appxbundle-package-ctype.msixbundle",
       "command": [
         "verify",
@@ -22256,7 +22562,8 @@
       }
     },
     {
-      "id": "appxbundle-entry-without-architecture-is-neutral",
+      "id": "appx-006-entry-without-architecture-is-neutral",
+      "decision": "APPX-006",
       "input": "good-appxbundle-no-architecture.msixbundle",
       "command": [
         "verify",
@@ -22298,7 +22605,8 @@
       }
     },
     {
-      "id": "appxbundle-resource",
+      "id": "appx-013-resource-package",
+      "decision": "APPX-013",
       "input": "good-appxbundle-resource.msixbundle",
       "command": [
         "verify",
@@ -22342,7 +22650,8 @@
       }
     },
     {
-      "id": "appxbundle-child-crc",
+      "id": "appx-007-package-crc",
+      "decision": "APPX-007",
       "input": "bad-appxbundle-child-crc.msixbundle",
       "command": [
         "verify",
@@ -22372,7 +22681,8 @@
       }
     },
     {
-      "id": "appxbundle-orphan-other",
+      "id": "appx-007-unlisted-part",
+      "decision": "APPX-007",
       "input": "bad-appxbundle-orphan-other.msixbundle",
       "command": [
         "verify",
@@ -22402,7 +22712,8 @@
       }
     },
     {
-      "id": "appxbundle-sha384",
+      "id": "appx-012-bundle-sha384",
+      "decision": "APPX-012",
       "input": "good-appxbundle-sha384.msixbundle",
       "command": [
         "verify",
@@ -22441,7 +22752,8 @@
       }
     },
     {
-      "id": "appxbundle-sha512",
+      "id": "appx-012-bundle-sha512",
+      "decision": "APPX-012",
       "input": "good-appxbundle-sha512.msixbundle",
       "command": [
         "verify",
@@ -22589,7 +22901,8 @@
       }
     },
     {
-      "id": "appxbundle-resource-boolean",
+      "id": "appx-006-resource-boolean",
+      "decision": "APPX-006",
       "input": "bad-appxbundle-resource-boolean.msixbundle",
       "command": [
         "verify",
@@ -22619,8 +22932,8 @@
       }
     },
     {
-      "id": "appx-001-bundle-signatures-4-mib",
-      "decision": "APPX-001",
+      "id": "appx-014-bundle-signatures-4-mib",
+      "decision": "APPX-014",
       "input": "good-appxbundle-signatures-4-mib.msixbundle",
       "command": [
         "verify",
@@ -22659,8 +22972,8 @@
       }
     },
     {
-      "id": "appx-001-bundle-signatures-over-4-mib",
-      "decision": "APPX-001",
+      "id": "appx-014-bundle-signatures-over-4-mib",
+      "decision": "APPX-014",
       "input": "bad-appxbundle-signatures-over-4-mib.msixbundle",
       "command": [
         "verify",
@@ -22698,8 +23011,8 @@
       }
     },
     {
-      "id": "appx-001-bundle-signatures-4-mib-integrity-only",
-      "decision": "APPX-001",
+      "id": "appx-014-bundle-signatures-4-mib-integrity-only",
+      "decision": "APPX-014",
       "input": "good-appxbundle-signatures-4-mib.msixbundle",
       "command": [
         "verify",
@@ -22734,8 +23047,8 @@
       }
     },
     {
-      "id": "appx-001-bundle-signatures-over-4-mib-integrity-only",
-      "decision": "APPX-001",
+      "id": "appx-014-bundle-signatures-over-4-mib-integrity-only",
+      "decision": "APPX-014",
       "input": "bad-appxbundle-signatures-over-4-mib.msixbundle",
       "command": [
         "verify",
@@ -22769,8 +23082,8 @@
       }
     },
     {
-      "id": "appx-001-any-bundle-signatures-over-4-mib",
-      "decision": "APPX-001",
+      "id": "appx-014-any-bundle-signatures-over-4-mib",
+      "decision": "APPX-014",
       "input": "bad-appxbundle-signatures-over-4-mib.msixbundle",
       "command": [
         "verify",
@@ -22810,8 +23123,8 @@
       }
     },
     {
-      "id": "appx-001-any-bundle-signatures-over-4-mib-integrity-only",
-      "decision": "APPX-001",
+      "id": "appx-014-any-bundle-signatures-over-4-mib-integrity-only",
+      "decision": "APPX-014",
       "input": "bad-appxbundle-signatures-over-4-mib.msixbundle",
       "command": [
         "verify",
@@ -22847,8 +23160,8 @@
       }
     },
     {
-      "id": "appx-002-attributes",
-      "decision": "APPX-002",
+      "id": "appx-015-attributes",
+      "decision": "APPX-015",
       "input": "good-appx-xml-attributes.msix",
       "command": [
         "verify",
@@ -22877,8 +23190,8 @@
       }
     },
     {
-      "id": "appx-002-attributes-over",
-      "decision": "APPX-002",
+      "id": "appx-015-attributes-over",
+      "decision": "APPX-015",
       "input": "bad-appx-xml-attributes-over.msix",
       "command": [
         "verify",
@@ -22913,8 +23226,8 @@
       }
     },
     {
-      "id": "appx-002-namespaces",
-      "decision": "APPX-002",
+      "id": "appx-015-namespaces",
+      "decision": "APPX-015",
       "input": "good-appx-xml-namespaces.msix",
       "command": [
         "verify",
@@ -22943,8 +23256,8 @@
       }
     },
     {
-      "id": "appx-002-namespaces-over",
-      "decision": "APPX-002",
+      "id": "appx-015-namespaces-over",
+      "decision": "APPX-015",
       "input": "bad-appx-xml-namespaces-over.msix",
       "command": [
         "verify",
@@ -22979,8 +23292,8 @@
       }
     },
     {
-      "id": "appx-002-long-names",
-      "decision": "APPX-002",
+      "id": "appx-015-long-names",
+      "decision": "APPX-015",
       "input": "good-appx-xml-long-names.msix",
       "command": [
         "verify",
@@ -23009,8 +23322,8 @@
       }
     },
     {
-      "id": "appx-002-long-names-over",
-      "decision": "APPX-002",
+      "id": "appx-015-long-names-over",
+      "decision": "APPX-015",
       "input": "bad-appx-xml-long-names-over.msix",
       "command": [
         "verify",
@@ -23045,8 +23358,8 @@
       }
     },
     {
-      "id": "appx-002-attributes-integrity-only",
-      "decision": "APPX-002",
+      "id": "appx-015-attributes-integrity-only",
+      "decision": "APPX-015",
       "input": "good-appx-xml-attributes.msix",
       "command": [
         "verify",
@@ -23071,8 +23384,8 @@
       }
     },
     {
-      "id": "appx-002-attributes-over-integrity-only",
-      "decision": "APPX-002",
+      "id": "appx-015-attributes-over-integrity-only",
+      "decision": "APPX-015",
       "input": "bad-appx-xml-attributes-over.msix",
       "command": [
         "verify",
@@ -23103,8 +23416,8 @@
       }
     },
     {
-      "id": "appx-002-any-attributes-over",
-      "decision": "APPX-002",
+      "id": "appx-015-any-attributes-over",
+      "decision": "APPX-015",
       "input": "bad-appx-xml-attributes-over.msix",
       "command": [
         "verify",
@@ -23141,8 +23454,8 @@
       }
     },
     {
-      "id": "appx-002-bundle-manifest-over",
-      "decision": "APPX-002",
+      "id": "appx-015-bundle-manifest-over",
+      "decision": "APPX-015",
       "input": "bad-appxbundle-xml-manifest.msixbundle",
       "command": [
         "verify",
@@ -23177,8 +23490,8 @@
       }
     },
     {
-      "id": "appx-002-bundle-member-over",
-      "decision": "APPX-002",
+      "id": "appx-015-bundle-member-over",
+      "decision": "APPX-015",
       "input": "bad-appxbundle-xml-member.msixbundle",
       "command": [
         "verify",

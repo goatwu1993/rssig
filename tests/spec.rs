@@ -1958,7 +1958,7 @@ const LONGER_ENTRIES: &[&str] = &[
     "ALG-006",
     "ALG-007",
     "ALG-008",
-    "APPX-001",
+    "APPX-014",
     "CAB-001",
     "CAB-003",
     "CAB-007",

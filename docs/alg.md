@@ -206,7 +206,8 @@ given: the opt-in of ALG-001 does not reach the block map.
   nothing. A package signed with a SHA-1 package digest is
   refused earlier, before the block map (ALG-004); no case signs one
   (ALG-T001). That the block map's method must also be the algorithm of the
-  signed package digest is the package's rule (APPX-T001).
+  signed package digest is
+  [APPX-002](appx-decisions.md#appx-002-the-block-map-lists-every-payload-part-in-order-and-each-64-kib-block-matches-its-hash).
 
 ### ALG-004: A digest is SHA-1, SHA-256, SHA-384 or SHA-512, and any other is unsupported
 

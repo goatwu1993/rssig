@@ -84,7 +84,7 @@ that.
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T008` | RDP-T007 fix: Build an RDP signature's certificate reports once, not once a signer |
-| `APPX` | `APPX-T016` | APPX-T015 refactor: Read each XML part of a package once for a verification |
+| `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T070` | TEST-T069 test: Check that a measured figure in a task document or a doc comment stands beside the command or test row that prints it |
@@ -925,7 +925,7 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for APPX-T001, CLI-T001, INSPECT-T001, MSI-T001, PS-T001, RDP-T002, WSH-T001,
+  Waits for CLI-T001, INSPECT-T001, MSI-T001, PS-T001, RDP-T002, WSH-T001,
   CRL-T027, PATH-T004, TIME-T004, TSA-T003 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
@@ -1119,7 +1119,7 @@ that.
   `wait` judges only checks that exist (a limbo run that never started is not missed), reads a daily run's cancelled macOS job on a main
   commit as red, and takes a run cancelled by hand for replaced; `main` reads push runs only, so a macOS-only break leaves main green. Found building PR #439.
 - [ ] **BUILD-T066** build: Move to roxmltree 0.21.3 without refusing a `.wsf` that opens with `<?XML ... ?>`.
-  Microsoft documents that opening. Check that the count of APPX-002, derived for 0.21.2, is still an upper bound, then end the
+  Microsoft documents that opening. Check that the count of APPX-015, derived for 0.21.2, is still an upper bound, then end the
   exact pin. Detail in [build-t066.md](docs/tasks/build-t066.md).
 
 ### CRL
@@ -1333,7 +1333,7 @@ that.
   [parser-bounds.md](docs/parser-bounds.md) and the format indexes hold caps
   on ZIP, XML, MSI, RDP and script input that OpenSSL and Bouncy Castle
   cannot have; only the AppX publisher's 8,192 characters is known to be
-  Microsoft's ([limit-t027.md](docs/tasks/limit-t027.md#formats)). For the XML limit of APPX-002 and WSH-001 nobody counted real manifests, block maps and `.wsf` files, read ECMA-376 Part 2 and [MS-OE376] on content types, or found what `signtool` and Windows refuse.
+  Microsoft's ([limit-t027.md](docs/tasks/limit-t027.md#formats)). For the XML limit of APPX-015 and WSH-001 nobody counted real manifests, block maps and `.wsf` files, read ECMA-376 Part 2 and [MS-OE376] on content types, or found what `signtool` and Windows refuse.
 - [ ] **LIMIT-T026** test: Pin that `parse` of a PE inspects within LIMIT-008's budget.
   `inspect::pe` (`engine/src/inspect.rs`) builds its own `InspectionBudget`
   beside `inspect::cms`'s, and every LIMIT-008 case runs `parse --format cms`:
@@ -1397,8 +1397,6 @@ that.
 
 ### APPX
 
-- [ ] **APPX-T001** refactor: Number the `APPX-` index. Fill
-  [docs/appx-decisions.md](docs/appx-decisions.md) from its candidate rules.
 - [ ] **APPX-T010** fix: Decide whether a package whose ProcessorArchitecture is `x86a64` is read (owner decision).
   Microsoft's Identity page lists `x86a64` among the values; rssig rejects it (`invalid_appx`, "unsupported package architecture") for want of a fixture or reference showing how a bundle or signer treats it (docs/compatibility.md, `AppxArchitecture`). Reading it makes rssig accept more, so it is ask-first (found in LIB-T027, PR #216).
 - [ ] **APPX-T011** test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind (POLICY-002).
@@ -1417,6 +1415,10 @@ that.
 - [ ] **APPX-T015** refactor: Read each XML part of a package once for a verification.
   A bundle's manifest and each member's are parsed twice, and content types, block map and manifest again for a nested signature
   of another digest algorithm. Keep what was read; no verdict changes. Found in LIMIT-T058.
+- [ ] **APPX-T016** fix: Decide whether a bundle entry without `Type` is read as a resource package (owner decision).
+  Microsoft's [Package](https://learn.microsoft.com/en-us/uwp/schemas/bundlemanifestschema/element-package) page makes `Type` optional with the default `resource`; rssig refuses such an entry (`invalid_appx`, APPX-011). Reading it accepts more. From APPX-T001.
+- [ ] **APPX-T017** fix: Name the package in the details of every failure of a bundle's package.
+  `verify_bundle_within` (`engine/src/verify/appx.rs`) sets `details.bundle_package` only from its size caps on. An unsigned package and a malformed `ResourcePackage` name none; a nested bundle and another signer give `file_name`. No verdict moves. From APPX-T001.
 
 ### DOC
 
@@ -1520,7 +1522,7 @@ that.
   pinning cases, and link it from the README and from docs/boundaries.md, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of docs/architecture.md or AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
-  Waits for APPX-T001, CLI-T001, INSPECT-T001, MSI-T001, PS-T001, RDP-T002 and WSH-T001.
+  Waits for CLI-T001, INSPECT-T001, MSI-T001, PS-T001, RDP-T002 and WSH-T001.
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   docs/release.md, "Before 1.0.0", has the owner review each of them; they are in each PR's description under
   "Decided without asking", or `decided_without_asking` of its form. Say how DOC-T012 collects them.

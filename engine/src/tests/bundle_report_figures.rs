@@ -945,7 +945,7 @@ fn bundle_report_figures() {
         add(Holds::OneLarge(fill), None, PART, [VERIFIES; 2]);
         // `reports` allows 63 members of one report each, or 31 of two; 62
         // of the large certificates. Those of a bundle share the 4 MiB with
-        // its own signature (APPX-001).
+        // its own signature (APPX-014).
         for (holds, members, ends) in [
             (Holds::Unused(fill), 63, [CERTIFICATES, VERIFIES]),
             (Holds::OneLarge(fill), 62, [VERIFIES; 2]),
@@ -968,7 +968,7 @@ fn bundle_report_figures() {
         add(Holds::Trusted(fill), Some(63), PART / 64, [VERIFIES; 2]);
     }
     // Refused, each part being 4 MiB: one that lists certificates of many
-    // attributes, and the one APPX-001 quotes for its 7.9 GB.
+    // attributes, and the one APPX-014 quotes for its 7.9 GB.
     for (holds, members) in [
         (Holds::Unused(Attributes), 63),
         (Holds::FailingNested(Attributes), 31),

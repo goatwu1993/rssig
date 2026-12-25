@@ -579,8 +579,8 @@ Cases pin most cells, each under its entry or its claim in
 `revocation_checked` (POLICY-011); `current-crl` pins `status`
 `good` and `method` `crl` (`CRL-` claim `attach`);
 `time-005-intermediate-not-after-exact` pins `not_checked` (TIME-005);
-`trust-006-good` pins `role` (TRUST-006); and `appx-catalog`
-pins `signature_verified: false` in trusted mode (`APPX-` claim `support`);
+`trust-006-good` pins `role` (TRUST-006); and `appx-001-catalog`
+pins `signature_verified: false` in trusted mode (APPX-001);
 `policy-005-integrity-only-reports-no-critical-tsa-eku-requirement` and
 `policy-005-the-default-reports-no-critical-tsa-eku-requirement` pin
 `require_critical_tsa_eku` `false` in integrity-only and trusted mode

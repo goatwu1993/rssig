@@ -72,7 +72,7 @@ The file-size limits are 256 MiB input, 256 MiB total declared uncompressed data
 64 MiB per entry, 8 MiB per XML/optional catalog footprint, 4 MiB for the package
 signature (which a bundle shares with its packages, [Bundles](#bundles)), 4,096 entries, and 100,000 nodes per XML document, whose namespaces and
 attributes may take at most 1,048,576 comparisons and 16 for each octet
-([APPX-002](appx-decisions.md#appx-002-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)). Decompression must
+([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)). Decompression must
 consume exactly the compressed bytes and emit exactly the declared byte count;
 truncation, expansion beyond bounds, trailing compressed streams, and CRC errors
 are rejected.
@@ -152,7 +152,7 @@ bundle fails `resource_limit_exceeded` first; unit tests in
 
 The signature parts of a bundle and of its packages expand to at most 4 MiB
 together, what one part may expand to
-([APPX-001](appx-decisions.md#appx-001-a-bundles-signature-parts-expand-to-at-most-4-mib-together)).
+([APPX-014](appx-decisions.md#appx-014-a-bundles-signature-parts-expand-to-at-most-4-mib-together)).
 The package that takes the sum past that is refused before it is verified,
 after the check above, as `invalid_appx` at `appx` with
 `details.bundle_package`.
@@ -189,8 +189,9 @@ configured roots, key usage, certificate times, verified timestamps, and revocat
 remain required under the existing verification options. Embedded certificates are
 untrusted candidates.
 
-The grammar (APPX `publisher` rule,
-[appx-decisions.md](appx-decisions.md#candidate-rules)). The owner decided in
+The grammar
+([APPX-004](appx-decisions.md#appx-004-a-publisher-is-read-by-windows-grammar-not-rfc-4514)
+and [APPX-005](appx-decisions.md#appx-005-a-publishers-keys-are-the-keywords-of-its-manifests-schema)). The owner decided in
 APPX-T006 to read Windows' grammar in place of RFC 4514; the refusals beyond
 Microsoft's pattern (Unicode white space at an edge, quoting only where
 Windows quotes, a backslash in any value, the empty quoted value, a newline,

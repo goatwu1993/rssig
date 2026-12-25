@@ -477,7 +477,7 @@ pub(super) fn rows(small: bool) -> Vec<Row> {
     );
 
     // Packages: what the signature parts of one may expand to together
-    // (APPX-001), of which a bundle's own takes a few KB.
+    // (APPX-014), of which a bundle's own takes a few KB.
     let part = size(4 * MB, 60_000);
     for aside in [false, true] {
         add(

@@ -1,4 +1,4 @@
-//! XML that takes the most steps the limit of APPX-002 and WSH-001 allows, or
+//! XML that takes the most steps the limit of APPX-015 and WSH-001 allows, or
 //! just over it, by what it is filled with. Each count is the most for the
 //! document it is put in; `the_fixtures_of_the_limit_are_on_their_side_of_it`
 //! (`engine/src/parse/xml.rs`) holds the fixtures to their side of the limit.

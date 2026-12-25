@@ -69,11 +69,11 @@ psxml-trusted	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	
 psxml-trusted	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:psxml-trusted:/results/0/signatures/0/path/0/subject
 psxml-trusted	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:psxml-trusted:/results/0/signatures/0/path/1/subject
 psxml-trusted	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:psxml-trusted:/results/0/signatures/0/path/1/subject
-appx-trusted	length	/results/0/signatures/0/trust/chain	case:appx-trusted:/results/0/signatures/0/path
-appx-trusted	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:appx-trusted:/results/0/signatures/0/path/0/subject
-appx-trusted	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:appx-trusted:/results/0/signatures/0/path/0/subject
-appx-trusted	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:appx-trusted:/results/0/signatures/0/path/1/subject
-appx-trusted	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:appx-trusted:/results/0/signatures/0/path/1/subject
+appx-012-msix	length	/results/0/signatures/0/trust/chain	case:appx-012-msix:/results/0/signatures/0/path
+appx-012-msix	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:appx-012-msix:/results/0/signatures/0/path/0/subject
+appx-012-msix	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:appx-012-msix:/results/0/signatures/0/path/0/subject
+appx-012-msix	json	/results/0/signatures/0/trust/chain/1/subject/common_names/0	case:appx-012-msix:/results/0/signatures/0/path/1/subject
+appx-012-msix	length	/results/0/signatures/0/trust/chain/1/subject/common_names	case:appx-012-msix:/results/0/signatures/0/path/1/subject
 msp-trusted	length	/results/0/signatures/0/trust/chain	case:msp-trusted:/results/0/signatures/0/path
 msp-trusted	json	/results/0/signatures/0/trust/chain/0/subject/common_names/0	case:msp-trusted:/results/0/signatures/0/path/0/subject
 msp-trusted	length	/results/0/signatures/0/trust/chain/0/subject/common_names	case:msp-trusted:/results/0/signatures/0/path/0/subject

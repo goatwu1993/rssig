@@ -144,7 +144,7 @@ fn a_lowered_mode_refuses_the_options_of_another_mode() {
 }
 /// POLICY-009: the checks that need no path still run under integrity-only
 /// verification: an MSIX/AppX signer whose subject is not the manifest's
-/// Publisher fails there as in a trusted run (`appx-publisher`).
+/// Publisher fails there as in a trusted run (`appx-003-mismatch`).
 #[test]
 fn integrity_only_still_checks_the_appx_publisher() {
     assert_eq!(
