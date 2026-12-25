@@ -113,6 +113,10 @@ public_values_eq
 # osslsigncode
 MS_CATALOG_LIST
 MS_CTL_OBJID
+appx_compare_hashes
+appx_extract_hashes
+appx_spc_sip_info_get
+appx_write_central_directory
 cab_append_pkcs7
 cab_check_file
 cab_ctx_get
@@ -171,6 +175,7 @@ ignore_crl
 tsa_ca_certs
 
 # Microsoft
+OptionalBundle
 CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT
 CERT_CHAIN_TIMESTAMP_TIME
 CycleDetectionModulus

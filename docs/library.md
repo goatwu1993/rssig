@@ -1031,7 +1031,7 @@ failure, as for any refusal (POLICY-004), with that one as the last of its
 An MSIX/AppX bundle whose `AppxSignature.p7x` parts, its own and its
 packages', expand to more than 4 MiB together fails `invalid_appx` at `appx`,
 with `details.bundle_package` naming the package that takes them past it,
-where it could verify (APPX-001, LIMIT-T050). One part's own limit stays 4
+where it could verify (APPX-014, LIMIT-T050). One part's own limit stays 4
 MiB. No API changes.
 
 #### A signer's `invalid_eku` names the signer and the required usage
@@ -1400,7 +1400,7 @@ Integrity-only verification builds no path and does not change.
 `bundle_identity`, `bundle_packages`, `content_types` and `resource_package` of
 `parse::Appx` refuse a document whose namespaces and attributes would take the XML
 parser more than 1,048,576 comparisons and 16 for each octet
-([APPX-002](appx-decisions.md#appx-002-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused),
+([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused),
 [WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused), LIMIT-T058).
 The error is of the kind any other bad XML gives there, `ErrorKind::InvalidWsh` or
 `ErrorKind::InvalidAppx`, and verification reports `invalid_wsh` at `wsh`, or

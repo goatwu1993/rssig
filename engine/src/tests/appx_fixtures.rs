@@ -443,7 +443,7 @@ fn leaf_identity_with(id: &Identity, serial: u32, subject: &[u8], code_signing: 
 }
 /// The manifest Publisher and its signer for the `publisher-` faults that
 /// read a Publisher in Microsoft's grammar or one it forbids
-/// (APPX `publisher` rule), the signer `None` for the test publisher. `None`
+/// (APPX-004, APPX-005), the signer `None` for the test publisher. `None`
 /// for any other fault.
 fn grammar_publisher(fault: &str) -> Option<(String, Option<Identity>)> {
     let relic = || Some(subject_identity(71, RELIC_SUBJECT));
@@ -484,7 +484,7 @@ fn xml_attribute(s: &str) -> String {
         .replace('\n', "&#10;")
         .replace('\r', "&#13;")
 }
-/// APPX-002's fixtures: what the root of the manifest declares and what the
+/// APPX-015's fixtures: what the root of the manifest declares and what the
 /// manifest holds besides, for the package faults `xml-…`, the good ones at
 /// the limit and the `-over` ones past it.
 fn xml_filling(fault: &str) -> Option<(String, String)> {
@@ -805,7 +805,7 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         "resource-boolean" => package(out, "resource-boolean", hash),
         "architecture-default" | "multi" => package(out, "x64", hash),
         f if f.starts_with("publisher-keyword") => package(out, "publisher-keywords", hash),
-        // APPX-002: a member whose manifest is over the limit.
+        // APPX-015: a member whose manifest is over the limit.
         "xml-member" => package(out, "xml-namespaces-over", hash),
         _ => package(out, "", hash),
     };
@@ -926,7 +926,7 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     if fault == "schema5" {
         manifest = manifest.replace("SchemaVersion=\"1.0\"", "SchemaVersion=\"5.0\" IgnorableNamespaces=\"b4\" xmlns:b4=\"http://schemas.microsoft.com/appx/2018/bundle\"");
     }
-    // APPX-002: the bundle's own manifest is over the limit, by namespaces
+    // APPX-015: the bundle's own manifest is over the limit, by namespaces
     // as in a package's, on elements a bundle may hold.
     if fault == "xml-manifest" {
         let resources = "<Resource xmlns:z=\"u\"/>".repeat(200);
@@ -1030,7 +1030,7 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     p.push(part(SIG, &signature, compressed));
     zip(&p, zip64, descriptor).0
 }
-/// APPX-001's fixtures: how many octets past 4 MiB the signature parts of the
+/// APPX-014's fixtures: how many octets past 4 MiB the signature parts of the
 /// bundle `fault` and its package expand to together.
 fn signature_filler(fault: &str) -> Option<usize> {
     match fault {
@@ -1039,7 +1039,7 @@ fn signature_filler(fault: &str) -> Option<usize> {
         _ => None,
     }
 }
-/// APPX-001: one signature part expands to at most 4 MiB, its `PKCX` header
+/// APPX-014: one signature part expands to at most 4 MiB, its `PKCX` header
 /// included, stored compressed or not. The part here is a header and zeros,
 /// which parsing a package does not look into.
 #[test]
@@ -1065,7 +1065,7 @@ fn a_signature_part_expands_to_at_most_4_mib() {
         );
     }
 }
-/// APPX-001: `verify_appx` gives a bundle the cap itself, 4 MiB, inclusive:
+/// APPX-014: `verify_appx` gives a bundle the cap itself, 4 MiB, inclusive:
 /// the tests of the check in `engine/src/verify/appx.rs` choose their own.
 #[test]
 fn a_bundle_is_verified_under_the_4_mib_signature_cap() {
@@ -1439,7 +1439,7 @@ fn the_containers_fixture_verifies_below_its_budget() {
     assert_eq!(report.appx.unwrap().bundle_packages.unwrap().len(), 64);
 }
 
-/// APPX-002: the stage at which a package is refused whose part `name`, of
+/// APPX-015: the stage at which a package is refused whose part `name`, of
 /// the root `root`, declares 2,000 namespaces there; one of 1,000 verifies.
 fn refused_part_stage(name: &str, root: &str) -> crate::domain::Stage {
     let verify = |count| {
@@ -1457,7 +1457,7 @@ fn refused_part_stage(name: &str, root: &str) -> crate::domain::Stage {
     error.stage
 }
 
-/// APPX-002 and WSH-001: what stands after a tag that repeats `xmlns:xml`, which
+/// APPX-015 and WSH-001: what stands after a tag that repeats `xmlns:xml`, which
 /// costs the parser nothing, is held to the limit, in a manifest and in a `.wsf`.
 #[test]
 fn attributes_after_a_repeated_declaration_of_xml_are_refused() {
@@ -1478,17 +1478,87 @@ fn attributes_after_a_repeated_declaration_of_xml_are_refused() {
     }
 }
 
-/// APPX-002: the content types are held to the limit.
+/// APPX-015: the content types are held to the limit.
 #[test]
 fn content_types_over_the_limit_are_refused() {
     let stage = refused_part_stage(CT, "Types");
     assert_eq!(stage, crate::domain::Stage::Appx);
 }
 
-/// APPX-002: the block map is held to the limit, at the stage of any other
+/// APPX-015: the block map is held to the limit, at the stage of any other
 /// failure of its XML.
 #[test]
 fn a_block_map_over_the_limit_is_refused() {
     let stage = refused_part_stage(BM, "BlockMap");
     assert_eq!(stage, crate::domain::Stage::BlockMap);
+}
+
+/// APPX-001 and APPX-009: every field of the signed content has its one value,
+/// and the digests their order. `verify` reports each failure as
+/// `malformed_cms`.
+#[test]
+fn each_field_of_the_appx_signed_content_is_checked() {
+    let hash = crypto::Hash::Sha256;
+    let signed = |tags: &[&[u8; 4]], header: &[u8], is_bundle: bool| {
+        let mut digests = header.to_vec();
+        for tag in tags {
+            digests.extend(*tag);
+            digests.extend([0x5a; 32]);
+        }
+        content(hash, &digests, is_bundle)
+    };
+    let read = |content: Vec<u8>| {
+        let signature = signed_with(hash, content);
+        let sd = cms::SignedData::parse(&signature).unwrap();
+        sd.appx_digest()
+            .map(|(.., is_bundle)| is_bundle)
+            .map_err(|error| error.to_string())
+    };
+    let four = [b"AXPC", b"AXCD", b"AXCT", b"AXBM"];
+    let five = [b"AXPC", b"AXCD", b"AXCT", b"AXBM", b"AXCI"];
+    for is_bundle in [false, true] {
+        assert_eq!(read(signed(&four, b"APPX", is_bundle)), Ok(is_bundle));
+        assert_eq!(read(signed(&five, b"APPX", is_bundle)), Ok(is_bundle));
+    }
+
+    let size = "invalid MSIX/AppX digest bundle size";
+    let order = "unknown, duplicate, or reordered MSIX/AppX digest component";
+    for (tags, header, message) in [
+        (&four[..], b"APPY", size),
+        (&four[..3], b"APPX", size),
+        (&[b"AXPC"; 6][..], b"APPX", size),
+        (&[b"AXCD", b"AXPC", b"AXCT", b"AXBM"], b"APPX", order),
+        (&[b"AXPC", b"AXCD", b"AXCT", b"AXCT"], b"APPX", order),
+        (
+            &[b"AXPC", b"AXCD", b"AXCT", b"AXBM", b"AXBM"],
+            b"APPX",
+            order,
+        ),
+    ] {
+        assert_eq!(read(signed(tags, header, false)), Err(message.into()));
+    }
+
+    // The type, the version, the UUID and the five integers, one octet each.
+    let good = signed(&four, b"APPX", false);
+    let version = good
+        .windows(6)
+        .position(|v| v == [2, 4, 1, 1, 0, 0])
+        .unwrap();
+    let uuid = version + 6 + 2;
+    let mut fields = vec![
+        (version - 3, "invalid MSIX/AppX SIP type"),
+        (version + 5, "unsupported MSIX/AppX SIP version"),
+        (uuid + 15, "unsupported MSIX/AppX SIP UUID"),
+    ];
+    for reserved in 0..5 {
+        fields.push((
+            uuid + 16 + reserved * 3 + 2,
+            "invalid MSIX/AppX SIP reserved field",
+        ));
+    }
+    for (at, message) in fields {
+        let mut content = good.clone();
+        content[at] ^= 1;
+        assert_eq!(read(content), Err(message.into()), "octet {at}");
+    }
 }

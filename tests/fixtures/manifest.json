@@ -4139,7 +4139,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: appx-jsign-input.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-appx-jsign-input"
+        "appx-016-jsign-input"
       ]
     },
     {
@@ -4171,7 +4171,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-block-extra.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-block-extra"
+        "appx-002-extra-file"
       ]
     },
     {
@@ -4181,7 +4181,7 @@
       "description": "Complete correctly signed package whose block map contains one deliberately incorrect data.bin hash; package/CMS digests remain valid. Expected block_hash_mismatch.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-block-hash"
+        "appx-002-block-hash"
       ]
     },
     {
@@ -4191,7 +4191,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-block-missing.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-block-missing"
+        "appx-002-missing-file"
       ]
     },
     {
@@ -4201,7 +4201,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-bundle",
+        "appx-012-appxbundle",
         "policy-009-appxbundle-integrity-only",
         "policy-008-appxbundle-without-revocation"
       ]
@@ -4213,7 +4213,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-bundle.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-bundle-mixed-manifests"
+        "appx-010-both-manifests"
       ]
     },
     {
@@ -4243,7 +4243,8 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-content-types.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-content-types"
+        "appx-010-signature-content-type",
+        "appx-010-signature-content-type-integrity-only"
       ]
     },
     {
@@ -4253,7 +4254,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-digest-AXBM.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-digest-AXBM"
+        "appx-001-axbm"
       ]
     },
     {
@@ -4263,7 +4264,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-digest-AXCD.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-digest-AXCD"
+        "appx-001-axcd"
       ]
     },
     {
@@ -4273,7 +4274,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-digest-AXCT.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-digest-AXCT"
+        "appx-001-axct"
       ]
     },
     {
@@ -4283,7 +4284,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-digest-AXPC.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-digest-AXPC"
+        "appx-001-axpc"
       ]
     },
     {
@@ -4293,7 +4294,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-dtd.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-dtd"
+        "appx-010-dtd"
       ]
     },
     {
@@ -4303,7 +4304,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-duplicate.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-duplicate"
+        "appx-008-repeated-name"
       ]
     },
     {
@@ -4313,7 +4314,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-lfh.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-lfh"
+        "appx-002-local-header-size"
       ]
     },
     {
@@ -4323,7 +4324,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-namespace.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-namespace"
+        "appx-010-block-map-namespace"
       ]
     },
     {
@@ -4333,7 +4334,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-path.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-path"
+        "appx-008-parent-path"
       ]
     },
     {
@@ -4343,7 +4344,7 @@
       "description": "Paired with good.msix: only stored payload byte at offset 38 is XORed with 1, preserving the entire valid CMS. Expected appx_digest_mismatch, component AXPC.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-payload"
+        "appx-001-payload"
       ]
     },
     {
@@ -4353,7 +4354,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-pkcx.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-pkcx"
+        "appx-009-header"
       ]
     },
     {
@@ -4363,7 +4364,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher",
+        "appx-003-mismatch",
         "policy-009-a-publisher-mismatch-fails-integrity-only"
       ]
     },
@@ -4388,7 +4389,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-publisher-keywords.msix. Its Windows 10 manifest Publisher names every attribute keyword of the bundle schema's Identity Publisher pattern (CN, L, O, OU, E, C, S, STREET, T, G, I, SN, DC, SERIALNUMBER, Description, PostalCode, POBox, Phone, X21Address, dnQualifier) and OID.2.5.4.97, its RDNs joined by a comma and a space as Windows writes them, matching a test-root-issued signer subject with the same 21 attributes. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-keywords"
+        "appx-005-every-keyword"
       ]
     },
     {
@@ -4398,7 +4399,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-keyword-mismatch.msix. As good-appx-publisher-keywords.msix, except the manifest Publisher's T (title) differs from the signer subject's. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-keyword-mismatch"
+        "appx-003-keyword-mismatch"
       ]
     },
     {
@@ -4408,7 +4409,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-keyword-empty.msix. As good-appx-publisher-keywords.msix, except the Publisher's T is empty (T=), which Microsoft's Publisher pattern excludes (a value has at least one character). Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-keyword-empty"
+        "appx-004-empty-value"
       ]
     },
     {
@@ -4418,7 +4419,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appxbundle-publisher-keywords.msixbundle. A bundle whose manifest Publisher names all 20 keywords of the bundle schema's Identity Publisher pattern and OID.2.5.4.97, its RDNs joined by a comma and a space, signed by the keyword test signer; its one package is good-appx-publisher-keywords.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-publisher-keywords"
+        "appx-005-bundle-every-keyword"
       ]
     },
     {
@@ -4428,7 +4429,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appxbundle-publisher-keyword-mismatch.msixbundle. As good-appxbundle-publisher-keywords.msixbundle, except the bundle Publisher's T (title) differs from the signer subject's. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-publisher-keyword-mismatch"
+        "appx-003-bundle-keyword-mismatch"
       ]
     },
     {
@@ -4438,7 +4439,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-publisher-keywords-2010.msix. As good-appx-publisher-keywords.msix, with a Windows 8 (2010) manifest namespace whose Publisher spells the six attributes only the bundle schema has a keyword for (Description, PostalCode, POBox, Phone, X21Address, dnQualifier) as OID.<oid>. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-keywords-2010"
+        "appx-005-windows-8-keywords"
       ]
     },
     {
@@ -4448,7 +4449,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-keyword-2010-phone.msix. As good-appx-publisher-keywords-2010.msix, except its Publisher names telephoneNumber by the bundle schema's Phone keyword, which the Windows 8 schema lacks. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-keyword-2010-phone"
+        "appx-005-windows-8-phone"
       ]
     },
     {
@@ -4458,7 +4459,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-keyword-2010-postalcode.msix. As good-appx-publisher-keywords-2010.msix, except its Publisher names postalCode by the bundle schema's PostalCode keyword, which the Windows 8 schema lacks. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-keyword-2010-postalcode"
+        "appx-005-windows-8-postalcode"
       ]
     },
     {
@@ -4468,7 +4469,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-hex.msix. As good.msix, except its Publisher gives the CN as RFC 4514 hex DER (CN=#0c14...), which Microsoft's Publisher pattern excludes; the decoded value matches the signer. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-hex"
+        "appx-004-hex"
       ]
     },
     {
@@ -4478,7 +4479,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-oid-keyword.msix. As good.msix, except its Publisher spells CN as OID.2.5.4.3, which Microsoft forbids for an OID with an X.500 key name. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-oid-keyword"
+        "appx-005-oid-of-a-keyword"
       ]
     },
     {
@@ -4488,7 +4489,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-trailing-escape.msix. As good.msix, except its Publisher ends in an unfinished RFC 4514 escape (CN=rssig test publisher\\, one backslash), which an RFC 4514 reader drops to match the signer's CN; Windows' Publisher grammar has no escapes and rssig refuses the backslash. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-trailing-escape"
+        "appx-004-trailing-escape"
       ]
     },
     {
@@ -4498,7 +4499,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-publisher-relic.msix. Its Windows 10 manifest Publisher is written as Windows and relic 02c54d58 write one, RDNs joined by a comma and a space (PostalCode=12345, T=rssig title, ..., SERIALNUMBER=1234, CN=rssig relic publisher), with the attributes of relic's sample functest/packages/App1_1.0.3.0_x64.appx in its order, matching a test-root-issued signer subject with the same ten attributes in UTF8String and PrintableString. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-relic"
+        "appx-004-relic"
       ]
     },
     {
@@ -4508,7 +4509,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-publisher-quoted.msix. Its manifest Publisher quotes each value as Windows does: CN=\"rssig \"\"quoted\"\" publisher\", OU=\" rssig unit \", O=\"rssig, Inc.\" (a doubled quote, leading and trailing spaces, and a comma and a space inside a value), matching a test-root-issued signer subject with those three values. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-quoted"
+        "appx-004-quoted"
       ]
     },
     {
@@ -4528,7 +4529,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-quoted-mismatch.msix. As good-appx-publisher-quoted.msix, except the quoted O value is rssig, Ltd., not the signer's rssig, Inc. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-quoted-mismatch"
+        "appx-003-quoted-mismatch"
       ]
     },
     {
@@ -4538,7 +4539,8 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-bare-comma.msix. As good-appx-publisher-relic.msix, except the Publisher's RDNs are joined by a bare comma, which Microsoft's Publisher pattern does not allow. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-bare-comma"
+        "appx-004-bare-comma",
+        "appx-004-bare-comma-integrity-only"
       ]
     },
     {
@@ -4548,7 +4550,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-escape.msix. Signed as good-appx-publisher-quoted.msix, but its Publisher spells the signer's subject with RFC 4514 backslash escapes and bare commas (CN=rssig \\\"quoted\\\" publisher,OU=\\ rssig unit\\ ,O=rssig\\, Inc.), which Windows' Publisher grammar does not use. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-escape"
+        "appx-004-escape"
       ]
     },
     {
@@ -4558,7 +4560,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-multivalued.msix. Its Publisher is a multi-valued RDN (CN=rssig multi publisher+O=rssig organization), matching a test-root-issued signer whose subject is that one multi-valued RDN; Microsoft's Publisher grammar does not allow multi-valued RDNs. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-multivalued"
+        "appx-004-multivalued"
       ]
     },
     {
@@ -4568,7 +4570,8 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-lowercase.msix. As good.msix, except its Publisher's key is the lowercase cn (cn=rssig test publisher), which is not a keyword of Microsoft's case-sensitive Publisher pattern. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-lowercase"
+        "appx-005-lowercase",
+        "appx-005-lowercase-integrity-only"
       ]
     },
     {
@@ -4578,7 +4581,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-publisher-oid-overflow.msix. As good.msix, except its Publisher adds OID.2.25.4294967295=rssig, an arc the RustCrypto const-oid type encodes but cannot read back (printing it panics), so the key fails as malformed. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-publisher-oid-overflow"
+        "appx-005-oid-overflow"
       ]
     },
     {
@@ -4588,7 +4591,8 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-signature-order.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-signature-order"
+        "appx-008-signature-not-last",
+        "appx-008-signature-not-last-integrity-only"
       ]
     },
     {
@@ -4608,7 +4612,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-trailing.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-trailing"
+        "appx-008-trailing-byte"
       ]
     },
     {
@@ -4618,7 +4622,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-truncated.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-truncated"
+        "appx-008-truncated"
       ]
     },
     {
@@ -4628,7 +4632,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-catalog.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-catalog"
+        "appx-001-catalog"
       ]
     },
     {
@@ -4649,7 +4653,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-deflate.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-deflate"
+        "appx-013-deflate"
       ]
     },
     {
@@ -4659,7 +4663,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-descriptor.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-descriptor"
+        "appx-013-descriptor"
       ]
     },
     {
@@ -4669,7 +4673,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-empty.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-empty"
+        "appx-013-empty-part"
       ]
     },
     {
@@ -4679,7 +4683,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-multi.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-multi"
+        "appx-013-several-blocks"
       ]
     },
     {
@@ -4710,7 +4714,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-sha384.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-sha384"
+        "appx-012-sha384"
       ]
     },
     {
@@ -4720,7 +4724,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-sha512.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-sha512"
+        "appx-012-sha512"
       ]
     },
     {
@@ -4730,7 +4734,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-zip64.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-zip64"
+        "appx-013-zip64"
       ]
     },
     {
@@ -4740,7 +4744,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good.appx. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-appx-extension"
+        "appx-012-appx"
       ]
     },
     {
@@ -4750,7 +4754,7 @@
       "description": "Deterministic inert single-package MSIX ZIP with data.bin containing test, a synthetic manifest for CN=rssig test publisher, complete block map and content types, and public P-256/SHA-256 Authenticode signature. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-trusted",
+        "appx-012-msix",
         "policy-009-appx-integrity-only",
         "policy-008-appx-without-revocation",
         "appx-revoked",
@@ -4765,7 +4769,7 @@
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: unsigned.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-unsigned"
+        "appx-016-msix"
       ]
     },
     {
@@ -4774,7 +4778,7 @@
       "bytes": 3193,
       "description": "Repository-generated inert package independently signed by jsign 7.6 with public deterministic RSA-2048 identity. Integrity-only success checks package components, block hashes, and publisher binding.",
       "cases": [
-        "appx-independent-jsign"
+        "appx-012-independent-jsign"
       ],
       "provenance": {
         "kind": "independently_signed",
@@ -4790,7 +4794,7 @@
       "bytes": 12337,
       "description": "Unmodified upstream jsign minimal-signed-by-signtool.msix test artifact. ZIP64 with streamed DEFLATE payloads and block-map compression sizes. Exact signtool version unrecorded; creation metadata mentions MSIX Packaging Tool 1.2023.319.0. Integrity-only verification.",
       "cases": [
-        "appx-independent-signtool"
+        "appx-013-independent-signtool"
       ],
       "provenance": {
         "kind": "upstream_external_fixture",
@@ -4806,7 +4810,7 @@
       "bytes": 3193,
       "description": "Paired with appx-independent-jsign.msix: one stored data.bin payload byte XORed with 1; complete original jsign CMS retained. Expected appx_digest_mismatch AXPC.",
       "cases": [
-        "appx-independent-tampered"
+        "appx-001-independent-payload"
       ],
       "provenance": {
         "kind": "mutated_independently_signed",
@@ -4823,7 +4827,7 @@
       "description": "Correctly signed DEFLATE package whose block-map compressed Size includes one byte of the final two-byte stream terminator; package and CMS digests are valid. Expected invalid_appx at block_map.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appx-compressed-size"
+        "appx-002-compressed-block-size"
       ]
     },
     {
@@ -4832,7 +4836,7 @@
       "bytes": 6526,
       "description": "Synthetic bundle containing the committed appx-independent-jsign.msix, signed externally with jsign 7.6 and the public deterministic RSA-2048 test identity exported by export_msi_test_identity. No external signer is required by ordinary tests. Never install or execute.",
       "cases": [
-        "appxbundle-independent-jsign"
+        "appx-012-bundle-independent-jsign"
       ]
     },
     {
@@ -4842,7 +4846,7 @@
       "description": "Unsigned synthetic bundle containing the independently jsign-signed package; input for jsign 7.6 maintenance signing. Expected unsigned.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-jsign-input"
+        "appx-016-bundle-jsign-input"
       ]
     },
     {
@@ -4852,7 +4856,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-architecture"
+        "appx-006-architecture"
       ]
     },
     {
@@ -4862,7 +4866,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-block-hash"
+        "appx-002-bundle-block-hash"
       ]
     },
     {
@@ -4872,7 +4876,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-child-digest"
+        "appx-006-package-digest"
       ]
     },
     {
@@ -4892,7 +4896,8 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-child-unsigned"
+        "appx-006-unsigned-package",
+        "appx-006-unsigned-package-integrity-only"
       ]
     },
     {
@@ -4902,7 +4907,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-compressed"
+        "appx-011-compressed-package"
       ]
     },
     {
@@ -4912,7 +4917,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-content-types"
+        "appx-010-bundle-manifest-content-type"
       ]
     },
     {
@@ -4932,7 +4937,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-duplicate"
+        "appx-007-repeated-package"
       ]
     },
     {
@@ -4942,7 +4947,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-empty"
+        "appx-007-no-package"
       ]
     },
     {
@@ -4952,7 +4957,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-flat"
+        "appx-007-offset-of-a-flat-bundle"
       ]
     },
     {
@@ -4961,7 +4966,7 @@
       "bytes": 6526,
       "description": "One byte at bundle offset 90 changed in appxbundle-independent-jsign.msixbundle; retains the complete original outer CMS signature. Expected AXPC digest mismatch.",
       "cases": [
-        "appxbundle-independent-payload"
+        "appx-001-bundle-independent-payload"
       ]
     },
     {
@@ -4971,7 +4976,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-missing"
+        "appx-007-missing-package"
       ]
     },
     {
@@ -4981,7 +4986,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-name"
+        "appx-006-name"
       ]
     },
     {
@@ -4991,7 +4996,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-namespace"
+        "appx-010-bundle-namespace"
       ]
     },
     {
@@ -5001,7 +5006,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-nested-bundle"
+        "appx-011-nested-bundle"
       ]
     },
     {
@@ -5011,7 +5016,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-offset"
+        "appx-007-offset"
       ]
     },
     {
@@ -5021,7 +5026,8 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-orphan"
+        "appx-007-unlisted-package",
+        "appx-007-unlisted-package-integrity-only"
       ]
     },
     {
@@ -5031,7 +5037,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-publisher"
+        "appx-003-bundle-mismatch"
       ]
     },
     {
@@ -5041,7 +5047,8 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-sip"
+        "appx-009-package-uuid-on-a-bundle",
+        "appx-009-package-uuid-on-a-bundle-integrity-only"
       ]
     },
     {
@@ -5051,7 +5058,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-size"
+        "appx-007-size"
       ]
     },
     {
@@ -5061,7 +5068,8 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-stub"
+        "appx-011-stub",
+        "appx-011-stub-integrity-only"
       ]
     },
     {
@@ -5071,7 +5079,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-unknown"
+        "appx-011-unknown-element"
       ]
     },
     {
@@ -5081,7 +5089,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-version"
+        "appx-006-version"
       ]
     },
     {
@@ -5091,7 +5099,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-descriptor"
+        "appx-013-bundle-descriptor"
       ]
     },
     {
@@ -5101,7 +5109,7 @@
       "description": "Synthetic bundle containing signed x64 and arm64 application packages with matching per-package manifest entries. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-multi"
+        "appx-013-several-packages"
       ]
     },
     {
@@ -5111,7 +5119,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-schema5"
+        "appx-013-schema-5"
       ]
     },
     {
@@ -5121,7 +5129,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-zip64"
+        "appx-013-bundle-zip64"
       ]
     },
     {
@@ -5131,7 +5139,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-msix-extension"
+        "appx-012-msixbundle"
       ]
     },
     {
@@ -5139,7 +5147,7 @@
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. As good.msixbundle, except its manifest Package entry has no Architecture attribute, which is neutral, as is the child package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-entry-without-architecture-is-neutral"
+        "appx-006-entry-without-architecture-is-neutral"
       ],
       "sha256": "8f70bdbf46352fc238ba07ea2d5875a1a8df945e35618133d6a8c3c7d961ac8d",
       "bytes": 5973
@@ -5149,7 +5157,7 @@
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys; the outer CMS authenticates the intentionally changed manifest or child package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-resource"
+        "appx-013-resource-package"
       ],
       "sha256": "9851ea5d12de67d37f531421ec0f65cfa95694509307b2b3e61c052f37626f40",
       "bytes": 6095
@@ -5159,7 +5167,7 @@
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys; the outer CMS authenticates the intentionally changed manifest or child package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-resource-id"
+        "appx-006-resource-id"
       ],
       "sha256": "53734ccb914f2d42cd585972cf43ae1e5574e6987432a154789ce4037d95e0cf",
       "bytes": 6096
@@ -5169,7 +5177,7 @@
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys; the outer CMS authenticates the intentionally changed manifest or child package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-package-ctype"
+        "appx-010-package-content-type"
       ],
       "sha256": "5237d746a798ad11b7e4aeac66de66b3b79449a2b1cb2ed45098bf5ae09ed688",
       "bytes": 5984
@@ -5179,7 +5187,7 @@
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys; the outer CMS authenticates the intentionally changed manifest or child package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-resource-type"
+        "appx-006-resource-type"
       ],
       "sha256": "66b4fb6e37bba79c2a250fa4561ccb4b24089e77571103b4bb1e220eff5812bb",
       "bytes": 6079
@@ -5189,7 +5197,7 @@
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys; the outer CMS authenticates the intentionally changed manifest or child package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-architecture-default"
+        "appx-006-default-architecture"
       ],
       "sha256": "20449838909486967dd58ff37cb9a4b1820ff1230986bbc126b92f332c05104b",
       "bytes": 5969
@@ -5199,7 +5207,7 @@
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys; the outer CMS authenticates the intentionally changed manifest or child package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-package-child"
+        "appx-011-unknown-package-child"
       ],
       "sha256": "e496cb60d3fee4b569d6f74c12b1cf6415387c482fd4ca50f0bfe8be47b3c23c",
       "bytes": 6016
@@ -5211,7 +5219,7 @@
       "description": "Synthetic bundle with a deliberately malformed package ZIP CRC or an unlisted non-package payload, authenticated by a mathematically valid outer CMS signature. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-child-crc"
+        "appx-007-package-crc"
       ]
     },
     {
@@ -5221,7 +5229,7 @@
       "description": "Synthetic bundle with a deliberately malformed package ZIP CRC or an unlisted non-package payload, authenticated by a mathematically valid outer CMS signature. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-orphan-other"
+        "appx-007-unlisted-part"
       ]
     },
     {
@@ -5231,7 +5239,7 @@
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Exercises package hashing or timestamp verification in both the bundle and its embedded package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-sha384"
+        "appx-012-bundle-sha384"
       ]
     },
     {
@@ -5241,7 +5249,7 @@
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Exercises package hashing or timestamp verification in both the bundle and its embedded package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-sha512"
+        "appx-012-bundle-sha512"
       ]
     },
     {
@@ -5281,34 +5289,34 @@
       "description": "Synthetic resource package with a ResourcePackage boolean split by an XML comment into true and false text; both inner and outer signatures/digests remain valid. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-resource-boolean"
+        "appx-006-resource-boolean"
       ]
     },
     {
       "file": "good-appxbundle-signatures-4-mib.msixbundle",
       "sha256": "f892f67c4eb5fe0c3f0368dddc26eb8e0cc781f74e1ddecf572646a475ac3c7d",
       "bytes": 11049,
-      "description": "Synthetic signed bundle of one signed package (APPX-001) whose two AppxSignature.p7x parts expand to exactly 4 MiB (4,194,304 octets) together. The bundle's own part is stored DEFLATE-compressed and filled by an unsigned attribute (1.3.6.1.4.1.99999.50) of zeros, which no report lists. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "Synthetic signed bundle of one signed package (APPX-014) whose two AppxSignature.p7x parts expand to exactly 4 MiB (4,194,304 octets) together. The bundle's own part is stored DEFLATE-compressed and filled by an unsigned attribute (1.3.6.1.4.1.99999.50) of zeros, which no report lists. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "appx-001-bundle-signatures-4-mib",
-        "appx-001-bundle-signatures-4-mib-integrity-only"
+        "appx-014-bundle-signatures-4-mib",
+        "appx-014-bundle-signatures-4-mib-integrity-only"
       ]
     },
     {
       "file": "bad-appxbundle-signatures-over-4-mib.msixbundle",
       "sha256": "19fe8e62d313f6c38d1a82d92dca7165c95caf833f07927fc1c5cbee4e1305f0",
       "bytes": 11050,
-      "description": "The same bundle with one more octet of filler, so that its signature parts expand to 4 MiB and one octet together and the package is refused before it is verified (APPX-001). Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "The same bundle with one more octet of filler, so that its signature parts expand to 4 MiB and one octet together and the package is refused before it is verified (APPX-014). Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "paired_good": "good-appxbundle-signatures-4-mib.msixbundle",
       "license": "Apache-2.0",
       "cases": [
-        "appx-001-bundle-signatures-over-4-mib",
-        "appx-001-bundle-signatures-over-4-mib-integrity-only",
-        "appx-001-any-bundle-signatures-over-4-mib",
-        "appx-001-any-bundle-signatures-over-4-mib-integrity-only"
+        "appx-014-bundle-signatures-over-4-mib",
+        "appx-014-bundle-signatures-over-4-mib-integrity-only",
+        "appx-014-any-bundle-signatures-over-4-mib",
+        "appx-014-any-bundle-signatures-over-4-mib-integrity-only"
       ]
     },
     {
@@ -23025,96 +23033,96 @@
       "file": "good-appx-xml-attributes.msix",
       "sha256": "74b301ca74bd7225168a9ac2f36b6652f9fea30efde4c5ac481b98f75fd9b450",
       "bytes": 4558,
-      "description": "Synthetic signed package whose manifest has one element of 876 attributes, the most the limit of APPX-002 allows for names of three letters. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "Synthetic signed package whose manifest has one element of 876 attributes, the most the limit of APPX-015 allows for names of three letters. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "appx-002-attributes",
-        "appx-002-attributes-integrity-only"
+        "appx-015-attributes",
+        "appx-015-attributes-integrity-only"
       ]
     },
     {
       "file": "bad-appx-xml-attributes-over.msix",
       "sha256": "5b89bf5b274c1f42f0e741539553de553709050af983d44dcaeac1fe49b1095a",
       "bytes": 4562,
-      "description": "The same package with one attribute more, which the limit of APPX-002 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "The same package with one attribute more, which the limit of APPX-015 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "paired_good": "good-appx-xml-attributes.msix",
       "license": "Apache-2.0",
       "cases": [
-        "appx-002-attributes-over",
-        "appx-002-attributes-over-integrity-only",
-        "appx-002-any-attributes-over"
+        "appx-015-attributes-over",
+        "appx-015-attributes-over-integrity-only",
+        "appx-015-any-attributes-over"
       ]
     },
     {
       "file": "good-appx-xml-namespaces.msix",
       "sha256": "13ba8ddefef5f18a4c56779f46a4fd88e084a3053a871c1229f52f5910154453",
       "bytes": 3151,
-      "description": "Synthetic signed package whose manifest declares 102 namespaces beside its own above 200 elements that declare one each, the most the limit of APPX-002 allows there. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "Synthetic signed package whose manifest declares 102 namespaces beside its own above 200 elements that declare one each, the most the limit of APPX-015 allows there. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "appx-002-namespaces"
+        "appx-015-namespaces"
       ]
     },
     {
       "file": "bad-appx-xml-namespaces-over.msix",
       "sha256": "ce2b48aedfe7d82b55dcbf152a9ff0b3190e9722898cd1cf8730170d75260e57",
       "bytes": 3154,
-      "description": "The same package with one namespace more, which the limit of APPX-002 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "The same package with one namespace more, which the limit of APPX-015 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "paired_good": "good-appx-xml-namespaces.msix",
       "license": "Apache-2.0",
       "cases": [
-        "appx-002-namespaces-over"
+        "appx-015-namespaces-over"
       ]
     },
     {
       "file": "good-appx-xml-long-names.msix",
       "sha256": "286f7571eaf6bbd4d97e282399f2ee401986ebac1a08ae2ffcffc52d64a50ad8",
       "bytes": 3253,
-      "description": "Synthetic signed package whose manifest has 2,856 elements of two attributes of one local name in two namespaces whose names, of 32,000 octets, differ in the last: the most the limit of APPX-002 allows. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "Synthetic signed package whose manifest has 2,856 elements of two attributes of one local name in two namespaces whose names, of 32,000 octets, differ in the last: the most the limit of APPX-015 allows. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "appx-002-long-names"
+        "appx-015-long-names"
       ]
     },
     {
       "file": "bad-appx-xml-long-names-over.msix",
       "sha256": "c5c33eccd40afc1e0f5841d399d6c8a33724987373778c56fb0c727090930ca8",
       "bytes": 3251,
-      "description": "The same package with one element more, which the limit of APPX-002 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "The same package with one element more, which the limit of APPX-015 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "paired_good": "good-appx-xml-long-names.msix",
       "license": "Apache-2.0",
       "cases": [
-        "appx-002-long-names-over"
+        "appx-015-long-names-over"
       ]
     },
     {
       "file": "bad-appxbundle-xml-manifest.msixbundle",
       "sha256": "3c35eee16647d41caefe79ba4caa67d15eb2f0087656e3c799d4a3b1b64341a0",
       "bytes": 12084,
-      "description": "Synthetic signed bundle whose own manifest declares 104 namespaces beside its own above 200 Resource elements that declare one each, over the limit of APPX-002; its package is within it. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "Synthetic signed bundle whose own manifest declares 104 namespaces beside its own above 200 Resource elements that declare one each, over the limit of APPX-015; its package is within it. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "paired_good": "good.msixbundle",
       "license": "Apache-2.0",
       "cases": [
-        "appx-002-bundle-manifest-over"
+        "appx-015-bundle-manifest-over"
       ]
     },
     {
       "file": "bad-appxbundle-xml-member.msixbundle",
       "sha256": "3cd2da403b7ae4f6dea12ae421ec84c9a4d235622d7a2f2f984268c7da91ff44",
       "bytes": 6221,
-      "description": "Synthetic signed bundle of the package bad-appx-xml-namespaces-over.msix, whose manifest is over the limit of APPX-002; the bundle's own is within it. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "Synthetic signed bundle of the package bad-appx-xml-namespaces-over.msix, whose manifest is over the limit of APPX-015; the bundle's own is within it. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "paired_good": "good.msixbundle",
       "license": "Apache-2.0",
       "cases": [
-        "appx-002-bundle-member-over"
+        "appx-015-bundle-member-over"
       ]
     },
     {

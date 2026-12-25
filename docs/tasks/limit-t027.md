@@ -521,7 +521,7 @@ one and its timestamp another. What that leaves, on these figures:
   127 MiB above.
 - **How the peaks are counted.** `bundle_report_figures` and `set_aside_figures` count the
   peak from the start of the verification, so they give what it adds to the file it holds;
-  the peaks LIMIT-T050 measured (7.9 GB in APPX-001) include
+  the peaks LIMIT-T050 measured (7.9 GB in APPX-014) include
   building the file, 9 to 118 MB.
   `bundle_report_figures` still builds it in the process that verifies it, so what building
   freed can hide some of what the verification takes; `set_aside_figures` does not.
@@ -594,14 +594,14 @@ moves in `verdict_moves`. A step after 5 waits only for the tasks its entry name
 | 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once (done) | no |
 | 4i | LIMIT-T018: read a certificate's distribution points once per verification, and match no more than 16 issuer-relative ones (done; the owner chose OpenSSL's cap on 2026-12-22) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
 | 4j | LIMIT-T048: prepare a path certificate's names once for a verification (done) | no |
-| 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together (done) | rejects more: a bundle whose signature parts, its packages' included, expand to more than 4 MiB together (APPX-001) |
+| 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together (done) | rejects more: a bundle whose signature parts, its packages' included, expand to more than 4 MiB together (APPX-014) |
 | 4l | LIMIT-T049: keep what a verification decodes and reports in lists with the room they need, and one report of each certificate (done) | no |
 | 4m | LIMIT-T053: keep what a set-aside failure holds of its certificates in fewer octets (done, before step 4 of the redesigned result) | accepts more: a file that verifies under `--signatures any` and was refused only because a set-aside failure's certificates made its result too large (LIMIT-007; approved with the redesign, [limit-t043.md](limit-t043.md#rssig-accepts-more-in-one-way)). A later file of the same command can then be refused for `total_report_bytes` |
 | 4n | LIMIT-T052: charge a report for each nested signature set aside whole, one that does not parse or holds several SignerInfos (done) | rejects more: a file with such a signature and a PKCS#9 countersignature, whose signatures and timestamps are more than 64 together |
 | 4o | LIMIT-T056: refuse a certificate whose issuer or subject is over 1 MiB, or of more than 16,384 fields, so that no file's signatures, certificates and CRLs hold more than the bound (done) | rejects more: a file whose signature or timestamp token carries such a certificate (PATH-041) |
-| 4p | LIMIT-T058: bound what the namespaces and attributes of a package's or WSF's XML cost to read (done). LIMIT-T027 does not wait for LIMIT-T059 (an MSI's directory) or LIMIT-T060 (the formats not measured): a file has one directory, and no counter holds its cost down today | rejects more (APPX-002, WSH-001) |
+| 4p | LIMIT-T058: bound what the namespaces and attributes of a package's or WSF's XML cost to read (done). LIMIT-T027 does not wait for LIMIT-T059 (an MSI's directory) or LIMIT-T060 (the formats not measured): a file has one directory, and no counter holds its cost down today | rejects more (APPX-015, WSH-001) |
 | 4q | LIMIT-T061: judge a certificate's extensions without holding a list of their names, points, subtrees or mappings (done). Before step 5, as a signer certificate is judged before the path builder refuses one over its size, and only the budget's counters of octets bound how large it can be | no |
-| 4r | TEST-T062: fit the rows of the figure tests to the 1 MiB a certificate's name may take (done). No figure this document measured for itself came from a row that PATH-041 or APPX-001 refuses | no |
+| 4r | TEST-T062: fit the rows of the figure tests to the 1 MiB a certificate's name may take (done). No figure this document measured for itself came from a row that PATH-041 or APPX-014 refuses | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
 | 6 | LIMIT-T030: one path search's limits (decided: 262,144 nodes, the rest kept) | accepts more |
 | 7 | LIMIT-T031: nested signatures one level deep (decided) | rejects more |

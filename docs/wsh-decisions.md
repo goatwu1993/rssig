@@ -30,7 +30,7 @@ When numbered, entries follow the tiers of [CRL decisions](crl.md#order): fail-o
 
 A `.wsf` is read as XML before its signature is. It is refused before that when
 reading it would take more XML steps, counted as
-[APPX-002](appx-decisions.md#appx-002-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)
+[APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)
 says, than 1,048,576 and 16 for each octet of its text as UTF-8: `invalid_wsh` at `wsh`, under
 either signature policy and with integrity only, whatever its signature holds.
 One element may have about 1,550 attributes where no namespace is declared, and
@@ -47,7 +47,7 @@ about 900 with the prefix `xml`. A script that opens with
   - jsign cf5d2ce finds the last `</job>` and parses no XML
     (`jsign-core/src/main/java/net/jsign/script/WindowsScript.java:88`).
     osslsigncode 04c9aa7e (`script.c:24-34`) and relic 02c54d58 read no `.wsf`.
-  - Written argument: the figures are APPX-002's, as the parser is the same. The cost is
+  - Written argument: the figures are APPX-015's, as the parser is the same. The cost is
     the more exposed here, since nobody need sign the file:
     on main at f33acaf one of 1.5 MB, whose signature does not parse, took 11 s.
   - The limit has its own entry by the [Boundaries](limit.md#boundaries) of the LIMIT index,

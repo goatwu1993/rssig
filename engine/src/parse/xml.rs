@@ -1,6 +1,6 @@
 //! The one way rssig reads XML: the documents of an MSIX/AppX package and a
 //! `.wsf`, each refused first when its namespaces and attributes would cost
-//! the parser too much (APPX-002, WSH-001).
+//! the parser too much (APPX-015, WSH-001).
 //!
 //! `roxmltree` copies every namespace in scope into each element that
 //! declares one, but those whose prefix it declares again, looking for each among
@@ -732,7 +732,7 @@ mod tests {
         format!("<x{}/>", declared.chain(used).collect::<String>())
     }
 
-    /// Each rule of the count alone, worked out by hand (APPX-002).
+    /// Each rule of the count alone, worked out by hand (APPX-015).
     #[test]
     fn steps_are_those_of_each_rule() {
         let long = |octets| "n".repeat(octets);
@@ -1644,7 +1644,7 @@ mod tests {
 
     /// The prefixes and namespaces Microsoft lists for a manifest, each after
     /// `http://schemas.microsoft.com/appx/manifest/`: "What's different in
-    /// Windows 10", cited in APPX-002, read on 2026-12-24.
+    /// Windows 10", cited in APPX-015, read on 2026-12-24.
     const LISTED: [(&str, &str); 44] = [
         ("desktop10", "desktop/windows10/10"),
         ("uap15", "uap/windows10/15"),
@@ -1693,7 +1693,7 @@ mod tests {
     ];
 
     /// How far Microsoft's 44 namespaces are from the limit when they are
-    /// declared again, which APPX-002 states: below a root that declares them and the
+    /// declared again, which APPX-015 states: below a root that declares them and the
     /// default one, in as much text as a part may hold.
     #[test]
     fn forty_four_namespaces_are_within_the_limit() {
@@ -1838,7 +1838,7 @@ mod tests {
 
     /// The same for the XML of every committed package, bundle and `.wsf` that
     /// is read, none of which takes over 2 percent of 16 steps an octet, but
-    /// for the fixtures of APPX-002 and WSH-001.
+    /// for the fixtures of APPX-015 and WSH-001.
     #[cfg(feature = "appx")]
     #[test]
     fn the_xml_of_every_fixture_is_counted_and_far_below_the_limit() {
@@ -1858,7 +1858,7 @@ mod tests {
         assert!(read > 500, "{read} read");
     }
 
-    /// The fixtures of APPX-002 and WSH-001 are on their side of the limit: all
+    /// The fixtures of APPX-015 and WSH-001 are on their side of the limit: all
     /// the XML of a good one within its budget, one document of a bad one over.
     #[cfg(feature = "appx")]
     #[test]

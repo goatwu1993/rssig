@@ -1647,7 +1647,7 @@ fn appx_compressed_size() {
     );
 }
 
-/// What refuses XML over the limit of APPX-002 and WSH-001.
+/// What refuses XML over the limit of APPX-015 and WSH-001.
 const TOO_MANY_COMPARISONS: &str = "XML takes too many namespace and attribute comparisons to read";
 
 /// `file` is refused for its XML, trusted and with integrity only, under
@@ -1671,27 +1671,27 @@ fn refused_for_its_xml(file: &str) {
     }
 }
 
-/// APPX-002: an element of the most attributes the limit allows is read, and
+/// APPX-015: an element of the most attributes the limit allows is read, and
 /// one of one more is not.
 #[test]
-fn appx_002_the_attributes_of_an_element_are_limited() {
+fn appx_015_the_attributes_of_an_element_are_limited() {
     for mode in [TRUSTED, INTEGRITY] {
         expect_appx(&run_fixture("good-appx-xml-attributes.msix", mode));
     }
     refused_for_its_xml("bad-appx-xml-attributes-over.msix");
 }
 
-/// APPX-002: the namespaces in scope count for each element that declares one.
+/// APPX-015: the namespaces in scope count for each element that declares one.
 #[test]
-fn appx_002_the_namespaces_above_elements_that_declare_one_are_limited() {
+fn appx_015_the_namespaces_above_elements_that_declare_one_are_limited() {
     expect_appx(&run_fixture("good-appx-xml-namespaces.msix", TRUSTED));
     refused_for_its_xml("bad-appx-xml-namespaces-over.msix");
 }
 
-/// APPX-002: two attributes of one local name are told apart by the names of
+/// APPX-015: two attributes of one local name are told apart by the names of
 /// their namespaces, so the length of those counts.
 #[test]
-fn appx_002_the_length_of_namespace_names_counts() {
+fn appx_015_the_length_of_namespace_names_counts() {
     expect_appx(&run_fixture("good-appx-xml-long-names.msix", TRUSTED));
     refused_for_its_xml("bad-appx-xml-long-names-over.msix");
 }

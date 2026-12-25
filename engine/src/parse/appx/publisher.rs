@@ -217,7 +217,7 @@ fn value(s: &str) -> Result<(String, &str)> {
         }
         // Microsoft does not define the white space it quotes; Unicode's
         // (`char::is_whitespace`) is the widest reading, so a value that
-        // starts or ends with any of it is refused (APPX `publisher` rule).
+        // starts or ends with any of it is refused (APPX-004).
         if value.starts_with(char::is_whitespace) || value.ends_with(char::is_whitespace) {
             bail!("white space at the edge of an unquoted Publisher value");
         }

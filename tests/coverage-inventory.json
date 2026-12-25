@@ -88,16 +88,16 @@
       "id": "appx-package",
       "claim": "AppX/MSIX package hashing and Publisher binding",
       "cases": [
-        "appx-trusted",
-        "appx-independent-tampered"
+        "appx-012-msix",
+        "appx-001-independent-payload"
       ]
     },
     {
       "id": "appx-bundle",
       "claim": "AppX/MSIX embedded package verification",
       "cases": [
-        "appxbundle-multi",
-        "appxbundle-independent-payload"
+        "appx-013-several-packages",
+        "appx-001-bundle-independent-payload"
       ]
     },
     {
@@ -785,37 +785,37 @@
     },
     "invalid_appx": {
       "cases": [
-        "appx-block-missing",
-        "appx-block-extra",
-        "appx-lfh"
+        "appx-002-missing-file",
+        "appx-002-extra-file",
+        "appx-002-local-header-size"
       ],
       "gap": ""
     },
     "unsupported_appx": {
       "cases": [
-        "appxbundle-nested-bundle"
+        "appx-011-nested-bundle"
       ],
       "gap": ""
     },
     "appx_digest_mismatch": {
       "cases": [
-        "appx-digest-AXPC",
-        "appx-digest-AXCD",
-        "appx-digest-AXCT"
+        "appx-001-axpc",
+        "appx-001-axcd",
+        "appx-001-axct"
       ],
       "gap": ""
     },
     "block_hash_mismatch": {
       "cases": [
-        "appx-block-hash",
-        "appxbundle-block-hash"
+        "appx-002-block-hash",
+        "appx-002-bundle-block-hash"
       ],
       "gap": ""
     },
     "appx_publisher_mismatch": {
       "cases": [
-        "appx-publisher",
-        "appxbundle-publisher",
+        "appx-003-mismatch",
+        "appx-003-bundle-mismatch",
         "policy-002-all-rejects-a-bundle-member-of-another-signer-integrity-only"
       ],
       "gap": ""
@@ -1203,11 +1203,11 @@
     "psxml-independent-utf16be",
     "psxml-independent-windows1252",
     "psxml-independent-tampered",
-    "appx-independent-jsign",
-    "appx-independent-signtool",
-    "appx-independent-tampered",
-    "appxbundle-independent-jsign",
-    "appxbundle-independent-payload",
+    "appx-012-independent-jsign",
+    "appx-013-independent-signtool",
+    "appx-001-independent-payload",
+    "appx-012-bundle-independent-jsign",
+    "appx-001-bundle-independent-payload",
     "wsh-bad-independent-digest-utf8-bom-js",
     "wsh-bad-independent-digest-utf8-bom-vbs",
     "wsh-bad-independent-digest-utf8-bom-wsf",

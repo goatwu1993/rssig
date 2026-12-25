@@ -533,18 +533,18 @@ fn appxbundle_resource_boolean() {
     );
 }
 
-/// APPX-001: the signature parts of a bundle and its package may expand to
+/// APPX-014: the signature parts of a bundle and its package may expand to
 /// 4 MiB together. No report lists what fills them, so the result is small.
 #[test]
-fn appx_001_bundle_signatures_of_4_mib_together_verify() {
+fn appx_014_bundle_signatures_of_4_mib_together_verify() {
     success("good-appxbundle-signatures-4-mib.msixbundle", false, 1);
 }
 
-/// APPX-001: the same bundle with one octet more names the package that
+/// APPX-014: the same bundle with one octet more names the package that
 /// passes the limit, and reports nothing of the bundle, under either
 /// signature policy and with integrity only.
 #[test]
-fn appx_001_bundle_signatures_over_4_mib_together_are_refused() {
+fn appx_014_bundle_signatures_over_4_mib_together_are_refused() {
     const TRUSTED: &[&str] = &[
         "--no-system-roots",
         "--roots",
@@ -580,10 +580,10 @@ fn appx_001_bundle_signatures_over_4_mib_together_are_refused() {
     }
 }
 
-/// APPX-002: the limit holds for the bundle's own manifest and for that of
+/// APPX-015: the limit holds for the bundle's own manifest and for that of
 /// its package, which the error then names.
 #[test]
-fn appx_002_the_manifests_of_a_bundle_and_its_package_are_limited() {
+fn appx_015_the_manifests_of_a_bundle_and_its_package_are_limited() {
     for (file, package) in [
         ("bad-appxbundle-xml-manifest.msixbundle", None),
         ("bad-appxbundle-xml-member.msixbundle", Some("neutral.appx")),

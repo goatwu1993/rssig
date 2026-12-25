@@ -1660,7 +1660,7 @@ fn a_failure_names_its_certificates_and_builds_no_report() {
             "CN=rssig test TSA",
         ),
         // `publisher`.
-        ("appx-publisher", "CN=rssig test publisher"),
+        ("appx-003-mismatch", "CN=rssig test publisher"),
         // An RDP signer of no RDP usage.
         ("rdp-no-eku", "CN=rssig test publisher"),
     ] {

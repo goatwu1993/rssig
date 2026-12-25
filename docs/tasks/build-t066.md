@@ -2,7 +2,7 @@
 
 Task detail for **BUILD-T066** in [TODO.md](../../TODO.md). Found in LIMIT-T058, which pinned
 `roxmltree` to 0.21.2, the version the count of
-[APPX-002](../appx-decisions.md#appx-002-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused) is derived for.
+[APPX-015](../appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused) is derived for.
 
 ## Task form
 
@@ -17,8 +17,8 @@ facts:
     reason: the move accepts nothing new
   - fact: "it still copies an element's namespaces: 5,000 took 952 MB and 2.4 s, and 65,535 attributes in one element 8 s"
     source: runs of the parser alone, 2026-12-24, in LIMIT-T058
-    reason: the limit of APPX-002 stays needed
-  - fact: the count of APPX-002 is derived for 0.21.2
+    reason: the limit of APPX-015 stays needed
+  - fact: the count of APPX-015 is derived for 0.21.2
     source: "the module documentation of `engine/src/parse/xml.rs`; `engine/tests/xml_reader.rs` holds the pin"
     reason: it is derived again for the new source
 change:

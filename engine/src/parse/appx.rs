@@ -199,7 +199,7 @@ impl AppxArchitecture {
     }
 }
 
-/// The four-character tag of an AppX digest component (`[MS-APPX]` 4.2.2).
+/// The four-character tag of an AppX digest component (APPX-001).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppxDigestTag {
     /// The file contents.

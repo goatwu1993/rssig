@@ -94,8 +94,8 @@ unsigned settings explicitly. See `docs/rdp.md` for canonicalization and trust l
 MSIX/AppX package and bundle embedded signatures, package components, block maps,
 Publisher binding, and embedded package verification are supported; see `docs/appx.md`
 for ZIP/compression and bundle limits (a bundle's signatures and its packages' expand
-to at most 4 MiB together, APPX-001). A package's XML, or a `.wsf`, whose namespaces
-and attributes cost too much to read is refused (APPX-002, WSH-001). A manifest Publisher is read by Microsoft's
+to at most 4 MiB together, APPX-014). A package's XML, or a `.wsf`, whose namespaces
+and attributes cost too much to read is refused (APPX-015, WSH-001). A manifest Publisher is read by Microsoft's
 Identity Publisher grammar only (`, ` separators, `"`-quoted values, schema keywords),
 not RFC 4514. A Publisher value may not hold a backslash or a newline (LF), nor
 a carriage return if Windows would quote the value (APPX-T007). Flat/external, stub, and nested bundles are

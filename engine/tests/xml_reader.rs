@@ -1,5 +1,5 @@
 //! The engine reads XML in one place, `engine/src/parse/xml.rs`, which asks
-//! the limit of APPX-002 and WSH-001 first (LIMIT-T058), and with the version
+//! the limit of APPX-015 and WSH-001 first (LIMIT-T058), and with the version
 //! of the parser that the limit is counted for.
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
