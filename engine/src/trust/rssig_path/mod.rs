@@ -10,7 +10,7 @@
 //! webpki departs from RFC 5280 (every such place names the task that will
 //! decide it), but for the rules rssig decided otherwise on purpose: the
 //! path differential's predicted differences (PATH-027, PATH-022, PATH-023,
-//! PATH-036, PATH-037, PATH-039), which `Reading::Webpki` undoes. Each rule,
+//! PATH-036, PATH-037, PATH-039, PATH-044), which `Reading::Webpki` undoes. Each rule,
 //! with the decision entry that owns it and the webpki source it was matched against, is
 //! listed in `docs/path-builder.md`.
 //!
@@ -605,9 +605,9 @@ enum Role {
 }
 
 struct Search<'s, 'p> {
-    /// How each candidate issuer is read, and whether rssig's name-constraint
-    /// rules and key-identifier rule that webpki does not have are taken
-    /// (`names.rs`, PATH-022, PATH-023, PATH-036; `path_key_identifiers`, PATH-039).
+    /// How each candidate issuer is read, and whether the search takes rssig's
+    /// rules or does as webpki does: each predicted difference the module's
+    /// head lists.
     reading: Reading,
     /// What the certificate the search starts from is judged as.
     first: Role,
@@ -667,14 +667,16 @@ pub(super) struct Names {
 }
 
 impl Names {
-    /// The octets it holds for the names of the certificate `der` alone; none
-    /// for one the builder does not read.
+    /// The octets it holds for the names of the certificate `der` alone: of
+    /// one the builder does not read, its subject's.
     #[cfg(test)]
     pub(super) fn kept_for(der: &[u8]) -> usize {
         let mut names = Self::default();
         if let Ok(cert) = Cert::read(der) {
             names.class(cert.subject, Reading::Rssig);
             names.class(cert.issuer, Reading::Rssig);
+        } else if let Some(subject) = cert::subject(der) {
+            names.class(subject, Reading::Rssig);
         }
         names.kept().0
     }
@@ -719,12 +721,18 @@ struct Issuers<'p> {
     /// The candidates of one name and key, by the class of their subject and
     /// then their key: their places in `read`, in order.
     named: BTreeMap<(usize, usize), Vec<usize>>,
-    /// The candidates that do not read, as one: the failure a path-build
-    /// call ends with is the most specific of those it met, the earlier on a
-    /// tie (`PathError::most_specific`), so of these only the first of the
-    /// most specific can be it, at its place among the candidates. No
+    /// The candidates that do not read, by the class of their subject
+    /// (PATH-044), those of a name as one: the failure a path-build call ends
+    /// with is the most specific of those it met, the earlier on a tie
+    /// (`PathError::most_specific`), so of these only the first of the most
+    /// specific can be it, at its place among the candidates. One whose
+    /// subject cannot be found (`cert::subject`) is left out. No
     /// failure to read ends a search (`PathError::is_fatal`).
-    unread: Option<(usize, PathError)>,
+    ///
+    /// Read as webpki 0.103.16 reads them, all stand under `None`: it reads a
+    /// candidate before it compares its subject, so each counts at every
+    /// call (`PredictedDifference::UnreadCandidate`).
+    unread: BTreeMap<Option<usize>, (usize, PathError)>,
 }
 
 /// A candidate that reads, with its place among the candidates.
@@ -799,9 +807,10 @@ impl<'p> Search<'_, 'p> {
             Role::Issuer => sub_cas + 1,
         };
         let issuers = self.issuers();
-        // The candidates that do not read count where the first of their
-        // most specific failures stands among the candidates.
-        let mut unread = issuers.unread.as_ref();
+        // The candidates of this name that do not read (PATH-044) count where
+        // the first of their most specific failures stands among the
+        // candidates.
+        let mut unread = issuers.unread.get(&self.reading.unread_under(named));
         // The candidates of this name, in candidate order, but those whose
         // key a certificate of this name on the path has: a loop, which is
         // `UnknownIssuer` too. Each key's candidates are in order, so the
@@ -895,7 +904,7 @@ impl<'p> Search<'_, 'p> {
         let mut issuers = Issuers {
             read: Vec::new(),
             named: BTreeMap::new(),
-            unread: None,
+            unread: BTreeMap::new(),
         };
         for (at, candidate) in self.candidates.iter().enumerate() {
             #[cfg(all(test, feature = "std"))]
@@ -912,12 +921,17 @@ impl<'p> Search<'_, 'p> {
                 }
                 Err(failure) => {
                     debug_assert!(!failure.is_fatal(), "a limit read from a candidate");
+                    let Some(subject) = self.reading.unread_subject(candidate.as_ref()) else {
+                        continue;
+                    };
+                    let class = self.names.borrow_mut().class(subject, self.reading);
+                    let under = self.reading.unread_under(class);
                     let more = issuers
                         .unread
-                        .as_ref()
+                        .get(&under)
                         .is_none_or(|(_, first)| first.rank() < failure.rank());
                     if more {
-                        issuers.unread = Some((at, failure));
+                        issuers.unread.insert(under, (at, failure));
                     }
                 }
             }

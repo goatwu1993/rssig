@@ -42029,8 +42029,9 @@
       }
     },
     {
-      "id": "path-bad-ca-repeated-san-first-under-another-root",
+      "id": "path-044-bad-ca-repeated-san-first-under-another-root",
       "input": "good-path-ca-repeated-san-first.exe",
+      "decision": "PATH-044",
       "command": [
         "verify",
         "--no-system-roots",
@@ -42068,8 +42069,9 @@
       }
     },
     {
-      "id": "path-bad-unrelated-repeated-issuer-fails-in-webpki",
+      "id": "path-044-bad-unrelated-repeated-issuer-is-not-blamed",
       "input": "bad-path-unrelated-repeated-issuer.exe",
+      "decision": "PATH-044",
       "command": [
         "verify",
         "--no-system-roots",
@@ -42094,15 +42096,83 @@
             {
               "ok": false,
               "error": {
-                "code": "certificate_chain_invalid",
+                "code": "untrusted_root",
                 "stage": "certificate_chain"
               }
             }
           ]
-        },
-        "contains": {
-          "/results/0/error/message": "a certificate carries one of its extensions twice",
-          "/results/0/error/details/failure": "repeated_extension"
+        }
+      }
+    },
+    {
+      "id": "path-044-bad-unrelated-issuer",
+      "input": "bad-path-unrelated-issuer.exe",
+      "decision": "PATH-044",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "untrusted_root",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-044-bad-ca-ku-beside-unrelated-repeated-issuer",
+      "input": "bad-path-ca-ku-beside-unrelated-repeated-issuer.exe",
+      "decision": "PATH-044",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_key_usage",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
         }
       }
     },

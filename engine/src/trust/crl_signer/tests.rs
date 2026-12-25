@@ -590,6 +590,39 @@ fn a_crl_signers_search_that_reaches_a_limit_fails_the_verification() {
     assert!(verified(110, None).is_ok());
 }
 
+/// So does one that ends at the depth limit beside a certificate on no path
+/// that does not read, whose failure would rank above that limit (PATH-044).
+#[test]
+fn an_unread_certificate_on_no_path_does_not_hide_a_crl_signers_depth_limit() {
+    let issuer = Cert::ca("X", CA, "R", ROOT);
+    let signer = Cert::ca("X", SIGNER, "P0", 10);
+    let above: Vec<Cert> = (0..9u8)
+        .map(|n| match n {
+            8 => Cert::ca("P8", 18, "R", ROOT),
+            _ => Cert::ca(&format!("P{n}"), 10 + n, &format!("P{}", n + 1), 11 + n),
+        })
+        .collect();
+    let unread =
+        Cert::ca("Q", 90, "R", ROOT).with(forge::extension(&[0x2a, 3, 1, 1], true, &[0x05, 0x00]));
+    let verified = |unread: Option<&Cert>, listed| {
+        let mut certificates = vec![&issuer, &signer];
+        certificates.extend(&above);
+        certificates.extend(unread);
+        let crls = [
+            listing("X", CA, AT - 50, None),
+            listing("X", SIGNER, AT - 10, listed),
+        ];
+        verified_among(&certificates, &crls, &Budget::default())
+    };
+    for beside in [None, Some(&unread)] {
+        let error = verified(beside, Some(LEAF)).err().unwrap();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
+        assert_eq!(error.details["failure"], "path_depth_limit");
+        // One that lists nothing is not looked for beside the issuer's own.
+        assert!(verified(beside, None).is_ok());
+    }
+}
+
 /// certificatePolicies of 300 policies: two certificates that carry it take
 /// more than half the policy steps of a search (PATH-029).
 fn policies() -> Vec<u8> {

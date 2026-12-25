@@ -1016,8 +1016,8 @@ fn an_unpredicted_difference_beside_a_predicted_one_panics() {
             &Budget::default(),
         ),
         "it charges 3 signature check(s) and 472 hashed octet(s), rssig's builder with its \
-         predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039) 2 \
-         and 472",
+         predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, \
+         PATH-044) 2 and 472",
     );
 }
 
@@ -1377,6 +1377,58 @@ fn a_key_identifier_rule_webpki_lacks_is_compared_with_the_prediction() {
             compared::<Webpki>(&inputs, &|_| Ok(()), &Budget::default()),
             (None, Some(Compared::Accepted))
         );
+    }
+}
+
+/// PATH-044: a search with a candidate that does not read is compared with
+/// the prediction, which counts it at every step as webpki 0.103.16 does, and
+/// counted as predicted, whether it is named or on no path: webpki as it is
+/// matches it, and rssig's own builder in webpki's place does not where the
+/// two end otherwise.
+#[test]
+fn a_candidate_that_does_not_read_is_compared_with_the_prediction() {
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let unread = |subject: &str| {
+        let mut ca = Forged::ca(subject, 4, "root", 1);
+        ca.trailing = vec![0x05, 0x00];
+        ca
+    };
+    let (off, named) = (unread("dangling"), unread("issuer"));
+    for (issuers, expected, differs) in [
+        (vec![&off], Compared::Predicted, true),
+        (vec![&named], Compared::Predicted, false),
+        (vec![&off, &ca], Compared::Predicted, false),
+        (vec![&ca], Compared::Accepted, false),
+    ] {
+        let chain = inputs(&leaf, &issuers);
+        let candidates: Vec<CertificateDer<'_>> = chain
+            .candidates
+            .iter()
+            .map(|c| CertificateDer::from(c.as_slice()))
+            .collect();
+        let roots = [CertificateDer::from(chain.roots[0].clone())];
+        let found: Vec<_> = PredictedDifference::of_search(&chain.signer, &candidates, &roots)
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect();
+        let predicted = expected == Compared::Predicted;
+        let kinds: &[_] = if predicted {
+            &[PredictedDifference::UnreadCandidate]
+        } else {
+            &[]
+        };
+        assert_eq!(found, kinds);
+        assert_eq!(
+            compared::<Webpki>(&chain, &|_| Ok(()), &Budget::default()),
+            (None, Some(expected))
+        );
+        let ours = compare::<Rssig>(&chain, &|_| Ok(()), &Budget::default());
+        if differs {
+            assert_difference(ours, "its decisive failure is UnknownIssuer");
+        } else {
+            assert_eq!(ours, None);
+        }
     }
 }
 

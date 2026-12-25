@@ -10635,7 +10635,7 @@
       "file": "good-path-ca-repeated-san-first.exe",
       "sha256": "188de4f80af3bdfdb712b875cefe3625204af0778603ea7b3f0638ff9b70cef8",
       "bytes": 2664,
-      "description": "PATH-014 signed inert PE; two intermediate candidates of one name and key, the first carrying a subjectAltName extension twice, which webpki rejects. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation through the valid intermediate; certificate_chain_invalid at certificate_chain (ExtensionValueInvalid) under a root that issued neither.",
+      "description": "PATH-014 signed inert PE; two intermediate candidates of one name and key, the first carrying a subjectAltName extension twice, which webpki rejects. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation through the valid intermediate; under a root that issued neither, certificate_chain_invalid at certificate_chain with details.failure repeated_extension, as the signer names the unread candidate as its issuer (PATH-044).",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -10645,14 +10645,14 @@
       },
       "cases": [
         "path-014-good-ca-repeated-san-first",
-        "path-bad-ca-repeated-san-first-under-another-root"
+        "path-044-bad-ca-repeated-san-first-under-another-root"
       ]
     },
     {
       "file": "bad-path-unrelated-repeated-issuer.exe",
       "sha256": "413fa1425fd80cdb1720fd8b0be903a1d64916a0f0e7cc061902eb257de3ce86",
       "bytes": 2696,
-      "description": "PATH-014 signed inert PE; the signer's issuer is not embedded, and besides the signer the embedded certificates are an unrelated end-entity certificate and the CA that issued it (issued by the path root but on no path of the signer), which carries a subjectAltName extension twice. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: certificate_chain_invalid at certificate_chain (ExtensionValueInvalid), because webpki parses each embedded candidate before comparing its subject.",
+      "description": "PATH-044 signed inert PE; the signer's issuer is not embedded, and besides the signer the embedded certificates are an unrelated end-entity certificate and the CA that issued it (issued by the path root but on no path of the signer), which carries a subjectAltName extension twice, so the path builder does not read it. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: untrusted_root at certificate_chain, not blaming that CA.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
@@ -10661,7 +10661,39 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-bad-unrelated-repeated-issuer-fails-in-webpki"
+        "path-044-bad-unrelated-repeated-issuer-is-not-blamed"
+      ]
+    },
+    {
+      "file": "bad-path-unrelated-issuer.exe",
+      "sha256": "e6e15d2adddf8c68a59e0cc879bcca415a16d0f84470044a15f2eaddb38d50a7",
+      "bytes": 2656,
+      "description": "PATH-044 signed inert PE; as bad-path-unrelated-repeated-issuer.exe, but the CA carries its subjectAltName extension once, so it reads: its control. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: untrusted_root at certificate_chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-044-bad-unrelated-issuer"
+      ]
+    },
+    {
+      "file": "bad-path-ca-ku-beside-unrelated-repeated-issuer.exe",
+      "sha256": "735811fb68494afd3a7f35529352358d823137f07f41fe50ec23218bc7f6e3d3",
+      "bytes": 3088,
+      "description": "PATH-044 signed inert PE; as bad-path-unrelated-repeated-issuer.exe, but the signer's issuer is embedded too, its keyUsage cRLSign alone. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: invalid_key_usage at certificate_chain, not blaming the unrelated CA.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-044-bad-ca-ku-beside-unrelated-repeated-issuer"
       ]
     },
     {

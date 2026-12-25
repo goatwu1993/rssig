@@ -518,6 +518,21 @@ fn reframe_all(node: &crate::der::Node<'_>, framing: Framing) -> Vec<u8> {
     frame(node.tag, &children, framing)
 }
 
+/// An end-entity certificate of no signer here, and the CA that issued it
+/// with `change` made to it, issued by the path root: on no path of the
+/// signer. Their serials are `serial` and the next.
+fn on_no_path(
+    serial: u32,
+    root_key: &SigningKey,
+    change: impl FnOnce(&mut Certificate),
+) -> [Certificate; 2] {
+    let stranger = certificate("stranger", serial, &key(47), "dangling", &key(48), false);
+    let mut dangling = certificate("dangling", serial + 1, &key(48), "root", root_key, true);
+    change(&mut dangling);
+    sign(&mut dangling, root_key);
+    [stranger, dangling]
+}
+
 thread_local! {
     /// The bytes `key` has been called with on this thread, so
     /// `generated_keys` can tell which keys `files` uses.
@@ -2245,21 +2260,14 @@ fn generate(out: &mut Files) {
     );
     // PATH-013: the signer's issuer is missing, and a malformed CA issues only
     // an unrelated embedded certificate, so it is not the cause.
-    let stranger_key = key(47);
-    let stranger = certificate("stranger", 140, &stranger_key, "dangling", &key(48), false);
-    let mut dangling = certificate("dangling", 141, &key(48), "root", &root_key, true);
-    extension(
-        &mut dangling,
-        "2.5.29.14",
-        false,
-        Some(MALFORMED_VALUE.to_vec()),
-    );
-    sign(&mut dangling, &root_key);
+    let unrelated = on_no_path(140, &root_key, |dangling| {
+        extension(dangling, "2.5.29.14", false, Some(MALFORMED_VALUE.to_vec()));
+    });
     write_pe(
         out,
         "bad-path-unrelated-malformed-issuer",
         &leaf,
-        &[stranger, dangling],
+        &unrelated,
     );
     // PATH-013: an rfc822Name with a byte above 0x7F is no IA5String.
     let mut non_ascii = leaf.clone();
@@ -2459,20 +2467,30 @@ fn generate(out: &mut Files) {
                 &leaf,
                 &[changed_ca.clone(), ca.clone()],
             );
-            // PATH-014: the signer's issuer is missing, and a CA that
+            // PATH-044: the signer's issuer is missing, and a CA that
             // repeats its subjectAltName issues only an unrelated embedded
-            // certificate, so it is on no path.
-            let stranger_key = key(47);
-            let stranger = certificate("stranger", 142, &stranger_key, "dangling", &key(48), false);
-            let mut dangling = certificate("dangling", 143, &key(48), "root", &root_key, true);
-            dns(&mut dangling, "dangling.example.invalid");
-            repeat_extension(&mut dangling, "2.5.29.17");
-            sign(&mut dangling, &root_key);
+            // certificate, so it is on no path; and the same with the CA's
+            // subjectAltName once, so that it reads.
+            let unread = on_no_path(142, &root_key, |dangling| {
+                dns(dangling, "dangling.example.invalid");
+                repeat_extension(dangling, "2.5.29.17");
+            });
+            write_pe(out, "bad-path-unrelated-repeated-issuer", &leaf, &unread);
+            let reads = on_no_path(142, &root_key, |dangling| {
+                dns(dangling, "dangling.example.invalid");
+            });
+            write_pe(out, "bad-path-unrelated-issuer", &leaf, &reads);
+            // PATH-044 with PATH-035: the signer's issuer, which lacks
+            // keyCertSign as in "ca-ku", beside the CA that does not read.
+            let mut no_cert_sign = ca.clone();
+            extension(&mut no_cert_sign, "2.5.29.15", true, Some(tlv(3, &[1, 2])));
+            sign(&mut no_cert_sign, &root_key);
+            let [stranger, dangling] = unread;
             write_pe(
                 out,
-                "bad-path-unrelated-repeated-issuer",
+                "bad-path-ca-ku-beside-unrelated-repeated-issuer",
                 &leaf,
-                &[stranger, dangling],
+                &[no_cert_sign, stranger, dangling],
             );
         }
         write_pe(
@@ -3965,6 +3983,33 @@ fn the_repeated_extension_cases_rest_on_one_repeat_in_one_certificate() {
     assert_eq!(*sd.certs[0], leaf);
     let stranger = embedded("bad-path-unrelated-repeated-issuer.exe", &dangling);
     assert!(repeats(&stranger).is_empty());
+    // The control's certificates are the same but for the repeat.
+    let control = committed("bad-path-unrelated-issuer.exe");
+    let pe = pe::Pe::parse(&control).unwrap();
+    let control = plain(
+        &cms::SignedData::parse(pe.certificate().unwrap())
+            .unwrap()
+            .certs,
+    );
+    let mut once = dangling.tbs_certificate.clone();
+    let extensions = once.extensions.as_mut().unwrap();
+    let last = extensions
+        .iter()
+        .rposition(|e| e.extn_id.to_string() == "2.5.29.17");
+    extensions.remove(last.unwrap());
+    assert_eq!(control[..2], [leaf.clone(), stranger.clone()]);
+    assert_eq!(control[2].tbs_certificate, once);
+    assert_eq!(control.len(), 3);
+    // Beside the issuer that lacks keyCertSign stand the same two.
+    let beside = committed("bad-path-ca-ku-beside-unrelated-repeated-issuer.exe");
+    let pe = pe::Pe::parse(&beside).unwrap();
+    let beside = plain(
+        &cms::SignedData::parse(pe.certificate().unwrap())
+            .unwrap()
+            .certs,
+    );
+    let no_cert_sign = embedded("bad-path-ca-ku.exe", &root);
+    assert_eq!(beside, [leaf.clone(), no_cert_sign, stranger, dangling]);
     // With both defects, the subjectKeyIdentifier that does not decode sits
     // before the repeated authorityKeyIdentifier, so a scan that reported
     // the first defect it met would report it instead.
