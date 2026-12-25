@@ -6,8 +6,7 @@
 //! SET OF sorted.
 use super::*;
 use crate::set_order::{
-    HoldsNames, Shape, certificate_extension_value, crl_authority_key_identifier, extension_value,
-    given_by_judge,
+    HoldsNames, Shape, authority_key, certificate_extension_value, extension_value, given_by_judge,
 };
 use crate::universal_string::{Kind, readable};
 use x509_cert::ext::pkix;
@@ -728,8 +727,11 @@ fn an_extension_with_a_name_that_is_no_unicode_text_is_not_read() {
             }
             assert_ne!(judged(&value), Some(true), "{id} {value:02x?}");
             if id == 35 {
-                let read = crl_authority_key_identifier(&value).unwrap();
-                assert_eq!(read.key_identifier.unwrap().as_bytes(), [1]);
+                let (key, names): (_, Option<Vec<_>>) =
+                    authority_key(&value, |name| Some(name.clone())).unwrap();
+                assert_eq!(key.key_identifier.unwrap().as_bytes(), [1]);
+                // The name beside it too.
+                assert_eq!(names.map(|names| names.len()), Some(2));
             }
         }
     }

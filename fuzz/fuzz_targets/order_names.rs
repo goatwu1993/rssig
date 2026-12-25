@@ -6,7 +6,9 @@
 //! put in order as it was written, one value or one error at one octet, and
 //! is given each RDN in the order of its attributes' octets. It panics too
 //! unless each extension judged one element at a time is judged as when it is
-//! decoded whole (LIMIT-T061).
+//! decoded whole (LIMIT-T061), and unless an issuingDistributionPoint and an
+//! authorityKeyIdentifier read one name at a time are as decoded whole
+//! (LIMIT-T054).
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;

@@ -11,7 +11,7 @@ use super::rssig_crl;
 use crate::crypto::ALGORITHMS;
 use crate::domain::FailureCrlReport;
 use crate::report::DecodedCertificate;
-use crate::set_order::{crl_authority_key_identifier, extension_value};
+use crate::set_order;
 use ::der::oid::AssociatedOid;
 use ::der::{Decode, Encode};
 use alloc::{collections::BTreeSet, rc::Rc, string::String, sync::Arc, vec, vec::Vec};
@@ -334,25 +334,15 @@ impl CrlScope {
 
 impl IssuingPoint {
     fn of(value: &[u8], issuer: &CanonicalName) -> Self {
-        use x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint;
+        use super::written_names::{issuing_point, relative_name};
+        use x509_cert::ext::pkix::name::DistributionPointName;
         #[cfg(test)]
         counts::add(&counts::CRL_POINTS_READ, 1);
-        let (point, names, written) = match extension_value::<IssuingDistributionPoint>(value) {
-            Ok(point) => {
-                let name = point.distribution_point.as_ref();
-                let names = name.map(|name| point_names(name, issuer.der()));
-                (point, names, false)
-            }
-            // A name x509-cert does not decode, or a malformed point.
-            Err(_) => match super::written_names::issuing_point(value, issuer.der()) {
-                Some((point, names)) => (point, Some(names), true),
-                None => return Self::Unreadable,
-            },
-        };
         let relative = crate::der::one(value, 0x30)
             .ok()
-            .and_then(|point| super::written_names::relative_name(point.body));
-        let named = names.map(|names| {
+            .and_then(|point| relative_name(point.body));
+        // The one name of a relative point, as OpenSSL reads it too.
+        let relative_to_issuer = |names: Vec<PointName>| -> ScopeNames {
             let names = names.into_iter().map(|name| match (name, relative) {
                 (PointName::Directory(name), Some(rdn)) => {
                     PointName::Directory(name.relative_to(issuer, rdn))
@@ -361,11 +351,29 @@ impl IssuingPoint {
             });
             let names: ScopeNames = names.collect();
             ScopeNames {
-                written,
-                apart: relative.is_some() && names.openssl.len() > 0,
+                apart: names.openssl.len() > 0,
                 ..names
             }
-        });
+        };
+        let expanded = |rdn| {
+            let name = DistributionPointName::NameRelativeToCRLIssuer(rdn);
+            relative_to_issuer(point_names(&name, issuer.der()))
+        };
+        let (point, named) = match set_order::issuing_point(value, PointName::of, expanded) {
+            Ok(read) => read,
+            // A name x509-cert does not decode, or a malformed point.
+            Err(_) => {
+                let read = match relative {
+                    Some(_) => issuing_point(value, issuer.der())
+                        .map(|(point, names)| (point, relative_to_issuer(names))),
+                    None => issuing_point(value, issuer.der()),
+                };
+                match read {
+                    Some((point, names)) => (point, Some(names.written())),
+                    None => return Self::Unreadable,
+                }
+            }
+        };
         #[cfg(test)]
         counts::add(
             &counts::CRL_NAMES_READ,
@@ -659,24 +667,23 @@ impl LoadedCrl {
             .iter()
             .flatten()
             .find(|e| e.extn_id == AuthorityKeyIdentifier::OID)
-            .map(|e| crl_authority_key_identifier(e.extn_value.as_bytes()));
+            .map(|e| {
+                set_order::authority_key::<_, ScopeNames>(e.extn_value.as_bytes(), |name| {
+                    let GeneralName::DirectoryName(name) = name else {
+                        return None;
+                    };
+                    let name = CanonicalName::new(name.to_der().ok()?);
+                    Some(PointName::Directory(name))
+                })
+            });
         let authority_key = match &aki {
             None => Ok(None),
-            Some(Ok(aki)) => Ok(aki.key_identifier.as_ref().map(|k| k.as_bytes().to_vec())),
+            Some(Ok((aki, _))) => Ok(aki.key_identifier.as_ref().map(|k| k.as_bytes().to_vec())),
             Some(Err(_)) => Err(()),
         };
         let authority_cert = match aki {
-            Some(Ok(aki)) => Some(AuthorityCert {
-                issuers: aki
-                    .authority_cert_issuer
-                    .iter()
-                    .flatten()
-                    .filter_map(|name| match name {
-                        GeneralName::DirectoryName(name) => name.to_der().ok(),
-                        _ => None,
-                    })
-                    .map(|name| PointName::Directory(CanonicalName::new(name)))
-                    .collect(),
+            Some(Ok((aki, issuers))) => Some(AuthorityCert {
+                issuers: issuers.unwrap_or_else(|| core::iter::empty().collect()),
                 serial: aki
                     .authority_cert_serial_number
                     .map(|serial| serial.as_bytes().to_vec()),
@@ -888,27 +895,30 @@ pub(super) struct ScopeNames {
 
 impl FromIterator<PointName> for ScopeNames {
     fn from_iter<T: IntoIterator<Item = PointName>>(names: T) -> Self {
-        let (mut others, mut openssl, mut plain) = (Vec::new(), Vec::new(), true);
+        let (mut others, mut openssl) = (Sorted::default(), Sorted::default());
+        let mut plain = true;
         let directories = names
             .into_iter()
             .inspect(|name| {
                 plain &= name.plain();
-                openssl.extend(name.openssl());
+                if let Some(form) = name.openssl() {
+                    openssl.push(&form);
+                }
             })
             .filter_map(|name| match name {
                 // One that could not be encoded, which matches nothing.
                 PointName::Directory(name) if name.der().is_empty() => None,
                 PointName::Directory(name) => Some(name),
                 PointName::Other(name) => {
-                    others.push(name);
+                    others.push(&name);
                     None
                 }
             })
             .collect();
         Self {
             directories,
-            others: Sorted::once(others),
-            openssl: Sorted::once(openssl),
+            others: others.sorted(),
+            openssl: openssl.sorted(),
             apart: false,
             plain,
             written: false,
@@ -917,11 +927,11 @@ impl FromIterator<PointName> for ScopeNames {
 }
 
 impl ScopeNames {
-    /// Of names that `super::written_names` read.
-    pub(super) fn written(names: Vec<PointName>) -> Self {
+    /// These, which `super::written_names` read.
+    pub(super) fn written(self) -> Self {
         Self {
             written: true,
-            ..names.into_iter().collect()
+            ..self
         }
     }
 

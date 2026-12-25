@@ -489,8 +489,8 @@ fn a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary() {
 
 /// LIMIT-T051: a name, or an extension that holds one, is decoded in the
 /// engine only by `universal_string` and by `set_order::extension_value`,
-/// `certificate_extension_value`, `extension` and `judge`, which give `der` each RDN in
-/// order: another call of x509-cert's decoder in code that is not a test would
+/// `certificate_extension_value`, `extension`, `judge`, `issuing_point` and
+/// `authority_key`, which give `der` each RDN in order: another call of x509-cert's decoder in code that is not a test would
 /// let `der` sort an RDN by insertion. This finds one that names the type, as
 /// `decoded_out_of_order` says, in a run of `cargo test`; one whose type
 /// `rustc` infers, or that goes by an alias, and a set built from members, no
