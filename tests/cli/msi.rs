@@ -1240,6 +1240,38 @@ fn bad_oversized_extended() {
 }
 
 #[test]
+fn bad_repeated_name() {
+    let output = run_fixture("msi-bad-repeated-name.msi", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "invalid_msi",
+        "Invalid MSI container",
+        Some("msi"),
+        Some("MSI storage holds a name twice"),
+    );
+}
+
+#[test]
+fn bad_repeated_name_case() {
+    let output = run_fixture("msi-bad-repeated-name-case.msi", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "invalid_msi",
+        "Invalid MSI container",
+        Some("msi"),
+        Some("MSI entry is not the one its path opens"),
+    );
+}
+
+#[test]
+fn good_storage_depth() {
+    let output = run_fixture("msi-good-storage-depth.msi", INTEGRITY);
+    expect_success(&output);
+}
+
+#[test]
 fn bad_storage_depth() {
     let output = run_fixture("msi-bad-storage-depth.msi", INTEGRITY);
     expect_failure(
