@@ -537,6 +537,27 @@ fn every_certificate_with_a_current_crl_is_confirmed() {
     );
 }
 
+/// PATH-027: webpki cannot read a certificate with a critical policy
+/// extension, so its path is counted apart and not as compared.
+#[cfg(feature = "std")]
+#[test]
+fn a_path_webpki_cannot_read_is_counted_apart() {
+    let mut case = chain(current(), current());
+    let policies = tlv(0x30, &tlv(0x30, &tlv(0x06, &[0x2a, 0x03])));
+    let signer = with_extension(&case.signer, "2.5.29.32", policies, &key(2));
+    let mut signer = Certificate::from_der(&signer).unwrap();
+    let extensions = signer.tbs_certificate.extensions.as_mut().unwrap();
+    extensions.last_mut().unwrap().critical = true;
+    case.signer = CertificateDer::from(signer.to_der().unwrap());
+    assert_eq!(
+        counted(&case, false),
+        crate::RevocationCrosscheckCounts {
+            unreadable_paths: 1,
+            ..Default::default()
+        }
+    );
+}
+
 #[cfg(feature = "std")]
 #[test]
 fn a_crl_without_next_update_is_a_predicted_difference_and_the_rest_is_confirmed() {
@@ -611,6 +632,56 @@ fn a_chosen_crl_signed_by_another_key_is_caught() {
         message.contains("InvalidCrlSignatureForPublicKey"),
         "{message}"
     );
+}
+
+/// A certificate of a run whose own signature webpki refuses is caught,
+/// though webpki is meant to stop at a signature below the run.
+#[test]
+fn a_certificate_signed_by_another_key_is_caught_above_the_stop() {
+    let mut case = chain(Crl::default(), current());
+    assert_eq!(case.confirm(false), None);
+    case.intermediates[0] = certificate("CA", 20, &key(2), "root", &key(9), true);
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(
+        message.contains("Failed(InvalidSignatureForPublicKey)"),
+        "{message}"
+    );
+}
+
+/// PATH-022: webpki's failure of a name is predicted only where rssig's own
+/// rules pass the names, so a path rssig wrongly accepted is caught, an
+/// rfc822Name within its constraint beside the name or not.
+#[test]
+fn a_name_outside_its_constraint_is_not_predicted() {
+    let dns = tlv(0x82, b"evil.org");
+    let uri = tlv(0x86, b"https://a.example.com/");
+    let email = tlv(0x81, b"a@example.com");
+    let of_email = tlv(0x81, b"example.com");
+    let of_dns = tlv(0x82, b"example.com");
+    for (names, bases) in [
+        (vec![&dns], vec![of_dns.clone()]),
+        (vec![&dns, &email], vec![of_dns, of_email.clone()]),
+        (
+            vec![&uri, &email],
+            vec![tlv(0x86, b"example.com"), of_email],
+        ),
+        (vec![&email], vec![tlv(0x81, b"example.org")]),
+    ] {
+        let mut case = chain(current(), current());
+        let names = tlv(
+            0x30,
+            &names.into_iter().flatten().copied().collect::<Vec<_>>(),
+        );
+        case.signer = with_extension(&case.signer, "2.5.29.17", names, &key(2));
+        let subtrees: Vec<_> = bases.iter().flat_map(|base| tlv(0x30, base)).collect();
+        let value = tlv(0x30, &tlv(0xa0, &subtrees));
+        case.root = with_extension(&case.root, "2.5.29.30", value, &key(1));
+        let message = case.confirm(false).expect("the cross-check catches it");
+        assert!(
+            message.contains("webpki Failed(NameConstraintViolation)"),
+            "{message}"
+        );
+    }
 }
 
 /// The runs split where two certificates of one issuer name have different
@@ -2289,5 +2360,43 @@ fn a_discount_in_a_crl_of_another_key_is_proved_alike() {
             beside.by_another_key.push((2, recorded));
         }
         assert!(beside.confirm(false).is_some(), "{signing}");
+    }
+}
+
+/// PATH-022 (PATH-T074): webpki fails an rfc822Name under a constraint that
+/// rssig finds it within, only once it has judged every status: at the root or
+/// at the signer's CA that failure is predicted, and a signer or CA its chosen
+/// CRL revokes is still caught.
+#[test]
+fn a_signer_within_an_email_constraint_is_still_judged() {
+    let constrained = |signer_crl: Crl, ca_crl: Crl, at_root: bool| {
+        let mut case = chain(signer_crl, ca_crl);
+        let names = tlv(0x30, &tlv(0x81, b"a@example.com"));
+        case.signer = with_extension(&case.signer, "2.5.29.17", names, &key(2));
+        let subtree = tlv(0x30, &tlv(0x81, b"example.com"));
+        let value = tlv(0x30, &tlv(0xa0, &subtree));
+        let certificate = if at_root {
+            &mut case.root
+        } else {
+            &mut case.intermediates[0]
+        };
+        *certificate = with_extension(certificate, "2.5.29.30", value, &key(1));
+        case
+    };
+    let revoking = |serial| Crl {
+        revoked: vec![serial],
+        ..current()
+    };
+    for at_root in [true, false] {
+        assert_eq!(
+            constrained(current(), current(), at_root).confirm(false),
+            None
+        );
+        for (signer_crl, ca_crl) in [(revoking(30), current()), (current(), revoking(20))] {
+            let message = constrained(signer_crl, ca_crl, at_root)
+                .confirm(false)
+                .expect("the cross-check catches it");
+            assert!(message.contains("webpki Failed(CertRevoked)"), "{message}");
+        }
     }
 }

@@ -750,16 +750,28 @@ pub(super) fn confirm(
                 PredictedDifference::WithoutNextUpdate | PredictedDifference::IssuerRelativePoint,
             ) => {}
             Some(difference) => {
-                context.expect(&run, &[run.low], Outcome::Failed(difference.predicted()));
+                context.expect(&run, &[run.low], &[Outcome::Failed(difference.predicted())]);
             }
             None => {
                 let handed: Vec<usize> = distinct(chosen, run.low..=run.high).collect();
                 // The run ends at the signer, or webpki is stopped at the
                 // signature check of the certificate below it.
-                let expected = if run.low == 0 {
-                    Outcome::Accepted
+                let expected: &[Outcome] = if run.low != 0 {
+                    &[Outcome::Stopped]
+                } else if context.names_refused(&run) {
+                    // webpki judges every status of a path before its names,
+                    // so this error says it cleared one (PATH-022), as an
+                    // acceptance does: of another path through the run's
+                    // certificates, without the constraint. Its fatal limit
+                    // of comparisons, reached on such a path, says nothing
+                    // of a status.
+                    &[
+                        Outcome::Failed(webpki::Error::NameConstraintViolation),
+                        Outcome::Accepted,
+                        Outcome::Failed(webpki::Error::MaximumNameConstraintComparisonsExceeded),
+                    ]
                 } else {
-                    Outcome::Stopped
+                    &[Outcome::Accepted]
                 };
                 context.expect(&run, &handed, expected);
             }
@@ -1130,12 +1142,36 @@ struct Context<'a> {
 }
 
 impl Context<'_> {
+    /// The certificate above `run`, or the root the path ends at.
+    fn above(&self, run: &Run) -> &CertificateDer<'_> {
+        match self.certificates.get(run.high + 1) {
+            Some(issuer) => issuer.der,
+            None => self
+                .path
+                .anchor_roots
+                .first()
+                .and_then(|index| self.roots.get(*index))
+                .expect("the accepted path's anchor stands for a configured root"),
+        }
+    }
+
+    /// Whether webpki fails a name of `run`, which ends at the signer, that
+    /// rssig finds within the constraints above it (an rfc822Name, PATH-022).
+    fn names_refused(&self, run: &Run) -> bool {
+        let below: Vec<&[u8]> = self.certificates[..=run.high]
+            .iter()
+            .rev()
+            .map(|certificate| certificate.der.as_ref())
+            .collect();
+        super::rssig_path::webpki_refuses_names(self.above(run), &below)
+    }
+
     /// Panic unless webpki, judging `run` with an unknown status denied and
-    /// the chosen CRLs of the positions `handed`, ends as `expected`.
-    fn expect(&self, run: &Run, handed: &[usize], expected: Outcome) {
+    /// the chosen CRLs of the positions `handed`, ends as one of `expected`.
+    fn expect(&self, run: &Run, handed: &[usize], expected: &[Outcome]) {
         let outcome = self.run(run, handed, webpki::UnknownStatusPolicy::Deny);
         assert!(
-            outcome == expected,
+            expected.contains(&outcome),
             "{DISAGREES}: rssig judges certificates {} to {} (the signer is 0{}), predicting \
              webpki {expected:?}; webpki {outcome:?}",
             run.low,
@@ -1172,16 +1208,7 @@ impl Context<'_> {
             .with_status_policy(policy)
             .with_expiration_policy(webpki::ExpirationPolicy::Enforce)
             .build();
-        let above = match self.certificates.get(run.high + 1) {
-            Some(issuer) => issuer.der,
-            None => self
-                .path
-                .anchor_roots
-                .first()
-                .and_then(|index| self.roots.get(*index))
-                .expect("the accepted path's anchor stands for a configured root"),
-        };
-        let anchor = [webpki::anchor_from_trusted_cert(above)
+        let anchor = [webpki::anchor_from_trusted_cert(self.above(run))
             .expect("a path certificate or a configured root loads as an anchor")];
         let watch = Watch {
             stop: run.low.checked_sub(1).map(|below| {

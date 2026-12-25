@@ -136,7 +136,7 @@ every test fails.
 
 PKITS makes some results depend on what the application can process. rssig
 processes certificate policies (PATH-027, since PATH-T039), but no name
-constraint of the directoryName, rfc822Name or uniformResourceIdentifier form, no delta CRL,
+constraint of the directoryName or uniformResourceIdentifier form, no delta CRL,
 and no reason-partitioned,
 indirect, role-only (standing alone) or attribute certificate CRL. It matches
 every distribution point name RFC 5280 matches (CRL-T126, and CRL-T132 for an
@@ -163,9 +163,10 @@ harness's own reading:
   which the application can not process name constraints, and a name of that
   name form appears in the subject field or subjectAltName extension or a
   subsequent certificate, then the application must reject the path." Every
-  path constrained by a directoryName, rfc822Name or URI subtree has a name
+  path constrained by a directoryName or URI subtree has a name
   of that form below the constraint (checked on the certificates), so each is
-  invalid for rssig; the DNS rows keep their result.
+  invalid for rssig; the DNS rows keep their result, and since PATH-T074 the
+  rfc822Name ones (4.13.21 to 4.13.26).
 - **Distribution points (4.14).** "If an application is unable to determine
   the status of a certificate in one or more of the tests below as a result
   of being unable to process all aspects of the cRLDistributionPoints
@@ -301,9 +302,11 @@ run of 2026-12-24 on PR #399's head (CRL-T132's issuer-relative partitions),
 which moved 4.14.5 to 4.14.8 to agree, and of that on PR #395's head (CRL-T092's
 CRLs of another certified key), which moved 4.4.19 to 4.4.21,
 4.5.1, 4.5.2, 4.5.4 to 4.5.7, 4.9.6, 4.11.7, 4.12.7 and 4.12.9 to agree, and
-gave 4.9.7, 4.9.8, 4.11.8 to 4.11.11 and 4.12.8 another rejection, and of the
+gave 4.9.7, 4.9.8, 4.11.8 to 4.11.11 and 4.12.8 another rejection, of the
 run of 2026-12-25 on PR #483's head (PATH-045's unique identifiers), which moved
-4.3.6 to agree and no other row. (The
+4.3.6 to agree and no other row, and of that on PR #478's head (PATH-T074), which
+accepts 4.13.21, 4.13.23 and 4.13.25, rejections that agreed only for want of the
+capability. (The
 triage of 2026-12-03 judged every row against PKITS's result for an
 application that processes policies, delta CRLs, every name form and every
 distribution point and CRL form, which is not rssig: it counted four
@@ -319,7 +322,7 @@ reason.)
 | Rows of the table | 249 |
 | Judged for rssig against PKITS's results | 206 |
 | rssig agrees with PKITS | 179 |
-| of them, only because rssig lacks a capability | 37 |
+| of them, only because rssig lacks a capability | 34 |
 | rssig fail-open | 0 |
 | rssig fail-closed | 8 |
 | rssig rejects for another reason than PKITS names | 19 |
@@ -353,17 +356,17 @@ reason.)
 | Total | 249 | 206 | 179 | 0 | 8 | 19 | 9 | 34 | 0 |
 
 **The two builders never differ but where they must.** The path
-differential compared 276 accepted and 280 rejected searches and 743 signer
-readings over the 249 rows (the run of 2026-12-25, PATH-T052), judged or not, and skipped none. The 3 readings
-of the signer of 4.3.6, which webpki refuses for its unique identifiers (PATH-045), were predicted and have no search to compare. 180 searches
+differential compared 276 accepted and 256 rejected searches and 743 signer
+readings over the 249 rows (the run of 2026-12-25, PATH-T074), judged or not, and skipped none. The 3 readings
+of the signer of 4.3.6, which webpki refuses for its unique identifiers (PATH-045), were predicted and have no search to compare. 204 searches
 were compared with a prediction (a predicted difference): those that read a
 certificate with a critical policy extension, which rssig processes
 (PATH-027) and webpki 0.103.16 rejects; since PATH-037 (2026-12-15) the
 15 of 4.3.3, 4.3.4, 4.3.5, 4.3.10 and 4.3.11, whose names are the same as
-OpenSSL compares names and not the same bytes, which webpki tells apart;
-since PATH-044 the 3 of 4.1.2, whose CA certificate does not read; and
-since PATH-T073 the 3 of 4.13.29, whose signer has an emailAddress in its
-subject under an rfc822Name constraint, which webpki does not compare with it
+OpenSSL compares names and not the same bytes, which webpki tells apart; since
+PATH-044 the 3 of 4.1.2, whose CA certificate does not read; and
+since PATH-T074 the 27 of 4.13.21 to 4.13.29, whose signer has an email name
+under an rfc822Name constraint, which webpki does not compare with it
 (PATH-022); in each, webpki did exactly what rssig's builder with that reading or rule
 undone predicts. On every other search,
 of every file of the suite, as given and re-encoded, with and without
@@ -382,16 +385,16 @@ adds a second item to 4.8.15 that the table does not have). rssig's verdict
 differs from Bouncy Castle's on 4.8.6.1, 4.8.6.2 (the end entity is a CA,
 PATH-003), both of them rejections of valid paths, listed below; on every other row of those sections the two agree.
 
-**What the agreement is worth.** 37 of the 179 agreeing rows agree only
+**What the agreement is worth.** 34 of the 179 agreeing rows agree only
 because rssig lacks a capability and rejects or ignores what it cannot
 process, as PKITS requires of such an application: 23 of 4.14 (a
 reason-partitioned, indirect, role-only or attribute certificate CRL, each
-accepting only the rejections that form's absence produces), 13 of 4.13 (a name form; the 19 invalid rows there
+accepting only the rejections that form's absence produces), 10 of 4.13 (a name form; the 16 invalid rows there
 under such a form it would reject either way) and 4.15.1 (a delta CRL as an
-unprocessed critical extension). They are no evidence for name constraints
-beyond DNS, or for reason partitions, indirect CRLs or delta CRLs. The
-other 142 are the suite's core: signatures, validity, name chaining (by
-OpenSSL's name comparison since PATH-037), basicConstraints and path length, keyCertSign and cRLSign, DNS name
+unprocessed critical extension). They are no evidence for directoryName or
+URI constraints, or for reason partitions, indirect CRLs or delta CRLs. The
+other 145 are the suite's core: signatures, validity, name chaining (by
+OpenSSL's name comparison since PATH-037), basicConstraints and path length, keyCertSign and cRLSign, DNS and email name
 constraints, unknown critical extensions, certificate policies (4.8 to 4.12,
 with rssig's fixed inputs; 32 more rows agree with the inputs their tests
 set), revocation by a complete CRL of the path's issuer key (revoked,

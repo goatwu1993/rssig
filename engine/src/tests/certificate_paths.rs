@@ -3069,6 +3069,16 @@ fn generate(out: &mut Files) {
     );
     sign(&mut mailbox, &ca_key);
     write_pe(out, "good-path-smtp-utf8-mailbox", &mailbox, &[ca.clone()]);
+    // PATH-022 (PATH-T074): an rfc822Name at the same host.
+    let mut email_name = leaf.clone();
+    extension(
+        &mut email_name,
+        "2.5.29.17",
+        false,
+        Some(seq(&[tlv(0x81, b"publisher@mail.invalid")])),
+    );
+    sign(&mut email_name, &ca_key);
+    write_pe(out, "good-path-email-name", &email_name, &[ca.clone()]);
     // PATH-022 with PATH-009: a rollover whose signer has an email name, its
     // CA certified first by the root an rfc822Name constraint can be on and
     // then by the other root.
@@ -3092,6 +3102,15 @@ fn generate(out: &mut Files) {
         (
             "root-email-excluded",
             email_constraint(0xa1, b"mail.invalid"),
+        ),
+        // PATH-T074: the two the other way around, which the names keep.
+        (
+            "root-email-host-permitted",
+            email_constraint(0xa0, b"mail.invalid"),
+        ),
+        (
+            "root-email-elsewhere-excluded",
+            email_constraint(0xa1, b"elsewhere.invalid"),
         ),
     ] {
         let mut constrained = root.clone();
@@ -5564,6 +5583,14 @@ fn the_email_name_cases_rest_on_one_added_name_or_constraint() {
             "path-root-email-excluded.der",
             email_constraint(0xa1, b"mail.invalid"),
         ),
+        (
+            "path-root-email-host-permitted.der",
+            email_constraint(0xa0, b"mail.invalid"),
+        ),
+        (
+            "path-root-email-elsewhere-excluded.der",
+            email_constraint(0xa1, b"elsewhere.invalid"),
+        ),
     ] {
         let changed = committed_certificate(file);
         assert_eq!(
@@ -5595,6 +5622,12 @@ fn the_email_name_cases_rest_on_one_added_name_or_constraint() {
     assert_eq!(
         extension_value(&mailbox, "2.5.29.17"),
         seq(&[smtp_utf8_mailbox()])
+    );
+    let email_name = embedded("good-path-email-name.exe", &issuer);
+    assert_eq!(without(&email_name, "2.5.29.17"), leaf.tbs_certificate);
+    assert_eq!(
+        extension_value(&email_name, "2.5.29.17"),
+        seq(&[tlv(0x81, b"publisher@mail.invalid")])
     );
     // The rollover: the signer of `good-path-rollover-aki-key-repeated-first.exe`
     // with an email name, under the same two certificates of one name and key,

@@ -2216,6 +2216,9 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             "rssig_path::has_predicted_difference",
             // PATH-T052: the roots without the fields webpki refuses.
             "rssig_path::webpki_roots",
+            // PATH-T074: whether webpki fails the names of a path rssig
+            // accepts, which its revocation check then reports.
+            "rssig_path::webpki_refuses_names",
         ],
     ),
     (
@@ -2255,7 +2258,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
 /// test-only module needs is declared behind a cfg that only tests and
 /// the test-only features meet, so a product build cannot name it.
 #[cfg(feature = "std")]
-const REACHED: [(&str, &str, bool); 20] = [
+const REACHED: [(&str, &str, bool); 21] = [
     // The builder and the reader themselves.
     ("rssig_path::PathError", "rssig_path/mod.rs", true),
     ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -2281,6 +2284,11 @@ const REACHED: [(&str, &str, bool); 20] = [
     ),
     (
         "rssig_path::has_predicted_difference",
+        "rssig_path/mod.rs",
+        false,
+    ),
+    (
+        "rssig_path::webpki_refuses_names",
         "rssig_path/mod.rs",
         false,
     ),

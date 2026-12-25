@@ -39,9 +39,9 @@
 //! Four more are rules of rssig's search, not readings (PATH-022, PATH-023,
 //! PATH-036): a nameConstraints with an empty subtree list or none, a
 //! dNSName constraint with a leading period, a signer that carries
-//! nameConstraints, and an rfc822Name constraint over an emailAddress in a
-//! subject or a SmtpUTF8Mailbox, each of which webpki reads as no
-//! constraint, as names below it or not at all. `PredictedDifference::of_constraints` tells
+//! nameConstraints, and an rfc822Name constraint over an email name, each of
+//! which webpki reads as no constraint, as names below it, not at all, or as
+//! failing every rfc822Name. `PredictedDifference::of_constraints` tells
 //! which the signer, a candidate or a root meets
 //! (`rssig_path::constraint_rules`; a leading period only where the signer or
 //! a candidate has a dNSName that could be compared with it, and an
@@ -275,11 +275,10 @@ pub(super) enum PredictedDifference {
     /// ignores. Predicted as above; the signer reads alike in both.
     SignerNameConstraints,
     /// PATH-022 (keyed on a search): a candidate's or configured root's
-    /// rfc822Name constraint, where the signer or a candidate holds an
-    /// emailAddress in its subject or a SmtpUTF8Mailbox in its
-    /// subjectAltName, which rssig's search fails under it
-    /// (`NameConstraintViolation`) and webpki compares with none. Predicted
-    /// as above.
+    /// rfc822Name constraint, where the signer or a candidate holds an email
+    /// name, which rssig's search compares with it: webpki fails an rfc822Name
+    /// under any, and compares an emailAddress in the subject and a
+    /// SmtpUTF8Mailbox with none. Predicted as above.
     EmailNameConstraint,
     /// PATH-039 (keyed on a search): a signer or candidate that has no
     /// authorityKeyIdentifier, or one that names nothing, which rssig's search fails (`MissingAuthorityKeyIdentifier`)

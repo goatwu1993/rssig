@@ -1514,6 +1514,73 @@ fn one_crl_of_a_key_written_two_ways_is_not_ambiguous() {
     }
 }
 
+/// The revocation cross-check (PATH-022): of a path through a CA that permits
+/// the signer's rfc822Name, webpki can find another without that CA, by the
+/// same issuer's other certificate and the same CRL, and accept.
+#[test]
+fn an_email_constraint_webpki_finds_a_path_around_is_no_disagreement() {
+    let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+    let permits = |host: &str| forge::name_constraints(Some(&[forge::email(host)]), None);
+    let lower = |host: &str| numbered(Cert::ca("X", CA, "X", CA), 50).with(permits(host));
+    let upper = Cert {
+        spki: compressed(CA),
+        ..numbered(Cert::ca("X", CA, "R", ROOT), 51)
+    };
+    let leaf =
+        Cert::leaf("signer", LEAF, "X", CA).with(forge::san(&[forge::email("a@example.com")]));
+    let crl = crl_under(&forge::name("X"), CA, vec![], |_| {});
+    let root = listing("R", ROOT, AT - 60, None);
+    for host in ["example.com", "example.org"] {
+        for held in [[&lower(host), &upper], [&upper, &lower(host)]] {
+            searched(
+                &store(&Cert::ca("R", ROOT, "R", ROOT).der(), &[&crl, &root]),
+                &decoded(&leaf),
+                &held.map(decoded),
+                None,
+                &Budget::default(),
+            )
+            .unwrap();
+        }
+    }
+}
+
+/// Where webpki, past the path whose email name it refuses, reaches its limit
+/// of name comparisons on another path through the same certificates, that
+/// fatal limit is no disagreement.
+#[test]
+fn an_email_constraint_webpki_reaches_its_comparison_limit_under_is_no_disagreement() {
+    let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+    let dns = |count: usize, under: &str| -> Vec<_> {
+        (0..count)
+            .map(|at| forge::dns(&alloc::format!("n{at}.{under}")))
+            .collect()
+    };
+    let mut subtrees = dns(499, "excluded.test");
+    subtrees.push(forge::email("example.org"));
+    let anchor =
+        Cert::ca("R", ROOT, "R", ROOT).with(forge::name_constraints(None, Some(&subtrees)));
+    let lower = numbered(Cert::ca("X", CA, "X", CA), 50);
+    let upper = Cert {
+        spki: compressed(CA),
+        ..numbered(Cert::ca("X", CA, "R", ROOT), 51)
+    };
+    let mut names = dns(400, "example.com");
+    names.push(forge::email("a@example.com"));
+    let leaf = Cert::leaf("signer", LEAF, "X", CA).with(forge::san(&names));
+    let crl = crl_under(&forge::name("X"), CA, vec![], |_| {});
+    let root = listing("R", ROOT, AT - 60, None);
+    for held in [[&lower, &upper], [&upper, &lower]] {
+        searched(
+            &store(&anchor.der(), &[&crl, &root]),
+            &decoded(&leaf),
+            &held.map(decoded),
+            None,
+            &Budget::default(),
+        )
+        .unwrap();
+    }
+}
+
 /// A partition whose issuingDistributionPoint names its point relative to its
 /// issuer (CRL-T132) counts under another certified key as under the issuer's
 /// own, for a certificate its name matches and for no other.

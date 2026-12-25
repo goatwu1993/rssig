@@ -60,6 +60,7 @@ ku_reject
 load_crl
 load_crl_crldp
 nc_dns
+nc_email_eai
 nc_match
 nc_minmax_valid
 partial_line_read
