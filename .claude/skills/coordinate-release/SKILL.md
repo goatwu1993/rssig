@@ -58,7 +58,7 @@ The owner gives the goal; do not infer one.
 |---|---|
 | sessions at work | three, unless the owner says another number; one that waits for the owner does not count |
 | never together | a task and one it waits for |
-| model | product code or an entry that pins acceptance: Opus; all else: Sonnet; unsure: Opus; high effort |
+| model | Opus at low effort, whatever the task (owner, 2026-12-25) |
 
 ## 4. Following the work
 

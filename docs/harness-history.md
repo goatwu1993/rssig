@@ -573,6 +573,34 @@ alone, and main went red (repaired in #459).
   of its own start; three suites of checks, not the run of every case, which
   took longer than all the rest.
 
+### 24: every session on Opus at low effort; a reviewer reports to its session (2026-12-25)
+
+DOC-T067. Two changes, each one row or item of a skill.
+
+- What a coordinating session does differently: it starts every session on
+  Opus at low effort, whatever the task (coordinate-release, "Starting
+  sessions"). Before, product code and an entry that pins acceptance took Opus
+  and all else Sonnet, at high effort.
+- Owner, 2026-12-25: "let try some opus low", then "yup just make it in
+  portfolio and observe", then "from now on all session use opus low."
+- Decided without asking: a reviewer keeps the model and effort of review-loop,
+  "Who reviews"; the owner's words name sessions. A session at work keeps the
+  model it started with.
+  The reviewer's line was not asked first: it changes neither who decides, who
+  reviews, what is reviewed, when a review stops, nor what merges.
+- Not measured yet: whether a task on product code needs more reviews at low
+  effort. One task, of a repository test and no product code, had merged at
+  low effort when the owner decided (TEST-T051, PR #467: two reviews, one with
+  a real defect).
+- Not checked: where the tool that starts a reviewer takes no effort, the
+  reviewer may run at its session's, which was high and is now low (DOC-T037
+  holds what a skill says there).
+- What a session does differently: it tells each reviewer to give its report
+  as its final answer and to message no session (review-loop, "Each review").
+  Five reviewers' reports reached the coordinating session on 2026-12-25, from
+  the sessions of PRs #443, #469 and #473 (that session's record; DOC-T058
+  held the same of PRs #406 and #416).
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

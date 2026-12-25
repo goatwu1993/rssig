@@ -17,8 +17,7 @@ In the `coordinate-release` skill, unless another place is named:
 - **Merge reports.** "From the commit the last report named" names a commit
   no file holds, so a new coordinator may never tell the owner what was
   decided without asking.
-- **Order.** How the plan's order, priority and "waited for" rank is not said,
-  nor which model a "Decide whether" task gets before it has a scope.
+- **Order.** How the plan's order, priority and "waited for" rank is not said.
 - **The release gate.** The release task is taken when the exit criteria
   hold, and one criterion needs steps that task itself adds.
 - **After the release's pull request.** Its merge removes the release task, so
