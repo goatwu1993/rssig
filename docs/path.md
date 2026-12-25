@@ -67,6 +67,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-040](#path-040-a-name-holding-a-bmpstring-or-utf8string-that-is-no-unicode-text-refuses-what-holds-it) | A name holding a BMPString or UTF8String that is no Unicode text refuses what holds it | Decided | acceptance |
 | [PATH-041](#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit) | A certificate with a name over 1 MiB or over 16,384 fields is refused as a limit | Observed | acceptance |
 | [PATH-042](#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256) | An error names a certificate by its subject and SHA-256 | Observed | diagnostics |
+| [PATH-043](#path-043-an-invalid-certificate-signature-under-the-right-issuer-fails-the-path) | An invalid certificate signature under the right issuer fails the path | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -972,6 +973,32 @@ failed (`openssl verify` accepts it).
   A name whose SET OF is written out of DER order (which x509-cert decodes
   and encodes sorted) matches the same name sorted, as the builder compares
   names (PATH-037).
+
+### PATH-043: An invalid certificate signature under the right issuer fails the path
+
+The signature of each certificate on a path, the signer's and each
+intermediate's, must verify under the public key of the certificate or
+configured root above it. This entry is the case where that issuer is the
+right one and the signature is not one its key made over the certificate: each
+path through the certificate fails (`certificate_chain_invalid`), though every
+other certificate and the CMS signature verify. The search still tries other
+candidates (PATH-009). An issuer of the right name and the wrong key is
+PATH-002's, a signature over other bytes than the file holds PATH-032's, and a
+configured root's own signature is not checked (PATH-011).
+
+- **Status:** Decided
+- **Decided by:** references agree
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 6.1.3 (a)(1): each certificate's signature is verified
+    with the working public key.
+  - OpenSSL 3a3f1356: `crypto/x509/x509_vfy.c:2594-2645` (`internal_verify`)
+    verifies each certificate under the key of the one above it, and one that
+    fails is `X509_V_ERR_CERT_SIGNATURE_FAILURE`.
+  - Bouncy Castle e03fee0b (read, not run):
+    `CertPathValidatorUtilities.java:219-231` (`findTrustAnchor`) verifies the
+    top certificate under the trust anchor's key, and
+    `RFC3280CertPathUtilities.java:1263-1276` (`processCertA`) each one below.
 
 ### PATH-014: A path certificate that repeats an extension fails the path
 
@@ -3126,6 +3153,4 @@ UTF8String) are now accepted, as PKITS expects
 
 Unnumbered. `tests/decision-claims.json` assigns these cases here until they name an entry.
 
-- `attach`: cases that pin an existing PATH entry but do not name it yet: every format's untrusted-root case, verification against an empty trust store (PATH-001) and RDP's key-usage case.
 - `unparsed-candidate`: an embedded certificate that rssig's path builder cannot read, on no accepted path, where the result would otherwise be `untrusted_root`. The builder reads every candidate (`Cert::read`, once for a search, in `Search::issuers`) and counts one that does not read at each step where it stands among the candidates, as webpki 0.103.16 reads each before it compares its subject (`verify_cert.rs:120-124`, `build_chain_inner`), and keeps that error, which outranks `UnknownIssuer` (PATH-025), so it is reported instead, even for a certificate on no path. PATH-T019 decides which is right, and needs an entry.
-- `certificate-signature`: a certificate whose signature does not verify under its correct issuer's key breaks the path (`certificate_chain_invalid`); this needs a new entry. It differs from PATH-002, where the issuer is a same-name certificate with the wrong key.

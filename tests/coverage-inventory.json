@@ -236,7 +236,7 @@
       "claim": "Only configured roots establish trust",
       "cases": [
         "current-crl",
-        "unknown-root"
+        "path-001-unrelated-root"
       ]
     },
     {
@@ -264,8 +264,8 @@
       "cases": [
         "time-006-not-yet-valid-leaf",
         "time-006-expired-leaf",
-        "bad-certificate-signature",
-        "bad-intermediate-signature",
+        "path-043-bad-certificate-signature",
+        "path-043-bad-intermediate-signature",
         "time-003-expired-timestamped",
         "time-004-expired-timestamped-at-validation-time",
         "time-004-expired-timestamped-future",
@@ -993,9 +993,9 @@
     },
     "untrusted_root": {
       "cases": [
-        "unknown-root",
-        "msi-unknown-root",
-        "cab-untrusted",
+        "path-001-unrelated-root",
+        "path-001-msi-unrelated-root",
+        "path-001-cab-unrelated-root",
         "path-001-bad-cycle",
         "path-001-bad-cross-untrusted"
       ],
@@ -1155,9 +1155,9 @@
     },
     "certificate_chain_invalid": {
       "cases": [
-        "bad-certificate-signature",
-        "bad-intermediate-signature",
-        "msi-bad-certificate-signature",
+        "path-043-bad-certificate-signature",
+        "path-043-bad-intermediate-signature",
+        "path-043-msi-bad-certificate-signature",
         "path-003-bad-ca-false",
         "path-004-bad-pathlen",
         "path-005-bad-name-outside",

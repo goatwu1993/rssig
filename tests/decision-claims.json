@@ -324,30 +324,6 @@
       ]
     },
     "PATH": {
-      "attach": [
-        "appx-untrusted",
-        "cab-untrusted",
-        "msi-unknown-root",
-        "msp-untrusted",
-        "navx-untrusted",
-        "powershell-untrusted",
-        "psxml-untrusted",
-        "rdp-eku-empty-store",
-        "rdp-eku-empty-store-with-revocation",
-        "rdp-key-usage",
-        "rdp-no-eku-empty-store",
-        "rdp-no-eku-empty-store-with-revocation",
-        "rdp-untrusted",
-        "path-empty-store",
-        "unknown-root",
-        "wsh-untrusted"
-      ],
-      "certificate-signature": [
-        "bad-certificate-signature",
-        "bad-intermediate-signature",
-        "msi-bad-certificate-signature",
-        "msi-bad-intermediate-signature"
-      ],
       "unparsed-candidate": [
         "path-bad-ca-repeated-san-first-under-another-root",
         "path-bad-unrelated-repeated-issuer-fails-in-webpki"

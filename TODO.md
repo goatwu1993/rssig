@@ -930,7 +930,7 @@ that.
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
   Waits for CLI-T001, INSPECT-T001, MSI-T001, RDP-T002, WSH-T001,
-  CRL-T027, PATH-T004, TSA-T003 and PATH-T019.
+  CRL-T027, TSA-T003 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
   report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s
@@ -1227,9 +1227,6 @@ that.
 - [ ] **PATH-T081** fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts.
   Either add `details.failure` to its error and, for a timestamp's signer, change the code from `invalid_timestamp` to PATH-016's `certificate_chain_invalid` (asked
   of the owner first if it moves a pinned case); or correct PATH-016, PATH-026, docs/problems.md and docs/library.md to what `signer_error` gives. Found by LIMIT-T061.
-- [ ] **PATH-T004** refactor: Attach the claimed `PATH-` cases. Name existing
-  entries for the cases claimed under `attach` (every format's untrusted-root
-  case), and add a PATH entry for `certificate-signature`.
 - [ ] **PATH-T008** test: Pin a root re-issued after a lifetime signing time.
   [PATH-011](docs/path.md#path-011-configured-anchors-are-keys) accepts such a
   path, but its cases pin anchors at the validation time only; add a paired
