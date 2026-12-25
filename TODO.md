@@ -83,7 +83,7 @@ that.
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T011` | CAB-T010 docs: Trim the CAB entries over the word limit |
 | `NAVX` | `NAVX-T004` | NAVX-T003 fix: Decide whether to accept the SIP UUID Microsoft registers for NavSip.dll (owner decision) |
-| `PS` | `PS-T004` | PS-T003 fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives (owner decision) |
+| `PS` | `PS-T005` | PS-T004 docs: Wrap the PS-T003 entry to the line width of an open entry |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T008` | RDP-T007 fix: Build an RDP signature's certificate reports once, not once a signer |
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
@@ -1392,8 +1392,8 @@ that.
 
 ### PS
 
-- [ ] **PS-T003** fix: Decide what a script without a byte order mark that Windows signed in its ANSI code page gives (owner decision).
-  rssig reads it as UTF-8, so non-ASCII text gives `invalid_powershell` (PS-005) or, when valid as UTF-8 too, "file was modified"
+- [ ] **PS-T003** fix: Decide what a script that Windows signed in its ANSI code page gives (owner decision).
+  With no byte order mark, rssig reads UTF-8: non-ASCII text gives `invalid_powershell` (PS-005) or "file was modified"
   (PS-008), though Windows can verify it. Accept it by an option, or name the cause. Get a file signed on Windows first.
 
 ### WSH
