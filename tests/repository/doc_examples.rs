@@ -155,10 +155,9 @@ fn rust_tagged(info: &str) -> bool {
         .any(|tag| rust_tag(tag))
 }
 
-/// How rustdoc 1.97 reads a fenced block with info string `info`
+/// How rustdoc reads a fenced block with info string `info`
 /// (`LangString::parse`), modelled on its tag rules and checked against the
-/// cases observed in a scratch crate that
-/// `the_doc_example_helpers_read_documents_as_rustdoc_does` lists. Outside
+/// running one by `the_tag_model_never_contradicts_the_running_rustdoc`. Outside
 /// [`Reading::Unread`], the block is Rust when it has no foreign tag, or
 /// when the flag its tags leave is set: `rust` sets it; `should_panic`,
 /// `no_run`, `ignore` and `ignore-*` set it only before any foreign tag and
@@ -735,144 +734,202 @@ fn unset_features(at: &str, code: &str, enabled: &[String]) -> Vec<String> {
     }
 }
 
+/// Info strings of every form [`reading`] tells apart, and forms near them
+/// that it leaves unread.
+const INFO_STRINGS: &[&str] = &[
+    "",
+    "rust",
+    "rust2021",
+    "rusty",
+    "{.sh}",
+    "{ .sh }",
+    "{ .a .b }",
+    ".sh",
+    "sh",
+    "text",
+    "custom",
+    "sh,no_run",
+    "no_run,sh",
+    "no_run",
+    "ignore",
+    "compile_fail",
+    "test_harness",
+    "standalone_crate",
+    "should_panic",
+    "should_panic,sh",
+    "compile_fail,sh",
+    "sh,edition2021",
+    "edition2021",
+    "E0425",
+    "sh,E0425",
+    "sh rust",
+    "sh,rust",
+    "{.rust}",
+    "sh,{.rust}",
+    "rust,{.sh}",
+    "{.sh},sh",
+    "ignore-windows",
+    "sh,ignore-windows",
+    "rust,ignore",
+    "rust,sh,no_run",
+    "ignore,sh,no_run",
+    "rust2021,sh",
+    "{.a}sh",
+    "sh{.a}",
+    "rust,sh,compile_fail",
+    "rust,sh,test_harness",
+    "rust,sh,standalone_crate",
+    "sh,compile_fail",
+    "sh,test_harness",
+    "sh,standalone_crate",
+    "rust,sh,should_panic",
+    "rust,sh,ignore",
+    "edition2021,sh",
+    "editionfoo",
+    "editionfoo,sh",
+    "rust2015",
+    "rust2018",
+    "rust2024",
+    "rustfuture",
+    "rust2019",
+    "rust2027",
+    "sh,rust2021",
+    "rust,custom",
+    "custom,rust",
+    "rust,custom,ignore",
+    "rust{",
+    "sh{",
+    "{",
+    "{.a",
+    "rust,{.a",
+    "rust {.a",
+    "{.a}{",
+    "rust}",
+    "}",
+    "{#id}",
+    "rust,{#x}",
+    "{#x},rust",
+    "no_run,{#x}",
+    "{.a #x}",
+    "{key=v}",
+    "rust,{key=v}",
+    "{key=\"v w\"}",
+    "{.a key=v}",
+    "rust,{ }",
+    "{}",
+    "rs",
+    "Rust",
+    "RUST",
+    "rust,{key=}",
+    "rust,{a=b=c}",
+    "{=v}",
+    "rust,{key=\"\"}",
+    "rust title=x",
+    "rust,title=x",
+    "rust title=\"a.rs\"",
+    "rust,ignore title=x",
+    "rust,no_run=true",
+    "rust hl_lines=\"1\"",
+    "rust,=",
+    "rust,#x",
+    "rust,[x]",
+    "rust,é",
+    "rust,a.b",
+    "rust,(x)",
+    "rust,a#b",
+    "rust showLineNumbers",
+    "rust\u{a0}",
+    "rust\u{a0}sh",
+    "sh\u{a0}rust",
+    "rust\u{3000}",
+    "rust\u{2003}sh",
+    "rust\u{c}sh",
+    "sh\u{c}rust",
+    "rust\u{b}sh",
+    "rust\tsh",
+    "{.}",
+    "rust,{.}",
+    "{.é}",
+    "{key=é}",
+    "{key=v,w}",
+    "{key='v'}",
+    "{.a.b}",
+    "{key=v.w}",
+    "no-run",
+    "norun",
+    "No_run",
+    "NO_RUN",
+    "noRun",
+    "should-panic",
+    "compile-fail",
+    "test-harness",
+    "Ignore",
+    "Edition2021",
+    "standalone-crate",
+];
+
+/// Whether the rustdoc of the toolchain that runs this test takes a block
+/// with each of `infos` for a doc test. Each is the doc text of an item of its
+/// own, as the documents are (rustdoc reads a Markdown file it is given
+/// otherwise: no `rust2021` block of one is a test), so no block left open
+/// reaches the next.
+fn run_by_rustdoc(infos: &[&str]) -> Vec<bool> {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join(format!("doc-example-tags-{}", std::process::id()));
+    let _scratch = crate::Scratch::new(&dir);
+    let items: String = infos
+        .iter()
+        .enumerate()
+        .map(|(i, info)| {
+            let doc = format!("```{info}\nlet a = 1;\n```\n");
+            format!("#[doc = {doc:?}]\npub struct Item{i};\n")
+        })
+        .collect();
+    std::fs::write(dir.join("lib.rs"), items).unwrap();
+    // The one beside the Cargo that built this test.
+    let rustdoc =
+        Path::new(env!("CARGO")).with_file_name(format!("rustdoc{}", std::env::consts::EXE_SUFFIX));
+    // Not through Cargo: a nightly one gives rustc options that
+    // `RUSTC_BOOTSTRAP=-1` has it refuse.
+    let output = std::process::Command::new(&rustdoc)
+        .args(["--edition", "2024", "--crate-type", "lib", "--test"])
+        .args(["--test-args=--list", "lib.rs"])
+        // A nightly reads an error code (`E0425`) as Rust; as a stable one.
+        .env("RUSTC_BOOTSTRAP", "-1")
+        .current_dir(&dir)
+        .output()
+        .unwrap_or_else(|error| panic!("{}: {error}", rustdoc.display()));
+    let listed = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    (0..infos.len())
+        .map(|i| listed.contains(&format!(" - Item{i} (line ")))
+        .collect()
+}
+
+/// [`reading`] never contradicts the running rustdoc, which CI installs as
+/// the newest stable: a release that reads a tag otherwise fails here. What it
+/// leaves unread is held to a run document's rules, whatever rustdoc does.
+#[test]
+fn the_tag_model_never_contradicts_the_running_rustdoc() {
+    let contradicted: Vec<String> = INFO_STRINGS
+        .iter()
+        .zip(run_by_rustdoc(INFO_STRINGS))
+        .filter(|(info, run)| match reading(info) {
+            Reading::Rust => !run,
+            Reading::NotRust => *run,
+            Reading::Unread => false,
+        })
+        .map(|(info, run)| format!("{info:?}: read as {:?}, run: {run}", reading(info)))
+        .collect();
+    assert_eq!(contradicted, Vec::<String>::new());
+}
+
 #[test]
 fn the_doc_example_helpers_read_documents_as_rustdoc_does() {
-    // Each info string with whether rustdoc 1.97 ran its block as a doc
-    // test, observed in a scratch crate (`cargo test --doc -- --list`).
-    for (info, run) in [
-        ("", true),
-        ("rust", true),
-        ("rust2021", true),
-        ("rusty", false),
-        ("{.sh}", true),
-        ("{ .sh }", true),
-        ("{ .a .b }", true),
-        (".sh", false),
-        ("sh", false),
-        ("text", false),
-        ("custom", false),
-        ("sh,no_run", false),
-        ("no_run,sh", true),
-        ("should_panic", true),
-        ("should_panic,sh", true),
-        ("compile_fail,sh", true),
-        ("sh,edition2021", false),
-        ("edition2021", true),
-        ("E0425", false),
-        ("sh,E0425", false),
-        ("sh rust", true),
-        ("sh,rust", true),
-        ("{.rust}", true),
-        ("sh,{.rust}", false),
-        ("rust,{.sh}", true),
-        ("{.sh},sh", false),
-        ("ignore-windows", true),
-        ("sh,ignore-windows", false),
-        ("rust,ignore", true),
-        ("rust,sh,no_run", false),
-        ("ignore,sh,no_run", false),
-        ("rust2021,sh", false),
-        ("{.a}sh", false),
-        ("sh{.a}", true),
-        ("rust,sh,compile_fail", true),
-        ("rust,sh,test_harness", true),
-        ("rust,sh,standalone_crate", true),
-        ("sh,compile_fail", false),
-        ("sh,test_harness", false),
-        ("sh,standalone_crate", false),
-        ("rust,sh,should_panic", false),
-        ("rust,sh,ignore", false),
-        ("edition2021,sh", false),
-        ("editionfoo", true),
-        ("editionfoo,sh", false),
-        ("rust2015", true),
-        ("rust2018", true),
-        ("rust2024", true),
-        ("rustfuture", true),
-        ("rust2019", false),
-        ("rust2027", false),
-        ("sh,rust2021", false),
-        ("rust,custom", false),
-        ("custom,rust", false),
-        ("rust,custom,ignore", false),
-        ("rust{", false),
-        ("sh{", false),
-        ("{", false),
-        ("{.a", false),
-        ("rust,{.a", false),
-        ("rust {.a", false),
-        ("{.a}{", false),
-        ("rust}", false),
-        ("}", false),
-        ("{#id}", false),
-        ("rust,{#x}", false),
-        ("{#x},rust", false),
-        ("no_run,{#x}", false),
-        ("{.a #x}", false),
-        ("{key=v}", true),
-        ("rust,{key=v}", true),
-        ("{key=\"v w\"}", true),
-        ("{.a key=v}", true),
-        ("rust,{ }", true),
-        ("{}", true),
-        ("rs", false),
-        ("Rust", false),
-        ("RUST", false),
-        ("rust,{key=}", false),
-        ("rust,{a=b=c}", false),
-        ("{=v}", false),
-        ("rust,{key=\"\"}", false),
-        ("rust title=x", false),
-        ("rust,title=x", false),
-        ("rust title=\"a.rs\"", false),
-        ("rust,ignore title=x", false),
-        ("rust,no_run=true", false),
-        ("rust hl_lines=\"1\"", false),
-        ("rust,=", false),
-        ("rust,#x", false),
-        ("rust,[x]", false),
-        ("rust,é", false),
-        ("rust,a.b", true),
-        ("rust,(x)", true),
-        ("rust,a#b", true),
-        ("rust showLineNumbers", true),
-        ("rust\u{a0}", false),
-        ("rust\u{a0}sh", false),
-        ("sh\u{a0}rust", false),
-        ("rust\u{3000}", false),
-        ("rust\u{2003}sh", false),
-        ("rust\u{c}sh", false),
-        ("sh\u{c}rust", false),
-        ("rust\u{b}sh", false),
-        ("rust\tsh", true),
-        ("{.}", false),
-        ("rust,{.}", false),
-        ("{.é}", false),
-        ("{key=é}", false),
-        ("{key=v,w}", false),
-        ("{key='v'}", false),
-        ("{.a.b}", true),
-        ("{key=v.w}", true),
-        ("no-run", false),
-        ("norun", false),
-        ("No_run", false),
-        ("NO_RUN", false),
-        ("noRun", false),
-        ("should-panic", false),
-        ("compile-fail", false),
-        ("test-harness", false),
-        ("Ignore", false),
-        ("Edition2021", false),
-        ("standalone-crate", false),
-    ] {
-        // The model never contradicts rustdoc; a form it does not read is
-        // held to a run document's rules instead.
-        match reading(info) {
-            Reading::Rust => assert!(run, "{info:?} is read as Rust"),
-            Reading::NotRust => assert!(!run, "{info:?} is read as not Rust"),
-            Reading::Unread => {}
-        }
-    }
     // What the model leaves unread: malformed strings, `#id` groups, an
     // empty, quoted or doubled `key=value`, `custom`.
     for info in [
