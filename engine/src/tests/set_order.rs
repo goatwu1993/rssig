@@ -634,12 +634,35 @@ fn a_name_in_order_is_not_copied() {
     assert!(matches!(given, std::borrow::Cow::Borrowed(_)));
 }
 
-/// A place a SET OF is decoded: the count of its members, and what a member
-/// order costs there, as the octets read and what the reading said.
-type Row<'a> = (&'a str, usize, &'a dyn Fn(usize, Order) -> (usize, String));
+/// What a reading gives: the octets read, the time it took and what it said.
+type Reading = (usize, String, String);
+
+/// A place a SET OF is decoded: the count of its members, and what reads it with
+/// them in an order.
+type Row<'a> = (&'a str, usize, &'a dyn Fn(usize, Order) -> Reading);
 
 fn said<T, E: std::fmt::Display>(result: Result<T, E>) -> String {
     result.map_or_else(|error| error.to_string(), |_| "good".into())
+}
+
+/// The most attributes in one name of the rows of the widest spare issuers, the
+/// 1,047,610 octets of OpenSSL's 1 MiB row, near the 1,048,576 a certificate's
+/// name may take (PATH-041). Written out: a lower limit is to refuse them.
+const WIDEST: usize = 116_400;
+
+/// The publisher's certificate as many times over, each with a serial of its
+/// own, as `count` attributes need, at most [`WIDEST`] in the one RDN of each
+/// issuer: certificates no path uses.
+fn spares(count: usize, order: Order) -> Vec<Vec<u8>> {
+    let id = identity();
+    let publisher = id.cert.to_der().unwrap();
+    let one = |n: usize| {
+        rewritten(&publisher, &id.root_key, |tbs| {
+            tbs[1] = tlv(2, &[1, n as u8]);
+            tbs[3] = wide_name(WIDEST.min(count - n * WIDEST), order);
+        })
+    };
+    (0..count.div_ceil(WIDEST)).map(one).collect()
 }
 
 /// How long this thread has been on a processor, which other jobs on the
@@ -660,13 +683,19 @@ fn on_processor() -> Duration {
 /// the certificate, CRL or extension value that holds the name, 16 octets for
 /// each member and 2 MB. The rows of a SEQUENCE OF and of
 /// `SetOfVec::try_from` are outside it: they call `der` alone and show the
-/// cause, the second taking over a minute in reverse.
+/// cause, the second taking over a minute in reverse. In a row of several
+/// certificates the bound allows a copy of one, and 16 octets for each of its
+/// members.
+///
+/// Each row says what its reading says, in every order: the test fails, when
+/// every row has run, if one says otherwise.
 ///
 /// `cargo test --release --locked -p rssig-engine --lib set_order_figures -- --ignored --nocapture`
 #[test]
 #[ignore = "measures; run by hand in a release build"]
 fn set_order_figures() {
     use ::der::Decode;
+    use set_aside_figures::{each_row, given_row};
     use x509_cert::attr::AttributeTypeAndValue;
     /// Members that fit in the 65,535 octets the path builder reads of a
     /// certificate.
@@ -691,18 +720,15 @@ fn set_order_figures() {
             tbs[5] = wide_name(count, order);
         })
     };
-    let rdp = |spare: Vec<u8>| {
+    let rdp = |spares: &[Vec<u8>]| {
         let signer = rdp_fixtures::ec_signer(&id.cert, true);
         let hash = crypto::Hash::Sha256;
-        rdp_fixtures::frame(&rdp_fixtures::envelope(&id.cert, hash, &signer, &[spare])).into_bytes()
+        rdp_fixtures::frame(&rdp_fixtures::envelope(&id.cert, hash, &signer, spares)).into_bytes()
     };
     let of_pe = |file: &[u8], store: Option<&TrustStore>, revocation| {
         let start = on_processor();
         let said = said(verify_pe(file, &opts(store, revocation)));
-        (
-            file.len(),
-            format!("{:.2?}, {said}", on_processor() - start),
-        )
+        (file.len(), format!("{:.2?}", on_processor() - start), said)
     };
     // The publisher's certificate with an extension of a wide name, with a
     // CRL of its issuer.
@@ -730,14 +756,14 @@ fn set_order_figures() {
         let start = on_processor();
         let loaded = said(store.add_crl(&wide));
         let loading = on_processor() - start;
-        let (_, verified) = of_pe(&file, Some(&store), true);
-        let what = format!("loaded in {loading:.2?}, {loaded}; verified in {verified}");
-        (wide.len(), what)
+        let (_, verifying, verified) = of_pe(&file, Some(&store), true);
+        let took = format!("loaded in {loading:.2?}, verified in {verifying}");
+        (wide.len(), took, format!("{loaded}; {verified}"))
     };
     let timed = |octets: usize, read: &dyn Fn() -> String| {
         let start = on_processor();
         let said = read();
-        (octets, format!("{:.2?}, {said}", on_processor() - start))
+        (octets, format!("{:.2?}", on_processor() - start), said)
     };
     let stamped = |count, order, integrity_only: bool| {
         let name = wide_directory(count, order);
@@ -774,6 +800,11 @@ fn set_order_figures() {
     let of_name = |id_of: u8, wrap: &'static dyn Fn(Vec<u8>) -> Vec<u8>| {
         move |count, order| extension([0x55, 0x1d, id_of], wrap(wide_directory(count, order)))
     };
+    let beside_spares = |count, order| {
+        let mut held = vec![publisher.clone(), root.clone()];
+        held.extend(spares(count, order));
+        held
+    };
     let rows: &[Row<'_>] = &[
         ("a Name alone", 48_000, &|count, order| {
             let name = wide_name(count, order);
@@ -806,14 +837,14 @@ fn set_order_figures() {
             "RDP, a spare certificate's issuer",
             24_000,
             &|count, order| {
-                let file = rdp(spare(count, order));
+                let file = rdp(&[spare(count, order)]);
                 timed(file.len(), &|| {
                     said(verify_rdp(&file, &opts(Some(&trust()), false)))
                 })
             },
         ),
         ("the same, twice as wide", 48_000, &|count, order| {
-            let file = rdp(spare(count, order));
+            let file = rdp(&[spare(count, order)]);
             timed(file.len(), &|| {
                 said(verify_rdp(&file, &opts(Some(&trust()), false)))
             })
@@ -975,23 +1006,31 @@ fn set_order_figures() {
             },
         ),
         (
-            "RDP, the widest spare issuer",
+            "RDP, the widest spare issuers",
             1_386_000,
             &|count, order| {
-                let file = rdp(spare(count, order));
+                let file = rdp(&spares(count, order));
                 timed(file.len(), &|| {
                     said(verify_rdp(&file, &opts(Some(&trust()), false)))
                 })
             },
         ),
-        ("PE, the widest spare issuer", 2_800_000, &|count, order| {
-            let held = [publisher.clone(), root.clone(), spare(count, order)];
-            of_pe(&pe_holding(&held, vec![]), Some(&trust()), false)
-        }),
-        ("the widest, integrity only", 4_530_000, &|count, order| {
-            let held = [publisher.clone(), root.clone(), spare(count, order)];
-            of_pe(&pe_holding(&held, vec![]), None, false)
-        }),
+        (
+            "PE, the widest spare issuers",
+            2_800_000,
+            &|count, order| {
+                let held = beside_spares(count, order);
+                of_pe(&pe_holding(&held, vec![]), Some(&trust()), false)
+            },
+        ),
+        (
+            "the same, more of them, integrity only",
+            4_530_000,
+            &|count, order| {
+                let held = beside_spares(count, order);
+                of_pe(&pe_holding(&held, vec![]), None, false)
+            },
+        ),
         ("a CRL's widest issuer", 930_000, &|count, order| {
             beside_crl(&|tbs| tbs[2] = wide_name(count, order))
         }),
@@ -1001,42 +1040,75 @@ fn set_order_figures() {
                 extend(tbs, [0x55, 0x1d, 0x1c], &point);
             })
         }),
-        ("MSIX, the widest spare issuer", 465_000, &|count, order| {
-            let held = [publisher.clone(), root.clone(), spare(count, order)];
-            let (file, _) = failure_certificates::compressed_msix(id, &held);
-            timed(file.len(), &|| {
-                said(verify_appx(&file, &opts(Some(&trust()), false)))
-            })
-        }),
+        (
+            "MSIX, the widest spare issuers",
+            465_000,
+            &|count, order| {
+                let held = beside_spares(count, order);
+                let (file, _) = failure_certificates::compressed_msix(id, &held);
+                timed(file.len(), &|| {
+                    said(verify_appx(&file, &opts(Some(&trust()), false)))
+                })
+            },
+        ),
     ];
+    // What each says, in every order; of a CRL's, how it loads and how the file
+    // it is for is verified.
+    let says = |what: &str| match what {
+        "the same, no validity after it" => {
+            "invalid embedded certificate: unexpected ASN.1 DER tag: \
+             expected SEQUENCE, got NULL at DER byte 432069"
+        }
+        "a configured root's subject" => "unsupported trust anchor in trust input entry 1",
+        "a CRL's issuer" | "a CRL's widest issuer" => {
+            "good; no usable authoritative CRL for a certificate on the path"
+        }
+        "a CRL's issuing point"
+        | "a CRL's issuing point, relative"
+        | "a CRL's widest issuing point" => {
+            "good; CRL is scoped to a distribution point that the certificate does not list"
+        }
+        "a CRL's authority key's issuer" => {
+            "good; unsupported or malformed CRL: the CRL's extensions are missing or malformed"
+        }
+        "a signer's nameConstraints" => {
+            "certificate chain validation failed: the signer certificate, \
+             which is not a CA certificate, carries name constraints"
+        }
+        _ => "good",
+    };
     // Each in a process of its own, for its peak memory.
     const ORDERS: [Order; 3] = [Order::Der, Order::Reversed, Order::Shuffled];
-    const ROW: &str = "RSSIG_FIGURE_ROW";
-    if let Ok(row) = std::env::var(ROW) {
-        let row: usize = row.parse().unwrap();
+    if let Some(row) = given_row() {
         let (what, count, read) = rows[row / ORDERS.len()];
         let order = ORDERS[row % ORDERS.len()];
-        let (octets, took) = read(count, order);
+        let (octets, took, said) = read(count, order);
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
         let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:"));
         let peak = peak.unwrap_or("unknown").trim();
-        std::println!("FIGURE {what}, {count} {order:?}, {octets} octets: {took}; peak {peak}");
+        std::println!(
+            "row: {what}, {count} {order:?}, {octets} octets: {took}, {said}; peak {peak}"
+        );
+        assert_eq!(said, says(what), "{what}, {order:?}");
         return;
     }
-    for row in 0..rows.len() * ORDERS.len() {
-        let run = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--ignored", "--nocapture", "--exact"])
-            .arg("tests::set_order::set_order_figures")
-            .env(ROW, row.to_string())
-            .output()
-            .unwrap();
-        let printed = String::from_utf8_lossy(&run.stdout);
-        assert!(run.status.success(), "{printed}");
-        for line in printed
-            .lines()
-            .filter_map(|line| line.split_once("FIGURE "))
-        {
-            std::println!("{}", line.1);
-        }
-    }
+    let rows: Vec<_> = rows
+        .iter()
+        .flat_map(|(what, ..)| ORDERS.map(|order| format!("{what}, {order:?}")))
+        .enumerate()
+        .collect();
+    each_row("tests::set_order::set_order_figures", &rows);
+}
+
+/// Two spare certificates of the issuers the widest rows of
+/// [`set_order_figures`] hold are read, and the file that holds them verifies. A
+/// new limit that refuses one fails this; one that refuses a file of many,
+/// only that test, which is run by hand.
+#[test]
+fn a_file_of_two_of_the_widest_spare_certificates_verifies() {
+    let id = identity();
+    let mut held = vec![id.cert.to_der().unwrap(), id.root.to_der().unwrap()];
+    held.extend(spares(2 * WIDEST, Order::Shuffled));
+    let result = verify_pe(&pe_holding(&held, vec![]), &opts(Some(&trust()), false)).unwrap();
+    assert_eq!(result.signatures[0].embedded_certificates.len(), 4);
 }
