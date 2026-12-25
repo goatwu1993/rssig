@@ -1072,10 +1072,6 @@ that.
   `lint_checks_the_documentation_without_warnings` hands `make` its stand-in Cargo as `CARGO=`, a path under
   the target directory, which the Makefile expands unquoted, so a space there fails the test (on main at
   `c191409` too; found in the BUILD-T028 review). `scripts/lint-doc-tests.sh` splits `CARGO` into words too.
-- [ ] **BUILD-T045** build: Show how the scheduled fuzz runs ended where a session looks, and check the first ones.
-  Required for 0.4.0: no pull request is fuzzed (BUILD-T048), so only the scheduled runs start by themselves, and nothing
-  in the repository reports one that fails; GitHub notifies only the user who last changed a `cron` line.
-  Detail in [build-t045.md](docs/tasks/build-t045.md).
 - [ ] **BUILD-T050** docs: Check that a task adding a parser or a public parse or verify entry point adds its fuzz target.
   Owner decision (PR #388): "make sure task add fuzz target" (2026-12-23). docs/fuzzing.md asks for the target,
   and nothing checks it. Detail in [build-t050.md](docs/tasks/build-t050.md).
@@ -1117,6 +1113,9 @@ that.
 - [ ] **BUILD-T070** build: Run the repository tests on a pull request merged with current main before it merges.
   The latest main stays not needed, but a new check and a text that fails it can merge apart and turn main red, as
   #443 and #449 did (repaired in #459). One more check is not asked first (`owner-question`). Found in TEST-T054.
+- [ ] **BUILD-T071** build: Check what the first weekly, overlapping, waiting and failing fuzz runs show.
+  None since BUILD-T043 and BUILD-T047 had happened when BUILD-T045 merged; the next weekly one is due 2026-12-28.
+  Detail in [build-t071.md](docs/tasks/build-t071.md).
 - [ ] **BUILD-T072** build: Have cargo-mutants in a new session's machine (owner decision: the environment's setup).
   PRs #451 and #452 report it not installed and broke conditions by hand. `check-mutants-tools` of the `Makefile` names
   the command and the version. Who takes this proposes the setup to the owner.

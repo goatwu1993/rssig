@@ -203,7 +203,7 @@ AGENTS.md's rule that contracts change directly ends (DOC-T012).
 
 For each release (0.2.0 was the first, BUILD-T007), on the latest `main` with every
 check green, every required task of its milestone but the release task done
-(`make status`) and each exit criterion of its release task's document met:
+(`make status`), its line on the scheduled fuzz runs ending in "none to handle", and each exit criterion of its release task's document met:
 
 1. **Version.** Set `version` in `Cargo.toml` and `engine/Cargo.toml`, the
    root's engine dependency (`rssig-engine = { path = "engine", version =

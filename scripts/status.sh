@@ -24,12 +24,22 @@
 # task that only a pull request holds is printed so among the ready ones. An
 # entry is read as one line, so a marker may wrap.
 #
+# Then the scheduled runs of `.github/workflows/fuzz.yml` that may hold a
+# finding, until a line of fuzz/handled-runs.txt counts its attempts as
+# handled; a later green run clears none (docs/fuzzing.md, "A scheduled run to
+# handle"). `(#n)` is an open pull request whose title says "fuzz run <ID>".
+# They are read from the newest 100 runs and the newest 100 failed ones, and an
+# input the shrink dropped only while GitHub keeps the artifact.
+#
 # The pull requests need `gh` and a network. When they are not read the
 # script says so and why, never nothing: the ready list may then hold tasks
 # in flight. STATUS_OFFLINE=1 skips the read; STATUS_PULLS names a file to
-# read them from instead, one `#<number>  <title>` a line. STATUS_ROOT names
-# another tree to read and STATUS_GH another program to run as `gh`. The
-# script's test uses all four.
+# read them from instead, one `#<number>  <title>` a line. The runs are read
+# and reported the same way; STATUS_FUZZ names a file of them, newest first:
+# `run <id> <attempt> <day> <conclusion, or unfinished> <url>` a line, and
+# `shrink <id>` for a run with an artifact `fuzz-artifacts-1-shrink`.
+# STATUS_ROOT names another tree to read and STATUS_GH another program to run
+# as `gh`. The script's tests use all five.
 set -euo pipefail
 
 root="${STATUS_ROOT:-$(git rev-parse --show-toplevel)}"
@@ -73,6 +83,9 @@ entry_waits="$(awk -v id="$awk_id" '
   }
 ' <<<"$entries")"
 
+slug="$({ git -C "$root" remote get-url origin 2>/dev/null || true; } |
+  sed -E 's#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')"
+
 # The open pull requests, `#<number>[ (draft)]  <title>` a line.
 pulls="" pulls_unread=""
 if [ -n "${STATUS_PULLS:-}" ]; then
@@ -82,8 +95,6 @@ elif [ -n "${STATUS_OFFLINE:-}" ]; then
 elif ! command -v "${STATUS_GH:-gh}" >/dev/null 2>&1; then
   pulls_unread="gh is not installed"
 else
-  slug="$({ git -C "$root" remote get-url origin 2>/dev/null || true; } |
-    sed -E 's#\.git$##; s#^.*[:/]([^/:]+/[^/]+)$#\1#')"
   pulls="$("${STATUS_GH:-gh}" api "repos/$slug/pulls?state=open&per_page=100" \
     --jq '.[] | "#\(.number)\(if .draft then " (draft)" else "" end)  \(.title)"' 2>/dev/null)" ||
     pulls_unread="gh could not read the pull requests of ${slug:-the repository}"
@@ -206,7 +217,7 @@ report() {
 }
 
 shopt -s nullglob
-files=()
+files=() ended=0
 if [ "$#" -gt 0 ]; then
   files=("$root/milestones/$1.txt")
   [ -f "${files[0]}" ] || { echo "error: no milestones/$1.txt" >&2; exit 1; }
@@ -214,9 +225,63 @@ else
   for file in "$root"/milestones/*.txt; do
     if is_open "$(text "$file" | awk '$1 == "release" { print $2 }')"; then files+=("$file"); fi
   done
-  [ "${#files[@]}" -gt 0 ] || { echo "no milestone with an open release task" >&2; exit 1; }
+  # The rest is printed all the same: a fuzz run waits for no milestone.
+  [ "${#files[@]}" -gt 0 ] || { echo "no milestone with an open release task" >&2; ended=1; }
 fi
-for file in "${files[@]}"; do report "$file"; done
+for file in "${files[@]+"${files[@]}"}"; do report "$file"; done
+
+# The scheduled fuzz runs, as STATUS_FUZZ has them. A run that failed is read
+# apart too, since it may be older than the newest 100. A manual run's
+# `shrink` line names no run read here.
+fuzz="" fuzz_unread=""
+read_fuzz() {
+  local runs="repos/$slug/actions/workflows/fuzz.yml/runs?event=schedule"
+  local line='.workflow_runs[] | "run \(.id) \(.run_attempt) \(.created_at[:10]) \(if .status == "completed" then .conclusion else "unfinished" end) \(.html_url)"'
+  "${STATUS_GH:-gh}" api "$runs&per_page=100" --jq "$line" &&
+    "${STATUS_GH:-gh}" api "$runs&status=failure&per_page=100" --jq "$line" &&
+    "${STATUS_GH:-gh}" api "repos/$slug/actions/artifacts?name=fuzz-artifacts-1-shrink&per_page=100" \
+      --jq '.artifacts[] | "shrink \(.workflow_run.id)"'
+}
+if [ -n "${STATUS_FUZZ:-}" ]; then
+  fuzz="$(text "$STATUS_FUZZ")"
+elif [ -n "${STATUS_OFFLINE:-}" ]; then
+  fuzz_unread="STATUS_OFFLINE is set"
+elif ! command -v "${STATUS_GH:-gh}" >/dev/null 2>&1; then
+  fuzz_unread="gh is not installed"
+else
+  fuzz="$(read_fuzz 2>/dev/null)" ||
+    fuzz_unread="gh could not read the runs of ${slug:-the repository}"
+fi
+if [ -n "$fuzz_unread" ]; then
+  printf 'Scheduled fuzz runs: not read (%s)\n' "$fuzz_unread"
+else
+  {
+    if [ -f "$root/fuzz/handled-runs.txt" ]; then awk '{ print "handled " $0 }' "$root/fuzz/handled-runs.txt"; fi
+    grep '^shrink ' <<<"$fuzz" || true
+    sed -nE 's/^(#[0-9]+) .*fuzz run ([0-9]+).*$/pull \2 \1/p' <<<"$pulls"
+    grep '^run ' <<<"$fuzz" || true
+  } | awk '
+    $1 == "handled" { handled[$2] = $3; next }
+    $1 == "shrink" { shrink[$2] = 1; next }
+    $1 == "pull" { pull[$2] = pull[$2] "  (" $3 ")"; next }
+    seen[$2]++ { next }
+    newest == "" { newest = $4 " (" $5 ")" }
+    { ended = $5 == "unfinished" ? $3 - 1 : $3 }
+    ended <= handled[$2] + 0 { next }
+    {
+      why = $5
+      if ($3 > 1) why = why ", attempt " $3
+      if ($2 in shrink) why = why ", its shrink uploaded an input"
+      if (why != "success") list[++count] = "  " $2 "  " $4 "  " why "  " $6 pull[$2]
+    }
+    END {
+      if (newest == "") { print "Scheduled fuzz runs: none was found"; exit }
+      printf "Scheduled fuzz runs: the newest is of %s; ", newest
+      if (!count) { print "none to handle"; exit }
+      printf "%d to handle (docs/fuzzing.md, \"A scheduled run to handle\")\n", count
+      for (i = 1; i <= count; i++) print list[i]
+    }'
+fi
 
 # Work in flight: the open pull requests by the task their title names.
 if [ -n "$pulls_unread" ]; then
@@ -234,3 +299,4 @@ else
     printf 'Open pull requests: 100 were read, and there may be more\n'
   fi
 fi
+exit "$ended"
