@@ -79,8 +79,10 @@ merge_by_squash() {
 }
 # At the head to merge. `make pr-check` reads what GitHub has, or fails. "Error
 # 3": it names what it could not check. Check that by hand; go on from `wait`.
+# `merge-check.sh` exits 2 when main moved while it ran: run it again.
 PR_CHECK_NUMBER=<n> make pr-check && scripts/ci-state.sh wait &&
-  scripts/ci-state.sh verdicts <n> && scripts/ci-state.sh main && merge_by_squash
+  scripts/ci-state.sh verdicts <n> && scripts/merge-check.sh &&
+  scripts/ci-state.sh main && merge_by_squash
 
 # Main's checks of the merge commit, which the merge printed. Exit 2 and
 # "read <commit>": a newer run replaced it; wait again, on that commit.

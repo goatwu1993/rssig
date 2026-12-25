@@ -2,9 +2,9 @@
 name: pr-maintenance
 description: >-
   Keep a pull request as exactly one commit whose title and description are
-  current, rebase it when git reports a conflict, and merge it by squash with
-  a written message. Use whenever you commit to, push, rebase, describe or
-  merge a PR branch.
+  current, rebase it when git reports a conflict or the checks fail on its
+  merge with main, and merge it by squash with a written message. Use whenever
+  you commit to, push, rebase, describe or merge a PR branch.
 ---
 
 The command of each GitHub step: [commands.md](commands.md).
@@ -127,7 +127,10 @@ done_when:
 
 ## Rebase
 
-Only when GitHub reports a conflict.
+Only when GitHub reports a conflict, or `scripts/merge-check.sh` fails. What
+it found is fixed after step 3, as a change of its own, pushed with the
+rebase and reviewed as any fix. What main fails by itself is not this pull
+request's to fix: main is red, and the merge waits for its repair.
 
 1. Main took your new task's number: `scripts/rename-task.sh <ID>` first.
 2. `git fetch origin main && git rebase origin/main`.
@@ -149,6 +152,7 @@ Merge your own pull request, without asking, when AGENTS.md's list holds:
 | CI green | `scripts/ci-state.sh wait`: the head's `ci.yml` run has finished and passed, and the newest run of each check of the head is `success`; the fuzz job may still run |
 | no conflict | GitHub's `mergeable` is `true`; the latest main is not needed |
 | main not red | `scripts/ci-state.sh main`: the newest finished `Rust verification` run of a push to main that was not cancelled is `success`; a pull request that repairs main is free of this |
+| merged with main | `scripts/merge-check.sh`, after the waits: the repository checks pass on the head merged with current main |
 | task done | each `done_when` item is shown, nothing is open, and a figure's judgement passed ([measured figures](../../../docs/testing.md#measured-figures)) |
 | verdict moves | `scripts/ci-state.sh verdicts <n>`: `verdict_moves` names each move CI's "Verdict report" job lists for the head, and no other |
 

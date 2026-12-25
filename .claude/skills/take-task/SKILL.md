@@ -109,7 +109,8 @@ AGENTS.md, "Code", gives the order. Before every later push, after the amend:
 On the word of the owner or the coordinating session, when the task's pull
 request is open and its session has stopped. No such pull request: section 1.
 
-1. Fetch its branch; open no second pull request. Rebase only for a conflict.
+1. Fetch its branch; open no second pull request. Rebase only when
+   pr-maintenance, "Rebase", says.
 2. Check the form again (section 3, step 4).
 3. Go on: the task alone in the form, section 3; a whole form, section 5;
    ready, the review, from its ledger.

@@ -191,6 +191,13 @@ Before a merge, `scripts/ci-state.sh` answers three questions. Its tests are in
 | `main`: the newest run of a push to main that was not cancelled passed | `the_state_of_main_is_that_of_its_newest_finished_push` |
 | `verdicts <n>`: the description's `verdict_moves` names each move of CI's [verdict report](#verdict-report) and no other, a `covers` each newly accepted case, and nothing is open | `the_description_is_compared_with_the_report_of_its_head`, `a_description_is_compared_with_the_report_move_by_move` |
 
+Just before the squash, `scripts/merge-check.sh` (BUILD-T070) runs the
+`repository`, `manifest` and `spec` tests on the head merged with the main it
+fetches: CI's run saw the main of its own start. Two pull requests that each passed turned main red
+together (#443 and #449, repaired in #459). What each exit code means is in its
+header. Its tests are in `tests/repository/merge_check.rs`. What it
+leaves to main's own run is in its header too.
+
 A field of the message is a paragraph or a labelled line (`Cases:`). Not read
 for counts: the subject, code, the attribution lines, the owner's answers, a
 description's ledger, and a number after `RFC`,
@@ -1510,6 +1517,7 @@ with a pattern.
 | Reads of `details` | `product_code_reads_nothing_out_of_details` in `engine/src/trust/tests/boundary_tests.rs` (LIMIT-T055): the engine reads no value back out of an error's `details`, which are for a caller; what it needs of an error the error carries as typed values. The scan counts, in each source file, each form in which product code uses the word (`.details.insert(`, `.details,`), wherever a line breaks, and fails on a form or a count that is not listed there with its reason, and when one of the three names of `Gap::key` stands anywhere else. `every_use_of_details_is_found_in_its_form` holds a sample of each spelling. What it cannot find is in its comment. |
 | Forms of decisions and the manifest | `tests/spec.rs`: an entry's "Decided by" has a form the [entry format](decisions.md#entry-format) lists, and each owner's answer in it its PR; the entry has the [length and shape](decisions.md#length-and-shape) given there. `tests/manifest.rs` (`the_manifest_is_in_its_canonical_print`): `tests/fixtures/manifest.json` is written two spaces a level with every character outside printable ASCII escaped, so a tool that rewrites its escapes fails. |
 | Checks before a push | `tests/repository/pr_check.rs` (BUILD-T033; see [Checks before a push](#checks-before-a-push)). Runs `scripts/pr-check.sh` on repositories of its own, with a stand-in for `gh`: each check passes a good branch and fails one broken in that way; `the_workflow_makes_the_report_the_script_reads` reads the workflow for the report CI makes (DOC-T040), which `scripts/ci-state.sh` reads. A rebase is made on such a repository for each fact the script prints of one (DOC-T060). |
+| Tests of the merge | `scripts/merge-check.sh` answers as its header says ([Checks before a push](#checks-before-a-push)) (`tests/repository/merge_check.rs`) |
 | Library jobs | `tests/repository/ci.rs` (`the_library_jobs_run_every_command_once_between_them`, BUILD-T051) reads the jobs `library-features` and `verification-features` of `.github/workflows/ci.yml` and requires both to exist, their `run` lines together to be the commands the check lists, each once and nothing beside them, and no key on either job or its steps that could skip a command or hide its failure. A feature set the jobs gain or lose is changed in that list too. |
 | MSRV job | `tests/repository/ci.rs` (`the_msrv_job_builds_on_the_declared_rust_version`, BUILD-T008): only the job `msrv` sees a newer language feature, so it must not come to build on another toolchain, or to skip or forgive a build. |
 | Lint jobs | `tests/repository/ci.rs` (`the_lint_jobs_run_every_pass_of_make_lint_once_between_them`, BUILD-T052, Unix) reads the jobs `lint` and `lint-sets` of `.github/workflows/ci.yml` and requires both to exist, each of their `run` steps to be `make` with one target, or Clippy for macOS once, the commands those targets print in a dry run to be those `make lint` prints, each as often, and no key on either job or its steps, nor a variable, that could skip a command or hide its failure. A pass `make lint` gains is a step of one of the two. |
