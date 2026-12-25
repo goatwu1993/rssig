@@ -69,6 +69,7 @@ Observed ones. A new entry takes the next free number.
 | [RDP-005](#rdp-005-the-signature-value-is-base64-of-a-fixed-12-byte-header-and-exactly-one-cms-blob) | The signature value is base64 of a fixed 12-byte header and exactly one CMS blob | Observed | acceptance |
 | [RDP-006](#rdp-006-the-cms-is-detached-id-data-with-signed-attributes-or-without) | The CMS is detached id-data, with signed attributes or without | Observed | acceptance |
 | [RDP-007](#rdp-007-a-nested-signature-in-an-rdp-signature-is-refused) | A nested signature in an RDP signature is refused | Observed | acceptance |
+| [RDP-011](#rdp-011-the-signature-value-may-have-the-spaces-of-one-of-two-layouts) | The signature value may have the spaces of one of two layouts | Decided | acceptance |
 | [RDP-008](#rdp-008-utf-8-and-utf-16-text-with-either-line-ending-verifies) | UTF-8 and UTF-16 text with either line ending verifies | Observed | acceptance |
 | [RDP-009](#rdp-009-a-signed-file-verifies-with-a-sha-256-sha-384-or-sha-512-digest) | A signed file verifies with a SHA-256, SHA-384 or SHA-512 digest | Observed | acceptance |
 | [RDP-010](#rdp-010-a-file-with-neither-signature-nor-signscope-is-unsigned) | A file with neither signature nor signscope is unsigned | Observed | diagnostics |
@@ -183,7 +184,7 @@ After decoding (RDP-008), every line is `name:type:value`:
   hexadecimal digits); `signscope` and `signature` are `s`;
 - the value has no control character.
 
-A blank or padded line, a lone CR, a NUL, text that does not decode, a file over
+A blank or padded line (but for RDP-011's spaces), a lone CR, a NUL, text that does not decode, a file over
 16 MiB or with more than 4,096 settings is refused too. All are `invalid_rdp` at
 `rdp`, signed file or not, and whether or not the setting is in the scope.
 
@@ -209,7 +210,8 @@ A blank or padded line, a lone CR, a NUL, text that does not decode, a file over
 
 ### RDP-005: The signature value is base64 of a fixed 12-byte header and exactly one CMS blob
 
-The `signature` value is canonical padded base64. It decodes to three
+The `signature` value is canonical padded base64, once RDP-011's spaces are out.
+It decodes to three
 little-endian 32-bit integers, 0x00010001, 1 and the length of the CMS blob,
 which is not zero, and then exactly that many bytes. Anything else, such as
 another header or a length that leaves bytes over, is `invalid_rdp` at `rdp`,
@@ -223,14 +225,6 @@ before the CMS is read.
   - nfedera `rdpsign.py:169-178` writes this header: "The Microsoft rdpsign.exe
     adds a 12 byte header to the signature before it gets base64 encoded", "The
     meaning of the first 8 bytes is still unknown". It writes no spaces.
-  - Departure: 22 of 26 files with a `signature` in public repositories, read
-    2026-12-25, have spaces in it. 18 have two after each 64 base64 characters
-    and two at the end, for example
-    [excel.rdp](https://github.com/kimmknight/raweb/blob/82d30f15a51ea97308d15add854d4c33035181c6/frontend/demo-mock-api/webfeed/resources/excel.rdp).
-    With the spaces removed all 18 signatures verify, four with `--allow-sha1`.
-    The other four name an Azure Bastion gateway and have one space after each
-    64. rssig refuses all 22; accepting the spaces is the owner's call:
-    RDP-T012.
   - Written argument: no signature covers the header, and rssig does not know
     what another value would mean, so it accepts only the one seen; bytes after
     the blob would be covered by nothing.
@@ -285,6 +279,37 @@ nested signature is not verified. One among the signed attributes is not read
 
 ## Tier 2: availability
 
+### RDP-011: The signature value may have the spaces of one of two layouts
+
+The base64 of `signature` may stand in runs of 64 characters, the last one
+shorter or not, with spaces in one of two layouts:
+
+- two spaces after each run, the last included;
+- one space between runs, and none at the end.
+
+Any other space is `invalid_rdp` at `rdp`, after RDP-002's checks: a mix of the
+two, another length of run, a space before the value. The spaces are taken out
+before RDP-005 reads the value, and RDP-001's bytes never hold it, so they
+change nothing else.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #472 (both layouts, no mixing)
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft documents no layout, and what its client accepts is not known.
+  - Of 26 files with a `signature` in public repositories, read 2026-12-25, 18
+    have the first layout; without the spaces all 18 signatures verify, four
+    with `--allow-sha1`. Four have the second and name an Azure Bastion gateway;
+    rssig still refuses them, two for a CMS in BER and two for no `signscope`.
+  - [RAWeb](https://github.com/kimmknight/raweb) (82d30f15)
+    `dotnet/RAWeb.Server.Utilities/src/RdpFileSigner.cs:199-213` writes the
+    first: "this is what rdpsign.exe does". Its web page drops all white space.
+  - Devolutions [psign](https://github.com/Devolutions/psign) (e53be65e)
+    `crates/psign-core/src/rdp.rs:186-216` writes no spaces and refuses one
+    inside the value.
+- **Unit tests:** `each_check_of_the_rdp_parser_rejects_alone` in
+  `engine/tests/parse_text.rs`.
+
 ### RDP-008: UTF-8 and UTF-16 text with either line ending verifies
 
 A file in UTF-8, with a byte order mark or without, or in UTF-16LE or UTF-16BE
@@ -325,8 +350,8 @@ the other indexes. The result's format is `rdp_signed_settings`.
     in the committed file.
   - The algorithms are those of `ALG-`; nothing in RDP's framing names one.
 - **Unit tests:** `rdp_independent_nfedera` in `tests/cli/rdp.rs`.
-- **Note:** one committed file is signed by an independent producer, nfedera;
-  the others are synthetic. None is signed by `rdpsign.exe`.
+- **Note:** two committed files come from independent producers, nfedera and
+  RAWeb; the others are synthetic. None is known to be signed by `rdpsign.exe`.
 
 ## Tier 3: result diagnostics
 

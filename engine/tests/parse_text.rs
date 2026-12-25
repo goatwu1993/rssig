@@ -682,6 +682,160 @@ fn each_check_of_the_rdp_parser_rejects_alone() {
         good.replace(&value, "!!!!").as_bytes(),
         "invalid RDP signature base64",
     );
+    // RDP-011: the two layouts of spaces, and what is near them.
+    let runs = |len: usize| -> Vec<&str> {
+        value
+            .as_bytes()
+            .chunks(len)
+            .map(|run| core::str::from_utf8(run).unwrap())
+            .collect()
+    };
+    let of_64 = runs(64);
+    assert!(of_64.len() > 2 && of_64.last().unwrap().len() < 64);
+    let layout = "spaces of an RDP signature follow no known layout";
+    let line_end = "blank or padded RDP line";
+    let two = format!("{}  ", of_64.join("  "));
+    let one = of_64.join(" ");
+    for (what, spaced, expected) in [
+        ("two spaces after each run", two.clone(), "accepted"),
+        ("one space between runs", one.clone(), "accepted"),
+        ("two spaces, none at the end", of_64.join("  "), layout),
+        ("one space, one at the end", format!("{one} "), layout),
+        ("one space, two at the end", format!("{one}  "), layout),
+        (
+            "two spaces, one at the end",
+            format!("{} ", of_64.join("  ")),
+            layout,
+        ),
+        ("two spaces, three at the end", format!("{two} "), layout),
+        ("two spaces, four at the end", format!("{two}  "), layout),
+        (
+            "one gap of one among two",
+            two.replacen("  ", " ", 1),
+            layout,
+        ),
+        (
+            "one gap of two among one",
+            one.replacen(' ', "  ", 1),
+            layout,
+        ),
+        ("one gap missing", one.replacen(' ', "", 1), layout),
+        ("three spaces", format!("{}   ", of_64.join("   ")), layout),
+        ("runs of 60", format!("{}  ", runs(60).join("  ")), layout),
+        ("runs of 68", runs(68).join(" "), layout),
+        ("a space before the value", format!(" {one}"), layout),
+        ("two spaces before the value", format!("  {two}"), layout),
+        ("no run", " ".to_owned(), layout),
+        ("no run, two spaces", "  ".to_owned(), layout),
+        (
+            "a tab for a space",
+            one.replace(' ', "\t"),
+            "control character",
+        ),
+        (
+            "a no-break space at the end",
+            format!("{value}\u{a0}"),
+            line_end,
+        ),
+        (
+            "an ideographic space after two",
+            format!("{two}\u{3000}"),
+            line_end,
+        ),
+    ] {
+        check(what, good.replace(&value, &spaced).as_bytes(), expected);
+    }
+    // A scope name rssig does not know is reported before any fault of the
+    // value: its spaces, wherever they stand, or its base64.
+    let unknown = good.replace(scope, &format!("{scope},Unknown"));
+    for (what, value_now) in [
+        ("two spaces, none at the end", of_64.join("  ")),
+        ("one space at the end", format!("{one} ")),
+        ("three spaces", of_64.join("   ")),
+        ("no base64", "!!!!".to_owned()),
+    ] {
+        let text = unknown.replace(&value, &value_now);
+        let what = format!("an unknown scope name and {what}");
+        check(&what, text.as_bytes(), "UnsupportedRdpScope: ");
+    }
+    // A last run of 64 is a run like the others.
+    let full = framed(&[&blob[..], &vec![0; 48 - blob.len() % 48]].concat());
+    let start = full.find("signature:s:").unwrap() + "signature:s:".len();
+    let full_value = full[start..].trim_end();
+    assert_eq!(full_value.len() % 64, 0);
+    let full_runs: Vec<_> = full_value
+        .as_bytes()
+        .chunks(64)
+        .map(|run| core::str::from_utf8(run).unwrap())
+        .collect();
+    for (what, spaced, expected) in [
+        (
+            "two spaces",
+            format!("{}  ", full_runs.join("  ")),
+            "length mismatch",
+        ),
+        (
+            "two spaces twice",
+            format!("{}    ", full_runs.join("  ")),
+            layout,
+        ),
+        ("one space", full_runs.join(" "), "length mismatch"),
+        (
+            "one space at the end",
+            format!("{} ", full_runs.join(" ")),
+            layout,
+        ),
+        (
+            "two spaces after one of 65",
+            format!("{}A  ", full_runs.join("  ")),
+            layout,
+        ),
+        (
+            "one space before one of 65",
+            format!("{}A", full_runs.join(" ")),
+            layout,
+        ),
+    ] {
+        let what = format!("a last run of 64, {what}");
+        check(
+            &what,
+            full.replace(full_value, &spaced).as_bytes(),
+            expected,
+        );
+    }
+    // Only a string `signature` has a layout, and UTF-16 has the same ones.
+    for (what, name, new) in [
+        (
+            "signature of another type",
+            "signature",
+            "signature:i:1  \r\n",
+        ),
+        (
+            "signature in capitals",
+            "signature",
+            "Signature:s:AAAA  \r\n",
+        ),
+        ("signscope", "signscope", "signscope:s:Full Address  \r\n"),
+        ("full address", "full address", "full address:s:a  \r\n"),
+    ] {
+        let text = good.replace(line(name), new);
+        check(&format!("spaces after {what}"), text.as_bytes(), line_end);
+    }
+    let spaced = good.replace(&value, &two);
+    check(
+        "two spaces in UTF-16LE",
+        &utf16(&format!("\u{feff}{spaced}")),
+        "accepted",
+    );
+    let parsed = Rdp::parse(spaced.as_bytes()).map(|rdp| {
+        let plain = Rdp::parse(good.as_bytes()).unwrap();
+        assert_eq!(rdp.signature(), plain.signature());
+        assert_eq!(rdp.canonical_bytes(), plain.canonical_bytes());
+        assert_eq!(rdp.decoded_text(), spaced);
+    });
+    if parsed.is_err() {
+        check("the parts of a spaced file", spaced.as_bytes(), "accepted");
+    }
     let padded = (1..3)
         .map(|more| framed(&[&blob[..], &[0; 2][..more]].concat()))
         .find(|text| text.contains('='))

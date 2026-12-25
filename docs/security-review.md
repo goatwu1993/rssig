@@ -46,7 +46,7 @@ Windows-equivalent.
   one of rssig's own reference implementations, so a mistake rssig took from
   it would pass both. Independently produced artifacts are few: two
   unmodified upstream SignTool fixtures (an MSI and an MSIX package) and RDP
-  files signed with nfedera/rdpsign
+  files signed with nfedera/rdpsign or published by RAWeb
   ([manifest](../tests/fixtures/manifest.json)). There is no independently
   produced PE corpus or trusted chain and CRL combination yet (TEST-T011).
 - **No full conformance gate.** The [x509-limbo harness](limbo.md) fails CI

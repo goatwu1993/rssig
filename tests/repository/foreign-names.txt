@@ -228,3 +228,7 @@ SignedContainer
 # ways of casing a name
 CamelCase
 SCREAMING_CASE
+
+# RAWeb, whose two scope names RDP-T013 decides on
+EnableRdsAadAuth
+RedirectWebAuthn

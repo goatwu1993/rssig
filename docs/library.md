@@ -1283,6 +1283,17 @@ root or CRL (one such root fails a whole system enumeration); and a retrieved
 CRL holding one does not load (`ErrorCode::InvalidCrl` among the retrieval
 failures). Match the codes, never the messages.
 
+#### An RDP `signature` value may have spaces in one of two layouts
+
+A value with two spaces after each run of 64 base64 characters, or with one
+between runs, was `ErrorCode::InvalidRdp` at `Stage::Rdp`. It now reads as the
+value without them ([RDP-011](rdp-decisions.md#rdp-011-the-signature-value-may-have-the-spaces-of-one-of-two-layouts)),
+so the file verifies or has the error of a later check, such as
+`ErrorCode::InvalidSignature` for a changed setting. A file whose `signscope`
+has a name rssig does not know is `ErrorCode::UnsupportedRdpScope` wherever
+spaces stand in the value; with one at its end it was `ErrorCode::InvalidRdp`.
+`Rdp::decoded_text` keeps the spaces.
+
 #### A second signingTime value is refused in every signer
 
 A signature whose signer holds two values in its signed signingTime attribute

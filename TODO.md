@@ -85,7 +85,7 @@ that.
 | `NAVX` | `NAVX-T005` | NAVX-T004 test: Read the SIP identity of a NAVX file signed outside Microsoft's build |
 | `PS` | `PS-T005` | PS-T004 docs: Correct what PS-006 says jsign reads without a byte order mark |
 | `WSH` | `WSH-T004` | WSH-T003 fix: Decide whether to accept scripts a source writes or signs and rssig refuses (owner decision) |
-| `RDP` | `RDP-T013` | RDP-T012 fix: Decide whether to accept spaces in `signature`, as in most public signed files (owner decision) |
+| `RDP` | `RDP-T014` | RDP-T013 fix: Decide whether `signscope` may name `RedirectWebAuthn` and `EnableRdsAadAuth` (owner decision) |
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
@@ -1767,9 +1767,9 @@ that.
 - [ ] **RDP-T011** docs: Read two Microsoft pages on RDP signing and check RDP-001, RDP-002 and RDP-003 against them.
   Not reachable on 2026-12-24: TechNet's ee216791 and the Ask the Performance Team post "Unknown publisher", part two
   (373416). They may give the OID of the RDP Signing certificate, or say what `signscope` covers.
-- [ ] **RDP-T012** fix: Decide whether to accept spaces in `signature`, as in most public signed files (owner decision).
-  RDP-005 has the two layouts, both `invalid_rdp`. Without the spaces the four Azure Bastion files still fail: two on a
-  CMS in BER, two on no `signscope`. Look first for what writes each layout, and add a file of each as a fixture.
+- [ ] **RDP-T013** fix: Decide whether `signscope` may name `RedirectWebAuthn` and `EnableRdsAadAuth` (owner decision).
+  Both are `unsupported_rdp_scope` (RDP-002). RAWeb signs them, type `i` (82d30f15, `RdpSignableProperties.cs:59-60`),
+  and its `Sign_MatchesRdpSignExeOutput` expects the first of `rdpsign.exe`: rssig may refuse what Windows signs today.
 
 ### APPX
 

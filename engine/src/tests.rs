@@ -1419,8 +1419,8 @@ const OWNED_PREFIXES: &[(&str, &[&str])] = &[
     ),
 ];
 
-/// The committed fixtures signed outside the repository, by jsign, signtool
-/// or nfedera/rdpsign, whose bytes no generator can build.
+/// The committed fixtures signed outside the repository, by jsign, signtool,
+/// nfedera/rdpsign or RAWeb, whose bytes no generator can build.
 const SIGNED_OUTSIDE: &[&str] = &[
     "appx-independent-jsign.msix",
     "appx-independent-signtool.msix",
@@ -1439,6 +1439,7 @@ const SIGNED_OUTSIDE: &[&str] = &[
     "psxml-independent-jsign-utf8-bom.ps1xml",
     "psxml-independent-jsign-windows1252.ps1xml",
     "rdp-independent-nfedera.rdp",
+    "rdp-independent-raweb.rdp",
     "wsh-independent-jsign-utf8-bom.js",
     "wsh-independent-jsign-utf8-bom.vbs",
     "wsh-independent-jsign-utf8-bom.wsf",
