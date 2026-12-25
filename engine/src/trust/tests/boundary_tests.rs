@@ -2214,6 +2214,8 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             "rssig_crl::named_in_full",
             "rssig_crl::webpki_reading",
             "rssig_path::has_predicted_difference",
+            // PATH-T052: the roots without the fields webpki refuses.
+            "rssig_path::webpki_roots",
         ],
     ),
     (
@@ -2231,7 +2233,9 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             "rssig_path::long_purpose_text",
             "rssig_path::purpose_text",
             "rssig_path::readings",
+            "rssig_path::root_reads_otherwise",
             "rssig_path::spells_a_name_otherwise",
+            "rssig_path::webpki_roots",
         ],
     ),
     ("webpki_crl.rs", &[]),
@@ -2251,7 +2255,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
 /// test-only module needs is declared behind a cfg that only tests and
 /// the test-only features meet, so a product build cannot name it.
 #[cfg(feature = "std")]
-const REACHED: [(&str, &str, bool); 18] = [
+const REACHED: [(&str, &str, bool); 20] = [
     // The builder and the reader themselves.
     ("rssig_path::PathError", "rssig_path/mod.rs", true),
     ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -2262,6 +2266,12 @@ const REACHED: [(&str, &str, bool); 18] = [
     ("rssig_crl::named_in_full", "rssig_crl.rs", false),
     ("rssig_crl::webpki_reading", "rssig_crl.rs", false),
     ("rssig_path::Prediction", "rssig_path/mod.rs", false),
+    ("rssig_path::webpki_roots", "rssig_path/mod.rs", false),
+    (
+        "rssig_path::root_reads_otherwise",
+        "rssig_path/mod.rs",
+        false,
+    ),
     ("rssig_path::algorithm_oid", "rssig_path/mod.rs", false),
     ("rssig_path::constraint_rules", "rssig_path/mod.rs", false),
     (

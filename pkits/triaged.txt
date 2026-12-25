@@ -21,7 +21,6 @@
 4.1.5 fail-closed certificate_chain_invalid:unsupported_signature_algorithm PATH-021,ALG-005
 4.1.6 other-reason certificate_chain_invalid:bad_der PATH-017
 4.2.3 fail-closed invalid_certificate PATH-T041
-4.3.6 fail-closed certificate_chain_invalid:trailing_data PATH-T052
 4.5.8 other-reason certificate_chain_invalid:invalid_signature PATH-003,PATH-025
 4.6.6 other-reason certificate_chain_invalid:ca_used_as_end_entity PATH-003
 4.6.8 fail-closed certificate_chain_invalid:ca_used_as_end_entity PATH-003

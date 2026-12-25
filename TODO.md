@@ -297,8 +297,7 @@ that.
   `rfc5280::san::noncritical-with-empty-subject`, `rfc5280::san::underscore-dns`,
   `rfc5280::san::ip-in-dns` (an IP address as a dNSName),
   `rfc5280::leaf-ku-keycertsign` ([limbo triage](docs/limbo.md#fail-open)).
-  The other way round, refusing a certificate with an issuerUniqueID or
-  subjectUniqueID, is PATH-T052. Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; `engine/src/trust/rssig_path/names.rs`, `valid_dns`.
+  Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; `engine/src/trust/rssig_path/names.rs`, `valid_dns`.
 - [ ] **PATH-T035** fix: Decide whether a signer that lists anyExtendedKeyUsage beside the required usage is accepted.
   PATH-007 requires the usage listed explicitly and says nothing of anyExtendedKeyUsage beside it; rssig and webpki
   accept. x509-limbo `webpki::eku::ee-anyeku` ([limbo triage](docs/limbo.md#fail-open)). Also pin with a test that a
@@ -367,9 +366,6 @@ that.
   where `rdp::usage_steers_the_path` charges `decoded_bytes` for the same work. Linear, so a
   budget gap rather than amplification. Found in PR #277's post-merge review.
   Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget there is nothing to charge.
-- [ ] **PATH-T052** fix: Read a certificate or configured root that carries issuerUniqueID or subjectUniqueID, and ignore the field.
-  Owner decision (PR #375): "Read and ignore (Recommended)" (2026-12-23). Changes PATH-017 and TRUST-003 (both Observed). NIST PKITS 4.3.6.
-  Detail in [path-t052.md](docs/tasks/path-t052.md).
 
 ### TIME
 
@@ -1217,8 +1213,8 @@ that.
   Bouncy Castle accepts. No verdict changes. Detail in
   [path-t055.md](docs/tasks/path-t055.md).
 - [ ] **PATH-T056** test: Compare rssig's own result in a search the path differential predicts.
-  Where a search has a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044),
-  `compare_predicted` compares webpki with the prediction only, so rssig's own
+  Where a search has a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044,
+  PATH-045), `compare_predicted` compares webpki with the prediction only, so rssig's own
   result there is compared with nothing, even when no predicted rule fired in
   it. Record which predicted rules rssig's search hit, and require its result
   to equal the prediction's when none did. Found in PR #275's review.
@@ -1239,10 +1235,9 @@ that.
   A root that decodes as X.509 but that the builder cannot read is refused
   ([TRUST-003](docs/trust.md#trust-003-a-root-the-path-builder-cannot-read-as-an-anchor-is-refused-when-it-is-loaded))
   with the builder's text as its cause: `root-v1-extensions.der` (no version
-  field, extensions after the key) says "a certificate is not valid DER", and
-  `root-unique-id.der` "trailing data after a certificate's extensions",
-  though the builder stops at the issuerUniqueID before them. Both are valid
-  DER. Diagnostics only (PATH-016, Observed). Found in TRUST-T004.
+  field, extensions after the key) says "a certificate is not valid DER", and a
+  root that repeats its issuerUniqueID "trailing data after a certificate's
+  extensions", though the builder stops before them. Diagnostics only (PATH-016, Observed). Found in TRUST-T004.
 - [ ] **PATH-T078** docs: Give how a malformed certificate is reported a short entry of its own.
   PATH-013 holds it among its other rules, and PATH-006, PATH-014, PATH-028 and PATH-038 defer to it there.
 - [ ] **PATH-T079** test: Show each claim of PATH-013 that nothing shows.

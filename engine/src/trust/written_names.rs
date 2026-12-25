@@ -239,12 +239,7 @@ fn typed(value: Node<'_>) -> bool {
             [0xff, second, ..] => second & 0x80 == 0,
             _ => true,
         },
-        // X.690 sections 8.6.2 and 11.2.1: the unused bits are zeros.
-        0x03 => match body {
-            [] => false,
-            [unused] => *unused == 0,
-            [unused, .., last] => *unused <= 7 && last.trailing_zeros() >= u32::from(*unused),
-        },
+        0x03 => super::rssig_path::reader::is_bit_string(body),
         0x05 => body.is_empty(),
         0x06 => object_identifier(body),
         0x17 => body.len() >= 13,

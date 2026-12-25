@@ -668,8 +668,8 @@ impl Verdict {
 /// tag decides its code and stage.
 const SIGNER_MESSAGE: &str = "invalid signer certificate: ";
 
-/// The failure a signer's words (`PathError::text`) name, for the two the
-/// corpus reaches.
+/// The failure a signer's words (`PathError::text`) name, for two of them:
+/// the corpus reaches the first.
 fn signer_failure(words: &str) -> Option<&'static str> {
     if words == "a certificate is not valid DER" {
         Some("bad_der")
@@ -802,8 +802,8 @@ struct Compared {
     rejected: usize,
     skipped: usize,
     /// Searches with a predicted difference, compared with the prediction: a
-    /// certificate with a critical policy extension, which webpki rejects by
-    /// design (PATH-027), or a signer, candidate or root that meets a
+    /// certificate with a critical policy extension or a unique identifier,
+    /// which webpki rejects by design (PATH-027, PATH-045), or a signer, candidate or root that meets a
     /// name-constraint rule of rssig's search webpki lacks (PATH-022,
     /// PATH-023, PATH-036), or a signer or candidate that meets its
     /// key-identifier rule (PATH-039), or names that are the same as rssig
@@ -812,8 +812,8 @@ struct Compared {
     predicted: usize,
     /// Of `predicted`, the searches in which rssig's builder accepted.
     predicted_accepted: usize,
-    /// Signers with a critical policy extension, read as predicted: no
-    /// search to compare (PATH-027). A signer that only meets a
+    /// Signers with a critical policy extension or a unique identifier, read
+    /// as predicted: no search to compare (PATH-027, PATH-045). A signer that only meets a
     /// name-constraint rule reads alike and is counted in `predicted`.
     predicted_signers: usize,
     /// Of `predicted_signers`, those whose search rssig's builder accepted.
@@ -844,7 +844,7 @@ impl Compared {
         }
     }
 
-    /// The predicted differences (PATH-027) the differential compared:
+    /// The predicted differences (PATH-027, PATH-045) the differential compared:
     /// searches with the prediction, and signers with one, whose reading is
     /// compared and which have no search.
     fn predicted_differences(&self) -> usize {
@@ -1045,7 +1045,7 @@ fn uncompared(
         // A predicted search counts only if rssig's builder accepted in it,
         // and a predicted signer only if rssig's builder accepted its search: it
         // has no search to compare, and its reading is all the differential
-        // can compare (PATH-027).
+        // can compare (PATH-027, PATH-045).
         if *verdict == Verdict::Accept
             && compared.accepted + compared.predicted_accepted + compared.predicted_signers_accepted
                 == 0
@@ -1635,9 +1635,9 @@ fn summary(outcomes: &[Outcome], label: &str) -> String {
          | Searches compared: accepted | {} |\n\
          | Searches compared: rejected | {} |\n\
          | Searches skipped: a budget refused a charge | {} |\n\
-         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044) | {} |\n\
+         | Searches compared with the prediction where a certificate, a root or the search's names have a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
-         | Signers with a predicted difference, read as predicted (PATH-027) | {} |\n\
+         | Signers with a predicted difference, read as predicted (PATH-027, PATH-045) | {} |\n\
          | of them, rssig's builder accepted | {} |\n\
          | Signers compared | {} |\n\
          | Root sets compared | {} |\n\
@@ -1950,7 +1950,7 @@ fn run(args: &Args, expected: &str) -> Result<bool, String> {
 
 /// CRL-T100: what the revocation cross-check compared over the run, printed
 /// with the totals; the problem if it compared none (or found none it
-/// cannot read by design, PATH-027) though `with_crls`. The run takes a build with debug assertions
+/// cannot read by design, PATH-027 and PATH-045) though `with_crls`. The run takes a build with debug assertions
 /// (`[profile.release]` in `Cargo.toml`), where the cross-check is compiled.
 fn crosscheck_since(
     before: rssig_engine::RevocationCrosscheckCounts,
@@ -1963,7 +1963,7 @@ fn crosscheck_since(
     println!(
         "Revocation cross-check (CRL-T100): {} paths, {} certificates confirmed, {} predicted \
          (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a certificate webpki cannot \
-         read (PATH-027), {} ambiguous-key rejections webpki cannot show.",
+         read (PATH-027, PATH-045), {} ambiguous-key rejections webpki cannot show.",
         delta(|c| c.paths),
         delta(|c| c.confirmed),
         delta(|c| c.without_next_update),

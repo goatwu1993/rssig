@@ -69,6 +69,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-042](#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256) | An error names a certificate by its subject and SHA-256 | Observed | diagnostics |
 | [PATH-043](#path-043-an-invalid-certificate-signature-under-the-right-issuer-fails-the-path) | An invalid certificate signature under the right issuer fails the path | Decided | acceptance |
 | [PATH-044](#path-044-a-certificate-the-path-builder-cannot-read-is-blamed-only-as-a-named-issuer) | A certificate the path builder cannot read is blamed only as a named issuer | Observed | diagnostics |
+| [PATH-045](#path-045-a-unique-identifier-in-a-certificate-or-root-is-read-and-ignored) | A unique identifier in a certificate or root is read and ignored | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -1120,12 +1121,12 @@ nothing after it. The tbsCertificate must carry `[0]` version 3
 (`UnsupportedCertVersion` otherwise); its serial number may be any INTEGER;
 its signature algorithm must equal the outer one octet for octet
 (`SignatureAlgorithmMismatch`); issuer, validity, subject and
-subjectPublicKeyInfo are each a SEQUENCE; and nothing but `[3]` extensions
-may follow the key, so issuerUniqueID and subjectUniqueID are refused. Each
-failure is `certificate_chain_invalid` at `certificate_chain`. A configured
-root with no version field (version 1) is read for its name and key alone
-(PATH-011); one with any other version field is refused when it is loaded
-(TRUST-003).
+subjectPublicKeyInfo are each a SEQUENCE; and nothing but unique identifiers
+(PATH-045) and then `[3]` extensions may follow the key. Each failure of a
+certificate that x509-cert decodes is `certificate_chain_invalid` at
+`certificate_chain`. A configured root with no version field (version 1) is read
+for its name and key alone (PATH-011); one with any other version field is
+refused when it is loaded (TRUST-003).
 
 - **Status:** Observed
 - **Decided by:** —
@@ -1137,15 +1138,49 @@ root with no version field (version 1) is read for its name and key alone
     `version_3`, `signed_data`), matched against webpki 0.103.16 `cert.rs`
     (`Cert::from_input`, `version3`, `lenient_certificate_serial_number`) and
     `signed_data.rs` (`SignedData::from_der`).
-  - Departures from RFC 5280: section 4.1.2.8 permits the unique identifiers
-    in a version 2 or 3 certificate (answered in PR #375; PATH-T052 carries it
-    out), and section 4.1.2.2 requires a positive serial,
+  - Departure from RFC 5280: section 4.1.2.2 requires a positive serial,
     which the builder does not check (PATH-T034 decides).
 - **Unit tests:** `the_signed_data_is_three_fields`, `only_version_3_is_read`,
   `the_serial_is_any_integer`, `the_two_signature_algorithms_must_be_equal`,
   `each_tbs_field_must_be_a_sequence`,
   `nothing_but_extensions_may_follow_the_key`
   (`engine/src/trust/rssig_path/tests.rs`).
+
+### PATH-045: A unique identifier in a certificate or root is read and ignored
+
+A version 3 path certificate or configured root may carry, after its key, an
+issuerUniqueID `[1]` and then a subjectUniqueID `[2]`, each at most once. Each
+must be a DER BIT STRING, and neither is used: no issuer is chosen or refused by
+one. A malformed or misplaced one, or one in a root with no version field, is
+refused: by x509-cert where that does not decode the certificate
+(`malformed_cms` at `cms`, `invalid_timestamp` at `timestamp` in a token's own
+set, `InvalidEncoding` in a root), else as PATH-017's other failures are, a
+root by TRUST-003.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #375 (2026-12-23, Claude conversation, PATH-T052,
+  "Read and ignore (Recommended)": "Accepts more than today: certificates and
+  roots with these fields.")
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.1.2.8: only in version 2 or 3; applications "SHOULD be
+    capable of parsing certificates that include unique identifiers, but there
+    are no processing requirements".
+  - OpenSSL (`crypto/x509/x_x509.c:26-27`) and Bouncy Castle
+    (`TBSCertificate.java:179-203`) read each once, in this order.
+  - Departures, each rejecting more. Both read what DER forbids: a set unused
+    bit (`crypto/asn1/a_bitstr.c:104`; `ASN1BitString.java:519-522`) and a
+    constructed field (`crypto/asn1/tasn_dec.c:810-826`;
+    `ASN1BitString.java:26-29`). OpenSSL also reads unused bits of no octet
+    (`a_bitstr.c:88`), and the fields in a certificate with no version field.
+    Both read them in a version 2 one, which PATH-017 refuses.
+- **Unit tests:** `unique_identifiers_are_optional_bit_strings_in_order` and
+  `a_signature_covers_the_unique_identifiers`
+  (`engine/src/trust/rssig_path/tests.rs`),
+  `a_unique_identifier_is_refused_where_it_is_first_read`
+  (`engine/tests/trust_loading.rs`).
+- **Note:** webpki 0.103.16 refuses both fields: the path differential's
+  predicted difference `UniqueIdentifier`.
 
 ### PATH-018: An extension is read with an explicit FALSE as not critical
 

@@ -28,7 +28,12 @@
 //! `UnsupportedCriticalExtension` while reading the certificate, wherever it
 //! is: a signer with one does not read, and a candidate with one is refused,
 //! ranked 130, before its name is compared. Which certificates have one is
-//! `PredictedDifference::of`; a later one (PATH-T034 to PATH-T037,
+//! `PredictedDifference::of`. The second reading (PATH-045) is a unique
+//! identifier, which rssig ignores and webpki refuses: in a signer or a
+//! candidate it is told apart and predicted the same way; a configured root
+//! that carries one must be refused by webpki as predicted, and webpki
+//! searches under the root without the field (`rssig_path::webpki_roots`).
+//! A later one (PATH-T034 to PATH-T037,
 //! PATH-T041) adds its variant there and its reading in
 //! `rssig_path` (`cert::Reading`), and plugs into the same prediction.
 //! Four more are rules of rssig's search, not readings (PATH-022, PATH-023,
@@ -95,7 +100,7 @@ pub struct Counts {
     /// during rssig's builder's.
     pub skipped: usize,
     /// Searches with a predicted difference (`PredictedDifference`): a
-    /// candidate read otherwise (PATH-027), or a signer, candidate or root
+    /// candidate read otherwise (PATH-027, PATH-045), or a signer, candidate or root
     /// that meets a name-constraint rule of rssig's search (PATH-022, PATH-023,
     /// PATH-036) or its key-identifier rule (PATH-039), two names spelled
     /// otherwise (PATH-037), or a candidate that does not read (PATH-044), where webpki searched exactly as rssig's builder does with
@@ -109,7 +114,7 @@ pub struct Counts {
     /// what a harness's gate on an accepted search compared counts
     /// (PATH-T028).
     pub predicted_accepted: usize,
-    /// Searches whose signer is read otherwise (PATH-027): webpki read it as
+    /// Searches whose signer is read otherwise (PATH-027, PATH-045): webpki read it as
     /// predicted (`signers` counts that reading), and there is no search to
     /// compare.
     pub predicted_signers: usize,
@@ -131,7 +136,7 @@ pub enum Compared {
     /// The caller's budget refused a charge during rssig's builder's search.
     Skipped,
     /// A certificate or root had a predicted difference (PATH-027, PATH-022, PATH-023,
-    /// PATH-036, PATH-037, PATH-039, PATH-044), and webpki did as predicted.
+    /// PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), and webpki did as predicted.
     Predicted,
 }
 
@@ -215,7 +220,7 @@ const FIRST: &str = "rssig's builder";
 /// The prediction of webpki where a certificate has a predicted difference,
 /// as each message names it.
 const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, \
-     PATH-037, PATH-039, PATH-044)";
+     PATH-037, PATH-039, PATH-044, PATH-045)";
 
 /// A reading rssig's builder gives a certificate on purpose that webpki
 /// 0.103.16 cannot, with webpki's search predicted: rssig's builder with
@@ -235,6 +240,12 @@ pub(super) enum PredictedDifference {
     /// extension does not read either, webpki fails on the policy extension
     /// first.
     CriticalPolicyExtension,
+    /// PATH-045: an issuerUniqueID or subjectUniqueID, which rssig's builder
+    /// reads and ignores. Predicted: webpki 0.103.16, which reads nothing but
+    /// extensions after the key, refuses the certificate
+    /// (`TrailingData(CertificateExtensions)`), whatever follows; so also
+    /// where rssig refuses a field that is not DER (`BadDer`).
+    UniqueIdentifier,
     /// PATH-026, PATH-T044 (keyed on the report, not on a certificate, and not
     /// counted in [`Counts`]): a `required_eku_not_found` report that lists a
     /// purpose whose octets are no OID (an arc left open at the end, a
@@ -512,14 +523,16 @@ impl PredictedDifference {
     /// [`Self::of`] with whether the readings differ and webpki's reading
     /// given. Panics on a difference of no known kind.
     ///
-    /// The kind is read from webpki's error, which is sound while
-    /// `cert::Reading::Webpki` undoes one rule of reading, PATH-027's (the
-    /// name-constraint rules it undoes are the search's, not the reading's,
-    /// and [`Self::of_constraints`] tells them apart): the policy
-    /// extensions are the only critical extensions rssig's builder lets
-    /// through (`only_the_policy_extensions_have_the_predicted_difference`
-    /// fails otherwise). The task that adds a second rule splits that
-    /// reading per rule and keys each variant on its own.
+    /// The kind is read from webpki's error, which is sound while each rule
+    /// of reading `cert::Reading::Webpki` undoes gives an error of its own
+    /// (the name-constraint rules it undoes are the search's, not the
+    /// reading's, and [`Self::of_constraints`] tells them apart). PATH-027's
+    /// is `UnsupportedCriticalExtension`: the policy extensions are the only
+    /// critical extensions rssig's builder lets through
+    /// (`only_the_policy_extensions_have_the_predicted_difference` fails
+    /// otherwise). PATH-045's is that of a field that is no `[3]`, given
+    /// before any extension is read. The task that adds a rule whose error is
+    /// one of these splits that reading per rule.
     fn kind(
         differs: bool,
         webpki: Result<(), super::rssig_path::PathError>,
@@ -536,6 +549,9 @@ impl PredictedDifference {
             // critical extension that is not a policy one fails both alike,
             // so a difference with this error is PATH-027's.
             Err(PathError::UnsupportedCriticalExtension) => Some(Self::CriticalPolicyExtension),
+            // A `[3]` that is itself no Extensions fails both alike, so a
+            // difference with this error is a unique identifier's.
+            Err(error) if error.is_no_extensions() => Some(Self::UniqueIdentifier),
             other => panic!(
                 "{DIFFERENCE}: rssig's builder reads {} otherwise than {PREDICTION}, which \
                  reads it as {other:?}: a predicted difference of no known kind",
@@ -561,8 +577,9 @@ pub(super) fn compare_signer<B: PathBuilder, T>(
 ) {
     let summary = || der_summary(der.as_ref());
     if let Some(difference) = PredictedDifference::of(der.as_ref()) {
-        // PATH-027: webpki cannot read a signer with a critical policy
-        // extension; it must refuse it as predicted.
+        // webpki cannot read a signer with a critical policy extension
+        // (PATH-027) or a unique identifier (PATH-045); it must refuse it as
+        // predicted.
         compare_reading(
             &format!("signer, which has a predicted difference ({difference:?})"),
             &super::rssig_path::Prediction::signer(der),
@@ -575,39 +592,59 @@ pub(super) fn compare_signer<B: PathBuilder, T>(
     count(&SIGNERS, |c| &mut c.signers);
 }
 
-/// Panic unless `B` reads the configured roots as rssig's builder did.
+/// Panic unless `B` reads the configured roots as rssig's builder did, or,
+/// where one carries a unique identifier (PATH-045), refuses them as predicted.
 pub(super) fn compare_anchors<B: PathBuilder, T>(
     roots: &[CertificateDer<'static>],
     first: &anyhow::Result<T>,
 ) {
-    compare_reading("anchors", first, &B::anchors(roots), || {
-        roots_summary(roots)
-    });
+    let summary = || roots_summary(roots);
+    if roots
+        .iter()
+        .any(|root| super::rssig_path::root_reads_otherwise(root.as_ref()))
+    {
+        compare_reading(
+            "anchors, one with a unique identifier",
+            &super::rssig_path::Prediction::anchors(roots),
+            &B::anchors(roots),
+            summary,
+        );
+    } else {
+        compare_reading("anchors", first, &B::anchors(roots), summary);
+    }
     count(&ANCHORS, |c| &mut c.anchors);
 }
 
 /// Panic unless `B` reads one root being loaded as rssig's builder did
 /// (`first`, the error loading reports): both read it, or both refuse it
-/// with the same error text. Root loading's own comparison, for every root
+/// with the same error text; one that carries a unique identifier (PATH-045)
+/// `B` refuses as predicted. Root loading's own comparison, for every root
 /// loaded, whether a verification reads it later or not.
 pub(super) fn compare_root<B: PathBuilder, T>(
     root: &[u8],
     first: &Result<T, super::rssig_path::PathError>,
 ) {
     let roots = [CertificateDer::from(root.to_vec())];
-    let first = match first {
-        Ok(_) => Ok(()),
-        Err(error) => Err(anyhow::anyhow!("{}", error.text())),
-    };
-    // The error text both builders give, without the prefix `anchors` adds.
-    let second = B::anchors(&roots).map(|_| ()).map_err(|error| {
+    // The error text a builder gives, without the prefix `anchors` adds.
+    let bare = |error: anyhow::Error| {
         let text = format!("{error:#}");
         let text = text
             .strip_prefix(ANCHOR_PREFIX)
             .map(String::from)
             .unwrap_or(text);
         anyhow::anyhow!("{text}")
-    });
+    };
+    let first = if super::rssig_path::root_reads_otherwise(root) {
+        super::rssig_path::Prediction::anchors(&roots)
+            .map(|_| ())
+            .map_err(bare)
+    } else {
+        match first {
+            Ok(_) => Ok(()),
+            Err(error) => Err(anyhow::anyhow!("{}", error.text())),
+        }
+    };
+    let second = B::anchors(&roots).map(|_| ()).map_err(bare);
     compare_reading("root being loaded", &first, &second, || {
         roots_summary(&roots)
     });
@@ -748,7 +785,9 @@ impl<'b> Recording<'b> {
 /// builder's result, or in the signature checks and hashed octets the two
 /// builders charged themselves (rssig's check's own charges set apart). Nothing is compared when the caller's budget refused a
 /// charge during that search ([`Budget::refusals`] grew since [`Recording::new`]);
-/// that alone skips a search, and a refusal before it does not. The signer
+/// that alone skips a search, and a refusal before it does not. A root that
+/// carries a unique identifier, which `B` refuses, is searched under without it
+/// (`rssig_path::webpki_roots`, PATH-045). The signer
 /// and the roots must already read alike ([`compare_signer`],
 /// [`compare_anchors`]).
 pub(super) fn compare_search<B: PathBuilder>(
@@ -766,6 +805,7 @@ pub(super) fn compare_search<B: PathBuilder>(
         count(&SKIPPED, |c| &mut c.skipped);
         return Compared::Skipped;
     }
+    let roots = &*super::rssig_path::webpki_roots(roots);
     if !PredictedDifference::of_search(signer.as_ref(), request.candidates, roots).is_empty() {
         if compare_predicted::<B>(signer, roots, request, recording) {
             count(&PREDICTED, |c| &mut c.predicted);
@@ -880,8 +920,8 @@ pub(super) fn compare_search<B: PathBuilder>(
 }
 
 /// A predicted difference (PATH-027, PATH-022, PATH-023, PATH-036, PATH-037,
-/// PATH-039, PATH-044): `B` must do exactly what rssig's builder does with its
-/// predicted differences undone. A signer read otherwise (PATH-027) reads in
+/// PATH-039, PATH-044, PATH-045): `B` must do exactly what rssig's builder does with its
+/// predicted differences undone. A signer read otherwise (PATH-027, PATH-045) reads in
 /// neither (`compare_signer` compared that), so there is no search; one that
 /// only meets a rule of the search reads alike and is searched. Otherwise the
 /// prediction searches first and `B` must offer its candidates in its

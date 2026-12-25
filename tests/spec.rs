@@ -3445,7 +3445,7 @@ fn cli_conforms_to_committed_json_specification() {
     eprintln!(
         "PATH-T028 path differential over tests/cases.json: {accepted} accepted and {rejected} \
          rejected searches compared, {predicted} searches and {predicted_signers} signers with \
-         a predicted difference (PATH-027), {} skipped \
+         a predicted difference (PATH-027, PATH-045), {} skipped \
          (budget), {} signers, {} root sets, {} roots loaded",
         after.skipped - before.skipped,
         after.signers - before.signers,
@@ -3487,7 +3487,7 @@ fn cli_conforms_to_committed_json_specification() {
         "CRL-T100 revocation cross-check over tests/cases.json: {} paths, {} certificates \
          confirmed, {} predicted (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted \
          (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a \
-         certificate webpki cannot read (PATH-027), {} ambiguous-key rejections webpki cannot show",
+         certificate webpki cannot read (PATH-027, PATH-045), {} ambiguous-key rejections webpki cannot show",
         crosscheck(|c| c.paths),
         crosscheck(|c| c.confirmed),
         crosscheck(|c| c.without_next_update),
@@ -3512,6 +3512,8 @@ fn cli_conforms_to_committed_json_specification() {
                 && crosscheck(|c| c.issuer_name_spelling) > 0
                 && crosscheck(|c| c.scope_name) > 0
                 && crosscheck(|c| c.another_key) > 0
+                // The accepted cases with CRLs of PATH-027 and PATH-045.
+                && crosscheck(|c| c.unreadable_paths) > 0
                 && crosscheck(|c| c.revoked_after_signing) > 0,
             "the revocation cross-check confirmed or predicted too little over tests/cases.json: \
              {now:?} after {crosscheck_before:?}"

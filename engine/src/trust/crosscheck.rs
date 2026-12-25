@@ -570,12 +570,15 @@ pub(super) fn confirm(
     now: u64,
     rejects: bool,
 ) {
+    // A root with a unique identifier, which webpki refuses, stands without it
+    // (PATH-045).
+    let roots = &*super::rssig_path::webpki_roots(roots);
     let ders: Vec<&CertificateDer<'_>> = core::iter::once(signer)
         .chain(path.intermediates.iter())
         .collect();
-    // A path with a certificate webpki cannot read by design, a critical
-    // policy extension (PATH-027, the path differential's predicted
-    // difference), gives webpki nothing to check: it is not cross-checked,
+    // A path with a certificate webpki cannot read by design, for a critical
+    // policy extension (PATH-027) or a unique identifier (PATH-045, the path
+    // differential's predicted differences), gives webpki nothing to check: it is not cross-checked,
     // and is counted apart.
     if ders
         .iter()

@@ -12,8 +12,9 @@
 //! reason in both builders.
 use super::error::{PathError, Structure};
 use super::reader::{
-    CONTEXT_0, CONTEXT_3, INTEGER, OCTET_STRING, OID, Reader, SEQUENCE, nested, optional_boolean,
-    read_all, small_unsigned, whole_octets,
+    CONTEXT_0, CONTEXT_1_PRIMITIVE, CONTEXT_2_PRIMITIVE, CONTEXT_3, INTEGER, OCTET_STRING, OID,
+    Reader, SEQUENCE, is_bit_string, nested, optional_boolean, read_all, small_unsigned,
+    whole_octets,
 };
 use core::ops::Range;
 
@@ -130,7 +131,8 @@ pub(crate) enum Reading {
     Rssig,
     /// Every predicted difference undone: a critical policy extension is
     /// `UnsupportedCriticalExtension`, as webpki 0.103.16 rejects it
-    /// (PATH-027), the search takes none of rssig's name-constraint rules
+    /// (PATH-027), a unique identifier is no field of a certificate or root
+    /// (PATH-045), the search takes none of rssig's name-constraint rules
     /// webpki lacks (`names.rs`, PATH-022, PATH-023, PATH-036) nor its key-identifier
     /// rule (`key_identifiers`, PATH-039), it compares names by their
     /// bytes, as webpki does (PATH-037), and it counts a candidate that does
@@ -275,9 +277,15 @@ impl<'a> Cert<'a> {
                     key_identifiers: KeyIdentifiers::default(),
                     subject_email: core::cell::OnceCell::new(),
                 };
-                // Nothing may follow subjectPublicKeyInfo but `[3]`
-                // extensions: issuerUniqueID and subjectUniqueID are refused
-                // here, as `[3]` mismatches.
+                // PATH-045: issuerUniqueID `[1]` and then subjectUniqueID
+                // `[2]`, each at most once, are read and ignored. Nothing else
+                // may follow subjectPublicKeyInfo but `[3]` extensions: one
+                // repeated or out of order is refused below, as a `[3]`
+                // mismatch, as webpki 0.103.16 refuses every one.
+                if reading == Reading::Rssig {
+                    unique_identifier(tbs, CONTEXT_1_PRIMITIVE)?;
+                    unique_identifier(tbs, CONTEXT_2_PRIMITIVE)?;
+                }
                 if !tbs.at_end() {
                     nested(
                         tbs,
@@ -290,6 +298,15 @@ impl<'a> Cert<'a> {
             },
         )
     }
+}
+
+/// UniqueIdentifier ::= BIT STRING, `tag` IMPLICIT and OPTIONAL, checked and
+/// not kept (PATH-045).
+fn unique_identifier(tbs: &mut Reader<'_>, tag: u8) -> Result<(), PathError> {
+    if tbs.peek(tag) && !is_bit_string(tbs.expect(tag)?) {
+        return Err(PathError::BadDer);
+    }
+    Ok(())
 }
 
 /// Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm,
@@ -409,7 +426,12 @@ impl<'a> Anchor<'a> {
     /// certificate read with unread critical extensions ignored; one that is
     /// not v3 is read as a v1 certificate, whose any failure is `BadDer`.
     pub(super) fn read(der: &'a [u8]) -> Result<Self, PathError> {
-        match Cert::read_with(der, UnreadCritical::Ignore, Reading::Rssig) {
+        Self::read_as(der, Reading::Rssig)
+    }
+
+    /// [`Anchor::read`], as `reading` does.
+    pub(super) fn read_as(der: &'a [u8], reading: Reading) -> Result<Self, PathError> {
+        match Cert::read_with(der, UnreadCritical::Ignore, reading) {
             Ok(cert) => Ok(Self {
                 subject: cert.subject,
                 spki: cert.spki,

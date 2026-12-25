@@ -875,7 +875,7 @@ path and its result is the one used. The differential:
    decide when a verification's budget runs out. A message names a
    certificate by a SHA-256 prefix and length.
 
-**The predicted difference (PATH-027).** rssig processes the four policy
+**The predicted differences of reading (PATH-027, PATH-045).** rssig processes the four policy
 extensions, which webpki 0.103.16 rejects when critical, while it reads the
 certificate: a [predicted difference](glossary.md), typed in the
 differential as `PredictedDifference::CriticalPolicyExtension`, as the CRL
@@ -888,7 +888,13 @@ webpki is not compared with rssig's builder but with the differential's
 prediction of it:
 rssig's builder with that reading undone (`rssig_path::Prediction`, which
 reads a critical policy extension as `UnsupportedCriticalExtension` and is
-otherwise rssig's builder). A signer with one must be refused by webpki
+otherwise rssig's builder). A certificate that carries a unique identifier,
+which rssig reads and webpki refuses, is the second such difference
+(`UniqueIdentifier`, PATH-045), predicted the same way. A configured root that
+carries one must be refused by webpki as predicted, when it is loaded and
+before a search, and webpki then searches, and the revocation cross-check runs,
+under the root without the field (`rssig_path::webpki_roots`). A signer with
+either difference must be refused by webpki
 with the predicted text, and has no search. Otherwise the prediction searches
 first, every candidate rssig's builder offered getting the verdict rssig's
 check gave it and any other passing, and webpki, given the same verdicts,
@@ -2008,7 +2014,7 @@ dev-dependency on `rssig-engine` in the root `Cargo.toml`, and the detached
 `limbo/` and `pkits/` crates, whose release profile keeps debug assertions
 for it. Each test crate of the engine and the application includes a guard
 that fails the build without it; the harnesses fail a run that compared no path (and found none unreadable by
-design, PATH-027) though an accepted row has CRLs.
+design, PATH-027 or PATH-045) though an accepted row has CRLs.
 
 After rssig accepts a path's revocation status, the cross-check re-runs
 webpki's own revocation check with the CRLs rssig chose and panics on
@@ -2102,7 +2108,7 @@ discount unless a CRL of other bytes counts against it. That no other CRL is
 usable beside a release is not checked, nor is any CRL rssig did not choose
 for any other certificate (CRL-T144).
 
-A path with a certificate webpki cannot read by design (PATH-027) is not
+A path with a certificate webpki cannot read by design (PATH-027, PATH-045) is not
 cross-checked. Whether the path holds issuers of one name with keys their
 CRLs do not name (`ambiguous_issuer_keys`) is read from the chosen CRLs and
 must equal rssig's verdict, and where it does webpki, given every chosen CRL,

@@ -382,12 +382,6 @@ fn each_refused_trust_input_reports_its_code_and_entry() {
             Some(1),
         ),
         (
-            "root-unique-id.der",
-            Kind::Roots,
-            Code::UnsupportedAnchor,
-            Some(1),
-        ),
-        (
             "root-duplicate-extension.der",
             Kind::Roots,
             Code::UnsupportedAnchor,
@@ -561,4 +555,117 @@ fn every_entry_point_lists_the_stores_crls_once() {
         let integrity = verify(&VerifyOptions::integrity_only(TIME)).unwrap();
         assert!(integrity.crls.is_empty(), "{name}");
     }
+}
+
+/// PATH-045, TRUST-003: which reader refuses a malformed unique identifier.
+/// x509-cert reads first and refuses a constructed field, one that is no BIT
+/// STRING and one after the extensions; the path builder refuses a set unused
+/// bit, a repeated field and one out of order.
+#[test]
+fn a_unique_identifier_is_refused_where_it_is_first_read() {
+    /// The file once for each place that holds `written`, with that one
+    /// replaced.
+    fn changed(name: &str, written: [u8; 4], field: [u8; 4]) -> Vec<Vec<u8>> {
+        let bytes = std::fs::read(format!("../tests/fixtures/{name}")).unwrap();
+        (0..bytes.len() - 3)
+            .filter(|at| bytes[*at..at + 4] == written)
+            .map(|at| {
+                let mut copy = bytes.clone();
+                copy[at..at + 4].copy_from_slice(&field);
+                copy
+            })
+            .collect()
+    }
+    let mut trusted = TrustStore::default();
+    trusted
+        .add_roots(include_bytes!("../../tests/fixtures/path-root.der"))
+        .unwrap();
+    let options = VerifyOptions::trusted(&trusted, 1800000000);
+    let first = (Code::InvalidEncoding, "malformed_cms", "cms");
+    let builder = (
+        Code::UnsupportedAnchor,
+        "certificate_chain_invalid",
+        "certificate_chain",
+    );
+    for (field, (load, code, stage)) in [
+        // Constructed, and eight unused bits.
+        ([0xa1, 2, 0, 1], first),
+        ([0x81, 2, 8, 1], first),
+        // One unused bit, set.
+        ([0x81, 2, 1, 1], builder),
+    ] {
+        let roots = changed("root-unique-id.der", [0x81, 2, 0, 1], field);
+        assert_eq!(roots.len(), 1);
+        let error = TrustStore::default().add_roots(&roots[0]).unwrap_err();
+        assert_eq!(error.code(), load, "{field:02x?}");
+        // The signer and the intermediate.
+        let files = changed("good-path-unique-ids.exe", [0x81, 2, 0, 1], field);
+        assert_eq!(files.len(), 2);
+        for file in files {
+            let error = rssig_engine::verify_pe(&file, &options).unwrap_err();
+            let error = serde_json::to_value(&error).unwrap();
+            assert_eq!(error["code"], code, "{field:02x?}: {error}");
+            assert_eq!(error["stage"], stage, "{field:02x?}: {error}");
+        }
+    }
+    // The first field moved behind the next `fields` of its certificate.
+    let moved = |name: &str, fields: usize| -> Vec<Vec<u8>> {
+        let bytes = std::fs::read(format!("../tests/fixtures/{name}")).unwrap();
+        (0..bytes.len() - 3)
+            .filter(|at| bytes[*at..at + 4] == [0x81, 2, 0, 1])
+            .map(|at| {
+                let mut end = at + 4;
+                for _ in 0..fields {
+                    end += match bytes[end + 1] {
+                        0x82 => 4 + usize::from(bytes[end + 2]) * 256 + usize::from(bytes[end + 3]),
+                        0x81 => 3 + usize::from(bytes[end + 2]),
+                        short => 2 + usize::from(short),
+                    };
+                }
+                let mut copy = bytes.clone();
+                copy[at..end].rotate_left(4);
+                copy
+            })
+            .collect()
+    };
+    let root = &moved("root-unique-id.der", 1)[0];
+    let error = TrustStore::default().add_roots(root).unwrap_err();
+    assert_eq!(error.code(), first.0, "after the extensions");
+    let good = "good-path-unique-ids.exe";
+    for (what, files, (_, code, stage)) in [
+        ("after the extensions", moved(good, 2), first),
+        ("out of order", moved(good, 1), builder),
+        (
+            "repeated",
+            changed(good, [0x81, 2, 0, 1], [0x82, 2, 0, 1]),
+            builder,
+        ),
+    ] {
+        assert_eq!(files.len(), 2);
+        for file in files {
+            let error = rssig_engine::verify_pe(&file, &options).unwrap_err();
+            let error = serde_json::to_value(&error).unwrap();
+            assert_eq!(error["code"], code, "{what}: {error}");
+            assert_eq!(error["stage"], stage, "{what}: {error}");
+        }
+    }
+    // A certificate's extensions made a constructed `[1]`: first in the
+    // file's own set, then in its timestamp token's.
+    let files = changed(
+        "good-rfc3161.exe",
+        [0xa3, 0x42, 0x30, 0x40],
+        [0xa1, 0x42, 0x30, 0x40],
+    );
+    let found: Vec<_> = files
+        .iter()
+        .map(|file| {
+            let error = rssig_engine::verify_pe(file, &options).unwrap_err();
+            let error = serde_json::to_value(&error).unwrap();
+            [error["code"].clone(), error["stage"].clone()]
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [["malformed_cms", "cms"], ["invalid_timestamp", "timestamp"]]
+    );
 }

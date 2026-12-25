@@ -2608,6 +2608,27 @@ fn generate(out: &mut Files) {
         &own,
         core::slice::from_ref(&own),
     );
+    // PATH-045 (PATH-T052): an intermediate and a signer that each carry both
+    // unique identifiers, the subject's of three bits; and a signer whose
+    // issuerUniqueID has a bit set among its unused bits, which is not DER.
+    let bits = |unused, octet| Some(::der::asn1::BitString::new(unused, vec![octet]).unwrap());
+    let mut unique_ca = ca.clone();
+    let mut unique_leaf = leaf.clone();
+    for (cert, key) in [(&mut unique_ca, &root_key), (&mut unique_leaf, &ca_key)] {
+        cert.tbs_certificate.issuer_unique_id = bits(0, 0x01);
+        cert.tbs_certificate.subject_unique_id = bits(5, 0xa0);
+        sign(cert, key);
+    }
+    write_pe(out, "good-path-unique-ids", &unique_leaf, &[unique_ca]);
+    let mut padded = leaf.clone();
+    padded.tbs_certificate.issuer_unique_id = bits(5, 0xa1);
+    sign(&mut padded, &ca_key);
+    write_pe(
+        out,
+        "bad-path-leaf-unique-id-unused-bits",
+        &padded,
+        core::slice::from_ref(&ca),
+    );
     let mut lower = ca.clone();
     lower.tbs_certificate.issuer = name("upper");
     // Cross-signing: the AKI names the new issuer's key (PATH-039).
@@ -5794,6 +5815,56 @@ fn the_key_identifier_cases_rest_on_one_changed_extension() {
             "{}",
             cert.tbs_certificate.subject
         );
+    }
+}
+
+/// PATH-045 (PATH-T052): the unique-identifier files are
+/// `good-path-basic.exe` with the fields added to its certificates and
+/// nothing else changed.
+#[test]
+fn the_unique_identifier_cases_rest_on_the_added_fields() {
+    let (root, issuer) = (
+        committed_certificate("path-root.der"),
+        committed_certificate("path-issuer.der"),
+    );
+    let leaf = committed_certificate("path-leaf.der");
+    let octets = |id: &Option<::der::asn1::BitString>| {
+        id.as_ref()
+            .map(|bits| (bits.unused_bits(), bits.raw_bytes().to_vec()))
+    };
+    let (one, three_bits) = (Some((0, vec![0x01])), Some((5, vec![0xa0])));
+    for (file, signer, plain, ids) in [
+        (
+            "good-path-unique-ids.exe",
+            &root,
+            &issuer,
+            (one.clone(), three_bits.clone()),
+        ),
+        (
+            "good-path-unique-ids.exe",
+            &issuer,
+            &leaf,
+            (one, three_bits),
+        ),
+        (
+            "bad-path-leaf-unique-id-unused-bits.exe",
+            &issuer,
+            &leaf,
+            (Some((5, vec![0xa1])), None),
+        ),
+    ] {
+        let mut tbs = embedded(file, signer).tbs_certificate;
+        assert_eq!(
+            (
+                octets(&tbs.issuer_unique_id),
+                octets(&tbs.subject_unique_id)
+            ),
+            ids,
+            "{file}"
+        );
+        tbs.issuer_unique_id = None;
+        tbs.subject_unique_id = None;
+        assert_eq!(tbs, plain.tbs_certificate, "{file}");
     }
 }
 
