@@ -89,10 +89,10 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T073` | TEST-T072 docs: Shorten the PS-T003 entry so that main passes its line width check |
+| `TEST` | `TEST-T074` | TEST-T073 test: Report a faulty claim by the claim form's faults alone, and name `date` in `take-task` |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T065` | DOC-T064 docs: Review a change of more than five entries with several reviewers at once |
-| `BUILD` | `BUILD-T071` | BUILD-T070 build: Run the repository tests on a pull request merged with current main before it merges |
+| `DOC` | `DOC-T067` | DOC-T066 docs: Say whether a head red from main's own failure rebases once main is repaired |
+| `BUILD` | `BUILD-T074` | BUILD-T073 build: Refuse `--list` in `MUTANTS_FLAGS` with a message |
 
 ## P0 — Verification correctness and bounded work
 
@@ -985,6 +985,9 @@ that.
 - [ ] **TEST-T071** test: Fail a width row above its entry's line, and an unmarked entry whose document asks first.
   A width row above its entry lets a longer line pass, and an entry whose document asks first shows as ready unmarked.
   Found in TEST-T054.
+- [ ] **TEST-T073** test: Report a faulty claim by the claim form's faults alone, and name `date` in `take-task`.
+  A claim whose `owner_answers` item had no `date` printed a fault for each field of the whole form (PR #452's session):
+  report by the claim's form when no field but `task` and `owner_answers` is there. `take-task`, 4.1, names no `date`.
 
 ### BUILD
 
@@ -1119,6 +1122,12 @@ that.
 - [ ] **BUILD-T070** build: Run the repository tests on a pull request merged with current main before it merges.
   The latest main stays not needed, but a new check and a text that fails it can merge apart and turn main red, as
   #443 and #449 did (repaired in #459). One more check is not asked first (`owner-question`). Found in TEST-T054.
+- [ ] **BUILD-T072** build: Have cargo-mutants in a new session's machine (owner decision: the environment's setup).
+  PRs #451 and #452 report it not installed and broke conditions by hand. `check-mutants-tools` of the `Makefile` names
+  the command and the version. Who takes this proposes the setup to the owner.
+- [ ] **BUILD-T073** build: Refuse `--list` in `MUTANTS_FLAGS` with a message.
+  PR #432's session reported that `make mutants MUTANTS_FLAGS='--list'` fails; nobody ran it for this entry.
+  `listed` passes `--list` itself, and the flags follow it. See it fail first.
 
 ### CRL
 
@@ -1550,6 +1559,12 @@ that.
 - [ ] **DOC-T063** docs: Say four things the first sessions under the new forms had to guess.
   Whether a tasks-only pull request opens as a draft; that a task added outside a follow-up takes its class by coordinate-release, "The lines" (`take-task` sends a follow-up alone there);
   that an entry's title line is one of its "three lines" (`long_entries`); and which lines end a description: the form shows one, `is_attribution` takes more.
+- [ ] **DOC-T065** docs: Say what a trim does when a source does not fit the word limit, or an entry is wrong on main.
+  `docs/decisions.md`, "Length and shape", says never to cut a source and gives 250 words: PR #435 could not keep both.
+  It also found a Decided entry wrong on main: say whether a trim corrects it with the owner's answer, or opens a task.
+- [ ] **DOC-T066** docs: Say whether a head red from main's own failure rebases once main is repaired.
+  `pr-maintenance` has a rebase only when GitHub reports a conflict. PR #462 had none and rebased over #459, the repair
+  of main's width check, so that its CI could pass. Waits for BUILD-T070, which changes that sentence.
 
 ### BUILD
 

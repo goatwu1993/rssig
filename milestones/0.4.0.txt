@@ -371,3 +371,8 @@ required PS-T003
 if-ready NAVX-T004
 if-ready PS-T004
 if-ready CRL-T154
+if-ready DOC-T065
+if-ready DOC-T066
+if-ready BUILD-T072
+if-ready BUILD-T073
+if-ready TEST-T073
