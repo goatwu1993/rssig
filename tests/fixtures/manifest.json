@@ -1048,7 +1048,7 @@
         "msi::bad_certificate_expired"
       ],
       "cases": [
-        "msi-bad-certificate-expired"
+        "time-006-msi-expired-leaf"
       ]
     },
     {
@@ -1062,7 +1062,7 @@
         "msi::bad_certificate_not_yet_valid"
       ],
       "cases": [
-        "msi-bad-certificate-not-yet-valid"
+        "time-006-msi-not-yet-valid-leaf"
       ]
     },
     {
@@ -1272,7 +1272,7 @@
         "msi::future_timestamp"
       ],
       "cases": [
-        "msi-future-timestamp"
+        "time-004-msi-future-timestamp-integrity-only"
       ]
     },
     {
@@ -1749,7 +1749,7 @@
         "msi::expired_with_counter"
       ],
       "cases": [
-        "msi-expired-with-counter",
+        "time-003-msi-expired-countersigned",
         "msi-legacy-counter"
       ]
     },
@@ -1817,7 +1817,7 @@
         "msi-bad-crl-not-yet-valid",
         "msi-current-crl",
         "msi-expired-crl",
-        "msi-expired-without-timestamp",
+        "time-006-msi-expired-untimestamped",
         "msi-forged-crl",
         "policy-009-msi-integrity-only",
         "msi-missing-crl-policy",
@@ -1838,7 +1838,7 @@
         "msi::expired_with_rfc3161"
       ],
       "cases": [
-        "msi-expired-with-rfc3161",
+        "time-003-msi-expired-rfc3161",
         "msi-rfc3161"
       ]
     },
@@ -2796,7 +2796,7 @@
       "generator": "engine/src/tests/powershell_fixtures.rs::regenerate_powershell_fixtures",
       "cases": [
         "powershell-countersignature",
-        "powershell-expired-with-countersignature"
+        "time-003-powershell-expired-countersigned"
       ]
     },
     {
@@ -2847,7 +2847,7 @@
       "generator": "engine/src/tests/powershell_fixtures.rs::regenerate_powershell_fixtures",
       "cases": [
         "powershell-rfc3161",
-        "powershell-expired-with-rfc3161"
+        "time-003-powershell-expired-rfc3161"
       ]
     },
     {
@@ -2913,7 +2913,7 @@
         "powershell-revoked",
         "powershell-expired-crl",
         "powershell-untrusted",
-        "powershell-expired"
+        "time-006-powershell-expired-untimestamped"
       ]
     },
     {
@@ -3408,7 +3408,7 @@
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
         "rdp-countersignature",
-        "rdp-expired-with-countersignature",
+        "time-003-rdp-expired-countersigned",
         "policy-006-the-allowance-is-reported-false-for-rdp"
       ]
     },
@@ -3473,7 +3473,7 @@
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
         "rdp-rfc3161",
-        "rdp-expired-with-rfc3161",
+        "time-003-rdp-expired-rfc3161",
         "policy-005-the-critical-tsa-eku-policy-is-reported-for-rdp"
       ]
     },
@@ -3580,7 +3580,7 @@
         "rdp-revoked",
         "rdp-expired-crl",
         "rdp-untrusted",
-        "rdp-expired"
+        "time-006-rdp-expired-untimestamped"
       ]
     },
     {
@@ -3900,7 +3900,7 @@
       "generator": "engine/src/tests/psxml_fixtures.rs::regenerate_psxml_fixtures",
       "cases": [
         "psxml-countersignature",
-        "psxml-expired-with-countersignature"
+        "time-003-psxml-expired-countersigned"
       ]
     },
     {
@@ -3931,7 +3931,7 @@
       "generator": "engine/src/tests/psxml_fixtures.rs::regenerate_psxml_fixtures",
       "cases": [
         "psxml-rfc3161",
-        "psxml-expired-with-rfc3161"
+        "time-003-psxml-expired-rfc3161"
       ]
     },
     {
@@ -3996,7 +3996,7 @@
         "policy-008-psxml-without-revocation",
         "psxml-revoked",
         "psxml-untrusted",
-        "psxml-expired"
+        "time-006-psxml-expired-untimestamped"
       ]
     },
     {
@@ -4643,7 +4643,7 @@
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
         "appx-countersignature",
-        "appx-expired-with-countersignature"
+        "time-003-appx-expired-countersigned"
       ]
     },
     {
@@ -4704,7 +4704,7 @@
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
         "appx-rfc3161",
-        "appx-expired-with-rfc3161"
+        "time-003-appx-expired-rfc3161"
       ]
     },
     {
@@ -4759,7 +4759,7 @@
         "policy-008-appx-without-revocation",
         "appx-revoked",
         "appx-untrusted",
-        "appx-expired"
+        "time-006-appx-expired-untimestamped"
       ]
     },
     {

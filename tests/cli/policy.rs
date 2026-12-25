@@ -47,7 +47,7 @@ fn core_policy_matches_cli_serialized_result() {
 /// signer past its notAfter still verifies there, while a revocation-disabled
 /// run, which builds the path, rejects it at the same time because a
 /// certificate of the path has expired (the signer's and the root's notAfter
-/// are both before it; `expired-without-timestamp`).
+/// are both before it; `time-006-expired-untimestamped`).
 #[test]
 fn integrity_only_judges_no_certificate_time() {
     let output = run_fixture(

@@ -262,8 +262,8 @@
       "id": "trust-validity",
       "claim": "Certificate validity, chain signatures, lifetime signing and time boundaries",
       "cases": [
-        "bad-certificate-not-yet-valid",
-        "bad-certificate-expired",
+        "time-006-not-yet-valid-leaf",
+        "time-006-expired-leaf",
         "bad-certificate-signature",
         "bad-intermediate-signature",
         "time-003-expired-timestamped",
@@ -323,11 +323,11 @@
         "rfc3161",
         "legacy-counter",
         "tsa-001-bad-imprint",
-        "future-timestamp",
+        "time-004-future-timestamp-integrity-only",
         "tsa-002-bad-timestamp-signature",
         "tsa-002-bad-countersignature-signature",
-        "expired-with-rfc3161",
-        "expired-with-counter",
+        "time-003-expired-rfc3161",
+        "time-003-expired-countersigned",
         "tsa-005-version",
         "tsa-005-policy",
         "tsa-005-policy-nonminimal",
@@ -970,24 +970,24 @@
     },
     "timestamp_in_future": {
       "cases": [
-        "future-timestamp",
-        "msi-future-timestamp",
-        "rfc3161-fractional-future"
+        "time-004-future-timestamp-integrity-only",
+        "time-004-msi-future-timestamp-integrity-only",
+        "time-004-fraction-in-the-validation-second-is-future"
       ],
       "gap": ""
     },
     "certificate_expired": {
       "cases": [
-        "expired-without-timestamp",
-        "bad-certificate-expired",
-        "msi-expired-without-timestamp"
+        "time-006-expired-untimestamped",
+        "time-006-expired-leaf",
+        "time-006-msi-expired-untimestamped"
       ],
       "gap": ""
     },
     "certificate_not_yet_valid": {
       "cases": [
-        "bad-certificate-not-yet-valid",
-        "msi-bad-certificate-not-yet-valid"
+        "time-006-not-yet-valid-leaf",
+        "time-006-msi-not-yet-valid-leaf"
       ],
       "gap": ""
     },
