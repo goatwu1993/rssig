@@ -8,6 +8,7 @@
 //! `make lint` once.
 //! BUILD-T008: `msrv` builds both packages, their tests and the engine without
 //! std on the declared `rust-version`.
+//! BUILD-T029: `verify` runs the release program with its stdout closed.
 
 use yaml_rust2::{Yaml, YamlLoader};
 
@@ -690,6 +691,140 @@ fn the_msrv_job_builds_on_the_declared_rust_version() {
         msrv_job_problems(&gone, declared),
         ["there is no `msrv` job"]
     );
+}
+
+/// What `verify` runs on each of its runners, in this order: the tests, then
+/// the release program with its stdout closed, which must exit 2.
+const VERIFY_RUNS: [&str; 2] = [
+    "cargo test --locked",
+    "cargo build --release --locked\n\
+     status=0\n\
+     target/release/rssig --version >&- || status=$?\n\
+     echo \"rssig --version >&- exited $status\"\n\
+     test \"$status\" -eq 2\n",
+];
+
+/// What is wrong with the job `verify` of the workflow `text`: `problems`
+/// reads where it runs, this what it runs.
+fn verify_job_problems(text: &str) -> Vec<&'static str> {
+    let workflow = &YamlLoader::load_from_str(text).unwrap()[0];
+    let job = &workflow["jobs"]["verify"];
+    let steps: Vec<&Yaml> = own_steps("verify", job).collect();
+    let mut problems = Vec::new();
+    let runs: Vec<&str> = steps
+        .iter()
+        .filter_map(|step| step["run"].as_str())
+        .collect();
+    if runs != VERIFY_RUNS {
+        problems.push("`verify` does not run the tests and then the closed stdout check");
+    }
+    // The checkout first, of the head's own files, and the toolchain second:
+    // what comes after them is commands alone.
+    let uses = |at: usize, action: &str| {
+        steps
+            .get(at)
+            .and_then(|step| step["uses"].as_str())
+            .is_some_and(|uses| uses.starts_with(action))
+    };
+    if !(uses(0, "actions/checkout@")
+        && steps[0]["with"].is_badvalue()
+        && uses(1, "dtolnay/rust-toolchain@"))
+    {
+        problems.push("`verify` does not check out and then install its toolchain");
+        return problems;
+    }
+    let color = YamlLoader::load_from_str("CARGO_TERM_COLOR: always").unwrap();
+    // As in the lint jobs: no key or variable under which a command would not
+    // run, would run in another shell or could fail unseen.
+    let plain = workflow["env"].is_badvalue()
+        && workflow["defaults"].is_badvalue()
+        && only_keys(
+            job,
+            &[
+                "name",
+                "runs-on",
+                "timeout-minutes",
+                "strategy",
+                "env",
+                "steps",
+            ],
+        )
+        && job["env"] == color[0]
+        && steps[..2]
+            .iter()
+            .all(|step| only_keys(step, &["name", "uses", "with"]))
+        && steps[2..]
+            .iter()
+            .all(|step| only_keys(step, &["name", "run"]));
+    if !plain {
+        problems.push("`verify` or one of its steps has another key");
+    }
+    problems
+}
+
+#[test]
+fn the_verify_job_runs_the_release_program_with_stdout_closed() {
+    let text = read(".github/workflows/ci.yml");
+    assert_eq!(verify_job_problems(&text), Vec::<&str>::new());
+    let runs = "`verify` does not run the tests and then the closed stdout check";
+    let key = "`verify` or one of its steps has another key";
+    // Cut at the job's name, so the first of each text after it is its own.
+    let (before, job) = text.split_at(text.find("\n  verify:\n").unwrap());
+    let closed = "target/release/rssig --version >&- || status=$?\n";
+    let expected = "          test \"$status\" -eq 2\n";
+    let tests = "        run: cargo test --locked\n";
+    let check = "      - name: Check that the release program notices a closed stdout\n";
+    let skipped = format!("{check}        if: matrix.os == 'ubuntu-latest'\n");
+    let forgiven = format!("{check}        continue-on-error: true\n");
+    let shell = format!("{check}        shell: \"true {{0}}\"\n");
+    let overridden = "CARGO_TERM_COLOR: always\n      CARGO_PROFILE_RELEASE_LTO: \"off\"\n";
+    let named = "    name: Verify (${{ matrix.os }})\n";
+    let defaults = format!("{named}    defaults: {{run: {{shell: \"true {{0}}\"}}}}\n");
+    let order = "`verify` does not check out and then install its toolchain";
+    let install = "\n      - name: Install Rust\n";
+    let referred = format!("\n        with: {{ref: main}}{install}");
+    let added = format!("      - uses: actions/upload-artifact@v4\n{check}");
+    let unmet = "      - name: Install Rust\n        if: false\n";
+    for (from, to, problem) in [
+        ("      - name: Install Rust\n", unmet, key),
+        ("actions/checkout@", "actions/upload-artifact@", order),
+        ("dtolnay/rust-toolchain@", "actions/upload-artifact@", order),
+        (install, referred.as_str(), order),
+        (check, &added, key),
+        (named, &defaults, key),
+        (
+            closed,
+            "target/release/rssig --version || status=$?\n",
+            runs,
+        ),
+        (
+            closed,
+            "target/debug/rssig --version >&- || status=$?\n",
+            runs,
+        ),
+        (expected, "          test \"$status\" -ne 101\n", runs),
+        (
+            "cargo build --release --locked\n",
+            "cargo build --locked\n",
+            runs,
+        ),
+        (tests, "        run: \"true\"\n", runs),
+        (check, &skipped, key),
+        (check, &forgiven, key),
+        (check, &shell, key),
+        ("CARGO_TERM_COLOR: always\n", overridden, key),
+    ] {
+        assert!(job.contains(from), "not in `verify`: {from}");
+        let broken = format!("{before}{}", job.replacen(from, to, 1));
+        assert_eq!(verify_job_problems(&broken), [problem], "{to}");
+    }
+    for more in [
+        "env: {CARGO: \"true\"}",
+        "defaults: {run: {shell: \"true {0}\"}}",
+    ] {
+        let stubbed = text.replacen("\njobs:\n", &format!("\n{more}\njobs:\n"), 1);
+        assert_eq!(verify_job_problems(&stubbed), [key], "{more}");
+    }
 }
 
 /// The table that has `cargo test` compile every package outside the workspace

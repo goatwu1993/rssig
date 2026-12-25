@@ -12,7 +12,6 @@ that takes a task and reads only `take-task` meets neither:
   [the history](../harness-history.md);
 - a pull request that builds an answer listed under the history's "Answered,
   not yet on main" removes the row, whether or not it raises the version.
-  BUILD-T029 builds such an answer.
 
 ## The work
 
