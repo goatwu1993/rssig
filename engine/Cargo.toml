@@ -52,7 +52,8 @@ revocation-crosscheck = ["dep:webpki"]
 # fuzz target, and, with `verify-core` too, `fuzz_detect_markers`, format
 # detection's marker scan against the scans it replaced, for `detect_markers`,
 # `fuzz_tsa_name`, TSA-006's tsa name matcher on a built certificate, for
-# `match_tsa_name`, `fuzz_order_names`, the walk that puts a name's
+# `match_tsa_name`, `fuzz_algorithm_protection`, the reader of a
+# cmsAlgorithmProtect value, for `match_algorithm_protect`, `fuzz_order_names`, the walk that puts a name's
 # attributes in order against x509-cert's own reading, for `order_names`, and
 # `fuzz_written_names`, the reader of a scope's names against the same, for
 # `written_names`; and, without `verify-core` too, `fuzz_xml_steps`, the count

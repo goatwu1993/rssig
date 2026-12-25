@@ -35,7 +35,7 @@ was carried out by CMS-T009 (CMS-018, PR #291), F3 was carried out by PE-T005
 (PE-008, PR #294, which also corrected POLICY-002's and PE-004's Sources) and
 F4 was carried out by CMS-T011 (CMS-019, PR #302). F5 and F6 are settled by
 CMS-T013, F7 by CMS-T017 and F8 by CMS-T015, each answered by the owner on
-2026-12-23 ([cms-t013.md](cms-t013.md), CMS-008,
+2026-12-23 (CMS-023, CMS-008,
 [cms-t015.md](cms-t015.md)): each corrects the Sources of the entries it
 changes, and this task leaves those findings to them. F8 stays here if CMS-T015
 has not merged first: record CMS-003's departure as it stands then. Record
@@ -170,8 +170,7 @@ audit wrote it.
 
 ### F5. CMS-009's Sources misstate which attributes the references limit, and its owner decision rests on that
 
-- **In part done:** CMS-T022 replaced the Sources' wrong sentence; the choice
-  and "Decided by" are CMS-T013's.
+- **Finished:** by CMS-T022 (Sources) and CMS-T013 (CMS-023, "Decided by").
 - **Entry:** CMS-009 (Decided, acceptance).
 - **Checks:** 2 and 4.
 - **What is wrong:**
@@ -191,6 +190,7 @@ audit wrote it.
 
 ### F6. CMS-011 treats cmsAlgorithmProtect as opaque; Bouncy Castle verifies it
 
+- **Finished:** by CMS-T013, as CMS-023.
 - **Entry:** CMS-011 (Decided, acceptance).
 - **Checks:** 4 and 5.
 - **What is wrong:**

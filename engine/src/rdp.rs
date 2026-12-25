@@ -149,7 +149,7 @@ pub(crate) fn verify_budget(
                 )
                 .into());
             }
-            let timestamp = at(
+            let (timestamp, timestamp_guarded) = at(
                 verify_timestamp(&sd.certs, &signer, options, budget, false),
                 ErrorCode::InvalidTimestamp,
                 Stage::Timestamp,
@@ -171,6 +171,13 @@ pub(crate) fn verify_budget(
             } else {
                 None
             };
+            // Last, as in an Authenticode signature (CMS-023).
+            at(signer.guarded, ErrorCode::InvalidSignature, Stage::Cms)?;
+            at(
+                timestamp_guarded,
+                ErrorCode::InvalidTimestamp,
+                Stage::Timestamp,
+            )?;
             // One object for every signer that names this certificate
             // (LIMIT-T039).
             let certificate = signer.cert.object();

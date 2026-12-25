@@ -1090,6 +1090,10 @@ const CLI_GENERATORS: &[(&str, Generator)] = &[
         "cms_audit::write_attribute_placement",
         cms_audit::write_attribute_placement,
     ),
+    (
+        "cms_audit::write_guarded_attributes",
+        cms_audit::write_guarded_attributes,
+    ),
     ("cms_audit::write_signed_set", cms_audit::write_signed_set),
     (
         "cms_audit::write_attribute_order",
