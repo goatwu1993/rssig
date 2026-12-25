@@ -10,12 +10,13 @@
 //! (`ranked`), and webpki's final error is read back as the seam's
 //! `Decisive`: which rejection webpki kept, or which failure of its own.
 //! No rule of rssig's is applied here.
+use super::TrustCache;
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
-use crate::crypto::BudgetedAlgorithm;
 use crate::domain::{ErrorCode, Stage, VerificationError};
-use crate::verify::budget::Budget;
+#[cfg(test)]
+use crate::verify::budget::Tally;
 use alloc::{
     boxed::Box,
     format,
@@ -25,7 +26,7 @@ use alloc::{
 };
 use anyhow::Result;
 use core::time::Duration;
-use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm, TrustAnchor, UnixTime};
+use rustls_pki_types::{CertificateDer, TrustAnchor, UnixTime};
 use serde_json::{Value, json};
 
 /// The report webpki's error gets: the report every rssig path failure must
@@ -436,7 +437,7 @@ impl PathBuilder for Webpki {
             .collect()
     }
 
-    fn candidates<'a>(octets: &'a [CertificateDer<'a>], _: &Budget<'_>) -> Self::Candidates<'a> {
+    fn candidates<'a>(octets: &'a [CertificateDer<'a>], _: &TrustCache) -> Self::Candidates<'a> {
         octets
     }
 
@@ -447,15 +448,6 @@ impl PathBuilder for Webpki {
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
-        let algorithms: Vec<_> = request
-            .algorithms
-            .iter()
-            .map(|algorithm| BudgetedAlgorithm::new(*algorithm, request.budget))
-            .collect();
-        let algorithm_refs: Vec<&dyn SignatureVerificationAlgorithm> = algorithms
-            .iter()
-            .map(|a| a as &dyn SignatureVerificationAlgorithm)
-            .collect();
         let rejections = core::cell::RefCell::new(Vec::new());
         // The roots each anchor stands for, worked out once per anchor a
         // path ends at, not once per candidate.
@@ -492,7 +484,7 @@ impl PathBuilder for Webpki {
         // have the requested EKU before any search; any CA EKU that is
         // present must permit it.
         let path = signer.verify_for_usage(
-            &algorithm_refs,
+            request.algorithms,
             anchors,
             candidates,
             UnixTime::since_unix_epoch(Duration::from_secs(request.time)),
@@ -684,17 +676,17 @@ mod tests {
         let roots = [CertificateDer::from(
             &include_bytes!("../../../tests/fixtures/root.der")[..],
         )];
-        let budget = Budget::default();
+        let tally = Tally::default();
         let request = PathRequest {
             time: 1_800_000_000,
             usage: crate::trust::CODE_SIGNING,
-            budget: &budget,
+            tally: &tally,
             algorithms: crate::crypto::ALGORITHMS,
         };
         Webpki::search(
             &Webpki::signer(&signer).unwrap(),
             &Webpki::anchors(&roots).unwrap(),
-            &Webpki::candidates(&candidates, &budget),
+            &Webpki::candidates(&candidates, &TrustCache::default()),
             &request,
             check,
         )

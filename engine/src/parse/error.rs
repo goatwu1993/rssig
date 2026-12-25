@@ -223,8 +223,8 @@ impl CertificateLimit {
     /// As many as `der::Node::children` reads of any element.
     pub(crate) const FIELDS: usize = crate::der::MAX_CHILDREN;
 
-    /// `details.resource`, `limit`, `used` and `requested`, as a budget
-    /// counter names them.
+    /// `details.resource`, `limit`, `used` and `requested`, as the
+    /// refusal of a 65th report names them.
     #[cfg(feature = "verify-core")]
     pub(crate) fn refusal(self) -> (&'static str, usize, usize, usize) {
         match self {

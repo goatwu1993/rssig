@@ -65,9 +65,9 @@ about 09:40.
 
 ## Where to judge
 
-By reading where the counts are charged; no code exists yet. Under
+By reading where the reports are counted; no code exists yet. Under
 `--signatures any`, a rule that rejects sooner spares work
-([the budget effect](limit-t027.md#the-budget-effect)).
+([the budget effect](../verification-budgets.md#the-count-of-reports)).
 
 - CMS-019 judges placement inside each signer's verification
   (`check_placement`, `engine/src/cms.rs`). For a signature's own signer,
@@ -75,11 +75,10 @@ By reading where the counts are charged; no code exists yet. Under
   calls `verify_timestamp`, so a rule judged there spares the timestamp's work
   and its report.
 - So judge after the timestamp and the certificate path, so that nothing new
-  is accepted, or ask the owner for this rule.
-- LIMIT-T027 alone does not end the effect there: the count of 64 reports
-  stays.
+  is accepted, or ask the owner for this rule. The path's CRL limits
+  (LIMIT-011, LIMIT-012) fail the file, so sparing the path spares them too.
 - A token's signer and a countersignature are judged by the same
   `check_placement`, inside `token.verify` or `verify_countersigner` in
   `verify_timestamp`. The timestamp's report is counted by then, but a rule
-  there spares both certificate paths. Until LIMIT-T027 merges, judge their
-  attributes after both paths, or ask the owner for this rule.
+  there spares both certificate paths: judge their attributes after both, or
+  ask the owner for this rule.

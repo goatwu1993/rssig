@@ -7,14 +7,10 @@
 //! (`webpki_path.rs`), and any difference panics with a description of it.
 //! rssig's builder is authoritative: its result is the one returned, and the
 //! second run changes nothing. rssig's check, which decides revocation,
-//! retrieves CRLs, charges budgets and logs, runs once, for rssig's builder:
+//! retrieves CRLs and logs, runs once, for rssig's builder:
 //! each candidate that builder offered it is recorded with the verdict it
 //! gave, and the verdicts are replayed to the second builder, which must
-//! offer the same candidates in the same order. The second run charges a
-//! budget of its own, without limits, never the caller's. A search during
-//! which the caller's budget refused a charge is not compared: rssig's
-//! builder was then judged under limits the second run does not share. A
-//! refusal earlier in the same verification does not skip a later search.
+//! offer the same candidates in the same order. No search is skipped.
 //!
 //! Where rssig reads a certificate otherwise than webpki on purpose, the two
 //! builders differ by design: a predicted difference, typed
@@ -67,19 +63,22 @@
 //! reading (Ok or the error text), the anchors' reading, and every search:
 //! on success the accepted path (intermediates and the roots its anchor
 //! stands for); on failure the decisive failure, every rejection in order
-//! and the report; and either way the signature checks and hashed octets
-//! each builder charged itself, which decide when a verification's budget
-//! runs out.
+//! and the report; and either way the signatures each builder checked and
+//! the octets they are over (`counted`).
+use super::TrustCache;
 use super::path::{
     AcceptedPath, CandidatePath, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
 #[cfg(feature = "chain-harness")]
 use crate::report::DecodedCertificate;
-use crate::verify::budget::Budget;
+#[cfg(test)]
+use crate::verify::budget::Tally;
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::cell::{Cell, RefCell};
 use core::sync::atomic::{AtomicUsize, Ordering};
-use rustls_pki_types::CertificateDer;
+use rustls_pki_types::{
+    AlgorithmIdentifier, CertificateDer, InvalidSignature, SignatureVerificationAlgorithm,
+};
 
 /// What the differential has compared: in this process (`counts`) or on
 /// this thread (`thread_counts`, with `std`).
@@ -96,9 +95,6 @@ pub struct Counts {
     pub accepted: usize,
     /// Searches both builders failed alike.
     pub rejected: usize,
-    /// Searches not compared because the caller's budget refused a charge
-    /// during rssig's builder's.
-    pub skipped: usize,
     /// Searches with a predicted difference (`PredictedDifference`): a
     /// candidate read otherwise (PATH-027, PATH-045), or a signer, candidate or root
     /// that meets a name-constraint rule of rssig's search (PATH-022, PATH-023,
@@ -133,8 +129,6 @@ pub enum Compared {
     Accepted,
     /// Both searches failed alike.
     Rejected,
-    /// The caller's budget refused a charge during rssig's builder's search.
-    Skipped,
     /// A certificate or root had a predicted difference (PATH-027, PATH-022, PATH-023,
     /// PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), and webpki did as predicted.
     Predicted,
@@ -148,7 +142,6 @@ impl Counts {
         anchors: 0,
         accepted: 0,
         rejected: 0,
-        skipped: 0,
         predicted: 0,
         predicted_accepted: 0,
         predicted_signers: 0,
@@ -188,7 +181,6 @@ static SIGNERS: AtomicUsize = AtomicUsize::new(0);
 static ANCHORS: AtomicUsize = AtomicUsize::new(0);
 static ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 static REJECTED: AtomicUsize = AtomicUsize::new(0);
-static SKIPPED: AtomicUsize = AtomicUsize::new(0);
 static PREDICTED: AtomicUsize = AtomicUsize::new(0);
 static PREDICTED_ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 static PREDICTED_SIGNERS: AtomicUsize = AtomicUsize::new(0);
@@ -202,7 +194,6 @@ pub fn counts() -> Counts {
         anchors: ANCHORS.load(Ordering::Relaxed),
         accepted: ACCEPTED.load(Ordering::Relaxed),
         rejected: REJECTED.load(Ordering::Relaxed),
-        skipped: SKIPPED.load(Ordering::Relaxed),
         predicted: PREDICTED.load(Ordering::Relaxed),
         predicted_accepted: PREDICTED_ACCEPTED.load(Ordering::Relaxed),
         predicted_signers: PREDICTED_SIGNERS.load(Ordering::Relaxed),
@@ -689,79 +680,82 @@ struct Offered {
     verdict: Result<(), PathRejection>,
 }
 
-/// The candidates rssig's builder offered rssig's check, in order, with its
-/// verdicts,
-/// and how many charges the caller's budget had refused when the search
-/// began.
-pub(super) struct Recording<'b> {
-    /// The caller's budget the search and rssig's check charge.
-    budget: &'b Budget<'b>,
-    offered: RefCell<Vec<Offered>>,
-    refusals: usize,
-    /// The caller's signature checks and hashed octets when the search began.
-    start: Charges,
-    /// What rssig's check charged of those during the search.
-    by_check: Cell<Charges>,
-}
-
-/// The two counters a builder charges its signature checks to: checks
-/// (`Budget::crypto`) and hashed octets (`Budget::hash_bytes`).
+/// The signatures one search checked, and the octets they are over.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Charges {
+pub(super) struct Checked {
     signatures: usize,
-    hashed: usize,
+    octets: usize,
 }
 
-impl Charges {
-    fn of(budget: &Budget<'_>) -> Self {
-        Self {
-            signatures: budget.crypto.used(),
-            hashed: budget.hash_bytes.used(),
-        }
-    }
-    fn since(self, earlier: Self) -> Self {
-        Self {
-            signatures: self.signatures - earlier.signatures,
-            hashed: self.hashed - earlier.hashed,
-        }
-    }
+/// A signature algorithm that counts what it is asked to check. Atomic, as
+/// an algorithm must be `Sync`.
+#[derive(Debug)]
+struct Counting<'a> {
+    algorithm: &'a dyn SignatureVerificationAlgorithm,
+    signatures: &'a AtomicUsize,
+    octets: &'a AtomicUsize,
 }
 
-impl<'b> Recording<'b> {
-    /// A recording of the search about to be made under `budget`.
-    pub(super) fn new(budget: &'b Budget<'b>) -> Self {
-        Self {
-            budget,
-            offered: RefCell::new(Vec::new()),
-            refusals: budget.refusals(),
-            start: Charges::of(budget),
-            by_check: Cell::new(Charges::default()),
-        }
+impl SignatureVerificationAlgorithm for Counting<'_> {
+    fn public_key_alg_id(&self) -> AlgorithmIdentifier {
+        self.algorithm.public_key_alg_id()
     }
-
-    /// Run rssig's check (`check`) on `candidate`, under the budget the
-    /// recording was made with, and record its verdict: what the check charges of the
-    /// builder's counters is set apart, so that the builder's own charges
-    /// can be compared ([`compare_search`]).
-    pub(super) fn checked(
+    fn signature_alg_id(&self) -> AlgorithmIdentifier {
+        self.algorithm.signature_alg_id()
+    }
+    fn verify_signature(
         &self,
-        candidate: &CandidatePath<'_>,
-        check: impl FnOnce() -> Result<(), PathRejection>,
-    ) -> Result<(), PathRejection> {
-        let before = Charges::of(self.budget);
-        let verdict = check();
-        let charged = Charges::of(self.budget).since(before);
-        let total = self.by_check.get();
-        self.by_check.set(Charges {
-            signatures: total.signatures + charged.signatures,
-            hashed: total.hashed + charged.hashed,
-        });
-        self.record(candidate, verdict)
+        key: &[u8],
+        message: &[u8],
+        signature: &[u8],
+    ) -> Result<(), InvalidSignature> {
+        self.signatures.fetch_add(1, Ordering::Relaxed);
+        self.octets.fetch_add(message.len(), Ordering::Relaxed);
+        self.algorithm.verify_signature(key, message, signature)
     }
+}
 
-    /// Record `verdict` for `candidate`, and hand it back. Only through
-    /// [`Recording::checked`], which sets apart what the check charged.
-    fn record(
+/// `search` with `request`, and the signatures it checked with the request's
+/// algorithms. Those rssig's check of a candidate makes are its own.
+pub(super) fn counted<T>(
+    request: &PathRequest<'_>,
+    search: impl FnOnce(&PathRequest<'_>) -> T,
+) -> (T, Checked) {
+    let (signatures, octets) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let counting: Vec<_> = request
+        .algorithms
+        .iter()
+        .map(|&algorithm| Counting {
+            algorithm,
+            signatures: &signatures,
+            octets: &octets,
+        })
+        .collect();
+    let algorithms: Vec<&dyn SignatureVerificationAlgorithm> = counting
+        .iter()
+        .map(|algorithm| algorithm as &dyn SignatureVerificationAlgorithm)
+        .collect();
+    let found = search(&PathRequest {
+        algorithms: &algorithms,
+        ..*request
+    });
+    let checked = Checked {
+        signatures: signatures.load(Ordering::Relaxed),
+        octets: octets.load(Ordering::Relaxed),
+    };
+    (found, checked)
+}
+
+/// The candidates rssig's builder offered rssig's check, in order, with its
+/// verdicts.
+#[derive(Default)]
+pub(super) struct Recording {
+    offered: RefCell<Vec<Offered>>,
+}
+
+impl Recording {
+    /// Record `verdict` for `candidate`, and hand it back.
+    pub(super) fn record(
         &self,
         candidate: &CandidatePath<'_>,
         verdict: Result<(), PathRejection>,
@@ -782,10 +776,8 @@ impl<'b> Recording<'b> {
 /// Run `B`'s search on what rssig's builder searched, through `candidates`
 /// that each builder run here reads for itself, replaying the
 /// recorded verdicts, and panic on any difference from `first`, rssig's
-/// builder's result, or in the signature checks and hashed octets the two
-/// builders charged themselves (rssig's check's own charges set apart). Nothing is compared when the caller's budget refused a
-/// charge during that search ([`Budget::refusals`] grew since [`Recording::new`]);
-/// that alone skips a search, and a refusal before it does not. A root that
+/// builder's result, or in the signatures the two builders checked (`checked`,
+/// from [`counted`]) and the octets they are over. A root that
 /// carries a unique identifier, which `B` refuses, is searched under without it
 /// (`rssig_path::webpki_roots`, PATH-045). The signer
 /// and the roots must already read alike ([`compare_signer`],
@@ -795,17 +787,10 @@ pub(super) fn compare_search<B: PathBuilder>(
     roots: &[CertificateDer<'static>],
     candidates: &[CertificateDer<'_>],
     request: &PathRequest<'_>,
-    recording: Recording<'_>,
+    recording: Recording,
     first: &Result<AcceptedPath, Box<SearchFailure>>,
+    checked: Checked,
 ) -> Compared {
-    assert!(
-        core::ptr::eq(request.budget, recording.budget),
-        "the recording was made under another budget than the search's"
-    );
-    if request.budget.refusals() != recording.refusals {
-        count(&SKIPPED, |c| &mut c.skipped);
-        return Compared::Skipped;
-    }
     let roots = &*super::rssig_path::webpki_roots(roots);
     if !PredictedDifference::of_search(signer.as_ref(), candidates, roots).is_empty() {
         if compare_predicted::<B>(signer, roots, candidates, request, recording) {
@@ -823,17 +808,12 @@ pub(super) fn compare_search<B: PathBuilder>(
         }
         return Compared::Predicted;
     }
-    // What rssig's builder charged itself: everything charged since the
-    // search began, but rssig's check's own.
-    let first_charges = Charges::of(request.budget)
-        .since(recording.start)
-        .since(recording.by_check.get());
-    let budget = Budget::unlimited();
+    #[cfg(test)]
+    let tally = Tally::default();
     let shadow = PathRequest {
-        time: request.time,
-        usage: request.usage,
-        budget: &budget,
-        algorithms: request.algorithms,
+        #[cfg(test)]
+        tally: &tally,
+        ..*request
     };
     let context = || {
         format!(
@@ -889,13 +869,16 @@ pub(super) fn compare_search<B: PathBuilder>(
         );
         expected.verdict.clone()
     };
-    let second = B::search(
-        &second_signer,
-        &second_anchors,
-        &B::candidates(candidates, &budget),
-        &shadow,
-        &replay,
-    );
+    let (second, second_checked) = counted(&shadow, |request| {
+        let candidates = B::candidates(candidates, &TrustCache::default());
+        B::search(
+            &second_signer,
+            &second_anchors,
+            &candidates,
+            request,
+            &replay,
+        )
+    });
     assert!(
         next.get() == offered.len(),
         "{DIFFERENCE}: it offers {} candidate(s), {FIRST} offered {} ({})",
@@ -903,20 +886,10 @@ pub(super) fn compare_search<B: PathBuilder>(
         offered.len(),
         context()
     );
-    // The result first, so a difference in it is named before the work
-    // charged for it.
+    // The result first, so a difference in it is named before the work done
+    // for it.
     let compared = compare_results(FIRST, first, &second, &context);
-    let second_charges = Charges::of(&budget);
-    assert!(
-        second_charges == first_charges,
-        "{DIFFERENCE}: it charges {} signature check(s) and {} hashed octet(s), {FIRST} {} \
-         and {} ({})",
-        second_charges.signatures,
-        second_charges.hashed,
-        first_charges.signatures,
-        first_charges.hashed,
-        context()
-    );
+    same_checks(FIRST, checked, second_checked, &context);
     match compared {
         Compared::Accepted => count(&ACCEPTED, |c| &mut c.accepted),
         Compared::Rejected => count(&REJECTED, |c| &mut c.rejected),
@@ -933,8 +906,7 @@ pub(super) fn compare_search<B: PathBuilder>(
 /// prediction searches first and `B` must offer its candidates in its
 /// order: each candidate rssig's builder offered gets the verdict rssig's
 /// check gave it, and one it never offered (its search ended first) passes,
-/// for both alike. Their results and the work each charged itself, on
-/// budgets of their own, must be equal.
+/// for both alike. Their results and the signatures each checked must be equal.
 ///
 /// Whether a search was compared: not for a signer read otherwise.
 fn compare_predicted<B: PathBuilder>(
@@ -942,7 +914,7 @@ fn compare_predicted<B: PathBuilder>(
     roots: &[CertificateDer<'static>],
     candidates: &[CertificateDer<'_>],
     request: &PathRequest<'_>,
-    recording: Recording<'_>,
+    recording: Recording,
 ) -> bool {
     use super::rssig_path::Prediction;
     if PredictedDifference::of(signer.as_ref()).is_some() {
@@ -971,68 +943,71 @@ fn compare_predicted<B: PathBuilder>(
             .find(|o| same_candidate(candidate, &o.intermediates, &o.anchor_roots))
             .map_or(Ok(()), |o| o.verdict.clone())
     };
-    let shadow = |budget| PathRequest {
-        time: request.time,
-        usage: request.usage,
-        budget,
-        algorithms: request.algorithms,
+    #[cfg(test)]
+    let tally = Tally::default();
+    let shadow = PathRequest {
+        #[cfg(test)]
+        tally: &tally,
+        ..*request
     };
     let reading = |what| format!("{DIFFERENCE}: {what} reads differently ({})", context());
-    let predicted_budget = Budget::unlimited();
     let predicted_offers = RefCell::new(Vec::new());
-    let predicted = Prediction::search(
-        &Prediction::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
-        &Prediction::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
-        &Prediction::candidates(candidates, &predicted_budget),
-        &shadow(&predicted_budget),
-        &|candidate| {
-            predicted_offers.borrow_mut().push((
-                candidate
-                    .intermediates
-                    .iter()
-                    .map(|der| der.as_ref().to_vec())
-                    .collect::<Vec<_>>(),
-                candidate.anchor_roots.clone(),
-            ));
-            oracle(candidate)
-        },
-    );
-    let predicted_offers = predicted_offers.into_inner();
-    let budget = Budget::unlimited();
-    let next = Cell::new(0usize);
-    let second = B::search(
-        &B::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
-        &B::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
-        &B::candidates(candidates, &budget),
-        &shadow(&budget),
-        &|candidate| {
-            let at = next.get();
-            next.set(at + 1);
-            let Some((intermediates, anchor_roots)) = predicted_offers.get(at) else {
-                panic!(
-                    "{DIFFERENCE}: it offers candidate {at}, where {PREDICTION} offers only {} \
-                     ({})",
-                    predicted_offers.len(),
-                    context()
-                );
-            };
-            assert!(
-                same_candidate(candidate, intermediates, anchor_roots),
-                "{DIFFERENCE}: candidate {at} is {}, {PREDICTION}'s is {} ({})",
-                describe(
-                    &candidate
+    let (predicted, predicted_checked) = counted(&shadow, |request| {
+        Prediction::search(
+            &Prediction::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
+            &Prediction::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
+            &Prediction::candidates(candidates, &TrustCache::default()),
+            request,
+            &|candidate| {
+                predicted_offers.borrow_mut().push((
+                    candidate
                         .intermediates
                         .iter()
                         .map(|der| der.as_ref().to_vec())
                         .collect::<Vec<_>>(),
-                    &candidate.anchor_roots
-                ),
-                describe(intermediates, anchor_roots),
-                context()
-            );
-            oracle(candidate)
-        },
-    );
+                    candidate.anchor_roots.clone(),
+                ));
+                oracle(candidate)
+            },
+        )
+    });
+    let predicted_offers = predicted_offers.into_inner();
+    let next = Cell::new(0usize);
+    let (second, second_checked) = counted(&shadow, |request| {
+        B::search(
+            &B::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
+            &B::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
+            &B::candidates(candidates, &TrustCache::default()),
+            request,
+            &|candidate| {
+                let at = next.get();
+                next.set(at + 1);
+                let Some((intermediates, anchor_roots)) = predicted_offers.get(at) else {
+                    panic!(
+                        "{DIFFERENCE}: it offers candidate {at}, where {PREDICTION} offers only {} \
+                     ({})",
+                        predicted_offers.len(),
+                        context()
+                    );
+                };
+                assert!(
+                    same_candidate(candidate, intermediates, anchor_roots),
+                    "{DIFFERENCE}: candidate {at} is {}, {PREDICTION}'s is {} ({})",
+                    describe(
+                        &candidate
+                            .intermediates
+                            .iter()
+                            .map(|der| der.as_ref().to_vec())
+                            .collect::<Vec<_>>(),
+                        &candidate.anchor_roots
+                    ),
+                    describe(intermediates, anchor_roots),
+                    context()
+                );
+                oracle(candidate)
+            },
+        )
+    });
     assert!(
         next.get() == predicted_offers.len(),
         "{DIFFERENCE}: it offers {} candidate(s), {PREDICTION} {} ({})",
@@ -1041,18 +1016,21 @@ fn compare_predicted<B: PathBuilder>(
         context()
     );
     compare_results(PREDICTION, &predicted, &second, &context);
-    let (predicted, second) = (Charges::of(&predicted_budget), Charges::of(&budget));
+    same_checks(PREDICTION, predicted_checked, second_checked, &context);
+    true
+}
+
+/// Panic unless the second builder checked the signatures `name`'s did.
+fn same_checks(name: &str, first: Checked, second: Checked, context: &dyn Fn() -> String) {
     assert!(
-        second == predicted,
-        "{DIFFERENCE}: it charges {} signature check(s) and {} hashed octet(s), {PREDICTION} {} \
-         and {} ({})",
+        second == first,
+        "{DIFFERENCE}: it checks {} signature(s) over {} octet(s), {name} {} over {} ({})",
         second.signatures,
-        second.hashed,
-        predicted.signatures,
-        predicted.hashed,
+        second.octets,
+        first.signatures,
+        first.octets,
         context()
     );
-    true
 }
 
 /// Whether `candidate` is the path of `intermediates` to `anchor_roots`.
@@ -1226,28 +1204,40 @@ pub(crate) fn compare_raw(
             return (Compared::Readings, Some(error));
         }
     };
-    let budget = Budget::default();
+    #[cfg(test)]
+    let tally = Tally::default();
     let request = PathRequest {
         time,
         usage,
-        budget: &budget,
         algorithms,
+        #[cfg(test)]
+        tally: &tally,
     };
-    let recording = Recording::new(&budget);
+    let recording = Recording::default();
     let offered = Cell::new(0);
-    let first = Rssig::search(
-        &first_signer,
-        &first_anchors,
-        &Rssig::candidates(&candidates, &budget),
+    let (first, checked) = counted(&request, |request| {
+        let candidates = Rssig::candidates(&candidates, &TrustCache::default());
+        Rssig::search(
+            &first_signer,
+            &first_anchors,
+            &candidates,
+            request,
+            &|candidate| {
+                let at = offered.get();
+                offered.set(at + 1);
+                recording.record(candidate, verdict(at))
+            },
+        )
+    });
+    let compared = compare_search::<Webpki>(
+        &signer,
+        &roots,
+        &candidates,
         &request,
-        &|candidate| {
-            let at = offered.get();
-            offered.set(at + 1);
-            recording.checked(candidate, || verdict(at))
-        },
+        recording,
+        &first,
+        checked,
     );
-    let compared =
-        compare_search::<Webpki>(&signer, &roots, &candidates, &request, recording, &first);
     (compared, first.err().map(|failure| failure.report))
 }
 

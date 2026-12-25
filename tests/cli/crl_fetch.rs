@@ -2270,7 +2270,7 @@ fn crl_fetch_by_certificate_a_body_past_the_retained_crl_cap_is_recorded_for_the
     let body = std::fs::read(base.join(format!("limit-fetch-{}-crls.pem", cap + 1))).unwrap();
     let (status, retrieval) = answer_the_signer_with(body);
     assert_eq!(status, 1);
-    // Taken and charged as a body, then not loaded.
+    // Taken as a body, then not loaded.
     assert_eq!(retrieval["artifacts"].as_array().unwrap().len(), 1);
     let failure = the_only_failure(&retrieval, "resource_limit_exceeded");
     assert_eq!(failure["details"]["resource"], "retrieval_crl_artifacts");

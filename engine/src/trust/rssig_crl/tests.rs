@@ -224,9 +224,8 @@ fn a_stand_in_that_does_not_encode_is_not_judged() {
     assert_eq!(stand_in_verdict(dated.to_der()), CrlReading::Admitted);
 }
 
-/// CRL-T094: a real CRL reaches the stand-in that does not encode, though
-/// no verification can hand `read` one (`stand_in_overflow_is_out_of_reach`
-/// in `revocation/tests.rs`). The helper's CRL is its own encoding, so it is not
+/// CRL-T094: a real CRL reaches the stand-in that does not encode, one of a
+/// library caller's store alone: a retrieved one is at most `MAX_CRL_BYTES`. The helper's CRL is its own encoding, so it is not
 /// `NotCanonical`, and its stand-in copy is 17 octets longer (the
 /// fixture's thisUpdate is a GeneralizedTime): it overflows der's length
 /// limit when the CRL is within 16 octets of it, the smallest CRL that can,
@@ -234,6 +233,8 @@ fn a_stand_in_that_does_not_encode_is_not_judged() {
 /// dropped in turn.
 #[test]
 fn a_crl_too_large_for_its_stand_in_is_not_judged_for_that() {
+    #[cfg(feature = "retrieval")]
+    const _: () = assert!(crate::retrieval::MAX_CRL_BYTES < DER_MAX - 16);
     assert!(matches!(
         base().tbs_cert_list.this_update,
         x509_cert::time::Time::GeneralTime(_)

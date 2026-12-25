@@ -460,9 +460,8 @@ An object is a decoding, not a verdict. Nothing in it checks a signature, a
 validity period or a revocation status, and a certificate that decodes is as
 untrusted as one a file carries.
 
-A verification runs under a budget that bounds its work (LIMIT-003).
-`from_der` and `inspect::certificate` run under none and set no limit on the
-length of the whole. The memory a decoding takes grows with the DER, and the report
+`from_der` and `inspect::certificate` set no limit on the
+length of the whole, and a verification sets none on that of its input but what a format has of its own (LIMIT-005). The memory a decoding takes grows with the DER, and the report
 `inspect::certificate` returns holds the DER again as hex, so a program that
 decodes DER it does not trust bounds its length first.
 
@@ -718,7 +717,7 @@ every rule (CMS-013), so this never accepts a signature that fails on its own.
 A primary envelope that does not parse, has an Authenticode SignedData
 version other than 1 (`MalformedCms`, CMS-010) or holds more than one
 SignerInfo (`MalformedCms` with `details.signer_infos`, CMS-017; RDP's may
-hold several), a container or format error and an exhausted budget fail the file
+hold several), a container or format error and a limit such as the 65th report (LIMIT-003) fail the file
 under both; a nested SignedData with more than one is that nested
 signature's own `MalformedCms`, as is a nested one of another version.
 Each bundle member applies the policy on its own. A PE certificate table
@@ -873,6 +872,31 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A verification counts its reports alone
+
+A verification keeps one total of its work, the 64 reports of a file
+(`details.resource` `reports`,
+[LIMIT-003](limit.md#limit-003-a-verification-examines-at-most-64-signatures-and-timestamps),
+LIMIT-T027). `resource_limit_exceeded` no longer names `cms_objects`,
+`cms_bytes`, `certificates`, `report_certificates`, `decoded_bytes`,
+`hash_bytes`, `containers`, `path_searches`, `path_work`,
+`name_constraint_comparisons`, `policy_steps` or `crypto_operations`, and a file
+refused for one of them alone now verifies if its signatures do. Each structure
+and each path search keeps its own limits.
+
+- `crl_signature_checks`, the 1,024 checks of CRL signatures in one path search
+  ([LIMIT-012](limit.md#limit-012-one-path-search-checks-at-most-1024-crl-signatures)),
+  is named where `crypto_operations` refused first. With a CRL source it
+  replaces a revocation found before it.
+- With a CRL source, a verification that ran out of a removed counter while it
+  used other keys' CRLs kept the revocation it had found (CRL-029). It now goes
+  on, so another path may verify, as it does without a source.
+- A bundle whose packages declare more than 256 MiB with it is `invalid_appx`
+  at `appx`, where it was `resource_limit_exceeded` (`decoded_bytes`).
+- No counter bounds the length of input: `verify` parses input over 128 MiB
+  that names a format, which may refuse it by a limit of its own (LIMIT-005). A caller that reads untrusted input bounds it first, as the command
+  does (LIMIT-005).
 
 #### An error names a certificate by its subject and SHA-256
 
@@ -1276,7 +1300,7 @@ The verification budget no longer has a `signers` counter, so
 `resource_limit_exceeded` never names it in `details.resource`. No result
 ever did: every signer checked is charged a report, and `reports` (64)
 refused before 128 signers could be counted
-([LIMIT-003](limit.md#limit-003-one-budget-bounds-a-verifications-work-and-a-refused-charge-fails-the-verification),
+([LIMIT-003](limit.md#limit-003-a-verification-examines-at-most-64-signatures-and-timestamps),
 LIMIT-T021). A consumer matching `signers` can drop it; `reports` is the
 counter that bounds signers.
 
@@ -2576,10 +2600,10 @@ was such a body is then no evidence (CRL-T120).
 A source that holds a body back and reports it as a failure for a limit of its
 own (a replay past its allowance, a body over the request's room, a response
 past 64 bodies) calls `response.note_unread_body(request, &body)` on the response
-it returns: the engine reads the body's CRL envelope for `request.issuer`, keeps
-what it claims, and charges the read to the work budget, so a body that may be
+it returns: the engine reads the body's CRL envelope for `request.issuer`, and keeps
+what it claims, so a body that may be
 the issuer's revoking CRL is not no evidence because the source would not return
-it (CRL-062, CRL-T118); `response.unread_bytes()` is what the engine will charge.
+it (CRL-062, CRL-T118); `response.unread_bytes()` is how many bytes were read so.
 `HttpCrlSource` does this for every kept body of the request's points that the
 call did not return.
 
@@ -2637,8 +2661,9 @@ Since LIMIT-T004 the engine's retrieval limits are no longer results either:
 (supplied roots and CRLs over the 32 MiB the store retains),
 `crl_response_entries` or `retrieval_crl_artifacts` appears only as an entry
 in `crl_retrieval.failures`, and the result is the verifier's with the
-evidence held (`revocation_unknown` in `limit-002-65-fetched-crls-are-not-loaded`). Only the
-LIMIT-T002 work budget still ends a run with `resource_limit_exceeded`.
+evidence held (`revocation_unknown` in `limit-002-65-fetched-crls-are-not-loaded`). Only a
+65th report (LIMIT-003), a ninth CRL signer (LIMIT-011) or a CRL signature check
+past 1,024 (LIMIT-012) still ends a run with `resource_limit_exceeded`.
 
 Report types (`rssig_engine::domain`), Rust and JSON:
 
@@ -2690,7 +2715,7 @@ remains an explicit policy and reports `chain_trusted: false`.
 | Area | Core boundary |
 | --- | --- |
 | Crypto/CMS | RustCrypto hashes, RSA, ECDSA, DER/X.509; owned data uses `alloc`. No RNG or OS entropy is needed for verification. |
-| Trust/CRLs | rssig's path builder and CRL reader, and rustls-pki-types with defaults disabled, use `alloc`; webpki is compiled only by the test-only features (CRL-T093). The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. A `TrustStore` shares its roots and CRLs through `alloc::sync::Arc`, so that a verification's path searches read each once (LIMIT-T029); like the budget's atomic counters, that needs a target with atomic pointers, which `thumbv7em-none-eabi` is. |
+| Trust/CRLs | rssig's path builder and CRL reader, and rustls-pki-types with defaults disabled, use `alloc`; webpki is compiled only by the test-only features (CRL-T093). The RustCrypto algorithm adapter remains the only crypto backend. `Duration` and `Cell` come from `core`. A `TrustStore` shares its roots and CRLs through `alloc::sync::Arc`, so that a verification's path searches read each once (LIMIT-T029); that needs a target with atomic pointers, which `thumbv7em-none-eabi` is. |
 | Timestamps | Pure DER parsing, digest/signature checks and caller-supplied Unix seconds. No clock or time-zone integration. |
 | Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`, and a signature's shared certificate lists, reports and subject from `alloc::sync::Arc` (LIMIT-T037, LIMIT-T039), which the trust store needs already. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
 | Dispatch | Bytes and optional UTF-8 filename hints require no filesystem. CLI path-extension handling lives in the application's `src/cli/verify.rs`. Disabled MSI/AppX dispatch returns `configuration` at `configuration`, never a successful integrity report. |
@@ -2739,9 +2764,9 @@ the `rssig-engine` and `rssig` packages at the host boundary. The
 engine keeps its feature-separated parser and verifier in one package; `no_std`
 parsing and verification depend on `rssig-engine` alone.
 
-Verification calls, including parsed-container APIs, share fixed [aggregate work
-budgets](verification-budgets.md) across signers, timestamps and bundle children.
-Budget exhaustion returns a typed failure without a partial success verdict.
+Verification calls, including parsed-container APIs, share one [count of 64
+reports](verification-budgets.md#the-count-of-reports) across signers, timestamps and bundle children.
+The 65th is a typed failure without a partial success verdict.
 
 The engine's optional `retrieval` feature adds `retrieval::CrlSource`,
 distribution-point discovery, and `verify_with_crl_source`; it has no

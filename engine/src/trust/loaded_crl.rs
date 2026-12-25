@@ -518,7 +518,7 @@ impl CrlContent {
     }
 
     /// [`signed_by`] for this CRL under `spki`, checked once for this CRL
-    /// and key (`signatures`). The caller charges the budget first and checks
+    /// and key (`signatures`). The caller counts the check first and reads
     /// `algorithm_accepted`.
     pub(super) fn signed_under(&self, spki: &Spki) -> Option<bool> {
         if let Some(outcome) = self.signatures.borrow().get(&spki.sha256) {

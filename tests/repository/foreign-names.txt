@@ -24,7 +24,6 @@ CRL_SIGNATURE_FAILURE
 GEN_X400
 HTTP_R_MAX_RESP_LEN_EXCEEDED
 IDP_INVALID
-NAME_CHECK_MAX
 OPENSSL_RSA_MAX_MODULUS_BITS
 OSSL_HTTP_DEFAULT_MAX_CRL_LEN
 SELF_SIGNED_CERT_IN_CHAIN
@@ -133,10 +132,8 @@ pe_verify_page_hash
 read_mini_stream
 script_digest_convert
 script_spc_sip_info_get
-signature_list_create
 verify_additional_hashes
 verify_content_member_digest
-verify_digests
 
 # libmspack
 cabd_read_headers
@@ -206,7 +203,6 @@ InformationReport
 InvalidArguments
 InvalidTestSuite
 MAX_REQUESTS
-SEARCH_WORK
 TestAssertionFailed
 TestSuite
 add_crl_typed
@@ -215,10 +211,18 @@ asked_issuers
 certificate_entries
 certificate_report_error
 check_host_limits
+cms_bytes
+cms_objects
+crypto_operations
+decoded_bytes
 from_system
 from_system_typed
+hash_bytes
 in_flight
 missing_next_update
+path_searches
+path_work
+report_certificates
 
 # the frontmatter of a skill
 when_to_use

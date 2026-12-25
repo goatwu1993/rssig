@@ -104,7 +104,7 @@ fn two_searches_read_a_crls_other_entries_once() {
         // signer is looked up on both, the carried root on the second.
         assert!(read <= 3 * A_LOOKUP, "{read} entries read");
     }
-    assert_eq!(budget.path_searches.used(), 2);
+    assert_eq!(budget.tally.searches.get(), 2);
     assert_eq!(indexed, OTHERS as usize + 2);
 }
 

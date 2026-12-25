@@ -1,13 +1,12 @@
 //! What the nested signatures that `any` sets aside whole cost (LIMIT-T052),
 //! those that do not parse and those of several SignerInfos (CMS-017): time,
-//! peak memory and the JSON of the result or the failure, with the counters of
-//! today's budget and with `reports` alone, which LIMIT-T027 keeps.
+//! peak memory and the JSON of the result or the failure.
 //! The files are built here, with public test-only keys, and never run.
 use super::{
     appx_fixtures::parts,
     bundle_report_figures::{
-        Fill, MIB, budget, bundle_of, finish, json, many_chains, minimal, names, peak,
-        processor_time, reset_peak,
+        Fill, MIB, bundle_of, finish, json, many_chains, minimal, names, peak, processor_time,
+        reset_peak,
     },
     signature_policy::{Sig, pe_content, signature},
     *,
@@ -15,7 +14,7 @@ use super::{
 use crate::{
     domain::{SignatureOutcome, SignaturePolicy, VerificationError},
     format::Format,
-    verify::verify_inner_budget,
+    verify::{budget::Budget, verify_inner_budget},
 };
 use std::collections::BTreeMap;
 
@@ -197,12 +196,12 @@ fn build(input: Input) -> (Vec<u8>, Format) {
     }
 }
 
-fn run(file: &[u8], format: Format, today: bool) -> Result<VerificationBundle, VerificationError> {
+fn run(file: &[u8], format: Format) -> Result<VerificationBundle, VerificationError> {
     let options = VerifyOptions {
         signatures: SignaturePolicy::Any,
         ..VerifyOptions::integrity_only(NOW)
     };
-    verify_inner_budget(file, &options, format, &budget(today)).map_err(|error| {
+    verify_inner_budget(file, &options, format, &Budget::default()).map_err(|error| {
         VerificationError::from_internal(
             error,
             crate::domain::ErrorCode::InternalError,
@@ -361,7 +360,7 @@ fn verify_apart(input: Input) {
     assert!(run.unwrap().success());
 }
 
-fn print_row(input: Input, today: bool, ends: &str) {
+fn print_row(input: Input, ends: &str) {
     let Ok(at) = std::env::var(FILE) else {
         return verify_apart(input);
     };
@@ -370,21 +369,20 @@ fn print_row(input: Input, today: bool, ends: &str) {
     reset_peak();
     let (before, spent) = (peak(), processor_time());
     let start = std::time::Instant::now();
-    let result = run(&file, format, today);
+    let result = run(&file, format);
     let (took, after) = (start.elapsed(), peak());
     let spent = processor_time() - spent;
     let size = result.as_ref().map_or_else(json, json);
     let ended = ending(&result);
     std::println!(
-        "row: {input:?} of {} octets, {}: file {:.1} KiB, {took:.2?} ({spent:.2} s of processor time), peak {} MiB ({} before), JSON {:.3} MiB, {ended}",
+        "row: {input:?} of {} octets: file {:.1} KiB, {took:.2?} ({spent:.2} s of processor time), peak {} MiB ({} before), JSON {:.3} MiB, {ended}",
         input.kind.der().len(),
-        if today { "today" } else { "only reports" },
         file.len() as f64 / 1024.0,
         after / 1024,
         before / 1024,
         size as f64 / MIB as f64,
     );
-    assert_eq!(ended, ends, "{input:?} today={today}");
+    assert_eq!(ended, ends, "{input:?}");
 }
 
 /// What signatures set aside whole cost, each line of a process of its
@@ -393,7 +391,7 @@ fn print_row(input: Input, today: bool, ends: &str) {
 /// Each row says how it ends ([`ending`]); the test fails, when every row has
 /// run, if one ends otherwise.
 ///
-/// LIMIT-T052's bound with only `reports` left, memory being what is added to
+/// LIMIT-T052's bound, memory being what is added to
 /// what was held before. A row of more than 63 ends as `reports` refuses it,
 /// or with its primary's failure; it, and a row of 63 of a [`SMALL`] kind,
 /// take at most 0.5 s of processor time, 16 MiB and 64 KiB of JSON. The other
@@ -408,18 +406,15 @@ fn print_row(input: Input, today: bool, ends: &str) {
 fn set_aside_figures() {
     const REPORTS: &str = "ResourceLimitExceeded (reports)";
     let mut rows = Vec::new();
-    let mut add = |kind, file, carriers, each, ends: [&str; 2]| {
+    let mut add = |kind, file, carriers, each, ends: &str| {
         let input = Input {
             kind,
             file,
             carriers,
             each,
         };
-        rows.extend(
-            [true, false].map(|today| (input, today, ends[usize::from(!today)].to_owned())),
-        );
+        rows.push((input, ends.to_owned()));
     };
-    let refused = |by: &str| format!("ResourceLimitExceeded ({by})");
     // A PE each of whose `carriers` that is judged fails, with these others.
     let failing = |carriers: usize, others: &str| {
         let own = "InvalidSignature (CMS signature verification: signature error)";
@@ -428,72 +423,43 @@ fn set_aside_figures() {
     for kind in SMALL {
         let why = kind.set_aside();
         let aside = format!("verifies; 63 {why}");
-        // As many as today's `cms_objects`, and as many as `reports` would
-        // allow were each charged one.
-        add(kind, File::Pe, 1, 63, [&aside; 2]);
+        // As many as `reports` allows.
+        add(kind, File::Pe, 1, 63, &aside);
         let whole = failing(1, &format!("63 {why}"));
-        add(kind, File::FailingPe, 1, 63, [&whole; 2]);
+        add(kind, File::FailingPe, 1, 63, &whole);
         // One attribute, whole; and one in each signature 64 reports allow.
-        let objects = &refused("cms_objects");
-        add(kind, File::Pe, 1, VALUES, [objects, REPORTS]);
-        // The largest of these files is read under neither.
-        let large = matches!(kind, Kind::ManySigners).then(|| refused("decoded_bytes"));
-        let first = large.as_ref().unwrap_or(objects);
-        add(kind, File::Pe, 64, VALUES, [first, REPORTS]);
+        add(kind, File::Pe, 1, VALUES, REPORTS);
+        add(kind, File::Pe, 64, VALUES, REPORTS);
         // The primary, the first carrier and 62 more; then the refusal, which
         // does not mask the primary's failure.
-        let most = |by| {
-            failing(
-                2,
-                &sorted([format!("62 {why}"), format!("1 {}", refused(by))]),
-            )
-        };
-        let today = large.clone().unwrap_or_else(|| most("cms_objects"));
-        add(
-            kind,
-            File::FailingPe,
-            64,
-            VALUES,
-            [&today, &most("reports")],
-        );
+        let most = failing(2, &sorted([format!("62 {why}"), format!("1 {REPORTS}")]));
+        add(kind, File::FailingPe, 64, VALUES, &most);
         // As many as the 4 MiB of the signature parts hold (APPX-014).
         let room = 4 * MIB - 64 * 2000;
         let most = (room / kind.der().len()).min(64 * VALUES);
         let carriers = most.div_ceil(VALUES);
-        add(kind, File::Package, 1, 63, [&aside; 2]);
+        add(kind, File::Package, 1, 63, &aside);
         let each = most / carriers;
-        add(kind, File::Package, carriers, each, [objects, REPORTS]);
+        add(kind, File::Package, carriers, each, REPORTS);
         let each = (most / 63).min(VALUES);
-        add(kind, File::Bundle(63), 1, each, [objects, REPORTS]);
+        add(kind, File::Bundle(63), 1, each, REPORTS);
     }
     // What one costs for its octets, whatever their number: as many as the
     // 4 MiB hold, and more of the last two in a PE.
     let why = Kind::LongAlgorithm.set_aside();
     let aside = format!("verifies; 1 {why}");
-    add(Kind::LongAlgorithm, File::Package, 1, 1, [&aside; 2]);
+    add(Kind::LongAlgorithm, File::Package, 1, 1, &aside);
     let whole = failing(1, &format!("1 {why}"));
-    add(Kind::LongAlgorithm, File::FailingPe, 1, 1, [&whole; 2]);
-    let octets = &refused("cms_bytes");
+    add(Kind::LongAlgorithm, File::FailingPe, 1, 1, &whole);
     for kind in [Kind::Certificates, Kind::DenseCertificates] {
         let why = kind.set_aside();
         let most = (4 * MIB - 5000) / kind.der().len();
         let aside = format!("verifies; {most} {why}");
-        add(
-            kind,
-            File::Package,
-            1,
-            most,
-            [&refused("certificates"), &aside],
-        );
+        add(kind, File::Package, 1, most, &aside);
         let aside = format!("verifies; 63 {why}");
-        add(kind, File::Pe, 1, 63, [octets, &aside]);
-        // Of the smaller, the primary is read before a counter refuses.
-        let today = match kind {
-            Kind::Certificates => octets.clone(),
-            _ => failing(1, &sorted([format!("1 {why}"), format!("1 {octets}")])),
-        };
+        add(kind, File::Pe, 1, 63, &aside);
         let whole = failing(1, &format!("63 {why}"));
-        add(kind, File::FailingPe, 1, 63, [&today, &whole]);
+        add(kind, File::FailingPe, 1, 63, &whole);
     }
     // The most memory for the octets, which the largest one decides; and the
     // same certificate where a signature that verifies holds it.
@@ -502,29 +468,15 @@ fn set_aside_figures() {
         let why = kind.set_aside();
         let aside = format!("verifies; 1 {why}");
         let whole = failing(1, &format!("1 {why}"));
-        let over = failing(1, &format!("1 {octets}"));
-        let today = if certificates == 1 {
-            [&aside, &whole]
-        } else {
-            [octets, &over]
-        };
-        add(kind, File::Pe, 1, 1, [today[0], &aside]);
-        add(kind, File::FailingPe, 1, 1, [today[1], &whole]);
-        let decoded = &refused("decoded_bytes");
-        let today = if certificates == 24 {
-            decoded
-        } else {
-            "verifies"
-        };
-        add(kind, File::VerifyingPe, 1, 0, [today, "verifies"]);
+        add(kind, File::Pe, 1, 1, &aside);
+        add(kind, File::FailingPe, 1, 1, &whole);
+        add(kind, File::VerifyingPe, 1, 0, "verifies");
     }
     if let Some(row) = given_row() {
-        let (input, today, ends) = &rows[row];
-        return print_row(*input, *today, ends);
+        let (input, ends) = &rows[row];
+        return print_row(*input, ends);
     }
-    let rows = rows
-        .iter()
-        .map(|(input, today, _)| format!("{input:?} today={today}"));
+    let rows = rows.iter().map(|(input, _)| format!("{input:?}"));
     each_row("tests::set_aside_figures::set_aside_figures", &chosen(rows));
 }
 
@@ -549,7 +501,7 @@ pub(super) fn carrying(values: Vec<u8>) -> Vec<u8> {
 #[test]
 fn a_signature_set_aside_whole_has_an_outcome_of_bounded_size() {
     let outcomes = |nested: &[Vec<u8>]| -> Vec<usize> {
-        let result = run(&carrying(nested.concat()), Format::Pe, false).unwrap();
+        let result = run(&carrying(nested.concat()), Format::Pe).unwrap();
         let outcomes = &result.signature_outcomes[1..];
         assert_eq!(
             (outcomes.len(), failed(outcomes)),
@@ -581,7 +533,7 @@ fn a_signature_set_aside_whole_has_an_outcome_of_bounded_size() {
         }
     }
     assert!(whole.len() > 1000, "{}", whole.len());
-    // As many a file as today's 64 CMS objects, and 64 reports, allow.
+    // As many a file as 64 reports allow.
     let longest = whole.chunks(63).flat_map(outcomes).max().unwrap();
     std::println!(
         "{} failures, the longest outcome {longest} octets",
@@ -589,11 +541,10 @@ fn a_signature_set_aside_whole_has_an_outcome_of_bounded_size() {
     );
 }
 
-/// LIMIT-003: without a PKCS#9 countersignature, `cms_objects` refuses a file
-/// of signatures set aside whole before `reports` could: each takes one CMS
-/// object, as the primary and its RFC 3161 token do.
+/// LIMIT-003: beside a signature alone 63 signatures set aside whole verify,
+/// and beside one with an RFC 3161 token 62; the next is the 65th report.
 #[test]
-fn signatures_set_aside_whole_without_a_countersignature_meet_cms_objects_first() {
+fn the_65th_report_is_a_signature_set_aside_whole_with_or_without_a_token() {
     for kind in [Kind::Empty, Kind::TwoSigners] {
         for (timestamped, most) in [(false, 63), (true, 62)] {
             let file = |count| {
@@ -603,12 +554,12 @@ fn signatures_set_aside_whole_without_a_countersignature_meet_cms_objects_first(
                     true => attach(base_pe(true), &timestamped_with(0, true, values), true),
                 }
             };
-            let result = run(&file(most), Format::Pe, true).unwrap();
+            let result = run(&file(most), Format::Pe).unwrap();
             assert_eq!(failed(&result.signature_outcomes), most);
             assert_eq!(result.signatures[0].timestamp.is_some(), timestamped);
-            let error = run(&file(most + 1), Format::Pe, true).unwrap_err();
+            let error = run(&file(most + 1), Format::Pe).unwrap_err();
             assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
-            assert_eq!(error.details["resource"], "cms_objects");
+            assert_eq!(error.details["resource"], "reports");
             assert_eq!(error.details["used"], 64);
         }
     }
@@ -617,10 +568,9 @@ fn signatures_set_aside_whole_without_a_countersignature_meet_cms_objects_first(
 /// LIMIT-003: a bundle and its packages share the count of signatures set
 /// aside whole: the bundle's signature, two packages' and one such signature
 /// nested in each are five, and the last is refused with room for four.
-/// `cms_objects`, which refuses first at its allowance, is out of reach.
 #[test]
 fn a_bundle_and_its_packages_share_the_count_of_signatures_set_aside_whole() {
-    use crate::verify::budget::{Budget, Counter};
+    use crate::verify::budget::Counter;
     for kind in [Kind::Empty, Kind::TwoSigners] {
         let (file, format) = build(Input {
             kind,
@@ -635,7 +585,7 @@ fn a_bundle_and_its_packages_share_the_count_of_signatures_set_aside_whole() {
         let run = |limit| {
             let budget = Budget {
                 reports: Counter::new("reports", limit),
-                ..budget(false)
+                ..Budget::default()
             };
             verify_inner_budget(&file, &options, format, &budget)
         };

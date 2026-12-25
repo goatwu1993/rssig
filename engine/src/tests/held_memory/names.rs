@@ -475,17 +475,17 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
     let token = |filling, stamp| -> Make {
         Box::new(move |octets| pe_stamped(tsa(filling, octets), stamp))
     };
-    type Ends = ([String; 2], Option<String>);
-    type Said = (String, Option<String>);
-    let short = |(ends, says): &Said| -> Ends { ([ends.clone(), ends.clone()], says.clone()) };
-    let refused = |counter: &str, (ends, says): &Said| -> Ends {
-        let limit = format!("ResourceLimitExceeded {counter}");
-        ([limit, ends.clone()], says.clone())
-    };
+    type Ends = (String, Option<String>);
     let mut rows: Vec<(String, usize, usize, Ends, Make)> = Vec::new();
-    let mut row = |what: &str, octets: usize, times: usize, ends: Ends, make: Make| {
+    let mut row = |what: &str, octets: usize, times: usize, ends: &Ends, make: Make| {
         let size = (octets * 10 / MB) as f64 / 10.0;
-        rows.push((format!("(l) {what}, {size} MB"), octets, times, ends, make));
+        rows.push((
+            format!("(l) {what}, {size} MB"),
+            octets,
+            times,
+            ends.clone(),
+            make,
+        ));
     };
     for filling in [
         Names,
@@ -497,102 +497,101 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         Directory(Shape::Pairs),
     ] {
         let what = format!("a PE signer of {filling:?}");
-        row(&what, 23 * MB, 15, short(&chain), pe_signer(filling));
+        row(&what, 23 * MB, 15, &chain, pe_signer(filling));
     }
-    for (megabytes, counter) in [(48, "decoded_bytes"), (127, "cms_bytes")] {
-        let ends = refused(counter, &chain);
+    for megabytes in [48, 127] {
         let make = pe_signer(Names);
-        row("a PE signer of Names", megabytes * MB, 15, ends, make);
+        row("a PE signer of Names", megabytes * MB, 15, &chain, make);
     }
     row(
         "a PE signer of OneRdn",
         23 * MB,
         40,
-        short(&chain),
+        &chain,
         pe_signer(OneRdn),
     );
     row(
         "a PE signer of EmptyPoints",
         23 * MB,
         15,
-        short(&nameless),
+        &nameless,
         pe_signer(EmptyPoints),
     );
     row(
         "a PE signer of Names for another usage",
         23 * MB,
         15,
-        short(&own_usage),
+        &own_usage,
         Box::new(move |octets| pe(other_usage(octets))),
     );
     row(
         "an MSI signer of Names for another usage",
         22 * MB,
         15,
-        short(&own_usage),
+        &own_usage,
         Box::new(move |octets| msi(other_usage(octets), &|_| vec![])),
     );
     row(
         "an MSI signer of Mappings",
         22 * MB,
         15,
-        short(&chain),
+        &chain,
         Box::new(|octets| msi(signer(Mappings, octets), &|_| vec![])),
     );
     row(
         "an RDP signer of Names",
         11 * MB,
         15,
-        short(&chain),
+        &chain,
         Box::new(|octets| rdp(signer(Names, octets))),
     );
     row(
         "an MSIX signer of Names",
         39 * MB / 10,
         15,
-        short(&chain),
+        &chain,
         Box::new(msix),
     );
     row(
         "a TSA of Names",
         31 * MB,
         15,
-        short(&stamp),
+        &stamp,
         token(Names, Stamp::Token),
     );
     row(
         "a TSA of Names, its tsa field another, integrity only",
         31 * MB,
         15,
-        short(&many),
+        &many,
         integrity(token(Names, Stamp::TokenOfDns)),
     );
     row(
         "a TSA of Names, its tsa field another, integrity only",
         100 * MB,
         15,
-        refused("cms_bytes", &many),
+        &many,
         integrity(token(Names, Stamp::TokenOfDns)),
     );
     row(
         "a TSA of a name compared, integrity only",
         31 * MB,
         15,
-        short(&mismatch),
+        &mismatch,
         integrity(token(Compared, Stamp::TokenOf(OTHER))),
     );
     row(
         "a TSA of a name compared, integrity only",
         127 * MB,
         15,
-        refused("cms_bytes", &mismatch),
+        &mismatch,
         integrity(token(Compared, Stamp::TokenOf(OTHER))),
     );
     row(
         "a TSA of a name compared, in an MSI, integrity only",
         126 * MB,
         15,
-        refused("cms_bytes", &mismatch),
+        &mismatch,
         integrity(Box::new(move |octets| {
             let der = tsa(Compared, octets);
             msi(plain(), &|value| {
@@ -607,30 +606,30 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
             &format!("32 RDP tokens that ask one TSA of {asked:?}, integrity only"),
             119 * MB / 10,
             15,
-            refused("decoded_bytes", &good),
+            &good,
             integrity(Box::new(move |octets| rdp_tokens(asked, octets, 32))),
         );
     }
     // The second verifies, with the most a file that does was found to hold.
-    for (megabytes, ends) in [(31, short(&good)), (127, refused("cms_bytes", &good))] {
+    for megabytes in [31, 127] {
         row(
             "a TSA of a name compared before the one that matches, integrity only",
             megabytes * MB,
             15,
-            ends,
+            &good,
             integrity(token(ComparedThenOther, Stamp::TokenOf(OTHER))),
         );
     }
     // One name, the token's `tsa` field but for its letters' case, so each is
     // half the file, and both are held. They verify.
-    for (megabytes, ends) in [(31, short(&good)), (127, refused("cms_bytes", &good))] {
+    for megabytes in [31, 127] {
         let what = "a TSA of a name that matches, integrity only";
         let make = integrity(Box::new(move |octets| {
             pe_stamped(tsa(Compared, octets / 2), Stamp::TokenOfSame(octets / 2))
         }));
-        row(what, megabytes * MB, 15, ends, make);
+        row(what, megabytes * MB, 15, &good, make);
     }
-    for (megabytes, ends) in [(31, short(&good)), (126, refused("cms_bytes", &good))] {
+    for megabytes in [31, 126] {
         let what = "a TSA of a name that matches, in an MSI, integrity only";
         let make = integrity(Box::new(move |octets| {
             let der = tsa(Compared, octets / 2);
@@ -638,7 +637,7 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
                 vec![stamped(&der, value, Stamp::TokenOfSame(octets / 2))]
             })
         }));
-        row(what, megabytes * MB, 15, ends, make);
+        row(what, megabytes * MB, 15, &good, make);
     }
     // In an MSI, which holds more for its signature than a PE does: one that
     // verifies, and one whose RDN is judged and held.
@@ -648,14 +647,14 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         "an MSI signer of Names, integrity only",
         126 * MB,
         15,
-        refused("cms_bytes", &good),
+        &good,
         integrity(msi_signer(Names)),
     );
     row(
         "an MSI signer of OneRdn",
         126 * MB,
         40,
-        refused("cms_bytes", &chain),
+        &chain,
         msi_signer(OneRdn),
     );
     // As long as a file can hold: the most names whose digests are kept, and a
@@ -664,7 +663,7 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         "a TSA of short names, in an MSI, integrity only",
         126 * MB,
         15,
-        refused("cms_bytes", &good),
+        &good,
         integrity(Box::new(|octets| {
             let der = Asked::ShortNames.authority(octets, 1);
             let field = |id: &Identity, value: &[u8]| {
@@ -679,7 +678,7 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         "a TSA of a compared OneRdn, in an MSI, integrity only",
         126 * MB,
         40,
-        refused("cms_bytes", &mismatch),
+        &mismatch,
         integrity(Box::new(move |octets| {
             let der = tsa(OneRdn, octets);
             msi(plain(), &|value| {
@@ -691,28 +690,28 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         "a countersigner of Names",
         23 * MB,
         15,
-        short(&stamp),
+        &stamp,
         token(Names, Stamp::Countersignature),
     );
     row(
         "a nested signer of Names, under any",
         20 * MB,
         15,
-        short(&("verifies, 1 CertificateChainInvalid".to_owned(), None)),
+        &("verifies, 1 CertificateChainInvalid".to_owned(), None),
         Box::new(|octets| nested(signer(Names, octets))),
     );
     row(
         "64 chains of seven and a root of Uris",
         64 * 7 * ROOM,
         15,
-        refused("hash_bytes", &good),
+        &good,
         Box::new(|_| full_chains()),
     );
     row(
         "an unused certificate of Names",
         48 * MB,
         15,
-        refused("decoded_bytes", &good),
+        &good,
         Box::new(|octets| {
             let der = plain();
             let mut other = Cert::leaf("another", 5, "R", 3);
@@ -728,7 +727,7 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         "a PE signer of Names, integrity only",
         48 * MB,
         15,
-        refused("decoded_bytes", &good),
+        &good,
         integrity(pe_signer(Names)),
     );
     rows.into_iter()

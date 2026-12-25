@@ -865,7 +865,6 @@ mod tsa_name {
     use super::*;
     use crate::domain::{ErrorCode, Stage};
     use crate::report::DecodedCertificate;
-    use crate::verify::budget::{Budget, Counter};
     use crate::verify::timestamp::check_tsa_name;
 
     /// `tsa_identity()`'s certificate, with a subjectAltName holding `names`
@@ -913,7 +912,6 @@ mod tsa_name {
         check_tsa_name(
             &tlv(0xa0, general_names),
             &DecodedCertificate::from_certificate(cert.clone()),
-            &Budget::default(),
         )
     }
 
@@ -1193,8 +1191,8 @@ mod tsa_name {
 
     /// TSA-006 by reading each subjectAltName and comparing each name as it comes,
     /// decoded whole: what `check_tsa_name` did before LIMIT-T068, but for the
-    /// mismatch report. Its failure's text and what it charges.
-    fn reading_each(field: &[u8], cert: &DecodedCertificate, charged: &mut usize) -> Judged {
+    /// mismatch report. Its failure's text.
+    fn reading_each(field: &[u8], cert: &DecodedCertificate) -> Judged {
         use crate::trust::{CanonicalName, subject_alt_name_decodes};
         use x509_cert::ext::pkix::name::GeneralName;
         let directory = |node: der::Node<'_>| {
@@ -1213,13 +1211,9 @@ mod tsa_name {
             return Err(Some("TSTInfo tsa is not a GeneralName".into()));
         }
         let wanted = directory(name);
-        let mut same = |wanted: &CanonicalName, other: &CanonicalName| {
-            *charged += wanted.der().len() + other.der().len();
-            wanted.matches(other)
-        };
         if let Some(wanted) = &wanted {
             let subject = crate::universal_string::name_der(&cert.tbs_certificate.subject);
-            if same(wanted, &CanonicalName::new(subject.unwrap())) {
+            if wanted.matches(&CanonicalName::new(subject.unwrap())) {
                 return Ok(());
             }
         }
@@ -1235,7 +1229,7 @@ mod tsa_name {
             let entries = der::one(value, 0x30).unwrap().children();
             for entry in entries.map_err(|error| Some(error.to_string()))? {
                 if match (&wanted, directory(entry)) {
-                    (Some(wanted), Some(entry)) => same(wanted, &entry),
+                    (Some(wanted), Some(entry)) => wanted.matches(&entry),
                     _ => entry.full == name.full,
                 } {
                     return Ok(());
@@ -1249,8 +1243,7 @@ mod tsa_name {
     type Judged = Result<(), Option<String>>;
 
     /// LIMIT-T068: what is kept of a certificate's names answers as reading each of
-    /// them for the token does (`reading_each`): the match, the failure, what is
-    /// charged, and from what limit of `decoded_bytes` on it is refused.
+    /// them for the token does (`reading_each`): the match and the failure.
     #[test]
     fn the_kept_names_answer_as_reading_each_does() {
         let rdn = |attributes: &[Vec<u8>]| tlv(0x31, &attributes.concat());
@@ -1325,23 +1318,8 @@ mod tsa_name {
             for wanted in &fields {
                 let field = tlv(0xa0, wanted);
                 let what = format!("{wanted:02x?} of {at}");
-                let mut charged = 0;
-                let expected = reading_each(&field, &shared, &mut charged);
-                // What a mismatch charges for its report.
-                let report = match expected {
-                    Err(None) => 2 * wanted.len() + 8 * shared.der().len(),
-                    _ => 0,
-                };
-                let judged = |limit| {
-                    let budget = Budget {
-                        decoded_bytes: Counter::new("decoded_bytes", limit),
-                        ..Budget::default()
-                    };
-                    let result = check_tsa_name(&field, &shared, &budget);
-                    (result, budget.decoded_bytes.used())
-                };
-                let (result, used) = judged(1 << 30);
-                assert_eq!(used, charged + report, "{what}");
+                let expected = reading_each(&field, &shared);
+                let result = check_tsa_name(&field, &shared);
                 match (&expected, result) {
                     (Ok(()), result) => result.unwrap_or_else(|error| panic!("{what}: {error}")),
                     (Err(None), result) => {
@@ -1358,15 +1336,6 @@ mod tsa_name {
                         };
                         assert_eq!(error.chain().count(), causes, "{what}");
                     }
-                }
-                let refused = |limit| {
-                    let error = judged(limit).0.err()?;
-                    let error = error.downcast_ref::<VerificationError>()?;
-                    Some(error.code == ErrorCode::ResourceLimitExceeded)
-                };
-                assert_ne!(refused(charged + report), Some(true), "{what}");
-                if charged + report > 0 {
-                    assert_eq!(refused(charged + report - 1), Some(true), "{what}");
                 }
             }
         }
@@ -1386,91 +1355,13 @@ mod tsa_name {
         // that RDN again as its digest is made.
         let field = |name: &[u8]| {
             elements::take();
-            check_tsa_name(&tlv(0xa0, name), &cert.clone(), &Budget::default()).unwrap();
+            check_tsa_name(&tlv(0xa0, name), &cert.clone()).unwrap();
             elements::take().1
         };
         let first = field(&names[7]);
         let later: Vec<_> = names.iter().map(|name| field(name)).collect();
         assert_eq!(later, [&[2; 8][..], &[0]].concat());
         assert_eq!(first, 2 + 8 * 3 + 1);
-    }
-
-    /// Every name comparison is charged to the budget, so many directoryNames
-    /// in the subjectAltName cannot make a large `tsa` Name cost unbounded
-    /// work.
-    #[test]
-    fn name_comparisons_are_charged_to_the_budget() {
-        let wanted = directory_name("CN=rssig alternative TSA");
-        let others: Vec<Vec<u8>> = (0..64)
-            .map(|i| directory_name(&format!("CN=rssig TSA {i}")))
-            .chain([wanted.clone()])
-            .collect();
-        let cert = certificate(Some(&others));
-        check(&wanted, &cert).unwrap();
-        let budget = Budget {
-            decoded_bytes: Counter::new("decoded_bytes", 64 * wanted.len()),
-            ..Budget::default()
-        };
-        let error = check_tsa_name(
-            &tlv(0xa0, &wanted),
-            &DecodedCertificate::from_certificate(cert),
-            &budget,
-        )
-        .unwrap_err();
-        let error = error.downcast_ref::<VerificationError>().unwrap();
-        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    }
-
-    /// The mismatch report's hex `tsa_name` is charged too: a budget that
-    /// covers the certificate's report but not the hex is exceeded.
-    #[test]
-    fn a_mismatch_charges_the_reported_name_to_the_budget() {
-        use ::der::Encode;
-        let cert = certificate(None);
-        let name = tlv(0x82, &[b'a'; 100]);
-        let certificate_charge = 8 * cert.to_der().unwrap().len();
-        let run = |limit| {
-            let budget = Budget {
-                decoded_bytes: Counter::new("decoded_bytes", limit),
-                ..Budget::default()
-            };
-            let error = check_tsa_name(
-                &tlv(0xa0, &name),
-                &DecodedCertificate::from_certificate(cert.clone()),
-                &budget,
-            )
-            .unwrap_err();
-            error.downcast_ref::<VerificationError>().unwrap().code
-        };
-        assert_eq!(
-            run(certificate_charge + 2 * name.len()),
-            ErrorCode::InvalidTimestamp
-        );
-        assert_eq!(
-            run(certificate_charge + 2 * name.len() - 1),
-            ErrorCode::ResourceLimitExceeded
-        );
-    }
-
-    /// The mismatch error reports the TSA certificate, so it charges the
-    /// certificate's bytes as the success path does; a match reports nothing
-    /// and a dNSName compares nothing it charges.
-    #[test]
-    fn a_mismatch_charges_the_reported_certificate_to_the_budget() {
-        let dns = tlv(0x82, b"tsa.example.invalid");
-        let cert = certificate(Some(std::slice::from_ref(&dns)));
-        let budget = |limit| Budget {
-            decoded_bytes: Counter::new("decoded_bytes", limit),
-            ..Budget::default()
-        };
-        let cert = DecodedCertificate::from_certificate(cert);
-        check_tsa_name(&tlv(0xa0, &dns), &cert, &budget(0)).unwrap();
-        // Enough for the hex name, not for the certificate.
-        let other = tlv(0x82, b"other.example.invalid");
-        let error =
-            check_tsa_name(&tlv(0xa0, &other), &cert, &budget(2 * other.len())).unwrap_err();
-        let error = error.downcast_ref::<VerificationError>().unwrap();
-        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
     }
 }
 

@@ -74,6 +74,8 @@ use crate::domain::{
 };
 use crate::report::DecodedCertificate;
 use crate::verify::budget::Budget;
+#[cfg(test)]
+use crate::verify::budget::Tally;
 pub(crate) use alternative_names::directory_name;
 use anyhow::{Context, Result};
 pub(crate) use cache::TrustCache;
@@ -81,9 +83,7 @@ use core::time::Duration;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 #[cfg(all(test, feature = "verify"))]
 pub(crate) use extensions::subject_alt_name_decodes;
-use extensions::{
-    ExtensionDefect, charge_extensions, extension_defect_error, with_extension_defect,
-};
+use extensions::{ExtensionDefect, extension_defect_error, with_extension_defect};
 pub(crate) use listed_points::CertificateScope;
 #[cfg(test)]
 pub(crate) use loaded_crl::mark_crl_number_critical;
@@ -153,19 +153,6 @@ pub(crate) const MAX_REFUSED_PER_ISSUER: usize = 64;
 /// The blocks one marker stands for (CRL-061) before it is never cleared.
 #[cfg(feature = "retrieval")]
 pub(crate) const MAX_BLOCKS_PER_MARKER: usize = 64;
-/// The path searches one verification may make (LIMIT-T015): the allowances
-/// below are this many searches' worth of each limit one search has.
-pub(crate) const MAX_SEARCHES: usize = 64;
-/// The issuers one verification's searches may try together: `MAX_SEARCHES`
-/// searches' path-build calls (LIMIT-T015).
-pub(crate) const MAX_PATH_WORK: usize = MAX_SEARCHES * rssig_path::MAX_PATH_BUILD_CALLS;
-/// The name-constraint subtrees one verification's searches may read
-/// together (LIMIT-T015).
-pub(crate) const MAX_NAME_CONSTRAINT_COMPARISONS: usize =
-    MAX_SEARCHES * rssig_path::MAX_NAME_CONSTRAINT_COMPARISONS;
-/// The policy steps one verification's searches may take together
-/// (LIMIT-T015, PATH-029).
-pub(crate) const MAX_POLICY_STEPS: usize = MAX_SEARCHES * policy::MAX_POLICY_VISITS;
 
 pub(crate) const CODE_SIGNING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 3];
 pub(crate) const TIME_STAMPING: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 8];
@@ -328,7 +315,7 @@ impl TrustStore {
     /// have kept them, so a CRL the store holds, or loaded from another body,
     /// is not held against the issuer: a block whose SHA-256 is one of the
     /// held CRLs' is left out of its marker, and a marker left with no block
-    /// goes. Hashes the held CRLs, which the caller charges.
+    /// goes. Hashes the held CRLs.
     #[cfg(feature = "retrieval")]
     pub(crate) fn note_unread_markers(&mut self, markers: &[RefusedCrl]) {
         let held: Vec<Vec<u8>> = self
@@ -346,11 +333,6 @@ impl TrustStore {
             }
             note_refused_in(&mut self.refused, marker);
         }
-    }
-    /// The bytes of the CRLs held, which hashing them is charged for.
-    #[cfg(feature = "retrieval")]
-    pub(crate) fn crl_encoded_len(&self) -> usize {
-        self.crls.iter().map(|crl| crl.len()).sum()
     }
     /// [`note_refused_in`] on this store's markers.
     #[cfg(all(test, feature = "retrieval"))]
@@ -383,13 +365,11 @@ impl TrustStore {
     /// before any path is built. A format that reads the signer's extensions
     /// before `verify` calls this first. Without a configured root it reports
     /// `untrusted_root`, as `verify` does, so that comes first for every
-    /// format; RDP's `verify_trust` asks `verify` itself then, to charge the
-    /// same budget.
-    pub(crate) fn check_signer(&self, leaf: &DecodedCertificate, budget: &Budget) -> Result<()> {
+    /// format; RDP's `verify_trust` asks `verify` itself then.
+    pub(crate) fn check_signer(&self, leaf: &DecodedCertificate) -> Result<()> {
         if self.roots.is_empty() {
             return Err(no_trust_anchors().into());
         }
-        charge_extensions(leaf, budget)?;
         let Some(defect) = leaf.scope().defect(leaf) else {
             return Ok(());
         };
@@ -420,17 +400,12 @@ impl TrustStore {
             critical_tsa_eku,
             absent_eku,
         } = request;
-        // The search is counted before anything else is judged; the work it
-        // does is charged as it is done (LIMIT-T015).
-        budget.path_searches.charge(1)?;
-        budget.certificate_bytes(certificates)?;
-        budget
-            .report_certificates
-            .charge(certificates.len() + self.roots.len())?;
+        #[cfg(test)]
+        Tally::add(&budget.tally.searches, 1);
         if self.roots.is_empty() {
             return Err(no_trust_anchors().into());
         }
-        self.check_signer(leaf, budget)?;
+        self.check_signer(leaf)?;
         let requirements = SignerRequirements::check(
             leaf,
             eku,
@@ -453,7 +428,6 @@ impl TrustStore {
         #[cfg(feature = "path-differential")]
         differential::compare_signer::<webpki_path::Webpki, _>(&leaf_der, &signer);
         let signer = signer?;
-        self.charge_loaded(budget)?;
         // What depends on the store alone is read once for the verification
         // (LIMIT-T029).
         let roots = budget.trust.roots(&self.roots);
@@ -510,7 +484,7 @@ impl TrustStore {
             crls: &crls,
             crl_signers: crl_signer::CrlSigners::new(
                 &held,
-                Builder::candidates(&intermediates, budget),
+                Builder::candidates(&intermediates, &budget.trust),
                 &anchors,
             ),
             refused: loading::RefusedCrls {
@@ -530,8 +504,9 @@ impl TrustStore {
         let request = path::PathRequest {
             time: requirements.validation_time,
             usage: eku,
-            budget,
             algorithms: ALGORITHMS,
+            #[cfg(test)]
+            tally: &budget.tally,
         };
         // Before the first request a path that ends at an undecodable root is
         // passed over, and the first such is kept for when no other passes.
@@ -551,14 +526,20 @@ impl TrustStore {
         // Test builds only: what rssig's check said of each candidate,
         // replayed to webpki below.
         #[cfg(feature = "path-differential")]
-        let recording = differential::Recording::new(budget);
+        let recording = differential::Recording::default();
         let candidates = &evaluator.crl_signers.candidates;
-        let path = Builder::search(&signer, &anchors, candidates, &request, &|candidate| {
-            #[cfg(feature = "path-differential")]
-            return recording.checked(candidate, || check(candidate));
-            #[cfg(not(feature = "path-differential"))]
-            check(candidate)
-        });
+        let search = |request: &path::PathRequest<'_>| {
+            Builder::search(&signer, &anchors, candidates, request, &|candidate| {
+                #[cfg(feature = "path-differential")]
+                return recording.record(candidate, check(candidate));
+                #[cfg(not(feature = "path-differential"))]
+                check(candidate)
+            })
+        };
+        #[cfg(feature = "path-differential")]
+        let (path, checked) = differential::counted(&request, search);
+        #[cfg(not(feature = "path-differential"))]
+        let path = search(&request);
         // Test builds only: webpki must search alike. rssig's builder's
         // result is the one used.
         #[cfg(all(test, feature = "path-differential"))]
@@ -571,14 +552,12 @@ impl TrustStore {
             &request,
             recording,
             &path,
+            checked,
         );
         #[cfg(all(test, feature = "path-differential"))]
         differential::SPENT.with(|spent| spent.set(spent.get() + compared_from.elapsed()));
-        budget.crypto.check()?;
-        budget.check_path()?;
         // A CRL signer that could not be tried may have signed a CRL that
         // lists a certificate (LIMIT-011).
-        budget.path_searches.check()?;
         evaluator.crl_signers.tried.check()?;
         // Nor is what a CRL lists whose signature was not checked (LIMIT-012).
         evaluator.crl_signers.signature_checks.check()?;
@@ -593,8 +572,6 @@ impl TrustStore {
         // them is as much as the file has certificates: it is not held while
         // the result is made.
         drop(evaluator.crl_signers);
-        budget.hash_bytes.check()?;
-        budget.decoded_bytes.check()?;
         if path.is_err()
             && let Some(index) = passed_over.get()
             && let Some(error) = Self::undecodable_root(index, &roots, &requirements, leaf)?
@@ -707,22 +684,6 @@ impl TrustStore {
             .about(leaf)
             .detail("required_eku", requirements.eku_oid.to_string());
         Ok(Some(requirements.lifetime_details(error)))
-    }
-
-    /// Charge the loaded roots and CRLs to the hash and decode budgets.
-    fn charge_loaded(&self, budget: &Budget) -> Result<()> {
-        let loaded = self
-            .roots
-            .iter()
-            .map(|root| root.as_ref().len())
-            .chain(self.crls.iter().map(|crl| crl.len()));
-        for len in loaded {
-            for _ in 0..8 {
-                budget.hash_bytes.charge(len)?;
-                budget.decoded_bytes.charge(len)?;
-            }
-        }
-        Ok(())
     }
 
     /// The loaded CRLs whose issuer could be on a chain through

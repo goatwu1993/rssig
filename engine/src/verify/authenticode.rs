@@ -23,11 +23,6 @@ pub(super) fn verify_container(
     container: Container<'_, '_>,
 ) -> Result<VerificationBundle> {
     let budget = Budget::default();
-    budget.container(bytes)?;
-    #[cfg(feature = "appx")]
-    if matches!(container, Container::Appx(_)) {
-        budget.appx(bytes)?;
-    }
     super::with_crls(
         verify_container_budget(bytes, options, format, container, &budget, TOP_LEVEL)?,
         options,
@@ -56,19 +51,9 @@ pub(super) fn verify_container_budget(
     let signature = container.signature()?;
     walk.start_primary();
     match cms_der(&signature, format) {
-        Ok(der) => verify_signature(
-            der,
-            &mut container,
-            options,
-            0,
-            None,
-            &mut walk,
-            budget,
-            bytes.len(),
-        )?,
+        Ok(der) => verify_signature(der, &mut container, options, 0, None, &mut walk, budget)?,
         Err(error) => walk.failed(0, None, error, true)?,
     }
-    budget.hash_bytes.charge(bytes.len())?;
     #[allow(unused_mut)]
     let mut verification = VerificationBundle {
         crl_retrieval: None,
@@ -261,7 +246,7 @@ impl Walk {
 
 /// Whether a failure with `code` is one signature's own, which `any` sets
 /// aside, rather than one that fails the file (POLICY-001, POLICY-013). A
-/// container or format error, an exhausted budget and any code not yet placed
+/// container or format error, a resource limit and any code not yet placed
 /// here fail the file; keep the match exhaustive so a new code is placed on
 /// purpose.
 fn own_failure(code: ErrorCode) -> bool {
@@ -358,10 +343,27 @@ pub(crate) fn log_signer(
     );
 }
 
+/// LIMIT-004: nested signatures are read to depth eight, the outer one's zero.
+fn nesting(depth: usize) -> Result<()> {
+    const DEEPEST: usize = 8;
+    if depth <= DEEPEST {
+        return Ok(());
+    }
+    Err(VerificationError::new(
+        ErrorCode::MalformedCms,
+        Stage::Cms,
+        "too many nested signatures",
+    )
+    .detail("resource", "nesting")
+    .detail("limit", DEEPEST)
+    .detail("used", depth - 1)
+    .detail("requested", 1)
+    .into())
+}
+
 /// Check the SignedData `bytes` at `depth`, which holds one signer
 /// (CMS-017), and then that signer's nested signatures, recording each
 /// outcome in `walk`.
-#[allow(clippy::too_many_arguments)] // Explicit shared budget and original input length across recursion.
 fn verify_signature(
     bytes: &[u8],
     container: &mut Container<'_, '_>,
@@ -370,21 +372,17 @@ fn verify_signature(
     parent: Option<usize>,
     walk: &mut Walk,
     budget: &Budget,
-    container_bytes: usize,
 ) -> Result<()> {
-    if let Err(error) = budget.depth(depth) {
+    if let Err(error) = nesting(depth) {
         return walk.failed(depth, parent, error, true);
     }
-    let mut sd = match (|| {
-        tagged(budget.cms(bytes), ErrorCode::MalformedCms, Stage::Cms)?;
-        // An Authenticode SignedData has version 1 (CMS-010), an envelope
-        // defect like any other, found before CMS-017's signer count.
-        tagged(
-            SignedData::parse(bytes),
-            ErrorCode::MalformedCms,
-            Stage::Cms,
-        )
-    })() {
+    // An Authenticode SignedData has version 1 (CMS-010), an envelope
+    // defect like any other, found before CMS-017's signer count.
+    let mut sd = match tagged(
+        SignedData::parse(bytes),
+        ErrorCode::MalformedCms,
+        Stage::Cms,
+    ) {
         Ok(sd) => sd,
         // Nested signatures live inside the primary envelope, so a primary
         // that does not parse fails the file (POLICY-001).
@@ -422,30 +420,13 @@ fn verify_signature(
         let (error, typed) = Walk::convert_as(untyped, error);
         (Box::new(error), typed)
     };
-    // The budget is charged for each signature as before, whether the
-    // container is digested again or its digest is the one kept
-    // (LIMIT-T028).
-    let charged = (|| -> Result<()> {
-        for _ in 0..4 {
-            budget.hash_bytes.charge(container_bytes)?;
-        }
-        #[cfg(feature = "appx")]
-        if let Container::Appx(appx) = container {
-            budget.appx_hash(appx.as_bytes())?;
-            budget.appx(appx.as_bytes())?;
-        }
-        Ok(())
-    })();
-    let integrity = match charged {
-        Ok(()) => integrity::verify(
-            container,
-            &mut walk.digests,
-            &sd,
-            options.allow_sha1,
-            &convert,
-        ),
-        Err(error) => Err(convert(error)),
-    }
+    let integrity = integrity::verify(
+        container,
+        &mut walk.digests,
+        &sd,
+        options.allow_sha1,
+        &convert,
+    )
     .map(|mut integrity| {
         let appx = integrity.appx.take().map(Rc::from);
         (integrity, appx)
@@ -504,15 +485,14 @@ fn verify_signature(
             }
             Err((error, typed)) => {
                 if walk.policy == SignaturePolicy::Any && *typed && own_failure(error.code) {
-                    // A failure `any` will set aside is charged to the report
-                    // budget, as `verify_signer` charges a signer it checks,
-                    // so such failures stay bounded; a fatal one, and any
-                    // failure under `all`, ends the walk uncharged.
-                    if let Err(limit) = budget.report(sd.certs.len() + 1) {
+                    // A failure `any` will set aside takes a report, as
+                    // `verify_signer` takes one for a signer it checks, so
+                    // such failures stay bounded; a fatal one, and any
+                    // failure under `all`, ends the walk and takes none.
+                    if let Err(limit) = budget.reports.charge(1) {
                         return walk.failed(depth, parent, limit, true);
                     }
                 }
-                // After the count above, which charges for them (LIMIT-003).
                 drop(core::mem::take(&mut sd.certs));
                 walk.record(depth, parent, VerificationError::clone(error), !typed)?;
                 set_aside(budget, walk, depth);
@@ -528,7 +508,6 @@ fn verify_signature(
                 Some(index),
                 walk,
                 budget,
-                container_bytes,
             )?;
         }
         if depth == 0 && walk.reports.len() == walk.primary_reports {
@@ -543,7 +522,7 @@ fn verify_signature(
 /// SignedData that does not parse, or one of several (CMS-017). A primary's
 /// fails the file. One that `any` will set aside takes one of the `reports`,
 /// as every other signature examined does, so the count bounds them too
-/// (LIMIT-003); its outcome holds no certificate, so none is charged.
+/// (LIMIT-003).
 fn failed_whole(
     depth: usize,
     parent: Option<usize>,
@@ -556,7 +535,7 @@ fn failed_whole(
     if walk.policy == SignaturePolicy::Any
         && !fatal
         && own_failure(error.code)
-        && let Err(limit) = budget.report(0)
+        && let Err(limit) = budget.reports.charge(1)
     {
         return walk.failed(depth, parent, limit, true);
     }
@@ -642,14 +621,7 @@ fn verify_signer<'a>(
     depth: usize,
     budget: &Budget,
 ) -> Result<(SignatureReport, Vec<crate::der::Node<'a>>)> {
-    budget.report(sd.certs.len() + 1)?;
-    budget.certificate_bytes(&sd.certs)?;
-    for choice in &sd.unverified_certificate_choices {
-        budget.decoded_bytes.charge(choice.der.len())?;
-    }
-    budget.hash_bytes.charge(sd.content.full.len())?;
-    budget.hash_bytes.charge(si.full.len())?;
-    budget.crypto.charge(1)?;
+    budget.reports.charge(1)?;
     let signer = tagged(
         sd.verify(si, options.allow_sha1)
             .context("CMS signature verification"),
@@ -762,11 +734,11 @@ mod tests {
     }
 
     /// `policy-bad-primary-good-nested.exe` under `policy` with room for one
-    /// CMS object only, so its nested signature exhausts the budget after the
-    /// primary has failed on its own.
-    fn one_cms_object(file: &[u8], policy: SignaturePolicy) -> VerificationError {
+    /// report only, so its nested signature is refused after the primary has
+    /// failed on its own.
+    fn one_report(file: &[u8], policy: SignaturePolicy) -> VerificationError {
         let budget = Budget {
-            cms_objects: Counter::new("cms_objects", 1),
+            reports: Counter::new("reports", 1),
             ..Budget::default()
         };
         let options = VerifyOptions {
@@ -778,6 +750,19 @@ mod tests {
         VerificationError::from_internal(error, TOP_LEVEL.0, TOP_LEVEL.1)
     }
 
+    /// LIMIT-004: the depth is judged alone, before the signature is read.
+    #[test]
+    fn depth_nine_is_refused_unread() {
+        nesting(8).unwrap();
+        let error = nesting(9).unwrap_err();
+        let error = error.downcast_ref::<VerificationError>().unwrap();
+        assert_eq!(error.message, "too many nested signatures");
+        assert_eq!(
+            (error.code, error.stage),
+            (ErrorCode::MalformedCms, Stage::Cms)
+        );
+    }
+
     /// POLICY-004: under `any`, a fatal error after the primary has failed
     /// reports the primary's failure, and the fatal error is the outcome of
     /// the signature it stopped; a later limit never masks the earlier
@@ -785,7 +770,7 @@ mod tests {
     #[test]
     fn a_fatal_error_after_a_failed_primary_reports_the_primary() {
         let file = include_bytes!("../../../tests/fixtures/policy-bad-primary-good-nested.exe");
-        let error = one_cms_object(file, SignaturePolicy::Any);
+        let error = one_report(file, SignaturePolicy::Any);
         assert_eq!(
             (error.code, error.stage),
             (ErrorCode::InvalidSignature, Stage::Cms)
@@ -802,7 +787,7 @@ mod tests {
                 (1, Some(0), ErrorCode::ResourceLimitExceeded)
             ]
         );
-        let error = one_cms_object(file, SignaturePolicy::All);
+        let error = one_report(file, SignaturePolicy::All);
         assert_eq!(error.code, ErrorCode::InvalidSignature);
         assert_eq!(error.signature_outcomes.unwrap().len(), 1);
     }
@@ -813,7 +798,7 @@ mod tests {
     fn a_fatal_error_after_a_verified_primary_is_the_files_error() {
         let file = include_bytes!("../../../tests/fixtures/bad-nested-signature.exe");
         for policy in [SignaturePolicy::All, SignaturePolicy::Any] {
-            let error = one_cms_object(file, policy);
+            let error = one_report(file, policy);
             assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
             assert!(error.signature_outcomes.is_none() && error.signature_policy.is_none());
         }

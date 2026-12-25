@@ -191,9 +191,7 @@ judged before the time is compared with it
 ([TIME-004](time.md#time-004-a-timestamp-after-the-validation-time-is-rejected)).
 A time before 1970 is not read in either form. The signature is set aside, as
 any that fails on its own is, before the TSA's and its own certificate-path
-work: so under `--signatures any` a verification budget only that work would
-have exhausted does not fail a file another signature passes (the owner's
-second answer, below). Two things are outside this rule:
+work (the owner's second answer, below). Two things are outside this rule:
 
 - the signingTime of any other signer (a publisher's, a nested signature's, an
   RFC 3161 token's) attests nothing to rssig, which never reads its value, so
@@ -324,10 +322,7 @@ A name that matches nothing is `invalid_timestamp` at `timestamp`, reported as
 states. A field that is not exactly one GeneralName or whose GeneralName does
 not decode as above, and a subjectAltName that has to be searched (the subject
 did not match) and does not decode so, are `invalid_timestamp` too, even when
-a later subjectAltName would match. Each directoryName comparison is charged
-to the verification budget's decoded bytes; the byte comparisons of the other
-alternatives are not, as their cost is bounded by the certificate's and the
-token's size, both already charged. The name is matched against the
+a later subjectAltName would match. The name is matched against the
 certificate the token's own verification selected, before the TSA's path is
 built, so integrity-only mode checks it too.
 
@@ -380,8 +375,8 @@ built, so integrity-only mode checks it too.
   PATH-013 rejects them,
   a field that is not one GeneralName, a malformed otherName, ediPartyName or
   registeredID before or after the matching entry, the stricter-than-OpenSSL
-  decoding, every subjectAltName searched, one that does not decode, the
-  budget charge of comparisons, and `the_kept_names_answer_as_reading_each_does`).
+  decoding, every subjectAltName searched, one that does not decode, and
+  `the_kept_names_answer_as_reading_each_does`).
 - **Note:** Before PR #153 any `tsa` field was rejected, and every
   Microsoft RFC 3161 timestamp carries one (a directoryName equal to the TSA
   certificate's subject), so no file with a Microsoft RFC 3161 timestamp
@@ -476,8 +471,7 @@ is `invalid_timestamp` at `timestamp` with `details.reason`
 `tsa_name_mismatch`, `details.tsa_name` the GeneralName's DER in hex and
 `details.certificate` the TSA certificate, by its subject and SHA-256
 ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)).
-The verification budget is charged for the name, and for the certificate as a timestamp
-report's is. A malformed `tsa`
+A malformed `tsa`
 field, or a subjectAltName that does not decode, is `invalid_timestamp`
 without that reason and without naming the extension or certificate
 (TSA-T006 tracks reporting PATH-013's details). OpenSSL rejects such a
@@ -509,9 +503,6 @@ check; both outcomes reject.
     which verifies the signature and the TSA's path, `:112-159`, then
     `:364-368`) and reports `TS_R_TSA_NAME_MISMATCH`; the codes, details and
     the order against the path are rssig's own.
-- **Unit tests:** `a_mismatch_charges_the_reported_certificate_to_the_budget`
-  and `a_mismatch_charges_the_reported_name_to_the_budget` in
-  `engine/src/tests/timestamp_structure.rs`.
 
 ### TSA-009: A TSA EKU failure names what it failed, exclusivity first
 

@@ -34,6 +34,8 @@ use super::{Builder, rssig_path};
 use crate::crypto::ALGORITHMS;
 use crate::report::DecodedCertificate;
 use crate::verify::budget::Counter;
+#[cfg(test)]
+use crate::verify::budget::Tally;
 use alloc::{boxed::Box, collections::BTreeMap, rc::Rc, vec::Vec};
 use core::cell::{Cell, OnceCell, RefCell};
 use rustls_pki_types::CertificateDer;
@@ -387,8 +389,7 @@ impl PathEvaluator<'_, '_> {
 
     /// Search for a path from `signer` to the configured root behind
     /// `anchor_roots` that certifies it as a CRL signer, on which no
-    /// certificate has the key `apart_from`: a whole path search, charged as
-    /// one.
+    /// certificate has the key `apart_from`: a whole path search.
     fn standing(
         &self,
         signer: &DecodedCertificate,
@@ -399,9 +400,8 @@ impl PathEvaluator<'_, '_> {
             revoked: false,
             no_status: false,
         };
-        if self.budget.path_searches.charge(1).is_err() {
-            return unknown;
-        }
+        #[cfg(test)]
+        Tally::add(&self.budget.tally.searches, 1);
         let der = CertificateDer::from(signer.der());
         let Ok(read) = Builder::signer(&der) else {
             return unknown;
@@ -420,8 +420,9 @@ impl PathEvaluator<'_, '_> {
             &self.crl_signers.candidates,
             &rssig_path::CrlSignerRequest {
                 time: self.now,
-                budget: self.budget,
                 algorithms: ALGORITHMS,
+                #[cfg(test)]
+                tally: &self.budget.tally,
             },
             &|path| {
                 let certificates = self.path_certificates(signer, path)?;

@@ -2002,15 +2002,12 @@ const LONGER_ENTRIES: &[&str] = &[
     "CRL-066",
     "CRL-067",
     "CRL-068",
-    "LIMIT-001",
     "LIMIT-002",
-    "LIMIT-003",
     "LIMIT-004",
     "LIMIT-005",
     "LIMIT-006",
     "LIMIT-007",
     "LIMIT-008",
-    "LIMIT-009",
     "LIMIT-010",
     "LIMIT-011",
     "PATH-006",
@@ -3445,9 +3442,8 @@ fn cli_conforms_to_committed_json_specification() {
     eprintln!(
         "PATH-T028 path differential over tests/cases.json: {accepted} accepted and {rejected} \
          rejected searches compared, {predicted} searches and {predicted_signers} signers with \
-         a predicted difference (PATH-027, PATH-045), {} skipped \
-         (budget), {} signers, {} root sets, {} roots loaded",
-        after.skipped - before.skipped,
+         a predicted difference (PATH-027, PATH-045), {} signers, {} root sets, \
+         {} roots loaded",
         after.signers - before.signers,
         after.anchors - before.anchors,
         after.roots - before.roots,
@@ -3525,13 +3521,6 @@ fn cli_conforms_to_committed_json_specification() {
         predicted > 0 && predicted_signers > 0,
         "the path differential predicted {predicted} searches and {predicted_signers} signers \
          over tests/cases.json"
-    );
-    // No case's budget refuses a charge mid-search, so every search is
-    // compared; a skip here means the skip rule or a case changed.
-    assert_eq!(
-        after.skipped - before.skipped,
-        0,
-        "the path differential skipped searches of tests/cases.json"
     );
 }
 

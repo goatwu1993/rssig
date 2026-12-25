@@ -17,7 +17,7 @@ use crate::report::DecodedCertificate;
 use alloc::{format, rc::Rc, string::String, vec::Vec};
 
 /// CRL signature results by (CRL index, issuer SPKI): `Ok(None)` when the
-/// algorithm is unsupported, `Err` when the work budget is spent.
+/// algorithm is unsupported, `Err` when the search's count is spent (LIMIT-012).
 pub(super) type SignatureCheck = core::result::Result<Option<bool>, ()>;
 
 /// Which key of a certificate's issuer signed a CRL, as [`evaluate_crls`]
@@ -529,7 +529,7 @@ pub(super) fn evaluate_crls(
                 });
                 continue;
             }
-            // The search's count (LIMIT-012) or the work budget is spent: the
+            // The search's count (LIMIT-012) is spent: the
             // run ends with that error.
             Err(()) => continue,
         }

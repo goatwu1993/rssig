@@ -19,7 +19,7 @@ fn the_signer_and_every_intermediate_are_compared_with_the_fraction() {
     assert!(not_after(&leaf).as_secs() > at);
     let path = [leaf, root];
     assert!(matches!(
-        path_check_failure(&path, None, Some(at), &PolicyInputs::RSSIG, &Default::default(), &Budget::default()),
+        path_check_failure(&path, None, Some(at), &PolicyInputs::RSSIG, &Default::default()),
         Ok(Some(PathCheckFailure::ExpiredAtFraction(cert, time)))
             if time == at && cert == &path[1]
     ));
@@ -29,14 +29,13 @@ fn the_signer_and_every_intermediate_are_compared_with_the_fraction() {
             None,
             Some(at),
             &PolicyInputs::RSSIG,
-            &Default::default(),
-            &Budget::default()
+            &Default::default()
         ),
         Ok(None)
     ));
     // The signer itself is compared.
     assert!(matches!(
-        path_check_failure(&path[1..], None, Some(at), &PolicyInputs::RSSIG, &Default::default(), &Budget::default()),
+        path_check_failure(&path[1..], None, Some(at), &PolicyInputs::RSSIG, &Default::default()),
         Ok(Some(PathCheckFailure::ExpiredAtFraction(cert, _))) if cert == &path[1]
     ));
     // A path whose policies also fail is rejected for its policies, not
@@ -58,8 +57,7 @@ fn the_signer_and_every_intermediate_are_compared_with_the_fraction() {
             None,
             Some(at),
             &PolicyInputs::RSSIG,
-            &Default::default(),
-            &Budget::default()
+            &Default::default()
         ),
         Ok(Some(PathCheckFailure::Policy(
             PolicyFailure::NoValidPolicy,
@@ -69,14 +67,7 @@ fn the_signer_and_every_intermediate_are_compared_with_the_fraction() {
     // Without a fraction nothing is compared here; webpki's whole-second
     // check is the only one.
     assert!(matches!(
-        path_check_failure(
-            &path,
-            None,
-            None,
-            &PolicyInputs::RSSIG,
-            &Default::default(),
-            &Budget::default()
-        ),
+        path_check_failure(&path, None, None, &PolicyInputs::RSSIG, &Default::default()),
         Ok(None)
     ));
 }

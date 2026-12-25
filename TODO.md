@@ -68,14 +68,14 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T157` | CRL-T156 test: Stop the revocation cross-check at a certificate whose issuer's key a path writes two ways |
+| `CRL` | `CRL-T158` | CRL-T157 test: Pin that a spent CRL source puts an address whose body is over its room first |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T083` | PATH-T082 fix: Process URI name constraints |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T080` | LIMIT-T079 fix: Bound what following the chains of an MSI's small streams costs |
+| `LIMIT` | `LIMIT-T083` | LIMIT-T082 fix: Keep a file's digests and the store's between the passes of CRL retrieval |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -98,22 +98,9 @@ that.
 
 ### LIMIT
 
-- [ ] **LIMIT-T027** fix: Remove the per-verification budget, which no reference has.
-  OpenSSL and Bouncy Castle bound each structure and keep no total. Accepts
-  more, asked first. Owner (2026-12-16, in the Claude conversation): "some
-  existing limitation/crl decision flip is acceptable if that make things
-  easier for the future", and "ok go" to the fixes first (LIMIT-T028, CRL-T140,
-  LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
-  cost, in the question dialog): one count stays as rssig's own, today's 64
-  reports for a file (a signature's and a timestamp's each one); every other
-  counter goes.
-  Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
-  [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
-  in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs). What LIMIT-012 leaves to it:
-  [Order of work](docs/tasks/limit-t027.md#order-of-work).
-  Its bound must cover path-search time: with only `reports` left, a package of 250 KB (60 signatures spending the name-constraint subtrees over
-  250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
-  `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
+- [ ] **LIMIT-T082** fix: Keep a file's digests and the store's between the passes of CRL retrieval.
+  Each pass digests the file and reads its XML again, and `note_unread_markers` hashes every CRL held for each
+  response with markers. The 64 reports bound the passes, not what one costs before its first report.
 - [ ] **LIMIT-T075** fix: Settle the error of a CRL signer's search at a limit before a ninth try (owner decision).
   It is `crl_signers`, fatal under `any`, by LIMIT-011's words but by no test. The search's own limit accepts more
   there. Detail in [limit-t075.md](docs/tasks/limit-t075.md).
@@ -127,7 +114,7 @@ that.
   Owner decision (PR #373): "Inside the JSON (Recommended)" and "In 0.4.0 (Recommended)" (2026-12-23).
 - [ ] **LIMIT-T054** fix: Read a CRL's issuingDistributionPoint without holding every name decoded.
   `IssuingPoint::of` (`engine/src/trust/loaded_crl.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
-  fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies under today's counters and holds 742 MB, 97 times its octets; three hold
+  fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies and holds 742 MB, 97 times its octets; three hold
   803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
   8 MB of empty URIs takes 44.5 times, within the 50 of [verification-budgets.md](docs/verification-budgets.md), and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
   LIMIT-T061's reader of one name (`OneName`, `engine/src/set_order.rs`) and its comparison with the whole decode are there to use; what is left is also what a CRL
@@ -159,59 +146,22 @@ that.
 - [ ] **LIMIT-T065** fix: Name a path's certificates by the digests their reports hold, so that none is hashed again without revocation.
   A `path` (CLI-T021) names a configured root by its report's digest, and hashes each other certificate of an accepted path once more for
   its name when revocation is not checked. Waits for LIMIT-T043, whose result may leave no report to take a digest from;
-  [limit-t065.md](docs/tasks/limit-t065.md) has the count and the sentence to correct.
+  [limit-t065.md](docs/tasks/limit-t065.md) has the count.
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
-  LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
-  name-constraint subtrees are webpki's. Bouncy Castle bounds a search by
-  262,144 nodes and OpenSSL name constraints by 2^20 for each pair of
-  certificates; neither counts signature checks. Owner (2026-12-16, in the
-  Claude conversation): "ok keep backtrack for now", so the search stays and
-  OpenSSL's one chain is no option. Options and a recommendation in
-  [limit-t027.md](docs/tasks/limit-t027.md#one-path-search-limit-t030), with
-  PATH-029's 100,000 policy steps.
-  Owner decision (PR #324): Bouncy Castle's 262,144 nodes in place of the
-  200,000 issuers; the 100 signature checks, the 250,000 subtrees and
-  PATH-029's policy steps stay as the search's own (2026-12-16, option C).
+  Owner decision (PR #324): in place of LIMIT-001's 200,000 issuers; its other limits stay (2026-12-16, option C).
+  Detail in [limit-t030.md](docs/tasks/limit-t030.md).
 - [ ] **LIMIT-T031** fix: Read nested signatures on the primary signature only, as osslsigncode and jsign do.
-  LIMIT-004's depth of eight is rssig's own figure; relic reads no nested
-  signature. A nested signature inside a nested one would fail the file,
-  which rejects files nested two to eight deep that verify today. Options in
-  [limit-t027.md](docs/tasks/limit-t027.md#nested-signatures-limit-t031).
-  Owner decision (PR #324): read the primary's nested signatures only; one
-  inside a nested signature fails the file (2026-12-16, option B).
-  Not yet said: whether it must find one below a nested signature that is set
-  aside whole (`failed_whole`) or whose unsigned attributes cannot be read
-  (`unread_nested`); if not, a rule that rejects such a signature sooner hides
-  it and the file can verify under `any`.
+  Owner decision (PR #324): one inside a nested signature fails the file (2026-12-16, option B).
+  Detail in [limit-t031.md](docs/tasks/limit-t031.md).
 - [ ] **LIMIT-T032** fix: Bound `parse` by the limits of each structure, as verification is (owner decision).
-  LIMIT-008's depth of eight, 64 objects, 16 MiB, 65,536 nodes and 97 DER
-  levels are rssig's own; Bouncy Castle reads 64 constructed levels and
-  OpenSSL 30 calls for one decode. `parse` counts a timestamp token and a
-  countersigner as levels, so it reads what verification reads after
-  LIMIT-T031; dropping a count accepts more, so it is asked first. Step 8 of
-  [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
-  Waits for LIMIT-T027 and LIMIT-T031.
+  LIMIT-008's figures are rssig's own. Detail in [limit-t032.md](docs/tasks/limit-t032.md).
+  Waits for LIMIT-T031.
 - [ ] **LIMIT-T033** fix: Decide which of the command line's limits stay, as no reference has them (owner decision).
-  LIMIT-005 to LIMIT-007: bytes read for a file and a command, counts of
-  files, roots and CRLs, and bytes of a report. OpenSSL reads `INT_MAX`
-  octets and neither reference caps a store or writes a report. The counts
-  of roots and CRLs, checked after each file, also keep the loaders' linear
-  search for repeats to a file's worth, so each stays until its loader uses
-  a set (LIMIT-T023), and the count of CRLs until CRL-T141 drops the
-  engine's 64 as well. Step 10 of
-  [limit-t027.md](docs/tasks/limit-t027.md#order-of-work); a recommendation is
-  [there](docs/tasks/limit-t027.md#the-command-line-limit-t033-and-retrieval-crl-t141).
-  Waits for LIMIT-T027 and CRL-T141.
+  LIMIT-005 to LIMIT-007. Detail in [limit-t033.md](docs/tasks/limit-t033.md).
+  Waits for CRL-T141.
 - [ ] **LIMIT-T035** fix: Decide the figures of one structure that are no reference's (owner decision).
-  The path length of six (PATH-024; OpenSSL 100, Bouncy Castle 5), 64
-  SignerInfos (CMS-010), 16,384 children of a DER element, an opaque
-  certificate choice of 33 levels and 16,384 elements (CMS-012) and a path
-  certificate's and a CRL's values of 65,534 octets and a CRL of 2^32 − 2
-  (PATH-016, CRL-056) are webpki's or rssig's own. Each
-  takes a reference's figure or stays as a stated departure; raising one
-  accepts more. Step 11 of [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
-  Owner decision (PR #324), for the path length: five, counted as today,
-  every intermediate (2026-12-16). The other figures are still the owner's.
+  Owner decision (PR #324), for the path length: five, counted as today, every intermediate (2026-12-16).
+  The others are still the owner's. Detail in [limit-t035.md](docs/tasks/limit-t035.md).
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads
@@ -224,24 +174,13 @@ that.
   `TrustStore::add_roots` and `add_crl` drop repeats the same way, for root
   and CRL files: a set covers all three loaders (LIMIT-T033 keeps the counts
   of roots and CRLs at least until it does).
-- [ ] **LIMIT-T025** fix: Stop the configured roots from spending a verification's certificate slots on every path search (owner decision).
-  Each path search charges `report_certificates` (4,096, LIMIT-003) with the
-  file's certificates and every configured root (`verify_with_policy`,
-  `engine/src/trust.rs`), so the 4,096-root store LIMIT-006 loads fails every
-  signed file (`a_command_loads_4096_roots_and_refuses_the_4097th`), and a store
-  of 100 roots, smaller than an OS store, fails `limit-reports-64.exe` with
-  `resource_limit_exceeded`, which verifies with one root
-  (`limit-003-64-reports-verify`). Decide how roots are charged, or bound the
-  store below the slots; charging them less accepts files refused today.
-  Found in LIMIT-T020.
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget, roots spend no slot.
 - [ ] **LIMIT-T008** test: Pin in a case that supplied roots and CRLs filling the retained-byte cap leave every certificate unasked (`retrieval_trust_bytes`), the verifier's result standing. Only the unit test `supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands` pins it; the CLI supplies at most the cap (`the_cli_never_supplies_more_than_the_engine_retains`), so a case needs 32 MiB of supplied evidence, as CRL-T050 does for fetched CRLs. Pin each failure's `message` and `detail` too (`not tried: ...`, CRL-T060).
   Waits for CRL-T141, which decides whether the retained-byte cap stays.
 - [ ] **LIMIT-T013** test: Pin how many candidate paths one search offers rssig's check, and what each keeps.
   A candidate rejected as `ExtensionDefect`, `IssuedAfterSigning` or
   `ExpiredAtFraction` keeps a certificate in `SearchFailure::rejections`
   (PATH-T027), and each revocation-checked one every certificate's DER in
-  `PathState::outcomes`, uncharged; webpki's signature-check limit is the only
+  `PathState::outcomes`; webpki's signature-check limit is the only
   bound, and no test pins it (found in PR #144 review).
   Waits for LIMIT-T030, which decides what bounds one search.
 - [ ] **LIMIT-T010** docs: Say that a supplied store may exceed the retained-byte cap.
@@ -251,9 +190,6 @@ that.
   nothing. CRL-039 pins diagnostics but its "Decided by" line states the
   acceptance change: keep that statement in CRL-024 and refer to it. From LIMIT-T004.
   Waits for CRL-T141, which decides whether the retained caps stay.
-- [ ] **LIMIT-T017** test: Pin the `crypto_operations` refusal inside a path search's signature checks.
-  A search's signature checks are charged to `crypto_operations` (1,024), less than 64 searches' worth of `MAX_SIGNATURE_CHECKS` (100), so a CLI input reaches that refusal before any other counter: `good-rdp-eku-retry-ca.rdp` with its SignerInfo repeated 8 times and 30 decoy CA certificates (the CA's subject and SKI, a bogus signature) ahead of the CMS certificate set fails `resource_limit_exceeded` (`crypto_operations`, used 1024) after 16 searches. No case or test pins it (found in review of LIMIT-T016).
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: the counter goes.
 
 ### PATH
 
@@ -355,11 +291,6 @@ that.
   (such a name beside one x509-cert does not decode makes it so), CRL-044 uses a CRL that verifies
   whatever its authorityKeyIdentifier names by issuer and serial, and CRL-005 counts a listing in a CRL whose authorityKeyIdentifier is malformed beside a usable CRL. A fix
   that changes no such rule is the agent's call. Found in PATH-T057.
-- [ ] **PATH-T059** fix: Charge the path builder's name preparation to the budget.
-  The search decodes each distinct name once (`Names::class`, PATH-037) and charges nothing,
-  where `rdp::usage_steers_the_path` charges `decoded_bytes` for the same work. Linear, so a
-  budget gap rather than amplification. Found in PR #277's post-merge review.
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget there is nothing to charge.
 
 ### TIME
 
@@ -405,14 +336,7 @@ that.
   its bytes ([limit-t043.md](docs/tasks/limit-t043.md#--include)), and which CRLs an accepted result should hold, as none fits beside
   more than about 6 MiB of them and each file's holds them all ([host-limits.md](docs/host-limits.md)): only the retrieved, or those a path used (CRL-T002). Waits for LIMIT-T043.
 - [ ] **CRL-T141** fix: Take CRL retrieval's limits from OpenSSL and Bouncy Castle (owner decision).
-  OpenSSL fetches a CRL of at most 32 MiB over at most 50 redirections, and
-  Bouncy Castle waits 15 s; neither caps the CRLs or the bytes a store holds,
-  which LIMIT-002 (Decided) and CRL-039 do. Decide which of the engine's and
-  `HttpCrlSource`'s limits stay and with which figures
-  ([limit-t027.md](docs/tasks/limit-t027.md#crl-retrieval-limit-002-crl-039-crl-045-crl-046)).
-  LIMIT-T006 and LIMIT-T008 pin today's, and LIMIT-T010 documents it.
-  Check also whether a rule that rejects a signature early spares a retrieval allowance ([limit-t027.md](docs/tasks/limit-t027.md#the-command-line-limit-t033-and-retrieval-crl-t141)).
-  Waits for LIMIT-T027.
+  Detail in [crl-t141.md](docs/tasks/crl-t141.md). LIMIT-T006 and LIMIT-T008 pin today's, and LIMIT-T010 documents it.
 - [ ] **CRL-T006** fix: Decide unsupported-but-applicable CRL handling. Partly decided in PR #60: the best CRL decides, as in OpenSSL and Bouncy Castle, so a stale, delta, indirect, unsupported or out-of-scope CRL is set aside when another CRL of the issuer is usable and authoritative (full-plus-delta and old-beside-current deployments verify). Detail in [crl-t006.md](docs/tasks/crl-t006.md).
   Owner decision (2026-12-01, delegated to the references where OpenSSL and Bouncy Castle agree; PR #143), carried out by CRL-T076 and CRL-T077:
   a `removeFromCRL` entry in a delta CRL, and an indirect CRL entry whose certificateIssuer names another CA,
@@ -451,7 +375,7 @@ that.
   stayed `revocation_unknown` even when that answer added no CRL covering it.
   CRL-T041 removed that skip (every such certificate is asked); what remains is
   a paired fixture case pinning it. From CRL-T005.
-- [ ] **CRL-T033** refactor: Cache trust inputs and charge the remaining CRL work.
+- [ ] **CRL-T033** refactor: Cache what a verification reads of trust inputs more than once.
   Results unchanged except where noted. LIMIT-T029 did its first part, each
   root and CRL read once for a verification; the rest is in
   [crl-t033.md](docs/tasks/crl-t033.md).
@@ -471,11 +395,6 @@ that.
   cases (CRL-T055) pin that result and a verified one under CRL-037.
   From CRL-T018.
 - [ ] **CRL-T059** test: Let a scripted answer name a URL outside the request, and pin CRL-055's handling of one in `tests/cases.json` with a named test. The runner fails a scripted `url` that is not a listed point (`specification_an_answer_with_a_problem_is_never_sent`), so only unit tests in `engine/src/retrieval.rs` pin it; a case needs an explicit marker that the URL is foreign on purpose.
-- [ ] **CRL-T062** fix: Record the held failure naming no URL when the work budget ends a request.
-  `Retrieval::request` holds a response's first URL-less failure until its
-  bodies are loaded; when a body's charge exhausts the LIMIT-T002 budget, the
-  `?` on `load_all` returns before it is recorded, so the report loses it.
-  Record it as it is first, as the held refused body is (found in PR #121 review).
 - [ ] **CRL-T064** test: Let a scripted body report a redirect target, and pin CRL-055's handling of one in `tests/cases.json` with a named test. A scripted body has no `final_url`, so only Rust tests (`a_body_naming_no_url_is_recorded_without_its_redirect_target` in `engine/src/retrieval.rs`, `crl_fetch_by_certificate_a_body_is_recorded_without_its_redirect_target` in `tests/cli/crl_fetch.rs`) pin that a body naming no `url` is recorded without one (from CRL-T058).
 - [ ] **CRL-T066** fix: Decide whether a CRL that marks its authorityKeyIdentifier critical is usable.
   webpki and OpenSSL (`x_crl.c:303-306`) accept it; Bouncy Castle
@@ -592,7 +511,7 @@ that.
   issuer from the URL. Rejects more: CAs whose CRLs exceed 8 MiB become unknown where another current CRL of the issuer
   would decide. Raised by the orchestrator on 2026-12-10; the owner has not ruled on it. After 0.3.0. CRL-T118 added
   `CrlResponse::note_unread_body`, but it reads a whole envelope: a prefix of a CRL has no complete outer SEQUENCE and
-  leaves no marker (it is still charged), so a prefix needs a reader of a truncated envelope first.
+  leaves no marker, so a prefix needs a reader of a truncated envelope first.
 - [ ] **CRL-T124** fix: Decide whose issuer a marker a source notes may name (owner decision).
   `fetch_each` and `CrlResponse::note_unread_body` read a body against the issuer of the `CrlRequest` the source passes,
   and `settle_unread` keeps the markers whatever issuer they name (the engine compares nothing with the issuer it asked
@@ -608,11 +527,6 @@ that.
   `crl-path-root-revoked-issuer.crl`, `path-issuer.crl` and `path-other-root.crl` reports `certificate_expired` though
   the issuer path is revoked. No case pins it. Narrow CRL-027's statement to the ranking (with that case), or report the
   revocation as it says; a diagnostics change of a Decided entry, so the agent decides (AGENTS.md, "Ask the owner first"). Found in the review of PR #268 (PATH-T009).
-- [ ] **CRL-T119** fix: Record the held failure of a response when the work budget ends the load of its bodies.
-  `Retrieval::request` holds a failure naming no URL (`whole_request`) and a refused body naming none (`loaded.refused`)
-  until the response is settled. When `load_all` ends the run on the work budget it records `loaded.refused` but drops
-  `whole_request`, where the new `settle_unread` error branch records both, so the report of a run the budget ends
-  differs by where it ended. Diagnostics only, no verdict. Found in the review of PR #254 (CRL-T116).
 - [ ] **CRL-T120** feat: Let a source combine two `fetch_each` responses without losing what they read.
   `fetch_each` keeps what it read of the later over-cap bodies of a request in a `pub(crate)` field of the response it
   returns (CRL-062), and `CrlResponse` has no public way to merge. A source that builds its response from the bodies and
@@ -736,13 +650,13 @@ that.
 ### CMS
 
 - [ ] **CMS-T012** docs: Correct the PE-, POLICY-, CMS- and LIMIT- entries' sources and departures the decision audit found.
-  Sixteen findings, six finished on their own (F2 done as CMS-018 in
+  Sixteen findings, seven finished on their own (F2 done as CMS-018 in
   PR #291, CMS-T009; F1 done as CMS-010's version rule in PR #292, CMS-T010;
   F3 done as PE-008 in PR #294, PE-T005, which also corrected POLICY-002's
   and PE-004's Sources; F4 done as CMS-019 in PR #302, CMS-T011; F7 done in CMS-008 in
-  PR #389, CMS-T017; F14 done in CMS-009 in PR #435, CMS-T022). The rest:
-  wrong "Decided by" labels, references described wrongly (LIMIT-001's
-  bounds), unrecorded departures (CMS-003, the SpcSpOpusInfo profile) and drifted citations. No verdict
+  PR #389, CMS-T017; F14 done in CMS-009 in PR #435, CMS-T022; F10 done in
+  LIMIT-001 in PR #445, LIMIT-T027). The rest: wrong "Decided by" labels,
+  references described wrongly, unrecorded departures (CMS-003, the SpcSpOpusInfo profile) and drifted citations. No verdict
   changes. F5 and F6 now belong to CMS-T013, and F8 to
   CMS-T015: F8 stays here if CMS-T015 has not merged first.
   Detail in [cms-t012.md](docs/tasks/cms-t012.md).
@@ -763,10 +677,6 @@ that.
 - [ ] **CMS-T019** test: Pin what a nested-signature or timestamp attribute among a timestamp signer's unsigned attributes does.
   rssig reads neither among the unsigned attributes of an RFC 3161 token's signer or a legacy countersignature, and no
   case or entry pins that (CMS-020 covers the signed set). Honouring one there is ask-first. Found in CMS-T014.
-- [ ] **CMS-T020** test: Pin that a misplaced attribute of a token's signer is judged before the TSA's certificate path.
-  `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work` still passes with the check (CMS-019) moved after that
-  path: it takes the smallest crypto budget the file passes, which then holds the path's work too. Compare that budget with one
-  of a file that builds no path, as `a_forbidden_signing_time_sets_a_signature_aside_before_its_paths` does. Found in TSA-T012.
 - [ ] **CMS-T021** test: Pin that a PowerShell, MSIX/AppX or MSI signature of another content type is rejected.
   Each reader in `engine/src/cms.rs` (`script_digest`, `appx_digest`,
   `package_digest`) asks for an SpcIndirectDataContent by its type, and no engine, CLI or spec test fails with
@@ -961,7 +871,7 @@ that.
   `wording` or `task` alone, so PR #422 numbered its figures judge's rows like reviews (pr-maintenance, "Description"). `an item of ... words, over 40` does not name the item.
 - [ ] **TEST-T069** test: Check that a measured figure in a task document or a doc comment stands beside the command or test row that prints it.
   `make pr-check` asks it of counts of tests, cases and fixtures alone (`a count with no command on its line`). PR #414's review 3 found two figures of
-  `limit-t027.md` that no row prints. "Figures in prose" of [doc-t048.md](docs/tasks/doc-t048.md) asks for a table instead: who takes either weighs both.
+  a task document that no row prints. "Figures in prose" of [doc-t048.md](docs/tasks/doc-t048.md) asks for a table instead: who takes either weighs both.
 - [ ] **TEST-T070** test: Catch a pull request that cites a decision entry for a rule a merged reindex moved to another entry.
   PR #447 split POLICY-002; PR #437's `docs/rdp-decisions.md` still cited it for several signers, and no git conflict showed it.
   Rebased on 8a511a7, `cargo test --test repository` passed all 253 tests. A pull request need not sit on the latest main (`pr-maintenance`, "Merge").
@@ -1142,6 +1052,9 @@ that.
 - [ ] **CRL-T156** test: Stop the revocation cross-check at a certificate whose issuer's key a path writes two ways.
   `Watch.stop` matches the key's octets, so on leaf, X, X (one key, two point forms), R, with the leaf in X's CRL as
   removeFromCRL, it predicts `Stopped`, webpki says `CertRevoked`, and a test build panics. Found by PR #478's review.
+- [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
+  In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
+  becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.
 - [ ] **CRL-T042** test: Add a `tests/cases.json` case and CLI test for a certificate listing more than 16 distribution points (CRL-024): all reach the source, and the report keeps 16 entries plus one `details.omitted` entry. Needs a fixture with a many-point certificate.
 - [ ] **CRL-T043** refactor: Bound the engine's per-point state for a certificate listing many URIs; measure again after CRL-T041. Detail in [crl-t043.md](docs/tasks/crl-t043.md).
 - [ ] **CRL-T045** feat: Decide whether the CLI reuses fetched CRLs across the files of one invocation. Detail in [crl-t045.md](docs/tasks/crl-t045.md).
@@ -1304,7 +1217,7 @@ that.
   [parser-bounds.md](docs/parser-bounds.md) and the format indexes hold caps
   on ZIP, XML, MSI, RDP and script input that OpenSSL and Bouncy Castle
   cannot have; only the AppX publisher's 8,192 characters is known to be
-  Microsoft's ([limit-t027.md](docs/tasks/limit-t027.md#formats)). For the XML limit of APPX-015 and WSH-010 nobody counted real manifests, block maps and `.wsf` files, read ECMA-376 Part 2 and [MS-OE376] on content types, or found what `signtool` and Windows refuse.
+  Microsoft's ([appx.md](docs/appx.md)). For the XML limit of APPX-015 and WSH-010 nobody counted real manifests, block maps and `.wsf` files, read ECMA-376 Part 2 and [MS-OE376] on content types, or found what `signtool` and Windows refuse.
 - [ ] **LIMIT-T026** test: Pin that `parse` of a PE inspects within LIMIT-008's budget.
   `inspect::pe` (`engine/src/inspect.rs`) builds its own `InspectionBudget`
   beside `inspect::cms`'s, and every LIMIT-008 case runs `parse --format cms`:
@@ -1312,22 +1225,9 @@ that.
   a limit a small file reaches, or one budget constructor both paths use.
   Found in PR #315's review (round 6).
   LIMIT-T032 changes what `parse` is bounded by.
-- [ ] **LIMIT-T011** test: Pin the RDP usage-search stop in a case. LIMIT-T007
-  makes one path search for an RDP usage failure no other usage can change;
-  only engine unit tests pin it. A case needs a file that reaches it with one
-  search left, such as an RDP signature whose 64th signer fails that way. From LIMIT-T007.
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: no file reaches the stop with one search left once searches are not counted.
-- [ ] **LIMIT-T022** fix: Charge PATH-007's reading of configured roots to the verification budget.
-  `roots_with_eku` reads, compares by key and clones roots outside the
-  budgets. Detail in [limit-t022.md](docs/tasks/limit-t022.md).
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget nothing is left to charge, and since LIMIT-T029 a verification's path searches read each root once between them.
-- [ ] **LIMIT-T012** fix: Charge reading configured roots' KeyUsage to the verification budget.
-  With revocation on, each verification decodes every configured root's
-  KeyUsage once for CRL-053 (`RootCrlSign::of`), and a CRL-054 failure hashes
-  the root, outside the LIMIT-T002 budgets; with a large system store and many
-  nested signatures that grew with roots times signatures until LIMIT-T029
-  (found in the review of PR #135).
-  Waits for LIMIT-T027 (limits redesign), which may drop or change it: with no budget nothing is left to charge, and since LIMIT-T029 a verification's path searches read each root once between them.
+- [ ] **LIMIT-T011** test: Pin the RDP usage-search stop in a case.
+  LIMIT-T007 makes one path search for a usage failure no other usage can change. Only engine tests pin it
+  (`rdp_stops_after_a_path_failure_no_other_eku_can_change`), and no result shows how many searches ran.
 - [ ] **LIMIT-T006** test: Pin the CRL response-entry limit in a case. A
   scripted answer can now carry more than 64 bodies and failures
   (`crl_response_entries`), which only a unit test pins; the case names CRL-039,
@@ -1364,12 +1264,11 @@ that.
 - [ ] **APPX-T012** fix: Decide whether a bundle may list one package identity under several file names.
   `bundle_identity_inner` (`engine/src/parse/appx.rs`) requires only distinct
   file names, so a bundle listing one application package under 64 names
-  verifies up to the budget (`limit-containers-65.msixbundle`, LIMIT-003).
+  verifies up to the 64 reports of LIMIT-003 (`limit-containers-65.msixbundle`).
   Read the AppxBundleManifest schema's uniqueness constraints and Microsoft's
   bundle documentation; if two entries of one Type, Architecture and
   ResourceId are invalid there, reject them and rebuild that fixture with
   distinct members. Found in LIMIT-T021's review.
-  Waits for LIMIT-T027 (limits redesign), which changes what refuses the fixture: it takes 65 reports, so `reports` refuses it once every other counter goes.
 - [ ] **APPX-T014** docs: Trim the APPX entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
 - [ ] **APPX-T015** refactor: Read each XML part of a package once for a verification.
@@ -1511,7 +1410,7 @@ that.
   `review-loop`, "Stop", goes on while a gap is left, and calls a wrong count, name or link in a task text a document nit. In PR #436 the reviewer
   called a measured input left out of a task's text a gap, and the session a nit (ledger row 2).
 - [ ] **DOC-T062** docs: Say who cuts what when two pull requests add words to one task document at its listed length.
-  PRs #397 and #422 each cut notes of finished steps from one table of `limit-t027.md`, listed at 11,401 words (the file had 11,398 before #397), and #422's
+  PRs #397 and #422 each cut notes of finished steps from one table of LIMIT-T027's document, listed at 11,401 words (11,398 before #397), and #422's
   rebase put that table together by hand. `docs/harness.md`, "Size limits", says what to cut, not who cuts it.
 - [ ] **DOC-T063** docs: Say four things the first sessions under the new forms had to guess.
   Whether a tasks-only pull request opens as a draft; that a task added outside a follow-up takes its class by coordinate-release, "The lines" (`take-task` sends a follow-up alone there);
@@ -1546,7 +1445,7 @@ that.
 ### LIB
 
 - [ ] **LIB-T033** refactor: Decide what to narrow in the path builder's and CRL reader's dependencies on the rest of the engine.
-  After LIB-T032: for each of a budget interface, the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after` and the other names `UNITS` lists as taken from `trust` by `super::`, the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
+  After LIB-T032: for each of the report conversion out of `error.rs`, `PathBuilder`'s `anyhow` signatures, `not_before`/`not_after` and the other names `UNITS` lists as taken from `trust` by `super::`, the differentials' reach and the second DER reader, open a refactor task or record in a decision entry why it stays; it refactors nothing itself. Detail in [lib-t033.md](docs/tasks/lib-t033.md).
 - [ ] **LIB-T034** refactor: Decide whether the path builder and CRL reader become a package of their own (owner decision).
   After LIB-T032 and LIB-T033 show the cost; it changes AGENTS.md's two-package architecture. Detail in [lib-t034.md](docs/tasks/lib-t034.md).
   Waits for LIB-T033.
@@ -1659,7 +1558,7 @@ that.
   The walk rejects iFolder 0xFFFD to 0xFFFF whatever `cFolders` is, guarded
   only by an in-memory engine test: such a cabinet needs a folder table of
   0xFFFE * 8 = 524,272 bytes, more than twice the 204 KB
-  `limit-containers-65.msixbundle` (LIMIT-003's `containers` case) and past the 128 KiB fuzz input limit the
+  `limit-containers-65.msixbundle` (LIMIT-003's bundle of 64 members) and past the 128 KiB fuzz input limit the
   Makefile sets (`FUZZ_FLAGS`).
   Decide whether to commit a fixture that size, or how else to pin it in
   `tests/cases.json`, signed and unsigned.

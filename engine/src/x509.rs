@@ -59,8 +59,8 @@ impl Certificate {
     /// it, not PEM. It fails on DER that does not decode, as verification
     /// refuses a file's certificate and trust loading a root, and before
     /// decoding a certificate whose issuer or subject is over 1 MiB or that
-    /// has more than 16,384 fields (PATH-041). It runs under no budget and
-    /// sets no limit on the length of the whole: the memory a decoding takes
+    /// has more than 16,384 fields (PATH-041). It sets
+    /// no limit on the length of the whole: the memory a decoding takes
     /// grows with the DER, so a caller bounds the length of DER it does not
     /// trust.
     pub fn from_der(der: &[u8]) -> Result<Self, DecodeError> {
@@ -189,7 +189,7 @@ impl Crl {
     /// The CRL `der` encodes: one DER CRL and nothing after it, not PEM. It
     /// fails on DER that does not decode, as trust loading refuses a CRL.
     /// Decoding checks syntax only, never the CRL's signature, issuer or
-    /// dates. It runs under no budget and sets no limit of size of its own,
+    /// dates. It sets no limit of size of its own,
     /// nor on its issuer's name, as [`Certificate::from_der`] does on a
     /// certificate's (PATH-041).
     pub fn from_der(der: &[u8]) -> Result<Self, DecodeError> {

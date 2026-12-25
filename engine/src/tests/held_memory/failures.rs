@@ -340,15 +340,14 @@ fn of_another_publisher(octets: usize, aside: bool) -> Vec<u8> {
     bundle_report_figures::finish(parts, false, &sign).0
 }
 
-/// How a file ends whose `count` failures are all `code`, in both modes.
-fn ends(aside: bool, count: usize, code: ErrorCode) -> Option<[String; 2]> {
+/// How a file ends whose `count` failures are all `code`.
+fn ends(aside: bool, count: usize, code: ErrorCode) -> Option<String> {
     let file = if aside {
         "verifies".into()
     } else {
         format!("{code:?}")
     };
-    let said = format!("{file}, {count} {code:?}");
-    Some([said.clone(), said])
+    Some(format!("{file}, {count} {code:?}"))
 }
 
 /// The rows, or, `small`, the same files with short certificates, so that how each
@@ -558,9 +557,7 @@ fn place(aside: bool) -> &'static str {
     if aside { "set aside" } else { "the file's own" }
 }
 
-/// Each row's file ends as it says, under today's counters and with `reports`
-/// alone, here with short certificates. What the counters of octets refuse at
-/// full size is the figures' to show.
+/// Each row's file ends as it says, here with short certificates.
 #[test]
 fn the_files_whose_signatures_fail_end_as_their_rows_say() {
     for row in rows(true) {
@@ -583,11 +580,9 @@ fn the_files_whose_signatures_fail_end_as_their_rows_say() {
                 !input.integrity_only,
             )
         };
-        for (today, ends) in [true, false].into_iter().zip(input.ends.unwrap()) {
-            let budget = bundle_report_figures::budget(today);
-            let format = format_of(&input.file);
-            let result = crate::verify::verify_inner_budget(&input.file, &options, format, &budget);
-            assert_eq!(ended(&result), ends, "{}, today {today}", row.what);
-        }
+        let budget = crate::verify::budget::Budget::default();
+        let format = format_of(&input.file);
+        let result = crate::verify::verify_inner_budget(&input.file, &options, format, &budget);
+        assert_eq!(Some(ended(&result)), input.ends, "{}", row.what);
     }
 }

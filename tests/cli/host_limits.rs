@@ -379,10 +379,7 @@ fn expect_store_refused((code, stdout, stderr): (u8, Vec<u8>, String), message: 
 /// inject a listing, and a bundle of 4,097 distinct roots would be a fixture
 /// of about 2 MB; the test builds the roots instead.
 ///
-/// A store of 4,096 roots loads, and then fails the verification of every
-/// signed file: each path search charges `report_certificates` (4,096,
-/// LIMIT-003) with the store's roots and the file's certificates, here 4,098.
-/// LIMIT-T025 tracks it; this test pins it so that the fix revisits it.
+/// A signed file verifies against a store of 4,096 roots.
 #[test]
 fn a_command_loads_4096_roots_and_refuses_the_4097th() {
     const TOO_MANY: &str = "too many loaded roots or CRLs";
@@ -398,16 +395,6 @@ fn a_command_loads_4096_roots_and_refuses_the_4097th() {
     let one_more = file("one-more.pem", &roots[4096..]);
     let repeat = file("repeat.pem", &roots[..1]);
     let missing = scratch.0.join("missing.pem").to_str().unwrap().to_owned();
-    // Loaded: verification ran, and met the candidate slots (LIMIT-T025).
-    let expect_loaded = |(code, stdout, stderr): (u8, Vec<u8>, String)| {
-        assert_eq!(code, 1, "{stderr}");
-        assert!(stderr.is_empty(), "{stderr}");
-        let json: serde_json::Value = serde_json::from_slice(&stdout).unwrap();
-        let details = &json["results"][0]["error"]["details"];
-        assert_eq!(details["resource"], "report_certificates", "{json}");
-        assert_eq!(details["limit"], 4096);
-        assert_eq!(details["requested"], 4098);
-    };
     let no_system = |paths: &[&str]| {
         let mut args = vec!["--no-system-roots".to_owned(), "--no-revocation".to_owned()];
         for path in paths {
@@ -415,7 +402,7 @@ fn a_command_loads_4096_roots_and_refuses_the_4097th() {
         }
         verify_with(&args, None)
     };
-    expect_loaded(no_system(&[&at_bound]));
+    expect_trusted(no_system(&[&at_bound]));
     expect_store_refused(no_system(&[&over]), TOO_MANY);
     expect_store_refused(no_system(&[&over, &missing]), TOO_MANY);
     let listed = |count: usize, extra: &[&str]| {
@@ -426,10 +413,10 @@ fn a_command_loads_4096_roots_and_refuses_the_4097th() {
         }
         verify_with(&args, Some(&listing))
     };
-    expect_loaded(listed(4096, &[]));
+    expect_trusted(listed(4096, &[]));
     expect_store_refused(listed(4097, &[]), TOO_MANY);
     expect_store_refused(listed(4097, &[&missing]), TOO_MANY);
-    expect_loaded(listed(4096, &[&repeat]));
+    expect_trusted(listed(4096, &[&repeat]));
     expect_store_refused(listed(4096, &[&one_more]), TOO_MANY);
     expect_store_refused(listed(4096, &[&one_more, &missing]), TOO_MANY);
 }

@@ -619,9 +619,10 @@ attributes, and `invalid_timestamp` at `timestamp` in a timestamp's signer (an
 RFC 3161 token's or a legacy countersignature).
 
 Only the signature that carries it fails, so under `--signatures any` another
-may pass the file (POLICY-001). It is set aside before the timestamp and
-certificate-path work that would follow, so a budget only that work would
-exhaust no longer fails the file (owner, PR #302, 2026-12-16, option A). Other
+may pass the file (POLICY-001). It is set aside before the certificate-path
+work that would follow, and one in the publisher's SignerInfo before its
+timestamp takes one of the 64 reports (LIMIT-003), which can leave room for
+another signature (owner, PR #302, 2026-12-16, option A). Other
 attributes are CMS-011's and CMS-020's; ESS and cmsAlgorithmProtect ones are
 CMS-T013's question.
 
@@ -643,7 +644,7 @@ CMS-T013's question.
     (`crypto/cms/cms_smime.c:458-461`). So rssig rejects more than OpenSSL, and
     the entry is Observed.
 - **Unit tests:**
-  `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work` in
+  `a_misplaced_attribute_sets_a_signature_aside_before_the_work_that_follows` in
   `engine/src/tests/cms_audit.rs`.
 
 ### CMS-020: A nested signature or timestamp among the signed attributes is not read
@@ -734,9 +735,10 @@ signatures.
 
 Only the signature that carries it fails, so under `--signatures any` another
 may pass an Authenticode file (POLICY-001). It is set aside before the timestamp
-and certificate-path work that would follow, so a budget only that work would
-exhaust no longer fails the file (owner, PR #458, 2026-12-25, "Drop it at
-once"), whether the value is the publisher's or its token's.
+and certificate-path work that would follow (owner, PR #458, 2026-12-25, "Drop
+it at once"), whether the value is the publisher's or its token's. The
+publisher's spares its timestamp's report too (LIMIT-003); a token's has taken
+its own by then.
 
 - **Status:** Observed
 - **Decided by:** —

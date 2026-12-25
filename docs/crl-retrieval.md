@@ -175,7 +175,7 @@ page links to them instead of restating them.
 
 Three outcomes, and nothing in between:
 
-- **The LIMIT-T002 work budget ends the run** with `resource_limit_exceeded`,
+- **The 65th report ends the run** (LIMIT-003) with `resource_limit_exceeded`,
   but where a definite result found before it stays (CRL-029).
 - **The engine's retrieval limits are recorded and the run goes on** with
   the evidence gathered, so the verifier's result stands (LIMIT-T004):
@@ -249,7 +249,7 @@ beside another current CRL of the issuer that lists nothing, unless a usable
 CRL that the issuer's key on the path signed and that is newer decides ([CRL-061](crl.md#crl-061-a-retrieved-body-that-does-not-load-leaves-its-issuers-status-unknown-unless-a-newer-crl-decides)).
 So is a body rssig drops unread, over the size caps or in a response past the
 entry bound ([CRL-062](crl.md#crl-062-a-retrieved-body-rssig-drops-unread-leaves-its-issuers-status-unknown-as-one-that-does-not-load-does)):
-the body is scanned for its CRL envelopes, charged to the work budget, and only what an envelope claims for that issuer is kept (a later over-cap body of a `fetch_each` source is scanned as it passes, and a kept body `HttpCrlSource` refuses a later request is scanned from its memory, `CrlResponse::note_unread_body`; the engine charges the read).
+the body is scanned for its CRL envelopes, and only what an envelope claims for that issuer is kept (a later over-cap body of a `fetch_each` source is scanned as it passes, and a kept body `HttpCrlSource` refuses a later request is scanned from its memory, `CrlResponse::note_unread_body`).
 
 When evidence stays missing the result is the verifier's own
 `revocation_unknown` (with `details.unusable_crl` naming the most specific CRL
@@ -276,8 +276,8 @@ whole-input integrity and trust check), and once more for each retrieval round
 that adds a CRL or lets one of another key count (CRL-007), once where those
 of other keys that were set aside are read, and once at the end where the
 source stopped while one waits: at most 4 plus the number of rounds in all. All passes share
-LIMIT-T002 work allowances, so retrieval mode consumes additional
-signature/path/report units and can reach a limit earlier than offline mode.
+the count of 64 reports (LIMIT-003), so retrieval mode can reach it earlier than
+offline mode.
 It does not exhaustively fetch evidence for alternative paths if the final path
 search would prefer a different path. Missing embedded intermediates still fail;
 AIA issuer fetching is a separate follow-up.
@@ -333,11 +333,11 @@ source, `rssig::crl::HttpCrlSource`, and `cli` includes it. The parser and
   over what was allowed is passed on whole only the first time in a request;
   each later one is reported as a failure without its bytes, after its CRL
   envelopes are read for what they claim for the request's issuer, which the
-  engine keeps and charges ([CRL-062](crl.md#crl-062-a-retrieved-body-rssig-drops-unread-leaves-its-issuers-status-unknown-as-one-that-does-not-load-does)).
+  engine keeps ([CRL-062](crl.md#crl-062-a-retrieved-body-rssig-drops-unread-leaves-its-issuers-status-unknown-as-one-that-does-not-load-does)).
 - `CrlResponse::note_unread_body(&request, &body)` does the same for a body a
   source holds and reports as a failure for a limit of its own, whatever the
   limit: it reads the envelope of `body` for the request's issuer and keeps
-  what it claims, bounded as `fetch_each`'s is, and the engine charges the read.
+  what it claims, bounded as `fetch_each`'s is.
   `HttpCrlSource` uses it for a kept body it will not return to a later request
   (over that request's room, past the replay allowance, or past the 64 bodies of
   a response; CRL-T118).
@@ -499,7 +499,7 @@ Points that yielded no evidence are listed in `crl_retrieval.failures` (omitted
 when empty), on success and in failure `details.crl_retrieval`; a successful
 result can therefore show that some requests failed or were denied without
 that evidence being needed. Missing evidence is `revocation_unknown`, unless an aborted source left a certificate without a CRL unasked or cut its request short, which is `crl_fetch_aborted` ([CRL-047](crl.md#crl-047-an-aborted-source-stops-retrieval-and-is-reported-as-crl_fetch_aborted)).
-The engine's retrieval limits are failure entries with `resource_limit_exceeded`; only its work budget ends the run with that code. Successfully downloaded artifacts remain visible in
+The engine's retrieval limits are failure entries with `resource_limit_exceeded`; only a 65th report, a ninth CRL signer (LIMIT-011) or a CRL signature check past 1,024 (LIMIT-012) ends the run with that code. Successfully downloaded artifacts remain visible in
 failure `details.crl_retrieval`.
 Malformed, stale, forged or revoked evidence retains existing verifier error
 codes. CLI failures remain ordered entries in one JSON document, without partial

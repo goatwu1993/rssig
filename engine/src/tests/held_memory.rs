@@ -174,13 +174,12 @@ struct Input {
     /// The task that takes what it holds, for a file or store outside the
     /// figures [`print_held`] asserts.
     excepted: Option<&'static str>,
-    /// What refuses it with only `reports` left, as [`print_held`] says it, for
-    /// a file that must not verify there.
+    /// What refuses it, as [`print_held`] says it, for
+    /// a file that must not verify.
     refused: Option<&'static str>,
     /// For a file whose signatures fail, and for one of a row (l), how its
-    /// verification ends, as [`failures::ended`] says it: under today's counters
-    /// and with only `reports`.
-    ends: Option<[String; 2]>,
+    /// verification ends, as [`failures::ended`] says it.
+    ends: Option<String>,
     /// Whether the result is then asked for its certificates and its CRLs
     /// whole, as `--include certificates --include crls` asks (CLI-T021).
     included: bool,
@@ -1180,7 +1179,7 @@ fn a_decoded_certificate_and_crl_are_x509_certs_own() {
     );
 }
 
-/// The report of `input`'s verification under today's counters, how many
+/// The report of `input`'s verification, how many
 /// certificate reports it built, and the most decoded certificates it held at
 /// once.
 fn verified(
@@ -1485,11 +1484,6 @@ fn a_failed_signature_drops_its_decoded_certificates() {
         let file = pe_of(&nested[0]);
         let budget = Budget::default();
         let error = crate::verify::verify_inner_budget(&file, &options, Format::Pe, &budget);
-        if !bound {
-            // Each is charged for its three certificates and itself, before
-            // they are dropped.
-            assert_eq!(budget.report_certificates.used(), 4 * depth);
-        }
         // It holds the root decoded.
         drop(budget);
         let error = error.unwrap_err();
@@ -1627,8 +1621,7 @@ fn xml_share(file: &[u8]) -> f64 {
     appx.parts().map(|part| of(&part)).fold(0.0, f64::max)
 }
 
-/// Verifies what `make` makes with the counters of today, or with none but
-/// the 64 reports, and prints what it took: the time, and how much of it the
+/// Verifies what `make` makes and prints what it took: the time, and how much of it the
 /// test build spent comparing its searches with webpki's; the peak memory of
 /// the process while it verified, less what it held before it read the file
 /// and the store, so with both; that as a multiple of their octets, with those
@@ -1637,15 +1630,15 @@ fn xml_share(file: &[u8]) -> f64 {
 /// hold too; for a document at the limit of APPX-015, its share of that limit; and what
 /// refused it. A file that verifies
 /// and is no exception to the bound fails the test if it holds more, as one at the limit of
-/// APPX-015 does even if it is refused, and so does a row that,
-/// with none but the reports, neither verifies nor is refused as its input says it
+/// APPX-015 does even if it is refused, and so does a row that
+/// neither verifies nor is refused as its input says it
 /// is, or whose process ends any other way, as one out of memory does. A file whose signatures
-/// fail is held to the bound too, and to how it ends in both modes (`Input::ends`). MB and KB are of 2^20 and 2^10 octets. The input is made by
+/// fail is held to the bound too, and to how it ends (`Input::ends`). MB and KB are of 2^20 and 2^10 octets. The input is made by
 /// another process, which leaves no memory here that a verification could
 /// reuse, and the peak is counted from when the store is loaded, as loading
 /// a CRL takes more than holding it.
 #[cfg(feature = "path-differential")]
-fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
+fn print_held(what: &str, make: &dyn Fn() -> Input) {
     use crate::format::Format;
     const HELD: &str = "RSSIG_FIGURE_INPUT";
     let Ok(at) = std::env::var(HELD) else {
@@ -1666,7 +1659,7 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
             std::fs::write(at.join("refused"), refused).unwrap();
         }
         if let Some(ends) = input.ends {
-            std::fs::write(at.join("ends"), &ends[usize::from(!counters)]).unwrap();
+            std::fs::write(at.join("ends"), ends).unwrap();
         }
         if input.included {
             std::fs::write(at.join("included"), "").unwrap();
@@ -1692,7 +1685,7 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         // One that needs more than the `ulimit` ends on a signal: no row may.
         // Printed too: the test shows what a failing row printed, not its panic.
         if !run.success() {
-            std::println!("{what}, today's counters {counters}: ended with {run}");
+            std::println!("{what}: ended with {run}");
         }
         assert!(run.success());
         return;
@@ -1723,7 +1716,7 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         crls += crl.len();
     }
     let format = format_of(&file);
-    let budget = bundle_report_figures::budget(counters);
+    let budget = crate::verify::budget::Budget::default();
     let mut options = opts(Some(&store), crls > 0);
     if read("any").is_ok() {
         options.signatures = crate::domain::SignaturePolicy::Any;
@@ -1802,9 +1795,8 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     };
     let excepted = read("excepted").map(|task| String::from_utf8(task).unwrap());
     std::println!(
-        "{what}, {}: file {} KB, CRLs {} KB{}: searches in {took:.2?}, \
+        "{what}: file {} KB, CRLs {} KB{}: searches in {took:.2?}, \
          {compared:.2?} of it webpki's, holds {} MB ({} loaded), {:.1} times, {}{share}, {said}",
-        if counters { "today's" } else { "none" },
         file.len() / 1024,
         crls / 1024,
         match expands.parts {
@@ -1823,7 +1815,7 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     if let (Ok(says), Some(message)) = (read("says"), message) {
         assert_eq!(message, String::from_utf8(says).unwrap(), "{what}");
     }
-    if ends.is_none() && !counters {
+    if ends.is_none() {
         let refused = read("refused").ok();
         let refused = refused.map(|text| String::from_utf8(text).unwrap());
         let ended = (!verifies).then_some(said);
@@ -1887,7 +1879,6 @@ fn held_memory_figures() {
             Box::new(move || unused(250, ROOM, shape)),
         ));
     }
-    // As many octets of them as today's counters let through.
     inputs.push((
         "(c) 21 unused of 1 MB, Cns".into(),
         Box::new(|| unused(21, 1_000_000, Shape::Cns)),
@@ -2158,13 +2149,7 @@ fn held_memory_figures() {
     }
     let rows: Vec<Box<dyn Fn()>> = inputs
         .into_iter()
-        .flat_map(|(what, make)| {
-            let make = std::rc::Rc::new(make);
-            [true, false].map(|counters| {
-                let (what, make) = (what.clone(), make.clone());
-                Box::new(move || print_held(&what, &**make, counters)) as Box<dyn Fn()>
-            })
-        })
+        .map(|(what, make)| Box::new(move || print_held(&what, &make)) as Box<dyn Fn()>)
         .collect();
     let rows: Vec<&dyn Fn()> = rows.iter().map(|row| &**row).collect();
     crate::trust::each_in_its_own_process("tests::held_memory::held_memory_figures", &rows);

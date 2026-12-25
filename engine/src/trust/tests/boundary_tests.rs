@@ -1945,9 +1945,6 @@ const UNITS: [Unit; 3] = [
         files: "rssig_path/",
         tests: true,
         crate_paths: &[
-            // The builder charges its work (LIMIT-T015).
-            "verify::budget::Budget",
-            "crypto::BudgetedAlgorithm",
             // `error.rs` writes the path reports of the JSON contract
             // (LIB-T021).
             "domain::ErrorCode",
@@ -1963,8 +1960,9 @@ const UNITS: [Unit; 3] = [
             "oid::is_oid_content",
         ],
         // An issuer is found by OpenSSL's name comparison, `names`
-        // (PATH-037).
-        trust_names: &["names", "not_after", "not_before", "path"],
+        // (PATH-037), and the names compared so far are the verification's
+        // (LIMIT-T048).
+        trust_names: &["TrustCache", "names", "not_after", "not_before", "path"],
         externals: &["alloc", "anyhow", "core", "rustls_pki_types", "serde_json"],
     },
     Unit {
@@ -1978,8 +1976,13 @@ const UNITS: [Unit; 3] = [
     Unit {
         files: "path.rs",
         tests: false,
-        crate_paths: &["domain::VerificationError", "verify::budget::Budget"],
-        trust_names: &["DecodedCertificate", "ExtensionDefect", "policy"],
+        crate_paths: &["domain::VerificationError"],
+        trust_names: &[
+            "DecodedCertificate",
+            "ExtensionDefect",
+            "TrustCache",
+            "policy",
+        ],
         externals: &["alloc", "anyhow", "core", "rustls_pki_types"],
     },
 ];

@@ -252,17 +252,8 @@ audit wrote it.
 
 ### F10. LIMIT-001 says neither OpenSSL nor Bouncy Castle bounds such counts, but OpenSSL bounds name-constraint and policy-tree work
 
-- **Entry:** LIMIT-001 (Observed, acceptance).
-- **Check:** 2.
-- **What is wrong:** the entry says the per-search values "are webpki's own, not a rule of OpenSSL or Bouncy Castle, neither of which bounds chain building by such counts". OpenSSL does bound by count:
-  - name-constraint work, per certificate: names times subtrees may not exceed `NAME_CHECK_MAX` (2^20), else `X509_V_ERR_UNSPECIFIED`;
-  - the policy tree, at 1,000 nodes.
-- **Evidence:**
-  - OpenSSL `crypto/x509/v3_ncons.c:252,296-297`.
-  - OpenSSL `crypto/x509/pcy_tree.c:25,181` and `crypto/x509/pcy_node.c:67`.
-  - The webpki values the entry cites are correct (`verify_cert.rs:340-355`).
-- **Severity:** medium (a wrong source statement on an acceptance pin; the values themselves rest correctly on webpki).
-- **Fix:** correct the sentence and name OpenSSL's bounds as different in kind (per certificate, not per search). Decide and tell.
+Done by LIMIT-T027 (PR #445): LIMIT-001's Sources name OpenSSL's two bounds,
+which are of one certificate and of one policy tree, not of a search.
 
 ### F11. CMS-001, CMS-005 and CMS-012 say "written argument" or "written choice" where their Sources show the references agree
 

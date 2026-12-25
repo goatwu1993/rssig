@@ -543,7 +543,7 @@ fn the_oversized_seed_is_rejected_by_the_element_cap_alone() {
         fuzz_tsa_name(&field, &subject, &[&value(16_384)]),
         Some(Ok(()))
     ));
-    // Malformed, by the DER reader's own cap, not a mismatch or a budget.
+    // Malformed, by the DER reader's own cap, not a mismatch.
     let error = fuzz_tsa_name(&field, &subject, &[&value(16_385)])
         .unwrap()
         .unwrap_err();

@@ -11,9 +11,10 @@
 //! (PATH-T028), the builder production uses since PATH-T029, and webpki's
 //! in `webpki_path.rs`, which runs only in test builds, beside rssig's, in
 //! the path differential (`differential.rs`).
-use super::DecodedCertificate;
+use super::{DecodedCertificate, TrustCache};
 use crate::domain::VerificationError;
-use crate::verify::budget::Budget;
+#[cfg(test)]
+use crate::verify::budget::Tally;
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::Result;
 use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm};
@@ -22,7 +23,7 @@ use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm};
 ///
 /// `signer` and `anchors` are separate steps so that each fails where
 /// `TrustStore::verify` has always asked for it: the signer before the
-/// loaded roots and CRLs are charged, the anchors after. `candidates` is one
+/// loaded roots, the anchors after. `candidates` is one
 /// so that what a builder reads of them can serve more searches than one.
 pub(super) trait PathBuilder {
     /// The signer, read the way the builder needs it.
@@ -39,12 +40,10 @@ pub(super) trait PathBuilder {
     fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>>;
     /// The certificates `octets` (DER, as the file holds them: PATH-032) as
     /// chain candidates only, never anchors, for searches of the verification
-    /// whose budget is `budget`. None is read, so one that does not read fails
+    /// that reads the store by `trust`. None is read, so one that does not read fails
     /// nothing here.
-    fn candidates<'a>(
-        octets: &'a [CertificateDer<'a>],
-        budget: &Budget<'_>,
-    ) -> Self::Candidates<'a>;
+    fn candidates<'a>(octets: &'a [CertificateDer<'a>], trust: &TrustCache)
+    -> Self::Candidates<'a>;
     /// Search for a path from `signer` through `candidates` to one of
     /// `anchors` that passes the builder's checks and `check`. Every path that
     /// passes the builder's checks is offered to `check`, in the order the
@@ -59,6 +58,7 @@ pub(super) trait PathBuilder {
 }
 
 /// What a search needs besides the signer, the anchors and the candidates.
+#[derive(Clone, Copy)]
 pub(super) struct PathRequest<'a> {
     /// The time every certificate on a path must be valid at, in seconds.
     pub(super) time: u64,
@@ -66,14 +66,12 @@ pub(super) struct PathRequest<'a> {
     /// carries an extKeyUsage must list it. The signer's own is judged before
     /// any search (`SignerRequirements`).
     pub(super) usage: &'static [u8],
-    /// The work budget: the builder charges its signature checks, the
-    /// issuers it tries and the name-constraint subtrees it reads to it as it
-    /// goes, and stops where it refuses (LIMIT-T015).
-    pub(super) budget: &'a Budget<'a>,
     /// The signature algorithms a path's signatures are verified with:
-    /// `crypto::ALGORITHMS` in production. Each builder charges every
-    /// verification to `budget`.
+    /// `crypto::ALGORITHMS` in production.
     pub(super) algorithms: &'a [&'a dyn SignatureVerificationAlgorithm],
+    /// What the search adds its work to.
+    #[cfg(test)]
+    pub(super) tally: &'a Tally,
 }
 
 /// A candidate path the builder's own checks accept, offered to rssig's.
@@ -100,8 +98,7 @@ pub(super) struct AcceptedPath {
 /// Why rssig's check rejected one candidate path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum PathRejection {
-    /// A certificate on the path could not be read, or did not re-encode, or
-    /// a budget ran out while it was judged.
+    /// A certificate on the path could not be read, or did not re-encode.
     Unreadable,
     /// The anchor stands for no configured root rssig holds.
     AnchorWithoutRoot,

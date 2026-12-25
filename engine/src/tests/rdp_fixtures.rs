@@ -214,14 +214,10 @@ pub(super) fn write(out: &mut Generated) {
             frame(&envelope(&id.cert, hash, &one.repeat(count), &[])).as_bytes(),
         );
     }
-    // LIMIT-003's `report_certificates`, 4,096 slots: the 64 signers again,
-    // in a SignedData holding the signer's certificate and the root and
+    // LIMIT-003: the 64 signers again, in a SignedData holding the signer's certificate and the root and
     // then `copies` more copies of the signer's certificate (identical
-    // copies are one candidate, CMS-004). Each signer reserves the file's
-    // certificates and one for its report, and its path search the file's
-    // certificates and each configured root; with the one root of the
-    // cases, 31 certificates spend 64 slots a signer, 4,096 in all, and 32
-    // spend 66, so the 63rd signer's report finds 4,092 spent.
+    // copies are one candidate, CMS-004): 31 or 32 certificates, which nothing
+    // counts.
     for (certificates, copies) in [(31, 29), (32, 30)] {
         out.put(
             format!("limit-rdp-report-certificates-{certificates}.rdp"),
@@ -984,42 +980,6 @@ fn the_rdp_signer_without_an_authority_key_identifier_differs_only_by_it() {
     );
 }
 
-/// LIMIT-003's `report_certificates` fixtures mark the boundary exactly:
-/// `limit-rdp-report-certificates-31.rdp` spends all 4,096 slots with one
-/// configured root and verifies, and `limit-rdp-report-certificates-32.rdp`,
-/// which the budget refuses, verifies once it allows the 64 signers' 66
-/// slots each (4,224), so only the budget refuses it. A change to what a
-/// report or a search reserves (LIMIT-T025) fails here, not silently.
-#[test]
-fn the_report_certificates_fixtures_mark_the_allowance() {
-    use crate::verify::budget::{Budget, Counter};
-    let store = trust();
-    let options = opts(Some(&store), false);
-    let budget = Budget::default();
-    let report = crate::verify::verify_inner_budget(
-        include_bytes!("../../../tests/fixtures/limit-rdp-report-certificates-31.rdp"),
-        &options,
-        crate::format::Format::Rdp,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(report.signatures.len(), 64);
-    assert_eq!(budget.report_certificates.used(), 4096);
-    let budget = Budget {
-        report_certificates: Counter::new("report_certificates", 64 * 66),
-        ..Budget::default()
-    };
-    let report = crate::verify::verify_inner_budget(
-        include_bytes!("../../../tests/fixtures/limit-rdp-report-certificates-32.rdp"),
-        &options,
-        crate::format::Format::Rdp,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(report.signatures.len(), 64);
-    assert_eq!(budget.report_certificates.used(), 64 * 66);
-}
-
 /// The signers of an RDP signature share one certificate set, whose reports
 /// are built once, not once a signer: `limit-rdp-report-certificates-31.rdp`
 /// is `limit-rdp-signers-64.rdp`'s 64 signers with 29 more copies of the
@@ -1055,44 +1015,32 @@ fn rdp_signers_share_one_report_of_each_certificate() {
     );
 }
 
-/// The shared reports are built after the first signer's charges, as LIMIT-003
-/// asks of all work: with room for less than that signer's report, the
-/// verification fails `report_certificates` and no certificate report is built.
+/// LIMIT-003: a signature or timestamp is counted before any certificate report
+/// is built for it: with room for no report, or for the signer's alone, none
+/// is.
 #[test]
-fn rdp_certificate_reports_are_built_after_their_charges() {
-    use crate::report::REPORTS_BUILT;
+fn a_certificate_report_is_built_after_its_signature_is_counted() {
     use crate::verify::budget::{Budget, Counter};
-    let store = trust();
-    let bytes = std::fs::read(
-        generated_fixtures::fixtures_dir().join("limit-rdp-report-certificates-31.rdp"),
-    )
-    .unwrap();
-    let budget = Budget {
-        report_certificates: Counter::new("report_certificates", 31),
-        ..Budget::default()
-    };
-    REPORTS_BUILT.with(|built| built.set(0));
-    let error = crate::verify::verify_inner_budget(
-        &bytes,
-        &opts(Some(&store), false),
-        crate::format::Format::Rdp,
-        &budget,
-    )
-    .unwrap_err();
-    let error = crate::domain::VerificationError::from_internal(
-        error,
-        crate::domain::ErrorCode::InternalError,
-        crate::domain::Stage::Cms,
-    );
-    assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
-    assert_eq!(error.details["resource"], "report_certificates");
-    assert_eq!(REPORTS_BUILT.with(core::cell::Cell::get), 0);
+    for (name, reports) in [
+        ("limit-rdp-report-certificates-31.rdp", 0),
+        ("good-rdp-rfc3161.rdp", 1),
+        ("good-rdp-countersignature.rdp", 1),
+    ] {
+        let budget = Budget {
+            reports: Counter::new("reports", reports),
+            ..Budget::default()
+        };
+        let (error, built) = reports_built(name, Some(&trust()), &budget);
+        let error = error.unwrap();
+        assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
+        assert_eq!(error.details["resource"], "reports", "{name}");
+        assert_eq!(built, 0, "{name}");
+    }
 }
 
 /// The signers of an RDP signature hold one copy of the lists their one
 /// SignedData gives them all, the certificate reports and the certificates
-/// of other forms, not a copy each (LIMIT-T037): with a copy for each, and
-/// the budget's counters out of reach, 64 signers over 2,048 certificates
+/// of other forms, not a copy each (LIMIT-T037): with a copy for each, 64 signers over 2,048 certificates
 /// took hundreds of MB. Compared by address on a signature like
 /// `limit-rdp-report-certificates-31.rdp`'s, of 64 signers over 30
 /// certificates and one OtherCertificateFormat choice, which no fixture
@@ -1165,7 +1113,7 @@ fn trusted_signatures(file: &str) -> Vec<crate::domain::SignatureReport> {
 /// The signers of an RDP signature that name one certificate hold one report
 /// of it and one copy of its subject, and so do their paths, whose first
 /// certificate it is and which end at one root (LIMIT-T039): with a report
-/// for each, and the budget's counters out of reach, 64 signers naming one
+/// for each, 64 signers naming one
 /// certificate of 8 MB held 2 GB.
 #[test]
 fn rdp_signers_naming_one_certificate_hold_one_report_of_it() {
@@ -1293,7 +1241,7 @@ fn countersignature(tsa: &Identity, signature: &[u8]) -> Vec<u8> {
 /// theirs, and a TSA whose certificate the SignedData carries, named by a
 /// countersignature or by an RFC 3161 token that does not carry it. Each has
 /// one report between all their paths and timestamps (LIMIT-T039): with a
-/// report for each, and the budget's counters out of reach, 64
+/// report for each, 64
 /// countersignatures naming one certificate of 8 MB held 2 GB, and 64
 /// timestamped signers over one path of seven certificates of 60 KB,
 /// a file of 0.7 MB, 247 MB.
@@ -1502,51 +1450,4 @@ fn reports_built(
         error,
         crate::report::REPORTS_BUILT.with(core::cell::Cell::get),
     )
-}
-
-/// A TSA certificate's report is built after its own charge (LIMIT-003), for
-/// a token and a countersignature: it is the last `decoded_bytes` charge of
-/// an integrity-only verification, so one octet less refuses it.
-#[test]
-fn a_tsa_certificate_report_is_built_after_its_charge() {
-    use crate::verify::budget::{Budget, Counter};
-    for name in ["good-rdp-rfc3161.rdp", "good-rdp-countersignature.rdp"] {
-        let mut budget = Budget::default();
-        assert!(reports_built(name, None, &budget).0.is_none());
-        let short = budget.decoded_bytes.used() - 1;
-        budget = Budget::default();
-        budget.decoded_bytes = Counter::new("decoded_bytes", short);
-        let (error, built) = reports_built(name, None, &budget);
-        let details = error.unwrap().details;
-        assert_eq!(details["resource"], "decoded_bytes", "{name}");
-        // The charge refused is the TSA certificate's.
-        let tsa = tsa_identity().cert.to_der().unwrap().len();
-        assert_eq!(details["requested"], tsa, "{name}");
-        assert_eq!(built, 0, "{name}: a report was built before its charge");
-    }
-}
-
-/// The report of a path's first certificate is built after the search's
-/// charges (LIMIT-003): the search's own and its reports' certificates.
-#[test]
-fn a_path_leaf_report_is_built_after_the_charges_of_its_search() {
-    use crate::verify::budget::{Budget, Counter};
-    let no_search = Budget {
-        path_searches: Counter::new("path_searches", 0),
-        ..Budget::default()
-    };
-    let mut no_reports = Budget::default();
-    // What the signer's own report takes, before the search.
-    assert!(reports_built("good.rdp", None, &no_reports).0.is_none());
-    let signer = no_reports.report_certificates.used();
-    no_reports = Budget::default();
-    no_reports.report_certificates = Counter::new("report_certificates", signer);
-    for (budget, resource) in [
-        (no_search, "path_searches"),
-        (no_reports, "report_certificates"),
-    ] {
-        let (error, built) = reports_built("good.rdp", Some(&trust()), &budget);
-        assert_eq!(error.unwrap().details["resource"], resource);
-        assert_eq!(built, 0, "a report was built before its {resource} charge");
-    }
 }

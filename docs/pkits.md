@@ -276,8 +276,8 @@ rejection (`trust_load:<kind>:<code>`); none occurs.
 path differential compared on its thread, layer by layer. A row fails the
 run when a layer accepted the path without a compared accepted search, when
 the builders' layer compared no search (unless neither builder read the
-signer, which is compared as a reading), when a trust step rejected the path
-after a search and none was compared, or when a search was skipped. Whether
+signer, which is compared as a reading), or when a trust step rejected the path
+after a search and none was compared. Whether
 a trust step searched is read from its rejection, not from the
 differential's counts: only a file that does not load or decode, a check of
 the signer alone, and a signer neither builder reads come before the search (an extension defect is taken for the signer's); and

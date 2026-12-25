@@ -336,7 +336,8 @@ flags, sizes and CRC of its directory entry. Names are
 canonical ASCII paths, unique without case, with no `..`, backslash, colon or
 percent sign. An entry is stored or DEFLATE, expands to exactly its declared
 size and has the right CRC; a file has at most 4,096 entries, of 64 MiB each (a
-catalog of 8 MiB, a signature as APPX-014 says) and 256 MiB together. Anything else is `invalid_appx` at `appx`, or at `block_map`
+catalog of 8 MiB, a signature as APPX-014 says) and 256 MiB together, a bundle
+and its packages sharing one 256 MiB. Anything else is `invalid_appx` at `appx`, or at `block_map`
 where the data of a payload part but the manifest does not expand so.
 
 A ZIP32 file of several disks, encryption, other methods, versions and flags, a
@@ -355,8 +356,9 @@ second name in an extra field and symbolic links are `unsupported_appx`.
     what the other does not run. The limits are rssig's own.
 - **Unit tests:** `all_truncated_prefixes_and_offset_overflows_are_rejected` and
   `strict_inflation_checks_crc_size_truncation_and_trailing_bytes` in
-  `engine/src/parse/appx/zip.rs`.
-- **Note:** APPX-T002 audits the checks that no case and no test isolates.
+  `engine/src/parse/appx/zip.rs`;
+  `a_bundle_and_its_packages_share_one_expansion_cap` in
+  `engine/src/verify/appx.rs`.
 
 ### APPX-009: The signature part is PKCX and one Authenticode signature with the file's own SIP identity
 

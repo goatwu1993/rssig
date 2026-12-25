@@ -142,7 +142,7 @@ fn a_crl_two_searches_and_the_result_name_is_hashed_once() {
         counts::whole_crl_work();
         let bundle = verified(pe, &store, &budget).unwrap();
         assert_eq!(counts::whole_crl_work(), (1, 0));
-        assert_eq!(budget.path_searches.used(), 2);
+        assert_eq!(budget.tally.searches.get(), 2);
         let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(crl));
         assert_eq!(bundle.crls.len(), 1);
         assert_eq!(bundle.crls[0].sha256, sha256);
@@ -195,7 +195,7 @@ fn a_crl_failed_searches_name_is_hashed_once_and_not_decoded_again() {
         let made = counts::CRL_FAILURE_REPORTS.with(core::cell::Cell::take);
         assert_eq!(made, usize::from(search == 0));
     }
-    assert_eq!(budget.path_searches.used(), 3);
+    assert_eq!(budget.tally.searches.get(), 3);
 }
 
 /// What a failure names of a CRL by its digest, a large value of an entry

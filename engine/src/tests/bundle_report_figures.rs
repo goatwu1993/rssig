@@ -1,7 +1,6 @@
 //! What the certificate reports of an MSIX/AppX package and of a bundle cost
 //! when their signatures are stored compressed (LIMIT-T050): time, peak
-//! memory and the JSON of the result or the failure, with the counters of
-//! today's budget and with `reports` alone, which LIMIT-T027 keeps.
+//! memory and the JSON of the result or the failure.
 //! The files are built here, with public test-only keys, and never run.
 use super::{
     appx_fixtures::{BM, BUNDLE_MANIFEST, CT, Part, SIG, block_map, content, part, parts, zip},
@@ -12,10 +11,7 @@ use super::{
 use crate::{
     domain::{SignaturePolicy, VerificationError},
     format::Format,
-    verify::{
-        budget::{Budget, Counter},
-        verify_inner_budget,
-    },
+    verify::{budget::Budget, verify_inner_budget},
 };
 
 pub(super) const MIB: usize = 1024 * 1024;
@@ -764,29 +760,6 @@ pub(super) fn failing_chains(beside: bool, members: Option<usize>, octets: usize
     build(input).0
 }
 
-/// Today's budget, or one with every counter but `reports` out of reach.
-pub(super) fn budget(today: bool) -> Budget<'static> {
-    if today {
-        return Budget::default();
-    }
-    let open = |name| Counter::new(name, usize::MAX);
-    Budget {
-        cms_objects: open("cms_objects"),
-        cms_bytes: open("cms_bytes"),
-        certificates: open("certificates"),
-        report_certificates: open("report_certificates"),
-        decoded_bytes: open("decoded_bytes"),
-        hash_bytes: open("hash_bytes"),
-        containers: open("containers"),
-        path_searches: open("path_searches"),
-        path_work: open("path_work"),
-        name_constraint_comparisons: open("name_constraint_comparisons"),
-        policy_steps: open("policy_steps"),
-        crypto: open("crypto_operations"),
-        ..Budget::default()
-    }
-}
-
 /// Counts what is written, so that JSON is measured without being held.
 #[derive(Default)]
 struct Count(usize);
@@ -805,7 +778,7 @@ pub(super) fn json(value: &impl serde::Serialize) -> usize {
     count.0
 }
 
-fn run(input: Input, file: &[u8], today: bool) -> Result<VerificationBundle, VerificationError> {
+fn run(input: Input, file: &[u8]) -> Result<VerificationBundle, VerificationError> {
     let mut store = store_with_crl(LATER, &[]);
     store.add_roots(&bare_root()).unwrap();
     if matches!(input.holds, Holds::SignatureSearches) {
@@ -817,7 +790,7 @@ fn run(input: Input, file: &[u8], today: bool) -> Result<VerificationBundle, Ver
         signatures: SignaturePolicy::Any,
         ..opts((!integrity_only).then_some(&store), revocation)
     };
-    verify_inner_budget(file, &options, Format::Appx, &budget(today)).map_err(|error| {
+    verify_inner_budget(file, &options, Format::Appx, &Budget::default()).map_err(|error| {
         VerificationError::from_internal(
             error,
             crate::domain::ErrorCode::InternalError,
@@ -858,12 +831,12 @@ pub(super) fn processor_time() -> f64 {
     (read(14).unwrap_or(0.0) + read(15).unwrap_or(0.0)) / 100.0
 }
 
-fn print_row(input: Input, today: bool, ends: &str) {
+fn print_row(input: Input, ends: &str) {
     let (file, expanded) = build(input);
     reset_peak();
     let (before, spent) = (peak(), processor_time());
     let start = std::time::Instant::now();
-    let result = run(input, &file, today);
+    let result = run(input, &file);
     let (took, after) = (start.elapsed(), peak());
     let spent = processor_time() - spent;
     let size = result.as_ref().map_or_else(json, json);
@@ -872,24 +845,22 @@ fn print_row(input: Input, today: bool, ends: &str) {
         .members
         .map_or("package".into(), |n| format!("bundle of {n}"));
     std::println!(
-        "row: {shape}, {:?}, {}: file {} KiB, signatures {:.1} MiB, {took:.2?} ({spent:.2} s of processor time), peak {} MiB ({} before), JSON {:.1} MiB, {ended}",
+        "row: {shape}, {:?}: file {} KiB, signatures {:.1} MiB, {took:.2?} ({spent:.2} s of processor time), peak {} MiB ({} before), JSON {:.1} MiB, {ended}",
         input.holds,
-        if today { "today" } else { "only reports" },
         file.len() / 1024,
         expanded as f64 / MIB as f64,
         after / 1024,
         before / 1024,
         size as f64 / MIB as f64,
     );
-    assert_eq!(ended, ends, "{input:?} today={today}");
+    assert_eq!(ended, ends, "{input:?}");
 }
 
-/// What each input costs, with today's budget and with only `reports` left, and
-/// how it ends ([`ending`]), which each row says: the test fails, when every
+/// What each input costs, and how it ends ([`ending`]), which each row says: the test fails, when every
 /// row has run, if one ends otherwise. Each line is of a process of its own;
 /// its peak is that process's while it verifies, the input included.
 ///
-/// The bound with only `reports` (TEST-T062), of each row but those named
+/// The bound (TEST-T062), of each row but those named
 /// below: at most 40 times the octets of the file, its signature parts counted
 /// as they expand, and 24 MiB, so 184 MiB for the 4 MiB they may take
 /// (`docs/verification-budgets.md`); 1 s of processor time and 1 s for each MiB
@@ -900,17 +871,16 @@ fn print_row(input: Input, today: bool, ends: &str) {
 ///   LIMIT-T050's bound of JSON, 320 MiB, and the others above.
 /// - `Payload` and `Xml`, whose cost is not their signatures', keep LIMIT-T050's
 ///   bound: 10 s of processor time, 3 GiB, set before LIMIT-T053 lowered what a
-///   failure holds, and 320 MiB of JSON. Today `decoded_bytes` refuses both;
-///   LIMIT-T027, which removes it, states theirs.
-/// - The path searches of `ConstraintSearches` and `SignatureSearches` are
-///   LIMIT-T027's and LIMIT-T030's to bound.
+///   failure holds, and 320 MiB of JSON.
+/// - The time of the path searches of `ConstraintSearches` and
+///   `SignatureSearches` has no bound but each search's own limits (LIMIT-001).
 ///
 /// `Xml` has the highest peak of the rows, under a tenth of the 3 GiB. It
 /// differs from one build of this test to the next, by what building the file
 /// leaves to the allocator ([`reset_peak`]).
 ///
 /// `RSSIG_FIGURE_ONLY=<text>` in the environment runs only the rows whose
-/// `<members> <what the signature holds> <octets> today=<bool>` contains the
+/// `<members> <what the signature holds> <octets>` contains the
 /// text, such as `None Chains(Dense)` or `Some(63) Trusted`.
 ///
 /// `(ulimit -v 9000000; cargo test --release --locked -p rssig-engine --features retrieval --lib bundle_report_figures -- --ignored --nocapture)`
@@ -921,51 +891,42 @@ fn bundle_report_figures() {
     const NO_CRL: &str =
         "RevocationUnknown (no usable authoritative CRL for a certificate on the path)";
     const TOO_LARGE: &str = "InvalidAppx (bundle packages' total signature size limit)";
-    const CERTIFICATES: &str = "ResourceLimitExceeded (certificates)";
-    const DECODED: &str = "ResourceLimitExceeded (decoded_bytes)";
     let failing = |count: usize| format!("{NO_CRL}; {count} {NO_CRL}");
     let aside = |count: usize| format!("verifies; {count} {NO_CRL}");
     let mut rows = Vec::new();
-    let mut add = |holds, members, octets, ends: [&str; 2]| {
-        for (today, ends) in [true, false].into_iter().zip(ends) {
-            let input = Input {
-                holds,
-                members,
-                octets,
-            };
-            rows.push((input, today, ends.to_owned()));
-        }
+    let mut add = |holds, members, octets, ends: &str| {
+        let input = Input {
+            holds,
+            members,
+            octets,
+        };
+        rows.push((input, ends.to_owned()));
     };
     use Fill::*;
     for fill in [Control, Attributes, Padding] {
         // One package at its 4 MiB.
-        add(Holds::Unused(fill), None, PART, [VERIFIES; 2]);
-        add(Holds::Failing(fill), None, PART, [&failing(2); 2]);
+        add(Holds::Unused(fill), None, PART, VERIFIES);
+        add(Holds::Failing(fill), None, PART, &failing(2));
         // Of the two whose name is long, about 2 MiB (PATH-041).
-        add(Holds::OneLarge(fill), None, PART, [VERIFIES; 2]);
+        add(Holds::OneLarge(fill), None, PART, VERIFIES);
         // `reports` allows 63 members of one report each, or 31 of two; 62
         // of the large certificates. Those of a bundle share the 4 MiB with
         // its own signature (APPX-014).
         for (holds, members, ends) in [
-            (Holds::Unused(fill), 63, [CERTIFICATES, VERIFIES]),
-            (Holds::OneLarge(fill), 62, [VERIFIES; 2]),
-            (Holds::FailingNested(fill), 31, [&aside(31); 2]),
+            (Holds::Unused(fill), 63, VERIFIES),
+            (Holds::OneLarge(fill), 62, VERIFIES),
+            (Holds::FailingNested(fill), 31, &*aside(31)),
         ] {
             add(holds, Some(members), PART / (members + 1), ends);
         }
-        add(Holds::Unused(fill), Some(8), PART / 9, [VERIFIES; 2]);
-        add(Holds::OneLarge(fill), Some(8), PART / 9, [VERIFIES; 2]);
-        add(
-            Holds::FailingNested(fill),
-            Some(8),
-            PART / 9,
-            [&aside(8); 2],
-        );
+        add(Holds::Unused(fill), Some(8), PART / 9, VERIFIES);
+        add(Holds::OneLarge(fill), Some(8), PART / 9, VERIFIES);
+        add(Holds::FailingNested(fill), Some(8), PART / 9, &aside(8));
     }
     for fill in [Control, Attributes] {
         // Two names of nearly the most octets fill the 4 MiB.
-        add(Holds::OneLarge(fill), Some(1), PART / 2, [VERIFIES; 2]);
-        add(Holds::Trusted(fill), Some(63), PART / 64, [VERIFIES; 2]);
+        add(Holds::OneLarge(fill), Some(1), PART / 2, VERIFIES);
+        add(Holds::Trusted(fill), Some(63), PART / 64, VERIFIES);
     }
     // Refused, each part being 4 MiB: one that lists certificates of many
     // attributes, and the one APPX-014 quotes for its 7.9 GB.
@@ -973,67 +934,56 @@ fn bundle_report_figures() {
         (Holds::Unused(Attributes), 63),
         (Holds::FailingNested(Attributes), 31),
     ] {
-        add(holds, Some(members), PART, [TOO_LARGE; 2]);
+        add(holds, Some(members), PART, TOO_LARGE);
     }
     // One signature that lists its whole part.
     let one = &failing(1);
-    add(Holds::Chains(Dense), None, PART, [one; 2]);
-    add(Holds::Chains(Attributes), None, PART, [one; 2]);
-    add(Holds::Chains(Dense), Some(1), PART - 5000, [one; 2]);
-    add(Holds::ChainsNested(Dense), None, PART, [&aside(1); 2]);
-    add(Holds::Chains(Purposes), None, PART, [one; 2]);
-    add(Holds::Chains(Purposes), Some(1), PART - 5000, [one; 2]);
-    add(Holds::ChainsNested(Purposes), None, PART, [&aside(1); 2]);
-    add(Holds::Unused(Purposes), None, PART, [VERIFIES; 2]);
-    add(Holds::Unused(Dense), None, PART, [VERIFIES; 2]);
-    add(Holds::Trusted(Dense), Some(63), PART / 64, [VERIFIES; 2]);
-    add(Holds::Minimal, None, PART, [CERTIFICATES, VERIFIES]);
+    add(Holds::Chains(Dense), None, PART, one);
+    add(Holds::Chains(Attributes), None, PART, one);
+    add(Holds::Chains(Dense), Some(1), PART - 5000, one);
+    add(Holds::ChainsNested(Dense), None, PART, &aside(1));
+    add(Holds::Chains(Purposes), None, PART, one);
+    add(Holds::Chains(Purposes), Some(1), PART - 5000, one);
+    add(Holds::ChainsNested(Purposes), None, PART, &aside(1));
+    add(Holds::Unused(Purposes), None, PART, VERIFIES);
+    add(Holds::Unused(Dense), None, PART, VERIFIES);
+    add(Holds::Trusted(Dense), Some(63), PART / 64, VERIFIES);
+    add(Holds::Minimal, None, PART, VERIFIES);
     // What a bundle's other parts cost, up to its 256 MiB.
-    add(Holds::Payload, Some(4), PART, [DECODED, VERIFIES]);
-    add(Holds::Xml, Some(15), PART, [DECODED, VERIFIES]);
-    // The path searches 64 reports allow, which are LIMIT-T027's.
+    add(Holds::Payload, Some(4), PART, VERIFIES);
+    add(Holds::Xml, Some(15), PART, VERIFIES);
+    // The path searches 64 reports allow.
     let searched = &aside(60);
-    add(
-        Holds::ConstraintSearches,
-        None,
-        PART,
-        [CERTIFICATES, searched],
-    );
-    let checks = "ResourceLimitExceeded (crypto_operations)";
+    add(Holds::ConstraintSearches, None, PART, searched);
     let searched = "verifies; 63 CertificateChainInvalid (signature_check_limit)";
-    add(Holds::SignatureSearches, None, PART, [checks, searched]);
-    add(Holds::Reversed, None, PART, [VERIFIES; 2]);
-    let refused = ["cms_objects", "reports"].map(|by| format!("ResourceLimitExceeded ({by})"));
-    let refused = [&*refused[0], &*refused[1]];
+    add(Holds::SignatureSearches, None, PART, searched);
+    add(Holds::Reversed, None, PART, VERIFIES);
+    let refused = "ResourceLimitExceeded (reports)";
     add(Holds::Unparsable, None, PART, refused);
     add(Holds::Unparsable, Some(63), PART, refused);
     if let Some(row) = given_row() {
-        let (input, today, ends) = &rows[row];
-        return print_row(*input, *today, ends);
+        let (input, ends) = &rows[row];
+        return print_row(*input, ends);
     }
-    let rows = rows.iter().map(|(input, today, _)| {
+    let rows = rows.iter().map(|(input, _)| {
         let Input {
             holds,
             members,
             octets,
         } = input;
-        format!("{members:?} {holds:?} {octets} today={today}")
+        format!("{members:?} {holds:?} {octets}")
     });
     let test = "tests::bundle_report_figures::bundle_report_figures";
     each_row(test, &chosen(rows));
 }
 
 /// The rows of [`bundle_report_figures()`] whose certificates have the longest
-/// names rssig reads end as they say, with today's counters and, of the filling
-/// that takes the most time, with `reports` alone. A new limit that refuses
+/// names rssig reads end as they say. A new limit that refuses
 /// such a name fails this; one that refuses another row, only that test, which
 /// is run by hand.
 #[test]
 fn the_longest_names_of_the_figure_rows_end_as_their_rows_say() {
-    for (fill, modes) in [
-        (Fill::Control, &[true, false][..]),
-        (Fill::Attributes, &[false]),
-    ] {
+    for fill in [Fill::Control, Fill::Attributes] {
         for (members, octets) in [(None, PART), (Some(1), PART / 2)] {
             let input = Input {
                 holds: Holds::OneLarge(fill),
@@ -1041,10 +991,7 @@ fn the_longest_names_of_the_figure_rows_end_as_their_rows_say() {
                 octets,
             };
             let (file, _) = build(input);
-            for &today in modes {
-                let ended = ending(&run(input, &file, today));
-                assert_eq!(ended, "verifies", "{input:?} today={today}");
-            }
+            assert_eq!(ending(&run(input, &file)), "verifies", "{input:?}");
         }
     }
 }

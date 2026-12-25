@@ -48,7 +48,7 @@ scopes:
   limit:
     kind: decision
     index: docs/limit.md
-    description: Verification budgets, nesting depth, host input limits
+    description: The count of reports, limits of a path search, nesting depth, host input limits
   policy:
     kind: decision
     index: docs/policy.md

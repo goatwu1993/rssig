@@ -153,13 +153,6 @@ fn verify_bundle_within(
     let packages = appx.bundle_packages().map_err(VerificationError::from)?;
     let mut package_reports = Vec::with_capacity(packages.len());
     for package in &packages {
-        // Charge before the preliminary child parse as well as its verification.
-        budget.container(package.bytes)?;
-        tagged(
-            budget.appx(package.bytes),
-            ErrorCode::InvalidAppx,
-            Stage::Appx,
-        )?;
         let nested = tagged(
             Appx::parse(package.bytes).map_err(VerificationError::from),
             ErrorCode::InvalidAppx,
@@ -282,6 +275,7 @@ fn verify_bundle_within(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::appx_fixtures::{declaring, set};
     use crate::verify::{VerifyOptions, verify_pe};
 
     /// POLICY-002: a side with no signature to bind has no binding signers,
@@ -392,8 +386,7 @@ mod tests {
 
     /// APPX-T013: a bundle's own declared uncompressed total and every
     /// package's are one sum, bounded by one inclusive cap. The package that
-    /// takes it past the cap is named, after its budget charges and before
-    /// it is verified.
+    /// takes it past the cap is named, and is not verified: it took no report.
     #[test]
     fn a_bundle_and_its_packages_share_one_expansion_cap() {
         let file = include_bytes!("../../../tests/fixtures/good-appxbundle-multi.msixbundle");
@@ -412,12 +405,12 @@ mod tests {
             packages_within(file, declaring_at_most(all), &Budget::default()).unwrap(),
             2
         );
-        for (cap, name, containers, verified) in [
-            (all - 1, Some("arm64.msix"), 2, 1),
-            (own + first, Some("arm64.msix"), 2, 1),
-            (own + first - 1, Some("x64.appx"), 1, 0),
-            (own, Some("x64.appx"), 1, 0),
-            (own - 1, None, 0, 0),
+        for (cap, name, verified) in [
+            (all - 1, Some("arm64.msix"), 1),
+            (own + first, Some("arm64.msix"), 1),
+            (own + first - 1, Some("x64.appx"), 0),
+            (own, Some("x64.appx"), 0),
+            (own - 1, None, 0),
         ] {
             let budget = Budget::default();
             let error = packages_within(file, declaring_at_most(cap), &budget).unwrap_err();
@@ -434,8 +427,7 @@ mod tests {
                 name,
                 "{cap}"
             );
-            assert_eq!(budget.containers.used(), containers, "{cap}");
-            assert_eq!(budget.cms_objects.used(), verified, "{cap}");
+            assert_eq!(budget.reports.used(), verified, "{cap}");
         }
     }
 
@@ -558,59 +550,11 @@ mod tests {
         }
     }
 
-    fn u32_at(bytes: &[u8], at: usize) -> usize {
-        u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
-    }
-
-    /// Write `value` in a ZIP entry's local header, at `local`, and in its
-    /// directory record, at `central`. Every record keeps its length.
-    fn set(zip: &mut [u8], name: &str, local: usize, central: usize, value: usize) {
-        let value = u32::try_from(value).unwrap().to_le_bytes();
-        let mut at = u32_at(zip, zip.len() - 6);
-        while &zip[at + 46..at + 46 + name.len()] != name.as_bytes() {
-            let lengths = &zip[at + 28..at + 32];
-            at += 46
-                + usize::from(u16::from_le_bytes([lengths[0], lengths[1]]))
-                + usize::from(u16::from_le_bytes([lengths[2], lengths[3]]));
-        }
-        let header = u32_at(zip, at + 42);
-        zip[header + local..header + local + 4].copy_from_slice(&value);
-        zip[at + central..at + central + 4].copy_from_slice(&value);
-    }
-
-    /// `package` with its unsigned directory declaring `total` uncompressed
-    /// bytes; its parts are left as they are, so none can be read.
-    fn declaring(package: &[u8], total: usize) -> Vec<u8> {
-        let mut out = package.to_vec();
-        let mut rest = total
-            - Appx::parse(package)
-                .unwrap()
-                .parts()
-                .last()
-                .unwrap()
-                .uncompressed_size();
-        for name in [
-            "data.bin",
-            "AppxManifest.xml",
-            "AppxBlockMap.xml",
-            "[Content_Types].xml",
-        ] {
-            let size = rest.min(64 * MIB);
-            set(&mut out, name, 22, 24, size);
-            rest -= size;
-        }
-        assert_eq!(rest, 0);
-        out
-    }
-
     /// The cap `verify_bundle` uses is one ZIP's, 256 MiB, inclusive. The
     /// file declares its size without holding it: the figure is read from the
-    /// package's directory before the package is verified. Under the default
-    /// budget the package is refused first, by `decoded_bytes`, charged four
-    /// times what the package declares, so no verdict shows the cap.
+    /// package's directory before the package is verified.
     #[test]
     fn a_bundle_expands_to_at_most_256_mib_with_its_packages() {
-        use crate::verify::budget::Counter;
         assert_eq!(MAX_TOTAL, 256 * MIB);
         let good = include_bytes!("../../../tests/fixtures/good.appxbundle");
         let appx = Appx::parse(good).unwrap();
@@ -625,25 +569,21 @@ mod tests {
             set(&mut file, &package.file_name, 14, 16, crc);
             file
         };
-        let run = |total: usize, budget: Budget| {
+        let run = |total: usize| {
             let options = VerifyOptions::integrity_only(1_800_000_000);
             let mut verification = crate::verify::verify_appx(good, &options).unwrap();
             let file = with_package_of(total);
             let appx = Appx::parse(&file).unwrap();
-            let error = verify_bundle(&appx, &mut verification, &options, &budget).unwrap_err();
+            let error =
+                verify_bundle(&appx, &mut verification, &options, &Budget::default()).unwrap_err();
             VerificationError::from_internal(
                 error,
                 ErrorCode::InvalidCertificate,
                 Stage::Certificate,
             )
         };
-        let roomy = || Budget {
-            decoded_bytes: Counter::new("decoded_bytes", usize::MAX),
-            hash_bytes: Counter::new("hash_bytes", usize::MAX),
-            ..Budget::default()
-        };
         let room = 256 * MIB - own;
-        let over = run(room + 1, roomy());
+        let over = run(room + 1);
         assert_eq!(
             (over.code, over.stage, over.message.as_str()),
             (ErrorCode::InvalidAppx, Stage::Appx, OVER)
@@ -651,15 +591,12 @@ mod tests {
         assert_eq!(over.details["bundle_package"], "neutral.appx");
         // At the cap the package's own verification begins, and refuses the
         // first part it reads.
-        let at = run(room, roomy());
+        let at = run(room);
         assert_eq!(
             at.message, "ZIP entry exceeds size limit: [Content_Types].xml",
             "{at:?}"
         );
         assert_eq!(at.details["bundle_package"], "neutral.appx");
-        let today = run(room + 1, Budget::default());
-        assert_eq!(today.code, ErrorCode::ResourceLimitExceeded);
-        assert_eq!(today.details["resource"], "decoded_bytes");
     }
 
     /// The error one package over a ZIP's own total takes, whose code and

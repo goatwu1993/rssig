@@ -3,7 +3,7 @@
 The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-005, LIMIT-006, LIMIT-007); this page describes the host limits.
 
 `verify` and `parse` bound host reads before handing bytes to format parsers.
-The verification core keeps its separate [aggregate work budgets](verification-budgets.md).
+The engine has [limits of its own](verification-budgets.md), and none on the length of its input but what a format sets for itself ([RDP](rdp.md), [WSH](wsh.md), [MSIX/AppX](appx.md)).
 
 | Resource | Default and hard ceiling | Lowering the limit |
 | --- | --- | --- |
@@ -20,12 +20,6 @@ The verification core keeps its separate [aggregate work budgets](verification-b
 
 Input past the per-file limit is `input_bytes` at `input` when the file is
 read, before format detection runs, also when it matches no supported format.
-The limit's ceiling, 128 MiB, is the engine's container reservation (four
-times the input's length against the 512 MiB `decoded_bytes` budget), so the
-reservation itself never refuses CLI input; input at the ceiling leaves no
-`decoded_bytes` for later charges, which can then end in
-`resource_limit_exceeded` (LIMIT-T014,
-[verification budgets](verification-budgets.md#format-detection)).
 
 A result's `path` lists and what `--include` adds to it, `certificates` and
 each CRL's `pem` (CLI rule `include`, [cli.md](cli.md#candidate-rules)), are
