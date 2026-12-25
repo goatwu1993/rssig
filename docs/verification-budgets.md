@@ -20,7 +20,8 @@ Each of these takes one:
 The members of a bundle and the passes of CRL retrieval share the count. The
 CLI gives each input its own. An accepted file that is verified once more,
 because a CRL has a name only OpenSSL finds equal
-([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)),
+([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches))
+or a CRL signer's search met the depth limit (LIMIT-011),
 is counted again from none. The count is taken before the signer is verified,
 but for a signature set aside whole or for its container's integrity, which
 takes its one once it has failed and before its outcome is kept.

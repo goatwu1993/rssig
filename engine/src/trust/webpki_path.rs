@@ -583,6 +583,7 @@ fn failure(error: webpki::Error, rejections: Vec<PathRejection>) -> SearchFailur
         rejections,
         decisive,
         report: report(error),
+        too_deep: false,
     }
 }
 

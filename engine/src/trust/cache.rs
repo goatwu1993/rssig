@@ -66,7 +66,8 @@ pub(crate) struct TrustCache {
     set_aside: Cell<bool>,
     /// Whether this is the last verification ([`TrustCache::judge_last`]).
     judges_last: Cell<bool>,
-    /// Whether an accepted path met a name that only OpenSSL finds equal
+    /// Whether an accepted path met a name that only OpenSSL finds equal, or a
+    /// CRL signer's search the depth limit
     /// ([`TrustCache::met_otherwise`]).
     reads_otherwise: Cell<bool>,
 }
@@ -156,7 +157,8 @@ impl TrustCache {
 
     /// This is the verification made last, of an input that rssig's own reading
     /// of the names accepts: each accepted path is judged with the names equal
-    /// too that OpenSSL alone finds equal (CRL-010, CRL-041).
+    /// too that OpenSSL alone finds equal (CRL-010, CRL-041), and fails where a
+    /// CRL signer's search met the depth limit (LIMIT-011).
     pub(crate) fn judge_last(&self) {
         self.judges_last.set(true);
     }
@@ -184,8 +186,8 @@ impl TrustCache {
         self.judges_last.get()
     }
 
-    /// On an accepted path a name was met that only OpenSSL finds equal, so
-    /// that the input is to be verified last ([`TrustCache::judge_last`]).
+    /// On an accepted path a name was met that only OpenSSL finds equal, or a
+    /// CRL signer's search met the depth limit (LIMIT-011), so that the input is to be verified last ([`TrustCache::judge_last`]).
     pub(super) fn met_otherwise(&self) {
         self.reads_otherwise.set(true);
     }

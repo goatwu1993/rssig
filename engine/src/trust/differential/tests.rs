@@ -200,6 +200,7 @@ planted!(FailsAndChecksMore, |signer,
             rejections: Vec::new(),
             decisive: Decisive::UnknownIssuer,
             report: PathError::UnknownIssuer.report(),
+            too_deep: false,
         }))
     })
 });
@@ -299,6 +300,7 @@ planted!(FailsInstead, |signer,
             rejections: Vec::new(),
             decisive: Decisive::UnknownIssuer,
             report: PathError::UnknownIssuer.report(),
+            too_deep: false,
         }))
     })
 });

@@ -579,7 +579,7 @@ impl TrustStore {
         let reread = match &path {
             Ok(path) if budget.trust.judges_last() => evaluator.read_as_openssl(path),
             Ok(_) => {
-                if evaluator.reads_otherwise.get() {
+                if evaluator.reads_otherwise.get() || evaluator.crl_signers.too_deep.get() {
                     budget.trust.met_otherwise();
                 }
                 None
@@ -588,6 +588,7 @@ impl TrustStore {
         };
         let signers = &evaluator.crl_signers;
         let reread = reread.map(|read| (read, limits(signers), signers.unfinished.take()));
+        let too_deep = signers.too_deep.get();
         // No search is left to read the candidates for, and what was read of
         // them is as much as the file has certificates: it is not held while
         // the result is made.
@@ -679,6 +680,18 @@ impl TrustStore {
                 return Err(ambiguous());
             }
             warn_ignored(&state);
+        }
+        // A path of a CRL signer's that was not followed for its depth may
+        // certify it (LIMIT-011). Only what is accepted otherwise fails for it,
+        // and only here: see `verify::judged_last`.
+        if too_deep && budget.trust.judges_last() {
+            let failure = path::SearchFailure {
+                rejections: Vec::new(),
+                decisive: path::Decisive::SearchLimit,
+                report: rssig_path::PathError::MaximumPathDepthExceeded.report(),
+                too_deep,
+            };
+            return Err(failed(&failure, &state).into());
         }
         Ok(Trusted {
             path: CertificatePath {

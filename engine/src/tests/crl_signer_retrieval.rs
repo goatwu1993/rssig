@@ -1254,7 +1254,9 @@ fn numbered(mut cert: Cert, serial: u8) -> Vec<u8> {
 }
 
 /// CRL-010: nor does an RDP signer's next usage, tried where OpenSSL's reading
-/// alone fails the first, ask for what would clear the next signer.
+/// alone fails the first, ask for what would clear the next signer. Nor where
+/// a CRL signer's search met the depth limit (LIMIT-011), which fails a file
+/// that verifies without that signer's CRL.
 #[test]
 fn an_rdp_usage_after_openssls_reading_failed_one_asks_no_source() {
     let usages: [&[u8]; 2] = [forge::CODE_SIGNING, forge::SERVER_AUTH];
@@ -1269,6 +1271,25 @@ fn an_rdp_usage_after_openssls_reading_failed_one_asks_no_source() {
         numbered(leaf, key)
     };
     let (first, second) = (signer("X0", 10, 60), signer("X1", 11, 62));
+    // Another key of the root's name, whose issuer is expired on one path and
+    // one issuer too deep on the other.
+    let mut deep = vec![
+        numbered(Cert::ca("R", 70, "P0", 80), 70),
+        numbered(
+            Cert {
+                validity: forge::validity(NOW - 200, NOW - 100),
+                ..Cert::ca("P0", 80, "R", ROOT)
+            },
+            71,
+        ),
+    ];
+    deep.extend((0..7u8).map(|n| {
+        let above = match n {
+            6 => Cert::ca("P6", 86, "R", ROOT),
+            _ => Cert::ca(&format!("P{n}"), 80 + n, &format!("P{}", n + 1), 81 + n),
+        };
+        numbered(above, 80 + n)
+    }));
     let certificates = [
         first.clone(),
         issuer(usages[0], 0x13, 60),
@@ -1277,7 +1298,7 @@ fn an_rdp_usage_after_openssls_reading_failed_one_asks_no_source() {
         second.clone(),
     ]
     .concat();
-    let signed = |by: &[(&Vec<u8>, u8)]| {
+    let signed = |by: &[(&Vec<u8>, u8)], beside: &[Vec<u8>]| {
         let infos = by.iter().map(|(der, key)| {
             let sign = |bytes: &[u8]| {
                 let signature: Signature = forge::key(*key).sign(bytes);
@@ -1289,7 +1310,7 @@ fn an_rdp_usage_after_openssls_reading_failed_one_asks_no_source() {
         let cms = signed_data_parts(
             &[sha256_alg()],
             seq(&[oid(&[42, 134, 72, 134, 247, 13, 1, 7, 1])]),
-            certificates.clone(),
+            [&certificates[..], &beside.concat()].concat(),
             infos.collect::<Vec<_>>().concat(),
         );
         rdp_fixtures::frame(&cms).into_bytes()
@@ -1300,7 +1321,7 @@ fn an_rdp_usage_after_openssls_reading_failed_one_asks_no_source() {
         crl("X1", 62, None),
     ];
     let said = |by: &[(&Vec<u8>, u8)], crls: &[Vec<u8>]| {
-        answered(&signed(by), All, crls, crl("R", ROOT, None))
+        answered(&signed(by, &[]), All, crls, crl("R", ROOT, None))
     };
     let (revoked, unknown) = (
         Err(ErrorCode::CertificateRevoked),
@@ -1312,6 +1333,26 @@ fn an_rdp_usage_after_openssls_reading_failed_one_asks_no_source() {
     // The answer clears both, were it asked for.
     let newer = [&crls[..], &[crl("R", ROOT, None)]].concat();
     assert_eq!(said(&[(&first, 10), (&second, 11)], &newer), (Ok(()), 0));
+    let listing = |serial: u8| {
+        crl_under(&forge::name("R"), 70, vec![naming(70)], |tbs| {
+            tbs.this_update = tm(NOW - 5);
+            tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+                serial_number: SerialNumber::from(serial),
+                revocation_date: tm(NOW - 100),
+                crl_entry_extensions: None,
+            }]);
+        })
+    };
+    let said = |by: (&Vec<u8>, u8), crls: &[Vec<u8>]| {
+        let file = signed(&[by], &deep);
+        answered(&file, All, crls, crl("R", ROOT, None))
+    };
+    let first_listed = [&crls[..], &[listing(60)]].concat();
+    assert_eq!(said((&first, 10), &first_listed), (unknown, 0));
+    let second_listed = [&newer[..], &[listing(62)]].concat();
+    let too_deep = Err(ErrorCode::CertificateChainInvalid);
+    assert_eq!(said((&second, 11), &newer), (Ok(()), 0));
+    assert_eq!(said((&second, 11), &second_listed), (too_deep, 0));
     // Nor does the entry point of its own let the first verify.
     let mut store = TrustStore::default();
     let root = Cert::ca("R", ROOT, "R", ROOT).der();
@@ -1320,7 +1361,7 @@ fn an_rdp_usage_after_openssls_reading_failed_one_asks_no_source() {
         store.add_crl(crl).unwrap();
     }
     let options = VerifyOptions::trusted(&store, NOW);
-    let alone = crate::verify::verify_rdp(&signed(&[(&first, 10)]), &options);
+    let alone = crate::verify::verify_rdp(&signed(&[(&first, 10)], &[]), &options);
     assert_eq!(
         alone.unwrap_err().error().code,
         ErrorCode::RevocationUnknown
