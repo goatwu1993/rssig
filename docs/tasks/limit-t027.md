@@ -611,7 +611,7 @@ bounds one reading of one document, not their sum. A bundle and its members may 
 POLICY-T004 could make it five readings, 512 s; APPX-T015 makes it one, 102 s.
 
 Steps 1 to 4f come first because the budget is the only bound on what they
-fix, and LIMIT-T074 and LIMIT-T077 do too. What step 5 still costs after them is in
+fix, and LIMIT-T074 and LIMIT-T078 do too. What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
 
 **What LIMIT-012 leaves to step 5.** Its count of 1,024 shows once `crypto_operations` goes, so step 5:
@@ -621,7 +621,7 @@ fix, and LIMIT-T074 and LIMIT-T077 do too. What step 5 still costs after them is
 - keeps each CRL signer's search its own limits (LIMIT-011), so one path search can cost nine searches' limits. By arithmetic that is 5.8 s: 1,924 signature checks at 1.2 ms, 2,250,000 subtrees at 1.4 µs (a file spending these: 3.6 to 6.1 s, scratch), 25 ms of path-build calls and 7 ms of policy steps a search, plus 0.4 s a signature. 64 searches take about 400 s, and an RDP signature's 192 about 1,100 s;
 - states the bound, measures both files, and shows the owner the measured times before it merges: an item of `owner_answers`, `not answered` until then;
 - lists among its verdict moves, with a test each, files only `crypto_operations` refuses, under `all` and `any`: a PE signature and an RDP signer whose 8 CRL signers' searches make 100 checks each, with CRLs enough to pass 1,024 checks;
-- states the time of 64 RDP signers beside 15,000 certificates that 60 CRLs name (`own_keys`): each search reads the keys and compares each CRL with each certificate again.
+- states the time of 64 RDP signers beside 15,000 certificates that 60 CRLs name (`own_keys`): each search reads the keys and compares each CRL with each certificate again, 2.6 s for 1,000 CRLs that name 50 issuers each (one search, scratch).
 
 A step that accepts more is asked first (AGENTS.md, "Ask the owner first"). The
 owner's answer of 2026-12-16, "some existing limitation/crl decision flip is

@@ -1455,26 +1455,202 @@ fn the_crls_checked_under_a_key_hold_none_of_it() {
     }
 }
 
-/// What a search keeps for each CRL of the certificates it names is one list
-/// of 8 octets a certificate, though each is a run of its own: a caller's
-/// store may hold any number of CRLs that name every certificate of the file
-/// (LIMIT-T072).
+/// The path checks whose CRL signers are chosen among `held`.
+fn evaluator_among<'a>(
+    held: &'a [&'a DecodedCertificate],
+    crls: &'a [LoadedCrl],
+    budget: &'a Budget<'a>,
+) -> PathEvaluator<'a, 'a> {
+    PathEvaluator {
+        crl_signers: CrlSigners::new(held, &[], &[]),
+        ..evaluator_of(held[0], crls, budget)
+    }
+}
+
+/// A CRL of `X` whose authorityKeyIdentifier holds `fields`.
+fn identifying(fields: &[Vec<u8>]) -> LoadedCrl {
+    let identifier = extension("2.5.29.35", &forge::seq(fields));
+    LoadedCrl::load(&crl_under(
+        &forge::name("X"),
+        SIGNER,
+        vec![identifier],
+        |_| {},
+    ))
+    .unwrap()
+}
+
+/// The authorityCertIssuer of these directoryNames.
+fn issuers(names: &[&str]) -> Vec<u8> {
+    let names = names.iter().map(|name| tlv(0xa4, &forge::name(name)));
+    tlv(0xa1, &names.collect::<Vec<_>>().concat())
+}
+
+/// What a search keeps of the certificates a CRL names is bounded by the tries
+/// it has (LIMIT-011) and not by the certificates, whether CRLs name them by
+/// one key identifier or by issuer names of which one is unlike: a caller's
+/// store may hold any number of CRLs that name every certificate of the file.
 #[test]
-fn a_crl_keeps_eight_octets_for_each_certificate_it_names() {
-    let named: Vec<_> = (0..100)
-        .map(|n| named_as("X", 20 + (n % 5) as u8, SIGNER, n))
-        .map(|cert| DecodedCertificate::decode(&cert.der()).unwrap())
-        .collect();
-    let held: Vec<_> = named.iter().collect();
-    let crls = [LoadedCrl::load(&listing("X", SIGNER, AT, None)).unwrap()];
-    let budget = Budget::default();
-    let evaluator = PathEvaluator {
-        crl_signers: CrlSigners::new(&held, &[], &[]),
-        ..evaluator_of(&named[0], &crls, &budget)
+fn a_crl_keeps_no_more_signers_than_an_ask_can_reach() {
+    let nine = || tlv(0x82, &[9]);
+    for keys in [1, 5, 100] {
+        let named: Vec<_> = (0..100)
+            .map(|n| numbered(named_as("X", 20 + n % keys, SIGNER, 0), 9))
+            .map(|cert| DecodedCertificate::decode(&cert.der()).unwrap())
+            .collect();
+        let held: Vec<_> = named.iter().collect();
+        let crls: Vec<_> = (0..40)
+            .map(|n| match n % 2 {
+                0 => identifying(&[tlv(0x80, &[SIGNER; 4])]),
+                _ => identifying(&[issuers(&["nobody", &std::format!("{n}")]), nine()]),
+            })
+            .collect();
+        let budget = Budget::default();
+        let evaluator = evaluator_among(&held, &crls, &budget);
+        for (index, crl) in crls.iter().enumerate() {
+            let kept = evaluator.named_signers(index, crl);
+            assert_eq!(kept.len(), if keys == 1 { 9 } else { 18 }, "{keys} {index}");
+            assert_eq!(size_of_val(&*kept), 4 * kept.len());
+        }
+    }
+}
+
+/// What a CRL keeps of the certificates it names is all that an ask can reach
+/// for a certificate of any key: the first nine of other keys, one more than
+/// the tries a search has (LIMIT-011), in the file's order, and that it names
+/// one at all. Which it names is as for a walk of them all, for each form of
+/// its authorityKeyIdentifier and of theirs.
+#[test]
+fn what_a_crl_keeps_serves_every_own_key() {
+    // The kinds of certificates, each under four keys, and the CRLs with the
+    // kinds they name.
+    let of = |serial, issuer: &str, subject: &str, identifier: Option<Vec<u8>>| {
+        let certificate = |key: u8| {
+            let mut cert = numbered(Cert::ca(subject, key, issuer, 91), serial);
+            let extensions = cert.extensions.as_mut().unwrap();
+            match identifier.clone() {
+                Some(value) => extensions[1] = forge::extension(&forge::id_ce(14), false, &value),
+                None => drop(extensions.remove(1)),
+            }
+            DecodedCertificate::decode(&cert.der()).unwrap()
+        };
+        (20..24).map(certificate).collect::<Vec<_>>()
     };
-    let kept = evaluator.named_signers(0, &crls[0]);
-    assert_eq!(kept.len(), 100);
-    assert_eq!(size_of_val(&*kept), 8 * 100);
+    let octets = |value: &[u8]| Some(tlv(4, value));
+    let kinds = [
+        of(9, "nobody", "X", octets(&[SIGNER; 4])),
+        of(9, "nobody", "X", None),
+        of(9, "also", "X", Some(vec![5, 0])),
+        of(8, "nobody", "X", octets(&[])),
+        of(9, "third", "X", octets(&[SIGNER; 4])),
+        of(9, "nobody", "Y", octets(&[SIGNER; 4])),
+        of(8, "also", "X", octets(&[7])),
+    ];
+    let (key, nine) = (|| tlv(0x80, &[SIGNER; 4]), || tlv(0x82, &[9]));
+    let unread = extension("2.5.29.35", &[5, 0]);
+    let unread = crl_under(&forge::name("X"), SIGNER, vec![unread], |_| {});
+    let none = crl_under(&forge::name("X"), SIGNER, vec![], |_| {});
+    let forms: [(LoadedCrl, &[usize]); 9] = [
+        (identifying(&[key()]), &[0, 4]),
+        (identifying(&[tlv(0x80, &[])]), &[3]),
+        // The key identifier alone decides beside a serial number.
+        (identifying(&[key(), issuers(&["also"]), nine()]), &[0, 4]),
+        (identifying(&[issuers(&["nobody"]), nine()]), &[0, 1]),
+        (
+            identifying(&[issuers(&["also", "NOBODY"]), nine()]),
+            &[0, 1, 2],
+        ),
+        (identifying(&[nine()]), &[]),
+        (identifying(&[issuers(&["nobody"])]), &[]),
+        (LoadedCrl::load(&unread).unwrap(), &[]),
+        (LoadedCrl::load(&none).unwrap(), &[]),
+    ];
+    // A fixed sequence of numbers, the same on every run.
+    let mut state = 1u32;
+    let mut next = |below: usize| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        (state >> 16) as usize % below
+    };
+    let values: Vec<_> = (20..25)
+        .map(|key| crate::trust::issuer_key::key_value(&forge::spki(key)).to_vec())
+        .collect();
+    for order in 0..40 {
+        // Each kind and key, the first key the more often the later the order.
+        let at: Vec<_> = (0..150)
+            .map(|_| (next(7), if next(40) < order { 0 } else { next(4) }))
+            .collect();
+        let held: Vec<_> = at.iter().map(|&(kind, key)| &kinds[kind][key]).collect();
+        let budget = Budget::default();
+        for (form, (crl, names)) in forms.iter().enumerate() {
+            let evaluator = evaluator_among(&held, core::slice::from_ref(crl), &budget);
+            let kept = evaluator.named_signers(0, crl);
+            let named = || (0..at.len()).filter(|&n| names.contains(&at[n].0));
+            assert_eq!(kept.is_empty(), named().next().is_none(), "{order} {form}");
+            // The last is no certificate's.
+            for (own, value) in values.iter().enumerate() {
+                let others = named().filter(|&n| at[n].1 != own).take(9);
+                let signers = &evaluator.crl_signers;
+                let asked = signers.of_other_keys(&kept, value).take(9);
+                assert!(
+                    asked.map(|signer| signer.at as usize).eq(others),
+                    "{order} {form} {own}"
+                );
+            }
+        }
+    }
+}
+
+/// The ninth try is refused though every certificate a CRL names has one key,
+/// or nine of the leaf's own stand before them (LIMIT-011): eight tried in vain
+/// leave the leaf without a status, and nine end the verification.
+#[test]
+fn the_ninth_try_is_refused_whichever_keys_a_crl_names() {
+    let crls = [crl("X", SIGNER, |_| {})];
+    let judged = |own: u16, others: u16, key: fn(u16) -> u8| {
+        let own = (0..own).map(|n| named_as("X", LEAF, SIGNER, n));
+        let others = (0..others).map(|n| named_as("X", key(n), SIGNER, 100 + n));
+        let held: Vec<_> = own.chain(others).collect();
+        verified(&held.iter().collect::<Vec<_>>(), &crls, None).unwrap_err()
+    };
+    let keys: [fn(u16) -> u8; 2] = [|_| 20, |n| 20 + n as u8];
+    for (own, key) in [(0, keys[0]), (9, keys[1])] {
+        assert_eq!(judged(own, 8, key).code, ErrorCode::RevocationUnknown);
+        let error = judged(own, 9, key);
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+        assert_eq!(error.details["resource"], "crl_signers");
+    }
+}
+
+/// Certificates that one CRL names by two issuer names are tried in the order
+/// the file holds them, whichever name each has: the signer is the eighth, or
+/// the ninth and refused, and standing first it is tried alone (LIMIT-011).
+#[test]
+fn signers_named_by_two_issuer_names_are_tried_in_the_files_order() {
+    let identifier = [issuers(&["nobody", "R"]), tlv(0x82, &[9])];
+    let identifier = extension("2.5.29.35", &forge::seq(&identifier));
+    let crls = [crl_under(
+        &forge::name("X"),
+        SIGNER,
+        vec![identifier],
+        |_| {},
+    )];
+    // Those of `R` it certified, but their keys did not sign the CRL.
+    let other = |n: u8| match n % 2 {
+        0 => numbered(Cert::ca("X", 20 + n, "nobody", 91), 9),
+        _ => numbered(Cert::ca("X", 20 + n, "R", ROOT), 9),
+    };
+    let signer = numbered(signer(), 9);
+    let judged = |before: u8, after: u8| {
+        let mut held: Vec<_> = (0..before).map(other).collect();
+        held.push(signer.clone());
+        held.extend((0..after).map(other));
+        verified(&held.iter().collect::<Vec<_>>(), &crls, None)
+    };
+    judged(7, 0).unwrap();
+    let error = judged(8, 0).unwrap_err();
+    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+    assert_eq!(error.details["resource"], "crl_signers");
+    // Eight of each name behind it.
+    judged(0, 16).unwrap();
 }
 
 /// A key is the same however its SubjectPublicKeyInfo writes it, and two
@@ -1921,7 +2097,7 @@ fn own_keys_work(named: u16, paths: u8) -> [usize; 2] {
 
 /// The key of each embedded certificate that may sign CRLs is read once in a
 /// search: the named ones, the issuers and the leaf, which has no KeyUsage. Each
-/// path and CRL then reads one, that of the run of the leaf's own key
+/// path and CRL then reads one, the first of the leaf's own key it keeps
 /// (LIMIT-T072).
 #[test]
 fn a_named_certificates_key_is_read_once_in_a_search() {
@@ -1932,10 +2108,10 @@ fn a_named_certificates_key_is_read_once_in_a_search() {
     }
 }
 
-/// Certificates of the leaf's own key are one run however each writes it, so
+/// Certificates of the leaf's own key are of one key however each writes it, so
 /// an ask reads one key for them all and one for the signer's (LIMIT-T072).
 #[test]
-fn the_own_key_is_one_run_however_it_is_written() {
+fn the_own_key_is_read_once_however_it_is_written() {
     let own = |n: u16| {
         let mut cert = named_as("X", LEAF, SIGNER, n);
         if n % 2 == 1 {
@@ -2046,8 +2222,8 @@ fn a_signer_behind_the_own_key_is_named_on_a_crl_signers_path() {
     held.extend(&own);
     counts::crl_signer_work();
     verified_among(&held, &crls, &Budget::default()).unwrap();
-    // Every certificate's, the signer's for the leaf, and one of the run of
-    // the signer's own for each of the three CRLs.
+    // Every certificate's, the signer's for the leaf, and one of the
+    // signer's own key for each of the three CRLs.
     assert_eq!(counts::crl_signer_work()[0], 42 + 1 + 3);
     held.push(&other);
     let error = verified_among(&held, &crls, &Budget::default()).unwrap_err();
