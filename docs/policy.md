@@ -403,7 +403,7 @@ bytes do not match a signature fails in this mode as in any other.
   `every_claimed_format_rejection_holds_under_integrity_only` in
   `tests/spec.rs`.
 - **Note:** that each entry's check still runs in this mode is pinned, for
-  every acceptance entry of a numbered format index (`PE-`, `CAB-`, `NAVX-`, `APPX-`), `CMS-`, `ALG-`,
+  every acceptance entry of a numbered format index (`PE-`, `CAB-`, `NAVX-`, `PS-`, `APPX-`), `CMS-`, `ALG-`,
   `TSA-`, `LIMIT-` and `CLI-` (which has none numbered yet), and for
   TIME-004, PATH-033, PATH-034, PATH-040, PATH-041, POLICY-001, POLICY-002,
   POLICY-010, POLICY-012 and POLICY-013, by
@@ -428,7 +428,7 @@ bytes do not match a signature fails in this mode as in any other.
   entry of `PATH-`, `CRL-`, `TIME-`, `TRUST-`, `POLICY-` or `INSPECT-`,
   which judge a path, revocation and CRL retrieval, a certificate's time,
   the trust inputs this mode refuses, the modes themselves, or `parse`. The unnumbered format indexes (`MSI-`,
-  `PS-`, `WSH-`, `RDP-`) have candidate rules,
+  `WSH-`, `RDP-`) have candidate rules,
   not entries: every claimed `verify` case of theirs that rejects a file
   still rejects it with the same code in this mode, but those of RDP's
   `eku`, an RDP signer's EKU judged on its path, whose files verify here;

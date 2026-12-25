@@ -127,6 +127,7 @@ pe_digest_calc_bio
 pe_page_hash_calc
 pe_pkcs7_get_file
 pe_verify_page_hash
+script_digest_convert
 signature_list_create
 verify_additional_hashes
 verify_content_member_digest
@@ -139,6 +140,7 @@ cabd_read_headers
 CertificateVerifier
 
 # relic
+DigestPowershell
 MakePatch
 NotSignedError
 OidCatalogList

@@ -248,6 +248,74 @@ pub(super) fn write(out: &mut Generated) {
     );
 }
 
+/// PS-003: the signed content names the PowerShell SIP, and each field that
+/// differs alone is refused.
+#[test]
+fn each_field_of_the_powershell_sip_identity_is_checked_alone() {
+    let zero = vec![2, 1, 0];
+    let good: Vec<Vec<u8>> = [
+        vec![vec![2, 3, 1, 0, 0], tlv(4, UUID)],
+        vec![zero.clone(); 5],
+    ]
+    .concat();
+    let sip = oid(&[43, 6, 1, 4, 1, 130, 55, 2, 1, 30]);
+    let read = |data: Vec<u8>| {
+        let digest = seq(&[algorithm(crypto::Hash::Sha256), tlv(4, &[0; 32])]);
+        let signature = signed_with(crypto::Hash::Sha256, seq(&[data, digest]));
+        let parsed = crate::cms::SignedData::parse(&signature).unwrap();
+        match parsed.script_digest() {
+            Ok(_) => "accepted".to_owned(),
+            Err(e) => format!("{e:#}"),
+        }
+    };
+    assert_eq!(read(seq(&[sip.clone(), seq(&good)])), "accepted");
+    // The type of a PE image, over the same value.
+    let other = oid(&[43, 6, 1, 4, 1, 130, 55, 2, 1, 15]);
+    assert_eq!(
+        read(seq(&[other, seq(&good)])),
+        "invalid PowerShell SIP type"
+    );
+    // A SET in place of each SEQUENCE, over the same fields.
+    let set = |fields: &[Vec<u8>]| tlv(0x31, &fields.concat());
+    let no_sequence = "expected DER tag 0x30, got 0x31";
+    assert_eq!(read(set(&[sip.clone(), seq(&good)])), no_sequence);
+    assert_eq!(read(seq(&[sip.clone(), set(&good)])), no_sequence);
+    for (field, value, message) in [
+        // The version of the MSI SIP.
+        (0, vec![2, 1, 1], "unsupported PowerShell SIP version"),
+        (1, tlv(4, &[0; 16]), "invalid PowerShell SIP UUID"),
+        (1, tlv(4, &UUID[..15]), "invalid PowerShell SIP UUID"),
+        (2, vec![2, 1, 1], "invalid PowerShell SIP reserved field"),
+        (3, vec![2, 1, 1], "invalid PowerShell SIP reserved field"),
+        (4, vec![2, 1, 1], "invalid PowerShell SIP reserved field"),
+        (5, vec![2, 1, 1], "invalid PowerShell SIP reserved field"),
+        (6, vec![2, 1, 1], "invalid PowerShell SIP reserved field"),
+        // The right value under another tag.
+        (0, tlv(4, &[1, 0, 0]), "expected DER tag 0x2, got 0x4"),
+        (1, tlv(2, UUID), "expected DER tag 0x4, got 0x2"),
+        (2, tlv(4, &[0]), "expected DER tag 0x2, got 0x4"),
+    ] {
+        let mut fields = good.clone();
+        fields[field] = value;
+        assert_eq!(read(seq(&[sip.clone(), seq(&fields)])), message, "{field}");
+    }
+    // A field more or fewer, and a third member beside the type and the value.
+    let more = [good.clone(), vec![zero.clone()]].concat();
+    for (data, message) in [
+        (
+            vec![sip.clone(), seq(&more)],
+            "expected 7 DER fields, got 8",
+        ),
+        (
+            vec![sip.clone(), seq(&good[..6])],
+            "expected 7 DER fields, got 6",
+        ),
+        (vec![sip, seq(&good), zero], "expected 2 DER fields, got 3"),
+    ] {
+        assert_eq!(read(seq(&data)), message);
+    }
+}
+
 #[test]
 #[ignore = "explicit fixture maintenance; review binaries and update manifest"]
 fn regenerate_powershell_fixtures() {

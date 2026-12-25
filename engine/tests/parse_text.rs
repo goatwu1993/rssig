@@ -44,6 +44,303 @@ fn powershell_preserves_stored_bytes_encoding_and_canonical_utf16() {
     );
 }
 
+/// PS-002, PS-004, PS-005 and PS-006: each check of the script parser, in both
+/// comment styles, has a row that would be accepted without it. Three have none,
+/// as another check rejects each such file too: reversed markers, an empty
+/// payload and an empty CMS object. PS-009: a file with no marker text would be
+/// rejected without its check too, with another error kind.
+#[test]
+fn each_check_of_the_powershell_parser_rejects_alone() {
+    const MARKERS: &str = "missing or duplicate PowerShell signature markers";
+    const BEGIN: &str = "requires a preceding CRLF and CRLF marker lines";
+    const END: &str = "end marker must terminate the file with CRLF";
+    const PAYLOAD: &str = "empty or oversized PowerShell signature block";
+    const LINES: &str = "signature payload requires CRLF lines";
+    const COMMENT: &str = "invalid comment delimiters";
+    const LENGTH: &str = "invalid PowerShell base64 line length";
+    const BASE64: &str = "invalid PowerShell signature base64";
+    const NUL: &str = "NUL or unsupported script encoding";
+    // The cap on the encoded block, its comment marks and line ends included.
+    const CAP: usize = 16 * 1024 * 1024;
+    let mut wrong = Vec::new();
+    for (xml, open, close) in [(false, "# ", ""), (true, "<!-- ", " -->")] {
+        let mut check = |what: &str, bytes: &[u8], expected: &str| {
+            let parsed = if xml {
+                Powershell::parse_xml(bytes)
+            } else {
+                Powershell::parse(bytes)
+            };
+            let got = match parsed {
+                Ok(_) => "accepted".to_owned(),
+                Err(e) => format!("{:?}: {e:#}", e.kind()),
+            };
+            if !got.contains(expected) {
+                wrong.push(format!(
+                    "{what} (xml: {xml}): expected {expected:?}, got {got:?}"
+                ));
+            }
+        };
+        let begin = format!("{open}SIG # Begin signature block{close}");
+        let end = format!("{open}SIG # End signature block{close}");
+        let line = |value: &str| format!("{open}{value}{close}\r\n");
+        let block = |payload: &str| format!("\r\n{begin}\r\n{payload}{end}\r\n");
+        let good = format!("{open}a{close}\r\n{}", block(&line("AAAA")));
+
+        for (what, text, expected) in [
+            ("the good file", good.clone(), "accepted"),
+            ("an empty body", block(&line("AAAA")), "accepted"),
+            // PS-002: one block, and nothing after it.
+            (
+                "two blocks",
+                format!("{good}{}", block(&line("AAAA"))),
+                MARKERS,
+            ),
+            (
+                "a begin marker in the body",
+                format!("{begin}\r\n{good}"),
+                MARKERS,
+            ),
+            (
+                "an end marker in the body",
+                format!("{end}\r\n{good}"),
+                MARKERS,
+            ),
+            ("no begin marker", good.replace(&begin, ""), MARKERS),
+            ("no end marker", good.replace(&end, ""), MARKERS),
+            (
+                "a comment after the block",
+                format!("{good}{open}b{close}\r\n"),
+                END,
+            ),
+            ("a blank line after the block", format!("{good}\r\n"), END),
+            ("a space after the block", format!("{good} "), END),
+            // PS-004: the marker lines.
+            (
+                "a block with no line before it",
+                good[good.find(&begin).unwrap()..].to_owned(),
+                BEGIN,
+            ),
+            (
+                "LF before the begin marker",
+                good.replace(&format!("\r\n{begin}"), &format!("\n{begin}")),
+                BEGIN,
+            ),
+            (
+                "LF after the begin marker",
+                good.replace(&format!("{begin}\r\n"), &format!("{begin}\n")),
+                BEGIN,
+            ),
+            (
+                "a space after the begin marker",
+                good.replace(&begin, &format!("{begin} ")),
+                BEGIN,
+            ),
+            (
+                "LF after the end marker",
+                good.replace(&format!("{end}\r\n"), &format!("{end}\n")),
+                END,
+            ),
+            (
+                "no line end after the end marker",
+                good.trim_end().to_owned(),
+                END,
+            ),
+            (
+                "another letter case",
+                good.replace("Begin", "begin"),
+                MARKERS,
+            ),
+            // PS-004: the payload lines.
+            ("no payload", block(""), PAYLOAD),
+            (
+                "LF before the end marker",
+                block(&line("AAAA").replace("\r\n", "\n")),
+                LINES,
+            ),
+            (
+                "no line end before the end marker",
+                block(line("AAAA").trim_end_matches("\r\n")),
+                LINES,
+            ),
+            (
+                "two spaces after the comment mark",
+                block(&line(" AAAA")),
+                LENGTH,
+            ),
+            (
+                "a payload line with no comment mark",
+                block("AAAA\r\n"),
+                COMMENT,
+            ),
+            (
+                "a blank payload line",
+                block(&format!("{}\r\n", line("AAAA"))),
+                COMMENT,
+            ),
+            (
+                "LF between payload lines",
+                block(&format!("{open}AAAA{close}\n{}", line("AAAA"))),
+                LENGTH,
+            ),
+            ("a payload line with no value", block(&line("")), LENGTH),
+            (
+                "a line with no value before another",
+                block(&format!("{}{}", line(""), line("AAAA"))),
+                LENGTH,
+            ),
+            (
+                "a payload line of 64",
+                block(&line(&"A".repeat(64))),
+                "accepted",
+            ),
+            (
+                "a payload line of 68",
+                block(&line(&"A".repeat(68))),
+                LENGTH,
+            ),
+            ("a payload line of 5", block(&line("AAAAA")), LENGTH),
+            (
+                "lines of 5 and 3, right when joined",
+                block(&format!("{}{}", line("AAAAA"), line("AAA"))),
+                LENGTH,
+            ),
+            (
+                "a short line before another",
+                block(&format!("{}{}", line("AAAA"), line("AAAA"))),
+                "accepted",
+            ),
+            ("padded base64", block(&line("AA==")), "accepted"),
+            ("bits set under the padding", block(&line("AB==")), BASE64),
+            ("base64 with no padding", block(&line("AAAAAAA")), LENGTH),
+            (
+                "padding before the last line",
+                block(&format!("{}{}", line("AA=="), line("AAAA"))),
+                BASE64,
+            ),
+            ("a character outside base64", block(&line("AA-_")), BASE64),
+            // PS-009: no marker text at all, or some that is no block.
+            (
+                "no block",
+                format!("{open}a{close}\r\n"),
+                "UnsignedPowershell",
+            ),
+            (
+                "marker text and no block",
+                format!("{open}SIG # a{close}\r\n"),
+                MARKERS,
+            ),
+            // PS-005: the text.
+            ("a NUL", format!("\0{good}"), NUL),
+            (
+                "a NUL after a byte order mark",
+                format!("\u{feff}\0{good}"),
+                NUL,
+            ),
+            // PS-005 and PS-006: UTF-8 without a byte order mark.
+            (
+                "non-ASCII text",
+                format!("{open}\u{e9}{close}{good}"),
+                if xml { "must be ASCII" } else { "accepted" },
+            ),
+            (
+                "non-ASCII text after a byte order mark",
+                format!("\u{feff}{open}\u{e9}{close}{good}"),
+                "accepted",
+            ),
+        ] {
+            check(what, text.as_bytes(), expected);
+        }
+        if xml {
+            // One style a file: the text of the other is refused anywhere.
+            check(
+                "hash-comment marker text",
+                format!("<!-- # SIG # -->{good}").as_bytes(),
+                "mixed hash/XML signature styles",
+            );
+            // Each half of the comment mark alone.
+            for payload in ["<!-- AAAA\r\n", "AAAA -->\r\n"] {
+                check(payload, block(payload).as_bytes(), COMMENT);
+            }
+            check(
+                "a hash-comment block",
+                b"\r\n# SIG # Begin signature block\r\n# AAAA\r\n# SIG # End signature block\r\n",
+                "mixed hash/XML signature styles",
+            );
+        } else {
+            check("an XML-comment block", b"\r\n<!-- SIG # Begin signature block -->\r\n<!-- AAAA -->\r\n<!-- SIG # End signature block -->\r\n", "UnsignedPowershell");
+        }
+        // At the cap the block is read, and fails for its one long line.
+        for (length, expected) in [(CAP, LENGTH), (CAP + 1, PAYLOAD)] {
+            let fill = length - line("").len();
+            check(
+                "the cap",
+                block(&line(&"A".repeat(fill))).as_bytes(),
+                expected,
+            );
+        }
+        // Right lines that fill the cap exactly, and one more. The number of lines
+        // is a multiple of four so that the values' length is one too.
+        let marks = line("").len();
+        let count = CAP.div_ceil(64 + marks).next_multiple_of(4);
+        let mut spare = count * (64 + marks) - CAP;
+        let mut full = String::with_capacity(CAP);
+        for _ in 0..count {
+            let cut = spare.min(60);
+            spare -= cut;
+            full.push_str(&line(&"A".repeat(64 - cut)));
+        }
+        assert_eq!((full.len(), spare), (CAP, 0));
+        check("a block at the cap", block(&full).as_bytes(), "accepted");
+        full.push_str(&line("AAAA"));
+        check("a block over the cap", block(&full).as_bytes(), PAYLOAD);
+
+        let marked = format!("\u{feff}{good}");
+        let little: Vec<u8> = marked.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let big: Vec<u8> = marked.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        let mut wide = vec![0xff, 0xfe, 0, 0];
+        wide.extend(good.chars().flat_map(|c| (c as u32).to_le_bytes()));
+        // A high surrogate in place of the first character after the mark.
+        let mut surrogate = little.clone();
+        surrogate[2..4].copy_from_slice(&[0, 0xd8]);
+        let (utf8, utf16) = ("invalid utf-8", "invalid utf-16");
+        // 0xff and the comment mark after it are no byte order mark, and 0xff is
+        // neither UTF-8 nor ASCII.
+        let invalid = [b"\xff", good.as_bytes()].concat();
+        let marked_invalid = [b"\xef\xbb\xbf\xff", good.as_bytes()].concat();
+        for (what, bytes, expected) in [
+            ("UTF-16LE", &little[..], "accepted"),
+            ("UTF-16BE", &big, "accepted"),
+            ("UTF-16LE with no byte order mark", &little[2..], NUL),
+            ("UTF-16BE with no byte order mark", &big[2..], NUL),
+            (
+                "UTF-16LE with an odd byte",
+                &[&little[..], &[0]].concat(),
+                "odd-length UTF-16",
+            ),
+            (
+                "UTF-16BE with an odd byte",
+                &[&big[..], &[0]].concat(),
+                "odd-length UTF-16",
+            ),
+            ("a lone surrogate", &surrogate, utf16),
+            ("UTF-32LE", &wide, NUL),
+            (
+                "invalid UTF-8",
+                &invalid,
+                if xml { "must be ASCII" } else { utf8 },
+            ),
+            (
+                "invalid UTF-8 after a byte order mark",
+                &marked_invalid,
+                utf8,
+            ),
+        ] {
+            check(what, bytes, expected);
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn wsh_preserves_text_and_hashes_the_insertion_position() {
     for (bytes, kind) in [

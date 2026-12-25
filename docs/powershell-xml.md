@@ -3,7 +3,8 @@
 `rssig verify types.ps1xml` verifies embedded PowerShell Authenticode signatures
 whose lines are wrapped in XML comments. Library callers can use
 `verify_powershell_xml` to require this format explicitly. No PowerShell host is
-started and XML content is never loaded or executed.
+started and XML content is never loaded or executed. The rules, each with its
+reason and source, are [PS-001 to PS-009](ps-decisions.md).
 
 This verifies signed text, not XMLDSig. It does not parse an XML tree, apply XML
 canonicalization, process entities/DTDs, validate PowerShell type/format schemas,
@@ -57,7 +58,7 @@ rejected. `.psc1`, `.cdxml`, `.mof`, and general XMLDSig are not added by this c
 
 The SIP identity is the same as hash-comment PowerShell: `SPC_SIPINFO_OBJID`
 `1.3.6.1.4.1.311.2.1.30`, version 65536, UUID
-`1FCC3B60-594B-084E-B724-D2C6297EF351`, and five zero reserved integers. Other
+`603BCC1F-4B59-4E08-B724-D2C6297EF351`, and five zero reserved integers. Other
 identities are rejected. Existing CMS/signature algorithms, nested signatures,
 RFC 3161 and PKCS#9 timestamps, code-signing EKU, configured root trust, key usage,
 certificate validity, and local CRL rules are reused unchanged. SHA-1 script

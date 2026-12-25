@@ -55,7 +55,12 @@
         "cli-unsupported-format-mof",
         "cli-unsupported-format-plain-text",
         "cli-unsupported-format-root-list-ctl",
-        "navx-navx-misnamed"
+        "navx-navx-misnamed",
+        "powershell-binary-precedence",
+        "powershell-data",
+        "powershell-misnamed",
+        "powershell-module",
+        "psxml-misnamed"
       ],
       "help-version": [
         "cli-help",
@@ -346,87 +351,6 @@
       "unparsed-candidate": [
         "path-bad-ca-repeated-san-first-under-another-root",
         "path-bad-unrelated-repeated-issuer-fails-in-webpki"
-      ]
-    },
-    "PS": {
-      "hash": [
-        "powershell-digest",
-        "powershell-independent-tampered",
-        "powershell-line-endings",
-        "powershell-missing-bom",
-        "psxml-digest",
-        "psxml-independent-tampered",
-        "psxml-line-endings",
-        "psxml-missing-bom"
-      ],
-      "sip": [
-        "powershell-sip-reserved",
-        "powershell-sip-type",
-        "powershell-sip-uuid",
-        "powershell-sip-version",
-        "psxml-sip"
-      ],
-      "structure": [
-        "powershell-base64",
-        "powershell-comment",
-        "powershell-duplicate",
-        "powershell-empty-signature",
-        "powershell-marker-lf",
-        "powershell-missing-begin",
-        "powershell-missing-end",
-        "powershell-no-utf16-bom",
-        "powershell-odd-utf16",
-        "powershell-payload-no-crlf",
-        "powershell-surrogate",
-        "powershell-trailing",
-        "powershell-utf8",
-        "psxml-ambiguous-utf8",
-        "psxml-base64",
-        "psxml-comment-end",
-        "psxml-duplicate",
-        "psxml-encoding",
-        "psxml-hash-style",
-        "psxml-independent-windows1252",
-        "psxml-marker-lf",
-        "psxml-missing-end",
-        "psxml-odd-utf16",
-        "psxml-payload-no-crlf",
-        "psxml-trailing"
-      ],
-      "support": [
-        "powershell-binary-precedence",
-        "powershell-data",
-        "powershell-empty",
-        "powershell-independent-jsign",
-        "powershell-independent-jsign-utf16be",
-        "powershell-independent-jsign-utf16le",
-        "powershell-lf",
-        "powershell-misnamed",
-        "powershell-module",
-        "powershell-no-newline",
-        "powershell-sha384",
-        "powershell-sha512",
-        "powershell-trusted",
-        "powershell-utf16be",
-        "powershell-utf16le",
-        "powershell-utf8-bom",
-        "psxml-ascii-bom",
-        "psxml-independent-ascii",
-        "psxml-independent-utf16be",
-        "psxml-independent-utf16le",
-        "psxml-independent-utf8-bom",
-        "psxml-lf",
-        "psxml-misnamed",
-        "psxml-sha384",
-        "psxml-sha512",
-        "psxml-trusted",
-        "psxml-utf16be",
-        "psxml-utf16le",
-        "psxml-utf8-bom"
-      ],
-      "unsigned": [
-        "powershell-unsigned",
-        "psxml-unsigned"
       ]
     },
     "RDP": {

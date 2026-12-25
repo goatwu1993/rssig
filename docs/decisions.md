@@ -24,7 +24,7 @@ section; a skeleton index has only the latter.
 | `MSI-` | [msi-decisions.md](msi-decisions.md) (skeleton) | MSI and MSP parsing and hashing |
 | `CAB-` | [cab-decisions.md](cab-decisions.md) | CAB parsing and hashing |
 | `NAVX-` | [navx-decisions.md](navx-decisions.md) | NAVX parsing and hashing |
-| `PS-` | [ps-decisions.md](ps-decisions.md) (skeleton) | PowerShell and PowerShell XML scripts |
+| `PS-` | [ps-decisions.md](ps-decisions.md) | PowerShell and PowerShell XML scripts |
 | `WSH-` | [wsh-decisions.md](wsh-decisions.md) (one entry; the rest candidate rules) | Windows Script Host scripts |
 | `RDP-` | [rdp-decisions.md](rdp-decisions.md) (skeleton) | RDP signed settings |
 | `APPX-` | [appx-decisions.md](appx-decisions.md) | MSIX/AppX packages and bundles |
