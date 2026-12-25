@@ -64199,9 +64199,9 @@
       }
     },
     {
-      "id": "crl-012-root-unknown-critical-extension-crl-unsupported",
+      "id": "crl-056-root-unknown-critical-extension-crl-unsupported",
       "input": "good-countersignature.exe",
-      "decision": "CRL-012",
+      "decision": "CRL-056",
       "command": [
         "verify",
         "--no-system-roots",
@@ -64265,9 +64265,9 @@
       }
     },
     {
-      "id": "crl-012-root-delta-crl-unsupported",
+      "id": "crl-056-root-delta-crl-unsupported",
       "input": "good-countersignature.exe",
-      "decision": "CRL-012",
+      "decision": "CRL-056",
       "command": [
         "verify",
         "--no-system-roots",
@@ -64298,9 +64298,9 @@
       }
     },
     {
-      "id": "crl-012-root-indirect-crl-unsupported",
+      "id": "crl-056-root-indirect-crl-unsupported",
       "input": "good-countersignature.exe",
-      "decision": "CRL-012",
+      "decision": "CRL-056",
       "command": [
         "verify",
         "--no-system-roots",
@@ -64844,9 +64844,9 @@
       }
     },
     {
-      "id": "crl-012-root-entry-critical-extension-crl-unsupported",
+      "id": "crl-056-root-entry-critical-extension-crl-unsupported",
       "input": "good-countersignature.exe",
-      "decision": "CRL-012",
+      "decision": "CRL-056",
       "command": [
         "verify",
         "--no-system-roots",
@@ -64877,9 +64877,9 @@
       }
     },
     {
-      "id": "crl-012-root-delta-expired-crl-reports-feature",
+      "id": "crl-057-root-delta-expired-crl-reports-feature",
       "input": "good-countersignature.exe",
-      "decision": "CRL-012",
+      "decision": "CRL-057",
       "command": [
         "verify",
         "--no-system-roots",
@@ -65037,9 +65037,9 @@
       }
     },
     {
-      "id": "crl-012-root-idp-user-certs-crl-unsupported",
+      "id": "crl-056-root-idp-user-certs-crl-unsupported",
       "input": "good-countersignature.exe",
-      "decision": "CRL-012",
+      "decision": "CRL-056",
       "command": [
         "verify",
         "--no-system-roots",
@@ -65070,9 +65070,9 @@
       }
     },
     {
-      "id": "crl-012-root-idp-ca-certs-crl-unsupported",
+      "id": "crl-056-root-idp-ca-certs-crl-unsupported",
       "input": "good-countersignature.exe",
-      "decision": "CRL-012",
+      "decision": "CRL-056",
       "command": [
         "verify",
         "--no-system-roots",
@@ -76693,9 +76693,9 @@
       }
     },
     {
-      "id": "crl-025-role-partition-crl-revocation-alone-is-unsupported",
+      "id": "crl-056-role-partition-crl-revocation-alone-is-unsupported",
       "input": "good-countersignature.exe",
-      "decision": "CRL-025",
+      "decision": "CRL-056",
       "command": [
         "verify",
         "--no-system-roots",

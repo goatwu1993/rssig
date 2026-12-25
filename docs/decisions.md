@@ -284,17 +284,20 @@ dropped.
 
 An ID is a prefix and a three-digit number. Each index orders its entries by
 importance when it is first numbered and says how; a later entry takes the
-next free number. A changed rule keeps its ID while git history keeps the
+next free number, one past the highest an entry of the index has ever had. A changed rule keeps its ID while git history keeps the
 earlier text. An ID is not renumbered except in a reindex, which
 is the agent's call unless it changes the rule of a Decided entry that pins
 acceptance: a PR whose title and description say so, which moves
-misplaced entries to the right index, renumbers every affected index to keep
-its order, updates every case ID, decision and reference in the same change,
+misplaced entries to the right index, renumbers an index whose order would
+not hold otherwise, updates every case ID, decision and reference in the same change,
 and lists its old-to-new mapping in the commit message, under `Renamed:`. There are no
 tombstones: a rule that is dropped or merged leaves its index in a reindex, its
 cases move to the entry that now states their rule, and the repository keeps
-no record of retired IDs. Older PRs, reviews and commit messages cite IDs as
-they were then; the PR that changed them, and git history, map them.
+no record of retired IDs. The number it leaves stays unused and no other entry
+is renumbered for it: the order holds without it, and an open pull request
+naming a renumbered entry would name another rule, with no conflict to show it.
+Older PRs, reviews and commit messages cite IDs as they were then; the PR that
+changed them, and git history, map them.
 
 ## Task documents
 

@@ -158,18 +158,6 @@ citation appears in CRL-001 to CRL-031 (check 3: clean).
 - **Suggested fix.** Cite those lines and change "Decided by" to "Bouncy Castle followed (OpenSSL's application fetch tries one URI)". Keep the owner approvals that are already recorded.
 - **Ask-first:** no.
 
-#### F7. CRL-025: no Sources, and the rule rejects more than both references
-
-- **Status:** Observed. **Pins:** acceptance. **Check:** 5.
-- **Severity: low.** It fails closed, and the entry is Observed.
-- **What is wrong.** Alone, a role-only partition is `invalid_crl` in rssig. Both references use such a CRL alone for a certificate of its role:
-  - OpenSSL `crl_crldp_check`: `idp_check_dp` returns 1 when the IDP has no distpoint (:2032-2033), and the role checks are at :2152-2160.
-  - Bouncy Castle: `checkDistributionPointName` returns when the IDP has no name (`PKIXCRLValidator.java`:72-75), and `checkOnlyContains` admits the role (:209-222).
-
-  The entry gives a reason (rssig's reader), but it does not say that the references accept such a CRL.
-- **Suggested fix.** Add those Sources and a line saying that rssig rejects more than the references, and why.
-- **Ask-first:** no.
-
 #### F8. Citations that drift from the pinned commits (several entries)
 
 - **Severity: low.** None of these changes a rule.
@@ -179,7 +167,7 @@ citation appears in CRL-001 to CRL-031 (check 3: clean).
 
     Repoint these to 3a3f1356.
   - **CRL-007 and CRL-008:** they cite ":1869-1889" and ":1869-1881" as get_crl_score. At 3a3f1356 those lines are in `crl_akid_check` (:1863-1909); `get_crl_score` is :1801-1861.
-  - **CRL-006:** "PKIXCRLValidator.java:151-158 ... names are compared only when the IDP has one". :151-158 is the mismatch throw; the "only when the IDP has one" test is :72-75.
+  - **CRL-006:** ":2195-2197 (crl_crldp_check)" for the IDP with no distpoint is :2197-2199 at 3a3f1356. "PKIXCRLValidator.java:151-158 ... names are compared only when the IDP has one". :151-158 is the mismatch throw; the "only when the IDP has one" test is :72-75.
   - **CRL-019:** "PKIXCRLUtil drops ...; CertPathValidatorUtilities.java:571-630 ... then fetch". In prov the fetch runs at the start of checkCRLs (:1779, then :571) whenever CRLDP fetching is enabled, not after an expired CRL is dropped. The effect is the same.
   - **CRL-007, 008, 010 and 015** give `openssl verify` runs on OpenSSL 3.0.13 as evidence, not the pinned 3a3f1356. Re-run them at 3a3f1356, or name them as context only.
 
@@ -220,7 +208,7 @@ Spot-checks that held, for example:
 ### Could not check
 
 - **BoringSSL citations** in CRL-002, 004, 007, 008, 018, 020, 021, 022, 028 and 031: BoringSSL `main` has no commit and there is no local clone. CRL-015's 289645a4 was not checked either: no local clone.
-- **webpki 0.103.16 citations** in CRL-007, 008, 015 and 025: there is no local source, and webpki is not a reference under the brief.
+- **webpki 0.103.16 citations** in CRL-007, 008 and 015: there is no local source, and webpki is not a reference under the brief.
 - **OpenSSL 3.0.13 and Go runs or citations** in CRL-007, 008, 010 and 015: the brief does not allow running anything, and these are not pinned references.
 - **Owner approvals** ("owner, PR #N", "in the Claude conversation") in CRL-002, 005, 008, 010, 011, 012, 013, 015, 016, 018, 019, 020, 021, 024, 026 and 028: they are recorded outside the repository and the references, so they could not be verified.
 
