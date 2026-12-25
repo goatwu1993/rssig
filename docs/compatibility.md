@@ -572,7 +572,7 @@ always `false` for an RDP signature
 
 Cases pin most cells, each under its entry or its claim in
 `tests/decision-claims.json`:
-`parse-pe` pins `verification_performed` (`INSPECT-` claim `views`);
+`inspect-001-tampered-image` pins `verification_performed` (INSPECT-001);
 `policy-011-integrity-only-reports-neither`,
 `policy-011-no-revocation-reports-the-path-alone` and
 `policy-011-trusted-reports-path-and-revocation` pin `chain_trusted` and

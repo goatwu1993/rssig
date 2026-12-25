@@ -90,6 +90,8 @@ CertificateFactory
 CrlCache
 DataLengthException
 PrincipalUtils
+SignerInformation
+TimeStampToken
 X500Name
 X500Principal
 X509CertSelector

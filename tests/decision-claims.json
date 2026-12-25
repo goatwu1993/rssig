@@ -122,59 +122,6 @@
         "cli-path-list-a-subject-over-1024-octets-is-left-out"
       ]
     },
-    "INSPECT": {
-      "malformed": [
-        "parse-cab-unsigned-empty",
-        "parse-cab-unsigned-folder-reserve",
-        "parse-cab-unsigned-zero-reserve-sizes",
-        "parse-cms-eoc-parameter",
-        "parse-cms-truncated",
-        "parse-pe-catalog",
-        "parse-pe-header-offset",
-        "parse-pe-truncated",
-        "parse-pe-unsigned",
-        "parse-recursive-bad-time",
-        "parse-signer-bad-signature-tag"
-      ],
-      "recursion": [
-        "parse-recursive-countersignature",
-        "parse-recursive-nested",
-        "parse-recursive-rfc3161"
-      ],
-      "views": [
-        "inspect-parse-cab",
-        "inspect-parse-navx",
-        "parse-certificate-fields-time-intermediate-expired-then-not-after-fraction",
-        "parse-certificate-fields-time-intermediate-not-after-fraction",
-        "parse-certificate-fields-time-intermediate-not-after-fraction-rollover",
-        "parse-certificate-fields-time-intermediate-rollover-not-after-fraction",
-        "parse-certificate-fields-time-leaf-not-after-fraction",
-        "parse-certificate-fields-time-lifetime-chain-ca-usage-late",
-        "parse-certificate-fields-time-lifetime-chain-late-ca-usage",
-        "parse-certificate-fields-time-lifetime-intermediate-ca-usage-late",
-        "parse-certificate-fields-time-lifetime-intermediate-late",
-        "parse-certificate-fields-time-lifetime-intermediate-late-ca-usage",
-        "parse-certificate-fields-time-lifetime-intermediate-not-before-early",
-        "parse-certificate-fields-time-lifetime-intermediate-not-before-exact",
-        "parse-certificate-fields-time-lifetime-intermediate-rollover",
-        "parse-certificate-fields-time-lifetime-leaf-late-intermediate",
-        "parse-certificate-fields-time-lifetime-leaf-late-unknown-issuer",
-        "parse-certificate-fields-time-lifetime-leaf-not-before-exact",
-        "parse-certificate-fields-time-lifetime-wrongly-signed-intermediate-late",
-        "parse-certificate-fields-time-root-not-after-fraction",
-        "parse-certificate-fields-time-tsa-intermediate-not-after-fraction",
-        "parse-certificate-fields-time-tsa-intermediate-not-after-fraction-rollover",
-        "parse-cms",
-        "parse-cms-catalog-content-type",
-        "parse-explicit-pe",
-        "parse-invalid-signature",
-        "parse-opaque-certificate",
-        "parse-pe",
-        "parse-signer-views",
-        "parse-tampered-image",
-        "parse-unknown-algorithm"
-      ]
-    },
     "MSI": {
       "embedded-signature": [
         "msi-bad-empty-signature"

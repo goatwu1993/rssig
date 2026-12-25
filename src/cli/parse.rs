@@ -56,8 +56,8 @@ mod tests {
     /// INSPECT-T005: docs/library.md says a `parse` result's `format` is the
     /// `--format` the file was read as. Each value is named, with no alias,
     /// as the `InspectedFormat` its inspector reports (the cases
-    /// `parse-explicit-pe`, `parse-cms`, `inspect-parse-cab` and
-    /// `inspect-parse-navx` pin those pairings end to end), so a value added
+    /// `inspect-003-pe-named`, `inspect-003-cms`, `inspect-003-cab` and
+    /// `inspect-003-navx` pin those pairings end to end), so a value added
     /// under another name fails here, and a new value fails to compile until
     /// it is paired.
     #[test]

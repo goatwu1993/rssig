@@ -341,6 +341,8 @@ has `file` (and `file_hex` for a path that is not UTF-8, as for `verify`:
 input contributes one envelope to this array, even if its signer set is empty.
 `ok` means the selected structure and reported metadata were decoded; it does
 not establish file integrity, signature validity, certificate trust, or freshness.
+The rules of what is read and reported, with their reasons, are the
+[`INSPECT-` entries](inspect.md#index).
 
 Each signature envelope contains:
 

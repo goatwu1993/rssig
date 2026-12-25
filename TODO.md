@@ -918,7 +918,7 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for CLI-T001, INSPECT-T001, MSI-T001,
+  Waits for CLI-T001, MSI-T001,
   TSA-T003 and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
@@ -1448,10 +1448,6 @@ that.
   Its PR also finishes CLI-T018.
   Waits for LIMIT-T043.
 
-### INSPECT
-
-- [ ] **INSPECT-T001** refactor: Number the `INSPECT-` index. Fill [docs/inspect.md](docs/inspect.md).
-
 ## P1 — CLI, reporting, and distribution
 
 ### CLI
@@ -1504,7 +1500,7 @@ that.
   pinning cases, and link it from the README and from docs/boundaries.md, which describe CRL handling only in general terms.
 - [ ] **DOC-T020** docs: Record architecture and process decisions in an `ARCH-` index.
   The behavior rules are numbered, sourced entries; the architecture and process ones (own path builder, engine/application split, no OpenSSL, absent values omitted, one OID reader, the development cycle) are a line of docs/architecture.md or AGENTS.md with their reasons in PRs and the owner's answers. Detail in [doc-t020.md](docs/tasks/doc-t020.md).
-  Waits for CLI-T001, INSPECT-T001 and MSI-T001.
+  Waits for CLI-T001 and MSI-T001.
 - [ ] **DOC-T031** docs: Say where the calls made without asking are listed for the 1.0 gate.
   docs/release.md, "Before 1.0.0", has the owner review each of them; they are in each PR's description under
   "Decided without asking", or `decided_without_asking` of its form. Say how DOC-T012 collects them.
@@ -1592,9 +1588,9 @@ that.
 
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
   Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
-  "missing MZ" where `verify` reports `unsupported_format` (`parse-pe-catalog`,
+  "missing MZ" where `verify` reports `unsupported_format` (`inspect-007-catalog-as-pe`,
   CLI `format-detection`). Detecting could turn a rejection into a successful
-  inspection (`parse-pe-catalog` would exit 0), so it is asked first (AGENTS.md,
+  inspection (`inspect-007-catalog-as-pe` would exit 0), so it is asked first (AGENTS.md,
   "Ask the owner first"). From CAT-T002.
 
 ### ALG

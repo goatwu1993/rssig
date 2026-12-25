@@ -19,7 +19,7 @@ section; a skeleton index has only the latter.
 | `LIMIT-` | [limit.md](limit.md) | Verification budgets, nesting depth, host input limits |
 | `POLICY-` | [policy.md](policy.md) | Verification modes: trusted, integrity-only, no revocation; the signature policy; the binding of a bundle's package to the bundle's signer; repeated verification; how a result reports the critical-TSA-EKU policy and the countersignature contentType allowance |
 | `CLI-` | [cli.md](cli.md) (skeleton) | Command-line arguments, help, exit codes, read errors |
-| `INSPECT-` | [inspect.md](inspect.md) (skeleton) | What `parse` reports |
+| `INSPECT-` | [inspect.md](inspect.md) | What `parse` reports |
 | `PE-` | [pe-decisions.md](pe-decisions.md) | PE parsing and hashing |
 | `MSI-` | [msi-decisions.md](msi-decisions.md) (skeleton) | MSI and MSP parsing and hashing |
 | `CAB-` | [cab-decisions.md](cab-decisions.md) | CAB parsing and hashing |

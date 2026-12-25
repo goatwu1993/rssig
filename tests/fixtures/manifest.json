@@ -32,7 +32,7 @@
       "description": "One signature byte changed without changing the signed PE image.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
-        "parse-invalid-signature"
+        "inspect-001-invalid-signature"
       ]
     },
     {
@@ -50,7 +50,7 @@
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
         "cli-mixed-results",
-        "parse-tampered-image"
+        "inspect-001-tampered-image"
       ]
     },
     {
@@ -93,7 +93,7 @@
       "description": "Signed PE truncated inside its optional header.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
-        "parse-pe-truncated",
+        "inspect-007-pe-truncated",
         "parse-mixed-inputs"
       ]
     },
@@ -378,8 +378,8 @@
         "trust-008-missing-crl",
         "trust-008-missing-root",
         "cli-mixed-results",
-        "parse-pe",
-        "parse-explicit-pe",
+        "inspect-003-pe-by-default",
+        "inspect-003-pe-named",
         "parse-mixed-inputs",
         "policy-011-trusted-reports-path-and-revocation",
         "policy-011-no-revocation-reports-the-path-alone",
@@ -520,8 +520,8 @@
       "generator": "engine/src/tests/catalog_fixtures.rs::regenerate_catalog_fixtures",
       "cases": [
         "cli-unsupported-format-catalog",
-        "parse-cms-catalog-content-type",
-        "parse-pe-catalog"
+        "inspect-003-cms-of-a-catalog",
+        "inspect-007-catalog-as-pe"
       ]
     },
     {
@@ -683,7 +683,7 @@
       "description": "Synthetic PE32+ with no embedded signature.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
-        "parse-pe-unsigned"
+        "inspect-007-pe-unsigned"
       ]
     },
     {
@@ -2290,7 +2290,7 @@
         "policy-009-cab-integrity-only",
         "crl-016-cab-revoked",
         "path-001-cab-unrelated-root",
-        "inspect-parse-cab",
+        "inspect-003-cab",
         "policy-008-cab-without-revocation"
       ]
     },
@@ -2343,7 +2343,7 @@
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
         "cab-007-folder-reserve",
-        "parse-cab-unsigned-folder-reserve"
+        "inspect-007-cab-unsigned-folder-reserve"
       ]
     },
     {
@@ -2354,7 +2354,7 @@
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
         "cab-007-zero-reserve-sizes",
-        "parse-cab-unsigned-zero-reserve-sizes"
+        "inspect-007-cab-unsigned-zero-reserve-sizes"
       ]
     },
     {
@@ -2515,7 +2515,7 @@
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
         "cab-008-empty",
-        "parse-cab-unsigned-empty"
+        "inspect-007-cab-empty"
       ]
     },
     {
@@ -7403,6 +7403,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
+        "inspect-007-navx-closing-header-marker",
         "navx-002-closing-header-marker"
       ]
     },
@@ -7479,6 +7480,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
+        "inspect-004-content-is-not-decoded",
         "navx-003-sip-version"
       ]
     },
@@ -7614,7 +7616,7 @@
         "policy-009-navx-integrity-only",
         "crl-016-navx-revoked",
         "path-001-navx-unrelated-root",
-        "inspect-parse-navx",
+        "inspect-003-navx",
         "policy-008-navx-without-revocation"
       ]
     },
@@ -7661,6 +7663,7 @@
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
+        "inspect-007-navx-unsigned",
         "navx-005-no-signature-block"
       ]
     },
@@ -7881,7 +7884,7 @@
       "description": "Synthetic RFC 5652 v1 attribute CertificateChoice; reproduced from public test keys by engine/src/tests/certificate_choices.rs. Extra unsigned certificate choice in publisher CMS; trusted verification succeeds and reports opaque DER.",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures",
       "cases": [
-        "parse-opaque-certificate"
+        "inspect-004-attribute-certificate"
       ]
     },
     {
@@ -7959,7 +7962,7 @@
         "license": "Apache-2.0"
       },
       "cases": [
-        "parse-cms"
+        "inspect-003-cms"
       ]
     },
     {
@@ -7974,7 +7977,7 @@
         "license": "Apache-2.0"
       },
       "cases": [
-        "parse-cms-truncated"
+        "inspect-002-truncated-cms"
       ]
     },
     {
@@ -7989,7 +7992,7 @@
         "license": "Apache-2.0"
       },
       "cases": [
-        "parse-unknown-algorithm"
+        "inspect-004-unknown-digest-algorithm"
       ]
     },
     {
@@ -7998,7 +8001,7 @@
       "bytes": 2176,
       "description": "Derived from good-pe64.exe by setting only e_lfanew at offsets 0x3c..0x40 to 0xffffffff. Reject invalid_pe at pe, without overflowing pointer arithmetic on 32-bit targets. Never execute.",
       "cases": [
-        "parse-pe-header-offset",
+        "inspect-007-pe-header-offset",
         "pe-005-header-offset"
       ]
     },
@@ -8008,7 +8011,7 @@
       "bytes": 1142,
       "description": "Derived from parse-attached-cms.der: outer digest AlgorithmIdentifier NULL tag changed from 05 to 00 (forbidden DER end-of-contents). Structural rejection; no signature verification or execution.",
       "cases": [
-        "parse-cms-eoc-parameter"
+        "inspect-002-eoc-parameter"
       ]
     },
     {
@@ -8057,7 +8060,7 @@
       "description": "Synthetic untrusted CMS with issuer/serial and SKI signers, unknown algorithm parameters, attributes and content. No cryptographic signature.",
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "cases": [
-        "parse-signer-views"
+        "inspect-004-unknown-content-and-attributes"
       ]
     },
     {
@@ -8067,7 +8070,7 @@
       "description": "Synthetic untrusted CMS with issuer/serial and SKI signers, unknown algorithm parameters, attributes and content. No cryptographic signature. First signature OCTET STRING tag changed to NULL; envelope remains inspectable but structured SignerInfo parsing rejects it.",
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "cases": [
-        "parse-signer-bad-signature-tag"
+        "inspect-002-signer-signature-tag"
       ]
     },
     {
@@ -8099,7 +8102,7 @@
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "source": "good-rfc3161.exe",
       "cases": [
-        "parse-recursive-rfc3161"
+        "inspect-005-timestamp-token"
       ]
     },
     {
@@ -8110,7 +8113,7 @@
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "source": "good-countersignature.exe",
       "cases": [
-        "parse-recursive-countersignature"
+        "inspect-005-countersignature"
       ]
     },
     {
@@ -8121,7 +8124,7 @@
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "source": "good-nested.exe",
       "cases": [
-        "parse-recursive-nested"
+        "inspect-005-nested-signature"
       ]
     },
     {
@@ -8132,7 +8135,7 @@
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "paired_good": "parse-rfc3161.der",
       "cases": [
-        "parse-recursive-bad-time"
+        "inspect-002-timestamp-bad-time"
       ]
     },
     {
@@ -9019,7 +9022,8 @@
       "generator": "engine/src/tests/cms_audit.rs::regenerate_cms_attribute_multiplicity_fixtures",
       "paired_good": "good-cms-structure.exe",
       "cases": [
-        "cms-009-bad-message-digest-duplicate"
+        "cms-009-bad-message-digest-duplicate",
+        "inspect-004-repeated-signed-attribute"
       ]
     },
     {
@@ -9123,6 +9127,7 @@
       "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
       "paired_good": "good-countersignature.exe",
       "cases": [
+        "inspect-005-countersignature-without-a-signing-time",
         "tsa-010-bad-countersignature-signing-time-missing",
         "tsa-010-bad-countersignature-signing-time-missing-with-content-type-allowance",
         "policy-009-a-countersignature-without-signing-time-fails-integrity-only"
@@ -9425,7 +9430,8 @@
       "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
       "paired_good": "good-pe64.exe",
       "cases": [
-        "cms-020-signed-nested-signature"
+        "cms-020-signed-nested-signature",
+        "inspect-005-a-signed-attribute-is-no-child"
       ]
     },
     {
@@ -15691,6 +15697,7 @@
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
+        "inspect-005-children-in-file-order",
         "tsa-004-mixed"
       ],
       "paired_good": "tsa-good.exe"
@@ -15715,6 +15722,7 @@
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
+        "inspect-005-every-timestamp-attribute",
         "tsa-004-aliases"
       ],
       "paired_good": "tsa-good.exe"
@@ -19216,6 +19224,7 @@
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
+        "inspect-002-nested-signature",
         "policy-001-all-rejects-a-malformed-nested-signature",
         "policy-001-any-counts-a-malformed-nested-signature-as-failed"
       ],
