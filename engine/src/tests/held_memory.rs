@@ -813,20 +813,23 @@ fn filled_with(reader: Reader, xml: Xml, count: usize) -> Input {
     Input { refused, ..input }
 }
 
-/// (i) An integrity-only MSI of `streams` empty streams below `depth` storages, whose names
-/// are of 31 characters of three octets each: what reads a storage's entries
-/// holds the whole path of each (LIMIT-T059).
+/// (i) An integrity-only MSI of `count` `entries` below `depth` storages, whose names
+/// are of 31 characters of three octets each, so that a path is as long as it can be.
 #[cfg(feature = "path-differential")]
-fn deep_streams(streams: usize, depth: usize) -> Input {
+fn deep_entries(
+    entries: msi_fixtures::Entries,
+    count: usize,
+    depth: usize,
+    siblings: msi_fixtures::Siblings,
+) -> Input {
     let sign = |content: &[u8]| {
         let id = identity();
         let held = [id.cert.to_der().unwrap()];
         failure_certificates::signed_over(id, content.to_vec(), &held, vec![])
     };
     Input {
-        file: msi_fixtures::deep(streams, depth, &sign),
+        file: msi_fixtures::deep(entries, count, depth, siblings, &sign),
         integrity_only: true,
-        excepted: (depth > 0).then_some("LIMIT-T059"),
         ..Input::default()
     }
 }
@@ -2061,11 +2064,26 @@ fn held_memory_figures() {
             Box::new(move || at_the_limit(reader, xml)),
         ));
     }
-    // (i) The directory of an MSI (LIMIT-T059): prints alone, but for the flat one.
-    for depth in [0, 62] {
+    // (i) The directory of an MSI (docs/parser-bounds.md), to the deepest storage
+    // and nearly the most entries allowed.
+    use msi_fixtures::{
+        Entries::{Octets, Storages, Streams},
+        Siblings::{LeftSpine, Shallow},
+    };
+    for (entries, count, depth, siblings) in [
+        (Streams, 10_000, 0, Shallow),
+        (Streams, 10_000, 32, Shallow),
+        (Streams, 10_000, 32, LeftSpine),
+        (Streams, 99_000, 32, Shallow),
+        (Streams, 99_000, 32, LeftSpine),
+        // Each is opened by its path, once for each digest algorithm.
+        (Octets, 99_000, 32, LeftSpine),
+        // The storages are the 32nd.
+        (Storages, 99_000, 31, LeftSpine),
+    ] {
         inputs.push((
-            format!("(i) an MSI of 10,000 empty streams at depth {depth}"),
-            Box::new(move || deep_streams(10_000, depth)),
+            format!("(i) an MSI of {count} {entries:?} at depth {depth}, {siblings:?}"),
+            Box::new(move || deep_entries(entries, count, depth, siblings)),
         ));
     }
     // (l) Keys that CRLs are checked under and that sign none (CRL-T092): the

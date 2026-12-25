@@ -1910,6 +1910,19 @@
       ]
     },
     {
+      "file": "msi-good-storage-depth.msi",
+      "sha256": "5f37ad571013d92c4fc9154b969fa1c2589ae011a44b3c274c29887903b6c24f",
+      "bytes": 7680,
+      "description": "32 storages one in another, the most that are read, in a correctly signed MSI without an extended digest.",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "tests": [
+        "msi::good_storage_depth"
+      ],
+      "cases": [
+        "msi-good-storage-depth"
+      ]
+    },
+    {
       "file": "msi-good-v4.msi",
       "sha256": "45e7cebb6d64a3a41a3d9ec35b18a589f237060e87e67949268277018a90ff6a",
       "bytes": 28672,
@@ -2049,12 +2062,40 @@
       ]
     },
     {
+      "file": "msi-bad-repeated-name.msi",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "sha256": "66c64ba18d829e6227e63cb69e491f28a834ca5ef9df3455e6b11a1f58fa0425",
+      "bytes": 4096,
+      "description": "A correctly signed MSI whose root lists the stream X twice, in two branches of its tree: opened by path, both are the second, and the octets of the first are in no hash.",
+      "paired_good": "msi-good-legacy.msi",
+      "tests": [
+        "msi::bad_repeated_name"
+      ],
+      "cases": [
+        "msi-bad-repeated-name"
+      ]
+    },
+    {
+      "file": "msi-bad-repeated-name-case.msi",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "sha256": "40e80294f278069fc3b6349ace4b329684fc2d8c8f77cca63b0f055224276151",
+      "bytes": 4096,
+      "description": "As msi-bad-repeated-name.msi, the second stream named x, which is X where names are compared.",
+      "paired_good": "msi-good-legacy.msi",
+      "tests": [
+        "msi::bad_repeated_name_case"
+      ],
+      "cases": [
+        "msi-bad-repeated-name-case"
+      ]
+    },
+    {
       "file": "msi-bad-storage-depth.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
-      "sha256": "5cccbe469e520512c4b9449a2bc43424bafb7733caf9ae2ff262d7334159f52b",
-      "bytes": 19968,
-      "description": "Deterministic MSI fixture for 1: invalid_msi. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
-      "paired_good": "msi-good-pe64.msi",
+      "sha256": "0dcc9299d98baef79af2f4f8c708d36e80a8484e6832af035809337017cc5081",
+      "bytes": 7680,
+      "description": "33 storages one in another, one more than are read, in a correctly signed MSI without an extended digest.",
+      "paired_good": "msi-good-storage-depth.msi",
       "tests": [
         "msi::bad_storage_depth"
       ],

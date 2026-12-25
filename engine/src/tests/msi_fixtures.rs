@@ -307,12 +307,178 @@ pub(super) fn signed_by(cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
     let signature = cms(&content(&digest, crypto::Hash::Sha256));
     container(Some(&signature), Some(&prehash), cfb::Version::V3)
 }
-/// An MSI of `streams` empty streams below `depth` storages, one in another,
+/// An MSI of `depth` empty storages, one in another, signed without the
+/// extended digest: its content is each storage's zero CLSID, then the root's.
+fn storages(depth: usize) -> Vec<u8> {
+    let digest = crypto::Hash::Sha256.digest(&[vec![0; 16 * depth], ROOT.to_vec()].concat());
+    let signature = legacy_signature(&digest);
+    legacy_container(|cf| {
+        cf.create_storage_all(vec!["N"; depth].join("/")).unwrap();
+        cf.create_stream(SIG)
+            .unwrap()
+            .write_all(&signature)
+            .unwrap();
+    })
+}
+/// The SignedData over an MSI's SHA-256 content `digest`.
+fn legacy_signature(digest: &[u8]) -> Vec<u8> {
+    let content = content(digest, crypto::Hash::Sha256);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let si = signer_info(identity(), body, Some(cms::INDIRECT), vec![], vec![]);
+    signed_data(identity(), content.clone(), cms::INDIRECT, si)
+}
+/// A CFB v3 container of the root CLSID `ROOT` and what `fill` puts in it.
+fn legacy_container(fill: impl FnOnce(&mut cfb::CompoundFile<Cursor<Vec<u8>>>)) -> Vec<u8> {
+    let empty = cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(vec![]));
+    edit(&empty.unwrap().into_inner().into_inner(), |cf| {
+        cf.set_storage_clsid("/", "000c1084-0000-0000-c000-000000000046".parse().unwrap())
+            .unwrap();
+        fill(cf);
+    })
+}
+/// A root storage that lists a stream `first` and, in another branch of its tree, one
+/// named `second`, a name `cfb` finds equal: opened by its path, either is the
+/// second, so the content signed here has the second's octets twice, and none of
+/// the first's. Strict mode compares a name with its parent's in the tree alone.
+fn repeated_name(first: &str, second: &str) -> Vec<u8> {
+    let read = b"read twice".as_slice();
+    let digest = crypto::Hash::Sha256.digest(&[b"ab", read, read, &ROOT].concat());
+    let signature = legacy_signature(&digest);
+    let mut bytes = legacy_container(|cf| {
+        for (name, data) in [
+            ("A", b"a".as_slice()),
+            ("B", b"b"),
+            ("X", b"in no hash"),
+            ("Y", read),
+        ] {
+            cf.create_stream(name).unwrap().write_all(data).unwrap();
+        }
+        cf.create_stream(SIG)
+            .unwrap()
+            .write_all(&signature)
+            .unwrap();
+    });
+    // The entries are numbered as made: the root is 0. Left, right, child:
+    // `A` holds the second on its right, below `B`, and `B` the `X` on its.
+    const NONE: u32 = u32::MAX;
+    for (name, links) in [
+        ("Root Entry", [NONE, NONE, 2]),
+        ("A", [NONE, 4, NONE]),
+        ("B", [1, 3, NONE]),
+        ("X", [NONE, 5, NONE]),
+        ("Y", [NONE; 3]),
+        (SIG, [NONE; 3]),
+    ] {
+        bytes = patch_directory(&bytes, name, 67, &[1]);
+        bytes = patch_directory(&bytes, name, 68, &links.map(u32::to_le_bytes).concat());
+    }
+    for (made, name) in [("X", first), ("Y", second)] {
+        let mut field = utf16(name);
+        let length = u8::try_from(field.len()).unwrap() + 2;
+        field.resize(64, 0);
+        field.push(length);
+        bytes = patch_directory(&bytes, made, 0, &field);
+    }
+    bytes
+}
+/// What refuses the file of `repeated_name`, if anything does.
+fn repeated_name_error(first: &str, second: &str) -> Option<String> {
+    let bytes = repeated_name(first, second);
+    let error = crate::parse::Msi::parse(&bytes).err()?;
+    Some(format!("{:#}", anyhow::Error::from(error)))
+}
+/// U+1DF95 is `S` to `cfb`, where the standard library's uppercase starts with it:
+/// a pair no comparison of rssig's own is to be trusted with.
+#[test]
+fn names_cfb_finds_equal_are_refused_and_no_others() {
+    let mut pairs = vec![("x", "X"), ("S", "\u{17f}"), ("\u{e9}S", "\u{c9}s")];
+    if '\u{1df95}'.to_uppercase().next() == Some('S') {
+        pairs.push(("\u{1df95}S", "S\u{1df95}"));
+    }
+    for (first, second) in pairs {
+        for (first, second) in [(first, second), (second, first)] {
+            let error = repeated_name_error(first, second).expect(first);
+            assert!(error.contains("not the one its path opens"), "{error}");
+        }
+    }
+    for (first, second) in [("\u{fb05}", "\u{fb06}"), ("\u{390}", "\u{1fd3}")] {
+        assert_eq!(repeated_name_error(first, second), None);
+    }
+}
+/// What the deepest storage of `deep` holds.
+#[cfg(feature = "path-differential")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Entries {
+    Streams,
+    /// Of one octet, which is the same one in the file for all.
+    Octets,
+    /// With the extended digest, which reads each name and time too.
+    Storages,
+}
+/// How the names of a storage's entries stand in its tree.
+#[cfg(feature = "path-differential")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Siblings {
+    Shallow,
+    /// Each the left sibling of the next, all black: what `cfb` lists from the
+    /// last down before it gives the first.
+    LeftSpine,
+}
+/// Where the directory entries `deep` names are, those of its storages included.
+#[cfg(feature = "path-differential")]
+fn deep_names(bytes: &[u8]) -> Vec<usize> {
+    let tail = utf16(&"\u{4e00}".repeat(26));
+    (512..bytes.len())
+        .step_by(128)
+        .filter(|&at| bytes[at + 10..at + 62] == tail[..] && bytes[at + 1] == 0x4e)
+        .collect()
+}
+/// Makes the entries of `deep` one left spine. No hash covers the tree's shape.
+#[cfg(feature = "path-differential")]
+fn left_spine(bytes: &mut [u8], count: usize, depth: usize) {
+    let digit = |entry: &[u8], at: usize| usize::from(entry[2 * at]);
+    let at = deep_names(bytes);
+    // The writer numbers entries as they are made: the root, the storages above, the entries,
+    // whose names alone start with a digit.
+    let mut entries = vec![(0, 0); count];
+    for &at in at.iter().filter(|&&at| bytes[at] >= b'0') {
+        let entry = &bytes[at..at + 128];
+        let place = (0..5).fold(0, |n, i| 10 * n + digit(entry, i) - 0x30);
+        let number = (0..5).rev().fold(0, |n, i| 10 * n + digit(entry, i) - 0x30);
+        entries[number] = (place, at);
+    }
+    let mut spine: Vec<_> = entries.iter().enumerate().collect();
+    spine.sort_by_key(|(_, (place, _))| *place);
+    let id = |number: usize| u32::try_from(1 + depth + number).unwrap().to_le_bytes();
+    let mut below = [0xff; 4];
+    for (number, (_, at)) in spine {
+        bytes[at + 67] = 1;
+        bytes[at + 68..at + 72].copy_from_slice(&below);
+        bytes[at + 72..at + 76].fill(0xff);
+        below = id(number);
+    }
+    // The storage that holds them is the one whose child is one of them.
+    let storage = *at
+        .iter()
+        .find(|&&at| {
+            let child = u32::from_le_bytes(bytes[at + 76..at + 80].try_into().unwrap());
+            child != u32::MAX && child as usize > depth
+        })
+        .unwrap();
+    bytes[storage + 76..storage + 80].copy_from_slice(&below);
+}
+/// An MSI of `count` empty `entries` below `depth` storages, one in another,
 /// signed by what `cms` makes of its SHA-256 content. Every name is of 31
 /// characters of three octets in UTF-8. The digest is rssig's own: a file to
 /// measure, not evidence of the hash.
 #[cfg(feature = "path-differential")]
-pub(super) fn deep(streams: usize, depth: usize, cms: &dyn Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+pub(super) fn deep(
+    entries: Entries,
+    count: usize,
+    depth: usize,
+    siblings: Siblings,
+    cms: &dyn Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
     let mut cf =
         cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(vec![])).unwrap();
     let mut storage = String::new();
@@ -321,7 +487,7 @@ pub(super) fn deep(streams: usize, depth: usize, cms: &dyn Fn(&[u8]) -> Vec<u8>)
         storage.push_str(&"\u{4e00}".repeat(31));
         cf.create_storage(&storage).unwrap();
     }
-    for n in 0..streams {
+    for n in 0..count {
         // Five digits of characters of three octets, the last varying first
         // so that the tree of names, which the writer does not balance, stays shallow.
         let digits: String = format!("{n:05}")
@@ -330,22 +496,50 @@ pub(super) fn deep(streams: usize, depth: usize, cms: &dyn Fn(&[u8]) -> Vec<u8>)
             .map(|digit| char::from_u32(0x4e00 + u32::from(digit)).unwrap())
             .collect();
         let name = digits + &"\u{4e00}".repeat(26);
-        cf.create_stream(format!("{storage}/{name}")).unwrap();
+        let path = format!("{storage}/{name}");
+        match entries {
+            Entries::Octets if n == 0 => cf.create_stream(path).unwrap().write_all(&[1]).unwrap(),
+            Entries::Streams | Entries::Octets => drop(cf.create_stream(path).unwrap()),
+            Entries::Storages => cf.create_storage(path).unwrap(),
+        }
     }
-    let sign = |mut cf: cfb::CompoundFile<Cursor<Vec<u8>>>, signature: &[u8]| {
+    let sign = |mut cf: cfb::CompoundFile<Cursor<Vec<u8>>>, signature: &[u8], prehash: &[u8]| {
+        if !prehash.is_empty() {
+            cf.create_stream(EX).unwrap().write_all(prehash).unwrap();
+        }
         cf.create_stream(SIG).unwrap().write_all(signature).unwrap();
         cf.into_inner().into_inner()
     };
-    let unsigned = cf.into_inner().into_inner();
+    let mut unsigned = cf.into_inner().into_inner();
+    if entries == Entries::Octets {
+        // The first sector and the length of the one written.
+        let at = deep_names(&unsigned);
+        let first = *at.iter().find(|&&at| unsigned[at + 120] == 1).unwrap();
+        let stream: [u8; 12] = unsigned[first + 116..first + 128].try_into().unwrap();
+        for at in at {
+            if unsigned[at + 66] == 2 {
+                unsigned[at + 116..at + 128].copy_from_slice(&stream);
+            }
+        }
+    }
     let open = || cfb::CompoundFile::open(Cursor::new(unsigned.clone())).unwrap();
-    let draft = sign(open(), &[0x30, 0]);
-    let mut hashed = Vec::new();
-    crate::parse::Msi::parse(&draft)
-        .unwrap()
-        .update_content(&mut Hashed(&mut hashed))
-        .unwrap();
+    let draft = sign(open(), &[0x30, 0], &[]);
+    let mut draft = crate::parse::Msi::parse(&draft).unwrap();
+    let mut prehash = Vec::new();
+    if entries == Entries::Storages {
+        let mut metadata = Vec::new();
+        draft.update_metadata(&mut Hashed(&mut metadata)).unwrap();
+        prehash = crypto::Hash::Sha256.digest(&metadata);
+    }
+    let mut hashed = prehash.clone();
+    draft.update_content(&mut Hashed(&mut hashed)).unwrap();
     let digest = crypto::Hash::Sha256.digest(&hashed);
-    sign(open(), &cms(&content(&digest, crypto::Hash::Sha256)))
+    let signature = cms(&content(&digest, crypto::Hash::Sha256));
+    let mut signed = sign(open(), &signature, &prehash);
+    if siblings == Siblings::LeftSpine {
+        left_spine(&mut signed, count, depth);
+    }
+    signed
 }
 /// Keeps what a hasher is fed.
 #[cfg(feature = "path-differential")]
@@ -583,13 +777,10 @@ pub(super) fn write(out: &mut Generated) {
             cf.create_stream(EX).unwrap().write_all(&[0; 65]).unwrap();
         }),
     );
-    out.put(
-        "msi-bad-storage-depth.msi",
-        edit(&good, |cf| {
-            cf.create_storage_all(std::iter::repeat_n("N", 66).collect::<Vec<_>>().join("/"))
-                .unwrap();
-        }),
-    );
+    out.put("msi-bad-storage-depth.msi", storages(33));
+    out.put("msi-good-storage-depth.msi", storages(32));
+    out.put("msi-bad-repeated-name.msi", repeated_name("X", "X"));
+    out.put("msi-bad-repeated-name-case.msi", repeated_name("X", "x"));
     out.put(
         "msi-bad-total-stream-size.msi",
         patch_directory(&good, "A", 120, &9000u64.to_le_bytes()),

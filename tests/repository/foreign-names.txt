@@ -129,6 +129,7 @@ pe_digest_calc_bio
 pe_page_hash_calc
 pe_pkcs7_get_file
 pe_verify_page_hash
+read_mini_stream
 script_digest_convert
 script_spc_sip_info_get
 signature_list_create
@@ -159,7 +160,7 @@ GetCert
 Ia5StringRef
 
 # cfb
-join_path
+MiniChain
 
 # The projects docs/comparison.md compares rssig with
 AuthenticodeInfo

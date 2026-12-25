@@ -4,15 +4,19 @@ use super::{Error, ErrorKind};
 use anyhow::{Context, Result, ensure};
 use digest::Update;
 use std::{
+    collections::HashSet,
     io::{Cursor, Read},
-    path::Path,
+    path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 pub(crate) const MAGIC: &[u8] = &[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const SIGNATURE: &str = "\u{5}DigitalSignature";
 const EXTENDED: &str = "\u{5}MsiDigitalSignatureEx";
-const MAX_DEPTH: usize = 64;
+/// `cfb` lists a storage with a copy of the parent's path for each entry of a
+/// left spine, which strict mode accepts: this bounds those copies by the file
+/// (`docs/parser-bounds.md`, "What reading a structure holds").
+const MAX_DEPTH: usize = 32;
 const MAX_ENTRIES: usize = 100_000;
 
 /// Untrusted MSI/MSP structure backed by the optional `msi` (`std`/CFB) adapter.
@@ -24,6 +28,36 @@ pub struct Msi<'a> {
     data: &'a [u8],
     extended: Option<Vec<u8>>,
     signature: Vec<u8>,
+    /// The root, then what it holds in the order of hashing, each storage before its
+    /// entries, without the signature streams.
+    nodes: Vec<Node>,
+}
+/// What hashing reads of an entry. A `cfb::Entry` holds its whole path too, which
+/// for many entries in deep storages is far more than the directory.
+struct Node {
+    name: String,
+    /// The storages it is in: none for the root.
+    depth: usize,
+    storage: bool,
+    clsid: [u8; 16],
+    state_bits: u32,
+    created: SystemTime,
+    modified: SystemTime,
+    len: u64,
+}
+impl Node {
+    fn new(entry: &cfb::Entry, depth: usize) -> Self {
+        Self {
+            name: entry.name().to_owned(),
+            depth,
+            storage: entry.is_storage(),
+            clsid: entry.clsid().to_bytes_le(),
+            state_bits: entry.state_bits(),
+            created: entry.created(),
+            modified: entry.modified(),
+            len: entry.len(),
+        }
+    }
 }
 fn name_bytes(name: &str) -> Vec<u8> {
     name.encode_utf16().flat_map(u16::to_le_bytes).collect()
@@ -71,16 +105,14 @@ impl<'a> Msi<'a> {
             "MSI container length is not sector aligned"
         );
         let mut result = Self {
-            file,
             data: bytes,
             extended: None,
             signature: vec![],
+            nodes: vec![Node::new(&file.root_entry(), 0)],
+            file,
         };
-        let mut count = 0;
-        let mut total = 0u64;
-        result.validate(Path::new("/"), 0, &mut count, &mut total)?;
-        let entry = result.file.entry(format!("/{SIGNATURE}"));
-        if entry.is_err() {
+        result.list(Path::new("/"), 0, &mut 0, &mut 0)?;
+        if result.reserved(SIGNATURE)?.is_none() {
             return Err(Error::new(
                 ErrorKind::UnsignedMsi,
                 anyhow::anyhow!("no embedded MSI signature"),
@@ -88,10 +120,9 @@ impl<'a> Msi<'a> {
             .into());
         }
         result.signature = result.stream(Path::new(&format!("/{SIGNATURE}")))?;
-        if result.file.exists(format!("/{EXTENDED}")) {
-            // Validate presence separately from length: an empty Ex stream is
-            // malformed evidence, never permission to downgrade to legacy hashing.
-            let entry = result.file.entry(format!("/{EXTENDED}"))?;
+        // Validate presence separately from length: an empty Ex stream is
+        // malformed evidence, never permission to downgrade to legacy hashing.
+        if let Some(entry) = result.reserved(EXTENDED)? {
             ensure!(
                 entry.len() <= 64,
                 "MSI extended digest stream exceeds supported digest size"
@@ -100,14 +131,29 @@ impl<'a> Msi<'a> {
         }
         Ok(result)
     }
-    fn validate(
-        &self,
+    /// The root's entry of a reserved name. `cfb` finds more names equal to it than
+    /// ASCII case tells apart, such as one with a long s.
+    fn reserved(&self, name: &str) -> Result<Option<cfb::Entry>> {
+        let Ok(entry) = self.file.entry(format!("/{name}")) else {
+            return Ok(None);
+        };
+        ensure!(
+            entry.name() == name,
+            "ambiguous or misplaced MSI signature stream"
+        );
+        Ok(Some(entry))
+    }
+    /// Adds what the storage at `path` holds to `nodes`, checked.
+    fn list(
+        &mut self,
         path: &Path,
         depth: usize,
         count: &mut usize,
         total: &mut u64,
     ) -> Result<()> {
         ensure!(depth <= MAX_DEPTH, "MSI storage nesting limit exceeded");
+        let mut children = Vec::new();
+        let mut names = HashSet::new();
         for entry in self.file.read_storage(path)? {
             *count += 1;
             ensure!(*count <= MAX_ENTRIES, "MSI entry limit exceeded");
@@ -121,9 +167,21 @@ impl<'a> Msi<'a> {
                     "ambiguous or misplaced MSI signature stream"
                 );
             }
-            if entry.is_storage() {
-                self.validate(entry.path(), depth + 1, count, total)?;
-            } else {
+            // `cfb` opens an entry by its path, and finds names equal that differ in
+            // case. Its strict mode compares a name with its parent's in the tree alone,
+            // so a storage may hold two that are equal: one of them would be in the file
+            // and in no hash. A name such as `.` opens a storage above.
+            ensure!(
+                names.insert(entry.name().to_owned()),
+                "MSI storage holds a name twice"
+            );
+            ensure!(
+                self.file
+                    .entry(entry.path())
+                    .is_ok_and(|opened| opened.name() == entry.name()),
+                "MSI entry is not the one its path opens"
+            );
+            if entry.is_stream() {
                 ensure!(
                     entry.len() <= self.data.len() as u64,
                     "MSI stream length exceeds container size"
@@ -135,6 +193,18 @@ impl<'a> Msi<'a> {
                     *total <= self.data.len() as u64,
                     "MSI total stream size exceeds container size"
                 );
+            }
+            if entry.name() != SIGNATURE && entry.name() != EXTENDED {
+                children.push(Node::new(&entry, depth + 1));
+            }
+        }
+        drop(names);
+        children.sort_by_cached_key(|child| name_bytes(&child.name));
+        for child in children {
+            let below = child.storage.then(|| path.join(&child.name));
+            self.nodes.push(child);
+            if let Some(path) = below {
+                self.list(&path, depth + 1, count, total)?;
             }
         }
         Ok(())
@@ -182,45 +252,58 @@ impl<'a> Msi<'a> {
         metadata: bool,
         digest: &mut impl Update,
     ) -> core::result::Result<(), Error> {
-        self.feed(self.file.root_entry(), metadata, digest)
-            .map_err(|e| Error::new(ErrorKind::InvalidMsi, e.context("MSI stream hashing")))
+        let fed = if metadata {
+            self.feed_metadata(digest)
+        } else {
+            self.feed_content(digest)
+        };
+        fed.map_err(|e| Error::new(ErrorKind::InvalidMsi, e.context("MSI stream hashing")))
     }
-    fn feed(&mut self, entry: cfb::Entry, metadata: bool, digest: &mut impl Update) -> Result<()> {
-        if metadata {
-            if !entry.is_root() {
-                digest.update(&name_bytes(entry.name()));
+    fn feed_metadata(&self, digest: &mut impl Update) -> Result<()> {
+        for node in &self.nodes {
+            let root = node.depth == 0;
+            if !root {
+                digest.update(&name_bytes(&node.name));
             }
-            if entry.is_storage() {
-                digest.update(&entry.clsid().to_bytes_le());
-            }
-            if entry.is_stream() {
+            if node.storage {
+                digest.update(&node.clsid);
+            } else {
                 digest.update(
-                    &u32::try_from(entry.len())
+                    &u32::try_from(node.len)
                         .context("MSI streams larger than 4 GiB are unsupported")?
                         .to_le_bytes(),
                 );
             }
-            digest.update(&entry.state_bits().to_le_bytes());
-            if !entry.is_root() {
-                digest.update(&ticks(entry.created())?);
-                digest.update(&ticks(entry.modified())?);
+            digest.update(&node.state_bits.to_le_bytes());
+            if !root {
+                digest.update(&ticks(node.created)?);
+                digest.update(&ticks(node.modified)?);
             }
         }
-        if entry.is_storage() {
-            let mut children: Vec<_> = self.file.read_storage(entry.path())?.collect();
-            children.sort_by_cached_key(|e| name_bytes(e.name()));
-            for child in children {
-                if child.name() == SIGNATURE || child.name() == EXTENDED {
-                    continue;
+        Ok(())
+    }
+    fn feed_content(&mut self, digest: &mut impl Update) -> Result<()> {
+        // The storages the node is in, whose CLSIDs follow what they hold, and
+        // the path of the last.
+        let mut open: Vec<&Node> = Vec::new();
+        let mut path = PathBuf::from("/");
+        for node in &self.nodes {
+            while open.len() > node.depth {
+                digest.update(&open.pop().context("MSI storage order")?.clsid);
+                path.pop();
+            }
+            if node.storage {
+                if node.depth > 0 {
+                    path.push(&node.name);
                 }
-                self.feed(child, metadata, digest)?;
+                open.push(node);
+                continue;
             }
-            if !metadata {
-                digest.update(&entry.clsid().to_bytes_le());
+            if node.len == 0 {
+                continue;
             }
-        } else if !metadata {
-            let mut stream = self.file.open_stream(entry.path())?;
-            let mut remaining = entry.len();
+            let mut stream = self.file.open_stream(path.join(&node.name))?;
+            let mut remaining = node.len;
             let mut buffer = [0; 16384];
             while remaining > 0 {
                 let n = usize::try_from(remaining.min(buffer.len() as u64))?;
@@ -228,6 +311,9 @@ impl<'a> Msi<'a> {
                 digest.update(&buffer[..n]);
                 remaining -= n as u64;
             }
+        }
+        while let Some(storage) = open.pop() {
+            digest.update(&storage.clsid);
         }
         Ok(())
     }
@@ -239,15 +325,63 @@ mod tests {
     #[test]
     fn entry_budget_is_enforced_before_walking_streams() {
         let bytes = include_bytes!("../../../tests/fixtures/msi-good-pe64.msi");
-        let msi = Msi::parse(bytes).unwrap();
+        let mut msi = Msi::parse(bytes).unwrap();
         let mut count = MAX_ENTRIES;
         let mut total = 0;
         assert!(
-            msi.validate(Path::new("/"), 0, &mut count, &mut total)
+            msi.list(Path::new("/"), 0, &mut count, &mut total)
                 .unwrap_err()
                 .to_string()
                 .contains("MSI entry limit")
         );
+    }
+    #[test]
+    fn a_name_that_opens_a_storage_above_is_refused_as_it_is_listed() {
+        for (name, storage) in ["", ".", ".."]
+            .into_iter()
+            .flat_map(|name| [(name, true), (name, false)])
+        {
+            let mut file =
+                cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(vec![]))
+                    .unwrap();
+            file.create_storage("S").unwrap();
+            match storage {
+                true => file.create_storage("S/NN").unwrap(),
+                false => drop(file.create_stream("S/NN").unwrap()),
+            }
+            let mut bytes = file.into_inner().into_inner();
+            let entry = bytes
+                .windows(6)
+                .position(|at| at == [b'N', 0, b'N', 0, 0, 0])
+                .unwrap();
+            let written = name_bytes(name);
+            bytes[entry..entry + 6].fill(0);
+            bytes[entry..entry + written.len()].copy_from_slice(&written);
+            bytes[entry + 64] = u8::try_from(written.len()).unwrap() + 2;
+            let error = Msi::parse(&bytes).err().unwrap();
+            let error = format!("{:#}", anyhow::Error::from(error));
+            assert!(
+                error.contains("not the one its path opens"),
+                "{name:?}: {error}"
+            );
+        }
+    }
+    #[test]
+    fn a_name_cfb_takes_for_a_reserved_one_is_refused() {
+        for name in [SIGNATURE, EXTENDED] {
+            let mut file =
+                cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(vec![]))
+                    .unwrap();
+            if name == EXTENDED {
+                file.create_stream(SIGNATURE).unwrap();
+            }
+            file.create_stream(name.replacen('S', "\u{17f}", 1))
+                .unwrap();
+            let bytes = file.into_inner().into_inner();
+            let error = Msi::parse(&bytes).err().unwrap();
+            let error = format!("{:#}", anyhow::Error::from(error));
+            assert!(error.contains("ambiguous"), "{name:?}: {error}");
+        }
     }
     #[test]
     fn metadata_filetime_preserves_zero_and_subsecond_ticks() {
