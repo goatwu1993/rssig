@@ -17,9 +17,9 @@ from main.
   "about 7.3 minutes".
 - **Not observed**: a real save or hit, its load time, GitHub's own sizes, and that
   the fuzz corpus survives the saves.
-- One set of the first seven caches is about 1.8 GB, as compressed with zstd in a session
-  (2026-12-24, Cargo 1.100.1): `lint` 596 MB, `library-features` 277, `lint-sets` 267,
-  `package` 238, `verify` 148, `coverage` 148, `verification-features` 128. Each job's
+- One set of the first seven caches is about 1.8 GB by zstd (session, 2026-12-24, Cargo
+  1.100.1): `lint` 596 MB, `library-features` 277, `lint-sets` 267, `package` 238,
+  `verify` 148 (before #465's release build), `coverage` 148, `verification-features` 128. Each job's
   commands, and both sides of the verdict report on the copy of `verify`, compiled no
   registry package again from it.
 - The passes of the two lint jobs without a cache, in seconds, runs 51503520380 and

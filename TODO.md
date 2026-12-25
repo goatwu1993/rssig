@@ -89,10 +89,10 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T074` | TEST-T073 test: Report a faulty claim by the claim form's faults alone, and name `date` in `take-task` |
+| `TEST` | `TEST-T076` | TEST-T075 test: Tell in `make break-conditions` a test that breaks a copy of a file from one that reads it |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T069` | DOC-T068 docs: Decide whether one prompt may take the owner's open questions past three |
-| `BUILD` | `BUILD-T074` | BUILD-T073 build: Refuse `--list` in `MUTANTS_FLAGS` with a message |
+| `DOC` | `DOC-T071` | DOC-T070 docs: Class the cut of a true sentence that restates a test |
+| `BUILD` | `BUILD-T075` | BUILD-T074 test: Refuse a checkout of another ref in the checks of the lint and library jobs |
 
 ## P0 — Verification correctness and bounded work
 
@@ -988,6 +988,12 @@ that.
 - [ ] **TEST-T073** test: Report a faulty claim by the claim form's faults alone, and name `date` in `take-task`.
   A claim whose `owner_answers` item had no `date` printed a fault for each field of the whole form (PR #452's session):
   report by the claim's form when no field but `task` and `owner_answers` is there. `take-task`, 4.1, names no `date`.
+- [ ] **TEST-T074** test: Fail a ledger row that tracks a finding and names no task that `follow_ups` holds.
+  `make pr-check` reads neither the Found nor the Fixed cell, so a finding judged "valid, elsewhere" can merge
+  with no task: PR #465's session reports one. Say in `review-loop` that the row names the task's ID.
+- [ ] **TEST-T075** test: Tell in `make break-conditions` a test that breaks a copy of a file from one that reads it.
+  Of 58 conditions of `tests/repository/ci.rs`, 50 are under "only a test that reads the checkout fails without"
+  ([test-t063.md](docs/tasks/test-t063.md)), so the list does not show which of them a broken copy fails.
 
 ### BUILD
 
@@ -1123,6 +1129,9 @@ that.
 - [ ] **BUILD-T073** build: Refuse `--list` in `MUTANTS_FLAGS` with a message.
   PR #432's session reported that `make mutants MUTANTS_FLAGS='--list'` fails; nobody ran it for this entry.
   `listed` passes `--list` itself, and the flags follow it. See it fail first.
+- [ ] **BUILD-T074** test: Refuse a checkout of another ref in the checks of the lint and library jobs.
+  With `ref: main` on the checkout of `lint`, `lint-sets`, `library-features` or `verification-features`, every
+  repository test passes; on `verify` one fails. Copy `verify_job_problems`. Found in BUILD-T029 (PR #465).
 
 ### CRL
 
@@ -1560,6 +1569,12 @@ that.
 - [ ] **DOC-T068** docs: Decide whether one prompt may take the owner's open questions past three (owner decision).
   `coordinate-release` allows three open at once and `owner-question` up to four in one prompt, which the coordinator
   cannot count before it is asked. Cap a prompt, or say that the limit only holds back new sessions.
+- [ ] **DOC-T069** docs: Say how a session shows a macOS-only effect before a merge (owner decision: runner minutes).
+  No pull request runs the macOS job. The session of PR #465 started `ci.yml` by hand on its branch; only
+  docs/release.md names that step, and docs/fuzzing.md limits it for the fuzz workflow (owner, 2026-12-23).
+- [ ] **DOC-T070** docs: Class the cut of a true sentence that restates a test (owner decision: when a review stops).
+  By `review-loop`, "Stop", it corrects no fact, so it is wording and the review stops; it is also a small point in
+  a document, so a document nit and one more review. PR #465's last push. Ask with DOC-T061.
 
 ### BUILD
 
