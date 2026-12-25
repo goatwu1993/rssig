@@ -52,7 +52,10 @@ the milestone line when the work belongs to one.
 
 1. Fill the whole form (pr-maintenance, "Description"). `changes` has every
    site, `must_not_change` what a reviewer tries to break first, `done_when`
-   what someone else can run, each `shown: not yet`.
+   what someone else can run, each `shown: not yet`. A new parser, or public
+   function that takes untrusted input, names in `changes` the
+   fuzz target added or the one that reaches it
+   ([fuzzing.md](../../../docs/fuzzing.md)).
 2. More than one pull request can hold: split it; the rest is a new task.
 3. What the form cannot settle and could mean accepting more: evidence or the
    owner first, never a guess.

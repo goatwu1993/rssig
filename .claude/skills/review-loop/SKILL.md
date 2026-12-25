@@ -47,8 +47,9 @@ they are one review and one ledger row, whose Reviewer cell says how many.
    - the description, its ledger included, and the task's entry and document,
      or the owner's request;
    - these orders: run `/code-review high`, then read the whole diff and the message;
-     try `must_not_change` first; check each `covers` against its answer, or that its option loosens no check; read the head's checks and CI's verdict
-     report before you report; run no complete suite.
+     try `must_not_change` first; check each `covers` against its answer, or that its option loosens no check;
+     look for the fuzz target of each new parser or public function given untrusted input, and hold to the code each line of `fuzz/entry-points.txt` that is new or whose function or target changed;
+     read the head's checks and CI's verdict report before you report; run no complete suite.
    - where a scratch copy of the tree builds: in a `target/` of its own, never
      the checkout's, whose next test run would read the copy.
    - where it reports: its final answer, to the session that started it. It
