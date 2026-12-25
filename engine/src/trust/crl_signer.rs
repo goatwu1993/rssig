@@ -25,7 +25,7 @@ use super::issuer_key::{IssuerKey, key_value};
 use super::loaded_crl::LoadedCrl;
 use super::names::CanonicalName;
 use super::path::{Decisive, PathBuilder, PathRejection, SearchFailure};
-use super::path_check::{PathEvaluator, embedded_certificate, policy_error, revocation_rejection};
+use super::path_check::{PathEvaluator, policy_error, revocation_rejection};
 use super::policy::PolicyFailure;
 use super::revocation::{
     AnotherKey, CrlKeys, Position, SignatureCheck, ambiguous_issuer_keys, names_signer,
@@ -51,16 +51,17 @@ const MAX_CRL_SIGNATURE_CHECKS: usize = 1_024;
 /// The embedded certificates of one path search as CRL signers.
 pub(super) struct CrlSigners<'a> {
     /// The embedded certificates the builder is given (`builder_candidates`).
+    held: &'a [&'a DecodedCertificate],
+    /// Their octets, as the builder is given them.
     candidates: &'a [CertificateDer<'a>],
     /// The configured roots as anchors, in configuration order.
     anchors: &'a [rssig_path::Anchor<'a>],
-    /// Those of `candidates` that may sign CRLs, each at its place among them,
-    /// with its key: read once, when a CRL first names one.
-    may_sign: OnceCell<Vec<(usize, &'a DecodedCertificate, Rc<IssuerKey>)>>,
-    /// The places in `may_sign` of the certificates each CRL names as its
-    /// signer, by CRL index: compared once in a search, however many paths and
-    /// certificates ask.
-    named: RefCell<BTreeMap<usize, Rc<[usize]>>>,
+    /// Those of `held` that may sign CRLs, in order: read once, when a CRL
+    /// first names one.
+    may_sign: OnceCell<Vec<MaySign<'a>>>,
+    /// The certificates each CRL names as its signer, by CRL index: compared
+    /// once in a search, however many paths and certificates ask.
+    named: RefCell<BTreeMap<usize, Rc<[Named]>>>,
     /// The signers tried, each a unit (LIMIT-011).
     pub(super) tried: Counter,
     /// The pairs of a CRL and a key the search has asked about, whichever
@@ -73,6 +74,49 @@ pub(super) struct CrlSigners<'a> {
     /// found no path after rejecting one for its policy tree (LIMIT-011): what
     /// its signer's CRLs list is not known.
     pub(super) unfinished: RefCell<Option<Box<SearchFailure>>>,
+}
+
+/// An embedded certificate that may sign CRLs.
+struct MaySign<'a> {
+    /// Its place in `CrlSigners::candidates`.
+    at: u32,
+    /// A number that those of equal keys (`key_value`) share.
+    number: u32,
+    certificate: &'a DecodedCertificate,
+    key: Rc<IssuerKey>,
+}
+
+/// A certificate a CRL names as its signer, in the list of them the CRL keeps,
+/// in the order the file holds them. A file may hold any number of one key,
+/// which an ask for a certificate of that key passes over together. The end of
+/// each run of one key stands with its certificates and not in a list of its
+/// own: a store may hold any number of CRLs that name every certificate, so
+/// each takes 8 octets, whatever its key (LIMIT-T072).
+#[derive(Clone, Copy)]
+struct Named {
+    /// Its place in `CrlSigners::may_sign`.
+    place: u32,
+    /// Where in the list the run of its key ends.
+    end: u32,
+}
+
+/// A place among the embedded certificates, or a number of them.
+fn place(at: usize) -> u32 {
+    // Two SignedData at most hold the certificates, an RFC 3161 token's own and
+    // its signature's, and each no more than `MAX_CHILDREN` of them.
+    const { assert!(2 * crate::der::MAX_CHILDREN <= u32::MAX as usize) };
+    u32::try_from(at).expect("two SignedData hold at most 2 * MAX_CHILDREN certificates")
+}
+
+/// The runs of one key of the certificates a CRL names.
+fn runs(named: &[Named]) -> impl Iterator<Item = &[Named]> {
+    let mut start = 0;
+    core::iter::from_fn(move || {
+        let end = named.get(start)?.end as usize;
+        let run = &named[start..end];
+        start = end;
+        Some(run)
+    })
 }
 
 /// A signer by its place in `CrlSigners::candidates`, the first configured
@@ -95,10 +139,12 @@ enum Standing {
 
 impl<'a> CrlSigners<'a> {
     pub(super) fn new(
+        held: &'a [&'a DecodedCertificate],
         candidates: &'a [CertificateDer<'a>],
         anchors: &'a [rssig_path::Anchor<'a>],
     ) -> Self {
         Self {
+            held,
             candidates,
             anchors,
             may_sign: OnceCell::new(),
@@ -108,6 +154,46 @@ impl<'a> CrlSigners<'a> {
             standings: RefCell::default(),
             unfinished: RefCell::default(),
         }
+    }
+
+    /// Those of `held` that may sign CRLs, equal keys numbered alike.
+    fn read_may_sign(&self) -> Vec<MaySign<'a>> {
+        let mut numbers = BTreeMap::new();
+        let read = |(at, &certificate): (usize, &&'a DecodedCertificate)| {
+            let identity = certificate.scope().identity(certificate).ok()?;
+            let key = IssuerKey::of(certificate, false).ok()?;
+            if !key.crl_sign {
+                return None;
+            }
+            #[cfg(test)]
+            super::counts::add(&super::counts::SIGNER_KEYS_READ, 1);
+            let next = place(numbers.len());
+            Some(MaySign {
+                at: place(at),
+                number: *numbers.entry(key_value(&identity.spki)).or_insert(next),
+                certificate,
+                key: Rc::new(key),
+            })
+        };
+        self.held.iter().enumerate().filter_map(read).collect()
+    }
+
+    /// Those of `named` whose key is not `own`, in the order the file holds
+    /// them.
+    fn of_other_keys<'n>(
+        &'n self,
+        named: &'n [Named],
+        own: &'n [u8],
+    ) -> impl Iterator<Item = &'n MaySign<'a>> {
+        let may_sign = self.may_sign.get().map_or(&[][..], Vec::as_slice);
+        let others = runs(named).filter(move |run| {
+            #[cfg(test)]
+            super::counts::add(&super::counts::SIGNER_KEYS_READ, 1);
+            may_sign[run[0].place as usize].key.value() != own
+        });
+        others
+            .flatten()
+            .map(move |named| &may_sign[named.place as usize])
     }
 }
 
@@ -205,29 +291,32 @@ impl PathEvaluator<'_, '_> {
 
     /// The embedded certificates with the name of `crl`'s issuer that it names
     /// as its signer and that may sign CRLs.
-    fn named_signers(&self, index: usize, crl: &LoadedCrl) -> Rc<[usize]> {
+    fn named_signers(&self, index: usize, crl: &LoadedCrl) -> Rc<[Named]> {
         let signers = &self.crl_signers;
-        let may_sign = signers.may_sign.get_or_init(|| {
-            let read = |(at, der): (usize, &CertificateDer<'_>)| {
-                let signer = embedded_certificate(self.embedded, der.as_ref())?;
-                let key = IssuerKey::of(signer, false).ok()?;
-                key.crl_sign.then(|| (at, signer, Rc::new(key)))
-            };
-            signers
-                .candidates
-                .iter()
-                .enumerate()
-                .filter_map(read)
-                .collect()
-        });
+        let may_sign = signers.may_sign.get_or_init(|| signers.read_may_sign());
         let mut named = signers.named.borrow_mut();
         let named = named.entry(index).or_insert_with(|| {
-            let names = |(_, signer, key): &(usize, &DecodedCertificate, Rc<IssuerKey>)| {
-                names_signer(crl, key) && signer.scope().subject(signer).matches(&crl.issuer)
+            let names = |signer: &MaySign<'_>| {
+                let certificate = signer.certificate;
+                names_signer(crl, &signer.key)
+                    && certificate
+                        .scope()
+                        .subject(certificate)
+                        .matches(&crl.issuer)
             };
-            (0..may_sign.len())
-                .filter(|&place| names(&may_sign[place]))
-                .collect()
+            let places = (0..may_sign.len()).filter(|&at| names(&may_sign[at]));
+            let one = |at| Named {
+                place: place(at),
+                end: 0,
+            };
+            let mut list: Vec<_> = places.map(one).collect();
+            let number = |named: &Named| may_sign[named.place as usize].number;
+            let mut end = 0;
+            for run in list.chunk_by_mut(|a, b| number(a) == number(b)) {
+                end += run.len();
+                run.iter_mut().for_each(|named| named.end = place(end));
+            }
+            list.into()
         });
         Rc::clone(named)
     }
@@ -237,9 +326,7 @@ impl PathEvaluator<'_, '_> {
     /// signature is not checked: that would cost a check for every key so named.
     fn names_embedded_signer(&self, index: usize, crl: &LoadedCrl, own: &[u8]) -> bool {
         let named = self.named_signers(index, crl);
-        let may_sign = self.crl_signers.may_sign.get();
-        let may_sign = may_sign.map_or(&[][..], Vec::as_slice);
-        named.iter().any(|&place| may_sign[place].2.value() != own)
+        self.crl_signers.of_other_keys(&named, own).next().is_some()
     }
 
     /// The embedded certificate that signed `crl`, for a certificate of the
@@ -257,16 +344,13 @@ impl PathEvaluator<'_, '_> {
             return AnotherKey::Unknown;
         };
         let named = self.named_signers(index, crl);
-        let may_sign = signers.may_sign.get().map_or(&[][..], Vec::as_slice);
         let (mut any_revoked, mut any_without_status) = (false, false);
-        for (at, signer, key) in named.iter().map(|&place| &may_sign[place]) {
-            if key.value() == own {
-                continue;
-            }
+        for signer in signers.of_other_keys(&named, own) {
+            let key = &signer.key;
             // Any path first, which serves every certificate whose key is not
             // on it; for one whose key is, a path without that key.
             for apart_from in [None, Some(own)] {
-                let sought = (*at, root, apart_from.map(<[u8]>::to_vec));
+                let sought = (signer.at as usize, root, apart_from.map(<[u8]>::to_vec));
                 let tried = signers.standings.borrow().contains_key(&sought);
                 if !tried {
                     // Past the bound no signer is tried, and the exhausted
@@ -281,7 +365,7 @@ impl PathEvaluator<'_, '_> {
                 }
                 let known = signers.standings.borrow()[&sought].clone();
                 let standing = known.unwrap_or_else(|| {
-                    let standing = self.standing(signer, anchor_roots, apart_from);
+                    let standing = self.standing(signer.certificate, anchor_roots, apart_from);
                     let mut standings = signers.standings.borrow_mut();
                     standings.insert(sought, Some(standing.clone()));
                     standing

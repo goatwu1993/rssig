@@ -56,6 +56,12 @@ std::thread_local! {
     pub(super) static CRLS_LOOKED_UP: Cell<usize> = const { Cell::new(0) };
     /// Certificates compared whole with one on a path (LIMIT-T048).
     pub(super) static CERTIFICATES_COMPARED: Cell<usize> = const { Cell::new(0) };
+    /// Embedded certificates looked at to find one a path or a report names
+    /// (LIMIT-T072).
+    pub(super) static CERTIFICATES_LOOKED_AT: Cell<usize> = const { Cell::new(0) };
+    /// Keys of embedded certificates read as CRL signers', to number them or
+    /// to compare one with a certificate's own (LIMIT-T072).
+    pub(super) static SIGNER_KEYS_READ: Cell<usize> = const { Cell::new(0) };
     /// Mappings of policyMappings read, and those put in a map (LIMIT-T061).
     static MAPPINGS: Cell<[usize; 2]> = const { Cell::new([0; 2]) };
     /// Certificates whose key was read as an issuer's (LIMIT-T048).
@@ -140,6 +146,14 @@ pub(super) fn certificate_scope_work() -> (usize, usize) {
         CERT_POINTS_READ.with(Cell::take),
         CERT_NAMES_READ.with(Cell::take),
     )
+}
+/// The keys read as CRL signers', and the embedded certificates looked at to
+/// find one, since the last call, which it resets (LIMIT-T072).
+pub(super) fn crl_signer_work() -> [usize; 2] {
+    [
+        SIGNER_KEYS_READ.with(Cell::take),
+        CERTIFICATES_LOOKED_AT.with(Cell::take),
+    ]
 }
 /// Counts a policyMappings' mapping as read, or as put in a map.
 pub(super) fn mapping(kept: bool) {

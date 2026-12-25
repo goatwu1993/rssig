@@ -68,6 +68,11 @@ What a path's check asks of a certificate is read once with it too: its names en
 its hash, its key as an issuer's, and whether a CRL's issuer is its own. The names the path searches compare are each prepared
 once for them all, and so is the issuer each body that did not load claims. Whether a CRL may apply to a search is looked up
 by a digest of its issuer's name among those of the search's certificates and roots, each made once (LIMIT-T048).
+A search reads the key of each embedded certificate that may sign CRLs once and compares each CRL with it once; a path then passes
+over those of a certificate's own key together, which no try or count of signature checks bounds, and each CRL keeps 8 octets for each it names
+(LIMIT-T072). The bound on time: with 15,000 of them and
+60 CRLs, 50 paths and four RDP signers verify in at most 2.06 s, what LIMIT-012's costliest search takes
+(`certificates_of_the_signers_own_key_are_passed_over_together` prints the time, and asserts the memory below, with 1,000 CRLs too).
 What is decoded and reported is kept in lists with the room they need, and the certificates of a signature are dropped
 decoded once it is judged, before those nested in it are read.
 [What a verification holds and takes](#what-a-verification-holds-and-takes) states the bound.
@@ -286,7 +291,8 @@ for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   a long directoryName that TSA-006 compares with the token's `tsa` field,
   whether it matches or not, as a name is decoded whole to be compared (LIMIT-T068).
 - **Not in it:** a CRL whose issuingDistributionPoint lists so many names that
-  they fill it (LIMIT-T054),
+  they fill it (LIMIT-T054), about 1,000 CRLs of a library caller's store beside certificates of under 250
+  octets that they all name (LIMIT-T077),
   and what reading the file's own structure holds, which is each format's own
   ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
 - **Time.** Decoding and reporting take at most 1 s, and 1 s for each MiB of the

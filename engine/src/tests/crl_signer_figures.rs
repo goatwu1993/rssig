@@ -1,6 +1,6 @@
 //! What the signers of other keys' CRLs cost (CRL-007, LIMIT-011, CRL-T092):
 //! the figures of LIMIT-011's Note, and the files that make them.
-use super::held_memory::{Signs, authenticode, pe_of};
+use super::held_memory::{Signs, authenticode, pe_of, rdp_info, rdp_of};
 use super::*;
 use crate::trust::path_forge::{self as forge, Cert};
 use crate::verify::budget::{Budget, Counter};
@@ -339,4 +339,187 @@ fn the_count_of_crl_signature_checks_is_fatal_under_any() {
     let error = nested(1_024).unwrap_err();
     assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
     assert_eq!(error.details["resource"], "crl_signature_checks");
+}
+
+/// A serial number of its own for the certificate `n`.
+fn serial(n: u16) -> Vec<u8> {
+    [&[1][..], &n.to_be_bytes()].concat()
+}
+
+/// The certificates of [`own_keys`] that its CRLs name.
+const NAMED: u16 = 15_000;
+
+/// The keys of the certificates [`own_keys`] has named.
+#[derive(Clone, Copy, PartialEq)]
+enum Keys {
+    /// The signers' own.
+    Own,
+    /// One each, so that every one is a run of its own.
+    Each,
+    /// The same, in small certificates. Still smaller ones may sign CRLs
+    /// (LIMIT-T077).
+    EachSmall,
+}
+
+/// An RDP file of `signers` signers of one key, issued by `X`, and its store's
+/// CRLs: 15,000 certificates of `X`'s name and of `keys`, which nobody issued
+/// and `naming` CRLs that list each signer name. The root revoked every
+/// certificate of `X` but the last, so each search judges `paths` paths.
+fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<Vec<u8>>) {
+    // The key `rdp_info` signs with.
+    const OWN: u8 = 1;
+    const TOP: u8 = 3;
+    const NOBODY: u8 = 90;
+    let numbered = |mut cert: Cert, n: u16| {
+        cert.serial = tlv(2, &serial(n));
+        cert
+    };
+    let usages: [&[u8]; 3] = [
+        &[43, 6, 1, 5, 5, 7, 3, 3],
+        &[43, 6, 1, 5, 5, 7, 3, 1],
+        &[43, 6, 1, 4, 1, 130, 55, 54, 1, 2],
+    ];
+    let leaf = |n| {
+        let mut leaf = numbered(Cert::leaf("signer", OWN, "X", X), n);
+        leaf.extensions.as_mut().unwrap()[0] = forge::eku(&usages);
+        leaf.der()
+    };
+    let named = |n: u16| {
+        let mut cert = numbered(Cert::ca("X", OWN, "nobody", 91), 2_000 + n);
+        cert.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NOBODY);
+        if keys != Keys::Own {
+            // The last octets of the point's x coordinate.
+            let at = Vec::len(&cert.spki) - 34;
+            cert.spki[at..at + 2].copy_from_slice(&n.to_be_bytes());
+        }
+        if keys == Keys::EachSmall {
+            cert.extensions = Some(vec![forge::subject_key_identifier(NOBODY)]);
+            return seq(&[cert.tbs(), cert.outer_algorithm.clone(), tlv(3, &[0, 1])]);
+        }
+        cert.der()
+    };
+    let issuer = |n| numbered(Cert::ca("X", X, "R", TOP), 1_000 + n).der();
+    let leaves: Vec<_> = (0..signers).map(leaf).collect();
+    let infos = leaves.iter().flat_map(|der| rdp_info(der)).collect();
+    let issuers = (0..paths).map(issuer);
+    let certificates: Vec<_> = leaves
+        .into_iter()
+        .chain(issuers)
+        .chain((0..NAMED).map(named))
+        .collect();
+    let listing = |issuer: &str, key: u8, age: u16, listed: core::ops::Range<u16>| {
+        let naming = x509_cert::ext::Extension {
+            extn_id: ObjectIdentifier::new_unwrap("2.5.29.35"),
+            critical: false,
+            extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0x80, &[key; 4])])).unwrap(),
+        };
+        let revoked = |n| x509_cert::crl::RevokedCert {
+            serial_number: x509_cert::serial_number::SerialNumber::new(&serial(n)).unwrap(),
+            revocation_date: tm(NOW - 500),
+            crl_entry_extensions: None,
+        };
+        crate::trust::crl_under(&forge::name(issuer), key, vec![naming], |tbs| {
+            tbs.this_update = tm(NOW - 50 - u64::from(age));
+            tbs.revoked_certificates = (!listed.is_empty()).then(|| listed.map(revoked).collect());
+        })
+    };
+    let crls = (0..naming).map(|n| listing("X", NOBODY, n, 0..signers));
+    let own = [
+        listing("X", X, 1_100, 0..0),
+        listing("R", TOP, 400, 1_000..1_000 + paths - 1),
+    ];
+    (rdp_of(&certificates, infos), crls.chain(own).collect())
+}
+
+/// LIMIT-T072: what certificates of the signers' own key cost, which take no
+/// try of LIMIT-011 and no check of LIMIT-012: only `certificates` refuses the
+/// files today, so it is out of reach here, with the counters of octets and of
+/// signature checks. A search makes 100 signature checks and a path of two
+/// certificates takes two, so 50 paths are the most. Each file verifies, and reads
+/// each key once in a search and one more for each CRL and path. Where each has
+/// a key of its own the ninth try ends the verification, and what is kept of
+/// them for each CRL is the most. A library caller's store may hold 1,000 CRLs.
+/// Each file holds what docs/verification-budgets.md allows. For the figures,
+/// each a process of its own (26 or 50 paths, 1 or 4 signers; and
+/// "50 paths, 1 signers, 1000 CRLs", which ", a key each" and
+/// ", a key each, small" may follow):
+///
+/// `RSSIG_FIGURE_ONLY="26 paths, 1 signers" cargo test --release --locked -p rssig-engine --lib certificates_of_the_signers_own_key -- --ignored --nocapture`
+#[cfg(feature = "path-differential")]
+#[test]
+#[ignore = "measures; run by hand in a release build"]
+fn certificates_of_the_signers_own_key_are_passed_over_together() {
+    use bundle_report_figures::{peak, reset_peak};
+    let only = std::env::var("RSSIG_FIGURE_ONLY").ok();
+    let mut ran = false;
+    for (paths, signers, naming, kind) in [
+        (26, 1, 60, Keys::Own),
+        (26, 4, 60, Keys::Own),
+        (50, 1, 60, Keys::Own),
+        (50, 4, 60, Keys::Own),
+        (50, 1, 1_000, Keys::Own),
+        (50, 1, 1_000, Keys::Each),
+        (50, 1, 1_000, Keys::EachSmall),
+    ] {
+        let mut what = format!("{paths} paths, {signers} signers");
+        what += match (naming, kind) {
+            (60, _) => "",
+            (_, Keys::Own) => ", 1000 CRLs",
+            (_, Keys::Each) => ", 1000 CRLs, a key each",
+            (_, Keys::EachSmall) => ", 1000 CRLs, a key each, small",
+        };
+        if only.as_ref().is_some_and(|only| *only != what) {
+            continue;
+        }
+        ran = true;
+        let (file, crls) = own_keys(paths, signers, naming, kind);
+        let mut store = TrustStore::default();
+        store.add_roots(&Cert::ca("R", 3, "R", 3).der()).unwrap();
+        for crl in &crls {
+            store.add_crl(crl).unwrap();
+        }
+        let out_of_reach = |name| Counter::new(name, usize::MAX);
+        let budget = Budget {
+            certificates: out_of_reach("certificates"),
+            report_certificates: out_of_reach("report_certificates"),
+            decoded_bytes: out_of_reach("decoded_bytes"),
+            hash_bytes: out_of_reach("hash_bytes"),
+            crypto: out_of_reach("crypto_operations"),
+            ..Budget::default()
+        };
+        let options = opts(Some(&store), true);
+        reset_peak();
+        crate::trust::time_compared();
+        crate::trust::crl_signer_keys_read();
+        let start = std::time::Instant::now();
+        let format = crate::format::Format::Rdp;
+        let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
+        let took = start.elapsed();
+        let compared = crate::trust::time_compared();
+        let keys = crate::trust::crl_signer_keys_read();
+        let lists: usize = crls.iter().map(Vec::len).sum();
+        let bound = 40 * file.len() + 50 * lists + (24 << 20);
+        std::println!(
+            "{what}: file {} KB, {} CRLs, {keys} keys read, {:.2?} ({compared:.2?} of webpki's \
+             comparison left out), peak {} of {} KB",
+            file.len() / 1024,
+            crls.len(),
+            took.saturating_sub(compared),
+            peak(),
+            bound / 1024,
+        );
+        if kind == Keys::Own {
+            let signers = usize::from(signers);
+            assert_eq!(result.unwrap().signatures.len(), signers);
+            let held = usize::from(NAMED) + usize::from(paths) + signers;
+            let asks = usize::from(naming) * usize::from(paths);
+            assert_eq!(keys, signers * (held + asks));
+        } else {
+            let error = result.unwrap_err();
+            let error = error.downcast::<VerificationError>().unwrap();
+            assert_eq!(error.details["resource"], "crl_signers");
+        }
+        assert!(peak() * 1024 <= bound, "{} KB of {bound}", peak());
+    }
+    assert!(ran, "RSSIG_FIGURE_ONLY={only:?} matches no file");
 }

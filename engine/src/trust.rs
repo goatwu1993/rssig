@@ -458,7 +458,11 @@ impl TrustStore {
         #[cfg(feature = "path-differential")]
         differential::compare_anchors::<webpki_path::Webpki, _>(&self.roots, &anchors);
         let anchors = anchors?;
-        let intermediates = builder_candidates(certificates)?;
+        let held = builder_candidates(certificates)?;
+        let intermediates: Vec<_> = held
+            .iter()
+            .map(|certificate| CertificateDer::from(certificate.der()))
+            .collect();
         // Revocation is checked here, certificate by certificate on each
         // candidate path, as OpenSSL's check_cert_crl and Bouncy Castle's
         // X509RevocationChecker do: each certificate's CRLs are authenticated
@@ -500,7 +504,7 @@ impl TrustStore {
             anchor_certificates,
             anchor_crl_sign,
             crls: &crls,
-            crl_signers: crl_signer::CrlSigners::new(&intermediates, &anchors),
+            crl_signers: crl_signer::CrlSigners::new(&held, &intermediates, &anchors),
             refused: loading::RefusedCrls {
                 bodies: &self.refused,
                 names: &budget.trust.claimed,
@@ -857,6 +861,13 @@ pub(crate) struct ChainRequest<'a> {
 #[cfg(all(test, feature = "verify", feature = "path-differential"))]
 pub(crate) fn time_compared() -> Duration {
     differential::SPENT.with(core::cell::Cell::take)
+}
+
+/// How many keys this thread's searches read as CRL signers' since the last
+/// call, for the figures.
+#[cfg(all(test, feature = "verify"))]
+pub(crate) fn crl_signer_keys_read() -> usize {
+    counts::crl_signer_work()[0]
 }
 
 /// How many names of certificates' distribution points and issuerAltNames
