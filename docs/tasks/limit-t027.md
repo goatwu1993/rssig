@@ -418,17 +418,13 @@ runner were scratch and are not kept.
 | 16,001 ordinary signatures (27 MB) | not run | 35 s, 662 MB | not run |
 | 80,200 ordinary signatures (134 MB) | not run | 171 s, 3.3 GB | not run |
 
-The row of long names was run at an earlier state of the change, which read
-the candidates once and did no more; LIMIT-T036 does not touch the work that
-row, the signature checks and the policy steps measure.
+The row of long names was run before LIMIT-T036 was whole.
 
 What the figures show:
 
 - **The budget did not hold a file to seconds.** A file of 40 KB took 58 s,
   and 100 s with the system's roots, because nothing counted the work of
-  item 4 of [What the budget hides](#what-the-budget-hides). An earlier
-  version of this section estimated "minutes where today's worst is
-  seconds"; both ends were wrong. With LIMIT-T036 the files the budget
+  item 4 of [What the budget hides](#what-the-budget-hides). With LIMIT-T036 the files the budget
   admits here take a third of a second, and those it refuses are refused
   within five.
 - **Without a total, time grows with the signatures in the file.** After
@@ -459,9 +455,9 @@ one and its timestamp another. What that leaves, on these figures:
   so 64 reports are at most 64 searches, or 192 for an RDP signature of 64
   signers. At up to about 0.9 s a search (long names against many subtrees;
   the other kinds less) that is about a minute: a package of 60 such
-  signatures takes 52 s, and 63 s on a busier machine (`ConstraintSearches`
-  of `bundle_report_figures`, 2026-12-23; 0.45 s a search, as this said
-  before, was too low). An RDP
+  signatures takes 52 s, and 63 s on a busier machine, without CRL signers of
+  their own ([what they add](#order-of-work)) (`ConstraintSearches`
+  of `bundle_report_figures`, 2026-12-23). An RDP
   signature built the same way would take about three minutes, which was not
   run. That is about what the budget admitted before LIMIT-T036 (58 to
   100 s) and far above what it admits with LIMIT-T036 in, which is under
@@ -617,14 +613,16 @@ bounds one reading of one document, not their sum. A bundle and its members may 
 POLICY-T004 could make it five readings, 512 s; APPX-T015 makes it one, 102 s.
 
 Steps 1 to 4f come first because the budget is the only bound on what they
-fix, and LIMIT-T072 and LIMIT-T073 do too. What step 5 still costs after them is in
+fix, and LIMIT-T072 and LIMIT-T074 do too. What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
 
 **What LIMIT-012 leaves to step 5.** Its count of 1,024 shows once `crypto_operations` goes, so step 5:
 
 - pins 64 CRLs under 17 keys as refused by `crl_signature_checks` (`sixty_four_crls_under_17_keys_are_refused`), and writes that value's migration note in `docs/library.md`, as `crl_signers` has;
 - says there that with a CRL source the refusal replaces a revocation found before it, which a `Budget` counter's does not (`the_count_of_crl_signature_checks_is_the_result_over_a_revocation`);
-- states the time of 64 searches that spend every signature check: 148 s by arithmetic, at 1.2 ms for each of 900 and 1,024, and 94 s with 200 for the 900 (LIMIT-T073). An RDP signature of 64 signers can make 192 searches, and a CRL signer's search also spends subtrees and path-build calls of its own ([limit-t073.md](limit-t073.md)): the worst file states both.
+- keeps each CRL signer's search its own limits (LIMIT-011), so one path search can cost nine searches' limits. By arithmetic that is 5.8 s: 1,924 signature checks at 1.2 ms, 2,250,000 subtrees at 1.4 µs (a file spending these: 3.6 to 6.1 s, scratch), 25 ms of path-build calls and 7 ms of policy steps a search, plus 0.4 s a signature. 64 searches take about 400 s, and an RDP signature's 192 about 1,100 s;
+- states the bound, measures both files, and shows the owner the measured times before it merges: an item of `owner_answers`, `not answered` until then;
+- lists among its verdict moves, with a test each, files only `crypto_operations` refuses, under `all` and `any`: a PE signature and an RDP signer whose 8 CRL signers' searches make 100 checks each, with CRLs enough to pass 1,024 checks.
 
 A step that accepts more is asked first (AGENTS.md, "Ask the owner first"). The
 owner's answer of 2026-12-16, "some existing limitation/crl decision flip is

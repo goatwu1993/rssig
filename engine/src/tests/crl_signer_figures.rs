@@ -220,7 +220,7 @@ fn roomy() -> Budget<'static> {
 /// LIMIT-012: a path search that spends every signature check, and verifies:
 /// 900 of certificates, all LIMIT-011 leaves it, and 1,024 of CRLs, beside the
 /// one of the SignerInfo. It is the costliest by signature checks; name
-/// constraints can cost a search more (LIMIT-T073). It takes a library caller's store of 513 CRLs. For the figure, one file to a process:
+/// constraints can cost a search more (LIMIT-T027 measures it). It takes a library caller's store of 513 CRLs. For the figure, one file to a process:
 ///
 /// `cargo test --release --locked -p rssig-engine --lib the_costliest_path_search -- --ignored --nocapture`
 #[test]
