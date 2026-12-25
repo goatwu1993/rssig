@@ -573,7 +573,8 @@ impl TrustStore {
         evaluator.crl_signers.tried.check()?;
         // Nor is what a CRL lists whose signature was not checked (LIMIT-012).
         evaluator.crl_signers.signature_checks.check()?;
-        // Nor is it known of one whose search ended at a limit of its own, or
+        // Nor is it known of one whose search ended at a limit of its own, found
+        // no path after refusing one for its depth, or
         // found no path after rejecting one for its policy tree: the
         // verification fails with that limit.
         let path = match evaluator.crl_signers.unfinished.take() {

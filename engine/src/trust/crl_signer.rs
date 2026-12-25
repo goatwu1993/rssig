@@ -30,7 +30,7 @@ use super::policy::PolicyFailure;
 use super::revocation::{
     AnotherKey, CrlKeys, Position, SignatureCheck, ambiguous_issuer_keys, names_signer,
 };
-use super::{Builder, rssig_path};
+use super::{Builder, rssig_path, rssig_path::PathError};
 use crate::crypto::ALGORITHMS;
 use crate::report::DecodedCertificate;
 use crate::verify::budget::Counter;
@@ -70,7 +70,8 @@ pub(super) struct CrlSigners<'a> {
     /// What is known of each signer tried; none until a CRL is found to be
     /// signed by its key.
     standings: RefCell<BTreeMap<Sought, Option<Standing>>>,
-    /// The failure of the first search that ended at a limit of its own, or
+    /// The failure of the first search that ended at a limit of its own, found
+    /// no path after refusing one for its depth, or
     /// found no path after rejecting one for its policy tree (LIMIT-011): what
     /// its signer's CRLs list is not known.
     pub(super) unfinished: RefCell<Option<Box<SearchFailure>>>,
@@ -433,7 +434,8 @@ impl PathEvaluator<'_, '_> {
                 let certificates = self.path_certificates(signer, path)?;
                 let keys = path_keys(&certificates)?;
                 // Apart from a key, a path with it is not looked for: nothing
-                // it lacks is a doubt.
+                // it lacks is a doubt, but for one refused for its depth, whose
+                // keys the builder does not ask about (LIMIT-011).
                 if keys.iter().any(|key| Some(key.as_slice()) == apart_from) {
                     return Err(PathRejection::Unreadable);
                 }
@@ -444,32 +446,50 @@ impl PathEvaluator<'_, '_> {
         );
         match (found, accepted.into_inner()) {
             (Ok(_), Some(keys)) => Standing::Certified(Rc::new(keys)),
-            (Err(failure), _) if failure.decisive == Decisive::SearchLimit => {
-                let mut unfinished = self.crl_signers.unfinished.borrow_mut();
-                unfinished.get_or_insert(failure);
-                unknown
-            }
-            // A path that ran out of policy steps may be the one that
-            // certifies the signer: which one does depends on the order they
-            // are tried in (PATH-029). One over the node cap is reported
-            // alike. Reported as a limit is, whatever other paths failed for.
-            (Err(failure), _) if failure.rejections.iter().any(out_of_policy_steps) => {
-                let mut unfinished = self.crl_signers.unfinished.borrow_mut();
-                unfinished.get_or_insert(Box::new(SearchFailure {
-                    decisive: Decisive::SearchLimit,
-                    report: policy_error(PolicyFailure::TreeTooLarge, None),
-                    ..*failure
-                }));
-                unknown
-            }
-            (Err(failure), _) => Standing::Refused {
-                revoked: failure.rejections.contains(&PathRejection::Revoked),
-                no_status: failure
-                    .rejections
-                    .contains(&PathRejection::RevocationUnknown),
-            },
+            (Err(failure), _) => self.not_certified(*failure),
             _ => unknown,
         }
+    }
+
+    /// What the failure of a CRL signer's search says of the signer. One that
+    /// ended at a limit, or did not follow a path for its depth, also fails the
+    /// verification, once the file's own search is over (`unfinished`).
+    fn not_certified(&self, failure: SearchFailure) -> Standing {
+        let ended = failure.decisive == Decisive::SearchLimit;
+        // A path that ran out of policy steps may be the one that certifies the
+        // signer: which one does depends on the order they are tried in
+        // (PATH-029). One over the node cap is reported alike. Reported as a
+        // limit is, whatever other paths failed for.
+        let out_of_steps = failure.rejections.iter().any(out_of_policy_steps);
+        // What the paths that were judged say stands beside one that was too
+        // deep, so that the file's search goes on as without it: one that then
+        // meets a limit of the whole verification reports that (POLICY-001).
+        let judged = !ended && !out_of_steps;
+        let standing = Standing::Refused {
+            revoked: judged && failure.rejections.contains(&PathRejection::Revoked),
+            no_status: judged
+                && failure
+                    .rejections
+                    .contains(&PathRejection::RevocationUnknown),
+        };
+        let report = if ended {
+            failure.report
+        } else if failure.too_deep {
+            // Not judged, so it may certify the signer, whatever the others
+            // failed for.
+            PathError::MaximumPathDepthExceeded.report()
+        } else if out_of_steps {
+            policy_error(PolicyFailure::TreeTooLarge, None)
+        } else {
+            return standing;
+        };
+        let mut unfinished = self.crl_signers.unfinished.borrow_mut();
+        unfinished.get_or_insert(Box::new(SearchFailure {
+            decisive: Decisive::SearchLimit,
+            report,
+            ..failure
+        }));
+        standing
     }
 
     /// rssig's checks of `certificates`, a candidate path of the CRL signer

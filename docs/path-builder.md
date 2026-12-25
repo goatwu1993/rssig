@@ -74,7 +74,8 @@ webpki's data, copied (NOTICE).
    rssig's other rules. The first path the check passes is accepted.
 4. Every failure is ranked; the search keeps the first failure of the
    highest rank (PATH-025), and reports it as webpki reported the error it
-   stands for (PATH-026).
+   stands for (PATH-026). A CRL signer's search that finds no path reports
+   the depth limit, once met, over every failure but a work limit (LIMIT-011).
 
 The path of a CRL's signer (CRL-007) is searched for in the same way
 (`search_crl_signer`), to the one root the file's own path ends at, with no

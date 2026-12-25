@@ -140,6 +140,10 @@ pub(super) struct SearchFailure {
     /// The builder's report of that failure, for when rssig's ranking
     /// (`path_error`) has nothing more specific.
     pub(super) report: VerificationError,
+    /// Whether a path was not followed for its depth, whatever failure was
+    /// kept: read of a CRL signer's search alone (LIMIT-011), and never set by
+    /// webpki's builder, which makes none.
+    pub(super) too_deep: bool,
 }
 
 /// The failure a builder's ranking kept across every candidate.

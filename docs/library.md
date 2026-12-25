@@ -990,6 +990,16 @@ caller's code, and nothing is removed or renamed: `trust.chain` stays beside
 `path` until step 4 of [the redesigned result](tasks/limit-t043.md#order-of-work)
 (CLI-T021).
 
+#### A CRL signer's path at the depth limit is not hidden by another failure
+
+One kind of file that verified, or failed for another reason, now fails
+`ErrorCode::CertificateChainInvalid` with `details.failure` `path_depth_limit`:
+a CRL that may list a certificate is signed by another key of its issuer, no
+path certifies a certificate of that key that was tried, and one path from it
+was not followed for its depth, though another certificate of the key is good. Another path's
+failure, such as a revoked or expired certificate, hid the limit (LIMIT-011).
+No API changes.
+
 #### An embedded certificate on no path is not blamed
 
 A file for which no path is accepted, and that embeds a certificate the path

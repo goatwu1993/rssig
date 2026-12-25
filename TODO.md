@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T078` | LIMIT-T077 fix: Keep one list of the certificates that CRLs of one issuer and key identifier name |
+| `LIMIT` | `LIMIT-T079` | LIMIT-T078 fix: Decide where a CRL signer's depth limit need not fail a file (owner decision) |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -120,12 +120,12 @@ that.
 - [ ] **LIMIT-T075** fix: Settle the error of a CRL signer's search at a limit before a ninth try (owner decision).
   It is `crl_signers`, fatal under `any`, by LIMIT-011's words but by no test. The search's own limit accepts more
   there. Detail in [limit-t075.md](docs/tasks/limit-t075.md).
-- [ ] **LIMIT-T076** fix: Fail a verification whose CRL signer's search met the depth limit, whatever failure it kept.
-  A newer CRL's entry is missed (LIMIT-011): `standing()` (`crl_signer.rs`) asks only for the failure kept, and one on
-  the signer's path that ranks above the depth (61, PATH-025), such as a CA's unknown critical extension, hides it.
 - [ ] **LIMIT-T077** fix: Keep one list of the certificates that CRLs of one issuer and key identifier name.
   Each CRL keeps its own (LIMIT-T072), so 1,000 CRLs beside small certificates pass the memory bound,
   on main before it too. Detail in [limit-t077.md](docs/tasks/limit-t077.md).
+- [ ] **LIMIT-T078** fix: Decide where a CRL signer's depth limit need not fail a file (owner decision).
+  LIMIT-011 fails it also where the path not followed cannot count, or another certificate of the key is good.
+  The six cases are in [limit-t078.md](docs/tasks/limit-t078.md). Found by the reviews of PR #489.
 - [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
   Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go.
   Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of

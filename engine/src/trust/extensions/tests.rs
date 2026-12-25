@@ -404,6 +404,7 @@ fn an_intermediate_with_an_unknown_critical_extension_is_named() {
         )],
         decisive: Decisive::Rejection(0),
         report: VerificationError::new(ErrorCode::UntrustedRoot, Stage::CertificateChain, "x"),
+        too_deep: false,
     };
     let requirements = SignerRequirements {
         eku_oid: "1.3.6.1.5.5.7.3.3".parse().unwrap(),
