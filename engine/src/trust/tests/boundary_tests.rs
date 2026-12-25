@@ -124,6 +124,7 @@ fn file_modules(source: &str) -> Vec<&str> {
 fn no_child_module_reexports_webpki() {
     // Every module `trust` declares in a file, by name, and its text.
     let children = [
+        ("alternative_names", include_str!("../alternative_names.rs")),
         ("cache", include_str!("../cache.rs")),
         ("counts", include_str!("../counts.rs")),
         ("crl_differential", include_str!("../crl_differential.rs")),

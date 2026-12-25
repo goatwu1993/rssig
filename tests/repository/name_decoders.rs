@@ -90,7 +90,7 @@ const GENERIC: [&str; 2] = ["as_type", "decoded"];
 /// is written with more path, which is not an end of it, but for one at the
 /// crate's root, which `sharing` finds. The paths in a call are listed without
 /// their modules (`short`).
-const LISTED: [(&str, &str); 21] = [
+const LISTED: [(&str, &str); 20] = [
     // `universal_string`: a certificate, a CRL, a GeneralName and a Name, each
     // from a copy with its RDNs in order.
     (
@@ -100,10 +100,6 @@ const LISTED: [(&str, &str); 21] = [
     (
         "universal_string::decode_crl",
         "<CertificateList as Decode<'_>>::from_der",
-    ),
-    (
-        "universal_string::decode_general_name",
-        "<GeneralName as Decode<'_>>::from_der",
     ),
     (
         "universal_string::name_from_der",

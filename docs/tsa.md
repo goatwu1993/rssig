@@ -381,7 +381,7 @@ built, so integrity-only mode checks it too.
   a field that is not one GeneralName, a malformed otherName, ediPartyName or
   registeredID before or after the matching entry, the stricter-than-OpenSSL
   decoding, every subjectAltName searched, one that does not decode, the
-  budget charge of comparisons).
+  budget charge of comparisons, and `the_kept_names_answer_as_reading_each_does`).
 - **Note:** Before PR #153 any `tsa` field was rejected, and every
   Microsoft RFC 3161 timestamp carries one (a directoryName equal to the TSA
   certificate's subject), so no file with a Microsoft RFC 3161 timestamp

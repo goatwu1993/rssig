@@ -38,6 +38,7 @@ use crate::set_order::extension;
 
 use super::{
     CanonicalName, DecodedCertificate,
+    alternative_names::AlternativeNames,
     extensions::{ExtensionDefect, extension_defect, has_extension},
     issuer_key::{IssuerIdentity, issuer_identity},
     loaded_crl::{
@@ -164,6 +165,7 @@ pub(crate) struct CertificateScope {
     identity: OnceCell<IssuerIdentity>,
     /// The SHA-256 of its encoding.
     reencoded: OnceCell<Vec<u8>>,
+    alternative_names: OnceCell<AlternativeNames>,
     lists_points: OnceCell<bool>,
     points: OnceCell<ListedPoints>,
     /// The issuerAltName's names, none for a certificate without one; `None`
@@ -368,7 +370,7 @@ impl CertificateScope {
 
     /// The digest of the certificate's subject, which fails for one that does
     /// not encode. The name is not kept for it.
-    pub(super) fn subject_digest(&self, cert: &DecodedCertificate) -> Result<&NameDigest> {
+    pub(crate) fn subject_digest(&self, cert: &DecodedCertificate) -> Result<&NameDigest> {
         if let Some(digest) = self.subject_digest.get() {
             return Ok(digest);
         }
@@ -376,6 +378,12 @@ impl CertificateScope {
         super::counts::add(&super::counts::CERT_NAMES_ENCODED, 1);
         let digest = subject_name(cert)?.digest();
         Ok(self.subject_digest.get_or_init(|| digest))
+    }
+
+    /// The certificate's subjectAltNames, as TSA-006 compares them.
+    pub(crate) fn alternative_names(&self, cert: &DecodedCertificate) -> &AlternativeNames {
+        self.alternative_names
+            .get_or_init(|| AlternativeNames::of(cert))
     }
 
     /// Whether the certificate's subject and issuer are one name
@@ -989,9 +997,9 @@ impl CertificateScope {
             identity.spki.len() + identity.key_id.as_ref().map_or(0, Vec::capacity)
         });
         let digests = [
-            self.subject_digest.get().map(|_| 32),
             self.reencoded.get().map(Vec::capacity),
             self.issuer_digests.get().map(NameDigests::kept),
+            self.alternative_names.get().map(AlternativeNames::kept),
         ];
         let kept = size_of::<Self>()
             + self.issuer.get().map_or(0, |issuer| name(issuer))

@@ -34,6 +34,7 @@
 use crate::der::{Node, one, take};
 use crate::universal_string::{BMP_STRING, UNIVERSAL_STRING, UTF8_STRING};
 use alloc::{rc::Rc, string::String, vec::Vec};
+use sha2::{Digest, Sha256};
 
 const PRINTABLE_STRING: u8 = 0x13;
 const TELETEX_STRING: u8 = 0x14;
@@ -137,7 +138,7 @@ impl CanonicalName {
 
     /// The SHA-256 of [`Self::octets`], which two names that match share.
     pub(super) fn digest(&self) -> NameDigest {
-        NameDigest(crate::crypto::Hash::Sha256.digest(&self.octets()))
+        NameDigest(Sha256::digest(self.octets()).into())
     }
 
     /// Its digests, which tell how it compares with another name without
@@ -166,7 +167,23 @@ impl CanonicalName {
 /// match, so that a name is looked up among many without comparing names as
 /// long as a certificate (LIMIT-T048).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct NameDigest(Vec<u8>);
+pub(crate) struct NameDigest([u8; 32]);
+
+impl NameDigest {
+    /// [`CanonicalName::digest`] of the name of this DER, of which no more than one
+    /// RDN is held decoded or prepared (LIMIT-T068): a name decoded whole takes
+    /// up to 37 times its octets.
+    pub(crate) fn of(der: &[u8]) -> Self {
+        let mut prepared = Sha256::new_with_prefix([0]);
+        let read = crate::universal_string::judge_name(der).ok();
+        let written = read.and_then(|()| prepare(der, &mut |part| prepared.update(part)));
+        let digest = match written {
+            Some(_) => prepared,
+            None => Sha256::new_with_prefix([1]).chain_update(der),
+        };
+        Self(digest.finalize().into())
+    }
+}
 
 /// A name's digests: as names match, and of its DER alone (LIMIT-T078).
 pub(super) struct NameDigests {
@@ -177,9 +194,9 @@ pub(super) struct NameDigests {
 
 #[cfg(test)]
 impl NameDigests {
-    /// The octets it holds, for a test that bounds them.
+    /// The octets it holds outside itself, for a test that bounds them.
     pub(super) fn kept(&self) -> usize {
-        self.name.0.capacity() + self.octets.capacity()
+        self.octets.capacity()
     }
 }
 
@@ -346,27 +363,36 @@ pub(crate) struct Prepared(Rc<[u8]>, bool);
 impl Prepared {
     /// Of the DER of a name that was read; `None` where it is no Name.
     fn of(der: &[u8]) -> Option<Self> {
-        /// `count`, seven bits an octet, the last of them without the high bit.
-        fn write(out: &mut Vec<u8>, mut count: usize) {
-            while count >= 0x80 {
-                out.push(count as u8 | 0x80);
-                count >>= 7;
-            }
-            out.push(count as u8);
-        }
-        let (mut out, mut plain) = (Vec::new(), true);
-        let mut rdns = one(der, 0x30).ok()?.body;
-        while !rdns.is_empty() {
-            let keys = sorted_keys(take(&mut rdns).ok()?.expect(0x31).ok()?.body)?;
-            plain &= matches!(&keys[..], [(_, value)] if value[0] == 0);
-            write(&mut out, keys.len());
-            for part in keys.iter().flat_map(|(oid, value)| [oid, value]) {
-                write(&mut out, part.len());
-                out.extend(part);
-            }
-        }
+        let mut out = Vec::new();
+        let plain = prepare(der, &mut |part| out.extend_from_slice(part))?;
         Some(Self(out.into(), plain))
     }
+}
+
+/// Gives `out` the prepared form of the DER of a name that was read, in order, one
+/// RDN's keys held at a time; whether the name is [`plain`](CanonicalName::plain),
+/// and `None` where it is no Name.
+fn prepare(der: &[u8], out: &mut impl FnMut(&[u8])) -> Option<bool> {
+    /// `count`, seven bits an octet, the last of them without the high bit.
+    fn write(out: &mut impl FnMut(&[u8]), mut count: usize) {
+        while count >= 0x80 {
+            out(&[count as u8 | 0x80]);
+            count >>= 7;
+        }
+        out(&[count as u8]);
+    }
+    let mut plain = true;
+    let mut rdns = one(der, 0x30).ok()?.body;
+    while !rdns.is_empty() {
+        let keys = sorted_keys(take(&mut rdns).ok()?.expect(0x31).ok()?.body)?;
+        plain &= matches!(&keys[..], [(_, value)] if value[0] == 0);
+        write(out, keys.len());
+        for part in keys.iter().flat_map(|(oid, value)| [oid, value]) {
+            write(out, part.len());
+            out(part);
+        }
+    }
+    Some(plain)
 }
 
 /// An attribute's type and its prepared value or exact encoding.
@@ -882,6 +908,7 @@ mod tests {
             for (b, y) in names.iter().zip(&prepared) {
                 assert_eq!(x.key() == y.key(), x.matches(y), "{a:02x?} {b:02x?}");
                 assert_eq!(x.digest() == y.digest(), x.matches(y), "{a:02x?} {b:02x?}");
+                assert_eq!(super::NameDigest::of(b), y.digest(), "{b:02x?}");
                 for z in &prepared {
                     if x.matches(y) && y.matches(z) {
                         assert!(x.matches(z), "{a:02x?} {b:02x?} {:02x?}", z.der());
@@ -908,6 +935,17 @@ mod tests {
         // One RDN of 121 `b`, and its 128 octets in the prepared form.
         let b = "b".repeat(121);
         let of_b = alloc::format!("\u{1}\u{3}*\u{3}\u{4}z\0{b}");
+        // The prepared form by hand, a length of one octet, of two and of three.
+        for (count, length) in [
+            (126, &[127][..]),
+            (200, &[0xc9, 1]),
+            (16_384, &[0x81, 0x80, 1]),
+        ] {
+            let text = alloc::vec![b'a'; count];
+            let form = [&[1, 3, 0x55, 4, 3][..], length, &[0], &text].concat();
+            let name = super::CanonicalName::new(text_of(count));
+            assert_eq!(name.prepared_octets(), Some(&form[..]));
+        }
         let split = [
             name(&[&[(CN, UTF8, "a"), (O, UTF8, "b")]]),
             name(&[&[(CN, UTF8, "a")], &[(O, UTF8, "b")]]),
@@ -943,6 +981,7 @@ mod tests {
             for (j, y) in split.iter().enumerate() {
                 assert_eq!(x.matches(y), i == j, "{x:02x?} {y:02x?}");
                 assert_eq!(x.digest() == y.digest(), i == j, "{x:02x?} {y:02x?}");
+                assert_eq!(super::NameDigest::of(y.der()), y.digest(), "{y:02x?}");
             }
         }
         let all: Vec<_> = prepared.iter().chain(&split).collect();

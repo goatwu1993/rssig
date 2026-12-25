@@ -277,7 +277,7 @@ for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   ([below](#what-a-verification-whose-signatures-fail-holds)), is at most 40 times the octets of the file
   and its roots, 50 times those of its store's CRLs, and 24 MiB, a package's
   signature counted as it expands. The 40 is over the 33 to 35 times a file of
-  many certificates takes and the 35 to 37 of a name TSA-006 compares (below), the 50 over the 47.9 times of 62 CRLs of the signer's
+  many certificates takes, the 50 over the 47.9 times of 62 CRLs of the signer's
   issuer, and the 24 MiB are for one certificate of two names of 1 MiB
   ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)),
   held decoded beside its report, and a process's own few MB.
@@ -293,9 +293,10 @@ for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   subject. What a file whose certificate they fill holds is at
   most 15 times the octets of the file and its roots, and 24 MiB, however it
   ends, but for two kinds held to the 40 times: a certificate filled by one
-  RDN, whose attributes are held together; and a TSA's whose subjectAltName has
-  a long directoryName that TSA-006 compares with the token's `tsa` field,
-  whether it matches or not, as a name is decoded whole to be compared (LIMIT-T068).
+  RDN, whose attributes are held together, and one filled by very many
+  extensions, whose list `x509-cert` holds. Of the directoryNames TSA-006 compares
+  with a token's `tsa` field only digests are held, and they are read once for
+  every token that asks the same certificate, as an RDP file's can (LIMIT-T068).
 - **Not in it:** a CRL whose issuingDistributionPoint lists so many names that
   they fill it (LIMIT-T054), and what reading the file's own structure holds, which is each format's own
   ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
@@ -330,17 +331,20 @@ file ends. Each row prints its figure with
 (ulimit -v 9000000; RSSIG_FIGURE_ONLY="(l)" cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)
 ```
 
-The most they hold, `reports` alone, on 2026-12-24:
+The most they hold, `reports` alone, on 2026-12-24, and of a TSA on 2026-12-29:
 
 | Row | Holds | Times the file | Held to |
 | --- | --- | --- | --- |
-| (l) a name compared that does not match, in an MSI, 126 MB; the file fails | 4,669 MB | 36.8 | 40 |
-| (l) the same in a PE, 127 MB; and one before a name that matches, which verifies | 4,448 MB | 35.0 | 40 |
-| (l) a name compared that is itself the match, in an MSI, 126 MB; verifies | 2,632 MB | 20.7 | 40 |
-| (l) the same in a PE, 127 MB | 2,394 MB | 18.9 | 40 |
 | (l) one RDN, in an MSI, 126 MB | 2,073 MB | 16.3 | 40 |
 | (l) one RDN, in a PE, 23 MB | 334 MB | 14.6 | 40 |
+| (l) a TSA of one RDN that is compared, in an MSI, 126 MB; the file fails | 2,074 MB | 16.3 | 40 |
+| (l) a TSA of the shortest directoryNames that differ, in an MSI, 126 MB; verifies | 1,545 MB | 12.2 | 15 |
 | (l) empty names, in an MSI that verifies for integrity only, 126 MB | 1,145 MB | 9.0 | 15 |
+| (l) a TSA of a long name before the one that matches, in a PE, 127 MB | 892 MB | 7.0 | 15 |
+
+The rows `(l) 32 RDP tokens` are of the most tokens `reports` leaves a file, each asking one TSA certificate of 12 MB for a name of its
+own. Held to 17 s, the time above for their 16 MiB, each takes 1.1 to 1.2 s, where a long name took 30 s before LIMIT-T068, short names 26 s
+and dNSNames 17 s (medians of nine on 2026-12-29, and of three on 2026-12-25).
 
 ## What a verification whose signatures fail holds
 

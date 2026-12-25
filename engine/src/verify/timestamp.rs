@@ -248,62 +248,49 @@ pub(crate) fn check_tsa_name(
     cert: &crate::report::DecodedCertificate,
     budget: &Budget,
 ) -> Result<()> {
-    use ::der::oid::AssociatedOid;
     let mut body = der::one(field, 0xa0)?.body;
     let name = der::take(&mut body)?;
     ensure!(
         body.is_empty(),
         "TSTInfo tsa holds more than one GeneralName"
     );
-    let wanted = general_name(name).context("TSTInfo tsa is not a GeneralName")?;
-    // The wanted Name is prepared once, however many names it meets.
-    // `general_name` has refused one holding a value that is no Unicode text
-    // (PATH-040), so a name that decodes compares by its prepared form
-    // whichever order its SET OF is written in.
-    let wanted = wanted.map(|name| trust::CanonicalName::new(name.to_vec()));
-    // Each comparison prepares the other name and may compare the wanted one
-    // in full: charge both.
-    let compare = |wanted: &trust::CanonicalName, other: &[u8]| -> Result<bool> {
-        budget.decoded_bytes.charge(wanted.der().len())?;
-        budget.decoded_bytes.charge(other.len())?;
-        Ok(wanted.matches(&trust::CanonicalName::new(other.to_vec())))
+    crate::universal_string::judge_general_name(name.full)
+        .map_err(|_| anyhow::anyhow!("GeneralName {:#x} does not decode", name.tag))
+        .context("TSTInfo tsa is not a GeneralName")?;
+    // Of a name, its digest as names compare, and its octets.
+    let wanted = trust::directory_name(name).map(|der| (trust::NameDigest::of(der), der.len()));
+    // Each comparison is charged both names, up to the one that matches.
+    let compared = |wanted: usize, names: usize, octets: usize| -> Result<()> {
+        budget.decoded_bytes.charge(wanted.saturating_mul(names))?;
+        budget.decoded_bytes.charge(octets)
     };
-    if let Some(wanted) = &wanted
-        && compare(
-            wanted,
-            &crate::universal_string::name_der(&cert.tbs_certificate.subject)
-                .map_err(crate::compat_error)?,
-        )?
-    {
-        return Ok(());
+    let scope = cert.scope();
+    if let Some((wanted, octets)) = &wanted {
+        let same = scope.subject_digest(cert)? == wanted;
+        let subject = ::der::Encode::encoded_len(&cert.tbs_certificate.subject)
+            .and_then(usize::try_from)
+            .map_err(crate::compat_error)?;
+        compared(*octets, 1, subject)?;
+        if same {
+            return Ok(());
+        }
     }
     // Every subjectAltName, as OpenSSL reads them; a repeated one fails the
     // TSA's path (PATH-014) in trusted verification.
-    for extension in cert
-        .tbs_certificate
-        .extensions
-        .iter()
-        .flatten()
-        .filter(|extension| {
-            extension.extn_id == <x509_cert::ext::pkix::SubjectAltName as AssociatedOid>::OID
-        })
-    {
-        // The whole extension decodes before any entry compares, so a
-        // malformed entry after the matching one still fails the token.
-        let value = extension.extn_value.as_bytes();
-        ensure!(
-            trust::subject_alt_name_decodes(value),
-            "TSA certificate subjectAltName does not decode"
-        );
-        for alt_name in der::one(value, 0x30)?.children()? {
-            let found = match (&wanted, directory_name(alt_name)) {
-                (Some(wanted), Some(alt_name)) => compare(wanted, alt_name)?,
-                _ => alt_name.full == name.full,
-            };
-            if found {
-                return Ok(());
-            }
+    let names = scope.alternative_names(cert);
+    let found = match &wanted {
+        Some((wanted, octets)) => {
+            let (read, found) = names.find(wanted);
+            compared(*octets, read.names, read.octets)?;
+            found
         }
+        None => names.holds(cert, name.full),
+    };
+    if found {
+        return Ok(());
+    }
+    if let Some(failure) = &names.failure {
+        anyhow::bail!("{failure}");
     }
     // The report copies the field, in hex, and the certificate, as on the
     // success path.
@@ -409,24 +396,6 @@ pub(crate) fn fuzz_tsa_name(
             VerificationError::from_internal(error, ErrorCode::InvalidTimestamp, Stage::Timestamp)
         }),
     )
-}
-
-/// Decodes a GeneralName as x509-cert does (the decoder PATH-013 applies to a
-/// subjectAltName, but for a UniversalString in a directoryName, PATH-034), and returns the Name a directoryName holds, or
-/// `None` for any other alternative.
-fn general_name(node: Node<'_>) -> Result<Option<&[u8]>> {
-    crate::universal_string::decode_general_name(node.full)
-        .map_err(|_| anyhow::anyhow!("GeneralName {:#x} does not decode", node.tag))?;
-    Ok(directory_name(node))
-}
-
-/// The Name a directoryName (`[4] EXPLICIT Name`) holds, or `None` for any
-/// other GeneralName. Only called on a GeneralName that decodes.
-fn directory_name(node: Node<'_>) -> Option<&[u8]> {
-    if node.tag != 0xa4 {
-        return None;
-    }
-    der::one(node.body, 0x30).ok().map(|name| name.full)
 }
 
 /// 2050-01-01T00:00:00Z, the first second a UTCTime cannot write.

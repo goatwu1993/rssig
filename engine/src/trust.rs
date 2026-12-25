@@ -1,4 +1,7 @@
 use alloc::{collections::BTreeSet, format, string::ToString, sync::Arc, vec, vec::Vec};
+/// A TSA certificate's names as a token's `tsa` name is compared with them, read
+/// once (LIMIT-T068).
+mod alternative_names;
 /// What a verification reads of the roots and CRLs, once (LIMIT-T029).
 mod cache;
 #[cfg(test)]
@@ -71,10 +74,12 @@ use crate::domain::{
 };
 use crate::report::DecodedCertificate;
 use crate::verify::budget::Budget;
+pub(crate) use alternative_names::directory_name;
 use anyhow::{Context, Result};
 pub(crate) use cache::TrustCache;
 use core::time::Duration;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
+#[cfg(all(test, feature = "verify"))]
 pub(crate) use extensions::subject_alt_name_decodes;
 use extensions::{
     ExtensionDefect, charge_extensions, extension_defect_error, with_extension_defect,
@@ -86,11 +91,10 @@ use loaded_crl::{LoadedCrl, crl_may_apply};
 pub(crate) use loading::RefusedCrl;
 #[cfg(feature = "retrieval")]
 pub(crate) use loading::crl_issuers;
-use names::NameDigest;
 /// OpenSSL's name comparison: the path builder finds an issuer with it
 /// (PATH-037), CRL-041 matches a CRL's issuer, and TSA-006 a timestamp's
-/// `tsa` name.
-pub(crate) use names::{CanonicalName, NameKey};
+/// `tsa` name, by its digest.
+pub(crate) use names::{CanonicalName, NameDigest, NameKey};
 use path::{AcceptedPath, PathBuilder};
 #[cfg(test)]
 pub(crate) use path_check::path_checks_hold_no_usage;
