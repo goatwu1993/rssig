@@ -39,7 +39,9 @@ without the option, with another value, or on an RDP countersignature names
 [CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo),
 [POLICY-006](policy.md#policy-006-a-result-reports-whether-a-countersignature-could-carry-contenttype-id-data)).
 An RFC 3161 token's signer must name TSTInfo
-([CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content)).
+([CMS-006](cms.md#cms-006-the-signed-contenttype-must-match-the-encapsulated-content)),
+and a signingTime it carries, which is not read, has one value
+([CMS-009](cms.md#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)).
 
 ## Supported TSTInfo profile
 

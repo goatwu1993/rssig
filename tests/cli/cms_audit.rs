@@ -538,6 +538,72 @@ fn another_signers_signing_time_is_not_read() {
     }
 }
 
+/// CMS-022, and CMS-009 for the token's signer: two values in one signingTime
+/// attribute fail the signer that signed them, in every mode. A second
+/// attribute is `cms_attribute_multiplicity`'s, a countersignature's second
+/// value `legacy_countersignature_signing_time`'s.
+#[test]
+fn a_signing_time_holds_one_value_in_every_signer() {
+    const DETAIL: &str = "expected single CMS attribute value";
+    let trusted = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+    ];
+    let integrity = ["verify", "--integrity-only", "--time", "1800000000"];
+    let nested = "bad-cms-nested-signing-time-two-values.exe";
+    for args in [&trusted[..], &integrity[..]] {
+        for (file, code, stage) in [
+            (
+                "bad-cms-signing-time-two-values.exe",
+                "invalid_signature",
+                "cms",
+            ),
+            (nested, "invalid_signature", "cms"),
+            (
+                "bad-rdp-signing-time-two-values.rdp",
+                "invalid_signature",
+                "cms",
+            ),
+            (
+                "bad-rfc3161-token-signing-time-two-values.exe",
+                "invalid_timestamp",
+                "timestamp",
+            ),
+        ] {
+            let out = run_fixture(file, args);
+            assert_eq!(out.exit_code, 1, "{file}: {}", out.json);
+            let error = &out.json["results"][0]["error"];
+            assert_eq!(error["code"], code, "{file}: {error}");
+            assert_eq!(error["stage"], stage, "{file}: {error}");
+            assert!(
+                error["detail"].as_str().unwrap().contains(DETAIL),
+                "{file}: {error}"
+            );
+        }
+        // Only the signature that carries it fails (POLICY-001).
+        let mut any = args.to_vec();
+        any.extend(["--signatures", "any"]);
+        let out = run_fixture(nested, &any);
+        assert_eq!(out.exit_code, 0, "{}", out.json);
+        let outcomes = &out.json["results"][0]["signature_outcomes"];
+        assert_eq!(outcomes[0]["verified"], true, "{outcomes}");
+        assert_eq!(outcomes[1]["error"]["code"], "invalid_signature");
+        assert!(
+            outcomes[1]["error"]["detail"]
+                .as_str()
+                .unwrap()
+                .contains(DETAIL),
+            "{outcomes}"
+        );
+    }
+}
+
 /// CMS-016 (INSPECT-T004): an OID of the SignedData envelope is read as a DER
 /// OID, so a valid one const-oid refused or misread is judged on what it
 /// names, and one that is no DER OID is `malformed_cms`.

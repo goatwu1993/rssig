@@ -719,8 +719,9 @@ pub(super) fn write_countersignature_content_type(out: &mut Generated) {
 /// signed attributes, and
 /// its countersignature is correctly signed over them, so the signature,
 /// messageDigest and TSA certificate all verify and only signingTime differs.
-/// The last two are `good-pe64.exe` and `good-rfc3161.exe` but for a
-/// signingTime of the publisher and of the token's signer.
+/// Those after them are `good-pe64.exe`, `good-nested.exe`,
+/// `good-rfc3161.exe` and `good-rdp-attributes.rdp` but for a signingTime of
+/// the publisher, the nested signer, the token's signer and the RDP signer.
 fn countersignature_signing_time_fixtures() -> Vec<(&'static str, Vec<u8>)> {
     let good = || utc_time(NOW);
     let unread = || attr(SIGNING_TIME, tlv(0x18, b"20270115080000.5Z"));
@@ -787,7 +788,45 @@ fn countersignature_signing_time_fixtures() -> Vec<(&'static str, Vec<u8>)> {
             "good-rfc3161-token-signing-time-generalizedtime-fraction.exe",
             rfc3161_pe_signed(cms::TST_INFO, vec![unread()]),
         ),
+        // Two values, in DER order, in the signingTime of each other signer
+        // (CMS-022).
+        (
+            "bad-cms-signing-time-two-values.exe",
+            signed_pe(vec![two_signing_times()], vec![]),
+        ),
+        (
+            "bad-cms-nested-signing-time-two-values.exe",
+            signed_pe(vec![], vec![nested_signature(vec![two_signing_times()])]),
+        ),
+        (
+            "bad-rfc3161-token-signing-time-two-values.exe",
+            rfc3161_pe_signed(cms::TST_INFO, vec![two_signing_times()]),
+        ),
+        (
+            "bad-rdp-signing-time-two-values.rdp",
+            rdp_signed(vec![two_signing_times()], vec![]),
+        ),
     ]
+}
+
+/// One signingTime attribute with two values, a SET OF in DER order.
+fn two_signing_times() -> Vec<u8> {
+    let mut values = [utc_time(NOW), utc_time(NOW - 1)];
+    values.sort();
+    attr(SIGNING_TIME, values.concat())
+}
+
+/// The nested signature of `good-nested.exe` whose signer also carries the
+/// given signed attributes.
+fn nested_signature(extra: Vec<Vec<u8>>) -> Vec<u8> {
+    let id = identity();
+    let content = image_content(&base_pe(true), true, None);
+    let body = der::one(&content, 0x30).unwrap().body;
+    let inner = signer_info(id, body, Some(cms::INDIRECT), extra, vec![]);
+    attr(
+        cms::NESTED,
+        signed_data(id, content.clone(), cms::INDIRECT, inner),
+    )
 }
 
 pub(super) fn write_countersignature_signing_time(out: &mut Generated) {
@@ -824,7 +863,7 @@ fn countersignature_content_type_fixtures_differ_only_by_the_attribute() {
 
 #[test]
 fn countersignature_signing_time_fixtures_differ_only_by_the_attribute() {
-    // The pairing the TSA-010, TSA-005 and CMS-009 cases rest on: every committed
+    // The pairing the TSA-010, TSA-005, CMS-009 and CMS-022 cases rest on: every committed
     // fixture of this generator is what its builder makes, and giving the
     // missing-signingTime fixtures the one signingTime the good ones carry
     // makes exactly the committed good fixture, so each differs from it only
@@ -841,7 +880,15 @@ fn countersignature_signing_time_fixtures_differ_only_by_the_attribute() {
         committed("good-countersignature-content-type-data.exe")
     );
     assert_eq!(signed_pe(vec![], vec![]), committed("good-pe64.exe"));
+    assert_eq!(
+        signed_pe(vec![], vec![nested_signature(vec![])]),
+        committed("good-nested.exe")
+    );
     assert_eq!(rfc3161_pe(cms::TST_INFO), committed("good-rfc3161.exe"));
+    assert_eq!(
+        rdp_signed(vec![], vec![]),
+        committed("good-rdp-attributes.rdp")
+    );
     for (name, bytes) in countersignature_signing_time_fixtures() {
         assert!(
             bytes == committed(name),
@@ -1649,23 +1696,31 @@ fn countersigned_primary_beside_a_nested_signature(time: Option<Vec<u8>>) -> Vec
 
 /// The same, countersigned by `tsa`.
 fn countersigned_by_beside_a_nested_signature(tsa: &Identity, time: Option<Vec<u8>>) -> Vec<u8> {
+    let time = time.map(|time| attr(SIGNING_TIME, time));
+    primary_beside_a_nested_signature(tsa, vec![], |signature| {
+        let counter = signer_info(tsa, signature, None, time.into_iter().collect(), vec![]);
+        vec![attr(cms::COUNTERSIGN, counter)]
+    })
+}
+
+/// A PE whose primary carries the given extra signed attributes, the
+/// timestamp of `tsa` that `timestamp` makes of its signature, and a valid
+/// nested signature.
+fn primary_beside_a_nested_signature(
+    tsa: &Identity,
+    extra: Vec<Vec<u8>>,
+    timestamp: impl FnOnce(&[u8]) -> Vec<Vec<u8>>,
+) -> Vec<u8> {
     let id = identity();
     let base = base_pe(true);
     let content = image_content(&base, true, None);
     let body = der::one(&content, 0x30).unwrap().body;
-    let plain = signer_info(id, body, Some(cms::INDIRECT), vec![], vec![]);
+    let plain = signer_info(id, body, Some(cms::INDIRECT), extra.clone(), vec![]);
     let parent = der::one(&plain, 0x30).unwrap().children().unwrap()[5].body;
-    let time = time.map(|time| attr(SIGNING_TIME, time));
-    let counter = signer_info(tsa, parent, None, time.into_iter().collect(), vec![]);
-    let mut unsigned = vec![
-        attr(cms::COUNTERSIGN, counter),
-        attr(
-            cms::NESTED,
-            signed_data(id, content.clone(), cms::INDIRECT, plain.clone()),
-        ),
-    ];
+    let mut unsigned = timestamp(parent);
+    unsigned.push(nested_signature(vec![]));
     unsigned.sort();
-    let si = signer_info(id, body, Some(cms::INDIRECT), vec![], unsigned);
+    let si = signer_info(id, body, Some(cms::INDIRECT), extra, unsigned);
     attach(
         base,
         &signed_data_extra(
@@ -1738,6 +1793,107 @@ fn a_forbidden_signing_time_sets_a_signature_aside_before_its_paths() {
             .iter()
             .all(|outcome| outcome.verified)
     );
+}
+
+#[test]
+fn a_second_signing_time_is_judged_after_the_signers_own_checks() {
+    // CMS-022: a signer that also has a misplaced attribute keeps that error
+    // (CMS-019, the last of its own checks), and one with two timestamps,
+    // which its caller refuses (TSA-004), fails for the second value first.
+    let error = |unsigned| {
+        verify_pe(
+            &signed_pe(vec![two_signing_times()], unsigned),
+            &opts(None, false),
+        )
+        .unwrap_err()
+    };
+    let misplaced = error(vec![attr(SIGNING_TIME, utc_time(NOW))]);
+    assert!(
+        format!("{misplaced:#}").contains("signingTime must be a signed attribute"),
+        "{misplaced:#}"
+    );
+    let counter = || attr(cms::COUNTERSIGN, seq(&[]));
+    let one_time = signed_pe(vec![], vec![counter(), counter()]);
+    let timestamps = verify_pe(&one_time, &opts(None, false)).unwrap_err();
+    assert_eq!(timestamps.code, crate::domain::ErrorCode::InvalidTimestamp);
+    let second_value = error(vec![counter(), counter()]);
+    assert_eq!(
+        second_value.code,
+        crate::domain::ErrorCode::InvalidSignature
+    );
+    assert!(
+        format!("{second_value:#}").contains("expected single CMS attribute value"),
+        "{second_value:#}"
+    );
+}
+
+#[test]
+fn a_second_signing_time_sets_a_signature_aside_before_its_paths() {
+    // CMS-022 for the publisher's signer and CMS-009 for its RFC 3161 token's:
+    // under `any` a signature with two signingTime values in either is set
+    // aside before the certificate paths that would follow, so a budget only
+    // those would have exhausted does not fail the file. With one value the
+    // same file exhausts that budget. A file that never reaches those paths
+    // costs the same: one with no timestamp for the publisher's, one with a
+    // countersignature that states no time for the token's.
+    use crate::domain::{ErrorCode, Stage, VerificationError};
+    use crate::verify::budget::{Budget, Counter};
+    let mut store = TrustStore::default();
+    store.add_roots(&identity().root.to_der().unwrap()).unwrap();
+    let options = VerifyOptions {
+        signatures: crate::verify::SignaturePolicy::Any,
+        ..VerifyOptions::trusted_with_revocation(
+            &store,
+            NOW,
+            crate::verify::RevocationPolicy::Disabled,
+        )
+    };
+    let run = |file: &[u8], limit| {
+        let budget = Budget {
+            crypto: Counter::new("crypto_operations", limit),
+            ..Budget::default()
+        };
+        crate::verify::verify_inner_budget(file, &options, crate::format::Format::Pe, &budget)
+    };
+    let smallest = |file: &[u8]| {
+        (1..=32)
+            .find(|limit| run(file, *limit).is_ok())
+            .expect("the nested signature verifies within some crypto budget")
+    };
+    let tsa = tsa_identity();
+    let one = || attr(SIGNING_TIME, utc_time(NOW));
+    let file = |publisher: Vec<u8>, token: Vec<u8>| {
+        primary_beside_a_nested_signature(&tsa, vec![publisher], |signature| {
+            let token = rfc3161_token(signature, cms::TST_INFO, vec![token], vec![]);
+            vec![attr(cms::RFC3161, token)]
+        })
+    };
+    let untimed = primary_beside_a_nested_signature(&tsa, vec![two_signing_times()], |_| vec![]);
+    for (refused, no_path, code) in [
+        (
+            file(two_signing_times(), one()),
+            untimed,
+            ErrorCode::InvalidSignature,
+        ),
+        (
+            file(one(), two_signing_times()),
+            countersigned_primary_beside_a_nested_signature(None),
+            ErrorCode::InvalidTimestamp,
+        ),
+    ] {
+        let limit = smallest(&refused);
+        assert_eq!(limit, smallest(&no_path), "{code:?}");
+        let error = VerificationError::from_internal(
+            run(&file(one(), one()), limit).unwrap_err(),
+            ErrorCode::InvalidCertificate,
+            Stage::Certificate,
+        );
+        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{code:?}");
+        let outcomes = run(&refused, limit).unwrap().signature_outcomes;
+        assert_eq!(outcomes.len(), 2, "{code:?}");
+        assert_eq!(outcomes[0].error.as_ref().unwrap().code, code);
+        assert!(outcomes[1].verified, "{code:?}");
+    }
 }
 
 #[test]

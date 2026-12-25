@@ -50,7 +50,9 @@ In every SignerInfo rssig verifies, a contentType, messageDigest or
 signingTime attribute among the unsigned attributes, or a countersignature
 among the signed ones, is rejected, as RFC 5652 section 11 requires
 ([CMS-019](cms.md#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it),
-which rejects more than OpenSSL). A PKCS#9 countersignature's signingTime is a
+which rejects more than OpenSSL), and so is a signingTime with a second value
+([CMS-022](cms.md#cms-022-a-signingtime-attribute-holds-one-value), which
+rejects more than OpenSSL). A PKCS#9 countersignature's signingTime is a
 UTCTime before 2050 and a GeneralizedTime without a fraction from 2050 on, as
 RFC 5652 section 11.3 requires
 ([TSA-005](tsa.md#tsa-005-tstinfo-must-follow-the-rfc-3161-profile-exactly),

@@ -63,6 +63,7 @@ Observed ones. A new entry takes the next free number.
 | [CMS-019](#cms-019-an-attribute-sits-only-in-the-set-rfc-5652-allows-it) | An attribute sits only in the set RFC 5652 allows it | Observed | acceptance |
 | [CMS-020](#cms-020-a-nested-signature-or-timestamp-among-the-signed-attributes-is-not-read) | A nested signature or timestamp among the signed attributes is not read | Observed | acceptance |
 | [CMS-021](#cms-021-only-an-rdp-signer-may-lack-signed-attributes) | Only an RDP signer may lack signed attributes | Observed | acceptance |
+| [CMS-022](#cms-022-a-signingtime-attribute-holds-one-value) | A signingTime attribute holds one value | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -719,6 +720,43 @@ A signer of an RDP file may have none and then signs the content directly
   `engine/src/tests/rdp_fixtures.rs`;
   `direct_signatures_do_not_relax_authenticode_or_countersignature_policy` in
   `engine/src/rdp.rs`.
+
+### CMS-022: A signingTime attribute holds one value
+
+The signed signingTime attribute of a primary, nested or RDP signer holds
+exactly one value. A second is `invalid_signature` at `cms`; in a timestamp's
+signer it is
+[CMS-009](#cms-009-single-instance-attributes-occur-at-most-once-in-a-signerinfo)'s.
+The value itself is not read (TSA-005). The count is judged after the signer's
+own checks and signature, whose errors stay, and before every later check of the
+file: CMS-018, an AppX Publisher (APPX-003), timestamps, paths and nested
+signatures.
+
+Only the signature that carries it fails, so under `--signatures any` another
+may pass an Authenticode file (POLICY-001). It is set aside before the timestamp
+and certificate-path work that would follow, so a budget only that work would
+exhaust no longer fails the file (owner, PR #458, 2026-12-25, "Drop it at
+once"), whether the value is the publisher's or its token's.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5652 section 11.3: a signingTime attribute "MUST have a single attribute
+    value, even though the syntax is defined as a SET OF AttributeValue".
+  - Bouncy Castle followed: it rejects a second value in every SignerInfo it
+    verifies (`cms/SignerInformation.java:650`, `:678-705`).
+  - OpenSSL's CMS verifier rejects it (`crypto/cms/cms_att.c:46`, `:229-230`), but of
+    these signers only an RDP one reaches that check: OpenSSL reads Authenticode
+    with its PKCS#7 API, which counts no values (CMS-019's Sources). So rssig
+    rejects more than OpenSSL, and the entry is Observed.
+  - A file passes on any valid signature in osslsigncode too
+    (`osslsigncode.c:3343-3344`) and in jsign (`VerificationResult.java:39-51`),
+    whatever a refused one cost.
+- **Unit tests:**
+  `a_second_signing_time_sets_a_signature_aside_before_its_paths` and
+  `a_second_signing_time_is_judged_after_the_signers_own_checks` in
+  `engine/src/tests/cms_audit.rs`.
 
 ## Tier 3: result diagnostics
 

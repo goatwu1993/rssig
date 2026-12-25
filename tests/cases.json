@@ -7070,6 +7070,46 @@
       }
     },
     {
+      "id": "cms-009-bad-rfc3161-token-signing-time-two-values",
+      "input": "bad-rfc3161-token-signing-time-two-values.exe",
+      "decision": "CMS-009",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+          "title": "Invalid timestamp",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_timestamp",
+                "title": "Invalid timestamp"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "expected single CMS attribute value",
+          "/results/0/error/detail": "expected single CMS attribute value"
+        }
+      }
+    },
+    {
       "id": "cms-009-bad-message-digest-duplicate",
       "input": "bad-cms-duplicate-message-digest.exe",
       "decision": "CMS-009",
@@ -7807,6 +7847,205 @@
         },
         "contains": {
           "/results/0/signature_outcomes/0/error/detail": "contentType must be a signed attribute"
+        }
+      }
+    },
+    {
+      "id": "cms-022-bad-publisher-signing-time-two-values",
+      "input": "bad-cms-signing-time-two-values.exe",
+      "decision": "CMS-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "expected single CMS attribute value",
+          "/results/0/error/detail": "expected single CMS attribute value"
+        }
+      }
+    },
+    {
+      "id": "cms-022-integrity-only-rejects-a-second-signing-time-value",
+      "decision": "CMS-022",
+      "input": "bad-cms-signing-time-two-values.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/detail": "expected single CMS attribute value"
+        }
+      }
+    },
+    {
+      "id": "cms-022-all-rejects-a-nested-signature-with-two-signing-time-values",
+      "input": "bad-cms-nested-signing-time-two-values.exe",
+      "decision": "CMS-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "expected single CMS attribute value",
+          "/results/0/error/detail": "expected single CMS attribute value"
+        }
+      }
+    },
+    {
+      "id": "cms-022-any-accepts-the-primary-beside-a-nested-signature-with-two-signing-time-values",
+      "input": "bad-cms-nested-signing-time-two-values.exe",
+      "decision": "CMS-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signature_outcomes": [
+                {
+                  "nested_depth": 0,
+                  "verified": true
+                },
+                {
+                  "nested_depth": 1,
+                  "parent": 0,
+                  "verified": false,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/signature_outcomes/1/error/detail": "expected single CMS attribute value"
+        }
+      }
+    },
+    {
+      "id": "cms-022-bad-rdp-signing-time-two-values",
+      "input": "bad-rdp-signing-time-two-values.rdp",
+      "decision": "CMS-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "schema_version": 1,
+          "command": "verify",
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+          "title": "Invalid signature",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_signature",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "expected single CMS attribute value",
+          "/results/0/error/detail": "expected single CMS attribute value"
         }
       }
     },
