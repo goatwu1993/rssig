@@ -19,7 +19,8 @@ of RFC 5652 is in [rfc/rfc5652.txt](rfc/rfc5652.txt).
 - Nesting depth limits are `LIMIT-`.
 - A format's own embedding of the CMS blob is that format's index.
 - Whether every signature of a file must verify, and which failure is
-  reported, is the signature policy, `POLICY-` (POLICY-001 to POLICY-004);
+  reported, is the signature policy, `POLICY-` (POLICY-001 to POLICY-004,
+  POLICY-012, POLICY-013);
   CMS-013 pins only that a nested signature is checked like the primary one.
 
 ## Order
@@ -441,7 +442,7 @@ signer count, and carries no `details` of its own (a bundle member's failure kee
 the bundle's `details.bundle_package`). A primary one fails the file under
 `--signatures all` and `any`, with no outcomes, as a primary envelope that
 does not parse does (POLICY-001); a nested one is that nested signature's own
-failure, which `any` sets aside (POLICY-002). Version 1 is Authenticode's
+failure, which `any` sets aside (POLICY-013). Version 1 is Authenticode's
 profile, not RFC 5652's version-selection algorithm, which derives 3 for
 non-data content such as SpcIndirectDataContent (4 beside a version 2
 attribute certificate, 5 beside another certificate or revocation choice):
@@ -709,8 +710,8 @@ more than one fails the file under `--signatures all` and `any`, with no
 outcomes, as a primary envelope that does not parse does (POLICY-001). A
 nested one is that nested signature's own failure: the file fails under
 `all`, and under `any` it is set aside, like any other malformed nested
-SignedData, and the file can pass through another signature (POLICY-002).
-An RDP signature is not Authenticode and keeps several signers (POLICY-002,
+SignedData, and the file can pass through another signature (POLICY-013).
+An RDP signature is not Authenticode and keeps several signers (POLICY-012,
 CMS-010). RFC 5652 allows several signers; this is the Authenticode profile.
 
 - **Status:** Decided
@@ -804,7 +805,7 @@ digest is compared before the signer, so a SHA-1 content digest without
 `unsupported_algorithm` (ALG-004). It applies to a primary signature and to each nested signature
 alike, and a signature that breaks it fails on its own: the file fails under
 `--signatures all`, and under `any` it passes only through another signature
-that verifies (POLICY-001, POLICY-002). CMS-007 still applies to
+that verifies (POLICY-001, POLICY-013). CMS-007 still applies to
 every SignedData; RFC 3161 timestamp tokens and RDP signatures are not
 Authenticode signatures and keep CMS-007 alone, and a countersignature has no
 digestAlgorithms to check (CMS-007).

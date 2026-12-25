@@ -233,7 +233,7 @@ pub(super) fn write(out: &mut Generated) {
             .as_bytes(),
         );
     }
-    // POLICY-002: each signer of an RDP file must verify, whatever its
+    // POLICY-012: each signer of an RDP file must verify, whatever its
     // place: a valid signer and one whose signature value is changed, in
     // either order, so a later signer is no alternative to a failing one.
     let mut bad = one.clone();

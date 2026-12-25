@@ -1,4 +1,4 @@
-//! POLICY-001 to POLICY-004: `--signatures all|any` and the per-signature
+//! POLICY-001 to POLICY-004 and POLICY-012: `--signatures all|any` and the per-signature
 //! outcomes in the serialized result.
 use super::support::*;
 use rssig_engine::domain::{ErrorCode, FileResult, SignaturePolicy, Stage};
@@ -66,7 +66,8 @@ fn all_is_the_default_and_names_itself() {
 }
 
 /// Under `any` a passing file lists every signature in file order, and the
-/// verified outcomes line up, in order, with `signatures`.
+/// verified outcomes line up, in order, with `signatures`, which so holds only
+/// verified signatures (POLICY-002, POLICY-003).
 #[test]
 fn any_lists_every_outcome_and_the_verified_ones_line_up_with_the_reports() {
     let output = run_fixture(
@@ -486,7 +487,7 @@ fn an_authenticode_signed_data_holds_one_signer_info() {
         (ErrorCode::InvalidSignature, Stage::Cms)
     );
     assert_eq!(error.signature_outcomes.map(|o| o.len()), Some(2));
-    // POLICY-002: in the other order the failing first signer decides, and
+    // POLICY-012: in the other order the failing first signer decides, and
     // the signer after it that would verify is not checked as an
     // alternative (PE-008 left RDP the only file with several primaries).
     let error = failure(&run_fixture("bad-rdp-bad-then-good-signers.rdp", &any));

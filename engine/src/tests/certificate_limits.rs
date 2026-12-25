@@ -222,7 +222,7 @@ fn refused() -> [(Vec<u8>, &'static str); 2] {
 
 /// A certificate over a limit fails the file under both policies wherever a
 /// signature holds it: a nested signature that does would else be set aside
-/// under `any`, with what is nested in it unread (POLICY-001, POLICY-002).
+/// under `any`, with what is nested in it unread (POLICY-001, POLICY-013).
 #[test]
 fn a_certificate_over_a_limit_fails_the_file_wherever_it_is() {
     let content = pe_content(crypto::Hash::Sha256);

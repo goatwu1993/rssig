@@ -959,7 +959,7 @@ fn committed_skills_reports_a_directory_without_a_skill_and_a_stray_file() {
     );
 }
 
-/// POLICY-002: verification never meets the parser's inspection limit, which
+/// POLICY-013: verification never meets the parser's inspection limit, which
 /// `tagged` would convert to a `malformed_cms` that `--signatures any` sets
 /// aside as a nested signature's own failure. Only the `parse` command
 /// (`engine/src/inspect.rs`) and the parser that defines the CMS inspector

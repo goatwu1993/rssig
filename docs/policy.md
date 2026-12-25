@@ -99,7 +99,7 @@ the next free number.
 | ID | Decision | Status | Pins |
 |---|---|---|---|
 | [POLICY-001](#policy-001-the-signature-policy-selects-which-signatures-must-verify) | The signature policy selects which signatures must verify | Decided | acceptance |
-| [POLICY-002](#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside) | Under `any`, each primary verifies on its own, and only a typed signature failure is set aside | Decided | acceptance |
+| [POLICY-002](#policy-002-a-bundles-package-binds-to-the-bundle-by-a-signing-certificate-that-verified-on-both-sides) | A bundle's package binds to the bundle by a signing certificate that verified on both sides | Decided | acceptance |
 | [POLICY-003](#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome) | A result names the signature policy and every signature's outcome | Decided | diagnostics |
 | [POLICY-004](#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none) | A signature's failure carries the outcomes checked so far, and a fatal error carries none | Observed | diagnostics |
 | [POLICY-005](#policy-005-a-result-reports-whether-the-tsa-eku-had-to-be-critical) | A result reports whether the TSA EKU had to be critical | Observed | diagnostics |
@@ -109,6 +109,8 @@ the next free number.
 | [POLICY-009](#policy-009-integrity-only-verification-checks-what-needs-no-path-and-builds-none) | Integrity-only verification checks what needs no path, and builds none | Observed | acceptance |
 | [POLICY-010](#policy-010-verifying-again-gives-the-same-result) | Verifying again gives the same result | Observed | acceptance |
 | [POLICY-011](#policy-011-each-signature-reports-whether-its-path-and-its-revocation-were-checked) | Each signature reports whether its path and its revocation were checked | Observed | diagnostics |
+| [POLICY-012](#policy-012-each-primary-signature-verifies-on-its-own) | Each primary signature verifies on its own | Decided | acceptance |
+| [POLICY-013](#policy-013-under-any-only-a-typed-failure-with-a-signatures-own-code-is-set-aside) | Under `any`, only a typed failure with a signature's own code is set aside | Observed | acceptance |
 
 ## Tier 1: fail-open
 
@@ -127,7 +129,7 @@ The caller selects which must pass, `--signatures all|any` on the CLI and
   malformed nested SignedData, a weak or unsupported algorithm, a digest
   mismatch, an invalid signature or timestamp, an untrusted or revoked path)
   counts as failed, and the others are still checked. For a file with
-  several primaries (several signers of an RDP file), POLICY-002 applies
+  several primaries (several signers of an RDP file), POLICY-012 applies
   this to each primary on its own, which rejects more.
 
 Under both policies these fail the file and stop verification: a primary
@@ -182,155 +184,49 @@ must verify. Timestamps are not alternatives (TSA-004).
   `constructors_require_every_signature_and_any_is_explicit` in
   `engine/tests/verification_policy.rs`.
 
-### POLICY-002: Under `any`, each primary verifies on its own, and only a typed signature failure is set aside
+### POLICY-002: A bundle's package binds to the bundle by a signing certificate that verified on both sides
 
-What POLICY-001 calls a primary is the SignerInfo of an envelope a format
-embeds: the one SignerInfo of every Authenticode signature, whose
-SignedData holds one
-([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)),
-a PE file embedding one signature in the one entry of its certificate table
-([PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry)),
-and each signer of an RDP file, which is not Authenticode, may have several
-and has no nested signatures. Each primary must verify
-through itself or its nested signatures; a later primary is not an
-alternative to a failing earlier one. Only a failure with a code that is a
-signature's own is set aside: one exhaustive match over `ErrorCode` in
-`engine/src/verify/authenticode.rs` (`own_failure`) places every code, and an
-error with no typed layer, or a code not placed as a signature's own, fails
-the file.
+Under `all`, the signing certificate of the member's primary must be that of
+the bundle's primary, each side's one primary
+([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo));
+a nested signature takes no part, though it must verify (POLICY-001). Under
+`any`, at least one verified signature of the member, primary or nested, must
+have the signing certificate of a verified signature of the bundle, primary or
+nested.
 
-A bundle member is bound to the bundle through a signing certificate that
-verified on both sides. Under `all`, the signing certificate of the
-member's primary must be that of the bundle's primary, each side's one
-primary (CMS-017); a nested signature takes no part in it, though it
-must verify (POLICY-001). Under `any`,
-at least one verified signature of the member, primary or nested, must have
-the signing certificate of a verified signature of the bundle, primary or
-nested. Certificates are compared by the SHA-256 of the signing certificate's DER
-encoding as rssig re-encodes it, which is `certificate_sha256` unless the
-certificate does not re-encode to itself (PATH-031); one certificate written
-two ways on the two sides binds, which a verification that checks the path
-can only meet where each copy verifies over its own bytes (PATH-032): in
-practice integrity-only verification. Only signatures in `signatures` take
-part: each verified completely on its own side, under the caller's options
-(CMS signature, the AppX Publisher binding, timestamp, path and revocation),
-so a certificate that only appears on a side, embedded in a SignedData
-without signing or carried by a signature that failed there, never binds. Every verified AppX signature's
-subject already matches its own package's manifest Publisher, so a shared
-certificate also means the member and the bundle name the same Publisher.
+Certificates are compared by the SHA-256 of their DER as rssig re-encodes it,
+which is `certificate_sha256` unless the certificate does not re-encode to
+itself (PATH-031): one certificate written two ways binds. Only signatures in
+`signatures` take part: each verified completely on its own side, under the
+caller's options. A certificate only embedded on a side, or whose signature
+failed there, never binds.
 
 - **Status:** Decided
-- **Decided by:** owner, PR #143 (POLICY-T003); owner, PR #269
-  (POLICY-T007, 2026-12-15: an MSIX/AppX signature's primary SignedData
-  holds one SignerInfo); owner, PR #280 (CMS-T008, 2026-12-15: every
-  Authenticode SignedData holds one, CMS-017's rule, so only PE
-  certificate-table entries and RDP signers make several primaries); owner,
-  PR #294 (PE-T005, 2026-12-15: a PE certificate table holds one entry,
-  PE-008, so only RDP signers make several primaries)
+- **Decided by:** owner, PR #143 (POLICY-T003, 2026-12-01, option B: under
+  `any`, through any verified signer the two sides share; under `all`, the
+  primaries decide); owner, PR #269 (POLICY-T007, 2026-12-15, option D: an
+  MSIX/AppX signature's primary SignedData holds one SignerInfo, so the
+  binding compares one primary a side); owner, PR #280 (CMS-T008, 2026-12-15:
+  every Authenticode SignedData holds one, CMS-017's rule)
 - **Pins:** acceptance
 - **Sources:**
-  - A PE file's several primaries were its certificate-table entries until
-    PR #294: Microsoft's PE Format asks each entry for "a unique wRevision
-    value, and a unique wCertificateType value", and
-    [PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry),
-    which holds those sources, now rejects a second entry. So several
-    primaries come only from an RDP file's signers, the signers of one
-    SignedData, which is a CMS question: OpenSSL 3a3f1356 `CMS_verify`
-    requires every SignerInfo to verify unless the caller asks for a partial
-    result: it finds each one's certificate
-    (`crypto/cms/cms_smime.c:396-413`), verifies each one's certificate
-    (`:435-446`), its signature over the signed attributes (`:450-475`) and
-    its content digest (`:541-552`). Bouncy Castle e03fee0b
-    `CMSSignedData.verifySignatures` returns true only "if all verify",
-    returning false at the first SignerInformation that does not
-    (`pkix/src/main/java/org/bouncycastle/cms/CMSSignedData.java:516-544`).
-    Requiring each signer rejects more and agrees with both; accepting a
-    file through a later signer when an earlier one fails would accept what
-    both reject.
-  - The path builder's own per-search limits (`MaximumPathBuildCallsExceeded`
-    and the like, LIMIT-001) end one
-    signature's path search and are its
-    `certificate_chain_invalid`, set aside like any path failure; a refusal
-    by rssig's shared verification budget, which the search also charges
-    (LIMIT-001), is not, and POLICY-001 makes it fatal.
-    The parser's inspection limit (`InspectionLimit`) is raised only by the
-    `parse` command's CMS inspector, which verification never calls.
-  - Some signature-specific defects carry a container code and so fail the
-    file: an MSIX/AppX signature whose digest algorithm differs from the
-    block map's is `invalid_appx` (`engine/src/appx.rs`), fatal under `any`
-    too. Placing it as the signature's own failure needs its own code,
-    which would move results under `all` (POLICY-T004).
-  - Written choice: failing the file on an untyped error or an unplaced code
-    keeps `any` fail-closed as codes are added.
   - Microsoft,
-    [Sign an app package using SignTool](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool)
-    (ms.date 2018-09-30, updated 2026-04-20, read 2026-12-01): "When you
-    sign a bundle (.msixbundle or .appxbundle), SignTool recursively signs
-    all packages contained within the bundle." It states no rule binding a
-    bundle's packages to its signer; "Flat bundle app packages", below,
-    asks for one certificate. Read at their commits, from GitHub for
-    PR #143 and from clones made outside the repository for POLICY-T007, as
-    no clone is kept in it: relic 02c54d58 `lib/signappx/bundle.go`
-    `verifyBundle` verifies each embedded package and rejects it unless
-    `bytes.Equal(nestedSig.Signature.Certificate.Raw, sig.Signature.Certificate.Raw)`
-    (`:100`), the certificate of each side's one signer, which `all`
-    follows. jsign cf5d2ce `APPXFile.java` and osslsigncode 04c9aa7e
-    `appx.c` verify no embedded package. relic reads no nested signature, so
-    binding under
-    `any` through a nested signer departs from it and accepts more: the
-    owner chose this (PR #143, 2026-12-01, option B), keeping the primaries
-    under `all`.
-  - One SignerInfo per Authenticode SignedData is
-    [CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)'s
-    rule, which holds its sources: the owner chose it for the MSIX/AppX
-    primary SignedData (PR #269, 2026-12-15, option D of POLICY-T007) and
-    for every Authenticode SignedData (PR #280, CMS-T008). It leaves each
-    side of a bundle one primary to bind. Microsoft,
     [Flat bundle app packages](https://learn.microsoft.com/en-us/windows/msix/package/flat-bundles)
     (ms.date 2024-11-19, read 2026-12-15): "each of the app packages (in
     addition to the app bundle) must be signed with the same certificate."
-  - Written argument for `any`: a member binds only through a certificate
-    whose signature verified completely on both sides, under the same
-    options, so no signature that failed on either side, and no
-    certificate merely present on both, can bind it. Each such signature
-    already passed every check a primary passes under `all`, the
-    certificate's subject matching both manifests' Publisher among them.
-- **Note:** PR #146 (POLICY-T003) changed the bundle binding under `any`:
-  it compared the first verified signature of each side, so a bundle whose
-  primary failed (certificate A) and whose nested signature verified (B)
-  rejected a member whose A and B both verified as `appx_publisher_mismatch`;
-  now B binds. The binding under `all` and the entry's other statements did
-  not change; they were Observed until the owner decided this point, and the
-  entry is Decided with it (POLICY-T010 asks whether to split them out).
-  Which certificates the error's details name is a diagnostic, documented
-  in [appx.md](appx.md#bundles), not pinned here. PR #269 (POLICY-T007)
-  made an MSIX/AppX package or bundle signature whose primary SignedData
-  holds two to 64 SignerInfos `invalid_appx` under both policies (65 or more
-  stays CMS-010's `malformed_cms`); before, each SignerInfo was a primary, and under
-  `all` only the first of each side was compared with the other side.
-  PR #280 (CMS-T008) moved that rule to CMS-017 for every Authenticode
-  SignedData, primary or nested, as `malformed_cms` at `cms`. The cases
-  that pinned each SignerInfo of a PE envelope as a primary became
-  CMS-017's, and two signers of an RDP file pin that rule here.
-  PR #294 (PE-T005) made a PE certificate table with a second entry
-  PE-008's `duplicate_certificate_entry`, fatal under both policies; before,
-  each entry was a primary that had to verify on its own. Its two cases
-  here, one under each policy, were removed with their fixture, and
-  PE-008's cases pin two entries that would each verify.
-- **Unit tests:** `container_and_limit_codes_are_never_a_signatures_own_failure`
-  and `an_untyped_error_is_never_set_aside` in
-  `engine/src/verify/authenticode.rs`;
-  `an_untyped_integrity_error_fails_the_file_under_any` and
-  `set_aside_signers_are_charged_to_the_reports_budget` in
-  `engine/src/tests/signature_policy.rs`;
-  `only_the_parse_command_uses_the_cms_inspector` in `tests/repository.rs`;
-  `a_side_with_nothing_to_bind_has_no_binding_signers` in
-  `engine/src/verify/appx.rs`;
-  `a_bundle_member_binds_through_a_signer_verified_on_both_sides`,
-  `only_the_primaries_bind_under_all` and, for
-  `signatures` holding only verified signatures,
-  `any_lists_every_outcome_and_the_verified_ones_line_up_with_the_reports`
-  in `tests/cli/signature_policy.rs`.
+    [Sign an app package using SignTool](https://learn.microsoft.com/en-us/windows/msix/package/sign-app-package-using-signtool)
+    (updated 2026-04-20, read 2026-12-01) states no binding rule.
+  - relic 02c54d58 `lib/signappx/bundle.go:100` rejects a package whose one
+    signer's certificate is not the bundle's, byte for byte, which `all`
+    follows. It reads no nested signature, so `any` accepts more, as the owner
+    chose. jsign cf5d2ce `APPXFile.java` and osslsigncode 04c9aa7e `appx.c`
+    verify no embedded package.
+  - Written argument for `any`: a signature that binds passed every check a
+    primary passes under `all`, its certificate's subject matching its own
+    manifest's Publisher among them.
+- **Unit tests:** `a_side_with_nothing_to_bind_has_no_binding_signers` and
+  `one_certificate_written_two_ways_binds_alike` in
+  `engine/src/verify/appx.rs`.
 
 ### POLICY-007: Without an option, verification builds a path to a configured root and checks revocation
 
@@ -509,8 +405,8 @@ bytes do not match a signature fails in this mode as in any other.
 - **Note:** that each entry's check still runs in this mode is pinned, for
   every acceptance entry of a numbered format index (`PE-`, `CAB-`), `CMS-`, `ALG-`,
   `TSA-`, `LIMIT-` and `CLI-` (which has none numbered yet), and for
-  TIME-004, PATH-033, PATH-034, PATH-040, PATH-041, POLICY-001, POLICY-002 and
-  POLICY-010, by
+  TIME-004, PATH-033, PATH-034, PATH-040, PATH-041, POLICY-001, POLICY-002,
+  POLICY-010, POLICY-012 and POLICY-013, by
   at least one integrity-only `verify` case. That is a case that names the
   entry, rejecting a file with an error code (the one the entry's other
   `verify` cases reject that file with, if any do) where the entry rejects
@@ -595,6 +491,70 @@ what the CRL source answers, which the `CRL-` entries govern.
   and `parsed_cab_and_navx_preserve_all_fixture_reports_and_policy` in
   `engine/tests/parse.rs`.
 
+### POLICY-012: Each primary signature verifies on its own
+
+Each primary of a file must verify through itself or, under `any`, one of its
+nested signatures; a later primary is not an alternative to a failing earlier
+one. A primary is the SignerInfo of an envelope a format embeds: the one
+SignerInfo of an Authenticode signature
+([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)),
+which a PE file holds in the one entry of its certificate table
+([PE-008](pe-decisions.md#pe-008-a-certificate-table-holds-one-entry)), or each
+signer of an RDP file, which is not Authenticode, may have several and has no
+nested signatures. So only an RDP file has several primaries.
+
+- **Status:** Decided
+- **Decided by:** references agree; owner, PR #280 (CMS-T008, 2026-12-15:
+  every Authenticode SignedData holds one SignerInfo, RDP excluded); owner,
+  PR #294 (PE-T005, 2026-12-15: a PE certificate table holds one entry, so
+  only RDP signers make several primaries)
+- **Pins:** acceptance
+- **Sources:**
+  - The signers of one SignedData are a CMS question. OpenSSL 3a3f1356
+    `CMS_verify` requires every SignerInfo to verify unless the caller asks
+    for a partial result: it finds each one's certificate
+    (`crypto/cms/cms_smime.c:396-413`), verifies that certificate
+    (`:435-446`), the signature over the signed attributes (`:450-475`) and
+    the content digest (`:541-552`).
+  - Bouncy Castle e03fee0b `CMSSignedData.verifySignatures` returns false at
+    the first SignerInformation that does not verify
+    (`pkix/src/main/java/org/bouncycastle/cms/CMSSignedData.java:516-544`).
+  - Accepting a file through a later signer when an earlier one fails would
+    accept what both reject.
+
+### POLICY-013: Under `any`, only a typed failure with a signature's own code is set aside
+
+Under `any`, a failure is one signature's own, and the others are still
+checked, only when it has a typed layer and a code that is a signature's own.
+One exhaustive match over `ErrorCode` in `engine/src/verify/authenticode.rs`
+(`own_failure`) places every code. An error with no typed layer, or a code not
+placed as a signature's own, fails the file.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Written choice: failing the file on an untyped error or an unplaced code
+    keeps `any` fail-closed as codes are added.
+  - The path builder's own per-search limits (`MaximumPathBuildCallsExceeded`
+    and the like, LIMIT-001) end one signature's path search and are its
+    `certificate_chain_invalid`, set aside like any path failure. A refusal by
+    rssig's shared verification budget, which the search also charges, is not:
+    POLICY-001 makes it fatal.
+  - The parser's inspection limit (`InspectionLimit`) is raised only by the
+    `parse` command's CMS inspector, which verification never calls.
+  - An MSIX/AppX signature whose digest algorithm differs from the block map's
+    is `invalid_appx` (`engine/src/appx.rs`), a container code, and so fails
+    the file, though the defect is that signature's own. A code of its own
+    would move results under `all` (POLICY-T004).
+- **Unit tests:** `container_and_limit_codes_are_never_a_signatures_own_failure`
+  and `an_untyped_error_is_never_set_aside` in
+  `engine/src/verify/authenticode.rs`;
+  `an_untyped_integrity_error_fails_the_file_under_any` and
+  `set_aside_signers_are_charged_to_the_reports_budget` in
+  `engine/src/tests/signature_policy.rs`;
+  `only_the_parse_command_uses_the_cms_inspector` in `tests/repository.rs`.
+
 ## Tier 3: result diagnostics
 
 ### POLICY-003: A result names the signature policy and every signature's outcome
@@ -639,7 +599,7 @@ never masks an earlier cryptographic one.
   signatures there are, and at most 8 KiB of JSON for each name (measured on
   the contents that write the most, a name of control characters the longest).
   An RDP file has one failure, the first
-  (POLICY-002). The octets are those rssig reads: an MSIX/AppX signature may
+  (POLICY-012). The octets are those rssig reads: an MSIX/AppX signature may
   be compressed in the file, and is at most 4 MiB expanded, a bundle's and
   its packages' together
   ([APPX-001](appx-decisions.md#appx-001-a-bundles-signature-parts-expand-to-at-most-4-mib-together)). What a failure
@@ -651,7 +611,7 @@ never masks an earlier cryptographic one.
 A file's error that is one signature's failure carries `signature_policy` and
 the `signature_outcomes` of every signature checked until verification
 stopped: under `all` they end at the failing signature. A fatal error
-(POLICY-001, POLICY-002) carries neither, except under `any` when the current
+(POLICY-001, POLICY-013) carries neither, except under `any` when the current
 primary has failed and none of its nested signatures has verified yet: then
 the file's error is that primary's failure with the outcomes, and the fatal
 error is the outcome of the signature it stopped. An error from a bundle

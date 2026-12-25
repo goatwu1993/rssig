@@ -139,7 +139,7 @@ pub(crate) fn verify_budget(
     let content = cms::Content::new(&rdp.canonical);
     for si in &sd.signers {
         // Every signer is a primary with no nested signatures, so it must
-        // verify on its own under either policy (POLICY-002).
+        // verify on its own under either policy (POLICY-012).
         let report = (|| -> Result<SignatureReport> {
             budget.report(sd.certs.len() + 1)?;
             budget.certificate_bytes(&sd.certs)?;

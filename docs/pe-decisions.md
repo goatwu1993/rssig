@@ -470,7 +470,7 @@ every subsystem, EFI images included.
     Section 4.7".
 - **Note:** this departs from jsign and EDK2 for EFI images, and from what
   rssig did before PR #294: a UEFI image that sbsign signed twice was then
-  verified, each entry a primary that had to verify (POLICY-002), and is now
+  verified, each entry a primary that had to verify (POLICY-012), and is now
   rejected. The owner chose one entry in every PE (2026-12-15) over keeping
   several entries in EFI images only (option B) and over keeping several
   entries everywhere (option C). The cases pin two entries that would each

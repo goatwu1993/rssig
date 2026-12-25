@@ -16,7 +16,7 @@ Digest and signature algorithms, SHA-1 and its explicit opt-in, key types and si
 - Which algorithms are supported is decided here; what an unusable CRL signature means for revocation is CRL-003, and which error a certificate whose signature algorithm is unsupported reports is PATH-021.
 - What bytes a format hashes is the format's own index (PE-001 for an image); whether the digest's algorithm is allowed is here, in every format.
 - How an algorithm's OID is read from the file (a DER OID of any length, written as it was) is CMS-016 and PATH-033; whether the algorithm it names is supported is here.
-- Under `--signatures any`, an `unsupported_algorithm` or `weak_algorithm` failure is one signature's own and is set aside (POLICY-002); this index decides the failure, not what the policy does with it.
+- Under `--signatures any`, an `unsupported_algorithm` or `weak_algorithm` failure is one signature's own and is set aside (POLICY-013); this index decides the failure, not what the policy does with it.
 - That a SignerInfo's signature must verify with its signer's key is CMS-001 for a file signer's and TSA-002 for a timestamp token's or countersignature's; which octets are an RSA signature at all, wherever one is verified, is ALG-007 (their length) and ALG-008 (their integer).
 - How the BIT STRING around a certificate's or a CRL's signature is read (whole octets, no unused bits) is PATH-017 and rssig's CRL reader (CRL-056); the octets it holds are ALG-007's and ALG-008's.
 

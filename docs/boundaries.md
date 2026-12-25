@@ -67,7 +67,7 @@ and an exhausted verification budget still fail it
 A bundle member binds to the bundle through the signing certificates of
 the one primary of each side under `all`, and under `any` through any signing certificate
 that verified on both sides
-([POLICY-002](policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside)).
+([POLICY-002](policy.md#policy-002-a-bundles-package-binds-to-the-bundle-by-a-signing-certificate-that-verified-on-both-sides)).
 Reports name the policy and list every checked signature's outcome
 ([POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)).
 There is no mode that verifies one chosen signature (SignTool `/ds`), and

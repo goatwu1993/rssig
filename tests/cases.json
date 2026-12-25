@@ -82240,8 +82240,8 @@
       }
     },
     {
-      "id": "policy-002-any-requires-each-signer-of-an-rdp-file",
-      "decision": "POLICY-002",
+      "id": "policy-012-any-requires-each-signer-of-an-rdp-file",
+      "decision": "POLICY-012",
       "input": "bad-rdp-good-then-bad-signers.rdp",
       "command": [
         "verify",
@@ -82287,8 +82287,8 @@
       }
     },
     {
-      "id": "policy-002-all-requires-each-signer-of-an-rdp-file",
-      "decision": "POLICY-002",
+      "id": "policy-012-all-requires-each-signer-of-an-rdp-file",
+      "decision": "POLICY-012",
       "input": "bad-rdp-good-then-bad-signers.rdp",
       "command": [
         "verify",
@@ -82317,8 +82317,8 @@
       }
     },
     {
-      "id": "policy-002-any-rejects-a-bad-rdp-signer-before-a-good-one",
-      "decision": "POLICY-002",
+      "id": "policy-012-any-rejects-a-bad-rdp-signer-before-a-good-one",
+      "decision": "POLICY-012",
       "input": "bad-rdp-bad-then-good-signers.rdp",
       "command": [
         "verify",
@@ -82360,8 +82360,8 @@
       }
     },
     {
-      "id": "policy-002-all-rejects-a-bad-rdp-signer-before-a-good-one",
-      "decision": "POLICY-002",
+      "id": "policy-012-all-rejects-a-bad-rdp-signer-before-a-good-one",
+      "decision": "POLICY-012",
       "input": "bad-rdp-bad-then-good-signers.rdp",
       "command": [
         "verify",
@@ -82387,6 +82387,87 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "policy-012-any-requires-each-signer-of-an-rdp-file-integrity-only",
+      "decision": "POLICY-012",
+      "input": "bad-rdp-good-then-bad-signers.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "signature_policy": "any",
+                "signature_outcomes": [
+                  {
+                    "nested_depth": 0,
+                    "verified": true
+                  },
+                  {
+                    "nested_depth": 0,
+                    "verified": false,
+                    "error": {
+                      "code": "invalid_signature",
+                      "stage": "cms"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "policy-013-any-fails-the-file-on-an-exhausted-budget-integrity-only",
+      "decision": "POLICY-013",
+      "input": "limit-reports-65.exe",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "resource_limit_exceeded",
+                "stage": "cms",
+                "details": {
+                  "resource": "reports",
+                  "limit": 64,
+                  "used": 64,
+                  "requested": 1
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/signature_outcomes",
+          "/results/0/error/signature_policy"
+        ]
       }
     },
     {

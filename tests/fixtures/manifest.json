@@ -19079,7 +19079,7 @@
       "file": "policy-bad-primary-good-nested.exe",
       "sha256": "6eab12d83367a5b162e470761de2989b264994895fc1d7108059e703d544fc74",
       "bytes": 3344,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Primary signature with a changed signature value (invalid_signature at cms); its one nested signature verifies. Deterministic public test-only keys; never execute or install.",
+      "description": "POLICY-001/POLICY-013 signature-policy fixture. Primary signature with a changed signature value (invalid_signature at cms); its one nested signature verifies. Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -19093,7 +19093,7 @@
       "file": "policy-bad-primary-untrusted-nested.exe",
       "sha256": "7050b023f4f5c40ac5d97be9958ed1b8721ad2590040293dd688d0ef699e9fad",
       "bytes": 3392,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Primary signature with a changed signature value; its nested signature verifies cryptographically but chains to a root the cases do not trust (untrusted_root at certificate_chain). Deterministic public test-only keys; never execute or install.",
+      "description": "POLICY-001/POLICY-013 signature-policy fixture. Primary signature with a changed signature value; its nested signature verifies cryptographically but chains to a root the cases do not trust (untrusted_root at certificate_chain). Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -19107,7 +19107,7 @@
       "file": "policy-bad-primary-malformed-nested.exe",
       "sha256": "da2a5f428b37e7c8c30b6639d934599944a86d956492167faf79090951694cc0",
       "bytes": 2216,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Primary signature with a changed signature value; its nested-signature attribute holds a SignedData that does not parse (malformed_cms at cms). Deterministic public test-only keys; never execute or install.",
+      "description": "POLICY-001/POLICY-013 signature-policy fixture. Primary signature with a changed signature value; its nested-signature attribute holds a SignedData that does not parse (malformed_cms at cms). Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -19120,7 +19120,7 @@
       "file": "policy-good-primary-malformed-nested.exe",
       "sha256": "7cdd7576e40d5d03d7588c3402e7a0971fc6cbb537b559dc3237c077f357d498",
       "bytes": 2216,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Valid primary signature; its nested-signature attribute holds a SignedData that does not parse (malformed_cms at cms). Deterministic public test-only keys; never execute or install.",
+      "description": "POLICY-001/POLICY-013 signature-policy fixture. Valid primary signature; its nested-signature attribute holds a SignedData that does not parse (malformed_cms at cms). Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -19133,7 +19133,7 @@
       "file": "policy-sha1-primary-sha256-nested.exe",
       "sha256": "c5de4c14dec1206e3772abe4017c61e228d32eb5764a344fdb62a58389f42fbc",
       "bytes": 3704,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Dual-signed: the primary signature carries a SHA-1 image digest, signed with SHA-1 by the RSA test publisher (CMS-018; weak_algorithm without --allow-sha1); its nested signature carries a SHA-256 image digest and verifies. Deterministic public test-only keys; never execute or install.",
+      "description": "POLICY-001/POLICY-013 signature-policy fixture. Dual-signed: the primary signature carries a SHA-1 image digest, signed with SHA-1 by the RSA test publisher (CMS-018; weak_algorithm without --allow-sha1); its nested signature carries a SHA-256 image digest and verifies. Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -19146,7 +19146,7 @@
       "file": "policy-good-primary-untrusted-then-bad-nested.exe",
       "sha256": "c44a507c9ab4a05f50b6a4b2d9b5107b2dd08df0674c5261a3a8496fef38dca8",
       "bytes": 4536,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Valid primary signature with two nested signatures in one attribute: first one chaining to an untrusted root, then one with a changed signature value. Deterministic public test-only keys; never execute or install.",
+      "description": "POLICY-001/POLICY-013 signature-policy fixture. Valid primary signature with two nested signatures in one attribute: first one chaining to an untrusted root, then one with a changed signature value. Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -19242,7 +19242,7 @@
       "file": "policy-appxbundle-child-both-bad.msixbundle",
       "sha256": "30018c2edd8078d648fcd77db9374e7bb88d0c56aee877cbfa485d521dc66ec3",
       "bytes": 6033,
-      "description": "POLICY-001/POLICY-002 signature-policy fixture. Valid bundle signature; its one member's primary signature has a changed signature value and its nested-signature attribute holds a SignedData that does not parse. Deterministic public test-only keys; never execute or install.",
+      "description": "POLICY-001/POLICY-013 signature-policy fixture. Valid bundle signature; its one member's primary signature has a changed signature value and its nested-signature attribute holds a SignedData that does not parse. Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
       "license": "Apache-2.0",
       "cases": [
@@ -20955,24 +20955,25 @@
       "file": "bad-rdp-good-then-bad-signers.rdp",
       "sha256": "b38cae65675d87d7c7578dbc76d2558535efb0c25dbae486a132d401cc71fd71",
       "bytes": 1682,
-      "description": "POLICY-002 fixture: good.rdp's settings signed by two SignerInfos of one SignedData, good.rdp's signer, then the same signer with the last octet of its signature value changed: each signer of an RDP file must verify. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "POLICY-012 fixture: good.rdp's settings signed by two SignerInfos of one SignedData, good.rdp's signer, then the same signer with the last octet of its signature value changed: each signer of an RDP file must verify. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "policy-002-any-requires-each-signer-of-an-rdp-file",
-        "policy-002-all-requires-each-signer-of-an-rdp-file"
+        "policy-012-any-requires-each-signer-of-an-rdp-file",
+        "policy-012-all-requires-each-signer-of-an-rdp-file",
+        "policy-012-any-requires-each-signer-of-an-rdp-file-integrity-only"
       ]
     },
     {
       "file": "bad-rdp-bad-then-good-signers.rdp",
       "sha256": "87f1000ea01970194c01d727c768d977a097d8bc648ac1bc95756235dcd6f8a3",
       "bytes": 1682,
-      "description": "POLICY-002 fixture: bad-rdp-good-then-bad-signers.rdp's two SignerInfos in the other order, the signer with the changed signature value first: a later signer that verifies is no alternative to a failing one. Deterministic public test-only keys; never execute, open in a client or install.",
+      "description": "POLICY-012 fixture: bad-rdp-good-then-bad-signers.rdp's two SignerInfos in the other order, the signer with the changed signature value first: a later signer that verifies is no alternative to a failing one. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "policy-002-any-rejects-a-bad-rdp-signer-before-a-good-one",
-        "policy-002-all-rejects-a-bad-rdp-signer-before-a-good-one"
+        "policy-012-any-rejects-a-bad-rdp-signer-before-a-good-one",
+        "policy-012-all-rejects-a-bad-rdp-signer-before-a-good-one"
       ]
     },
     {
@@ -20997,7 +20998,8 @@
         "limit-003-the-65th-report-is-refused",
         "policy-001-any-keeps-a-resource-limit-fatal",
         "policy-004-a-fatal-error-lists-no-outcome",
-        "limit-003-the-65th-report-is-refused-integrity-only"
+        "limit-003-the-65th-report-is-refused-integrity-only",
+        "policy-013-any-fails-the-file-on-an-exhausted-budget-integrity-only"
       ]
     },
     {
