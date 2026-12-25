@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T156` | CRL-T155 test: Give the retrieval fuzz target a source that names the URL a body came from |
+| `CRL` | `CRL-T157` | CRL-T156 fix: Decide whether CRL-061, CRL-008 and CRL-053 compare names as OpenSSL does (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T082` | PATH-T081 fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -678,10 +678,9 @@ that.
   `X` (key 2), a clean CRL of each key. Predict each outcome exactly, and
   correct the variant's comment and `docs/testing.md`.
 
-- [ ] **CRL-T147** fix: Fail closed where OpenSSL finds a name of a CRL equal and rssig keeps it apart.
-  Owner decision (PR #429): fail closed in all four ways; the fourth is a revoking full CRL whose issuer name only OpenSSL finds
-  equal to the certificate's, which rssig skips beside a clean CRL and OpenSSL can revoke by. Changes CRL-010 and CRL-041 (Decided)
-  that far and no further: nothing rssig rejects today is accepted. Detail in [crl-t147.md](docs/tasks/crl-t147.md).
+- [ ] **CRL-T156** fix: Decide whether CRL-061, CRL-008 and CRL-053 compare names as OpenSSL does (owner decision).
+  They use CRL-041 alone, so a name only OpenSSL finds equal misses a body that did not load (CRL-061), two issuers of
+  one name (CRL-008) and a root of the same key without cRLSign (CRL-053). OpenSSL lacks all three; it rejects more.
 - [ ] **CRL-T133** fix: Reverify the certificates a fetched partition named after their issuer covers (owner decision).
   Since CRL-T126 such a partition decides for every certificate of its issuer
   that no point matches, but retrieval reverifies only after a full CRL

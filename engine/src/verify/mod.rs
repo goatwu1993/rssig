@@ -180,12 +180,9 @@ impl<'a> Verifier<'a> {
     ) -> core::result::Result<VerificationBundle, VerificationError> {
         let budget = Budget::with_logger(self.logger);
         logged(&budget, self.options, || {
-            verify_inner_budget(
-                bytes,
-                self.options,
-                format::detect(bytes, filename)?,
-                &budget,
-            )
+            let format = format::detect(bytes, filename)?;
+            let verified = verify_inner_budget(bytes, self.options, format, &budget)?;
+            judged_last(verified, bytes, self.options, format, &budget)
         })
     }
 
@@ -197,7 +194,8 @@ impl<'a> Verifier<'a> {
     ) -> core::result::Result<VerificationBundle, VerificationError> {
         let budget = Budget::with_logger(self.logger);
         logged(&budget, self.options, || {
-            verify_inner_budget(bytes, self.options, format, &budget)
+            let verified = verify_inner_budget(bytes, self.options, format, &budget)?;
+            judged_last(verified, bytes, self.options, format, &budget)
         })
     }
 
@@ -399,7 +397,33 @@ fn verify_inner(
     options: &VerifyOptions<'_>,
     format: Format,
 ) -> Result<VerificationBundle> {
-    verify_inner_budget(bytes, options, format, &Budget::default())
+    let budget = Budget::default();
+    let verified = verify_inner_budget(bytes, options, format, &budget)?;
+    judged_last(verified, bytes, options, format, &budget)
+}
+
+/// `verified`, the result of an accepted input, or that of verifying it once
+/// more where a CRL on an accepted path has a name that only OpenSSL finds
+/// equal: with those names equal too, a budget of its own, the CRLs of
+/// `options` and no source (CRL-010, CRL-041).
+///
+/// Made only of what is accepted, after everything else, with the CRLs in the
+/// state it was accepted in: whatever it says, neither a file nor one of its
+/// signatures verifies that did not before. A judgement within the first
+/// verification can change what is tried, asked or charged after it, and so
+/// let another signature clear the file.
+pub(crate) fn judged_last(
+    verified: VerificationBundle,
+    bytes: &[u8],
+    options: &VerifyOptions<'_>,
+    format: Format,
+    budget: &Budget,
+) -> Result<VerificationBundle> {
+    if !budget.trust.reads_otherwise() {
+        return Ok(verified);
+    }
+    drop(verified);
+    verify_inner_budget(bytes, options, format, &budget.for_the_last())
 }
 
 pub(crate) fn verify_inner_budget(

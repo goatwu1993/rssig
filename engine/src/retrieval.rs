@@ -1735,6 +1735,17 @@ fn retrieve_capped(
                 result = verify(&state.store);
             }
         }
+        let result = result.and_then(|verified| {
+            // With the CRLs it was accepted with, and no source.
+            let options = VerifyOptions {
+                trust: Some(&state.store),
+                ..*options
+            };
+            crate::verify::judged_last(verified, bytes, &options, format, budget).map_err(|e| {
+                let code = ErrorCode::InvalidCertificate;
+                VerificationError::from_internal(e, code, Stage::Certificate)
+            })
+        });
         // Evidence is still missing because the source stopped: say so, so
         // that "the source gave up" is distinct from "no CRL was available".
         // Only when the abort cut retrieval short: a certificate still

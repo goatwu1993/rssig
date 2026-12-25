@@ -506,17 +506,10 @@ fn what_is_kept_of_a_crls_scope_answers_every_rule_as_a_fresh_reading_does() {
             assert_eq!(kept.1, fresh::marks_crl_number_critical(&crl.tbs), "{name}");
             for (holder, cert) in &certificates {
                 for end_entity in [true, false] {
-                    let coverage = cert.scope().coverage(cert, &crl, end_entity);
-                    assert!(!coverage.too_many, "{name}: {holder}");
-                    let (authority, covers) = (coverage.authority, coverage.covers);
-                    assert_eq!(
-                        (authority, covers),
-                        (
-                            fresh::authority_for(&crl.tbs, cert, end_entity),
-                            fresh::listing_in_scope(&crl.tbs, cert, end_entity)
-                        ),
-                        "{name}: {holder} {end_entity}"
-                    );
+                    let coverages = cert.scope().coverage(cert, &crl, end_entity);
+                    let fresh = fresh::coverages(&crl.tbs, cert, end_entity);
+                    assert_eq!(coverages, fresh, "{name}: {holder} {end_entity}");
+                    let (authority, covers) = (coverages.own.authority, coverages.own.covers);
                     *said.entry((kept, authority, covers)).or_default() += 1;
                 }
             }

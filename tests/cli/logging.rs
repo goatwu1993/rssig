@@ -231,6 +231,44 @@ fn a_remove_from_crl_listing_released_alone_is_logged() {
     assert!(!capture.has(Level::Warn, Stage::Revocation, "not counted"));
 }
 
+/// CRL-007: how many CRLs another certified key of a certificate's issuer
+/// signed is logged for the certificate that has one, and for no other.
+#[test]
+fn a_crl_of_another_key_of_the_issuer_is_logged() {
+    let [input, root, root_crl, separate] = [
+        "good-crl-signers.exe",
+        "crl-signer-root.der",
+        "crl-signer-root.crl",
+        "crl-signer-separate.crl",
+    ]
+    .map(fixture);
+    let args = [
+        "rssig",
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        &root,
+        "--crl",
+        &root_crl,
+        "--crl",
+        &separate,
+        "--time",
+        "1800000000",
+        &input,
+    ];
+    let capture = Capture::default();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code =
+        cli::run_with_host(args, &mut out, &mut err, Host::new().with_logger(&capture)).unwrap();
+    assert_eq!(code, 0);
+    let logged = |count: &str| {
+        let message = format!("another certified key of its issuer signed: {count}");
+        capture.has(Level::Debug, Stage::Revocation, &message)
+    };
+    assert!(logged("1"));
+    assert!(!logged("0"));
+}
+
 #[test]
 fn cli_logger_records_a_candidate_path_rejected_for_a_malformed_extension() {
     // PATH-013 with PATH-009: the malformed duplicate is offered first and

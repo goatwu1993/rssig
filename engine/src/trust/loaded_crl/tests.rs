@@ -4,3 +4,4 @@ pub(in crate::trust) mod crl_scopes_read_once;
 mod crl_signatures_checked_once;
 pub(in crate::trust) mod crls_read_whole_once;
 pub(in crate::trust) mod fresh_crl_scope;
+mod names_openssl_alone_finds_equal;

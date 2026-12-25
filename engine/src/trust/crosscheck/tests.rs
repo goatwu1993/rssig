@@ -2290,4 +2290,8 @@ fn a_discount_in_a_crl_of_another_key_is_proved_alike() {
         }
         assert!(beside.confirm(false).is_some(), "{signing}");
     }
+    // One of that key that was not recorded is not authenticated.
+    case.crls.push(crl("CA", &key(4), older_revoking()));
+    let refused = case.confirm(false).unwrap();
+    assert!(refused.contains("cannot be authenticated"), "{refused}");
 }

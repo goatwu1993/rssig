@@ -35,6 +35,9 @@ enum Is {
     Pointed,
     /// Its signer lists more issuer-relative points than are matched.
     Overpointed,
+    /// Its signer lists a point of some reasons that OpenSSL alone finds named
+    /// by [`partition`].
+    PointedAlike,
 }
 use Is::*;
 
@@ -113,6 +116,9 @@ fn signature_below(above: u8, n: u8, is: Is, nested: &[Vec<u8>]) -> Vec<u8> {
             .collect();
         let points = forge::extension(&[0x55, 0x1d, 31], false, &seq(&points));
         leaf.extensions.as_mut().unwrap().push(points);
+    }
+    if is == PointedAlike {
+        leaf = leaf.with(some_reasons(0x13));
     }
     let der = numbered(leaf, signer);
     let mut ca = Cert::ca(&name, issuer, "R", ROOT);
@@ -1015,4 +1021,577 @@ fn an_unused_point_of_another_signatures_signer_is_reported() {
         .unwrap();
     let points: Vec<_> = failures.iter().map(|f| f["url"].as_str()).collect();
     assert_eq!(points, [Some("http://crl.invalid/a.crl")]);
+}
+
+/// The directoryName `CN=Acme_CA`, a value of the string type `tag`.
+fn acme(tag: u8) -> Vec<u8> {
+    let attribute = seq(&[vec![6, 3, 0x55, 4, 3], tlv(tag, b"Acme_CA")]);
+    tlv(0xa4, &seq(&[tlv(0x31, &attribute)]))
+}
+
+/// A cRLDistributionPoints of one point of some reasons, `Acme_CA` as the
+/// string type `tag`.
+fn some_reasons(tag: u8) -> Vec<u8> {
+    let point = seq(&[tlv(0xa0, &tlv(0xa0, &acme(tag))), tlv(0x81, &[6, 0x40])]);
+    forge::extension(&[0x55, 0x1d, 31], false, &seq(&[point]))
+}
+
+/// The partition of `issuer` for `Acme_CA`, a UTF8String, and for `issuer`
+/// itself, older than any CRL here, which lists `listed`. It decides for a
+/// certificate below `issuer` but, as OpenSSL compares names, for none whose
+/// point is [`some_reasons`] of a PrintableString.
+fn partition_of(issuer: &str, key: u8, listed: Option<u8>) -> Vec<u8> {
+    let names = [acme(0x0c), tlv(0xa4, &forge::name(issuer))].concat();
+    let scope = x509_cert::ext::Extension {
+        extn_id: "2.5.29.28".parse().unwrap(),
+        critical: true,
+        extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0xa0, &tlv(0xa0, &names))])).unwrap(),
+    };
+    crl_under(&forge::name(issuer), key, vec![naming(key), scope], |tbs| {
+        tbs.this_update = tm(NOW - 5000);
+        tbs.revoked_certificates = listed.map(|serial| {
+            vec![x509_cert::crl::RevokedCert {
+                serial_number: SerialNumber::from(serial),
+                revocation_date: tm(NOW - 6000),
+                crl_entry_extensions: None,
+            }]
+        });
+    })
+}
+
+/// [`partition_of`] `X0`.
+fn partition(listed: Option<u8>) -> Vec<u8> {
+    partition_of("X0", keys(0).1, listed)
+}
+
+/// What a file gives without a source and with one, and which signers that one
+/// was asked about.
+type Both = (Result<(), ErrorCode>, Result<(), ErrorCode>, Vec<u8>);
+
+fn beside_a_source(file: &[u8], crls: &[Vec<u8>]) -> Both {
+    let mut store = TrustStore::default();
+    store
+        .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+        .unwrap();
+    for crl in [&[crl("R", ROOT, None)], crls].concat() {
+        store.add_crl(&crl).unwrap();
+    }
+    let mut source = Source {
+        answers: &[(0, Ok(false)), (1, Ok(false))],
+        asked: vec![],
+    };
+    let options = VerifyOptions::trusted(&store, NOW);
+    let code = |error: crate::VerificationError| error.code;
+    let alone = super::verify(file, &options).map(|_| ()).map_err(code);
+    let with = retrieve(file, None, &options, &mut source, &Budget::default());
+    (alone, with.map(|_| ()).map_err(code), source.asked)
+}
+
+/// CRL-010, CRL-041: what OpenSSL's reading alone finds unknown asks a source
+/// nothing. The answer would decide for the next signature too, which rssig's
+/// own reading rejects without asking, and the file would verify. That
+/// rejection stays the result.
+#[test]
+fn what_openssls_reading_alone_leaves_unknown_asks_no_source() {
+    let nested = signature_below(0, 1, Whole, &[]);
+    let (_, revoked, asked) = beside_a_source(&pe_of(&nested), &[partition(Some(11))]);
+    assert_eq!(revoked, Err(ErrorCode::CertificateRevoked));
+    assert!(asked.is_empty());
+    // The answer clears that signature, were it asked for.
+    let newer = [partition(Some(11)), own(0, false)];
+    assert_eq!(beside_a_source(&pe_of(&nested), &newer).0, Ok(()));
+    for (nested, code) in [
+        (&[][..], ErrorCode::RevocationUnknown),
+        (&[nested], ErrorCode::CertificateRevoked),
+    ] {
+        let file = pe_of(&signature(0, PointedAlike, nested));
+        let (alone, with, asked) = beside_a_source(&file, &[partition(Some(11))]);
+        assert_eq!((alone, with), (Err(code), Err(code)));
+        assert!(asked.is_empty());
+    }
+}
+
+/// Answers every request with one CRL, and counts them.
+struct Always(Vec<u8>, usize);
+
+impl CrlSource for Always {
+    fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+        self.1 += 1;
+        Ok(CrlResponse::new().with_crl(SourcedCrl::new(self.0.clone())))
+    }
+}
+
+/// What `file` gives with a source that always answers `answer`, and how often
+/// it was asked.
+fn answered(
+    file: &[u8],
+    policy: SignaturePolicy,
+    crls: &[Vec<u8>],
+    answer: Vec<u8>,
+) -> (Result<(), ErrorCode>, usize) {
+    let mut store = TrustStore::default();
+    store
+        .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+        .unwrap();
+    for crl in crls {
+        store.add_crl(crl).unwrap();
+    }
+    let options = VerifyOptions {
+        signatures: policy,
+        ..VerifyOptions::trusted(&store, NOW)
+    };
+    let mut source = Always(answer, 0);
+    let result = retrieve(file, None, &options, &mut source, &Budget::default());
+    (result.map(|_| ()).map_err(|error| error.code), source.1)
+}
+
+/// `cert` with the serial number `serial`, encoded.
+fn numbered(mut cert: Cert, serial: u8) -> Vec<u8> {
+    cert.serial = tlv(2, &[serial]);
+    cert.der()
+}
+
+/// CRL-010: nor does an RDP signer's next usage, tried where OpenSSL's reading
+/// alone fails the first, ask for what would clear the next signer.
+#[test]
+fn an_rdp_usage_after_openssls_reading_failed_one_asks_no_source() {
+    let usages: [&[u8]; 2] = [forge::CODE_SIGNING, forge::SERVER_AUTH];
+    // One key's two certificates, each for one usage.
+    let issuer = |usage: &[u8], point: u8, serial: u8| {
+        let ca = Cert::ca("X0", 60, "R", ROOT).with(forge::eku(&[usage]));
+        numbered(ca.with(some_reasons(point)), serial)
+    };
+    let signer = |name: &str, key: u8, issuer_key: u8| {
+        let mut leaf = Cert::leaf("signer", key, name, issuer_key);
+        leaf.extensions.as_mut().unwrap()[0] = forge::eku(&usages);
+        numbered(leaf, key)
+    };
+    let (first, second) = (signer("X0", 10, 60), signer("X1", 11, 62));
+    let certificates = [
+        first.clone(),
+        issuer(usages[0], 0x13, 60),
+        issuer(usages[1], 0x0c, 61),
+        numbered(Cert::ca("X1", 62, "R", ROOT), 62),
+        second.clone(),
+    ]
+    .concat();
+    let signed = |by: &[(&Vec<u8>, u8)]| {
+        let infos = by.iter().map(|(der, key)| {
+            let sign = |bytes: &[u8]| {
+                let signature: Signature = forge::key(*key).sign(bytes);
+                signature.to_der().as_bytes().to_vec()
+            };
+            let cert = crate::oid::certificate_from_der(der).unwrap();
+            rdp_fixtures::signer(&cert, crypto::Hash::Sha256, false, sign, false)
+        });
+        let cms = signed_data_parts(
+            &[sha256_alg()],
+            seq(&[oid(&[42, 134, 72, 134, 247, 13, 1, 7, 1])]),
+            certificates.clone(),
+            infos.collect::<Vec<_>>().concat(),
+        );
+        rdp_fixtures::frame(&cms).into_bytes()
+    };
+    let crls = [
+        partition_of("R", ROOT, Some(62)),
+        crl("X0", 60, None),
+        crl("X1", 62, None),
+    ];
+    let said = |by: &[(&Vec<u8>, u8)], crls: &[Vec<u8>]| {
+        answered(&signed(by), All, crls, crl("R", ROOT, None))
+    };
+    let (revoked, unknown) = (
+        Err(ErrorCode::CertificateRevoked),
+        Err(ErrorCode::RevocationUnknown),
+    );
+    assert_eq!(said(&[(&second, 11)], &crls), (revoked, 0));
+    assert_eq!(said(&[(&first, 10)], &crls), (unknown, 0));
+    assert_eq!(said(&[(&first, 10), (&second, 11)], &crls), (revoked, 0));
+    // The answer clears both, were it asked for.
+    let newer = [&crls[..], &[crl("R", ROOT, None)]].concat();
+    assert_eq!(said(&[(&first, 10), (&second, 11)], &newer), (Ok(()), 0));
+    // Nor does the entry point of its own let the first verify.
+    let mut store = TrustStore::default();
+    let root = Cert::ca("R", ROOT, "R", ROOT).der();
+    store.add_roots(&root).unwrap();
+    for crl in &crls {
+        store.add_crl(crl).unwrap();
+    }
+    let options = VerifyOptions::trusted(&store, NOW);
+    let alone = crate::verify::verify_rdp(&signed(&[(&first, 10)]), &options);
+    assert_eq!(alone.unwrap_err().code, ErrorCode::RevocationUnknown);
+}
+
+/// CRL-010: nor, under `any`, does the signature tried after one that reading
+/// failed, whose answer would clear a certificate of the package.
+#[test]
+fn a_signature_after_openssls_reading_failed_one_asks_no_source() {
+    const PUBLISHER: &str = "rssig test publisher";
+    let id = |der: &[u8], key: u8| Identity {
+        key: forge::key(key),
+        cert: ::der::Decode::from_der(der).unwrap(),
+        root_key: identity().root_key.clone(),
+        root: identity().root.clone(),
+    };
+    let first = numbered(
+        Cert::leaf(PUBLISHER, 10, "X1", 61).with(some_reasons(0x13)),
+        10,
+    );
+    // Only a CRL of its issuer's other key clears it, so it waits.
+    let nested = numbered(
+        Cert::leaf(PUBLISHER, 11, "X0", 60).with(some_reasons(0x0c)),
+        11,
+    );
+    let mut tsa = Cert::leaf("tsa", 12, "X0", 60);
+    tsa.extensions.as_mut().unwrap()[0] = forge::eku(&[&[43, 6, 1, 5, 5, 7, 3, 8]]);
+    let tsa = numbered(tsa, 12);
+    let held = [
+        first.clone(),
+        numbered(Cert::ca("X1", 61, "R", ROOT), 61),
+        nested.clone(),
+        numbered(Cert::ca("X0", 60, "R", ROOT), 60),
+        numbered(Cert::ca("X0", 110, "R", ROOT), 110),
+        tsa.clone(),
+    ];
+    let signed = |der: &[u8], key: u8, content: Vec<u8>, unsigned: Vec<Vec<u8>>| {
+        failure_certificates::signed_over(&id(der, key), content, &held, unsigned)
+    };
+    let stamped = |content: Vec<u8>| {
+        let body = der::one(&content, 0x30).unwrap().body.to_vec();
+        let info = signer_info(&id(&nested, 11), &body, Some(cms::INDIRECT), vec![], vec![]);
+        let signature = der::one(&info, 0x30).unwrap().children().unwrap()[5].body;
+        let time = attr(&[42, 134, 72, 134, 247, 13, 1, 9, 5], utc_time(NOW - 10));
+        let counter = signer_info(&id(&tsa, 12), signature, None, vec![time], vec![]);
+        signed(&nested, 11, content, vec![attr(cms::COUNTERSIGN, counter)])
+    };
+    let outer = |content: Vec<u8>| {
+        let inner = signed(&nested, 11, content.clone(), vec![]);
+        signed(&first, 10, content, vec![attr(cms::NESTED, inner)])
+    };
+    let parts = appx_fixtures::parts("", crypto::Hash::Sha256);
+    let package = bundle_report_figures::finish(parts, false, &stamped).0;
+    let bundle = bundle_report_figures::bundle_of(&package, 1, &outer).0;
+    let crls = [
+        crl("R", ROOT, None),
+        partition_of("X1", 61, None),
+        partition(Some(12)),
+        crl("X0", 110, None),
+    ];
+    let said = |file: &[u8], crls: &[Vec<u8>]| answered(file, Any, crls, crl("X0", 60, None));
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    assert_eq!(said(&package, &crls), (revoked, 0));
+    let (result, asked) = said(&bundle, &crls);
+    assert!(result.is_err());
+    assert_eq!(asked, 0);
+    // The answer clears the package, were it asked for.
+    let newer = [&crls[..], &[crl("X0", 60, None)]].concat();
+    assert_eq!(said(&package, &newer), (Ok(()), 0));
+}
+
+/// CRL-007, CRL-010: a CRL of the issuer's other key that decides only as
+/// OpenSSL compares names waits for no source, which is asked nothing then.
+#[test]
+fn a_crl_of_another_key_that_openssls_reading_needs_waits_for_no_source() {
+    let file = pe_of(&signature(0, PointedAlike, &[]));
+    let another = crl("X0", keys(0).2, None);
+    let (alone, with, asked) = beside_a_source(&file, &[partition(None), another]);
+    assert_eq!((alone, with, asked), (Ok(()), Ok(()), vec![]));
+}
+
+/// CRL-010: a file the first verification rejects for a limit is not judged
+/// last, under `any` either: a TSA only OpenSSL's reading rejects does not end
+/// the primary's own check before that limit, which no nested signature clears.
+#[test]
+fn a_tsa_openssls_reading_alone_rejects_hides_no_limit() {
+    const NAMED: u8 = 99;
+    let id = |der: &[u8], key: u8| Identity {
+        key: forge::key(key),
+        cert: ::der::Decode::from_der(der).unwrap(),
+        root_key: identity().root_key.clone(),
+        root: identity().root.clone(),
+    };
+    let signer = numbered(Cert::leaf("signer", 10, "X1", 61), 10);
+    let below = numbered(Cert::leaf("signer", 11, "X0", 60), 11);
+    let mut tsa = Cert::leaf("tsa", 12, "X0", 60).with(some_reasons(0x13));
+    tsa.extensions.as_mut().unwrap()[0] = forge::eku(&[&[43, 6, 1, 5, 5, 7, 3, 8]]);
+    let tsa = numbered(tsa, 12);
+    let issuer = numbered(Cert::ca("X0", 60, "R", ROOT), 60);
+    // One more certificate of `X1` that may have signed the listing than a
+    // search tries (LIMIT-011).
+    let others = (50..59).map(|key| {
+        let mut cert = Cert::ca("X1", key, "R", ROOT);
+        cert.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
+        numbered(cert, key)
+    });
+    let mut held = vec![signer.clone(), tsa.clone(), issuer.clone()];
+    held.push(numbered(Cert::ca("X1", 61, "R", ROOT), 61));
+    held.extend(others);
+    let base = base_pe(true);
+    let content = image_content(&base, true, None);
+    let over = |by: &Identity, held: &[Vec<u8>], unsigned| {
+        failure_certificates::signed_over(by, content.clone(), held, unsigned)
+    };
+    let nested = over(&id(&below, 11), &[below.clone(), issuer], vec![]);
+    let body = der::one(&content, 0x30).unwrap().body.to_vec();
+    let info = signer_info(&id(&signer, 10), &body, Some(cms::INDIRECT), vec![], vec![]);
+    let signature = der::one(&info, 0x30).unwrap().children().unwrap()[5].body;
+    let time = attr(&[42, 134, 72, 134, 247, 13, 1, 9, 5], utc_time(NOW - 10));
+    let counter = signer_info(&id(&tsa, 12), signature, None, vec![time], vec![]);
+    let unsigned = vec![attr(cms::COUNTERSIGN, counter), attr(cms::NESTED, nested)];
+    let file = attach(base, &over(&id(&signer, 10), &held, unsigned), true);
+    let listing = crl_under(&forge::name("X1"), 58, vec![naming(NAMED)], |tbs| {
+        tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+            serial_number: SerialNumber::from(10u8),
+            revocation_date: tm(NOW - 100),
+            crl_entry_extensions: None,
+        }]);
+    });
+    let clean = [crl("R", ROOT, None), partition(None), crl("X1", 61, None)];
+    let limited = [&clean[..], &[listing]].concat();
+    for policy in [All, Any] {
+        let said = |crls: &[Vec<u8>]| {
+            let mut store = TrustStore::default();
+            let root = Cert::ca("R", ROOT, "R", ROOT).der();
+            store.add_roots(&root).unwrap();
+            for crl in crls {
+                store.add_crl(crl).unwrap();
+            }
+            let options = VerifyOptions {
+                signatures: policy,
+                ..VerifyOptions::trusted(&store, NOW)
+            };
+            let result = super::verify(&file, &options);
+            result.map(|_| ()).map_err(|error| error.code)
+        };
+        // Without the listing the last verification is what rejects the TSA.
+        let expected = match policy {
+            Any => Ok(()),
+            _ => Err(ErrorCode::RevocationUnknown),
+        };
+        assert_eq!(said(&clean), expected);
+        assert_eq!(said(&limited), Err(ErrorCode::ResourceLimitExceeded));
+    }
+}
+
+/// CRL-010: nor is a file that a limit rejects verified again with the CRLs of
+/// other keys, once the source gave up, because OpenSSL's reading alone rejects
+/// the path of a signature before it: those give both signatures another path.
+#[test]
+fn a_limit_after_the_source_gave_up_is_the_result() {
+    const NAMED: u8 = 99;
+    const URL: &str = "http://crl.invalid/a.crl";
+    struct Once(Vec<u8>, usize);
+    impl CrlSource for Once {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.1 += 1;
+            match self.1 {
+                1 => {
+                    let answer = SourcedCrl::new(self.0.clone()).with_url(URL);
+                    Ok(CrlResponse::new().with_crl(answer))
+                }
+                _ => Err(CrlSourceError::new(CrlSourceErrorKind::Abort, "stop")),
+            }
+        }
+    }
+    let point = tlv(0xa0, &tlv(0xa0, &tlv(0x86, URL.as_bytes())));
+    let points = forge::extension(&[0x55, 0x1d, 31], false, &seq(&[seq(&[point])]));
+    let first = numbered(Cert::leaf("signer", 10, "X0", 60).with(points), 10);
+    let second = numbered(Cert::leaf("signer", 11, "X1", 61), 11);
+    // Each signer's first path is below `P`, whose CRL its other key signed.
+    let shared = [70, 71].map(|key| numbered(Cert::ca("P", key, "R", ROOT), key));
+    let held = [
+        vec![
+            first.clone(),
+            numbered(Cert::ca("X0", 60, "P", 70), 20),
+            numbered(Cert::ca("X0", 60, "R", ROOT).with(some_reasons(0x13)), 21),
+        ],
+        shared.to_vec(),
+    ]
+    .concat();
+    let mut below = vec![
+        second.clone(),
+        numbered(Cert::ca("X1", 61, "P", 70), 30),
+        numbered(Cert::ca("X1", 61, "Y", 40), 31),
+    ];
+    below.extend(shared);
+    below.push(numbered(Cert::ca("Y", 40, "R", ROOT), 40));
+    // More that may have signed the listing than a search tries (LIMIT-011).
+    below.extend((50..59).map(|key| {
+        let mut cert = Cert::ca("Y", key, "R", ROOT);
+        cert.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
+        numbered(cert, key)
+    }));
+    let listing = crl_under(&forge::name("Y"), 58, vec![naming(NAMED)], |tbs| {
+        tbs.revoked_certificates = Some(vec![x509_cert::crl::RevokedCert {
+            serial_number: SerialNumber::from(31u8),
+            revocation_date: tm(NOW - 100),
+            crl_entry_extensions: None,
+        }]);
+    });
+    let nested = authenticode(
+        &Signs {
+            der: second,
+            key: 11,
+        },
+        &below,
+        &[],
+    );
+    let file = pe_of(&authenticode(
+        &Signs {
+            der: first,
+            key: 10,
+        },
+        &held,
+        &[nested],
+    ));
+    let mut store = TrustStore::default();
+    let root = Cert::ca("R", ROOT, "R", ROOT).der();
+    store.add_roots(&root).unwrap();
+    for crl in [
+        partition_of("R", ROOT, None),
+        crl("P", 71, None),
+        crl("X1", 61, None),
+        crl("Y", 40, None),
+        listing,
+    ] {
+        store.add_crl(&crl).unwrap();
+    }
+    let mut source = Once(crl("X0", 60, None), 0);
+    let options = VerifyOptions::trusted(&store, NOW);
+    let result = retrieve(&file, None, &options, &mut source, &Budget::default());
+    let code = result.map(|_| ()).map_err(|error| error.code);
+    assert_eq!(code, Err(ErrorCode::ResourceLimitExceeded));
+    assert_eq!(source.1, 2);
+}
+
+/// CRL-007, CRL-010: a signature that only a CRL of another key clears, for
+/// which no source was asked as another signature verified the file, verifies in
+/// the last verification no more than in the first, under `any` too.
+#[test]
+fn a_signature_left_waiting_does_not_verify_in_the_last_verification() {
+    let nested = signature(1, Whole, &[]);
+    let file = pe_of(&signature(0, PointedAlike, &[nested]));
+    let crls = [
+        crl("R", ROOT, None),
+        partition(None),
+        crl("X1", keys(1).2, None),
+    ];
+    let mut store = TrustStore::default();
+    let root = Cert::ca("R", ROOT, "R", ROOT).der();
+    store.add_roots(&root).unwrap();
+    for crl in &crls {
+        store.add_crl(crl).unwrap();
+    }
+    let options = VerifyOptions {
+        signatures: Any,
+        ..VerifyOptions::trusted(&store, NOW)
+    };
+    // Without a source none waits.
+    super::verify(&file, &options).unwrap();
+    let answer = crl("R", ROOT, None);
+    let unknown = Err(ErrorCode::RevocationUnknown);
+    assert_eq!(answered(&file, Any, &crls, answer), (unknown, 0));
+}
+
+/// CRL-047: a status that only the last verification finds unknown is
+/// `crl_fetch_aborted` too where the source stopped at that certificate, or
+/// before it was asked about; and stays unknown where the source had nothing.
+#[test]
+fn an_abort_is_told_of_what_the_last_verification_finds_missing() {
+    use crate::retrieval::CrlSourceErrorKind::Abort;
+    let nested = signature(1, PointedAlike, &[]);
+    let file = pe_of(&signature(0, Whole, &[nested]));
+    let said = |held: &[Vec<u8>], answers: &[(u8, Result<bool, _>)]| {
+        let mut store = TrustStore::default();
+        let root = Cert::ca("R", ROOT, "R", ROOT).der();
+        store.add_roots(&root).unwrap();
+        for crl in held.iter().chain([&crl("R", ROOT, None)]) {
+            store.add_crl(crl).unwrap();
+        }
+        let options = VerifyOptions::trusted(&store, NOW);
+        let mut source = Source {
+            answers,
+            asked: vec![],
+        };
+        let budget = Budget::default();
+        let error = retrieve(&file, None, &options, &mut source, &budget).unwrap_err();
+        assert!(budget.trust.reads_otherwise());
+        (error.code, source.asked)
+    };
+    let own = || crl("X0", keys(0).2, None);
+    let another = || partition_of("X1", keys(1).2, None);
+    let aborted = ErrorCode::CrlFetchAborted;
+    let answers = [(0, Ok(false))];
+    let unknown = (ErrorCode::RevocationUnknown, vec![0, 1]);
+    assert_eq!(said(&[another()], &answers), unknown);
+    // At the second signer, and at the first, so that no turn came for it.
+    let answers = [(0, Ok(false)), (1, Err(Abort))];
+    assert_eq!(said(&[another()], &answers), (aborted, vec![0, 1]));
+    let answers = [(0, Err(Abort))];
+    assert_eq!(said(&[own(), another()], &answers), (aborted, vec![0]));
+}
+
+/// CRL-010: each public entry point ends with the verification made last.
+#[test]
+fn every_entry_point_judges_an_accepted_file_last() {
+    use crate::verify::{self, Verifier};
+    let file = pe_of(&signature(0, PointedAlike, &[]));
+    let mut store = TrustStore::default();
+    let root = Cert::ca("R", ROOT, "R", ROOT).der();
+    store.add_roots(&root).unwrap();
+    for crl in [crl("R", ROOT, None), partition(None)] {
+        store.add_crl(&crl).unwrap();
+    }
+    let options = VerifyOptions::trusted(&store, NOW);
+    let format = crate::format::Format::Pe;
+    let budget = Budget::default();
+    verify::verify_inner_budget(&file, &options, format, &budget).unwrap();
+    let verifier = Verifier::new(&options);
+    let parsed = crate::parse::Pe::parse(&file).unwrap();
+    let mut source = Always(crl("X0", keys(0).1, None), 0);
+    for (name, result) in [
+        ("verify", verify::verify(&file, &options)),
+        ("verify_pe", verify::verify_pe(&file, &options)),
+        ("verify_as", verify::verify_as(&file, format, &options)),
+        ("Verifier::verify", verifier.verify(&file)),
+        ("Verifier::verify_as", verifier.verify_as(&file, format)),
+        ("parsed", verify::verify_parsed_pe(parsed, &options)),
+        (
+            "with a source",
+            verifier.verify_with_crl_source(&file, None, &mut source),
+        ),
+    ] {
+        let code = result.map(|_| ()).map_err(|error| error.code);
+        assert_eq!(code, Err(ErrorCode::RevocationUnknown), "{name}");
+    }
+    assert_eq!(source.1, 0);
+}
+
+/// CRL-010: the last verification has the CRLs the source gave the first.
+#[test]
+fn the_last_verification_has_the_crls_the_source_gave() {
+    struct Both(usize);
+    impl CrlSource for Both {
+        fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            self.0 += 1;
+            // The partition alone decides only by rssig's own reading.
+            let crls = [partition(None), crl("X0", keys(0).1, None)].map(SourcedCrl::new);
+            Ok(crls
+                .into_iter()
+                .fold(CrlResponse::new(), CrlResponse::with_crl))
+        }
+    }
+    let file = pe_of(&signature(0, PointedAlike, &[]));
+    let mut store = TrustStore::default();
+    let root = Cert::ca("R", ROOT, "R", ROOT).der();
+    store.add_roots(&root).unwrap();
+    store.add_crl(&crl("R", ROOT, None)).unwrap();
+    let options = VerifyOptions::trusted(&store, NOW);
+    let mut source = Both(0);
+    let budget = Budget::default();
+    retrieve(&file, None, &options, &mut source, &budget).unwrap();
+    assert_eq!(source.0, 1);
+    assert!(budget.trust.reads_otherwise());
+    // Which does not hold what the first read beside its own.
+    assert_eq!(budget.trust.holds(), [false, false]);
 }

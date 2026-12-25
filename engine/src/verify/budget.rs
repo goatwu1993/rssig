@@ -1,4 +1,5 @@
-//! Per-verification consumable work limits. Never reset for siblings or children.
+//! Per-verification consumable work limits. Never reset for siblings or children;
+//! a verification made last has its own (`Budget::for_the_last`).
 use crate::{der, domain::*};
 use anyhow::Result;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -30,6 +31,10 @@ impl Counter {
             #[cfg(feature = "path-differential")]
             refusals: AtomicUsize::new(0),
         }
+    }
+    /// This counter with nothing charged.
+    fn afresh(&self) -> Self {
+        Self::new(self.name, self.limit)
     }
     /// The limit, for tests.
     #[cfg(test)]
@@ -238,6 +243,27 @@ impl<'a> Budget<'a> {
         Self {
             log: crate::log::Sink(logger),
             ..Self::default()
+        }
+    }
+    /// The budget of the verification made last (`verify::judged_last`), a
+    /// whole one with the same limits: what the first one spent cannot fail it.
+    pub(crate) fn for_the_last(&self) -> Self {
+        Self {
+            log: self.log,
+            cms_objects: self.cms_objects.afresh(),
+            cms_bytes: self.cms_bytes.afresh(),
+            certificates: self.certificates.afresh(),
+            reports: self.reports.afresh(),
+            report_certificates: self.report_certificates.afresh(),
+            decoded_bytes: self.decoded_bytes.afresh(),
+            hash_bytes: self.hash_bytes.afresh(),
+            containers: self.containers.afresh(),
+            path_searches: self.path_searches.afresh(),
+            path_work: self.path_work.afresh(),
+            name_constraint_comparisons: self.name_constraint_comparisons.afresh(),
+            policy_steps: self.policy_steps.afresh(),
+            crypto: self.crypto.afresh(),
+            trust: self.trust.for_the_last(),
         }
     }
     /// Which of the counters the path search charges as it works have

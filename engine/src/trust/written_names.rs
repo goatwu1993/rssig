@@ -58,6 +58,16 @@ pub(super) fn issuing_point(
     Some((rest, names))
 }
 
+/// The attributes, in the order written, of the nameRelativeToCRLIssuer of an
+/// issuingDistributionPoint or a DistributionPoint of these contents, if it
+/// names its point so: x509-cert puts them in DER order, and OpenSSL keeps
+/// theirs (`ossl_dist_point_name_full`, `v3_crld.c:535-558`).
+pub(super) fn relative_name(mut point: &[u8]) -> Option<&[u8]> {
+    let name = take(&mut point).ok()?.expect(0xa0).ok()?;
+    let name = explicit(name).filter(|name| name.tag == 0xa1)?;
+    Some(name.body)
+}
+
 /// The names of the issuerAltName of `tbs`; `None` when it is malformed or
 /// repeated, or there is none.
 pub(super) fn issuer_alt_names(tbs: &x509_cert::TbsCertificate) -> Option<Vec<PointName>> {
@@ -273,12 +283,27 @@ fn object_identifier(body: &[u8]) -> bool {
 #[cfg(any(test, feature = "fuzzing"))]
 pub(crate) fn check(der: &[u8]) -> usize {
     use super::loaded_crl::point_names;
+    use ::der::Tagged as _;
+    use x509_cert::{attr::AttributeTypeAndValue, ext::pkix::name::DistributionPointName};
     fn compared(names: &[PointName]) -> Vec<(bool, Vec<u8>)> {
         let of = |name: &PointName| match name {
             PointName::Directory(name) => (true, name.octets()),
             PointName::Other(name) => (false, name.clone()),
         };
         names.iter().map(of).collect()
+    }
+    /// Each attribute's type, and its value's tag and octets, sorted.
+    type Attributes = Vec<(Vec<u8>, u8, Vec<u8>)>;
+    fn attributes_of(mut rdn: &[u8]) -> Option<Attributes> {
+        let mut attributes = Vec::new();
+        while !rdn.is_empty() {
+            let mut fields = take(&mut rdn).ok()?.expect(0x30).ok()?.body;
+            let id = take(&mut fields).ok()?.expect(0x06).ok()?;
+            let value = take(&mut fields).ok()?;
+            attributes.push((id.body.to_vec(), value.tag, value.body.to_vec()));
+        }
+        attributes.sort_unstable();
+        Some(attributes)
     }
     // `CN=issuer`.
     const ISSUER: &[u8] = b"\x30\x11\x31\x0f\x30\x0d\x06\x03\x55\x04\x03\x0c\x06issuer";
@@ -295,6 +320,24 @@ pub(crate) fn check(der: &[u8]) -> usize {
                 compared(&ours),
                 "issuingDistributionPoint"
             );
+            let written = one(der, 0x30).ok().and_then(|p| relative_name(p.body));
+            let written = written.map(|rdn| {
+                assert!(super::names::rdns_apart(rdn).is_some(), "a relative name");
+                attributes_of(rdn).expect("attributes x509-cert reads")
+            });
+            let relative = match named {
+                Some(DistributionPointName::NameRelativeToCRLIssuer(rdn)) => {
+                    let of = |attribute: &AttributeTypeAndValue| {
+                        let (id, value) = (attribute.oid.as_bytes(), &attribute.value);
+                        (id.to_vec(), value.tag().octet(), value.value().to_vec())
+                    };
+                    let mut attributes: Attributes = rdn.0.iter().map(of).collect();
+                    attributes.sort_unstable();
+                    Some(attributes)
+                }
+                _ => None,
+            };
+            assert_eq!(written, relative, "nameRelativeToCRLIssuer");
             let unnamed = IssuingDistributionPoint {
                 distribution_point: None,
                 ..theirs

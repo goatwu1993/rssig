@@ -4,7 +4,7 @@
 use super::counts;
 use super::crl_reading::{CrlDefect, CrlReading, Unjudged};
 use super::issuer_key::Spki;
-use super::names::{CanonicalName, NameDigest, NameIndex, Sorted};
+use super::names::{CanonicalName, NameDigest, NameIndex, Sorted, bits};
 use super::revocation::SignedAt;
 use super::rssig_crl;
 use crate::crypto::ALGORITHMS;
@@ -329,18 +329,35 @@ impl IssuingPoint {
         use x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint;
         #[cfg(test)]
         counts::add(&counts::CRL_POINTS_READ, 1);
-        let (point, named) = match extension_value::<IssuingDistributionPoint>(value) {
+        let (point, names, written) = match extension_value::<IssuingDistributionPoint>(value) {
             Ok(point) => {
                 let name = point.distribution_point.as_ref();
                 let names = name.map(|name| point_names(name, issuer.der()));
-                (point, names.map(|names| names.into_iter().collect()))
+                (point, names, false)
             }
             // A name x509-cert does not decode, or a malformed point.
             Err(_) => match super::written_names::issuing_point(value, issuer.der()) {
-                Some((point, names)) => (point, Some(ScopeNames::written(names))),
+                Some((point, names)) => (point, Some(names), true),
                 None => return Self::Unreadable,
             },
         };
+        let relative = crate::der::one(value, 0x30)
+            .ok()
+            .and_then(|point| super::written_names::relative_name(point.body));
+        let named = names.map(|names| {
+            let names = names.into_iter().map(|name| match (name, relative) {
+                (PointName::Directory(name), Some(rdn)) => {
+                    PointName::Directory(name.relative_to(issuer, rdn))
+                }
+                (name, _) => name,
+            });
+            let names: ScopeNames = names.collect();
+            ScopeNames {
+                written,
+                apart: relative.is_some() && names.openssl.len() > 0,
+                ..names
+            }
+        });
         #[cfg(test)]
         counts::add(
             &counts::CRL_NAMES_READ,
@@ -629,11 +646,10 @@ impl LoadedCrl {
                     .iter()
                     .flatten()
                     .filter_map(|name| match name {
-                        GeneralName::DirectoryName(name) => {
-                            name.to_der().ok().map(CanonicalName::new)
-                        }
+                        GeneralName::DirectoryName(name) => name.to_der().ok(),
                         _ => None,
                     })
+                    .map(|name| PointName::Directory(CanonicalName::new(name)))
                     .collect(),
                 serial: aki
                     .authority_cert_serial_number
@@ -689,7 +705,7 @@ impl LoadedCrl {
 pub(super) struct AuthorityCert {
     /// By their prepared form, as a CRL may name any number of them and each
     /// issuer it is judged under asks for its own (LIMIT-T046).
-    pub(super) issuers: NameIndex,
+    pub(super) issuers: ScopeNames,
     pub(super) serial: Option<Vec<u8>>,
 }
 
@@ -713,8 +729,9 @@ pub(super) fn crl_issuer(bytes: &[u8]) -> Option<CanonicalName> {
 }
 
 /// Whether a supplied CRL whose [`crl_issuer`] has the digest `issuer` could
-/// be on the chain, by the digests of the names on it: names that match share
-/// one, and a CRL kept for another's is judged by its name (`evaluate_crls`).
+/// be on the chain, by the digests of the names on it: names that match, or
+/// that only OpenSSL finds equal, share one, and each CRL kept is judged by its
+/// name (`evaluate_crls`).
 /// One whose issuer cannot be read is kept, to be decoded and judged.
 pub(super) fn crl_may_apply(
     issuer: Option<&NameDigest>,
@@ -741,6 +758,7 @@ pub(super) struct DiscountedEntry {
 /// CRL-041 compares names, any other GeneralName by its DER encoding, as
 /// OpenSSL's `GENERAL_NAME_cmp` and Bouncy Castle's `GeneralName.equals`
 /// compare it (a URI byte for byte).
+#[cfg_attr(test, derive(Clone))]
 pub(super) enum PointName {
     Directory(CanonicalName),
     Other(Vec<u8>),
@@ -772,6 +790,37 @@ impl PointName {
         !matches!(value(), Some(0x03 | 0x28 | 0x2b | 0x3d))
     }
 
+    /// The name as OpenSSL compares it, where rssig compares it otherwise, in
+    /// octets equal exactly for two names `GENERAL_NAME_cmp`
+    /// (`crypto/x509/v3_genn.c:99-164`) finds equal: a directoryName's
+    /// [`CanonicalName::openssl`] after its mark, and an otherName's type and
+    /// the [`bits`] of its BIT STRING after an octet that begins neither a
+    /// name's form nor a GeneralName.
+    pub(super) fn openssl(&self) -> Option<Vec<u8>> {
+        match self {
+            Self::Directory(name) => Some([&[0], name.openssl()?].concat()),
+            Self::Other(name) => {
+                let mut fields = crate::der::one(name, 0xa0).ok()?.body;
+                let kind = crate::der::take(&mut fields).ok()?;
+                let mut value = crate::der::one(fields, 0xa0).ok()?.body;
+                let value = crate::der::take_any(&mut value).ok()?;
+                Some([&[0xff], kind.full, bits(value)?.as_slice()].concat())
+            }
+        }
+    }
+
+    /// Whether [`Self::matches`], or OpenSSL finds the two equal.
+    #[cfg(test)]
+    pub(super) fn openssl_matches(&self, other: &Self) -> bool {
+        let form = |name: &Self| {
+            name.openssl().or_else(|| match name {
+                Self::Directory(name) => Some([&[0], name.prepared_octets()?].concat()),
+                Self::Other(name) => Some(name.clone()),
+            })
+        };
+        self.matches(other) || form(self).is_some_and(|own| Some(own) == form(other))
+    }
+
     /// A name that could not be encoded (`comparable`, `read_name`, an
     /// expansion that failed) is held as no bytes and matches nothing, not
     /// even another such name. [`ScopeNames`] looks a name up by this rule,
@@ -795,6 +844,13 @@ pub(super) struct ScopeNames {
     pub(super) directories: NameIndex,
     /// The encodings of the other names, sorted.
     pub(super) others: Sorted,
+    /// The names OpenSSL compares otherwise than rssig, as it does
+    /// ([`PointName::openssl`]).
+    pub(super) openssl: Sorted,
+    /// Whether they are one name relative to the CRL's issuer that OpenSSL
+    /// reads otherwise, as one whose RDN has several attributes: it never
+    /// holds that one as `directories` does.
+    pub(super) apart: bool,
     /// Whether each name is [`PointName::plain`].
     pub(super) plain: bool,
     /// Whether `super::written_names` read them, since x509-cert does not
@@ -804,10 +860,13 @@ pub(super) struct ScopeNames {
 
 impl FromIterator<PointName> for ScopeNames {
     fn from_iter<T: IntoIterator<Item = PointName>>(names: T) -> Self {
-        let (mut others, mut plain) = (Vec::new(), true);
+        let (mut others, mut openssl, mut plain) = (Vec::new(), Vec::new(), true);
         let directories = names
             .into_iter()
-            .inspect(|name| plain &= name.plain())
+            .inspect(|name| {
+                plain &= name.plain();
+                openssl.extend(name.openssl());
+            })
             .filter_map(|name| match name {
                 // One that could not be encoded, which matches nothing.
                 PointName::Directory(name) if name.der().is_empty() => None,
@@ -821,6 +880,8 @@ impl FromIterator<PointName> for ScopeNames {
         Self {
             directories,
             others: Sorted::once(others),
+            openssl: Sorted::once(openssl),
+            apart: false,
             plain,
             written: false,
         }
@@ -845,6 +906,24 @@ impl ScopeNames {
     pub(super) fn meets(&self, other: &Self) -> bool {
         self.directories.sorted().meets(other.directories.sorted())
             || self.others.meets(&other.others)
+    }
+
+    /// Whether OpenSSL finds `name` equal to one, asked where [`Self::names`]
+    /// does not: so of `directories` only for a name it reads otherwise.
+    pub(super) fn openssl_names(&self, name: &CanonicalName) -> bool {
+        let form = &name.openssl_parts();
+        self.openssl.find(form).is_some()
+            || !self.apart
+                && name.openssl().is_some()
+                && self.directories.sorted().find(form).is_some()
+    }
+
+    /// Whether OpenSSL finds one of them equal to one of `other`'s, asked where
+    /// [`Self::meets`] does not.
+    pub(super) fn openssl_meets(&self, other: &Self) -> bool {
+        // An otherName it compares otherwise is one on both sides.
+        let own = |names: &Self, forms| !names.apart && names.directories.sorted().meets(forms);
+        self.openssl.meets(&other.openssl) || own(self, &other.openssl) || own(other, &self.openssl)
     }
 
     /// How many names there are, for tests.
