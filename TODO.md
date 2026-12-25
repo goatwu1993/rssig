@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T017` | ALG-T016 docs: Trim the ALG entries over the word limit |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T072` | LIMIT-T071 test: Give the two sets of `held_memory_figures` rows lettered (l) a letter each |
+| `LIMIT` | `LIMIT-T074` | LIMIT-T073 fix: Share one 100 of certificate signature checks among a search's CRL signers' searches |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -109,15 +109,17 @@ that.
   counter goes.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
-  in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
-  LIMIT-T040 fixed, or named in its PR as safe to leave with the reason.
+  in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs). What LIMIT-012 leaves to it:
+  [Order of work](docs/tasks/limit-t027.md#order-of-work). Waits for LIMIT-T072 and LIMIT-T073.
   Its bound must cover path-search time: with only `reports` left, a package of 250 KB (60 signatures spending the name-constraint subtrees over
   250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
   `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
-  One path search makes up to 900 certificate signature checks since CRL-T092, not 100 (LIMIT-011): bound those too, and the comparing of keys
-  in `embedded_signer` (`engine/src/trust/crl_signer.rs`), which only `certificates` holds down: for each CRL and path it goes through every certificate
-  the CRL names, and one of the signer's own key counts as no try. Without the counters, 15,000 such certificates beside 60 CRLs and 26 paths (6.3 MB)
-  take 3.6 s with one signer and 19.8 s with four; main before took 0.9 s and 1.2 s (independent judge of PR #395).
+- [ ] **LIMIT-T072** fix: Compare a CRL's named certificates' keys once in a path search.
+  `embedded_signer` walks every certificate a CRL names for each CRL and certificate of each path; only
+  `certificates` holds that down today. Detail in [limit-t072.md](docs/tasks/limit-t072.md).
+- [ ] **LIMIT-T073** fix: Share one 100 of certificate signature checks among a search's CRL signers' searches.
+  Each of up to eight signers' searches makes 100 beside the search's own: 900 for one search (LIMIT-011).
+  Sharing refuses a file main verifies. Detail in [limit-t073.md](docs/tasks/limit-t073.md).
 - [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
   Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go.
   Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of
@@ -213,19 +215,6 @@ that.
   accepts more. Step 11 of [limit-t027.md](docs/tasks/limit-t027.md#order-of-work).
   Owner decision (PR #324), for the path length: five, counted as today,
   every intermediate (2026-12-16). The other figures are still the owner's.
-- [ ] **LIMIT-T040** fix: Decide what bounds the CRL signatures of one path search (owner decision).
-  A search checks each CRL of an issuer's name under each issuer key of that name on the paths it
-  offers rssig's check: CRLs × keys, outside its 100 signature checks. LIMIT-T038 checks a pair once
-  per verification, but a search that brings new keys pays again. Measured: 64 CRLs and 6 pairs of
-  same-named CAs under the root, minted by a CA certificate under a configured root, give 7 keys and
-  448 checks in one search; wrong pairings spend the 100 checks (16 pairs: 4 keys). Each key verified
-  one of the search's 100 certificate signatures, so fewer than 100 keys a search. Every search
-  that brings fresh keys pays again (64 searches today: 448 × 64 = 28,672 checks). The CRLs are configuration or retrieved. `crypto_operations` (1,024) holds this today, as does each search's reservation of the store's bytes (`charge_loaded`), and
-  LIMIT-T027 removes those counters. Read what OpenSSL and Bouncy Castle do per chain before
-  proposing a figure.
-  Since CRL-T092 one path search may start 8 more for the signers of other keys' CRLs (LIMIT-011), each with 100 signature
-  checks of its own: at most 908 keys where there were 100, so 64 CRLs could cost one path search 58,112 checks
-  without `crypto_operations` ([LIMIT-011](docs/limit.md) has the figures).
 - [ ] **LIMIT-T023** fix: Bound a system-root listing before the engine reads it.
   `src/cli/verify.rs` hands the whole listing, the OS's or an embedder's
   (`Host::with_system_roots`), to `TrustStore::from_system_roots`, which reads

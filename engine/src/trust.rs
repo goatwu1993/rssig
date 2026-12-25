@@ -567,6 +567,8 @@ impl TrustStore {
         // lists a certificate (LIMIT-011).
         budget.path_searches.check()?;
         evaluator.crl_signers.tried.check()?;
+        // Nor is what a CRL lists whose signature was not checked (LIMIT-012).
+        evaluator.crl_signers.signature_checks.check()?;
         // Nor is it known of one whose search ended at a limit of its own, or
         // found no path after rejecting one for its policy tree: the
         // verification fails with that limit.

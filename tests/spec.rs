@@ -2484,6 +2484,11 @@ const UNREACHED_ENTRIES: &[(&str, &str)] = &[
         "LIMIT-011",
         "it bounds the signers of CRLs, and this mode checks no revocation",
     ),
+    (
+        "LIMIT-012",
+        "it bounds the CRL signatures one path search checks, and this mode \
+         checks no revocation",
+    ),
 ];
 
 /// The acceptance entries of `indexes`, [`PATH_FREE_ENTRIES`] and

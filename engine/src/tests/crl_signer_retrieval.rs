@@ -777,6 +777,90 @@ fn a_limit_is_the_result_where_no_revocation_keeps_its_code() {
     }
 }
 
+/// A file of one signature under `X0`, beside eight certificates nobody issued
+/// that share `X0`'s name and the key identifier 99; `count` CRLs of `X0` that
+/// name it, which no key here signed; and the root's CRL, which lists
+/// `X0` or nothing.
+fn many_crls(count: u16, revoked: bool) -> (Vec<u8>, TrustStore) {
+    const NAMED: u8 = 99;
+    let (signer, issuer, _) = keys(0);
+    let der = Cert::leaf("signer", signer, "X0", issuer).der();
+    let numbered = |mut cert: Cert, serial| {
+        cert.serial = tlv(2, &[serial]);
+        cert
+    };
+    let mut certificates = vec![
+        der.clone(),
+        numbered(Cert::ca("X0", issuer, "R", ROOT), issuer).der(),
+    ];
+    certificates.extend((110..118).map(|key| {
+        let mut cert = numbered(Cert::ca("X0", key, "nobody", NAMED), key);
+        cert.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
+        cert.der()
+    }));
+    let mut store = TrustStore::default();
+    store
+        .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+        .unwrap();
+    let listed = revoked.then_some(issuer);
+    store.add_crl(&crl("R", ROOT, listed)).unwrap();
+    for mark in 0..count {
+        let crl = crl_under(&forge::name("X0"), NAMED, vec![naming(NAMED)], |tbs| {
+            tbs.this_update = tm(NOW - 200 - u64::from(mark));
+        });
+        store.add_crl(&crl).unwrap();
+    }
+    let signs = Signs { der, key: signer };
+    (pe_of(&authenticode(&signs, &certificates, &[])), store)
+}
+
+/// What the file of [`many_crls`] ends with and which certificates the source,
+/// which has nothing, was asked about, with `crypto_operations` out of reach.
+fn retrieved(count: u16, revoked: bool) -> (VerificationError, Vec<u8>) {
+    let (file, store) = many_crls(count, revoked);
+    let mut source = Source {
+        answers: &[],
+        asked: vec![],
+    };
+    let budget = Budget {
+        crypto: Counter::new("crypto_operations", usize::MAX),
+        ..Budget::default()
+    };
+    let options = opts(Some(&store), true);
+    let failure = retrieve(&file, None, &options, &mut source, &budget).unwrap_err();
+    (failure, source.asked)
+}
+
+/// LIMIT-012: a revocation the first verification found gives way to the
+/// count, which the next one reaches as it reads the CRLs of other keys, as it
+/// does to the limit of LIMIT-011: neither is the budget's. Both reject.
+#[test]
+fn the_count_of_crl_signature_checks_is_the_result_over_a_revocation() {
+    // Nine pairs for each CRL of `X0`, and the root's.
+    let (failure, _) = retrieved(113, true);
+    assert_eq!(failure.code, ErrorCode::CertificateRevoked);
+    let (failure, _) = retrieved(114, true);
+    assert_eq!(failure.code, ErrorCode::ResourceLimitExceeded);
+    assert_eq!(failure.details["resource"], "crl_signature_checks");
+}
+
+/// LIMIT-012: once the count ended the run retrieval goes to no certificate.
+/// One pair short of it the signer's status is not known, and retrieval does:
+/// the store is past the 64 CRLs that leave room for an answer (LIMIT-002), so
+/// its report says the signer's turn came and the source gets no request.
+#[test]
+fn a_search_past_its_crl_signature_checks_asks_about_nothing() {
+    // With no other key's CRL read yet, a pair for each CRL.
+    for (count, turns) in [(1_023, 1), (1_024, 0)] {
+        let (failure, asked) = retrieved(count, false);
+        assert_eq!(failure.code, ErrorCode::ResourceLimitExceeded);
+        assert_eq!(failure.details["resource"], "crl_signature_checks");
+        let failures = failure.details["crl_retrieval"]["failures"].as_array();
+        assert_eq!(failures.map_or(0, Vec::len), turns);
+        assert!(asked.is_empty());
+    }
+}
+
 /// A certificate on a path that another certificate's revocation ends is not
 /// asked about, as no CRL could make that path verify.
 #[test]

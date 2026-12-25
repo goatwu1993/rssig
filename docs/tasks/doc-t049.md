@@ -18,7 +18,7 @@ wording chosen makes them more.
 ## Coordinating
 
 - **What `make status` hides.** `scripts/status.sh`. A task that waits for
-  another and for the owner (LIMIT-T025, LIMIT-T040, TEST-T046) is listed
+  another and for the owner (LIMIT-T025, TEST-T046) is listed
   under the open task alone, so one coordinator asks early and another finds
   the question when the first task lands. Mark the owner's ones in that list.
 - **Drafts and working places.** The coordinate-release skill, section 3,
@@ -55,9 +55,6 @@ wording chosen makes them more.
   4, has it go "into the rule's entry". Where no
   entry holds the rule, one session adds an entry and another writes a note.
   Say to add one, in the index "Which index" gives.
-- **LIMIT-T040's figures.** Its entry states 448 and 28,672 checks and names
-  no command that prints them, so a session cannot measure again as the entry
-  asks. Name the command, or say that the harness has to be written.
 - **A follow-up's class and priority** (cold-start run of PR #412). No text
   says what class a task takes when a new finding is folded into it or its
   entry holds several items, that review-loop's "track it as a task" adds a

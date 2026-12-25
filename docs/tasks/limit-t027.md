@@ -371,15 +371,13 @@ fixed, as the references avoid it, before the budget goes:
    each signer encodes every certificate's issuer and serial number to find its
    own (CMS-004; 9 to 10 s of a whole file's 11 to 12 s, release build, shared
    machine, 2026-12-23, by no committed test).
-   What one search's CRL signatures are bounded by (the CRLs of the name
-   times the issuer keys its paths hold, 448 as measured, outside its 100
-   signature checks) is LIMIT-T040, the owner's to decide.
+   One search checks at most 1,024 CRL signatures, a count of its own
+   (LIMIT-012).
 
 With those fixed, a verification's work is linear in the file's size for a
 given configuration, and each signature's part of it is bounded by the path
 search's own limits, as OpenSSL's is by its depth and Bouncy Castle's by its
-node count, but for its CRL signatures, which grow with the store's CRLs of
-a name as well (LIMIT-T040).
+node count.
 
 ## What the removal costs
 
@@ -619,11 +617,14 @@ bounds one reading of one document, not their sum. A bundle and its members may 
 POLICY-T004 could make it five readings, 512 s; APPX-T015 makes it one, 102 s.
 
 Steps 1 to 4f come first because the budget is the only bound on what they
-fix. LIMIT-T040 is the owner's and is no step: one search's CRL checks stay
-bounded without the budget, by the store's CRLs of a name times the issuer
-keys its 100 signature checks can reach (fewer than 100; 7 keys, 448
-checks, as measured). What step 5 still costs after them is in
+fix, and LIMIT-T072 and LIMIT-T073 do too. What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
+
+**What LIMIT-012 leaves to step 5.** Its count of 1,024 shows once `crypto_operations` goes, so step 5:
+
+- pins 64 CRLs under 17 keys as refused by `crl_signature_checks` (`sixty_four_crls_under_17_keys_are_refused`), and writes that value's migration note in `docs/library.md`, as `crl_signers` has;
+- says there that with a CRL source the refusal replaces a revocation found before it, which a `Budget` counter's does not (`the_count_of_crl_signature_checks_is_the_result_over_a_revocation`);
+- states the time of 64 searches that spend every signature check: 148 s by arithmetic, at 1.2 ms for each of 900 and 1,024, and 94 s with 200 for the 900 (LIMIT-T073). An RDP signature of 64 signers can make 192 searches, and a CRL signer's search also spends subtrees and path-build calls of its own ([limit-t073.md](limit-t073.md)): the worst file states both.
 
 A step that accepts more is asked first (AGENTS.md, "Ask the owner first"). The
 owner's answer of 2026-12-16, "some existing limitation/crl decision flip is
@@ -855,12 +856,8 @@ line's count must not pass
 LIMIT-002, the 64 retained CRLs, is Decided; neither reference caps a
 store, and CRL-T141 asks whether the count stays once a store's size no
 longer multiplies a verification's work. Recommended: drop the retained
-count once LIMIT-T029 and CRL-T140 have merged and LIMIT-T040 is decided:
-once LIMIT-T027 removes `crypto_operations`, the count is what bounds the
-CRL signatures of one path search, the CRLs of a name times the issuer keys
-of that name (448 checks for 64 CRLs and 7 keys, LIMIT-T040), for a store
-the command line or retrieval fills; a library caller's own store has no
-count (LIMIT-002). Without the count only the 32 MiB retrieval may add
+count once LIMIT-T029 and CRL-T140 have merged: LIMIT-012 bounds the CRL
+signatures of one path search whatever the store holds. Without the count only the 32 MiB retrieval may add
 would bound what it adds, about 200,000 CRLs of the smallest kind (167
 octets among the fixtures). Keep the 32 MiB a store
 retains, as rssig's own, since a fetched body is a source's and not the
