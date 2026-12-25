@@ -1076,9 +1076,3 @@ A CRL that another key of the certificate's issuer signed, whose certificate doe
   - OpenSSL 3a3f1356 crypto/x509/x509_vfy.c:1927-1956 (`check_crl_path`) and :2298-2299 (`check_crl`): with extended CRL support the signer's own failure, `X509_V_ERR_CERT_REVOKED`, reaches the callback, and the CRL's is `X509_V_ERR_CRL_PATH_VALIDATION_ERROR`.
   - Written argument: a revoked signer is a definite finding of the CRLs supplied, and telling the user that a status is unknown sends them looking for a CRL they gave.
 - **Unit tests:** `a_revoked_signer_is_reported_beside_what_the_crl_gets_without_one` in `engine/src/trust/revocation/tests.rs`; `a_crl_signer_revoked_on_one_path_and_unknown_on_another_is_reported_revoked` and `a_revoked_signers_crl_for_other_certificates_is_not_reported` in `engine/src/trust/crl_signer/tests.rs`.
-
-## Candidate rules
-
-Unnumbered. `tests/decision-claims.json` assigns these cases here until they name an entry.
-
-- `attach`: cases that pin an existing CRL entry but do not name it yet: the remaining CRL-T001 audit cases and every format's revocation, CRL-freshness and forged-CRL cases.

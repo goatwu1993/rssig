@@ -370,3 +370,4 @@ if-ready BUILD-T070
 required PS-T003
 if-ready NAVX-T004
 if-ready PS-T004
+if-ready CRL-T154
