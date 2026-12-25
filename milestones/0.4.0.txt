@@ -344,8 +344,10 @@ if-ready TEST-T067
 if-ready CRL-T153
 if-ready TEST-T068
 if-ready TEST-T069
+if-ready TEST-T070
 if-ready DOC-T061
 if-ready DOC-T062
+if-ready DOC-T063
 if-ready LIMIT-T071
 if-ready BUILD-T067
 if-ready BUILD-T068

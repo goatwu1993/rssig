@@ -87,9 +87,9 @@ that.
 | `APPX` | `APPX-T016` | APPX-T015 refactor: Read each XML part of a package once for a verification |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T070` | TEST-T069 test: Check that a measured figure in a task document or a doc comment stands beside the command or test row that prints it |
+| `TEST` | `TEST-T071` | TEST-T070 test: Catch a pull request that cites a decision entry for a rule a merged reindex moved to another entry |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T063` | DOC-T062 docs: Say who cuts what when two pull requests add words to one task document at its listed length |
+| `DOC` | `DOC-T064` | DOC-T063 docs: Say four things the first sessions under the new forms had to guess |
 | `BUILD` | `BUILD-T069` | BUILD-T068 build: Move CI's pinned actions off Node.js 20 (owner decision: a new action commit is asked first) |
 
 ## P0 — Verification correctness and bounded work
@@ -999,6 +999,9 @@ that.
 - [ ] **TEST-T069** test: Check that a measured figure in a task document or a doc comment stands beside the command or test row that prints it.
   `make pr-check` asks it of counts of tests, cases and fixtures alone (`a count with no command on its line`). PR #414's review 3 found two figures of
   `limit-t027.md` that no row prints. "Figures in prose" of [doc-t048.md](docs/tasks/doc-t048.md) asks for a table instead: who takes either weighs both.
+- [ ] **TEST-T070** test: Catch a pull request that cites a decision entry for a rule a merged reindex moved to another entry.
+  PR #447 split POLICY-002; PR #437's `docs/rdp-decisions.md` still cited it for several signers, and no git conflict showed it.
+  Rebased on 8a511a7, `cargo test --test repository` passed all 253 tests. A pull request need not sit on the latest main (`pr-maintenance`, "Merge").
 
 ### BUILD
 
@@ -1573,6 +1576,9 @@ that.
 - [ ] **DOC-T062** docs: Say who cuts what when two pull requests add words to one task document at its listed length.
   PRs #397 and #422 each cut notes of finished steps from one table of `limit-t027.md`, listed at 11,401 words (the file had 11,398 before #397), and #422's
   rebase put that table together by hand. `docs/harness.md`, "Size limits", says what to cut, not who cuts it.
+- [ ] **DOC-T063** docs: Say four things the first sessions under the new forms had to guess.
+  Whether a tasks-only pull request opens as a draft; that a task added outside a follow-up takes its class by coordinate-release, "The lines" (`take-task` sends a follow-up alone there);
+  that an entry's title line is one of its "three lines" (`long_entries`); and which lines end a description: the form shows one, `is_attribution` takes more.
 
 ### BUILD
 
