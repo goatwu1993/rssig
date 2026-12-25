@@ -50,12 +50,18 @@ How it stays true:
 - Resolver 3 (`resolver = "3"`) prefers, on `cargo update`, dependency versions
   whose `rust-version` the workspace's allows.
 - Neither sees our own code using a newer **language** feature. Only a build on
-  the MSRV toolchain does; CI has no such job yet (see
-  [Proposed CI jobs](#proposed-ci-jobs)).
+  the MSRV toolchain does: CI's `msrv` job, on every pull request and push to
+  main (`tests/repository/ci.rs`,
+  `the_msrv_job_builds_on_the_declared_rust_version`, holds what it builds and
+  on which toolchain). The owner chose a build without a test run (2026-12-23,
+  "Build only, every PR"), so the [release checklist](#release-checklist) runs
+  the tests on the MSRV by hand. The job does not compile doctests, macOS-only
+  code, a reduced feature set with std, the release profile or the detached
+  crates.
 
 Pre-1.0 MSRV policy: the MSRV may rise in any 0.x release, never silently. A
-change that raises it measures the new value as above, updates `rust-version`
-and this section, and says why in its merge message (a dependency or a
+change that raises it measures the new value as above, updates `rust-version`,
+the `msrv` job and this section, and says why in its merge message (a dependency or a
 language feature it needs). It is not raised only to follow the latest stable
 release. Lowering it needs the same measurement. A policy for after 1.0 is
 part of the 1.0 gate.
@@ -68,7 +74,7 @@ Fuzzing (`fuzz/`) needs nightly and is outside the MSRV ([fuzzing](fuzzing.md)).
 | --- | --- | --- |
 | `x86_64-unknown-linux-gnu` | **tested at runtime** | CI `verify` (ubuntu-latest): `cargo test --locked` for both packages with default features (the "default" rows below); `library-features` and `verification-features`: every other combination below but `rssig` with none; `lint`, `lint-sets`, `package` and `coverage` |
 | `aarch64-apple-darwin` | **tested at runtime** | CI `verify` (macos-latest, Apple silicon), daily and when started by hand: `cargo test --locked` with default features only. Every push to main and pull request: CI `lint` runs Clippy for this target on both packages with all targets, from Linux (no linking or running) |
-| `thumbv7em-none-eabi` | **compiled only** | CI `library-features`: Clippy type-checks the engine library without std, with no features, `xml` and `verify-core` (no code generation or linking; the proposed MSRV job would build it). `make package-check` builds the packaged engine for it with its no_std sets (code generation, no linking; [packaged crates](testing.md#packaged-crates)) where the target is installed; CI's `package` job does not install it and skips them. Nothing runs there; it shows the no_std build has no `std` or host dependency |
+| `thumbv7em-none-eabi` | **compiled only** | CI `library-features`: Clippy type-checks the engine library without std, with no features, `xml` and `verify-core` (no code generation or linking); CI `msrv` builds it on the MSRV with those three sets (code generation, no linking). `make package-check` builds the packaged engine for it with its no_std sets (code generation, no linking; [packaged crates](testing.md#packaged-crates)) where the target is installed; CI's `package` job does not install it and skips them. Nothing runs there; it shows the no_std build has no `std` or host dependency |
 | `x86_64-apple-darwin`, `aarch64-unknown-linux-gnu`, `*-linux-musl` and any other Unix | **untested** | Expected to build (pure Rust; the only target-specific code is OS-root enumeration through `rustls-native-certs`, the CLI's Unix `O_NONBLOCK` input open, and the binary's startup probe of stdout, `src/startup.rs`, compiled for Linux and macOS only, so that on another Unix a closed stdout is not found, CLI-T020 in [TODO](../TODO.md)), never built or run in CI |
 | Windows | **untested, not a goal** | rssig verifies Windows formats on macOS and Linux; a Windows build is not attempted |
 
@@ -336,16 +342,10 @@ Which change to `.github/workflows/` is asked first is in the
 [owner-question](../.claude/skills/owner-question/SKILL.md) skill, "What is
 asked first" (owner, 2026-12-23 and 2026-12-24, DOC-T030).
 
-These jobs would keep the claims above true. The owner chose the MSRV job on
-2026-12-23 (BUILD-T008 in [TODO.md](../TODO.md)); the release job (BUILD-T009)
-is still theirs to decide, since it needs `contents: write`. The exact YAML is
-in their task documents, [build-t008.md](tasks/build-t008.md) and
-[build-t009.md](tasks/build-t009.md).
+The release job (BUILD-T009) would keep the claims above true. It is the
+owner's to decide, since it needs `contents: write`. The exact YAML is in its
+task document, [build-t009.md](tasks/build-t009.md).
 
-- **MSRV** (BUILD-T008): on ubuntu-latest, install 1.89.0 with the
-  `thumbv7em-none-eabi` target, then compile both packages and their tests
-  (`cargo test --locked --no-run`) and the engine's no_std builds. It is the
-  only check that catches a newer language feature in our own code.
 - **Release artifacts** (BUILD-T009): on a `v*` tag push, build the
   runtime-tested targets as in [Reproducible artifacts](#reproducible-artifacts),
   twice from different paths, fail if the digests differ, and upload the

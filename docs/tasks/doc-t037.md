@@ -16,11 +16,6 @@ not make; the last section is from a later audit.
   `$work` or `$title`: say to set them in each call, and to run the wait in the
   background (the audit of PR #407).
 
-## BUILD-T008
-
-- Its job has no run on 1.89.0 against current main: a red job makes it a
-  code change or an MSRV raise, so run the commands before asking.
-
 ## From the cold-start audit of PR #416
 
 - The take-task skill, section 2, makes the claim's title from the entry's

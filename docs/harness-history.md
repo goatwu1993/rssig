@@ -474,6 +474,10 @@ DOC-T034, with DOC-T055, BUILD-T061 and BUILD-T062.
 
 Why: the owner found the rules too long and reviews and merges too slow.
 
+BUILD-T008 then built an answer and raised no version: CI's `msrv` job builds
+both packages, their tests and the no_std engine on the MSRV on every pull
+request (owner, 2026-12-23, "Build only, every PR (Recommended)", PR #375).
+
 What to watch:
 
 - fewer reviews: a defect found on main that a second review would have seen;
@@ -497,7 +501,6 @@ changed in its version's section, or in the last one where it raises none.
 |---|---|---|---|
 | typed "say what change but keep task id in title" | a pull request's title says what changed and keeps the task ID | DOC-T033 | PR #375 |
 | "One file per task (Recommended)" | each open task in a file of its own; the list and the next number are derived from the files, and the milestone file goes | DOC-T044 | PR #383, [its document](tasks/doc-t044.md) |
-| "Build only, every PR (Recommended)" | CI compiles both packages, their tests and the no_std builds on the MSRV, on every pull request | BUILD-T008 | PR #375 |
 | "Run the real binary (Recommended)" | CI runs the release program with its standard output closed | BUILD-T029 | PR #375 |
 | typed "keep the word. make sure task add fuzz target. and also make sure a agent do not run it unnecessary" | a check that a task adding a parser or a public parse or verify entry point adds its fuzz target; the rest of the answer is in version 8 | BUILD-T050 | PR #388 |
 | "Write less, check by machine" (2026-12-22) | shorter text of a fixed form, and checks in CI; the check of an entry's form is open | TEST-T054 | PR #344 |

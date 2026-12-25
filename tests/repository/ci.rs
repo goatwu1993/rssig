@@ -6,10 +6,15 @@
 //! `cargo test` alone compiles the dependencies optimised.
 //! BUILD-T052: the two lint jobs run, between them, every command of
 //! `make lint` once.
+//! BUILD-T008: `msrv` builds both packages, their tests and the engine without
+//! std on the declared `rust-version`.
 
 use yaml_rust2::{Yaml, YamlLoader};
 
-use crate::{build_cache::is_cache_step, tasks::read};
+use crate::{
+    build_cache::is_cache_step,
+    tasks::{read, root},
+};
 
 /// The runners of the `verify` job. It is compared as text: GitHub alone
 /// evaluates it.
@@ -512,6 +517,179 @@ fn the_lint_jobs_run_every_pass_of_make_lint_once_between_them() {
             "{to}"
         );
     }
+}
+
+/// What `msrv` builds: both packages, their tests, which compile the engine
+/// with test-only features and so not as the first does, and then the engine without
+/// std under each feature set CI type-checks for that target.
+const MSRV_COMMANDS: [&str; 5] = [
+    "cargo build --locked",
+    "cargo test --locked --no-run",
+    "cargo build --locked -p rssig-engine --lib --no-default-features --target thumbv7em-none-eabi",
+    "cargo build --locked -p rssig-engine --lib --no-default-features --features xml --target thumbv7em-none-eabi",
+    "cargo build --locked -p rssig-engine --lib --no-default-features --features verify-core --target thumbv7em-none-eabi",
+];
+
+/// The release a `rust-version` names: of two parts, that is `x.y.0`.
+fn release(declared: &str) -> String {
+    match declared.split('.').count() {
+        2 => format!("{declared}.0"),
+        _ => declared.to_owned(),
+    }
+}
+
+/// What is wrong with the job `msrv` of the workflow `text`, for packages
+/// that declare the `rust-version` `declared`.
+fn msrv_job_problems(text: &str, declared: &str) -> Vec<&'static str> {
+    let workflow = &YamlLoader::load_from_str(text).unwrap()[0];
+    let job = &workflow["jobs"]["msrv"];
+    if job.is_badvalue() {
+        return vec!["there is no `msrv` job"];
+    }
+    let mut problems = Vec::new();
+    if job["name"].as_str() != Some(&format!("MSRV ({declared})")) {
+        problems.push("the name of `msrv` does not give the declared version");
+    }
+    let steps: Vec<&Yaml> = own_steps("msrv", job).collect();
+    // The checkout first and the toolchain second, so that every command
+    // after them runs on it, on the head's own files.
+    let uses = |at: usize, action: &str| {
+        steps
+            .get(at)
+            .and_then(|step| step["uses"].as_str())
+            .is_some_and(|uses| uses.starts_with(action))
+    };
+    if !(uses(0, "actions/checkout@")
+        && steps[0]["with"].is_badvalue()
+        && uses(1, "dtolnay/rust-toolchain@"))
+    {
+        problems.push("`msrv` does not check out and then install its toolchain");
+        return problems;
+    }
+    let with = &steps[1]["with"];
+    if with["toolchain"].as_str() != Some(&release(declared)) {
+        problems.push("`msrv` does not install the declared `rust-version`");
+    }
+    if with["targets"].as_str() != Some("thumbv7em-none-eabi") {
+        problems.push("`msrv` does not install the target without std");
+    }
+    let mut commands: Vec<&str> = steps[2..]
+        .iter()
+        .filter_map(|step| step["run"].as_str())
+        .flat_map(str::lines)
+        .collect();
+    commands.sort_unstable();
+    let mut expected = MSRV_COMMANDS;
+    expected.sort_unstable();
+    if commands != expected {
+        problems.push("`msrv` does not run each of its builds once");
+    }
+    let color = YamlLoader::load_from_str("CARGO_TERM_COLOR: always").unwrap();
+    // As in the lint jobs: no key or variable under which a build would not
+    // run, would use another toolchain or could fail unseen. `defaults` would
+    // give every step a shell of its own.
+    let plain = workflow["env"].is_badvalue()
+        && workflow["defaults"].is_badvalue()
+        && only_keys(job, &["name", "runs-on", "timeout-minutes", "env", "steps"])
+        && job["env"] == color[0]
+        && with.as_hash().is_some_and(|with| with.len() == 2)
+        && steps[..2]
+            .iter()
+            .all(|step| only_keys(step, &["name", "uses", "with"]))
+        && steps[2..]
+            .iter()
+            .all(|step| only_keys(step, &["name", "run"]));
+    if !plain {
+        problems.push("`msrv` or one of its steps has another key");
+    }
+    problems
+}
+
+#[test]
+fn the_msrv_job_builds_on_the_declared_rust_version() {
+    let text = read(".github/workflows/ci.yml");
+    let declared = env!("CARGO_PKG_RUST_VERSION");
+    assert_eq!(msrv_job_problems(&text, declared), Vec::<&str>::new());
+    // Such a file would take the installed toolchain's place.
+    for file in ["rust-toolchain", "rust-toolchain.toml"] {
+        assert!(!root().join(file).exists(), "{file}");
+    }
+    // Each rule finds a copy broken in that way, and nothing else in it.
+    let version = "`msrv` does not install the declared `rust-version`";
+    let name = "the name of `msrv` does not give the declared version";
+    // No package declares 0.1.
+    assert_eq!(msrv_job_problems(&text, "0.1"), [name, version]);
+    let order = "`msrv` does not check out and then install its toolchain";
+    let builds = "`msrv` does not run each of its builds once";
+    let key = "`msrv` or one of its steps has another key";
+    // Cut at the job's name, so the first of each text after it is its own.
+    let (before, job) = text.split_at(text.find("\n  msrv:\n").unwrap());
+    let toolchain = format!("toolchain: \"{}\"\n", release(declared));
+    let target = "          targets: thumbv7em-none-eabi\n";
+    let tests = "        run: cargo test --locked --no-run\n";
+    let product = "        run: cargo build --locked\n";
+    let xml = "          cargo build --locked -p rssig-engine --lib --no-default-features --features xml --target thumbv7em-none-eabi\n";
+    let checkout = "      - uses: actions/checkout@";
+    let other = format!("      - run: rustup default stable\n{checkout}");
+    let referred = "\n        with: {ref: main}\n      - name: Install the MSRV";
+    let install = "\n      - name: Install the MSRV";
+    let forgiven = tests.replace('\n', " || true\n");
+    let skipped = format!("{tests}        if: false\n");
+    let overridden = "CARGO_TERM_COLOR: always\n      RUSTUP_TOOLCHAIN: stable\n";
+    let components = format!("{target}          components: clippy\n");
+    let named = format!("    name: MSRV ({declared})\n");
+    let matrix = format!("{named}    strategy: {{matrix: {{part: []}}}}\n");
+    let installed = "      - name: Install the MSRV toolchain and a target without std\n";
+    let unmet = format!("{installed}        if: false\n");
+    for (from, to, problem) in [
+        ("actions/checkout@", "actions/upload-artifact@", order),
+        ("dtolnay/rust-toolchain@", "actions/upload-artifact@", order),
+        (named.as_str(), matrix.as_str(), key),
+        (installed, &unmet, key),
+        (toolchain.as_str(), "toolchain: stable\n", version),
+        (
+            target,
+            "          targets: thumbv6m-none-eabi\n",
+            "`msrv` does not install the target without std",
+        ),
+        (tests, "        run: cargo build --locked\n", builds),
+        (tests, &forgiven, builds),
+        (product, tests, builds),
+        (xml, "", builds),
+        (xml, &format!("{xml}{xml}"), builds),
+        (checkout, &other, order),
+        (install, referred, order),
+        (tests, &skipped, key),
+        ("CARGO_TERM_COLOR: always\n", overridden, key),
+        (target, &components, key),
+    ] {
+        assert!(job.contains(from), "not in `msrv`: {from}");
+        let broken = format!("{before}{}", job.replacen(from, to, 1));
+        assert_eq!(msrv_job_problems(&broken, declared), [problem], "{to}");
+    }
+    for more in [
+        "env: {CARGO: \"true\"}",
+        "defaults: {run: {shell: \"true {0}\"}}",
+    ] {
+        let stubbed = text.replacen("\njobs:\n", &format!("\n{more}\njobs:\n"), 1);
+        assert_eq!(msrv_job_problems(&stubbed, declared), [key], "{more}");
+    }
+    // A raise that moves the job with it passes, with two parts or three.
+    for (raised, installed) in [("9.8", "9.8.0"), ("9.8.7", "9.8.7")] {
+        let moved = text
+            .replacen(
+                &format!("MSRV ({declared})"),
+                &format!("MSRV ({raised})"),
+                1,
+            )
+            .replacen(&toolchain, &format!("toolchain: \"{installed}\"\n"), 1);
+        assert_eq!(msrv_job_problems(&moved, raised), Vec::<&str>::new());
+    }
+    let gone = text.replacen("\n  msrv:\n", "\n  oldest:\n", 1);
+    assert_eq!(
+        msrv_job_problems(&gone, declared),
+        ["there is no `msrv` job"]
+    );
 }
 
 /// The table that has `cargo test` compile every package outside the workspace

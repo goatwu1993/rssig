@@ -126,7 +126,9 @@ only with commands `make lint` runs, besides those repository tests
 (`quick_runs_only_what_lint_runs_besides_the_repository_tests`), so with CI's
 toolchain a check that passes it cannot fail CI's lint jobs for a reason it
 checks. CI installs the newest stable for every job but the fuzz job, which
-runs nightly, and an older Clippy passes what a newer one fails, so `make quick` ends with `scripts/toolchain-check.sh`
+runs nightly, and `msrv`, which builds on the
+[MSRV](release.md#supported-toolchain). An older Clippy passes what a newer
+one fails, so `make quick` ends with `scripts/toolchain-check.sh`
 (BUILD-T060): when Cargo's version is older than the stable that `rustup check`
 names, as a nightly or a beta with the same numbers is, or the Clippy it runs
 is of an older release, it says so and how to update; when it cannot compare (no rustup, no
@@ -151,6 +153,7 @@ beside CI. Running one of these in a session is for finding why it failed.
 not among them: CI runs the first only for the paths its workflow lists
 and never the second ([CI](#ci); BUILD-T019 holds running it there). CI
 also runs what has no local command: the
+build on the MSRV (`msrv`), the
 reduced-feature test runs of the `library-features` and
 `verification-features` jobs, the first one's Clippy runs for
 `thumbv7em-none-eabi` and Clippy for `aarch64-apple-darwin`
@@ -1157,6 +1160,8 @@ side by side (BUILD-T051): `verification-features` tests the engine with
 runs every other one. A command may move between the two to balance them; a
 [repository check](#repository-checks) fails when the two do not run each
 command once between them.
+An `msrv` job builds both packages, their tests and the engine without std on
+the [MSRV](release.md#supported-toolchain), and runs no test (BUILD-T008).
 A `package` job runs `make package-check` (see [Packaged crates](#packaged-crates)).
 A separate Linux coverage job runs `make coverage` and uploads
 the `coverage` artifact. Download and extract it,
@@ -1218,7 +1223,9 @@ below ([build cache](#repository-checks)).
   on main after an input changes is such a run and saves the new cache; so is a
   pull request that changes an input, which saves none. `scripts/build-cache.sh`
   knows where Cargo builds as of 1.100; were a later Cargo to build elsewhere,
-  it would leave nothing to save, and a repository check fails in CI.
+  it would leave nothing to save, and a repository check fails in CI. The
+  Cargo of the `msrv` job is older and builds elsewhere too, so its cache holds
+  the downloads alone.
 - **The fuzz corpus is used right before each save.** GitHub keeps 10 GB of
   caches for a repository, the corpus of `fuzz.yml` among them, and what fuzzing
   added to it is lost with it. "Once a repository has reached its maximum cache
@@ -1500,6 +1507,7 @@ with a pattern.
 | Forms of decisions and the manifest | `tests/spec.rs`: an entry's "Decided by" has a form the [entry format](decisions.md#entry-format) lists, and each owner's answer in it its PR; the entry has the [length and shape](decisions.md#length-and-shape) given there. `tests/manifest.rs` (`the_manifest_is_in_its_canonical_print`): `tests/fixtures/manifest.json` is written two spaces a level with every character outside printable ASCII escaped, so a tool that rewrites its escapes fails. |
 | Checks before a push | `tests/repository/pr_check.rs` (BUILD-T033; see [Checks before a push](#checks-before-a-push)). Runs `scripts/pr-check.sh` on repositories of its own, with a stand-in for `gh`: each check passes a good branch and fails one broken in that way; `the_workflow_makes_the_report_the_script_reads` reads the workflow for the report CI makes (DOC-T040), which `scripts/ci-state.sh` reads. A rebase is made on such a repository for each fact the script prints of one (DOC-T060). |
 | Library jobs | `tests/repository/ci.rs` (`the_library_jobs_run_every_command_once_between_them`, BUILD-T051) reads the jobs `library-features` and `verification-features` of `.github/workflows/ci.yml` and requires both to exist, their `run` lines together to be the commands the check lists, each once and nothing beside them, and no key on either job or its steps that could skip a command or hide its failure. A feature set the jobs gain or lose is changed in that list too. |
+| MSRV job | `tests/repository/ci.rs` (`the_msrv_job_builds_on_the_declared_rust_version`, BUILD-T008): only the job `msrv` sees a newer language feature, so it must not come to build on another toolchain, or to skip or forgive a build. |
 | Lint jobs | `tests/repository/ci.rs` (`the_lint_jobs_run_every_pass_of_make_lint_once_between_them`, BUILD-T052, Unix) reads the jobs `lint` and `lint-sets` of `.github/workflows/ci.yml` and requires both to exist, each of their `run` steps to be `make` with one target, or Clippy for macOS once, the commands those targets print in a dry run to be those `make lint` prints, each as often, and no key on either job or its steps, nor a variable, that could skip a command or hide its failure. A pass `make lint` gains is a step of one of the two. |
 | Build cache | `tests/repository/build_cache.rs` (BUILD-T052, BUILD-T058; see [The build cache](#the-build-cache)). `every_job_restores_its_cache_and_a_push_to_main_alone_saves_it`: each job of `ci.yml` restores its own cache right after the toolchain is installed and ends with the save, whose condition is compared as text, and has no other cache step. `the_verdict_report_restores_what_verify_saved_and_saves_nothing` reads `verdict.yml`. `no_workflow_but_ci_saves_a_build_cache` reads every workflow: each use of the two actions is compared whole, and so is each step that keeps the fuzz or the limbo corpus; any other action must be on the test's list of those that save no cache, at the commit the list gives, and no job may call another workflow. `every_outside_action_is_used_at_its_pinned_commit` moves each use of an outside action in each workflow, the cache action's included, to another commit, a tag, a short commit and none, and requires each to be reported; a pin that moves is changed in the test too (`NO_CACHE`, or `PIN` for the cache action), and asked first (AGENTS.md, "Ask the owner first"). `a_cache_is_whole_stripped_and_restored_by_its_exact_name_alone` compares each of the two actions whole, but for its name, description and comments, with a text in the test, so a change to an action is made there too; it requires the build folders to be those `scripts/build-cache.sh` strips, and the cache action's commit and the restore of the corpus to be those of `fuzz.yml`. On Unix the script is run: `a_changed_input_names_another_cache` changes each input in turn, `nothing_built_from_our_own_code_is_kept` strips a copy of each folder the jobs build in, `cargo_compiles_our_own_code_after_a_strip_and_no_dependency` strips what the Cargo running the tests built and requires that it then finds an error in a changed source older than the build, and that it compiles no dependency again (an older Cargo than 1.100 builds in other folders, so there it compiles them again; a later one that does fails the test), `a_miss_or_half_a_restore_starts_from_nothing` and `both_sides_of_the_verdict_report_get_the_dependencies` cover the rest. That GitHub evaluates the condition, that a cache is found and saves time, and that the corpus is not evicted, no test here can show (BUILD-T057). |
 | Optimised test dependencies | `tests/repository/ci.rs` (`only_cargo_test_compiles_the_dependencies_optimised`, BUILD-T051) requires the workspace `Cargo.toml` to hold `[profile.test.package."*"]` with `opt-level = 2` and nothing else, and no other profile but `[profile.release]`, whose settings it does not read: on `dev` the table slows `make lint` and `make package-check`, and a `[profile.test]` could optimise the two packages' own code. That `make lint-decoders` takes the setting back is checked in `tests/repository/cycle.rs`. |

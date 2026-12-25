@@ -1,8 +1,8 @@
 #!/bin/sh
 # BUILD-T060: says when the toolchain `make quick` ran is older than the newest
-# stable, which CI installs on each run for every job but the fuzz job, or when it cannot tell
-# (docs/testing.md, "Development cycle"). A note on stderr and nothing more: it
-# installs and updates nothing and always exits 0.
+# stable, which CI installs on each run for every job but `msrv` and the fuzz
+# job, or when it cannot tell (docs/testing.md, "Development cycle"). A note on
+# stderr and nothing more: it installs and updates nothing and always exits 0.
 #
 # Usage: scripts/toolchain-check.sh
 # CARGO is the Cargo command (`cargo`), RUSTUP the rustup one (`rustup`).
