@@ -1487,3 +1487,60 @@ fn wsh_untrusted() {
         "certificate_chain",
     );
 }
+
+/// `file` is refused for its XML (WSH-001), under either signature policy.
+fn refused_for_its_xml(file: &str) {
+    for mode in [TRUSTED, INTEGRITY] {
+        for policy in ["all", "any"] {
+            let out = run_fixture(file, &[mode, &["--signatures", policy]].concat());
+            expect_failure(
+                &out,
+                1,
+                "invalid_wsh",
+                "Invalid Windows Script Host file",
+                Some("wsh"),
+                None,
+            );
+            assert_eq!(
+                out.json["results"][0]["error"]["message"],
+                "XML takes too many namespace and attribute comparisons to read"
+            );
+        }
+    }
+}
+
+/// WSH-001: an element of the most attributes the limit allows is read, and
+/// one of one more is not.
+#[test]
+fn wsh_001_the_attributes_of_an_element_are_limited() {
+    for mode in ["trusted", "integrity"] {
+        success("good-wsh-xml-attributes.wsf", mode, "wsf_authenticode");
+    }
+    refused_for_its_xml("bad-wsh-xml-attributes.wsf");
+}
+
+/// WSH-001: the parser compares the namespace of the prefix `xml` for each
+/// pair of attributes that have it, though no text declares it.
+#[test]
+fn wsh_001_the_namespace_of_the_prefix_xml_counts() {
+    success("good-wsh-xml-prefix.wsf", "trusted", "wsf_authenticode");
+    refused_for_its_xml("bad-wsh-xml-prefix.wsf");
+}
+
+/// WSH-001: the limit is asked before the signature is read, so nobody need
+/// sign a script to be refused by it.
+#[test]
+fn wsh_001_the_limit_is_asked_before_the_signature_is_read() {
+    refused_for_its_xml("bad-wsh-xml-malformed-cms.wsf");
+}
+
+/// WSH-001: a script may open with the declaration in capitals, as Microsoft
+/// documents it for a `.wsf`.
+#[test]
+fn wsh_001_a_declaration_in_capitals_is_read() {
+    success(
+        "good-wsh-xml-declaration.wsf",
+        "trusted",
+        "wsf_authenticode",
+    );
+}

@@ -25,5 +25,6 @@ order_names der crl
 written_names der crl
 decode_x509 der crl
 verify_retrieval exe crl der pem
+xml_steps wsf xml
 
 check_url

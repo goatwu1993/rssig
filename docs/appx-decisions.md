@@ -1,6 +1,6 @@
 # MSIX/AppX format decisions
 
-This index answers one question: **How is a MSIX/AppX file parsed and hashed for signing?** Its format and the rule for placing a decision are in [Decision indexes](decisions.md#which-index). One entry is numbered; the other rules are still the [candidate rules](#candidate-rules) below, which APPX-T001 numbers.
+This index answers one question: **How is a MSIX/AppX file parsed and hashed for signing?** Its format and the rule for placing a decision are in [Decision indexes](decisions.md#which-index). Two entries are numbered; the other rules are still the [candidate rules](#candidate-rules) below, which APPX-T001 numbers.
 
 ## Scope
 
@@ -23,6 +23,7 @@ When numbered, entries follow the tiers of [CRL decisions](crl.md#order): fail-o
 | ID | Decision | Status | Pins |
 |---|---|---|---|
 | [APPX-001](#appx-001-a-bundles-signature-parts-expand-to-at-most-4-mib-together) | A bundle's signature parts expand to at most 4 MiB together | Observed | acceptance |
+| [APPX-002](#appx-002-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused) | XML whose namespaces and attributes cost too much to read is refused | Observed | acceptance |
 
 ## Tier 2: availability
 
@@ -80,6 +81,38 @@ fails that one ([appx.md](appx.md#bundles)).
   `verify_bundle` passes, where the first three choose their own).
 - **Note:** The cases' filler is an unsigned attribute, which counts here and
   is in no report: the bound is of what is expanded, not of what is listed.
+
+### APPX-002: XML whose namespaces and attributes cost too much to read is refused
+
+The content types, the block map, the manifest and the bundle manifest are
+refused before they are parsed when their namespaces and attributes would take
+the XML parser more than 1,048,576 **XML steps** and 16 for each octet
+of the document, [counted from above](parser-bounds.md#the-count). The failure is that of other bad XML in the part,
+`invalid_appx` at `appx`, or at `block_map` for the block map, under either
+signature policy and with integrity only; a bundle's package is named in
+`details.bundle_package`.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft states no limit on the pages read ([quoted](parser-bounds.md#why-16-steps-an-octet)).
+    [What's different in Windows 10](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/what-s-changed-in-windows-10)
+    (updated 2026-05-15) lists 44 namespaces, which all may be in scope.
+  - osslsigncode 04c9aa7e parses no XML (`appx.c:1277-1290`), jsign cf5d2ce matches a regular
+    expression (`APPXFile.java:199-202`) and relic 02c54d58 parses with no limit
+    (`lib/signappx/manifest.go:51-67`).
+  - Written argument: the parser's time grows with the square of what a tag or
+    a document declares: on main at f33acaf a package of 7 KB took 36 s and 125 MB. The
+    figures are rssig's own and refuse what no reference does. 16 reads Microsoft's namespaces however they
+    are declared again under their own prefixes, within [a stated time](parser-bounds.md#what-reading-xml-costs); 1,048,576 leave a small document room.
+  - A format's XML limits belong to its index ([Boundaries](limit.md#boundaries)), so a `.wsf` has
+    [WSH-001](wsh-decisions.md#wsh-001-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused).
+- **Unit tests:** those of `engine/src/parse/xml.rs`, and
+  `content_types_over_the_limit_are_refused` and
+  `a_block_map_over_the_limit_is_refused` (`engine/src/tests/appx_fixtures.rs`).
+- **Note:** The count holds for `roxmltree` 0.21.2, which the engine pins
+  (BUILD-T066). What the parser reserves before it reads is LIMIT-T070's.
 
 ## Candidate rules
 

@@ -73,7 +73,7 @@ that.
 | `CMS` | `CMS-T023` | CMS-T022 docs: Trim the CMS entries over the word limit |
 | `ALG` | `ALG-T017` | ALG-T016 docs: Trim the ALG entries over the word limit |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T070` | LIMIT-T069 test: Measure what a verification holds with a CRL source over many requests |
+| `LIMIT` | `LIMIT-T071` | LIMIT-T070 fix: Refuse an XML document that would make the parser reserve more than it may hold, before the parser reserves it |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -84,13 +84,13 @@ that.
 | `PS` | `PS-T003` | PS-T002 test: Expand PowerShell signature encoding evidence |
 | `WSH` | `WSH-T003` | WSH-T002 test: Expand WSH signature encoding evidence |
 | `RDP` | `RDP-T008` | RDP-T007 fix: Build an RDP signature's certificate reports once, not once a signer |
-| `APPX` | `APPX-T015` | APPX-T014 docs: Trim the APPX entries over the word limit |
+| `APPX` | `APPX-T016` | APPX-T015 refactor: Read each XML part of a package once for a verification |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T067` | TEST-T066 test: Give a case whose command line the base refuses its own kind in the verdict report |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T061` | DOC-T060 docs: Replace the review round after a rebase with a self-check and CI |
-| `BUILD` | `BUILD-T066` | BUILD-T065 build: Make `scripts/ci-state.sh` see a check that never started and a daily run on main |
+| `BUILD` | `BUILD-T067` | BUILD-T066 build: Move to roxmltree 0.21.3 without refusing a `.wsf` that opens with `<?XML ... ?>` |
 
 ## P0 — Verification correctness and bounded work
 
@@ -104,7 +104,7 @@ that.
   LIMIT-T029, APPX-T013), then the removal. Owner (2026-12-22, on the measured
   cost, in the question dialog): one count stays as rssig's own, today's 64
   reports for a file (a signature's and a timestamp's each one); every other
-  counter goes. Waits for LIMIT-T058 and TEST-T062.
+  counter goes. Waits for TEST-T062.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs); the judging subagent finds
@@ -137,9 +137,6 @@ that.
   The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
   row since LIMIT-T049, or restate the bound without that part. Detail in
   [verification-budgets.md](docs/verification-budgets.md#what-a-verification-holds-and-takes).
-- [ ] **LIMIT-T058** fix: Bound what the namespaces and attributes of a package's or WSF's XML cost to read.
-  The XML parser copies every namespace in scope into each element that declares one, and compares each attribute of an element with those
-  before it, so a small file takes time, and with namespaces memory, by the product. Detail in [limit-t058.md](docs/tasks/limit-t058.md).
 - [ ] **LIMIT-T059** fix: Hold an MSI's directory by its entries, not by the depth of their paths.
   Each entry read from a storage holds its whole path, and a storage's are held together, so many streams in deep storages hold
   far more than their directory entries. Detail in [limit-t059.md](docs/tasks/limit-t059.md).
@@ -159,6 +156,9 @@ that.
   A `path` (CLI-T021) names a configured root by its report's digest, and hashes each other certificate of an accepted path once more for
   its name when revocation is not checked. Waits for LIMIT-T043, whose result may leave no report to take a digest from;
   [limit-t065.md](docs/tasks/limit-t065.md) has the count and the sentence to correct.
+- [ ] **LIMIT-T070** fix: Refuse an XML document that would make the parser reserve more than it may hold, before the parser reserves it.
+  A slot is reserved for each `<` and `=`, a comment's too, so a large unsigned `.wsf` can abort the process under a limit on its
+  memory, with no JSON for any file of the command. Detail in [limit-t070.md](docs/tasks/limit-t070.md).
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by
@@ -1142,6 +1142,9 @@ that.
 - [ ] **BUILD-T065** build: Make `scripts/ci-state.sh` see a check that never started and a daily run on main.
   `wait` judges only checks that exist (a limbo run that never started is not missed), reads a daily run's cancelled macOS job on a main
   commit as red, and takes a run cancelled by hand for replaced; `main` reads push runs only, so a macOS-only break leaves main green. Found building PR #439.
+- [ ] **BUILD-T066** build: Move to roxmltree 0.21.3 without refusing a `.wsf` that opens with `<?XML ... ?>`.
+  Microsoft documents that opening. Check that the count of APPX-002, derived for 0.21.2, is still an upper bound, then end the
+  exact pin. Detail in [build-t066.md](docs/tasks/build-t066.md).
 
 ### CRL
 
@@ -1354,7 +1357,7 @@ that.
   [parser-bounds.md](docs/parser-bounds.md) and the format indexes hold caps
   on ZIP, XML, MSI, RDP and script input that OpenSSL and Bouncy Castle
   cannot have; only the AppX publisher's 8,192 characters is known to be
-  Microsoft's ([limit-t027.md](docs/tasks/limit-t027.md#formats)).
+  Microsoft's ([limit-t027.md](docs/tasks/limit-t027.md#formats)). For the XML limit of APPX-002 and WSH-001 nobody counted real manifests, block maps and `.wsf` files, read ECMA-376 Part 2 and [MS-OE376] on content types, or found what `signtool` and Windows refuse.
 - [ ] **LIMIT-T026** test: Pin that `parse` of a PE inspects within LIMIT-008's budget.
   `inspect::pe` (`engine/src/inspect.rs`) builds its own `InspectionBudget`
   beside `inspect::cms`'s, and every LIMIT-008 case runs `parse --format cms`:
@@ -1437,6 +1440,9 @@ that.
   Waits for LIMIT-T027 (limits redesign), which changes what refuses the fixture: it takes 65 reports, so `reports` refuses it once every other counter goes.
 - [ ] **APPX-T014** docs: Trim the APPX entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
+- [ ] **APPX-T015** refactor: Read each XML part of a package once for a verification.
+  A bundle's manifest and each member's are parsed twice, and content types, block map and manifest again for a nested signature
+  of another digest algorithm. Keep what was read; no verdict changes. Found in LIMIT-T058.
 
 ### DOC
 

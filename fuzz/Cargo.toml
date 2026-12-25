@@ -198,3 +198,10 @@ path = "fuzz_targets/decode_x509.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "xml_steps"
+path = "fuzz_targets/xml_steps.rs"
+test = false
+doc = false
+bench = false

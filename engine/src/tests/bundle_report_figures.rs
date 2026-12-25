@@ -612,6 +612,18 @@ pub(super) fn bundle_of(
     members: usize,
     sign: &dyn Fn(Vec<u8>) -> Vec<u8>,
 ) -> (Vec<u8>, usize) {
+    filled_bundle_of(child, members, "", "", sign)
+}
+
+/// [`bundle_of`], whose own manifest has `declared` in its root's tag and
+/// `resources` in the entry of its last package.
+pub(super) fn filled_bundle_of(
+    child: &[u8],
+    members: usize,
+    declared: &str,
+    resources: &str,
+    sign: &dyn Fn(Vec<u8>) -> Vec<u8>,
+) -> (Vec<u8>, usize) {
     let (mut p, mut entries, mut end) = (Vec::new(), String::new(), 0);
     for index in 0..members {
         let name = format!("p{index:02}.appx");
@@ -620,7 +632,11 @@ pub(super) fn bundle_of(
         p.push(part(&name, child, false));
         end = offset + child.len();
     }
-    p.push(part(BUNDLE_MANIFEST, format!("<Bundle xmlns=\"http://schemas.microsoft.com/appx/2013/bundle\" SchemaVersion=\"1.0\"><Identity Name=\"rssig.test\" Publisher=\"CN=rssig test publisher\" Version=\"1.0.0.0\"/><Packages>{entries}</Packages></Bundle>").as_bytes(), false));
+    if !resources.is_empty() {
+        entries.truncate(entries.len() - "/>".len());
+        entries.push_str(&format!("><Resources>{resources}</Resources></Package>"));
+    }
+    p.push(part(BUNDLE_MANIFEST, format!("<Bundle{declared} xmlns=\"http://schemas.microsoft.com/appx/2013/bundle\" SchemaVersion=\"1.0\"><Identity Name=\"rssig.test\" Publisher=\"CN=rssig test publisher\" Version=\"1.0.0.0\"/><Packages>{entries}</Packages></Bundle>").as_bytes(), !resources.is_empty()));
     let map = block_map(&p, crypto::Hash::Sha256, true);
     p.push(part(BM, map.as_bytes(), false));
     p.push(part(CT, format!("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"appx\" ContentType=\"application/vnd.ms-appx\"/><Default Extension=\"xml\" ContentType=\"application/vnd.ms-appx.manifest+xml\"/><Override PartName=\"/{BUNDLE_MANIFEST}\" ContentType=\"application/vnd.ms-appx.bundlemanifest+xml\"/><Override PartName=\"/AppxBlockMap.xml\" ContentType=\"application/vnd.ms-appx.blockmap+xml\"/><Override PartName=\"/AppxSignature.p7x\" ContentType=\"application/vnd.ms-appx.signature\"/></Types>").as_bytes(), false));

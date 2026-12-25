@@ -22846,6 +22846,634 @@
       }
     },
     {
+      "id": "appx-002-attributes",
+      "decision": "APPX-002",
+      "input": "good-appx-xml-attributes.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-002-attributes-over",
+      "decision": "APPX-002",
+      "input": "bad-appx-xml-attributes-over.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-002-namespaces",
+      "decision": "APPX-002",
+      "input": "good-appx-xml-namespaces.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-002-namespaces-over",
+      "decision": "APPX-002",
+      "input": "bad-appx-xml-namespaces-over.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-002-long-names",
+      "decision": "APPX-002",
+      "input": "good-appx-xml-long-names.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-002-long-names-over",
+      "decision": "APPX-002",
+      "input": "bad-appx-xml-long-names-over.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-002-attributes-integrity-only",
+      "decision": "APPX-002",
+      "input": "good-appx-xml-attributes.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-002-attributes-over-integrity-only",
+      "decision": "APPX-002",
+      "input": "bad-appx-xml-attributes-over.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-002-any-attributes-over",
+      "decision": "APPX-002",
+      "input": "bad-appx-xml-attributes-over.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-002-bundle-manifest-over",
+      "decision": "APPX-002",
+      "input": "bad-appxbundle-xml-manifest.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-002-bundle-member-over",
+      "decision": "APPX-002",
+      "input": "bad-appxbundle-xml-member.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "XML takes too many namespace and attribute comparisons to read",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "wsh-001-attributes",
+      "decision": "WSH-001",
+      "input": "good-wsh-xml-attributes.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "wsf_authenticode"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-001-attributes-over",
+      "decision": "WSH-001",
+      "input": "bad-wsh-xml-attributes.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "wsh-001-xml-prefix",
+      "decision": "WSH-001",
+      "input": "good-wsh-xml-prefix.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "wsf_authenticode"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-001-xml-prefix-over",
+      "decision": "WSH-001",
+      "input": "bad-wsh-xml-prefix.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "wsh-001-attributes-over-integrity-only",
+      "decision": "WSH-001",
+      "input": "bad-wsh-xml-attributes.wsf",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "wsh-001-any-attributes-over",
+      "decision": "WSH-001",
+      "input": "bad-wsh-xml-attributes.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "wsh-001-over-before-the-signature-is-read",
+      "decision": "WSH-001",
+      "input": "bad-wsh-xml-malformed-cms.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file",
+                "message": "XML takes too many namespace and attribute comparisons to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "wsh-001-declaration-in-capitals",
+      "decision": "WSH-001",
+      "input": "good-wsh-xml-declaration.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "wsf_authenticode"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "wsh-bad-attributes-wsf",
       "input": "bad-wsh-attributes.wsf",
       "command": [

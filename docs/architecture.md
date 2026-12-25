@@ -37,6 +37,7 @@ clock depends on `rssig-engine` alone.
 | `parse` | `no_std + alloc` PE/CAB/NAVX/CMS/script/RDP structures, typed parsing errors, and borrowed container digest chunks; no signature verification, trust, clocks, or file I/O. |
 | `parse/msi.rs` | Optional `msi`/`std` CFB structure, extracted signature streams, and generic canonical metadata/content input; no digest comparison or reports. |
 | `parse/appx.rs` / `parse/appx/zip.rs` | Optional `appx`/`std` ZIP/DEFLATE/XML structures, parts, component inputs, identities, bundle entries and lazy block-map views. |
+| `parse/xml.rs` | Optional `xml`, `core + alloc`: the one call of the XML parser, for a package's parts and a `.wsf`, after the limit on what their namespaces and attributes cost it (APPX-002, WSH-001). |
 | `parse/signer.rs` | Borrowed untrusted CMS signer, identifier, attribute and content views; shared structural helpers preserve verification check order. |
 | `inspect` | Public, unverified inspection reports (`pe`, `cms`, `cab`, `navx`) projected from parser values, preserving raw DER, and `certificate`, the report of a certificate object. Never calls the verifier. |
 | `x509` | Public certificate and CRL objects (`Certificate`, `Crl`; LIB-T037): one decoded from DER through `oid`, with those bytes and readers that give a report's own types. A decoding, never a verdict; no verification returns one yet ([limit-t043.md](tasks/limit-t043.md#order-of-work)). |
@@ -113,7 +114,7 @@ Engine (`rssig-engine`) features:
 | `verify-core` | The shared verifier, inspection reports and domain types on `core + alloc`. |
 | `verify` (default) | All supported format verifiers, domain reports, rssig's path builder and CRL reader, RustCrypto, explicit roots/CRLs; enables `msi` and `appx`. |
 | `retrieval` | CRL retrieval through an injected `CrlSource`; enables `verify`. No transport. |
-| `fuzzing` | Fuzzing only, never in a product build: exports the hidden `fuzz_appx_publisher` for the `parse_appx_publisher` fuzz target and, with `verify-core`, the hidden `fuzz_detect_markers` for `detect_markers` and the hidden `fuzz_tsa_name`, TSA-006's tsa name matcher, for `match_tsa_name`, the hidden `fuzz_order_names`, the walk that puts a name's attributes in order, for `order_names`, and the hidden `fuzz_written_names`, rssig's own reader of a scope's names, for `written_names`; enables `appx`. |
+| `fuzzing` | Fuzzing only, never in a product build: exports the hidden `fuzz_appx_publisher` for the `parse_appx_publisher` fuzz target, the hidden `fuzz_xml_steps`, the count of what a document costs the XML parser, for `xml_steps`, and, with `verify-core`, the hidden `fuzz_detect_markers` for `detect_markers` and the hidden `fuzz_tsa_name`, TSA-006's tsa name matcher, for `match_tsa_name`, the hidden `fuzz_order_names`, the walk that puts a name's attributes in order, for `order_names`, and the hidden `fuzz_written_names`, rssig's own reader of a scope's names, for `written_names`; enables `appx`. |
 
 Application (`rssig`) features; the application always uses the engine's `verify`:
 

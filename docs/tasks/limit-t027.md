@@ -582,22 +582,22 @@ moves in `verdict_moves`. A step after 5 waits only for the tasks its entry name
 | 2 | CRL-T140: list each CRL the store holds, a retrieved one included, once per result, by digest and header (done, CRL-065) | accepts more: a file refused by `report_bytes` before verifies |
 | 3 | LIMIT-T029: read the roots and CRLs once per verification (done) | no |
 | 4 | APPX-T013: count a bundle's members against the bundle's expansion cap (done) | rejects more, once the budget is gone: until then `decoded_bytes` refuses such a bundle first |
-| 4a | LIMIT-T036: read each candidate once per path search, and work at a step only on the issuers it tries (done; added on 2026-12-22, when the measurement for step 5 found it) | no |
-| 4b | LIMIT-T037: hold an RDP signature's certificate lists once for all its signers (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
+| 4a | LIMIT-T036: read each candidate once per path search, and work at a step only on the issuers it tries (done) | no |
+| 4b | LIMIT-T037: hold an RDP signature's certificate lists once for all its signers (done) | no |
 | 4c | LIMIT-T039: share one report of a signer's certificate among an RDP signature's signers (done) | no |
-| 4d | LIMIT-T038: check a CRL's signature under an issuer key once per verification (done; added on 2026-12-22, when the implementation of step 5 found it) | no |
+| 4d | LIMIT-T038: check a CRL's signature under an issuer key once per verification (done) | no |
 | 4e | LIMIT-T041: find a certificate's serial in a CRL without reading every entry for each offered path (done) | no |
 | 4f | LIMIT-T044: read a CRL whole once per verification, not again for each path search's result (done) | no |
 | 4g | LIMIT-T045: bound the CRL entries and extensions one failure's details hold (done) | accepts more: a file `report_bytes` refused for such an error verifies |
 | 4h | LIMIT-T046: read a CRL's issuingDistributionPoint once per verification, and compare two CRLs' bytes once (done) | no |
 | 4i | LIMIT-T018: read a certificate's distribution points once per verification, and match no more than 16 issuer-relative ones (done; the owner chose OpenSSL's cap on 2026-12-22) | rejects more: a certificate of more than 16 nameRelativeToCRLIssuer points fails its revocation check where a CRL with an issuingDistributionPoint is judged for it |
-| 4j | LIMIT-T048: prepare a path certificate's names once for a verification (done; added on 2026-12-22, when LIMIT-T018 found it) | no |
-| 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together (done; added on 2026-12-23, when LIMIT-T047 found it) | rejects more: a bundle whose signature parts, its packages' included, expand to more than 4 MiB together (APPX-001) |
-| 4l | LIMIT-T049: keep what a verification decodes and reports in lists with the room they need, and one report of each certificate (done; added on 2026-12-22, when the judges of LIMIT-T018 and LIMIT-T048 found it) | no |
-| 4m | LIMIT-T053: keep what a set-aside failure holds of its certificates in fewer octets (done, before step 4 of the redesigned result; added on 2026-12-23, when the scope check of LIMIT-T049 found it) | accepts more: a file that verifies under `--signatures any` and was refused only because a set-aside failure's certificates made its result too large (LIMIT-007; approved with the redesign, [limit-t043.md](limit-t043.md#rssig-accepts-more-in-one-way)). A later file of the same command can then be refused for `total_report_bytes` |
+| 4j | LIMIT-T048: prepare a path certificate's names once for a verification (done) | no |
+| 4k | LIMIT-T050: bound what is reported of an MSIX/AppX file's compressed signatures, a bundle's together (done) | rejects more: a bundle whose signature parts, its packages' included, expand to more than 4 MiB together (APPX-001) |
+| 4l | LIMIT-T049: keep what a verification decodes and reports in lists with the room they need, and one report of each certificate (done) | no |
+| 4m | LIMIT-T053: keep what a set-aside failure holds of its certificates in fewer octets (done, before step 4 of the redesigned result) | accepts more: a file that verifies under `--signatures any` and was refused only because a set-aside failure's certificates made its result too large (LIMIT-007; approved with the redesign, [limit-t043.md](limit-t043.md#rssig-accepts-more-in-one-way)). A later file of the same command can then be refused for `total_report_bytes` |
 | 4n | LIMIT-T052: charge a report for each nested signature set aside whole, one that does not parse or holds several SignerInfos (done; added on 2026-12-23, when LIMIT-T050 found it) | rejects more: a file with such a signature and a PKCS#9 countersignature, whose signatures and timestamps are more than 64 together |
 | 4o | LIMIT-T056: refuse a certificate whose issuer or subject is over 1 MiB, or of more than 16,384 fields, so that no file's signatures, certificates and CRLs hold more than the bound (done; added on 2026-12-23, when the judge of LIMIT-T052 found it) | rejects more: a file whose signature or timestamp token carries such a certificate (PATH-041) |
-| 4p | LIMIT-T058: bound what the namespaces and attributes of a package's or WSF's XML cost to read (added on 2026-12-23, when the restated bound of LIMIT-T056 was checked against the code). Before step 5, as `decoded_bytes` holds down today what a bundle's members expand to together, and without it one bundle multiplies that cost by its members, up to the 64 reports and the 256 MiB a bundle may declare. LIMIT-T027 does not wait for LIMIT-T059 (an MSI's directory) or LIMIT-T060 (the formats not measured): a file has one directory, and no counter holds its cost down today | not known until its fix is chosen |
+| 4p | LIMIT-T058: bound what the namespaces and attributes of a package's or WSF's XML cost to read (done). LIMIT-T027 does not wait for LIMIT-T059 (an MSI's directory) or LIMIT-T060 (the formats not measured): a file has one directory, and no counter holds its cost down today | rejects more (APPX-002, WSH-001) |
 | 4q | LIMIT-T061: judge a certificate's extensions without holding a list of their names, points, subtrees or mappings (done; added on 2026-12-24, when the scope check of LIMIT-T053 found it). Before step 5, as a signer certificate is judged before the path builder refuses one over its size, and only the budget's counters of octets bound how large it can be | no |
 | 4r | TEST-T062: fit the rows of the figure tests to the 1 MiB a certificate's name may take (added on 2026-12-24 by DOC-T052). Before step 5, which measures with `bundle_report_figures`: two kinds of its rows measure a refusal since PATH-041 | no |
 | 5 | LIMIT-T027: remove the budget's counters of work, keeping the count of 64 reports (decided) | accepts more |
@@ -608,6 +608,13 @@ moves in `verdict_moves`. A step after 5 waits only for the tasks its entry name
 | 10 | LIMIT-T033: the command line's limits (owner decision) | either way |
 | 11 | LIMIT-T035: figures of one structure that are no reference's (owner decision; the path length is decided: five) | either way |
 | 12 | LIMIT-T034: format caps against Microsoft's documentation, then osslsigncode, jsign and relic | no |
+
+**A condition of step 5, before `decoded_bytes` goes** (LIMIT-T058): what the
+XML of a bundle's members may cost together is bounded, or judged acceptable. LIMIT-T058
+bounds one reading of one document, not their sum. A bundle and its members may declare
+256 MiB, all of it XML, and a member's manifest is read twice: about 205 s by the bound,
+59 to 80 s by the costliest text measured ([the figures](../parser-bounds.md#what-reading-xml-costs)).
+POLICY-T004 could make it five readings, 512 s; APPX-T015 makes it one, 102 s.
 
 Steps 1 to 4f come first because the budget is the only bound on what they
 fix. LIMIT-T040 is the owner's and is no step: one search's CRL checks stay

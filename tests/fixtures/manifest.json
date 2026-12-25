@@ -23016,6 +23016,245 @@
       "cases": [
         "path-026-a-purpose-of-65-octets-is-given-by-length-and-digest"
       ]
+    },
+    {
+      "file": "good-appx-xml-attributes.msix",
+      "sha256": "74b301ca74bd7225168a9ac2f36b6652f9fea30efde4c5ac481b98f75fd9b450",
+      "bytes": 4558,
+      "description": "Synthetic signed package whose manifest has one element of 876 attributes, the most the limit of APPX-002 allows for names of three letters. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-002-attributes",
+        "appx-002-attributes-integrity-only"
+      ]
+    },
+    {
+      "file": "bad-appx-xml-attributes-over.msix",
+      "sha256": "5b89bf5b274c1f42f0e741539553de553709050af983d44dcaeac1fe49b1095a",
+      "bytes": 4562,
+      "description": "The same package with one attribute more, which the limit of APPX-002 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "paired_good": "good-appx-xml-attributes.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-002-attributes-over",
+        "appx-002-attributes-over-integrity-only",
+        "appx-002-any-attributes-over"
+      ]
+    },
+    {
+      "file": "good-appx-xml-namespaces.msix",
+      "sha256": "13ba8ddefef5f18a4c56779f46a4fd88e084a3053a871c1229f52f5910154453",
+      "bytes": 3151,
+      "description": "Synthetic signed package whose manifest declares 102 namespaces beside its own above 200 elements that declare one each, the most the limit of APPX-002 allows there. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-002-namespaces"
+      ]
+    },
+    {
+      "file": "bad-appx-xml-namespaces-over.msix",
+      "sha256": "ce2b48aedfe7d82b55dcbf152a9ff0b3190e9722898cd1cf8730170d75260e57",
+      "bytes": 3154,
+      "description": "The same package with one namespace more, which the limit of APPX-002 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "paired_good": "good-appx-xml-namespaces.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-002-namespaces-over"
+      ]
+    },
+    {
+      "file": "good-appx-xml-long-names.msix",
+      "sha256": "286f7571eaf6bbd4d97e282399f2ee401986ebac1a08ae2ffcffc52d64a50ad8",
+      "bytes": 3253,
+      "description": "Synthetic signed package whose manifest has 2,856 elements of two attributes of one local name in two namespaces whose names, of 32,000 octets, differ in the last: the most the limit of APPX-002 allows. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-002-long-names"
+      ]
+    },
+    {
+      "file": "bad-appx-xml-long-names-over.msix",
+      "sha256": "c5c33eccd40afc1e0f5841d399d6c8a33724987373778c56fb0c727090930ca8",
+      "bytes": 3251,
+      "description": "The same package with one element more, which the limit of APPX-002 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "paired_good": "good-appx-xml-long-names.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-002-long-names-over"
+      ]
+    },
+    {
+      "file": "bad-appxbundle-xml-manifest.msixbundle",
+      "sha256": "3c35eee16647d41caefe79ba4caa67d15eb2f0087656e3c799d4a3b1b64341a0",
+      "bytes": 12084,
+      "description": "Synthetic signed bundle whose own manifest declares 104 namespaces beside its own above 200 Resource elements that declare one each, over the limit of APPX-002; its package is within it. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "paired_good": "good.msixbundle",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-002-bundle-manifest-over"
+      ]
+    },
+    {
+      "file": "bad-appxbundle-xml-member.msixbundle",
+      "sha256": "3cd2da403b7ae4f6dea12ae421ec84c9a4d235622d7a2f2f984268c7da91ff44",
+      "bytes": 6221,
+      "description": "Synthetic signed bundle of the package bad-appx-xml-namespaces-over.msix, whose manifest is over the limit of APPX-002; the bundle's own is within it. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "paired_good": "good.msixbundle",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-002-bundle-member-over"
+      ]
+    },
+    {
+      "file": "good-wsh-xml-attributes.wsf",
+      "sha256": "6ae2226d30f0b87a456e64190309f9c7b24c1584fe90fef4b034312bf8e53bac",
+      "bytes": 13001,
+      "description": "Inert signed WSF with one element of 1,585 attributes, the most the limit of WSH-001 allows for names of three letters. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/wsh_fixtures.rs::regenerate_wsh_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "wsh-001-attributes"
+      ]
+    },
+    {
+      "file": "bad-wsh-xml-attributes.wsf",
+      "sha256": "4bd752df96a0f877185bb67aa8e06e7a3b5e079558ee9f0a2006950cf99e97eb",
+      "bytes": 13008,
+      "description": "The same script with one attribute more, signed too, which the limit of WSH-001 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/wsh_fixtures.rs::regenerate_wsh_fixtures",
+      "paired_good": "good-wsh-xml-attributes.wsf",
+      "license": "Apache-2.0",
+      "cases": [
+        "wsh-001-attributes-over",
+        "wsh-001-attributes-over-integrity-only",
+        "wsh-001-any-attributes-over"
+      ]
+    },
+    {
+      "file": "good-wsh-xml-prefix.wsf",
+      "sha256": "3ed656eac09bc3bf42bc49c23be17fb1403f31f75dbd30a263ca48b01889665c",
+      "bytes": 11905,
+      "description": "Inert signed WSF with one element of 909 attributes of the prefix xml, whose namespace no text declares: the most the limit of WSH-001 allows for names of three letters. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/wsh_fixtures.rs::regenerate_wsh_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "wsh-001-xml-prefix"
+      ]
+    },
+    {
+      "file": "bad-wsh-xml-prefix.wsf",
+      "sha256": "8095d251ccccb6bdd8614360522b745d9d95c4f2aac343a780bc1fd2a9a48171",
+      "bytes": 11916,
+      "description": "The same script with one attribute more, signed too, which the limit of WSH-001 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/wsh_fixtures.rs::regenerate_wsh_fixtures",
+      "paired_good": "good-wsh-xml-prefix.wsf",
+      "license": "Apache-2.0",
+      "cases": [
+        "wsh-001-xml-prefix-over"
+      ]
+    },
+    {
+      "file": "bad-wsh-xml-malformed-cms.wsf",
+      "sha256": "7dee8935bc8385b6fe2ada631eb83dd62423876c8450a53000a9a4609d36c14a",
+      "bytes": 11164,
+      "description": "The element of bad-wsh-xml-attributes.wsf with a signature of two octets that is no CMS: the limit of WSH-001 is asked before the signature is read. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/wsh_fixtures.rs::regenerate_wsh_fixtures",
+      "paired_good": "good-wsh-xml-attributes.wsf",
+      "license": "Apache-2.0",
+      "cases": [
+        "wsh-001-over-before-the-signature-is-read"
+      ]
+    },
+    {
+      "file": "good-wsh-xml-declaration.wsf",
+      "sha256": "3961d102f20131ef64f79c42fe68dfcae6f0a5fc5770fa2ac818e526f6bc3ffd",
+      "bytes": 1978,
+      "description": "Inert signed WSF that opens with <?XML version=\"1.0\" standalone=\"yes\" ?>, in capitals as Microsoft documents it (WSH-001). Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/wsh_fixtures.rs::regenerate_wsh_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "wsh-001-declaration-in-capitals"
+      ]
+    },
+    {
+      "file": "fuzz-xml-steps-one-name.xml",
+      "sha256": "4c5bb0658bb8efcd71fdf868ca18b725d78e2c61e8779aca0ef8f23ce98544a2",
+      "bytes": 580,
+      "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: 60 attributes of three prefixes for one namespace name, two comparisons for each pair of them, which a count of one falls short of. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: read and counted. Inert XML text.",
+      "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-xml-steps-repeated-default.xml",
+      "sha256": "df1e2d90a3ecd8edbb643323c7450bf46de6f005b735811b0d0929158db7aad1",
+      "bytes": 1489,
+      "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: a hundred default namespaces declared in one tag, all of which the parser keeps, above look-ups that walk past them, which a count of one for each prefix falls short of. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: read and counted. Inert XML text.",
+      "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-xml-steps-xml-declared.xml",
+      "sha256": "c0478a8cd5f058d8a68d24216ce1d897816585ccbac4043c4831afd78c0a4478",
+      "bytes": 1545,
+      "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: the same above an element that declares the prefix xml alone, which the parser does not keep, so that it has its parent's namespaces. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: read and counted. Inert XML text.",
+      "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-xml-steps-declared-again.xml",
+      "sha256": "78fafafdabfbac2e287070a181f13731164889bd47f96c291c0aba91f35bf891",
+      "bytes": 4235,
+      "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: 60 prefixes declared again on each of five levels, each of which the parser looks for among those of the element, which a count of the namespaces in scope alone falls short of. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: read and counted. Inert XML text.",
+      "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-xml-steps-after-xml.xml",
+      "sha256": "eddb53c8ebf570ff74684ef4793cad8071d67f6e865993dd0ed2b34bb2b011ab",
+      "bytes": 3515,
+      "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: sixty declarations of the prefix xml in one tag, which cost the parser nothing and at which a count under a small limit may stop, then an element of 80 attributes, which such a count must not leave out. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: read and counted. Inert XML text.",
+      "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-xml-steps-after-xml-and-another.xml",
+      "sha256": "2299a79747a5902842b21a0876806c4744bfd24f6ae0777f623b103526141c4c",
+      "bytes": 3527,
+      "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: the same with another declaration at the end of that tag. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: read and counted. Inert XML text.",
+      "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-xml-steps-lengths.xml",
+      "sha256": "72a2fc08eb59bf72ce8dd1870aad9ade4a7363e04a43b49e9ed76603aa2cbefb",
+      "bytes": 3029,
+      "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: names, prefixes and namespace names of 30 to 65 octets, a prefix declared again and shadowed below each. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: read and counted. Inert XML text.",
+      "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-xml-steps-prefixes.xml",
+      "sha256": "453be52c5d54058218aef36e9a2a9920508d53517ae7662ba483b4c53a63e2f2",
+      "bytes": 305,
+      "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: the prefix xml and its likes, attributes of it before a plain one, an instruction that holds what ends markup, a namespace as long as that of xml, names of two- and four-octet letters, and white space round =. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: read and counted. Inert XML text.",
+      "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
+      "license": "Apache-2.0"
+    },
+    {
+      "file": "fuzz-xml-steps-refused.xml",
+      "sha256": "b7c9c5444f1dfaa12056e6846c20eea097e432547369e713f2e8634614a8697c",
+      "bytes": 183,
+      "description": "LIMIT-T058 fuzz-only xml_steps seed, read by no case: names of two colons or of none on a side, white space that is none to XML, and a repeated xmlns. Intended outcome, pinned by the_fuzz_seeds_reach_the_count in engine/src/tests/xml_shapes.rs: refused by the parser. Inert XML text.",
+      "generator": "engine/src/tests/xml_shapes.rs::regenerate_xml_step_seeds",
+      "license": "Apache-2.0"
     }
   ]
 }

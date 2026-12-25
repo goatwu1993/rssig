@@ -579,3 +579,32 @@ fn appx_001_bundle_signatures_over_4_mib_together_are_refused() {
         }
     }
 }
+
+/// APPX-002: the limit holds for the bundle's own manifest and for that of
+/// its package, which the error then names.
+#[test]
+fn appx_002_the_manifests_of_a_bundle_and_its_package_are_limited() {
+    for (file, package) in [
+        ("bad-appxbundle-xml-manifest.msixbundle", None),
+        ("bad-appxbundle-xml-member.msixbundle", Some("neutral.appx")),
+    ] {
+        for mode in [TRUSTED, INTEGRITY] {
+            let out = run_fixture(file, mode);
+            expect_failure(
+                &out,
+                1,
+                "invalid_appx",
+                "Invalid MSIX/AppX package",
+                Some("appx"),
+                None,
+            );
+            let error = &out.json["results"][0]["error"];
+            assert_eq!(
+                error["message"],
+                "XML takes too many namespace and attribute comparisons to read"
+            );
+            let named = error["details"].get("bundle_package");
+            assert_eq!(named.and_then(|name| name.as_str()), package, "{file}");
+        }
+    }
+}
