@@ -929,9 +929,23 @@ fn a_version_1_root_is_loaded_and_anchors_the_chain() {
     assert_eq!(trust["revocation"]["status"], "good");
 }
 
+/// TRUST-003 and PATH-045 (PATH-T052): a root that carries an issuerUniqueID,
+/// `root.der` with the field added, is loaded and anchors the chain.
+#[test]
+fn a_root_with_a_unique_identifier_is_loaded_and_anchors_the_chain() {
+    let mut root = fixture_certificate("root-unique-id.der").tbs_certificate;
+    assert!(root.issuer_unique_id.take().is_some());
+    assert_eq!(root, fixture_certificate("root.der").tbs_certificate);
+    let out = loaded("fixtures/root-unique-id.der", "fixtures/good.crl");
+    expect_success(&out);
+    let signature = &out.json["results"][0]["signatures"][0];
+    assert_eq!(signature["chain_trusted"], true);
+    assert_eq!(signature["trust"]["revocation"]["status"], "good");
+}
+
 /// TRUST-003 (TRUST-T004): roots that decode as X.509 but break the path
 /// builder's reading are refused at load as `UnsupportedAnchor`: a version
-/// 3 root that carries an issuerUniqueID, one that repeats BasicConstraints
+/// 3 root that repeats BasicConstraints
 /// (an extension the builder remembers, PATH-014) and a version-less one
 /// that keeps its extensions after its key. Each is `root.der` with that one
 /// change, and decodes, so the refusal is the anchor reading's.
@@ -939,9 +953,6 @@ fn a_version_1_root_is_loaded_and_anchors_the_chain() {
 fn roots_the_builder_cannot_read_are_refused_at_load() {
     use x509_cert::certificate::Version;
     let good = fixture_certificate("root.der").tbs_certificate;
-    let unique = fixture_certificate("root-unique-id.der").tbs_certificate;
-    assert!(unique.issuer_unique_id.is_some() && unique.version == Version::V3);
-    assert_eq!(unique.extensions, good.extensions);
     let repeated = fixture_certificate("root-duplicate-extension.der").tbs_certificate;
     let extensions = repeated.extensions.unwrap();
     let basic = |e: &&x509_cert::ext::Extension| e.extn_id.to_string() == "2.5.29.19";
@@ -950,11 +961,7 @@ fn roots_the_builder_cannot_read_are_refused_at_load() {
     let versionless = fixture_certificate("root-v1-extensions.der").tbs_certificate;
     assert_eq!(versionless.version, Version::V1);
     assert_eq!(versionless.extensions, good.extensions);
-    for file in [
-        "root-unique-id.der",
-        "root-duplicate-extension.der",
-        "root-v1-extensions.der",
-    ] {
+    for file in ["root-duplicate-extension.der", "root-v1-extensions.der"] {
         refused(file, "--roots", Some(1));
         rejected(file, "--roots", "unsupported trust anchor");
     }

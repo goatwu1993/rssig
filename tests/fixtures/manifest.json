@@ -13013,6 +13013,39 @@
       ]
     },
     {
+      "file": "good-path-unique-ids.exe",
+      "sha256": "3dbee5668929b34c6f066ee65357bafcebd9554123d16c9fa9f51f596ec2654d",
+      "bytes": 2216,
+      "description": "PATH-T052 signed inert PE; good-path-basic.exe with an issuerUniqueID and a subjectUniqueID of three bits added to both its signer and its intermediate. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: accepted, the fields ignored (PATH-045).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-045-good-unique-ids-in-signer-and-intermediate",
+        "path-045-bad-revoked-signer-with-unique-ids"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-unique-id-unused-bits.exe",
+      "sha256": "3fe35ba19f9a786344f8886684718f061d808602a208e81711e928f430d48050",
+      "bytes": 2200,
+      "description": "PATH-T052 signed inert PE; good-path-basic.exe with an issuerUniqueID added to its signer that has a bit set among its five unused bits, which is not DER (X.690 section 11.2.1). Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_chain_invalid at certificate_chain (PATH-045).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-045-bad-leaf-unique-id-unused-bits"
+      ]
+    },
+    {
       "file": "bad-path-ca-no-aki.exe",
       "sha256": "7cdcefa6cfadf6d5c017f73d554a091d850a3ad9710b45ac8a0b4a1c2c1caf97",
       "bytes": 2168,
@@ -15457,7 +15490,7 @@
       "file": "root-unique-id.der",
       "sha256": "0bf6894d27082f702c91f95fa4b5f52593873fa0a9db2304a38e32ca5285ec99",
       "bytes": 366,
-      "description": "root.der with an issuerUniqueID added; decodes but is an unsupported trust anchor (TRUST-003). Self-signature intentionally unchanged.",
+      "description": "root.der with an issuerUniqueID added; read as an anchor, the field ignored (PATH-045, TRUST-003). Self-signature intentionally unchanged and not checked for configured anchors.",
       "provenance": {
         "kind": "synthetic",
         "source": "Repository root.der/good.crl/forged.crl; deterministic PEM wrapping and narrow byte mutations, no external signing tools.",

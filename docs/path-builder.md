@@ -14,7 +14,7 @@ right is asked of two independent corpora, each run through both builders:
 found a difference between the builders. PKITS found where both depart from
 RFC 5280: issuers found by exact names only (PATH-037 now finds them by
 OpenSSL's name comparison), no time before 1970 (PATH-T041), and the departures already listed here (PATH-T034,
-PATH-T036, PATH-T052). It found no path accepted that it rejects: with rssig's policy
+PATH-T036, and the unique identifiers, which PATH-045 now reads). It found no path accepted that it rejects: with rssig's policy
 processing (PATH-027) and without the name forms rssig does not process, the
 results PKITS gives such an application are rssig's.
 
@@ -22,13 +22,13 @@ The builder is rssig's own code. It is organised around RFC 5280 section 6.1
 and rssig's rules, and matches webpki 0.103.16 exactly, including where
 webpki departs from RFC 5280: the switch changed no result. Each departure
 that a later task decides is marked in the code with that task's ID
-(PATH-T034, PATH-T036), except the refusal of issuerUniqueID and
-subjectUniqueID (PATH-T052), which is not marked yet. Some rules depart
+(PATH-T034, PATH-T036). Some rules depart
 from webpki on purpose, each a [predicted difference](glossary.md) of the
-path differential and a variant of its `PredictedDifference`. One reads a
-certificate otherwise: a critical policy extension is let through
+path differential and a variant of its `PredictedDifference`. Two read a
+certificate otherwise: a unique identifier is read and ignored (PATH-045),
+where webpki refuses it (`TrailingData`), and a critical policy extension is let through
 (PATH-027), for rssig's check to process, where webpki rejects it
-(`UnsupportedCriticalExtension`); it is a `Reading` of a certificate
+(`UnsupportedCriticalExtension`); each is a `Reading` of a certificate
 (`cert.rs`), told apart by `PredictedDifference::of`. The others are
 name-constraint rules of the search that webpki does not have (PATH-022,
 PATH-023, PATH-036): an empty subtree list or none, a dNSName constraint with
@@ -103,7 +103,7 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | Only version 3 is read (`UnsupportedCertVersion`) | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T034) | `cert.rs`, `version3` |
 | The serial number is any INTEGER | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T034) | `cert.rs`, `lenient_certificate_serial_number` |
 | The TBSCertificate's signature algorithm equals the outer one, octet for octet | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | `cert.rs`, `Cert::from_input` (`SignatureAlgorithmMismatch`) |
-| issuer, validity, subject and subjectPublicKeyInfo are each a SEQUENCE; only `[3]` extensions may follow (issuerUniqueID and subjectUniqueID are refused) | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T052) | `cert.rs`, `Cert::from_input` |
+| issuer, validity, subject and subjectPublicKeyInfo are each a SEQUENCE; only unique identifiers, read and ignored, and `[3]` extensions may follow | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields), [PATH-045](path.md#path-045-a-unique-identifier-in-a-certificate-or-root-is-read-and-ignored) | `cert.rs`, `Cert::from_input` (which refuses a unique identifier: a predicted difference) |
 | Each extension is SEQUENCE { OID, BOOLEAN DEFAULT FALSE (0x00 or 0xff), OCTET STRING }; an empty list is read | [PATH-018](path.md#path-018-an-extension-is-read-with-an-explicit-false-as-not-critical) | `x509.rs`, `Extension::from_der`; `der.rs`, `bool::from_der`, `nested_of_mut` |
 | keyUsage, subjectAltName, basicConstraints, nameConstraints, cRLDistributionPoints and extKeyUsage are read; each may occur once (`ExtensionValueInvalid`) | [PATH-014](path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path) | `x509.rs`, `set_extension_once`; `cert.rs`, `remember_cert_extension` |
 | Each of those but keyUsage holds one SEQUENCE and nothing more | [PATH-013](path.md#path-013-a-path-certificate-whose-extension-does-not-decode-fails-the-path) | `cert.rs`, `remember_cert_extension` |

@@ -10,7 +10,7 @@
 //! webpki departs from RFC 5280 (every such place names the task that will
 //! decide it), but for the rules rssig decided otherwise on purpose: the
 //! path differential's predicted differences (PATH-027, PATH-022, PATH-023,
-//! PATH-036, PATH-037, PATH-039, PATH-044), which `Reading::Webpki` undoes. Each rule,
+//! PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), which `Reading::Webpki` undoes. Each rule,
 //! with the decision entry that owns it and the webpki source it was matched against, is
 //! listed in `docs/path-builder.md`.
 //!
@@ -138,6 +138,18 @@ pub(crate) fn anchors_hold_no_usage(root: &[u8]) {
     } = Anchor::read(root).unwrap();
 }
 
+/// Each of `roots` as an anchor, read as `reading` does; the first that does
+/// not read fails them all.
+fn anchors<'a>(roots: &'a [CertificateDer<'static>], reading: Reading) -> Result<Vec<Anchor<'a>>> {
+    roots
+        .iter()
+        .map(|root| {
+            Anchor::read_as(root.as_ref(), reading)
+                .map_err(|e| anyhow::anyhow!("unsupported configured trust anchor: {}", e.text()))
+        })
+        .collect()
+}
+
 impl PathBuilder for Rssig {
     type Signer<'a> = Cert<'a>;
     type Anchors<'a> = Vec<Anchor<'a>>;
@@ -147,14 +159,7 @@ impl PathBuilder for Rssig {
     }
 
     fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>> {
-        roots
-            .iter()
-            .map(|root| {
-                Anchor::read(root.as_ref()).map_err(|e| {
-                    anyhow::anyhow!("unsupported configured trust anchor: {}", e.text())
-                })
-            })
-            .collect()
+        anchors(roots, Reading::Rssig)
     }
 
     fn search(
@@ -176,9 +181,8 @@ impl PathBuilder for Rssig {
 
 /// Test-only: rssig's builder with every predicted difference from webpki
 /// 0.103.16 undone (`Reading::Webpki`): the path differential's prediction
-/// of what webpki does (`differential.rs`). It reads roots as rssig's
-/// builder does, since no predicted difference touches how an anchor is
-/// read; its search applies an anchor's name constraints as webpki does
+/// of what webpki does (`differential.rs`). It refuses a root that carries a
+/// unique identifier, as webpki does (PATH-045); its search applies an anchor's name constraints as webpki does
 /// (PATH-022, PATH-023).
 #[cfg(feature = "path-differential")]
 pub(crate) struct Prediction;
@@ -193,7 +197,7 @@ impl PathBuilder for Prediction {
     }
 
     fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>> {
-        Rssig::anchors(roots)
+        anchors(roots, Reading::Webpki)
     }
 
     fn search(
@@ -244,6 +248,74 @@ pub(crate) fn readings(
         Cert::read(der).map(|_| ()),
         Cert::read_as(der, Reading::Webpki).map(|_| ()),
     )
+}
+
+/// Test-only: `der`, a certificate, without its `[1]` and `[2]` fields, which
+/// are its issuerUniqueID and subjectUniqueID; `None` when it has neither, or
+/// is not read so far.
+#[cfg(any(
+    feature = "path-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+fn without_unique_identifiers(der: &[u8]) -> Option<Vec<u8>> {
+    let element = |tag: u8, body: &[u8]| {
+        let [high, low] = u16::try_from(body.len()).ok()?.to_be_bytes();
+        Some(match body.len() {
+            0..=0x7f => [&[tag, low], body].concat(),
+            0x80..=0xff => [&[tag, 0x81, low], body].concat(),
+            _ => [&[tag, 0x82, high, low], body].concat(),
+        })
+    };
+    let mut outer = Reader::new(Reader::new(der).expect(SEQUENCE).ok()?);
+    let mut tbs = Reader::new(outer.expect(SEQUENCE).ok()?);
+    let (mut kept, mut found) = (Vec::new(), false);
+    while !tbs.at_end() {
+        let (tag, value) = tbs.tlv().ok()?;
+        if matches!(
+            tag,
+            reader::CONTEXT_1_PRIMITIVE | reader::CONTEXT_2_PRIMITIVE
+        ) {
+            found = true;
+        } else {
+            kept.extend(element(tag, value)?);
+        }
+    }
+    if !found {
+        return None;
+    }
+    let mut body = element(SEQUENCE, &kept)?;
+    body.extend_from_slice(outer.read_to_end());
+    element(SEQUENCE, &body)
+}
+
+/// Test-only: `roots` as webpki 0.103.16 can read them: one that carries a
+/// unique identifier, which webpki refuses (PATH-045), stands without it. The
+/// stand-in has the root's name, key and name constraints, all an anchor is
+/// (PATH-011).
+#[cfg(any(
+    feature = "path-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+pub(crate) fn webpki_roots<'a>(
+    roots: &'a [CertificateDer<'static>],
+) -> alloc::borrow::Cow<'a, [CertificateDer<'static>]> {
+    let mut stand_ins = alloc::borrow::Cow::Borrowed(roots);
+    for (at, root) in roots.iter().enumerate() {
+        if let Some(der) = without_unique_identifiers(root.as_ref()) {
+            stand_ins.to_mut()[at] = CertificateDer::from(der);
+        }
+    }
+    stand_ins
+}
+
+/// Test-only: whether `root` reads otherwise as rssig's builder reads an anchor
+/// than as webpki 0.103.16 does: it carries a unique identifier (PATH-045),
+/// the one rule of a certificate's reading that touches a root, so the path
+/// differential compares webpki's reading with `Prediction`'s.
+#[cfg(feature = "path-differential")]
+pub(crate) fn root_reads_otherwise(root: &[u8]) -> bool {
+    let read = |reading| Anchor::read_as(root, reading).map(|_| ());
+    read(Reading::Rssig) != read(Reading::Webpki)
 }
 
 /// Test-only: each certificate of a search under whose name-constraint rule

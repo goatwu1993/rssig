@@ -207,7 +207,7 @@ full CRL alone still clears it
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
 decided otherwise on purpose (the predicted differences: PATH-022, PATH-023,
-PATH-027, PATH-036, PATH-037, PATH-039, PATH-044); its rules, and the entries that own
+PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045); its rules, and the entries that own
 them, are in [path builder](path-builder.md). A root's or intermediate's nameConstraints
 with neither subtree list, or a list with no subtree, fails every path it
 is on, and a dNSName constraint with a leading period fails a path where a
@@ -255,8 +255,7 @@ ASCII case and ASCII white space folded, string types compared as text, a SET
 OF in any order; a non-ASCII letter in another case is another name, where RFC
 5280 section 7.1 would fold it
 ([PATH-037](path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names)). A certificate is not read when its
-validity begins before 1970 (PATH-T041) or it carries an issuerUniqueID or
-subjectUniqueID (PATH-T052). A certificate or CRL is not read when an OID in its
+validity begins before 1970 (PATH-T041). A certificate or CRL is not read when an OID in its
 algorithms, names or extension ids is no DER OID (a padded arc:
 [PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)),
 nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than three or

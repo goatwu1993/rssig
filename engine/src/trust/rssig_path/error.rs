@@ -297,6 +297,13 @@ pub(crate) struct UnsupportedSignatureAlgorithmForPublicKeyContext {
 }
 
 impl PathError {
+    /// Whether what follows a certificate's key is no `[3]` extensions: how
+    /// webpki 0.103.16 refuses a unique identifier (PATH-045).
+    #[cfg(feature = "path-differential")]
+    pub(crate) fn is_no_extensions(&self) -> bool {
+        *self == Self::TrailingData(Structure::CertificateExtensions)
+    }
+
     /// How specific a failure is: a search keeps the first failure of the
     /// highest rank across every candidate. webpki 0.103.16 `error.rs`,
     /// `rank`, value for value, but for rssig's own failures, which webpki

@@ -702,8 +702,8 @@ fn each_tbs_field_must_be_a_sequence() {
 
 #[test]
 fn nothing_but_extensions_may_follow_the_key() {
-    // issuerUniqueID `[1]`: not `[3]`.
-    signer_changed(|leaf| leaf.after_spki = tlv(0x81, &[0, 1]))
+    // `[4]`: neither a unique identifier (PATH-045) nor `[3]`.
+    signer_changed(|leaf| leaf.after_spki = tlv(0x84, &[0, 1]))
         .signer_fails(PathError::TrailingData(Structure::CertificateExtensions));
     // Anything after the extensions.
     signer_changed(|leaf| leaf.after_extensions = vec![0x05, 0x00]).signer_fails(
@@ -728,6 +728,105 @@ fn nothing_but_extensions_may_follow_the_key() {
         leaf.after_spki = tlv(0xa3, &tlv(0x31, &[]));
     })
     .signer_fails(PathError::TrailingData(Structure::Extension));
+}
+
+/// PATH-045: what may stand between the key and the extensions, for a signer
+/// and for a configured root. webpki refuses each, as the differential
+/// predicts wherever these are read (`Chain::run_in`, `compare_anchors`).
+#[test]
+fn unique_identifiers_are_optional_bit_strings_in_order() {
+    let issuer = |value: &[u8]| tlv(0x81, value);
+    let subject = |value: &[u8]| tlv(0x82, value);
+    let one: &[u8] = &[0, 1];
+    let no_extensions = PathError::TrailingData(Structure::CertificateExtensions);
+    let cases: Vec<(Vec<u8>, Option<PathError>)> = vec![
+        (issuer(one), None),
+        (subject(one), None),
+        ([issuer(one), subject(one)].concat(), None),
+        // An empty BIT STRING, and seven unused bits, all zero.
+        (issuer(&[0]), None),
+        (subject(&[7, 0x80]), None),
+        // Out of order, and repeated.
+        (
+            [subject(one), issuer(one)].concat(),
+            Some(no_extensions.clone()),
+        ),
+        (
+            [issuer(one), issuer(one)].concat(),
+            Some(no_extensions.clone()),
+        ),
+        (
+            [subject(one), subject(one)].concat(),
+            Some(no_extensions.clone()),
+        ),
+        // Constructed, as a BER BIT STRING may be and a DER one is not.
+        (tlv(0xa1, &tlv(0x03, one)), Some(no_extensions.clone())),
+        (tlv(0xa2, &tlv(0x03, one)), Some(no_extensions)),
+        // No BIT STRING: no octet, unused bits of no octet, eight of them,
+        // and one that is set.
+        (issuer(&[]), Some(PathError::BadDer)),
+        (issuer(&[1]), Some(PathError::BadDer)),
+        (issuer(&[8, 0]), Some(PathError::BadDer)),
+        (issuer(&[7, 0xc0]), Some(PathError::BadDer)),
+        (
+            [issuer(one), subject(&[1, 1])].concat(),
+            Some(PathError::BadDer),
+        ),
+        // A length that is not the shortest.
+        (vec![0x81, 0x81, 0x02, 0, 1], Some(PathError::BadDer)),
+    ];
+    for (fields, error) in cases {
+        let signer = signer_changed(|leaf| leaf.after_spki = fields.clone());
+        let mut root = Forged::ca("root", 1, "root", 1);
+        root.after_spki = fields.clone();
+        let mut under = signer_changed(|_| {});
+        under.roots = vec![root.der()];
+        // No version field: read as version 1, which has no such field.
+        root.version = Vec::new();
+        root.extensions = None;
+        assert_eq!(
+            Anchor::read(&root.der()).err(),
+            Some(PathError::BadDer),
+            "{fields:02x?}"
+        );
+        match error {
+            None => {
+                signer.accepts(&[0]);
+                under.accepts(&[0]);
+            }
+            Some(error) => {
+                signer.signer_fails(error.clone());
+                assert!(
+                    matches!(under.run(), Outcome::Anchors(text) if text.ends_with(error.text().as_str())),
+                    "{fields:02x?}"
+                );
+            }
+        }
+    }
+}
+
+/// PATH-045: a candidate issuer that carries the fields is read, and its
+/// signature covers them: signed without them, it fails.
+#[test]
+fn a_signature_covers_the_unique_identifiers() {
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let root = Forged::ca("root", 1, "root", 1);
+    let plain = Forged::ca("issuer", 2, "root", 1);
+    let mut unique = plain.clone();
+    unique.after_spki = tlv(0x81, &[0, 1]);
+    let mut chain = Chain::new(&leaf, &[&unique], &root);
+    chain.accepts(&[0]);
+    // The fields added after the issuer signed.
+    let signature = |der: &[u8]| {
+        let parts = crate::der::one(der, 0x30).unwrap().children().unwrap();
+        parts[2].full.to_vec()
+    };
+    chain.candidates = vec![forge::seq(&[
+        unique.tbs(),
+        unique.outer_algorithm.clone(),
+        signature(&plain.der()),
+    ])];
+    assert!(matches!(chain.run(), Outcome::Failed(..)));
 }
 
 #[test]

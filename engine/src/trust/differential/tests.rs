@@ -848,6 +848,115 @@ fn a_critical_policy_extension_is_the_predicted_difference() {
     }
 }
 
+/// PATH-045: a unique identifier is the predicted difference of its own name,
+/// where rssig reads the certificate and where it refuses the field, and
+/// beside a critical policy extension, which webpki does not come to. One out
+/// of order is refused alike, so it is none.
+#[test]
+fn a_unique_identifier_is_a_predicted_difference() {
+    let unique = Some(PredictedDifference::UniqueIdentifier);
+    for (field, expected) in [
+        (forge::tlv(0x81, &[0, 1]), unique),
+        (forge::tlv(0x82, &[0, 1]), unique),
+        (forge::tlv(0x81, &[1, 1]), unique),
+        (
+            [forge::tlv(0x82, &[0, 1]), forge::tlv(0x81, &[0, 1])].concat(),
+            None,
+        ),
+        (forge::tlv(0x84, &[0, 1]), None),
+    ] {
+        for certificate in [
+            Forged::leaf("publisher", 3, "issuer", 2),
+            Forged::ca("issuer", 2, "root", 1),
+            Forged::ca("issuer", 2, "root", 1).with(critical_policies()),
+        ] {
+            let mut certificate = certificate;
+            certificate.after_spki = field.clone();
+            assert_eq!(
+                PredictedDifference::of(&certificate.der()),
+                expected,
+                "{field:02x?}"
+            );
+        }
+    }
+}
+
+/// PATH-045: webpki must refuse a root that carries a unique identifier as
+/// predicted, as it is loaded and before a search; and the search under it is
+/// compared with rssig's builder itself, webpki having the root without the
+/// field, so that a planted difference panics there.
+#[test]
+fn a_root_with_a_unique_identifier_is_refused_as_predicted_and_searched_without_it() {
+    let mut root = Forged::ca("root", 1, "root", 1);
+    root.after_spki = [forge::tlv(0x81, &[0, 1]), forge::tlv(0x82, &[0, 1])].concat();
+    let der = root.der();
+    let read = super::super::rssig_path::read_anchor(&der);
+    assert!(read.is_ok());
+    assert_eq!(panic_of(|| compare_root::<Webpki, _>(&der, &read)), None);
+    assert_difference(
+        panic_of(|| compare_root::<Rssig, _>(&der, &read)),
+        "reading the root being loaded",
+    );
+    let roots = [CertificateDer::from(der)];
+    let first = Rssig::anchors(&roots);
+    assert_eq!(
+        panic_of(|| compare_anchors::<Webpki, _>(&roots, &first)),
+        None
+    );
+    assert_difference(
+        panic_of(|| compare_anchors::<Rssig, _>(&roots, &first)),
+        "reading the anchors, one with a unique identifier",
+    );
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let mut other = ca.clone();
+    other.serial = forge::tlv(0x02, &[78]);
+    let mut chain = inputs(&leaf, &[&ca, &other]);
+    chain.roots = vec![roots[0].to_vec()];
+    assert_eq!(
+        compared::<Webpki>(&chain, &|_| Ok(()), &Budget::default()),
+        (None, Some(Compared::Accepted))
+    );
+    assert_difference(
+        compare::<Reordered>(&chain, &|_| Err(PathRejection::Revoked), &Budget::default()),
+        "candidate 0 is",
+    );
+}
+
+/// PATH-045: the stand-in webpki searches under is the root without the
+/// fields and nothing else, whatever length form its elements take.
+#[test]
+fn a_root_stands_without_its_unique_identifiers_alone() {
+    use super::super::rssig_path::webpki_roots;
+    for value in [0, 100, 200, 300] {
+        let mut root = Forged::ca("root", 1, "root", 1).with(forge::extension(
+            &[0x2a, 0x03],
+            false,
+            &forge::tlv(0x04, &alloc::vec![7; value]),
+        ));
+        let plain = [CertificateDer::from(root.der())];
+        assert!(matches!(
+            webpki_roots(&plain),
+            alloc::borrow::Cow::Borrowed(_)
+        ));
+        root.after_spki = [
+            forge::tlv(0x81, &[0, 1]),
+            forge::tlv(0x82, &alloc::vec![0; 200]),
+        ]
+        .concat();
+        let unique = [plain[0].clone(), CertificateDer::from(root.der())];
+        let stand_ins = webpki_roots(&unique);
+        assert_eq!(stand_ins[0], plain[0]);
+        let parts = |der: &[u8]| -> Vec<Vec<u8>> {
+            let outer = crate::der::one(der, 0x30).unwrap().children().unwrap();
+            outer.iter().map(|part| part.full.to_vec()).collect()
+        };
+        let (stand_in, plain) = (parts(&stand_ins[1]), parts(&plain[0]));
+        assert_eq!(stand_in[..2], plain[..2], "{value}");
+        assert_eq!(stand_in[2], parts(&unique[1])[2], "{value}");
+    }
+}
+
 /// Every id-ce extension, critical, on a signer and on a CA, and a sample
 /// outside id-ce: only the four policy extensions (PATH-027) give a
 /// predicted difference; any other fails or reads alike in both readings.
@@ -1017,7 +1126,7 @@ fn an_unpredicted_difference_beside_a_predicted_one_panics() {
         ),
         "it charges 3 signature check(s) and 472 hashed octet(s), rssig's builder with its \
          predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, \
-         PATH-044) 2 and 472",
+         PATH-044, PATH-045) 2 and 472",
     );
 }
 
@@ -1428,6 +1537,40 @@ fn a_candidate_that_does_not_read_is_compared_with_the_prediction() {
             assert_difference(ours, "its decisive failure is UnknownIssuer");
         } else {
             assert_eq!(ours, None);
+        }
+    }
+}
+
+/// PATH-044, PATH-045: a candidate whose unique identifier is malformed reads
+/// in neither builder, for two reasons, and is blamed by rssig only where it
+/// is named: webpki matches the prediction in both places.
+#[test]
+fn a_candidate_with_a_malformed_unique_identifier_is_compared_with_the_prediction() {
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    for subject in ["dangling", "issuer"] {
+        let mut malformed = Forged::ca(subject, 4, "root", 1);
+        malformed.after_spki = forge::tlv(0x81, &[1, 1]);
+        for issuers in [vec![&malformed], vec![&malformed, &ca]] {
+            let chain = inputs(&leaf, &issuers);
+            let candidates = [CertificateDer::from(chain.candidates[0].as_slice())];
+            let roots = [CertificateDer::from(chain.roots[0].clone())];
+            let found: Vec<_> = PredictedDifference::of_search(&chain.signer, &candidates, &roots)
+                .into_iter()
+                .map(|(_, kind)| kind)
+                .collect();
+            assert_eq!(
+                found,
+                [
+                    PredictedDifference::UniqueIdentifier,
+                    PredictedDifference::UnreadCandidate
+                ]
+            );
+            assert_eq!(
+                compared::<Webpki>(&chain, &|_| Ok(()), &Budget::default()),
+                (None, Some(Compared::Predicted)),
+                "{subject}"
+            );
         }
     }
 }

@@ -2286,6 +2286,53 @@ fn good_authority_key_identifier_that_openssl_refuses() {
     }
 }
 
+/// PATH-045 (PATH-T052): a signer and an intermediate that carry both unique
+/// identifiers are read, and the fields decide nothing: the path verifies as
+/// `good_path_basic` does, and a CRL that lists the signer still revokes it.
+#[test]
+fn unique_identifiers_are_read_and_ignored() {
+    let output = run("good-path-unique-ids.exe", "fixtures/path-root.der");
+    assert_eq!(output.exit_code, 0, "{}", output.json);
+    let signature = &output.json["results"][0]["signatures"][0];
+    assert_eq!(signature["chain_trusted"], true, "{signature}");
+    let output = run_fixture(
+        "good-path-unique-ids.exe",
+        &[
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            "fixtures/path-root.der",
+            "--crl",
+            "fixtures/path-root.crl",
+            "--crl",
+            "fixtures/path-issuer-revoked-leaf.crl",
+            "--time",
+            "1800000000",
+        ],
+    );
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "certificate_revoked", "{error}");
+}
+
+/// PATH-045 (PATH-T052): a unique identifier with a bit set among its unused
+/// bits is not DER, and the signer that carries it is not read.
+#[test]
+fn a_unique_identifier_that_is_not_der_fails_the_path() {
+    let output = run(
+        "bad-path-leaf-unique-id-unused-bits.exe",
+        "fixtures/path-root.der",
+    );
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "certificate_chain_invalid", "{error}");
+    assert_eq!(error["stage"], "certificate_chain", "{error}");
+    assert_eq!(
+        error["message"], "invalid signer certificate: a certificate is not valid DER",
+        "{error}"
+    );
+}
+
 /// PATH-039 (PATH-T032): the rule holds on a timestamp's TSA chain and on
 /// an RDP signer's, which `TrustStore::verify` builds with the same builder:
 /// each is its good fixture's signer without its authorityKeyIdentifier.

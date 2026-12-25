@@ -51786,6 +51786,112 @@
       }
     },
     {
+      "id": "path-045-good-unique-ids-in-signer-and-intermediate",
+      "input": "good-path-unique-ids.exe",
+      "decision": "PATH-045",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-045-bad-revoked-signer-with-unique-ids",
+      "input": "good-path-unique-ids.exe",
+      "decision": "PATH-045",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer-revoked-leaf.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_revoked",
+                "stage": "revocation"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-045-bad-leaf-unique-id-unused-bits",
+      "input": "bad-path-leaf-unique-id-unused-bits.exe",
+      "decision": "PATH-045",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate is not valid DER"
+        }
+      }
+    },
+    {
       "id": "path-012-good-root-selection",
       "input": "good-path-root-name.exe",
       "decision": "PATH-012",
@@ -54890,16 +54996,32 @@
         "fixtures/root-unique-id.der"
       ],
       "expect": {
-        "exit_code": 2,
-        "stdout": "",
-        "stderr_contains": [
-          "unsupported trust anchor",
-          "entry 1"
-        ],
-        "stderr_once": [
-          "unsupported trust anchor",
-          "entry 1"
-        ]
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "chain_trusted": true,
+                  "revocation_checked": true,
+                  "trust": {
+                    "revocation": {
+                      "status": "good"
+                    }
+                  },
+                  "path": [
+                    {},
+                    {
+                      "sha256": "0bf6894d27082f702c91f95fa4b5f52593873fa0a9db2304a38e32ca5285ec99"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
       }
     },
     {

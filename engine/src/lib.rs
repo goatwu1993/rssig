@@ -166,7 +166,8 @@ pub struct RevocationCrosscheckCounts {
     /// revoked, as predicted.
     pub revoked_after_signing: usize,
     /// Paths not compared because webpki cannot read one of their
-    /// certificates (PATH-027, the path differential's predicted difference).
+    /// certificates (PATH-027, PATH-045: predicted differences of the path
+    /// differential).
     pub unreadable_paths: usize,
     /// Of `paths`, those rssig rejects for issuers of one name with keys their
     /// CRLs do not tell apart, where webpki cannot pair the CRLs (a predicted

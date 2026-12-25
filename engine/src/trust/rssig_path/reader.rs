@@ -35,6 +35,9 @@ pub(in crate::trust) const OID: u8 = 0x06;
 pub(in crate::trust) const SEQUENCE: u8 = 0x30;
 pub(in crate::trust) const UTC_TIME: u8 = 0x17;
 pub(in crate::trust) const GENERALIZED_TIME: u8 = 0x18;
+/// `[1]` and `[2]` primitive, context-specific.
+pub(in crate::trust) const CONTEXT_1_PRIMITIVE: u8 = 0x81;
+pub(in crate::trust) const CONTEXT_2_PRIMITIVE: u8 = 0x82;
 /// `[0] EXPLICIT`, `[1]` and `[3]` constructed, context-specific.
 pub(in crate::trust) const CONTEXT_0: u8 = 0xa0;
 pub(in crate::trust) const CONTEXT_1: u8 = 0xa1;
@@ -245,6 +248,17 @@ pub(in crate::trust) fn optional_boolean(reader: &mut Reader<'_>) -> Result<bool
             _ => Err(PathError::BadDer),
         },
     )
+}
+
+/// Whether `value` is the content of a BIT STRING as DER has it: at most seven
+/// unused bits, none without an octet to hold them, and each zero (X.690
+/// sections 8.6.2 and 11.2.1).
+pub(in crate::trust) fn is_bit_string(value: &[u8]) -> bool {
+    match value {
+        [] => false,
+        [unused] => *unused == 0,
+        [unused, .., last] => *unused <= 7 && last.trailing_zeros() >= u32::from(*unused),
+    }
 }
 
 /// A BIT STRING with no unused bits: its octets.
