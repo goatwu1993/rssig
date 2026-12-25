@@ -73,7 +73,7 @@ that.
 | `CMS` | `CMS-T023` | CMS-T022 docs: Trim the CMS entries over the word limit |
 | `ALG` | `ALG-T017` | ALG-T016 docs: Trim the ALG entries over the word limit |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T071` | LIMIT-T070 fix: Refuse an XML document that would make the parser reserve more than it may hold, before the parser reserves it |
+| `LIMIT` | `LIMIT-T072` | LIMIT-T071 test: Give the two sets of `held_memory_figures` rows lettered (l) a letter each |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -87,9 +87,9 @@ that.
 | `APPX` | `APPX-T016` | APPX-T015 refactor: Read each XML part of a package once for a verification |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T068` | TEST-T067 test: Name how each row of `listed_points/tests.rs`'s figure tests ends, and have CI catch a limit that refuses a figure row |
+| `TEST` | `TEST-T070` | TEST-T069 test: Check that a measured figure in a task document or a doc comment stands beside the command or test row that prints it |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T061` | DOC-T060 docs: Replace the review round after a rebase with a self-check and CI |
+| `DOC` | `DOC-T063` | DOC-T062 docs: Say who cuts what when two pull requests add words to one task document at its listed length |
 | `BUILD` | `BUILD-T067` | BUILD-T066 build: Move to roxmltree 0.21.3 without refusing a `.wsf` that opens with `<?XML ... ?>` |
 
 ## P0 — Verification correctness and bounded work
@@ -1000,6 +1000,12 @@ that.
 - [ ] **TEST-T067** test: Name how each row of `listed_points/tests.rs`'s figure tests ends, and have CI catch a limit that refuses a figure row.
   `certificate_point_figures` and `path_name_figures` assert no ending, and with `RSSIG_FIGURE_ROW` preset they and `held_memory_figures` run one row and pass.
   CI runs no short form of the rows of `Chains` but with `Purposes`, of `Unused` and `Trusted`, or of the widest files of `bundle_report_figures`.
+- [ ] **TEST-T068** test: Fail a form value a YAML comment cuts, give a figures judgement its own ledger row, and name the item over 40 words.
+  `what: PR #395's figures` is read as `PR` and passes `tests/repository/forms.rs`; say so in take-task's `scope.md`. A ledger row's first cell takes a number, `rebase`,
+  `wording` or `task` alone, so PR #422 numbered its figures judge's rows like reviews (pr-maintenance, "Description"). `an item of ... words, over 40` does not name the item.
+- [ ] **TEST-T069** test: Check that a measured figure in a task document or a doc comment stands beside the command or test row that prints it.
+  `make pr-check` asks it of counts of tests, cases and fixtures alone (`a count with no command on its line`). PR #414's review 3 found two figures of
+  `limit-t027.md` that no row prints. "Figures in prose" of [doc-t048.md](docs/tasks/doc-t048.md) asks for a table instead: who takes either weighs both.
 
 ### BUILD
 
@@ -1368,6 +1374,9 @@ that.
 - [ ] **LIMIT-T064** docs: Trim the LIMIT entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
   CMS-T012 corrects some of their sources; either may go first, and the second takes what is left.
+- [ ] **LIMIT-T071** test: Give the two sets of `held_memory_figures` rows lettered (l) a letter each.
+  4 rows of CRL signers' keys (`engine/src/tests/held_memory.rs`, PR #395) and 35 of `held_memory/names.rs` (PR #414): `RSSIG_FIGURE_ONLY="(l)"` prints all 39.
+  "The rows (l)" of [verification-budgets.md](docs/verification-budgets.md) says what is true of the 35 alone, and `docs/limit.md` cites one of the 4 as "row (l)".
 
 ### MSI
 
@@ -1564,6 +1573,12 @@ that.
 - [ ] **DOC-T058** docs: Add what the sessions of 2026-12-24 reported about reviews (owner decision: some items change how a change is reviewed).
   What a rule-text or workflow change does before its review; what a
   reviewer subagent needs. The items are in [doc-t058.md](docs/tasks/doc-t058.md).
+- [ ] **DOC-T061** docs: Say whether something a task's text lacks is a gap or a document nit (owner decision: it changes a skill).
+  `review-loop`, "Stop", goes on while a gap is left, and calls a wrong count, name or link in a task text a document nit. In PR #436 the reviewer
+  called a measured input left out of a task's text a gap, and the session a nit (ledger row 2).
+- [ ] **DOC-T062** docs: Say who cuts what when two pull requests add words to one task document at its listed length.
+  PRs #397 and #422 each cut notes of finished steps from one table of `limit-t027.md`, listed at 11,401 words (the file had 11,398 before #397), and #422's
+  rebase put that table together by hand. `docs/harness.md`, "Size limits", says what to cut, not who cuts it.
 
 ### BUILD
 
