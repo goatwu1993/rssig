@@ -1283,6 +1283,18 @@ root or CRL (one such root fails a whole system enumeration); and a retrieved
 CRL holding one does not load (`ErrorCode::InvalidCrl` among the retrieval
 failures). Match the codes, never the messages.
 
+#### A second signingTime value is refused in every signer
+
+A signature whose signer holds two values in its signed signingTime attribute
+verified and is now `ErrorCode::InvalidSignature` at `Stage::Cms` (CMS-022), and
+`ErrorCode::InvalidTimestamp` at `Stage::Timestamp` when the signer is an RFC
+3161 token's (CMS-009). A signature refused before for a check that comes later,
+such as `AppxPublisherMismatch`, now has this error instead. Under
+`SignaturePolicy::Any` an Authenticode signature is set aside before the
+timestamp and path work that would follow, so a file that was
+`ErrorCode::ResourceLimitExceeded` only for that work now verifies when another
+signature passes. RFC 5652 section 11.3 allows one value; sign such a file again.
+
 #### A countersignature's signingTime follows RFC 5652
 
 A PKCS#9 countersignature whose signingTime is a GeneralizedTime of a time

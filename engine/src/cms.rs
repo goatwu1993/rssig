@@ -736,6 +736,11 @@ fn verify_signer_inner<'a, 'c>(
         Vec::new()
     };
     check_placement(&unsigned, false)?;
+    // CMS-022, and CMS-009 in a timestamp's signer: a signingTime has one
+    // value, though only a countersignature's is read. Asked after the
+    // checks above, whose errors stay; what the caller reads out of
+    // `unsigned`, a timestamp or a nested signature, is judged later.
+    attribute(&signed, SIGNING_TIME)?;
     Ok(Signer {
         hash,
         cert,

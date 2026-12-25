@@ -785,9 +785,6 @@ that.
 - [ ] **CMS-T023** docs: Say in CMS-005 which code a missing messageDigest has.
   The entry says `content_digest_mismatch` for every failure; a missing one is `invalid_signature`
   (`signed_attributes_without_content_type_or_message_digest_are_refused`). A second value too is to be checked. Found in CMS-T022.
-- [ ] **CMS-T024** fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer.
-  Such a file verifies: `attribute` in `engine/src/cms.rs` counts the values only of an attribute rssig reads. RFC 5652 section
-  11.3 asks for one; Bouncy Castle, OpenSSL's CMS verifier and CMS-009 (a timestamp's signer) reject two. Found in CMS-T022.
 
 ### APPX
 
@@ -993,7 +990,7 @@ that.
   Rebased on 8a511a7, `cargo test --test repository` passed all 253 tests. A pull request need not sit on the latest main (`pr-maintenance`, "Merge").
 - [ ] **TEST-T071** test: Fail a width row above its entry's line, and an unmarked entry whose document asks first.
   A width row above its entry lets a longer line pass, and an entry whose document asks first shows as ready unmarked.
-  Judge CMS-T024's mark too: rejecting that value changes CMS-009. Found in TEST-T054.
+  Found in TEST-T054.
 
 ### BUILD
 

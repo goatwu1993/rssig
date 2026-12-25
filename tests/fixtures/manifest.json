@@ -9221,6 +9221,52 @@
       ]
     },
     {
+      "file": "bad-cms-signing-time-two-values.exe",
+      "sha256": "05942fe7bc48e5d77dfefa5cfaca8f9603e2871372614f99beee2a1907ad12bf",
+      "bytes": 2224,
+      "description": "CMS-022: good-pe64.exe whose primary signer carries a signed signingTime attribute with two values, in DER order (RFC 5652 11.3). Correctly signed. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
+      "paired_good": "good-pe64.exe",
+      "cases": [
+        "cms-022-bad-publisher-signing-time-two-values",
+        "cms-022-integrity-only-rejects-a-second-signing-time-value"
+      ]
+    },
+    {
+      "file": "bad-cms-nested-signing-time-two-values.exe",
+      "sha256": "8f7bd5c9e94b5d022816844d2012d9248b81726035abe4c25ec494f08ca2ddaa",
+      "bytes": 3392,
+      "description": "CMS-022: good-nested.exe whose nested signer carries a signed signingTime attribute with two values, in DER order (RFC 5652 11.3); the primary verifies. Correctly signed. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
+      "paired_good": "good-nested.exe",
+      "cases": [
+        "cms-022-all-rejects-a-nested-signature-with-two-signing-time-values",
+        "cms-022-any-accepts-the-primary-beside-a-nested-signature-with-two-signing-time-values"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-token-signing-time-two-values.exe",
+      "sha256": "c594eb15a8d8ea9d30bf2b83df4660203035e0e593ab4a1b09820cdab67f70c9",
+      "bytes": 3808,
+      "description": "CMS-009: good-rfc3161.exe whose token signer carries a signed signingTime attribute with two values, in DER order (RFC 5652 11.3). Correctly signed. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "cms-009-bad-rfc3161-token-signing-time-two-values"
+      ]
+    },
+    {
+      "file": "bad-rdp-signing-time-two-values.rdp",
+      "sha256": "655c879b6d88489b1123977bf8165d0841916b99ef28851ef581c0786dbb784f",
+      "bytes": 1658,
+      "description": "CMS-022: good-rdp-attributes.rdp whose signer carries a signed signingTime attribute with two values, in DER order (RFC 5652 11.3). Correctly signed. Deterministic test-only RDP fixture; no connections or client execution. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
+      "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
+      "paired_good": "good-rdp-attributes.rdp",
+      "cases": [
+        "cms-022-bad-rdp-signing-time-two-values"
+      ]
+    },
+    {
       "file": "bad-countersignature-signing-time-repeated.exe",
       "sha256": "035d49de38347644e57dbbdd2de9008415f88c11fca477efb57c56e2fbe50187",
       "bytes": 2864,
