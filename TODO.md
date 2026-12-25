@@ -947,15 +947,6 @@ that.
   comment, as a block doc comment, and its `cargo_configs` skips a `.cargo`
   that is a symbolic link to a directory, which Cargo follows. From the
   CLI-T019 review (PR #287, rounds 11 and 12).
-- [ ] **TEST-T051** test: Check the doc-example tag model against the running rustdoc.
-  `reading` (`tests/repository/doc_examples.rs`, TEST-T050) models how rustdoc 1.97
-  reads a code block's info string, pinned on strings observed by hand, but CI
-  installs a floating stable toolchain: a rustdoc that reads a tag otherwise could
-  skip a run example the guard counts. Run the observation table through the
-  toolchain's own rustdoc (`--test -- --list`) in a test, or pin the toolchain.
-  The test is the agent's call; pinning the toolchain CI runs, in a workflow or by a
-  toolchain file, is asked first: CI would stop checking newer releases, so it checks less.
-  From the TEST-T050 review (PR #318).
 - [ ] **TEST-T053** test: Fail when a milestone file names an ID that no task ever had.
   A number below its scope's next one that no task took counts as done in `make status`, and no test fails. Some
   finished tasks are named nowhere else in the tree, so the check needs git history or a list of finished IDs.
