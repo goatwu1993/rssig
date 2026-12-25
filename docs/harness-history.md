@@ -528,6 +528,26 @@ BUILD-T029 then built an answer and raised no version: CI's `verify` job runs
 the release program with its standard output closed (owner, 2026-12-23, "Run
 the real binary (Recommended)", PR #375).
 
+### 21: gaps a claim, a question count and a scratch copy left (2026-12-25)
+
+DOC-T039, from PR #348 and the audits of PR #352 and PR #367.
+
+- What a session does differently: work the owner gives with no ID is claimed
+  by the next number, with no entry; a finished task's commit is named, not only
+  refused; a coordinator counts each question open to the owner, and one for a
+  session that has not asked yet; a session sends its questions in the
+  description before it asks them; the coordinator says what each waiting task asks; a reviewer's scratch
+  copy builds in a target directory of its own; a task that adds a missing pin
+  adds its case; `ask` has one question an item.
+- DOC-T036 and DOC-T037 lost "(owner decision: it changes a skill)": the reason
+  is none since [version 6](#6-skill-upkeep-is-the-agents-2026-12-23), and each can
+  be finished without asking.
+- Decided without asking: questions are counted because the limit's words say
+  questions. Counting sessions would allow more, and PR #352, round 8, found
+  that to be a change of the limit. `scripts/rename-task.sh` reads the title of
+  a task with no entry from the commit's subject. One prompt of four can still
+  pass three, as before: DOC-T068 asks the owner.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known

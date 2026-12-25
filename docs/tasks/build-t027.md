@@ -324,19 +324,14 @@ their class ("Keep all 86").
 The order of the open tasks is in their entries' "Waits for" lines. A task waits only
 for one whose result it needs.
 
-1. Guards: TEST-T044, LIB-T032, BUILD-T023, DOC-T018; then TEST-T014,
-   TEST-T047, PATH-T009 and TIME-T008 (workstream A, step 1).
-2. The owner's questions, each asked by the session that takes its task.
+1. The owner's questions, each asked by the session that takes its task.
    Dispatching those tasks early keeps an answer off the critical path.
-3. Workstream A: its nine open numbering and four attaching tasks, its reindexes and its
-   record corrections. B, C and E run beside
-   it; their verdict and diagnostics changes add and change cases in
+2. Workstream A: its open numbering and attaching tasks, its reindexes and its
+   record corrections. B, C and E run beside it; their verdict and diagnostics changes add and change cases in
    `tests/cases.json` too (the TDD workflow), and take
    the new case IDs of a renaming PR of A that merged first.
-   TEST-T046 waits for PATH-T019 in C as well as for A, and in B CMS-T008
-   waits for POLICY-T007, and CMS-T010, PE-T005 and the first half of
-   CMS-T009 for CMS-T008.
-4. The WebView2 re-check, then BUILD-T027.
+   TEST-T046 waits for PATH-T019 in C as well as for A.
+3. The WebView2 re-check, then BUILD-T027.
 
 ## Risks
 

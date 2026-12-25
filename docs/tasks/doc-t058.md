@@ -135,6 +135,6 @@ Nine rounds (reported).
 ## Held elsewhere
 
 Breaking each rule of `scripts/pr-check.sh`: BUILD-T039. Two builds in one
-target directory: BUILD-T053 and [doc-t039.md](doc-t039.md). New sentences
+target directory: BUILD-T053. New sentences
 against the code, and a new task's text against its sources: DOC-T050. A follow-up's class: [doc-t049.md](doc-t049.md).
 That a behaviour is said in one place: [harness.md](../harness.md).

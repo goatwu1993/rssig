@@ -1445,6 +1445,11 @@ mod on_a_branch {
             (status.code(), printed.into_owned())
         }
 
+        /// The commit, under this subject.
+        fn commit_amended(&self, subject: &str) {
+            self.git(&["commit", "-q", "--amend", "-m", subject]);
+        }
+
         fn text(&self, path: &str) -> String {
             std::fs::read_to_string(self.work.join(path)).unwrap()
         }
@@ -1572,6 +1577,35 @@ mod on_a_branch {
                 .contains("| `CRL` | `CRL-T010` | CRL-T009 docs: Second |\n"),
             "{}",
             branch.text("TODO.md")
+        );
+    }
+
+    /// A task with no entry, whose row a follow-up took: its title is the
+    /// subject's, and a subject of another task gives none.
+    #[test]
+    fn the_script_reads_the_title_of_a_task_with_no_entry_from_the_subject() {
+        let mut rebase = Rebase::taken("rename-no-entry", "A note.\n");
+        let list = |next: &str, last: &str| {
+            todo(
+                &format!("| `CRL` | `{next}` | {last} |\n{TSA_ROW}"),
+                "- [ ] **CRL-T006** docs: Second.\n",
+            )
+        };
+        rebase.amend_old("TODO.md", &list("CRL-T007", "CRL-T006 docs: Second"));
+        let branch = &rebase.branch;
+        branch.commit_amended("fix(crl): CRL-T004 read one list");
+        let (code, printed) = branch.rename("CRL-T005");
+        assert_eq!(code, Some(1), "{printed}");
+        assert!(
+            printed.contains("no row, entry or subject gives CRL-T005"),
+            "{printed}"
+        );
+        branch.commit_amended("fix(crl): CRL-T005 read one list");
+        let (code, printed) = branch.rename("CRL-T005");
+        assert_eq!(code, Some(0), "{printed}");
+        assert_eq!(
+            branch.text("TODO.md"),
+            list("CRL-T008", "CRL-T007 fix: read one list")
         );
     }
 

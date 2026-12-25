@@ -17,7 +17,7 @@ description: >-
 
 | Read | Stop, and say so, when |
 |---|---|
-| the entry in `TODO.md`, and `docs/tasks/<id>.md` if there is one | no entry is open |
+| the entry in `TODO.md`, and `docs/tasks/<id>.md` if there is one | no entry is open: name the commit that has the ID in its subject or under "Also finishes" (`git log origin/main --grep <ID>`, after `git fetch --unshallow` in a shallow clone), and its follow-ups |
 | `make status` | an open pull request, draft or not, names the ID in its title; none could be listed: list them with your own tool, `#<n> (draft)  <title>` a line, and give the file as `STATUS_PULLS` |
 | `waits_for` in its document, "Waits for <ID>" in its entry | it names an open task |
 
@@ -37,6 +37,16 @@ Before any question to the owner:
    such other.
 
 A draft is not reviewed.
+
+Work the owner gives, by an answer or a request, may have no ID. A change of no
+task (pr-maintenance, "Titles and merge messages") stays without. Claim other
+work with the first number of its scope, from
+[Next task numbers](../../../TODO.md#next-task-numbers) on, that no open pull
+request's title has; a pull request of other work that took it too is no rival,
+and the higher one takes the next. The claim's commit is empty as any, and its
+description holds the owner's words in `owner_answers`, since no entry does. The
+commit of the work raises the table past that number, writes no entry, and adds
+the milestone line when the work belongs to one.
 
 ## 3. The form, before any code
 
@@ -60,7 +70,8 @@ the owner first":
 
 1. Claim first, with `owner_answers`: the `question`, or `being prepared`, and
    `answer: not answered`.
-2. Ask with the `owner-question` skill. What does not depend on it goes on.
+2. Send the description with an item for each question before the prompt opens:
+   the coordinator counts them there. Ask with the `owner-question` skill. What does not depend on it goes on.
 3. The answer rewrites `changes`, `must_not_change` and `done_when`; section
    3, step 4 again.
 4. One pull request carries the record and the work.
@@ -76,7 +87,7 @@ AGENTS.md, "Code", gives the order. Before every later push, after the amend:
 | When | Then |
 |---|---|
 | no result or exit code shows the change (an order of requests, a cost) | a unit test that fails without it, named in `done_when` |
-| no behavior changes | no fixture; each new test is seen to fail once on a broken copy |
+| no behavior changes | no fixture or case, but the missing one a task is there to add; each new test or case is seen to fail once on a broken copy |
 | the members or codes a result carries change (not message text) | a [migration note](../../../docs/library.md#migration-notes) |
 | the change rests on a figure | [measured figures](../../../docs/testing.md#measured-figures) |
 | you write a document, a task or an entry | [the docs rule](../../../docs/harness.md#what-a-test-can-hold-a-test-holds) |

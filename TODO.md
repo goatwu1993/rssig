@@ -91,7 +91,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T074` | TEST-T073 test: Report a faulty claim by the claim form's faults alone, and name `date` in `take-task` |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T067` | DOC-T066 docs: Say whether a head red from main's own failure rebases once main is repaired |
+| `DOC` | `DOC-T069` | DOC-T068 docs: Decide whether one prompt may take the owner's open questions past three |
 | `BUILD` | `BUILD-T074` | BUILD-T073 build: Refuse `--list` in `MUTANTS_FLAGS` with a message |
 
 ## P0 — Verification correctness and bounded work
@@ -1513,15 +1513,12 @@ that.
   "Task IDs" above. Detail in [doc-t033.md](docs/tasks/doc-t033.md).
 - [ ] **DOC-T035** docs: Say how a pull request stacked on another lands, and who notices one that conflicts with main.
   The cold-start audit of DOC-T027 found neither stated.
-- [ ] **DOC-T036** docs: Close the coordinator's gaps that the cold-start audit of PR #349 found (owner decision: it changes a skill).
+- [ ] **DOC-T036** docs: Close the coordinator's gaps that the cold-start audit of PR #349 found.
   In-flight and stopped sessions, the release gate, merge reports and what may run together; the list is in
   [doc-t036.md](docs/tasks/doc-t036.md).
-- [ ] **DOC-T037** docs: Close the gaps a session taking a task met in the cold-start audit of PR #349 (owner decision: it changes a skill).
+- [ ] **DOC-T037** docs: Close the gaps a session taking a task met in the cold-start audit of PR #349.
   Commands a skill needs and lacks, and the review's level; the list is in
   [doc-t037.md](docs/tasks/doc-t037.md).
-- [ ] **DOC-T039** docs: Judge again the markers two new rules bear on, and close the gaps DOC-T038's work and its cold-start audit found in the skills.
-  Which markers and sentences, and each gap, are in
-  [doc-t039.md](docs/tasks/doc-t039.md).
 - [ ] **DOC-T041** docs: Say what jsign commit cf5d2ce is, where documents call it 7.6.
   The 7.6 tag is edc7b87 and is not its ancestor: cf5d2ce is a later `master` commit, "Merged Jsign 7.6
   changes from the 7.x branch". From DOC-T032's review.
@@ -1560,6 +1557,9 @@ that.
 - [ ] **DOC-T066** docs: Say whether a head red from main's own failure rebases once main is repaired.
   `pr-maintenance` has a rebase only when GitHub reports a conflict. PR #462 had none and rebased over #459, the repair
   of main's width check, so that its CI could pass. Waits for BUILD-T070, which changes that sentence.
+- [ ] **DOC-T068** docs: Decide whether one prompt may take the owner's open questions past three (owner decision).
+  `coordinate-release` allows three open at once and `owner-question` up to four in one prompt, which the coordinator
+  cannot count before it is asked. Cap a prompt, or say that the limit only holds back new sessions.
 
 ### BUILD
 

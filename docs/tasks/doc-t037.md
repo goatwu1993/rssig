@@ -1,4 +1,4 @@
-# DOC-T037 docs: Close the gaps a session taking a task met in the cold-start audit of PR #349 (owner decision: it changes a skill)
+# DOC-T037 docs: Close the gaps a session taking a task met in the cold-start audit of PR #349
 
 Task detail for **DOC-T037** in [TODO.md](../../TODO.md), which keeps the ID,
 title and checkbox. The task session's prompt of the cold-start audit
