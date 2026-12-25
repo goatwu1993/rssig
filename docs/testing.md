@@ -35,7 +35,7 @@ compiles only with debug assertions, so what only it uses is dead code in a
 release build, which the debug runs above cannot see (BUILD-T018; `limbo/` and
 `pkits/` build their own release profile with debug assertions, CRL-T100, so the
 sets are the engine's, not those crates'). Then it runs `make lint-decoders`,
-the [decoders of names](#decoders-of-names) in the compiled engine. Last, it runs `make lint-features`, which runs
+the [decoders and encoders of names](#decoders-and-encoders-of-names) in the compiled engine. Last, it runs `make lint-features`, which runs
 `cargo clippy --all-targets -- -D warnings` on each package alone under every
 reduced feature set CI's `library-features` and `verification-features` jobs
 test: the engine with `--no-default-features` and each host set of
@@ -64,7 +64,7 @@ project. If a lint needs an exception, keep it local and explain the reason
 with the lint attribute's `reason` field. Dependencies keep their own lint
 policies; these settings apply to rssig's code.
 
-### Decoders of names
+### Decoders and encoders of names
 
 `make lint-decoders` (TEST-T057, part of `make lint`) runs the tests of
 `tests/repository/name_decoders.rs` that `cargo test` ignores, since they
@@ -88,11 +88,16 @@ the type it is, and reports, outside the sites it lists:
 A new decoder of a type without arguments that holds no name adds the type to
 `NO_NAME`.
 
+The same run reads each encode (TEST-T058): x509-cert holds a UniversalString
+under a placeholder tag, and writes that tag in the DER and in the text it
+gives of a name. `ENCODED` lists the sites that
+may encode, each with its reason, and `WRITTEN` holds the spellings found.
+
 The engine is read with every feature, with each set `make lint-features` lints and
 as the product builds it (`retrieval`, no debug assertions); the application
-depends on none of `der`, `spki` and `x509-cert`. The decoders are those of
+depends on none of `der`, `spki` and `x509-cert`. The decoders and encoders are those of
 the releases in `READ_FROM`, and `cargo test` fails when `Cargo.lock` moves one.
-The check can still miss some decoders; TEST-T059 lists them. The scan
+The check can still miss some decoders and encoders; TEST-T059 and TEST-T076 list them. The scan
 `a_name_or_its_extension_is_decoded_only_in_order` stays, for what a
 `cargo test` run sees.
 

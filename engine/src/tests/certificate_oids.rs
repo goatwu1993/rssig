@@ -423,6 +423,9 @@ fn a_certificate_or_crl_is_decoded_only_through_the_oid_check() {
 /// (PATH-034): x509-cert holds a UniversalString under a placeholder tag, so a
 /// name written back by x509-cert alone would carry the placeholder where the
 /// file has the UniversalString, and one decoded by it alone would not decode.
+/// This finds the spellings below in a run of `cargo test`; a name bound to
+/// another variable no scan of the text finds: `make lint-decoders` reads it
+/// from the compiled code (`tests/repository/name_decoders.rs`).
 #[test]
 fn a_name_is_decoded_and_encoded_only_through_the_universal_string_boundary() {
     // Whitespace is left out of the text searched, so a chain that rustfmt

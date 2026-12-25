@@ -60,7 +60,7 @@ jobs:
         run: make pkits-lint
       - name: Check formatting and Clippy
         run: make lint-workspace
-      - name: Check which code decodes a name
+      - name: Check which code decodes or encodes a name
         run: make lint-decoders
       # Pushes and pull requests get no macOS runner (see `verify`). Clippy
       # type-checks both packages and their tests for Apple silicon from Linux,

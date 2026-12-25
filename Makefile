@@ -87,7 +87,7 @@ lint-workspace: ## Formatting and Clippy of both packages, and of the engine's t
 	$(CARGO) clippy -p rssig-engine --lib --locked --features crl-differential -- -D warnings
 	$(CARGO) clippy -p rssig-engine --lib --locked --features revocation-crosscheck -- -D warnings
 
-# TEST-T057: the engine decodes a name only at listed sites, read from the MIR
+# TEST-T057, TEST-T058: the engine decodes and encodes a name only at listed sites, read from the MIR
 # rustc writes, which names inferred and aliased types. The tests compile the
 # engine again for each set they read, so they are ignored in `cargo test`
 # (tests/repository/name_decoders.rs; tests/repository/cycle.rs,
@@ -98,7 +98,7 @@ lint-workspace: ## Formatting and Clippy of both packages, and of the engine's t
 # directory `cargo test` also uses, the dependencies are built a second time,
 # once after a clean or a lockfile change, and both copies stay on disk.
 .PHONY: lint-decoders
-lint-decoders: ## Every decoder of a name in the compiled engine is a listed one (part of lint)
+lint-decoders: ## Every decoder and encoder of a name in the compiled engine is a listed one (part of lint)
 	$(CARGO) test --locked --config 'profile.test.package."*".opt-level=0' --test repository name_decoders:: -- --ignored
 
 # BUILD-T023: the documentation builds without a rustdoc warning (a link that

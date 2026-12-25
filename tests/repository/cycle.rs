@@ -188,7 +188,8 @@ fn dry_run_with(target: &str, variables: &[&str]) -> Vec<String> {
         .collect()
 }
 
-/// TEST-T057: `make lint` reads the compiled engine's decoders of names, and
+/// TEST-T057: `make lint` reads the compiled engine's decoders and
+/// encoders of names, and
 /// the target's filter selects both tests, so a renamed module cannot pass by
 /// running none.
 #[test]
@@ -219,8 +220,8 @@ fn lint_checks_the_compiled_decoders_of_names() {
     assert_eq!(
         tests,
         [
-            "name_decoders::each_spelling_that_decodes_a_name_is_found_in_compiled_code",
-            "name_decoders::the_compiled_engine_decodes_a_name_only_where_listed",
+            "name_decoders::each_spelling_that_decodes_or_encodes_a_name_is_found_in_compiled_code",
+            "name_decoders::the_compiled_engine_decodes_and_encodes_a_name_only_where_listed",
         ]
     );
 }

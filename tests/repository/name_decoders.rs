@@ -5,8 +5,13 @@
 //! this reads the MIR `rustc` writes for the engine's library, where each call
 //! names its types. `make lint` runs it (`lint-decoders`): it compiles the
 //! engine under each set of features, which `cargo test` is spared.
+//!
+//! TEST-T058: the same MIR shows where the engine writes such a type back.
+//! x509-cert holds a UniversalString of a name under a placeholder tag, and
+//! writes that tag back: the sites of `ENCODED` put the right one in its place
+//! or write nothing that holds it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::process::Command;
 
@@ -36,6 +41,16 @@ const NO_NAME: [&str; 16] = [
     "u32",
 ];
 
+/// The type of `NO_NAME` that holds a name's value, and so its placeholder tag.
+const ATTRIBUTE: &str = "AttributeTypeAndValue";
+
+/// The type that holds no name's value and yet is no type of `NO_NAME`, as the
+/// engine only writes it: a decoder of it is still reported.
+const ONLY_WRITTEN: &str = "Utf8StringRef";
+
+/// The types whose `Display` writes a value it has no text for as its DER.
+const PRINTED: [&str; 3] = [ATTRIBUTE, "RdnSequence", "RelativeDistinguishedName"];
+
 /// The types that building from members or text sorts, or that hold such a set.
 const SETS: [&str; 5] = [
     "CertReq",
@@ -58,7 +73,8 @@ const DECODED_BY_TRY_FROM: [&str; 3] = [
     "SubjectPublicKeyInfo",
 ];
 
-/// The releases whose decoders [`reported`] names.
+/// The releases whose decoders [`reported`] names, and whose encoders
+/// [`encodes`] does.
 const READ_FROM: [(&str, &str); 3] = [("der", "0.7.10"), ("spki", "0.7.3"), ("x509-cert", "0.2.5")];
 
 /// The listed functions that decode their type parameter as it is given: a
@@ -71,8 +87,9 @@ const GENERIC: [&str; 2] = ["as_type", "decoded"];
 /// Where the engine may: the function and the call. `rustc` writes only as much
 /// of a function's path as tells it from the others it compiled, so a listed
 /// path stands for each of its ends (`is`): a second function of a listed name
-/// is written with more path, which is not an end of it. The paths in a call
-/// are listed without their modules (`short`).
+/// is written with more path, which is not an end of it, but for one at the
+/// crate's root, which `sharing` finds. The paths in a call are listed without
+/// their modules (`short`).
 const LISTED: [(&str, &str); 21] = [
     // `universal_string`: a certificate, a CRL, a GeneralName and a Name, each
     // from a copy with its RDNs in order.
@@ -154,12 +171,138 @@ const LISTED: [(&str, &str); 21] = [
     ),
 ];
 
+/// Where the engine may write a type that may hold a name's value: the function
+/// (`enclosing`), the call, and on how many lines of MIR the function and its
+/// closures have it, in each build that has it, so that one more does not pass. A call
+/// is on one line; a function value is on several, so list a call in its place.
+const ENCODED: [(&str, &str, usize); 20] = [
+    // `universal_string`, which puts the tag back.
+    (
+        "universal_string::name_der",
+        "<RdnSequence as Encode>::to_der",
+        1,
+    ),
+    (
+        "universal_string::certificate_der",
+        "<CertificateInner as Encode>::to_der",
+        1,
+    ),
+    (
+        "universal_string::crl_der",
+        "<CertificateList as Encode>::to_der",
+        1,
+    ),
+    // One value of a name: the tag is put back in the first, and the second
+    // and the text are of a value under another tag.
+    ("report::name_display", "<Any as Encode>::to_der", 2),
+    (
+        "report::name_display",
+        "<AttributeTypeAndValue as ToString>::to_string",
+        1,
+    ),
+    // Names of an extension, where no value is re-tagged.
+    (
+        "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::load",
+        "<RdnSequence as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::of",
+        "<GeneralName as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::loaded_crl::comparable",
+        "<RdnSequence as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::loaded_crl::point_names",
+        "<RelativeDistinguishedName as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::listed_points::<impl at engine/src/trust/listed_points.rs>::of",
+        "<RelativeDistinguishedName as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::crosscheck::scope_name_holds",
+        "<RdnSequence as Encode>::to_der",
+        2,
+    ),
+    (
+        "trust::crosscheck::scope_name_holds",
+        "<GeneralName as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::crosscheck::scope_name_holds",
+        "<RelativeDistinguishedName as Encode>::to_der",
+        1,
+    ),
+    // A header around bytes that hold no placeholder: an issuer's are those
+    // `name_der` gave.
+    (
+        "trust::loaded_crl::point_names",
+        "<AnyRef<'_> as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::crosscheck::scope_name_holds",
+        "<AnyRef<'_> as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::written_names::sequence",
+        "<AnyRef<'_> as Encode>::to_der",
+        1,
+    ),
+    // The parameters of an algorithm or a key.
+    (
+        "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::load",
+        "<AlgorithmIdentifier<Any> as Encode>::to_der",
+        1,
+    ),
+    (
+        "trust::issuer_key::issuer_identity",
+        "<SubjectPublicKeyInfo<Any, BitString> as Encode>::to_der",
+        1,
+    ),
+    (
+        "cms::verify_signer_inner",
+        "<SubjectPublicKeyInfo<Any, BitString> as Encode>::to_der",
+        1,
+    ),
+    // The property the fuzz target asserts, of a name decoded as it was given.
+    ("set_order::check", "<RdnSequence as Encode>::to_der", 1),
+];
+
 /// Whether the function `rustc` wrote is the listed one: the path or an end of
 /// it.
 fn is(written: &str, listed: &str) -> bool {
     listed
         .strip_suffix(written)
         .is_some_and(|head| head.is_empty() || head.ends_with("::"))
+}
+
+/// Each listed path that more than one of the functions `written` in one build
+/// matches, with those: one at the crate's root is written by its bare name,
+/// an end of any listed path of that name.
+fn sharing<'a>(
+    written: impl IntoIterator<Item = &'a String>,
+    listed: impl IntoIterator<Item = &'static str>,
+) -> BTreeMap<&'static str, BTreeSet<&'a String>> {
+    let written: BTreeSet<&String> = written.into_iter().collect();
+    let matching = |path: &str| -> BTreeSet<&'a String> {
+        let functions = written.iter().copied();
+        functions.filter(|function| is(function, path)).collect()
+    };
+    listed
+        .into_iter()
+        .map(|path| (path, matching(path)))
+        .filter(|(_, functions)| functions.len() > 1)
+        .collect()
 }
 
 /// `path` without its modules: each lower-case identifier before a `::`, but
@@ -343,6 +486,78 @@ fn reported(qualifier: &str, method: &str, generics: &str) -> bool {
     }
 }
 
+/// Whether writing `ty` may write a name's value: any type but those known to
+/// hold none, a type parameter included.
+fn writes_a_value(ty: &str) -> bool {
+    let name = named(ty).0;
+    name != ONLY_WRITTEN && (!holds_no_name(ty) || name == ATTRIBUTE)
+}
+
+/// Whether the call of `method` on `qualifier` with `generics` writes a type
+/// that may hold a name's value. A length alone is not reported: the
+/// placeholder is one octet, as the tag it stands for.
+fn encodes(qualifier: &str, method: &str, generics: &str) -> bool {
+    let given = arguments(generics);
+    let writes_given = || given.first().is_none_or(|ty| writes_a_value(ty));
+    // Behind a reference or a pointer type too.
+    let prints = |ty: &str| PRINTED.iter().any(|printed| ty.contains(printed));
+    let as_trait = qualifier
+        .strip_prefix('<')
+        .and_then(|rest| rest.strip_suffix('>'))
+        .map(|rest| split(rest, " as "));
+    if let Some([this, of]) = as_trait.as_deref() {
+        return match named(of).0 {
+            "Encode" | "EncodePem" | "EncodeValue" => {
+                !matches!(method, "encoded_len" | "value_len") && writes_a_value(this)
+            }
+            "AsExtension" => method == "to_extension" && writes_a_value(this),
+            "Display" | "ToString" => prints(this),
+            _ => false,
+        };
+    }
+    match (named(qualifier).0, method) {
+        ("Any", "encode_from")
+        | ("Document" | "SecretDocument", "encode_msg")
+        | ("SliceWriter", "context_specific" | "encode") => writes_given(),
+        ("Argument", "new_display") => given.iter().any(|ty| prints(ty)),
+        _ => false,
+    }
+}
+
+/// `function` without what an edit elsewhere in its file moves: the place of
+/// an `impl`, and the closures in it, which are read as the function's own.
+fn enclosing(function: &str) -> String {
+    let function = function.split("::{closure#").next().unwrap_or_default();
+    let Some((before, rest)) = function.split_once("<impl at ") else {
+        return function.to_owned();
+    };
+    let (place, after) = rest.split_once('>').unwrap_or((rest, ""));
+    let file = place.split(':').next().unwrap_or_default();
+    format!("{before}<impl at {file}>{after}")
+}
+
+/// Each function of `mir` that writes a type that may hold a name's value, the
+/// call, and on how many lines it has it.
+fn encoders(mir: &str) -> BTreeMap<(String, String), usize> {
+    let mut found = BTreeMap::new();
+    each_line(mir, |function, line| {
+        // A line may name one call twice, as a value and in its type.
+        let calls: BTreeSet<String> = all_paths(line)
+            .into_iter()
+            .filter(|call| {
+                parts(call).is_some_and(|(qualifier, method, generics)| {
+                    encodes(&qualifier, method, generics)
+                })
+            })
+            .map(short)
+            .collect();
+        for call in calls {
+            *found.entry((enclosing(function), call)).or_default() += 1;
+        }
+    });
+    found
+}
+
 /// What [`decoders`] reads in MIR.
 #[derive(Default)]
 struct Read {
@@ -352,16 +567,17 @@ struct Read {
     instantiated: BTreeSet<&'static str>,
 }
 
-fn decoders(mir: &str) -> Read {
-    let mut read = Read::default();
-    let mut function = String::new();
+/// Calls `visit` on each line of `mir` that is code, without what its string
+/// literals hold, with the function it is of.
+fn each_line(mir: &str, mut visit: impl FnMut(&str, &str)) {
+    let mut function = "";
     for line in mir.lines() {
         if let Some(header) = ["fn ", "const ", "static "]
             .iter()
             .find_map(|keyword| line.strip_prefix(keyword))
         {
             let end = header.find("(_1: ").or_else(|| header.find("() -> "));
-            header[..end.unwrap_or(header.len())].clone_into(&mut function);
+            function = &header[..end.unwrap_or(header.len())];
             continue;
         }
         let line = line.trim_start();
@@ -371,18 +587,29 @@ fn decoders(mir: &str) -> Read {
         {
             continue;
         }
-        let line = unquoted(line);
-        for call in all_paths(&line) {
-            let mut segments = split(call, "::");
-            let generics = if segments.last().is_some_and(|last| last.starts_with('<')) {
-                segments.pop().unwrap_or_default()
-            } else {
-                ""
-            };
-            let Some(method) = segments.pop() else {
+        visit(function, &unquoted(line));
+    }
+}
+
+/// The qualifier, the method and the generic arguments of the path `call`.
+fn parts(call: &str) -> Option<(String, &str, &str)> {
+    let mut segments = split(call, "::");
+    let generics = if segments.last().is_some_and(|last| last.starts_with('<')) {
+        segments.pop().unwrap_or_default()
+    } else {
+        ""
+    };
+    let method = segments.pop()?;
+    Some((segments.join("::"), method, generics))
+}
+
+fn decoders(mir: &str) -> Read {
+    let mut read = Read::default();
+    each_line(mir, |function, line| {
+        for call in all_paths(line) {
+            let Some((qualifier, method, generics)) = parts(call) else {
                 continue;
             };
-            let qualifier = segments.join("::");
             let path = if qualifier.is_empty() {
                 method.to_owned()
             } else {
@@ -396,10 +623,10 @@ fn decoders(mir: &str) -> Read {
                 judged = !arguments(generics).iter().all(|ty| holds_no_name(ty));
             }
             if judged {
-                read.found.insert((function.clone(), short(call)));
+                read.found.insert((function.to_owned(), short(call)));
             }
         }
-    }
+    });
     read
 }
 
@@ -549,7 +776,7 @@ fn a_decoder_among_the_applications_dependencies_is_found_however_declared() {
 }
 
 /// A release of a crate of `READ_FROM` may add a decoder `reported` does not
-/// name, which would pass unseen.
+/// name, or an encoder `encodes` does not, which would pass unseen.
 #[test]
 fn the_decoders_are_listed_for_the_locked_releases() {
     let lock = read("Cargo.lock");
@@ -566,20 +793,22 @@ fn the_decoders_are_listed_for_the_locked_releases() {
         assert_eq!(
             locked,
             [version],
-            "{name} changed: add what it newly decodes with to `reported` and its spelling \
-             to `SPELLINGS`, then move `READ_FROM`"
+            "{name} changed: add what it newly decodes with to `reported`, what it newly \
+             encodes with to `encodes` and the spelling to `SPELLINGS` or `WRITTEN`, then move `READ_FROM`"
         );
     }
 }
 
 #[test]
 #[ignore = "compiles the engine; `make lint` runs it"]
-fn the_compiled_engine_decodes_a_name_only_where_listed() {
+fn the_compiled_engine_decodes_and_encodes_a_name_only_where_listed() {
     let target = builds("engine");
     let (mut seen, mut instantiated) = ([false; LISTED.len()], BTreeSet::new());
+    let mut written = [false; ENCODED.len()];
     for (flags, assertions) in engine_builds() {
         let flags: Vec<&str> = flags.iter().map(String::as_str).collect();
-        let read = decoders(&mir(root(), &target, "rssig-engine", &flags, assertions));
+        let mir = mir(root(), &target, "rssig-engine", &flags, assertions);
+        let read = decoders(&mir);
         let mut unlisted = Vec::new();
         for (function, call) in &read.found {
             let listed = LISTED
@@ -596,13 +825,42 @@ fn the_compiled_engine_decodes_a_name_only_where_listed() {
              use crate::universal_string or crate::set_order, or add a type that holds no name and \
              takes no arguments to NO_NAME"
         );
+        let functions = read.found.iter().map(|(function, _)| function);
+        let shared = sharing(functions, LISTED.map(|(path, _)| path));
+        assert!(shared.is_empty(), "rename one of each: {shared:#?}");
         instantiated.extend(read.instantiated);
+        let mut unlisted = Vec::new();
+        let encoders = encoders(&mir);
+        let functions = encoders.keys().map(|(function, _)| function);
+        let shared = sharing(functions, ENCODED.map(|(path, _, _)| path));
+        assert!(shared.is_empty(), "rename one of each: {shared:#?}");
+        for ((function, call), count) in encoders {
+            let listed = ENCODED.iter().position(|(path, listed, lines)| {
+                is(&function, path) && call == *listed && count == *lines
+            });
+            match listed {
+                Some(at) => written[at] = true,
+                None => unlisted.push((function, call, count)),
+            }
+        }
+        assert!(
+            unlisted.is_empty(),
+            "{flags:?} writes what may hold a name's value in (function, call, lines of MIR) \
+             {unlisted:#?}: use name_der, certificate_der or crl_der of crate::universal_string, \
+             or list in ENCODED what holds no value of a certificate's or CRL's issuer or subject"
+        );
     }
     // A site that is gone, or MIR this no longer reads, is not passed over.
     let gone: Vec<_> = LISTED
         .iter()
         .zip(seen)
         .filter_map(|(site, seen)| (!seen).then_some(site))
+        .collect();
+    assert!(gone.is_empty(), "listed and not found: {gone:#?}");
+    let gone: Vec<_> = ENCODED
+        .iter()
+        .zip(written)
+        .filter_map(|(site, written)| (!written).then_some(site))
         .collect();
     assert!(gone.is_empty(), "listed and not found: {gone:#?}");
     assert_eq!(
@@ -823,9 +1081,114 @@ pub fn allowed(raw: &[u8], tbs: &TbsCertificate, mut members: Members) -> usize 
 }
 "#;
 
+/// A function for each spelling of an encode, and `not_written`, which holds
+/// what is not to be reported. It follows `SPELLINGS` in one file.
+const WRITTEN: &str = r#"
+use der::asn1::{ContextSpecificRef, OctetString, Utf8StringRef};
+use der::{Encode, EncodePem, EncodeValue, SliceWriter};
+use x509_cert::ext::AsExtension;
+
+pub fn to_der_of_a_variable(certificate: &Certificate) -> usize {
+    let bound = &certificate.tbs_certificate.issuer;
+    bound.to_der().unwrap().len()
+}
+pub fn to_der_by_trait(name: &Subject) -> bool {
+    Encode::to_der(name).is_ok()
+}
+pub fn to_der_twice(name: &Dn) -> usize {
+    let both = |name: &Dn| name.to_der().unwrap().len();
+    both(name) + name.to_der().unwrap().len()
+}
+pub fn to_der_value(names: &[Name]) -> usize {
+    names.iter().map(Name::to_der).count()
+}
+pub fn to_der_generic<T: Encode>(value: &T) -> bool {
+    value.to_der().is_ok()
+}
+pub fn to_der_attribute(attribute: &AttributeTypeAndValue) -> bool {
+    attribute.to_der().is_ok()
+}
+pub fn to_der_any(attribute: &AttributeTypeAndValue) -> bool {
+    attribute.value.to_der().is_ok()
+}
+pub fn to_der_optional(certificate: &TbsCertificate) -> bool {
+    Some(certificate.subject.clone()).to_der().is_ok()
+}
+pub fn to_der_context(name: &Name) -> bool {
+    let value = ContextSpecificRef { tag_number: TagNumber::N0, tag_mode: TagMode::Explicit, value: name };
+    value.to_der().is_ok()
+}
+fn give_to_der() -> impl Fn(&Name) -> der::Result<Vec<u8>> {
+    Name::to_der
+}
+pub fn to_der_returned(name: &Name) -> bool {
+    give_to_der()(name).is_ok()
+}
+pub fn to_vec(name: &Name, out: &mut Vec<u8>) -> bool {
+    name.encode_to_vec(out).is_ok()
+}
+pub fn to_slice(name: &Name, out: &mut [u8]) -> bool {
+    name.encode_to_slice(out).is_ok()
+}
+pub fn to_writer(name: &Name, out: &mut [u8]) -> bool {
+    name.encode(&mut SliceWriter::new(out)).is_ok()
+}
+pub fn value_to_writer(name: &Name, out: &mut [u8]) -> bool {
+    name.encode_value(&mut SliceWriter::new(out)).is_ok()
+}
+pub fn by_writer(name: &Name, out: &mut [u8]) -> bool {
+    SliceWriter::new(out).encode(name).is_ok()
+}
+pub fn context_by_writer(name: &Name, out: &mut [u8]) -> bool {
+    SliceWriter::new(out).context_specific(TagNumber::N0, TagMode::Explicit, name).is_ok()
+}
+pub fn to_text(certificate: &Certificate) -> bool {
+    certificate.to_pem(der::pem::LineEnding::LF).is_ok()
+}
+pub fn to_any(name: &Name) -> bool {
+    Any::encode_from(name).is_ok()
+}
+pub fn to_document(name: &Name) -> bool {
+    Document::encode_msg(name).is_ok()
+}
+pub fn to_extension(names: &SubjectAltName, subject: &Name) -> bool {
+    names.to_extension(subject, &[]).is_ok()
+}
+pub fn printed(name: &Name) -> String {
+    name.to_string()
+}
+pub fn printed_rdn(names: &Name) -> Vec<String> {
+    names.0.iter().map(ToString::to_string).collect()
+}
+pub fn printed_in_a_text(attribute: &AttributeTypeAndValue) -> String {
+    format!("subject {attribute}")
+}
+pub fn printed_by_reference(name: &&mut Name) -> String {
+    format!("{name}")
+}
+pub fn printed_by_trait(name: &Name, out: &mut core::fmt::Formatter<'_>) -> bool {
+    core::fmt::Display::fmt(name, out).is_ok()
+}
+#[derive(Sequence)]
+pub struct WrittenBack {
+    pub subject: Name,
+}
+
+pub fn not_written(name: &Name, octets: &OctetString, number: u32, out: &mut [u8]) -> usize {
+    let text = Utf8StringRef::new("name.to_der()").unwrap();
+    let any = Any::encode_from(&text).is_ok() && octets.to_der().is_ok();
+    let writer = SliceWriter::new(out).encode(&number).is_ok();
+    println!("{number} {} <Name as Encode>::to_der", octets.as_bytes().len());
+    usize::from(any && writer)
+        + number.to_string().len()
+        + usize::try_from(name.encoded_len().unwrap()).unwrap()
+        + usize::try_from(name.value_len().unwrap()).unwrap()
+}
+"#;
+
 #[test]
 #[ignore = "compiles a crate of the engine's dependencies; `make lint` runs it"]
-fn each_spelling_that_decodes_a_name_is_found_in_compiled_code() {
+fn each_spelling_that_decodes_or_encodes_a_name_is_found_in_compiled_code() {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("name-decoders-scratch-{}", std::process::id()));
     let _remove = Scratch::new(&dir);
@@ -839,10 +1202,11 @@ fn each_spelling_that_decodes_a_name_is_found_in_compiled_code() {
          x509-cert = { version = \"0.2\", default-features = false, features = [\"pem\"] }\n",
     )
     .unwrap();
-    std::fs::write(dir.join("src/lib.rs"), SPELLINGS).unwrap();
+    std::fs::write(dir.join("src/lib.rs"), [SPELLINGS, WRITTEN].concat()).unwrap();
     // The versions the engine is built with.
     std::fs::copy(root().join("Cargo.lock"), dir.join("Cargo.lock")).unwrap();
-    let found = decoders(&mir(&dir, &builds("spellings"), "spellings", &[], true)).found;
+    let mir = mir(&dir, &builds("spellings"), "spellings", &[], true);
+    let found = decoders(&mir).found;
     let in_function = |name: &str| found.iter().any(|(function, _)| function == name);
     for spelling in [
         "inferred",
@@ -896,4 +1260,148 @@ fn each_spelling_that_decodes_a_name_is_found_in_compiled_code() {
         "a derived decoder is not found: {found:#?}"
     );
     assert!(!in_function("allowed"), "{found:#?}");
+
+    let found = encoders(&mir);
+    let count = |name: &str| -> usize {
+        let of = found.iter().filter(|((function, _), _)| function == name);
+        of.map(|(_, count)| count).sum()
+    };
+    for spelling in [
+        "to_der_of_a_variable",
+        "to_der_by_trait",
+        "to_der_value",
+        "to_der_generic",
+        "to_der_attribute",
+        "to_der_any",
+        "to_der_optional",
+        "to_der_context",
+        "to_der_returned",
+        "to_vec",
+        "to_slice",
+        "to_writer",
+        "value_to_writer",
+        "by_writer",
+        "context_by_writer",
+        "to_text",
+        "to_any",
+        "to_document",
+        "to_extension",
+        "printed",
+        "printed_rdn",
+        "printed_in_a_text",
+        "printed_by_reference",
+        "printed_by_trait",
+    ] {
+        assert!(count(spelling) > 0, "{spelling} is not found: {found:#?}");
+    }
+    // One in the function and one in its closure.
+    assert_eq!(count("to_der_twice"), 2, "{found:#?}");
+    assert!(
+        found
+            .keys()
+            .any(|(function, _)| function.ends_with(">::encode_value")),
+        "a derived encoder is not found: {found:#?}"
+    );
+    assert_eq!(count("not_written"), 0, "{found:#?}");
+}
+
+#[test]
+fn a_function_is_named_without_its_closures_and_the_place_of_its_impl() {
+    for (written, named) in [
+        ("a::load", "a::load"),
+        ("a::load::{closure#5}::{closure#0}", "a::load"),
+        (
+            "a::<impl at engine/src/a.rs:5:1: 5:15>::load::{closure#0}",
+            "a::<impl at engine/src/a.rs>::load",
+        ),
+    ] {
+        assert_eq!(enclosing(written), named);
+    }
+}
+
+/// Each condition of `encodes` and `encoders`, on lines as `rustc` writes them,
+/// which `cargo test` runs without a build.
+#[test]
+fn an_encode_is_judged_by_the_type_the_mir_names() {
+    let of = |line: &str| {
+        let mir = format!("fn f(_1: &T) -> U {{\n    {line}\n}}\n");
+        encoders(&mir).into_values().sum::<usize>()
+    };
+    for call in [
+        "<RdnSequence as Encode>::to_der",
+        "<RdnSequence as Encode>::encode::<SliceWriter<'_>>",
+        "<RdnSequence as der::EncodePem>::to_pem",
+        "<RdnSequence as EncodeValue>::encode_value::<W>",
+        "<AttributeTypeAndValue as Encode>::to_der",
+        "<der::Any as Encode>::to_der",
+        "<T as Encode>::to_der",
+        "<Vec<Header> as Encode>::to_der",
+        "<SubjectAltName as AsExtension>::to_extension",
+        "<RdnSequence as ToString>::to_string",
+        "<RelativeDistinguishedName as std::fmt::Display>::fmt",
+        "core::fmt::rt::Argument::<'_>::new_display::<&&mut RdnSequence>",
+        "der::Any::encode_from::<RdnSequence>",
+        "Document::encode_msg::<T>",
+        "SecretDocument::encode_msg::<AttributeTypeAndValue>",
+        "SliceWriter::<'_>::encode::<RdnSequence>",
+        "SliceWriter::<'_>::context_specific::<RdnSequence>",
+        "SliceWriter::<'_>::encode",
+    ] {
+        assert_eq!(of(&format!("_2 = {call}(copy _1) -> bb1;")), 1, "{call}");
+    }
+    for call in [
+        "<RdnSequence as Encode>::encoded_len",
+        "<RdnSequence as EncodeValue>::value_len",
+        "<RdnSequence as Clone>::clone",
+        "<SerialNumber as Encode>::to_der",
+        "<BasicConstraints as AsExtension>::to_extension",
+        "<SubjectAltName as AsExtension>::critical",
+        "<der::Error as ToString>::to_string",
+        "core::fmt::rt::Argument::<'_>::new_display::<u32>",
+        "core::fmt::rt::Argument::<'_>::new_debug::<RdnSequence>",
+        "der::Any::encode_from::<Utf8StringRef<'_>>",
+        "der::Any::new::<RdnSequence>",
+        "Document::encode_msg::<OctetString>",
+        "SliceWriter::<'_>::encode::<u32>",
+        "TrustStore::encode::<RdnSequence>",
+        "TrustStore::encode_from::<RdnSequence>",
+        "TrustStore::encode_msg::<RdnSequence>",
+        "TrustStore::new_display::<RdnSequence>",
+        "Document::from_msg::<RdnSequence>",
+        "SliceWriter::<'_>::sequence::<RdnSequence>",
+        "universal_string::name_der",
+        "to_der",
+    ] {
+        assert_eq!(of(&format!("_2 = {call}(copy _1) -> bb1;")), 0, "{call}");
+    }
+    // What the engine only writes is still reported where it is decoded.
+    let decode =
+        "fn f(_1: &T) -> U {\n _2 = <Utf8StringRef<'_> as Decode<'_>>::from_der(copy _1);\n}\n";
+    assert_eq!(decoders(decode).found.len(), 1);
+    // Named twice on one line it is one call; what is no code is not read.
+    let to_der = "<RdnSequence as Encode>::to_der";
+    assert_eq!(of(&format!("_2 = {{{to_der}}}(const {to_der});")), 1);
+    assert_eq!(of(&format!("debug name => const {to_der};")), 0);
+    assert_eq!(of(&format!("// {to_der}")), 0);
+    // A closure's are its function's.
+    let mir = format!(
+        "fn a::f(_1: &T) -> U {{\n _2 = {to_der}(copy _1);\n}}\n\
+         fn a::f::{{closure#0}}(_1: &T) -> U {{\n _2 = {to_der}(copy _1);\n}}\n"
+    );
+    let two = [(("a::f".to_owned(), to_der.to_owned()), 2)];
+    assert_eq!(encoders(&mir), BTreeMap::from(two));
+}
+
+#[test]
+fn a_second_function_that_one_listed_path_stands_for_is_found() {
+    let written = |functions: &[&str]| functions.iter().map(|f| f.to_string()).collect::<Vec<_>>();
+    let root = written(&["check", "set_order::check", "other"]);
+    let shared = sharing(&root, ["set_order::check", "a::other"]);
+    assert_eq!(
+        shared,
+        BTreeMap::from([("set_order::check", root[..2].iter().collect())])
+    );
+    // One function with two calls, and another module's of that name.
+    let apart = written(&["set_order::check", "set_order::check", "a::check"]);
+    assert_eq!(sharing(&apart, ["set_order::check"]), BTreeMap::new());
 }
