@@ -58,8 +58,10 @@ const MAX_CRL_SIGNATURE_CHECKS: usize = 1_024;
 pub(super) struct CrlSigners<'a> {
     /// The embedded certificates the builder is given (`builder_candidates`).
     held: &'a [&'a DecodedCertificate],
-    /// Their octets, as the builder is given them.
-    candidates: &'a [CertificateDer<'a>],
+    /// Their octets, as the builder is given them. The path search and those for
+    /// its CRL signers' paths borrow them here, so that they are read once for
+    /// all nine (LIMIT-T074).
+    pub(super) candidates: rssig_path::Candidates<'a>,
     /// The configured roots as anchors, in configuration order.
     anchors: &'a [rssig_path::Anchor<'a>],
     /// Those of `held` that may sign CRLs, in order: read once, when a CRL
@@ -122,7 +124,7 @@ enum Standing {
 impl<'a> CrlSigners<'a> {
     pub(super) fn new(
         held: &'a [&'a DecodedCertificate],
-        candidates: &'a [CertificateDer<'a>],
+        candidates: rssig_path::Candidates<'a>,
         anchors: &'a [rssig_path::Anchor<'a>],
     ) -> Self {
         Self {
@@ -415,8 +417,8 @@ impl PathEvaluator<'_, '_> {
         let found = rssig_path::search_crl_signer(
             &read,
             &anchors,
+            &self.crl_signers.candidates,
             &rssig_path::CrlSignerRequest {
-                candidates: self.crl_signers.candidates,
                 time: self.now,
                 budget: self.budget,
                 algorithms: ALGORITHMS,

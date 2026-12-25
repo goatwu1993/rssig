@@ -779,7 +779,8 @@ impl<'b> Recording<'b> {
     }
 }
 
-/// Run `B`'s search on what rssig's builder searched, replaying the
+/// Run `B`'s search on what rssig's builder searched, through `candidates`
+/// that each builder run here reads for itself, replaying the
 /// recorded verdicts, and panic on any difference from `first`, rssig's
 /// builder's result, or in the signature checks and hashed octets the two
 /// builders charged themselves (rssig's check's own charges set apart). Nothing is compared when the caller's budget refused a
@@ -792,6 +793,7 @@ impl<'b> Recording<'b> {
 pub(super) fn compare_search<B: PathBuilder>(
     signer: &CertificateDer<'_>,
     roots: &[CertificateDer<'static>],
+    candidates: &[CertificateDer<'_>],
     request: &PathRequest<'_>,
     recording: Recording<'_>,
     first: &Result<AcceptedPath, Box<SearchFailure>>,
@@ -805,8 +807,8 @@ pub(super) fn compare_search<B: PathBuilder>(
         return Compared::Skipped;
     }
     let roots = &*super::rssig_path::webpki_roots(roots);
-    if !PredictedDifference::of_search(signer.as_ref(), request.candidates, roots).is_empty() {
-        if compare_predicted::<B>(signer, roots, request, recording) {
+    if !PredictedDifference::of_search(signer.as_ref(), candidates, roots).is_empty() {
+        if compare_predicted::<B>(signer, roots, candidates, request, recording) {
             count(&PREDICTED, |c| &mut c.predicted);
             if first.is_ok() {
                 count(&PREDICTED_ACCEPTED, |c| &mut c.predicted_accepted);
@@ -828,7 +830,6 @@ pub(super) fn compare_search<B: PathBuilder>(
         .since(recording.by_check.get());
     let budget = Budget::unlimited();
     let shadow = PathRequest {
-        candidates: request.candidates,
         time: request.time,
         usage: request.usage,
         budget: &budget,
@@ -838,7 +839,7 @@ pub(super) fn compare_search<B: PathBuilder>(
         format!(
             "signer {}, {} candidate(s), {} root(s), time {}, usage {}",
             der_summary(signer.as_ref()),
-            request.candidates.len(),
+            candidates.len(),
             roots.len(),
             request.time,
             crate::domain::hex(request.usage),
@@ -888,7 +889,13 @@ pub(super) fn compare_search<B: PathBuilder>(
         );
         expected.verdict.clone()
     };
-    let second = B::search(&second_signer, &second_anchors, &shadow, &replay);
+    let second = B::search(
+        &second_signer,
+        &second_anchors,
+        &B::candidates(candidates, &budget),
+        &shadow,
+        &replay,
+    );
     assert!(
         next.get() == offered.len(),
         "{DIFFERENCE}: it offers {} candidate(s), {FIRST} offered {} ({})",
@@ -933,6 +940,7 @@ pub(super) fn compare_search<B: PathBuilder>(
 fn compare_predicted<B: PathBuilder>(
     signer: &CertificateDer<'_>,
     roots: &[CertificateDer<'static>],
+    candidates: &[CertificateDer<'_>],
     request: &PathRequest<'_>,
     recording: Recording<'_>,
 ) -> bool {
@@ -945,8 +953,8 @@ fn compare_predicted<B: PathBuilder>(
             "signer {}, {} candidate(s), with a predicted difference: {}, {} root(s), time {}, \
              usage {}",
             der_summary(signer.as_ref()),
-            request.candidates.len(),
-            PredictedDifference::of_search(signer.as_ref(), request.candidates, roots)
+            candidates.len(),
+            PredictedDifference::of_search(signer.as_ref(), candidates, roots)
                 .iter()
                 .map(|(certificate, difference)| format!("{certificate} ({difference:?})"))
                 .collect::<Vec<_>>()
@@ -964,7 +972,6 @@ fn compare_predicted<B: PathBuilder>(
             .map_or(Ok(()), |o| o.verdict.clone())
     };
     let shadow = |budget| PathRequest {
-        candidates: request.candidates,
         time: request.time,
         usage: request.usage,
         budget,
@@ -976,6 +983,7 @@ fn compare_predicted<B: PathBuilder>(
     let predicted = Prediction::search(
         &Prediction::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
         &Prediction::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
+        &Prediction::candidates(candidates, &predicted_budget),
         &shadow(&predicted_budget),
         &|candidate| {
             predicted_offers.borrow_mut().push((
@@ -995,6 +1003,7 @@ fn compare_predicted<B: PathBuilder>(
     let second = B::search(
         &B::signer(signer).unwrap_or_else(|_| panic!("{}", reading("the signer"))),
         &B::anchors(roots).unwrap_or_else(|_| panic!("{}", reading("a root"))),
+        &B::candidates(candidates, &budget),
         &shadow(&budget),
         &|candidate| {
             let at = next.get();
@@ -1219,7 +1228,6 @@ pub(crate) fn compare_raw(
     };
     let budget = Budget::default();
     let request = PathRequest {
-        candidates: &candidates,
         time,
         usage,
         budget: &budget,
@@ -1227,12 +1235,19 @@ pub(crate) fn compare_raw(
     };
     let recording = Recording::new(&budget);
     let offered = Cell::new(0);
-    let first = Rssig::search(&first_signer, &first_anchors, &request, &|candidate| {
-        let at = offered.get();
-        offered.set(at + 1);
-        recording.checked(candidate, || verdict(at))
-    });
-    let compared = compare_search::<Webpki>(&signer, &roots, &request, recording, &first);
+    let first = Rssig::search(
+        &first_signer,
+        &first_anchors,
+        &Rssig::candidates(&candidates, &budget),
+        &request,
+        &|candidate| {
+            let at = offered.get();
+            offered.set(at + 1);
+            recording.checked(candidate, || verdict(at))
+        },
+    );
+    let compared =
+        compare_search::<Webpki>(&signer, &roots, &candidates, &request, recording, &first);
     (compared, first.err().map(|failure| failure.report))
 }
 

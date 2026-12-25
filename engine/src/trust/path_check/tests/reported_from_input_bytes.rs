@@ -150,7 +150,7 @@ fn an_anchor_without_roots_fails_the_eku_free_rule() {
         anchor_certificates: &[],
         anchor_crl_sign: &[],
         crls: &[],
-        crl_signers: CrlSigners::new(&[], &[], &[]),
+        crl_signers: CrlSigners::new(&[], Builder::candidates(&[], &budget), &[]),
         refused: loading::RefusedCrls {
             bodies: &[],
             names: &Default::default(),
@@ -190,7 +190,7 @@ fn a_candidate_paths_certificates_keep_the_bytes_they_were_decoded_from() {
         anchor_certificates: &[],
         anchor_crl_sign: &[],
         crls: &[],
-        crl_signers: CrlSigners::new(&[], &[], &[]),
+        crl_signers: CrlSigners::new(&[], Builder::candidates(&[], &budget), &[]),
         refused: loading::RefusedCrls {
             bodies: &[],
             names: &Default::default(),
