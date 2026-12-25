@@ -91,7 +91,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T073` | TEST-T072 docs: Shorten the PS-T003 entry so that main passes its line width check |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T064` | DOC-T063 docs: Say four things the first sessions under the new forms had to guess |
+| `DOC` | `DOC-T065` | DOC-T064 docs: Review a change of more than five entries with several reviewers at once |
 | `BUILD` | `BUILD-T070` | BUILD-T069 build: Have `make pr-check` report a milestone-file conflict that GitHub sees |
 
 ## P0 — Verification correctness and bounded work

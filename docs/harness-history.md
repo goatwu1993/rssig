@@ -496,6 +496,34 @@ TEST-T054, the last part of "Write less, check by machine" (PR #344).
 - Decided without asking: 120, the changelog line's limit, and a list of the
   entries already wider rather than rewrapping them.
 
+### 20: several reviewers at once for a change of many entries (2026-12-25)
+
+DOC-T064. Of five pull requests reviewed on 2026-12-24 and 2026-12-25 that
+wrote more than five entries, three had a real defect found by review after
+review, each a different one, and two did not. The five are those whose
+ledgers were read for the owner's question; #415, #450 and #453 wrote more
+than five too and are not counted here:
+
+| Pull request | Entries written | Reviews | Reviews with a real defect |
+|---|---|---|---|
+| #435, CMS-T022 | 9 trimmed | 9 | 8 |
+| #437, RDP-T002 | 10, and CMS-021 | 8, not yet merged | 6 |
+| #441, APPX-T001 | 14, and 2 renumbered | 5 | 4 |
+| #448, NAVX-T001 | 6 | 3 | 1 |
+| #449, PS-T001 | 9 | 4 | 0 |
+
+The counts are the ledgers' rows (`gh api repos/<owner>/<repo>/pulls/<n> --jq .body`).
+
+- What a session does differently: a review of a change that adds, rewrites
+  or trims more than five entries starts one reviewer for each five or part of
+  five, at most four, at once (review-loop, "Who reviews").
+- Owner, 2026-12-25: "Several reviewers at once (Recommended)".
+- Decided without asking: five to a reviewer and four at most; the option said
+  "more than about five entries" and named no upper number. A trim counts
+  (#435); an entry whose number, place, link or name alone changes does not
+  (#447 changed 13 entries, 10 of them by about a word).
+- Not measured yet: whether the reviews of such a change fall.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
@@ -547,6 +575,8 @@ as files, after 0.4.0", and the merge-order options are recorded here and in
 | whether a low-risk pull request must wait while a turn is open: "Yes, wait for the turn (Recommended)", "No, never wait", "Wait only on shared files" | 2026-12-24 | none; typed "what do you think? or maybe no need? since test protect those? the turn is for avoid other merge in and have to rebasing not becase i force so.", "but anyway a low can ignore rebase and ignore merge window." and "but then a high will be difficult to merge?" ([version 14](#14-a-high-risk-pull-request-merges-on-its-turn-a-label-2026-12-24)) |
 | what replaces the round after a high-risk pull request's rebase: "Clean free, hand-solved checked (Recommended)", "Lists only, as decided"; the new words of its item 3: "High risk only"; the self-check before it is on main: "Only if no product file", "No, once on main" | 2026-12-24 | "Self-check only"; "Yes, these words (Recommended)"; "Yes, from now (Recommended)" ([version 18](#18-short-lists-forms-with-limits-and-a-session-merges-on-its-own-judgement-2026-12-24)) |
 | who writes the changelog: "Own script, at release (Recommended)" (chosen first), "release-please as an Action", "release-please by hand", "Keep typing the line" | 2026-12-24 | typed "lets hand written when release" (version 18) |
+| when the review stops, where two pull requests had four and five reviews and one real defect between them (#449, #444): "Two clean in a row (Recommended)", "One clean review", "Keep the rule" | 2026-12-25 | typed "keep observing." |
+| how a change of many entries is reviewed: "Session checks first", "Hard limit, then redo", "Keep as is" | 2026-12-25 | "Several reviewers at once (Recommended)" (version 20) |
 
 What the design of version 5 left out is in [harness.md](harness.md#not-taken).
 

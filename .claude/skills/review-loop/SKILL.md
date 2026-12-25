@@ -20,6 +20,14 @@ A subagent that did not write the change (the Agent tool, `effort: high`):
 | product code (`engine/src`, `src`; not comments), a case, a fixture, an entry that pins acceptance, or a move in CI's verdict report | Opus |
 | all else | Sonnet; unsure: Opus |
 
+A change that adds, rewrites or trims more than five decision entries:
+several such reviewers at once, one for each five entries or part of five, at
+most four. An entry counts when what it states changes: not when only its
+number, its place, a link or a name in it does. Each
+reviewer gets the whole change and a share of the entries, and checks every
+statement of its share against the code, a test or the cited source. Together
+they are one review and one ledger row, whose Reviewer cell says how many.
+
 ## Before a review
 
 1. The change may move a verdict: `scripts/ci-state.sh verdicts <n>` passes.
