@@ -421,6 +421,329 @@ fn recursive_inspection_is_not_signature_or_imprint_verification() {
     }
 }
 
+/// INSPECT-002: a nested signature, a timestamp token and a countersignature
+/// that do not parse each fail the file, as does a token of another content
+/// type, while the envelope around them still parses: none is left out.
+#[test]
+fn a_malformed_child_of_each_kind_fails_the_inspection() {
+    const VERSION: &[u8] = &[2, 1, 1];
+    const TST_INFO: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 1, 4];
+    let nested = include_bytes!("../../tests/fixtures/parse-nested.der").as_slice();
+    let counter = include_bytes!("../../tests/fixtures/parse-countersignature.der").as_slice();
+    // The octet changed is the first of `VERSION`, its INTEGER tag, or the
+    // last of `TST_INFO`, which then names another content type.
+    for (file, field, octet) in [
+        (nested, VERSION, 0),
+        (RFC, VERSION, 0),
+        (RFC, TST_INFO, TST_INFO.len() - 1),
+        (counter, VERSION, 0),
+    ] {
+        let good = SignedData::inspect(file, &mut InspectionBudget::default()).unwrap();
+        let child = good.signers[0].children[0].value_der;
+        let start = child.as_ptr() as usize - file.as_ptr() as usize;
+        let within = child
+            .windows(field.len())
+            .position(|bytes| bytes == field)
+            .unwrap();
+        let mut bad = file.to_vec();
+        bad[start + within + octet] += 2;
+        SignedData::parse(&bad).unwrap();
+        let error = SignedData::inspect(&bad, &mut InspectionBudget::default()).unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::MalformedCms, "{error:?}");
+    }
+}
+
+/// INSPECT-005: the values of one attribute are children in the file's order.
+#[test]
+fn the_values_of_one_attribute_are_children_in_the_files_order() {
+    let leaf = envelope(&[]);
+    let parent = envelope(&[&leaf]);
+    for values in [[&leaf, &parent], [&parent, &leaf]] {
+        let file = envelope(&[values[0], values[1]]);
+        let cms = SignedData::inspect(&file, &mut InspectionBudget::default()).unwrap();
+        let children = &cms.signers[0].children;
+        assert_eq!(children.len(), 2);
+        for (child, value) in children.iter().zip(values) {
+            assert_eq!(child.value_der, value.as_slice());
+        }
+    }
+}
+
+/// The ContentInfo of a SignedData that holds `fields`.
+fn content_info(fields: &[&[u8]]) -> Vec<u8> {
+    let mut ci = vec![6, 9, 42, 134, 72, 134, 247, 13, 1, 7, 2];
+    ci.extend(der(0xa0, &der(0x30, &fields.concat())));
+    der(0x30, &ci)
+}
+
+/// The report of a CMS of version 99 without a signer: its content, of a type
+/// rssig does not know, its certificate choices and its revocation choices.
+#[cfg(feature = "verify-core")]
+fn inspect_unsigned(
+    content: &[u8],
+    certificates: &[u8],
+    choices: &[u8],
+) -> Result<rssig_engine::domain::ParseReport, rssig_engine::domain::VerificationError> {
+    let info = [[6, 3, 42, 3, 4].as_slice(), &der(0xa0, content)].concat();
+    rssig_engine::inspect::cms(&content_info(&[
+        &[2, 1, 99, 0x31, 0],
+        &der(0x30, &info),
+        &der(0xa0, certificates),
+        &der(0xa1, choices),
+        &[0x31, 0],
+    ]))
+}
+
+/// INSPECT-002: an opaque certificate choice is read with 32 values inside each
+/// other and not with 33, and 16,384 revocation choices are read and not one
+/// more, each below LIMIT-008's allowance, to which alone content is held.
+#[test]
+#[cfg(feature = "verify-core")]
+fn inspection_refuses_an_undecoded_value_over_the_parsers_bounds() {
+    const NULL: &[u8] = &[5, 0];
+    let levels = |levels| (0..levels).fold(Vec::new(), |inner, _| der(0x30, &inner));
+    let nested = |count| {
+        der(
+            0xa3,
+            &[[6, 3, 42, 3, 4].as_slice(), &levels(count)].concat(),
+        )
+    };
+    for content in [levels(33), der(0x30, &NULL.repeat(16_385))] {
+        inspect_unsigned(&content, &[], NULL).unwrap();
+    }
+    for (certificates, choices, message) in [
+        (nested(32), NULL.repeat(16_384), None),
+        (
+            nested(33),
+            NULL.to_vec(),
+            Some("opaque certificate DER limit exceeded"),
+        ),
+        (
+            nested(32),
+            NULL.repeat(16_385),
+            Some("too many DER elements"),
+        ),
+    ] {
+        let error = inspect_unsigned(NULL, &certificates, &choices).err();
+        assert_eq!(error.as_ref().map(|error| error.message.as_str()), message);
+        assert!(error.is_none_or(|e| e.code == rssig_engine::domain::ErrorCode::MalformedCms));
+    }
+}
+
+/// INSPECT-004: a version and an empty signer set that verification refuses,
+/// a revocation choice that is no CRL and content that is no TSTInfo fail
+/// nothing: each is reported as the file holds it.
+#[test]
+#[cfg(feature = "verify-core")]
+fn inspection_reports_what_it_does_not_judge_as_the_file_holds_it() {
+    const VALUE: &[u8] = &[0x30, 3, 2, 1, 5];
+    let report = inspect_unsigned(VALUE, &[], VALUE).unwrap();
+    let cms = &report.signatures[0];
+    assert_eq!(cms.version_der, "020163");
+    assert_eq!(cms.content_der.as_deref(), Some("3003020105"));
+    assert_eq!(cms.revocation_choices_der, ["3003020105"]);
+    assert!(cms.signer_infos_der.is_empty());
+    assert!(cms.inspection.signers.is_empty());
+}
+
+/// INSPECT-002: a value inside content or a revocation choice that is not
+/// framed as DER, or has a tag number of 31 or more, fails the file.
+#[test]
+#[cfg(feature = "verify-core")]
+fn inspection_reads_the_framing_of_a_value_it_does_not_decode() {
+    const GOOD: &[u8] = &[5, 0];
+    inspect_unsigned(GOOD, &[], GOOD).unwrap();
+    for (bad, message) in [
+        ([0x30, 4, 2, 5, 1, 1].as_slice(), "truncated DER value"),
+        (&[0x30, 4, 2, 0x81, 1, 5], "noncanonical DER length"),
+        (&[0x30, 6, 0x24, 0x80, 5, 0, 0, 0], "invalid DER length"),
+        (&[0x30, 2, 0, 0], "end-of-contents is forbidden in DER"),
+        (
+            &[0x30, 4, 0x9f, 31, 1, 5],
+            "high-tag-number DER is unsupported",
+        ),
+    ] {
+        for (content, choice) in [(bad, GOOD), (GOOD, bad)] {
+            let error = inspect_unsigned(content, &[], choice).unwrap_err();
+            assert_eq!(error.code, rssig_engine::domain::ErrorCode::MalformedCms);
+            assert_eq!(error.message, message);
+        }
+    }
+}
+
+/// The AlgorithmIdentifier of an algorithm rssig does not know.
+const UNKNOWN: &[u8] = &[0x30, 5, 6, 3, 42, 3, 4];
+
+/// The PKCS#9 attribute 1.2.840.113549.1.9.`last`.
+fn pkcs9(last: u8, values: &[u8]) -> Vec<u8> {
+    let oid = [6, 9, 42, 134, 72, 134, 247, 13, 1, 9, last];
+    der(0x30, &[oid.as_slice(), &der(0x31, values)].concat())
+}
+const SIGNING_TIME: u8 = 5;
+const COUNTERSIGNATURE: u8 = 6;
+
+/// A SignerInfo of `sid` with these attributes, an empty list left out.
+fn signer_info(sid: &[u8], signed: &[u8], unsigned: &[u8]) -> Vec<u8> {
+    let set = |tag, list: &[u8]| match list {
+        [] => Vec::new(),
+        _ => der(tag, list),
+    };
+    let fields = [
+        &[2, 1, 1],
+        sid,
+        UNKNOWN,
+        &set(0xa0, signed),
+        UNKNOWN,
+        &[4, 1, 9],
+        &set(0xa1, unsigned),
+    ];
+    der(0x30, &fields.concat())
+}
+/// A subjectKeyIdentifier.
+const KEY: &[u8] = &[0x80, 1, 7];
+
+/// A SignedData of this encapContentInfo and signer.
+fn signed_by(info: &[u8], signer: &[u8]) -> Vec<u8> {
+    content_info(&[
+        &[2, 1, 1],
+        &der(0x31, UNKNOWN),
+        &der(0x30, info),
+        &der(0x31, signer),
+    ])
+}
+const UNKNOWN_CONTENT: &[u8] = &[6, 3, 42, 3, 4];
+
+/// The encapContentInfo of a TSTInfo with these fields after its genTime.
+fn tst_info(optional: &[u8]) -> Vec<u8> {
+    let imprint = der(0x30, &[UNKNOWN, &[4, 1, 0]].concat());
+    let info = [
+        &[2, 1, 1, 6, 3, 42, 3, 4],
+        imprint.as_slice(),
+        &[2, 1, 0],
+        &der(0x18, b"20270115080000Z"),
+        optional,
+    ];
+    let content = der(0xa0, &der(4, &der(0x30, &info.concat())));
+    [
+        &[6, 11, 42, 134, 72, 134, 247, 13, 1, 9, 16, 1, 4],
+        content.as_slice(),
+    ]
+    .concat()
+}
+
+/// INSPECT-004 and INSPECT-002: a signer's signingTime that is no time, has two
+/// values or is there twice fails nothing, and a countersigner's does when it is
+/// among the signed attributes.
+#[test]
+fn of_a_signers_attribute_values_only_a_countersigners_signing_time_is_read() {
+    let inspect = |signer: &[u8]| {
+        let file = signed_by(UNKNOWN_CONTENT, signer);
+        SignedData::inspect(&file, &mut InspectionBudget::default())
+            .map(|_| ())
+            .map_err(|error| error.kind())
+    };
+    let earlier = der(0x17, b"260101000000Z");
+    let later = der(0x17, b"260101000001Z");
+    let once = pkcs9(SIGNING_TIME, &earlier);
+    for (signed, countersigner) in [
+        (once.clone(), Ok(())),
+        (pkcs9(SIGNING_TIME, &[5, 0]), Err(ErrorKind::MalformedCms)),
+        (
+            pkcs9(SIGNING_TIME, &[earlier, later].concat()),
+            Err(ErrorKind::MalformedCms),
+        ),
+        (once.repeat(2), Err(ErrorKind::MalformedCms)),
+    ] {
+        let own = signer_info(KEY, &signed, &[]);
+        assert_eq!(inspect(&own), Ok(()), "{signed:02x?}");
+        let outer = signer_info(KEY, &once, &pkcs9(COUNTERSIGNATURE, &own));
+        assert_eq!(inspect(&outer), countersigner, "{signed:02x?}");
+        let unsigned = signer_info(KEY, &once, &signed);
+        let outer = signer_info(KEY, &once, &pkcs9(COUNTERSIGNATURE, &unsigned));
+        assert_eq!(inspect(&outer), Ok(()), "{signed:02x?}");
+    }
+}
+
+/// INSPECT-002: an attribute without a value fails the file, signed or not, and
+/// so do the values of a signed one out of order.
+#[test]
+fn an_attribute_holds_a_value_and_a_signed_ones_are_in_order() {
+    // An attribute that `parse` does not know.
+    let attribute = |values: &[u8]| pkcs9(99, values);
+    let fails = |signed: &[u8], unsigned: &[u8]| {
+        let file = signed_by(UNKNOWN_CONTENT, &signer_info(KEY, signed, unsigned));
+        SignedData::inspect(&file, &mut InspectionBudget::default())
+            .is_err_and(|error| error.kind() == ErrorKind::MalformedCms)
+    };
+    for (values, in_signed, in_unsigned) in [
+        ([].as_slice(), true, true),
+        (&[2, 1, 1, 2, 1, 2], false, false),
+        (&[2, 1, 2, 2, 1, 1], true, false),
+    ] {
+        let attribute = attribute(values);
+        assert_eq!(fails(&attribute, &[]), in_signed, "{values:?}");
+        assert_eq!(fails(&[], &attribute), in_unsigned, "{values:?}");
+    }
+}
+
+/// INSPECT-004: an issuer that is no Name, a `tsa` that is no GeneralName and
+/// `extensions` that are none fail nothing.
+#[test]
+fn an_issuer_and_a_tokens_tsa_and_extensions_are_not_decoded() {
+    let issuer = der(0x30, &[0x30, 2, 5, 0, 2, 1, 1]);
+    let (tsa, extensions) = ([0xa0, 2, 5, 0], [0xa1, 2, 5, 0]);
+    let file = signed_by(
+        &tst_info(&[tsa, extensions].concat()),
+        &signer_info(&issuer, &[], &[]),
+    );
+    let cms = SignedData::inspect(&file, &mut InspectionBudget::default()).unwrap();
+    assert_eq!(
+        cms.tst_info.unwrap().optional_fields,
+        [tsa.as_slice(), &extensions]
+    );
+}
+
+/// INSPECT-005: a countersigner has children, and so has a token's signer.
+#[test]
+fn a_countersigner_and_a_tokens_signer_have_children_too() {
+    const TOKEN: u8 = 14;
+    let innermost = signer_info(KEY, &[], &[]);
+    let middle = signer_info(KEY, &[], &pkcs9(COUNTERSIGNATURE, &innermost));
+    let token = signed_by(&tst_info(&[]), &middle);
+    // id-aa-timeStampToken, 1.2.840.113549.1.9.16.2.14.
+    let oid = [6, 11, 42, 134, 72, 134, 247, 13, 1, 9, 16, 2, TOKEN];
+    let timestamp = der(0x30, &[oid.as_slice(), &der(0x31, &token)].concat());
+    let unsigned = [pkcs9(COUNTERSIGNATURE, &middle), timestamp].concat();
+    let file = signed_by(UNKNOWN_CONTENT, &signer_info(KEY, &[], &unsigned));
+    let cms = SignedData::inspect(&file, &mut InspectionBudget::default()).unwrap();
+    let [counter, token] = &cms.signers[0].children[..] else {
+        panic!("{:?}", cms.signers[0].children);
+    };
+    let under_counter = &counter.countersigner.as_ref().unwrap().children;
+    let under_token = &token.cms.as_ref().unwrap().signers[0].children;
+    for children in [under_counter, under_token] {
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0].value_der, innermost);
+    }
+}
+
+/// INSPECT-002 and INSPECT-003: a SignedData without its content is read, but
+/// not one whose content type is a TSTInfo.
+#[test]
+fn a_signed_data_of_type_tst_info_must_hold_one() {
+    let detached = |oid: &[u8]| {
+        let file = content_info(&[&[2, 1, 3, 0x31, 0], &der(0x30, &der(6, oid)), &[0x31, 0]]);
+        SignedData::inspect(&file, &mut InspectionBudget::default())
+            .map(|_| ())
+            .map_err(|error| error.kind())
+    };
+    assert_eq!(detached(&[42, 3, 4]), Ok(()));
+    assert_eq!(
+        detached(&[42, 134, 72, 134, 247, 13, 1, 9, 16, 1, 4]),
+        Err(ErrorKind::MalformedCms)
+    );
+}
+
 #[test]
 fn recursive_fixtures_are_exact_extractions_and_one_byte_time_mutation() {
     use rssig_engine::parse::Pe;

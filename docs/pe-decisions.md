@@ -404,9 +404,8 @@ it.
   `unsupported_input_is_reported_by_detection_not_by_an_explicit_parser` in
   `engine/tests/format_selection.rs` pins it through `verify_pe`, and the case
   that parses `unsupported-format-catalog.cat` with `parse`'s default
-  (`invalid_pe` at `pe`), claimed by the `INSPECT-` candidate rule
-  `malformed`. No case yet pins a truncated COFF header, an unsupported magic,
-  NumberOfRvaAndSizes below 5, a bad SizeOfHeaders, a section gap or overlap,
+  (`invalid_pe` at `pe`), which is INSPECT-007's. No case yet pins a truncated
+  COFF header, an unsupported magic, NumberOfRvaAndSizes below 5, a bad SizeOfHeaders, a section gap or overlap,
   or a section running into the certificate table; PE-T003 in `TODO.md` adds
   that layout evidence.
 

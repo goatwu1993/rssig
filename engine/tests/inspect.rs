@@ -10,7 +10,7 @@ use rssig_engine::{
     inspect,
     log::{Level, Record},
     parse::Pe,
-    verify_cab,
+    verify_cab, verify_pe,
 };
 
 const PE: &[u8] = include_bytes!("../../tests/fixtures/good-pe64.exe");
@@ -40,18 +40,40 @@ fn inspection_reports_each_format_without_verifying() {
 
 #[test]
 fn inspection_rejects_other_formats_and_malformed_cms() {
-    for error in [
-        inspect::pe(CAB).unwrap_err(),
-        inspect::cab(PE).unwrap_err(),
-        inspect::navx(CAB).unwrap_err(),
-        inspect::cms(PE).unwrap_err(),
+    // INSPECT-007: the error is the one of the format that was asked for.
+    for (error, code, stage) in [
+        (inspect::pe(CAB), ErrorCode::InvalidPe, Stage::Pe),
+        (inspect::cab(PE), ErrorCode::InvalidCab, Stage::Cab),
+        (inspect::navx(CAB), ErrorCode::InvalidNavx, Stage::Navx),
+        (inspect::cms(PE), ErrorCode::MalformedCms, Stage::Cms),
     ] {
-        assert_ne!(error.code, ErrorCode::InternalError, "{error:?}");
+        let error = error.unwrap_err();
+        assert_eq!((error.code, error.stage), (code, stage), "{error:?}");
     }
     let error = inspect::cab(include_bytes!(
         "../../tests/fixtures/bad-cab-malformed-cms.cab"
     ))
     .unwrap_err();
+    assert_eq!(error.code, ErrorCode::MalformedCms);
+    assert_eq!(error.stage, Stage::Cms);
+}
+
+/// INSPECT-007: the one container fault inspection and verification name
+/// differently. A PE payload that does not start with a DER object, here one
+/// whose length runs past the payload, is the certificate table's fault to
+/// inspection (PE-004) and the CMS envelope's to verification (CMS-015).
+#[test]
+fn a_pe_payload_that_is_no_der_object_is_a_certificate_table_fault() {
+    let cms = Pe::parse(PE).unwrap().signature().unwrap();
+    let start = cms.as_ptr() as usize - PE.as_ptr() as usize;
+    // A SEQUENCE with a two-byte length.
+    assert_eq!(&PE[start..start + 2], &[0x30, 0x82]);
+    let mut bad = PE.to_vec();
+    bad[start + 2] = 0xff;
+    let error = inspect::pe(&bad).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidCertificateTable);
+    assert_eq!(error.stage, Stage::CertificateTable);
+    let error = verify_pe(&bad, &VerifyOptions::integrity_only(1_800_000_000)).unwrap_err();
     assert_eq!(error.code, ErrorCode::MalformedCms);
     assert_eq!(error.stage, Stage::Cms);
 }

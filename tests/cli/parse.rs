@@ -3,7 +3,7 @@ use rssig::cli;
 use rssig_engine::{
     VerifyOptions,
     domain::ErrorCode,
-    parse::{Pe, SignedData},
+    parse::{Pe, SignedData, SignerInfo},
 };
 use serde_json::Value;
 use std::{
@@ -397,6 +397,10 @@ fn parse_cms_decodes_signer_bodies_and_rejects_malformed_signature_tags() {
     assert_eq!(cms["content_type"], "1.2.3.7");
     assert_eq!(cms["signer_infos_der"].as_array().unwrap().len(), 2);
     assert_eq!(cms["inspection"]["signers"].as_array().unwrap().len(), 2);
+    // INSPECT-004: the unknown attributes stay in the signer's DER.
+    for signer in cms["inspection"]["signers"].as_array().unwrap() {
+        assert_eq!(signer["children"], serde_json::json!([]));
+    }
     let report: rssig_engine::domain::ParsedCmsReport =
         serde_json::from_value(cms.clone()).unwrap();
     assert_eq!(report.inspection.signers.len(), 2);
@@ -458,6 +462,41 @@ fn recursive_parse_reports_unverified_nested_signatures_and_timestamp_times() {
     let (exit, json) = invoke(&["parse-rfc3161-bad-time.der"], &["--format", "cms"]);
     assert_eq!(exit, 1);
     assert_eq!(json["results"][0]["error"]["code"], "malformed_cms");
+}
+
+/// INSPECT-005: a signer's children are the values of its recognized unsigned
+/// attributes, in the file's order, each with the value's own DER.
+#[test]
+fn parse_reports_children_in_the_files_order_with_their_der() {
+    for (name, kinds) in [
+        ("tsa-mixed.exe", ["rfc3161", "pkcs9_countersignature"]),
+        (
+            "tsa-mixed-reverse.exe",
+            ["pkcs9_countersignature", "rfc3161"],
+        ),
+    ] {
+        let bytes = std::fs::read(fixture(name)).unwrap();
+        let cms = SignedData::parse(Pe::parse(&bytes).unwrap().signature().unwrap()).unwrap();
+        let signer = SignerInfo::parse(cms.signer_infos()[0]).unwrap();
+        let values: Vec<String> = signer
+            .unsigned_attributes()
+            .unwrap()
+            .attributes()
+            .iter()
+            .flat_map(|attribute| attribute.values())
+            .map(|value| hex(value.as_der()))
+            .collect();
+        let (exit, json) = invoke(&[name], &[]);
+        assert_eq!(exit, 0);
+        let children = json["results"][0]["signatures"][0]["inspection"]["signers"][0]["children"]
+            .as_array()
+            .unwrap();
+        assert_eq!(children.len(), 2);
+        for (child, (kind, value)) in children.iter().zip(kinds.iter().zip(&values)) {
+            assert_eq!(child["kind"], *kind);
+            assert_eq!(child["value_der"], *value);
+        }
+    }
 }
 
 #[test]

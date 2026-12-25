@@ -35,7 +35,7 @@ invariant remains a human responsibility.
 | Reduced-policy modes | `policy-modes`; `tests/cli/policy.rs` | Success in integrity-only mode cannot be counted as trusted-chain evidence. |
 | Retrieval | `retrieval`; `src/crl.rs` bounded response tests | Injected responses establish validation behavior, not public network interoperability. AIA/HTTPS remain unsupported. |
 | Resource limits | `work-budgets`, `host-budgets`; native budget callback tests | Byte/work limits and typed failure snapshots are different from fuzz coverage (BUILD-T001). |
-| Inspection/API/CLI streams | `engine/tests/parse*.rs`, `engine/tests/library_stability.rs`, `tests/cli_interface.rs`, spec `parse-*` and `<prefix>-<nnn>-parse-*` cases | Parsing establishes no trust. Writer failures are native I/O contracts, not verification JSON failures. |
+| Inspection/API/CLI streams | `engine/tests/parse*.rs`, `engine/tests/library_stability.rs`, `tests/cli_interface.rs`, spec `inspect-*`, `parse-*` and `<prefix>-<nnn>-parse-*` cases | Parsing establishes no trust. Writer failures are native I/O contracts, not verification JSON failures. |
 
 ## Stable error inventory
 
