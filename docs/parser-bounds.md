@@ -14,10 +14,10 @@ Fuzz targets for these parsers are described in [fuzzing](fuzzing.md).
 | MSI/MSP | Strict CFB dependency reader, sector alignment, bounded storage depth/entry counts, stream length bounded by input, checked aggregate stream lengths before reading. Mutation coverage includes CFB v3/v4 and MSP. Dependency internals are not independently proven by this audit. |
 | ZIP/AppX | Checked slices and u64-to-usize conversions; central-directory equality and count bounds precede allocation. Per-entry/total byte caps bound decompression buffers; exact stream consumption and CRC checked. Verification holds a bundle and its packages together to the one-ZIP total, by checked addition, before each package is verified, and their expanded signature parts to the 4 MiB of one part (APPX-014). Existing overlap/ZIP64/truncation tests retained. |
 | PowerShell/XML | Strict text decoding, even UTF-16 byte counts, ordered marker ranges, bounded signature text before base64 allocation. Whole-file decoding is proportional to caller input; host input caps remain LIMIT-T003. |
-| WSH | Input/signature limits, checked marker ordering and UTF-16 position conversion; XML node budget, a limit on what a WSF's namespaces and attributes cost to read, asked before the parser reads it ([WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)), and DTD prohibition. Existing encoding, truncation, and resource-limit cases retained. |
+| WSH | Input/signature limits, checked marker ordering and UTF-16 position conversion; XML node budget, a limit on what a WSF's namespaces and attributes cost to read, asked before the parser reads it ([WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)), and one before it on what the parser reserves ([WSH-012](wsh-decisions.md#wsh-012-a-wsf-for-which-the-parser-would-reserve-over-288-mib-is-refused)), and DTD prohibition. Existing encoding, truncation, and resource-limit cases retained. |
 | RDP | Input/property budgets precede signature decoding; wrapper length compared by subtraction after a minimum-header check. Existing scope/encoding and maximum-count cases retained. |
 | Format detection | One pass over the input for every text marker in UTF-8, UTF-16LE and UTF-16BE, each start position reading a bounded number of bytes (`MAX_READS_PER_START`), about 7.5 reads per byte at worst measured, before and outside the verification budget; unit tests count the reads and compare the classification with the old per-marker scans on every fixture, and the `detect_markers` fuzz target does so on arbitrary input (LIMIT-T014, [verification budgets](verification-budgets.md#format-detection)). |
-| AppX XML | Footprint byte and XML node limits, and one on what namespaces and attributes cost to read, asked before the parser reads the part ([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)); bounded block sizes and checked accumulation. Existing namespace, identity, block-map, and bundle cases retained. |
+| AppX XML | Footprint byte and XML node limits, and one on what namespaces and attributes cost to read, asked before the parser reads the part ([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)), and one before it on what the parser reserves ([APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused)); bounded block sizes and checked accumulation. Existing namespace, identity, block-map, and bundle cases retained. |
 
 ## What reading a structure holds
 
@@ -30,7 +30,7 @@ that verify (rows (g) to (i) of `held_memory_figures`, `engine/src/tests/held_me
 | --- | --- |
 | MSIX/AppX entries | The largest entry but for the signature and XML parts, as it expands, at most 64 MiB: each is read whole and dropped. |
 | MSIX/AppX XML (content types, manifest, bundle manifest, block map) | Up to 40 times as it expands and 24 MiB, whatever namespaces and attributes it has, and each reading takes at most 0.4 s for each MiB and 10 ms in a release build ([the bound](#what-reading-xml-costs)). The most measured of a package with its XML as it expands: 15.9 times in the committed rows of 8 MB (row (g), 16 attributes an element), and 18.7 for one package's XML in the second judgement of LIMIT-T056 (`docs/tasks/limit-t056.md` at commit `019386d`). Short text is held to the 24 MiB more than to the 40 times: 5 MB for 112 KB, of 28 MB allowed ([the figures](#what-reading-xml-costs)). A bundle reads one package at a time; each part is read up to twice ([readings](#what-reading-xml-costs), APPX-T015). |
-| WSF XML | The same, read once, before a signature is read. What the parser reserves for each `<` and `=` is not in either bound: it is mostly never used, but can abort the process (LIMIT-T070). |
+| WSF XML | The same, read once, before a signature is read. What the parser reserves for each `<` and `=` is not in either bound, as it is mostly never used: it has [its own](#what-the-parser-reserves). |
 | MSI/MSP directory | Each entry with its whole path: up to about 88 times the file, and about 1 GB for the 100,000 entries allowed (LIMIT-T059). |
 | CAB, NAVX, RDP, PE, PowerShell, WSH text; a package of many entries or with a code-integrity catalog | Not measured (LIMIT-T060). |
 
@@ -53,7 +53,7 @@ namespace names and lengths of local names at random. At 13 ns the steps of a Mi
 218 ms and the plain text of a `.wsf` 35, 253 in all. The time was first stated as 0.25 s, when a step was taken to cost 4 ns, and
 that is over it; at 0.4 s a step may take about 21 ns, and the slowest measured take about 60 percent, one sample of 70. A `.wsf` of 64 MiB may take
 25.6 s, where before the limit a package of 7 KB took 36. It leaves out what the parser reserves for each `<` and `=`
-(LIMIT-T070), more than one reading, a package's other structure (LIMIT-T060) and a debug build.
+([below](#what-the-parser-reserves)), more than one reading, a package's other structure (LIMIT-T060) and a debug build.
 
 **Readings** in one verification. Content types, block map and a package's manifest: once for each digest
 algorithm of the file's signatures, of which a second ends in `invalid_appx`, so twice at most
@@ -197,6 +197,35 @@ Of the other implementations, osslsigncode 04c9aa7e searches the block map for i
 (`jsign-core/src/main/java/net/jsign/appx/APPXFile.java:199-202`), and relic 02c54d58 reads each part with Go's
 `encoding/xml`, and the manifests with `etree` 1.4.1 too (`lib/signappx/manifest.go:51-67`, `bundle.go:59` and
 `:115-119`, `contenttypes.go:74`, `blockmap.go:80`).
+
+## What the parser reserves
+
+[APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused)
+and [WSH-012](wsh-decisions.md#wsh-012-a-wsf-for-which-the-parser-would-reserve-over-288-mib-is-refused)
+refuse a document of more than 4,194,304 `<` and `=` together, with the message `XML has too many < and = characters to read`.
+The bound, where a pointer has 64 bits:
+
+> Before it reads, the parser reserves at most 288 MiB for its lists of nodes and
+> attributes, 72 octets for each `<` and `=`. While it reads, the two take at most
+> 302 MiB of address space.
+
+The list of attributes never grows, as each has its `=`. That of nodes may, once, to at most twice the
+100,000 nodes, as a text is a node without a `<` of its own: (4,194,304 + 2 × 99,999) × 72 octets, if the old
+list stands beside the new. Once it has read, the parser shrinks both lists: in place with glibc, where this was measured,
+while an allocator that copies to shrink may hold what is used of each twice for that time. `what_the_parser_reserves_is_bounded` (`engine/src/parse/xml.rs`) measures documents at the limit.
+
+**Why one number, not a share of the text.** In a large document attributes are the densest markup, as the 100,000 nodes bound its elements.
+One may take 5 octets (` a=""`), so a share that never refused them would be at least 14.4 octets for each octet of text, 966 MB for a `.wsf` of 64 MiB. A document under 4 MiB is never refused. One of
+64 MiB may hold one of the two characters in 16 octets. The densest script found of over 4 MiB, on 2026-12-25, has one in 41, by
+`tr -cd '<=' < <file> | wc -c` on files of npm packages:
+
+| Script | Octets | `<` and `=` | One in |
+|---|---|---|---|
+| `@anthropic-ai/claude-code` 2.1.42, `cli.js`, minified | 11,495,956 | 281,562 | 41 |
+| `typescript` 6.0.3, `lib/typescript.js` | 9,144,216 | 84,407 | 108 |
+| `pnpm` 10.28.0, `dist/pnpm.cjs` | 7,548,054 | 102,942 | 73 |
+| `yarn` 1.22.22, `lib/cli.js` | 5,320,747 | 61,329 | 87 |
+| `pdfjs-dist` 5.4.530, `wasm/openjpeg_nowasm_fallback.js`, the densest of 100 KB or more | 451,777 | 32,411 | 14 |
 
 ## Evidence
 

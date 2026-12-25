@@ -21,6 +21,9 @@ facts:
   - fact: the count of APPX-015 is derived for 0.21.2
     source: "the module documentation of `engine/src/parse/xml.rs`; `engine/tests/xml_reader.rs` holds the pin"
     reason: it is derived again for the new source
+  - fact: "0.21.2 reserves 72 octets for each `<` and `=`, which APPX-017 bounds; 0.21.3 reserves otherwise"
+    source: "`parse` in its `src/parse.rs`; `what_the_parser_reserves_is_bounded`"
+    reason: that figure is derived again too
 change:
   - derive the count again from the source of 0.21.3, term by term, and run it against a copy of the parser that counts
   - keep reading the `<?XML ... ?>` opening

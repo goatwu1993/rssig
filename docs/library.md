@@ -302,7 +302,8 @@ and signature-placement adapter; without it, valid WSF input fails with
 `UnsupportedWsfXml` rather than falling back to comment framing. The XML adapter
 also builds without `std` using roxmltree with default features disabled. DTDs
 remain disabled and the existing 100,000-node limit applies, beside the limit on what
-namespaces and attributes cost to read ([WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)). `verify` enables
+namespaces and attributes cost to read ([WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused))
+and that on what the parser reserves ([WSH-012](wsh-decisions.md#wsh-012-a-wsf-for-which-the-parser-would-reserve-over-288-mib-is-refused)). `verify` enables
 `xml` automatically. Base64 decoding now belongs to the parser dependency set;
 no dependency versions or cryptographic providers change.
 
@@ -1432,6 +1433,17 @@ limit. The `CrlSource` is not asked about a certificate only on that path, so an
 a CRL that revokes another certificate, a body that does not load or a full
 store that only such a request would have caused no longer rejects the file.
 Integrity-only verification builds no path and does not change.
+
+#### XML for which the parser would reserve over 288 MiB is refused
+
+The functions of the next note refuse a document of more than 4,194,304 `<` and `=`
+together, wherever they stand, with the same error kinds and codes and the message
+`XML has too many < and = characters to read`
+([APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused),
+[WSH-012](wsh-decisions.md#wsh-012-a-wsf-for-which-the-parser-would-reserve-over-288-mib-is-refused), LIMIT-T070).
+No type changes. Before, such a document could abort a process whose memory is limited, and a `.wsf`
+whose signature does not parse was `malformed_cms` where it did not. A `.wsf` without a signature
+block is `unsigned` as before, since it is not read as XML. A document under 4 MiB reads as before.
 
 #### XML whose namespaces and attributes cost too much to read is refused
 

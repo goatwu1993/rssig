@@ -23546,6 +23546,30 @@
       ]
     },
     {
+      "file": "good-appx-markup.msix",
+      "sha256": "f14313b51ad19eec1d1cb2f71e291a62cf6de1f9a4ca814a201cbe83432ae9c3",
+      "bytes": 12738,
+      "description": "Synthetic signed package whose manifest holds a comment of `=` that brings its `<` and `=` to 4,194,304 together, the most the limit of APPX-017 allows. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-017-markup"
+      ]
+    },
+    {
+      "file": "bad-appx-markup-over.msix",
+      "sha256": "d646805449c3472ed520d14ff3e4ab44728a3d8142497f02530cbcafaed3194f",
+      "bytes": 12739,
+      "description": "The same package with one `=` more, which the limit of APPX-017 refuses. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "paired_good": "good-appx-markup.msix",
+      "license": "Apache-2.0",
+      "cases": [
+        "appx-017-markup-over",
+        "appx-017-markup-over-integrity-only"
+      ]
+    },
+    {
       "file": "good-appx-xml-long-names.msix",
       "sha256": "286f7571eaf6bbd4d97e282399f2ee401986ebac1a08ae2ffcffc52d64a50ad8",
       "bytes": 3253,
@@ -23650,6 +23674,19 @@
       "license": "Apache-2.0",
       "cases": [
         "wsh-010-over-before-the-signature-is-read"
+      ]
+    },
+    {
+      "file": "bad-wsh-markup.wsf",
+      "sha256": "a8b7197018f5906a0b67eb2c8357e52dc307e3217682b354e74ecd8b0e7c82dd",
+      "bytes": 4196213,
+      "description": "Synthetic signed script whose job holds a comment of 4,194,304 `=`, which with the `<` and `=` of the script's own is over the limit of WSH-012: none that is over it can be shorter than 4 MiB. Deterministic public test-only keys; never execute, open in a client or install.",
+      "generator": "engine/src/tests/wsh_fixtures.rs::regenerate_wsh_fixtures",
+      "paired_good": "good-wsh.wsf",
+      "license": "Apache-2.0",
+      "cases": [
+        "wsh-012-markup-over",
+        "wsh-012-markup-over-integrity-only"
       ]
     },
     {

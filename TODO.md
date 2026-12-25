@@ -166,9 +166,6 @@ that.
   A `path` (CLI-T021) names a configured root by its report's digest, and hashes each other certificate of an accepted path once more for
   its name when revocation is not checked. Waits for LIMIT-T043, whose result may leave no report to take a digest from;
   [limit-t065.md](docs/tasks/limit-t065.md) has the count and the sentence to correct.
-- [ ] **LIMIT-T070** fix: Refuse an XML document that would make the parser reserve more than it may hold, before the parser reserves it.
-  A slot is reserved for each `<` and `=`, a comment's too, so a large unsigned `.wsf` can abort the process under a limit on its
-  memory, with no JSON for any file of the command. Detail in [limit-t070.md](docs/tasks/limit-t070.md).
 - [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
   LIMIT-001's 100 signature checks, 200,000 issuers and 250,000
   name-constraint subtrees are webpki's. Bouncy Castle bounds a search by

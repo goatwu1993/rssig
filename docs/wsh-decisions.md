@@ -70,6 +70,7 @@ Observed ones. A new entry takes the next free number.
 | [WSH-008](#wsh-008-an-encoded-script-verifies-by-its-stored-text) | An encoded script verifies by its stored text | Observed | acceptance |
 | [WSH-009](#wsh-009-a-script-verifies-in-each-encoding-its-bytes-name) | A script verifies in each encoding its bytes name | Observed | acceptance |
 | [WSH-010](#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused) | A WSF whose namespaces and attributes cost too much to read is refused | Observed | acceptance |
+| [WSH-012](#wsh-012-a-wsf-for-which-the-parser-would-reserve-over-288-mib-is-refused) | A WSF for which the parser would reserve over 288 MiB is refused | Observed | acceptance |
 | [WSH-011](#wsh-011-a-script-with-no-part-of-a-signature-block-is-unsigned) | A script with no part of a signature block is unsigned | Observed | diagnostics |
 
 ## Tier 1: fail-open
@@ -358,6 +359,27 @@ about 900 with the prefix `xml`. A script that opens with
   - The limit has its own entry by the [Boundaries](limit.md#boundaries) of the LIMIT index,
     which gives a format's XML limits to the format.
 - **Unit tests:** those of `engine/src/parse/xml.rs`.
+
+### WSH-012: A WSF for which the parser would reserve over 288 MiB is refused
+
+A `.wsf` that has a signature block and more than 4,194,304 `<` and `=` together, wherever they stand, is refused
+before it is read as XML, as
+[APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused)
+says of a package's XML: `invalid_wsh` at `wsh`, whatever its signature holds. One
+under 4 MiB never is. One without a block is not read as XML (WSH-011).
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - The pages and references of WSH-010, which state or set no limit.
+  - Written argument: the figure is APPX-017's, as the parser is the same. The abort is the more
+    exposed here, since a `.wsf` may have 64 MiB and nobody need sign it: a comment of
+    64,000,000 `=` asked for 4.6 GB. At 64 MiB the limit allows
+    one of the two characters in 16 octets, and
+    [the scripts of over 4 MiB measured](parser-bounds.md#what-the-parser-reserves) have one in 41 at most.
+- **Unit tests:** `wsh_012_a_script_of_equals_signs_does_not_abort_a_limited_process` in
+  `tests/cli/wsh.rs`, and those of APPX-017.
 
 ## Tier 3: result diagnostics
 

@@ -24548,6 +24548,104 @@
       }
     },
     {
+      "id": "appx-017-markup",
+      "decision": "APPX-017",
+      "input": "good-appx-markup.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "package"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-017-markup-over",
+      "decision": "APPX-017",
+      "input": "bad-appx-markup-over.msix",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "XML has too many < and = characters to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "appx-017-markup-over-integrity-only",
+      "decision": "APPX-017",
+      "input": "bad-appx-markup-over.msix",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "XML has too many < and = characters to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
       "id": "wsh-010-attributes",
       "decision": "WSH-010",
       "input": "good-wsh-xml-attributes.wsf",
@@ -24804,6 +24902,74 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "wsh-012-markup-over",
+      "decision": "WSH-012",
+      "input": "bad-wsh-markup.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file",
+                "message": "XML has too many < and = characters to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
+      "id": "wsh-012-markup-over-integrity-only",
+      "decision": "WSH-012",
+      "input": "bad-wsh-markup.wsf",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_wsh",
+                "stage": "wsh",
+                "title": "Invalid Windows Script Host file",
+                "message": "XML has too many < and = characters to read"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
       }
     },
     {

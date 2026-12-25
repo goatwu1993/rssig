@@ -90,6 +90,7 @@ Observed ones. A new entry takes the next free number.
 | [APPX-013](#appx-013-the-zip-layouts-and-manifests-that-packaging-tools-write-verify) | The ZIP layouts and manifests that packaging tools write verify | Observed | acceptance |
 | [APPX-014](#appx-014-a-bundles-signature-parts-expand-to-at-most-4-mib-together) | A bundle's signature parts expand to at most 4 MiB together | Observed | acceptance |
 | [APPX-015](#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused) | XML whose namespaces and attributes cost too much to read is refused | Observed | acceptance |
+| [APPX-017](#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused) | XML for which the parser would reserve over 288 MiB is refused | Observed | acceptance |
 | [APPX-016](#appx-016-a-package-without-appxsignaturep7x-is-unsigned) | A package without AppxSignature.p7x is unsigned | Observed | diagnostics |
 
 ## Tier 1: fail-open
@@ -581,7 +582,30 @@ signature policy and with integrity only; a bundle's package is named in
   `content_types_over_the_limit_are_refused` and
   `a_block_map_over_the_limit_is_refused` (`engine/src/tests/appx_fixtures.rs`).
 - **Note:** The count holds for `roxmltree` 0.21.2, which the engine pins
-  (BUILD-T066). What the parser reserves before it reads is LIMIT-T070's.
+  (BUILD-T066). What the parser reserves before it reads is APPX-017's.
+
+### APPX-017: XML for which the parser would reserve over 288 MiB is refused
+
+The content types, the block map, the manifest and the bundle manifest are
+refused before they are parsed when they hold more than 4,194,304 `<` and `=`
+together, wherever those stand, a comment included. The failure is APPX-015's, with
+a message of its own, and this limit is asked first.
+
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft states no limit on the pages read ([quoted](parser-bounds.md#why-16-steps-an-octet)).
+  - osslsigncode 04c9aa7e parses no XML (`appx.c:1277-1290`), jsign cf5d2ce matches a regular
+    expression (`APPXFile.java:199-202`) and relic 02c54d58 parses with no limit
+    (`lib/signappx/manifest.go:51-67`).
+  - Written argument: `roxmltree` 0.21.2 reserves 72 octets for each of the two characters before it
+    reads (`parse`, `src/parse.rs`), 604 MB for a part of 8 MiB. Where a process may not have them it
+    aborts, with no result for any file of the command. The figure is rssig's own
+    ([why](parser-bounds.md#what-the-parser-reserves)): a part of 8 MiB
+    passes it only when half its octets are those two.
+- **Unit tests:** `a_document_is_read_up_to_its_slots` and
+  `what_the_parser_reserves_is_bounded` in `engine/src/parse/xml.rs`.
 
 ## Tier 3: result diagnostics
 

@@ -53,6 +53,7 @@ WSF schema or script runtime validation; external script references are never
 fetched. Each input is limited to 64 MiB and encoded signature text to 16 MiB,
 and what the namespaces and attributes of a WSF cost to read to 1,048,576
 comparisons and 16 for each octet of its text ([WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)).
+A WSF with a signature block may hold at most 4,194,304 `<` and `=` together ([WSH-012](wsh-decisions.md#wsh-012-a-wsf-for-which-the-parser-would-reserve-over-288-mib-is-refused)).
 
 ## SIP, checks, and JSON
 
