@@ -1481,7 +1481,8 @@
       }
     },
     {
-      "id": "unknown-root",
+      "id": "path-001-unrelated-root",
+      "decision": "PATH-001",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -3532,7 +3533,8 @@
       }
     },
     {
-      "id": "bad-certificate-signature",
+      "id": "path-043-bad-certificate-signature",
+      "decision": "PATH-043",
       "input": "bad-certificate-signature.exe",
       "command": [
         "verify",
@@ -3572,7 +3574,8 @@
       }
     },
     {
-      "id": "bad-intermediate-signature",
+      "id": "path-043-bad-intermediate-signature",
+      "decision": "PATH-043",
       "input": "bad-intermediate-signature.exe",
       "command": [
         "verify",
@@ -4302,7 +4305,8 @@
       }
     },
     {
-      "id": "msi-unknown-root",
+      "id": "path-001-msi-unrelated-root",
+      "decision": "PATH-001",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -5134,7 +5138,8 @@
       }
     },
     {
-      "id": "msi-bad-certificate-signature",
+      "id": "path-043-msi-bad-certificate-signature",
+      "decision": "PATH-043",
       "input": "msi-bad-certificate-signature.msi",
       "command": [
         "verify",
@@ -5174,7 +5179,8 @@
       }
     },
     {
-      "id": "msi-bad-intermediate-signature",
+      "id": "path-043-msi-bad-intermediate-signature",
+      "decision": "PATH-043",
       "input": "msi-bad-intermediate-signature.msi",
       "command": [
         "verify",
@@ -11891,7 +11897,8 @@
       }
     },
     {
-      "id": "cab-untrusted",
+      "id": "path-001-cab-unrelated-root",
+      "decision": "PATH-001",
       "input": "good.cab",
       "command": [
         "verify",
@@ -14500,7 +14507,8 @@
       }
     },
     {
-      "id": "powershell-untrusted",
+      "id": "path-001-powershell-unrelated-root",
+      "decision": "PATH-001",
       "input": "good-powershell.ps1",
       "command": [
         "verify",
@@ -16702,7 +16710,8 @@
       }
     },
     {
-      "id": "rdp-eku-empty-store",
+      "id": "path-001-rdp-eku-empty-store",
+      "decision": "PATH-001",
       "input": "bad-rdp-eku.rdp",
       "command": [
         "verify",
@@ -16729,7 +16738,8 @@
       }
     },
     {
-      "id": "rdp-eku-empty-store-with-revocation",
+      "id": "path-001-rdp-eku-empty-store-with-revocation",
+      "decision": "PATH-001",
       "input": "bad-rdp-eku.rdp",
       "command": [
         "verify",
@@ -16793,7 +16803,8 @@
       }
     },
     {
-      "id": "rdp-no-eku-empty-store",
+      "id": "path-001-rdp-no-eku-empty-store",
+      "decision": "PATH-001",
       "input": "bad-rdp-no-eku.rdp",
       "command": [
         "verify",
@@ -16820,7 +16831,8 @@
       }
     },
     {
-      "id": "rdp-no-eku-empty-store-with-revocation",
+      "id": "path-001-rdp-no-eku-empty-store-with-revocation",
+      "decision": "PATH-001",
       "input": "bad-rdp-no-eku.rdp",
       "command": [
         "verify",
@@ -16848,7 +16860,8 @@
       }
     },
     {
-      "id": "rdp-key-usage",
+      "id": "path-008-rdp-bad-signer-key-usage",
+      "decision": "PATH-008",
       "input": "bad-rdp-key-usage.rdp",
       "command": [
         "verify",
@@ -16968,7 +16981,8 @@
       }
     },
     {
-      "id": "rdp-untrusted",
+      "id": "path-001-rdp-unrelated-root",
+      "decision": "PATH-001",
       "input": "good.rdp",
       "command": [
         "verify",
@@ -18521,7 +18535,8 @@
       }
     },
     {
-      "id": "psxml-untrusted",
+      "id": "path-001-psxml-unrelated-root",
+      "decision": "PATH-001",
       "input": "good-psxml.ps1xml",
       "command": [
         "verify",
@@ -21188,7 +21203,8 @@
       }
     },
     {
-      "id": "appx-untrusted",
+      "id": "path-001-appx-unrelated-root",
+      "decision": "PATH-001",
       "input": "good.msix",
       "command": [
         "verify",
@@ -28867,7 +28883,8 @@
       }
     },
     {
-      "id": "wsh-untrusted",
+      "id": "path-001-wsh-unrelated-root",
+      "decision": "PATH-001",
       "input": "good-wsh.vbs",
       "command": [
         "verify",
@@ -29406,7 +29423,8 @@
       }
     },
     {
-      "id": "navx-untrusted",
+      "id": "path-001-navx-unrelated-root",
+      "decision": "PATH-001",
       "input": "good.navx",
       "command": [
         "verify",
@@ -30601,7 +30619,8 @@
       }
     },
     {
-      "id": "msp-untrusted",
+      "id": "path-001-msp-unrelated-root",
+      "decision": "PATH-001",
       "input": "msp-good.msp",
       "command": [
         "verify",
@@ -53167,7 +53186,8 @@
       }
     },
     {
-      "id": "path-empty-store",
+      "id": "path-001-empty-store",
+      "decision": "PATH-001",
       "input": "good-pe64.exe",
       "command": [
         "verify",
