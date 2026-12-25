@@ -1025,6 +1025,87 @@ fn rdp_signer(change: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
     frame(&envelope(&id.cert, crypto::Hash::Sha256, &signer, &[])).into_bytes()
 }
 
+/// `signer` without its signed attribute `oid`, signed again with `key`.
+fn without(signer: &[u8], oid: &[u8], key: &SigningKey) -> Vec<u8> {
+    let nodes = der::one(signer, 0x30).unwrap().children().unwrap();
+    let attrs = nodes[3].children().unwrap();
+    let kept: Vec<&[u8]> = attrs
+        .iter()
+        .filter(|a| !der::oid(a.children().unwrap()[0], oid))
+        .map(|a| a.full)
+        .collect();
+    assert_eq!(kept.len() + 1, attrs.len());
+    let kept = kept.concat();
+    let signature: Signature = key.sign(&tlv(0x31, &kept));
+    let mut parts: Vec<Vec<u8>> = nodes.iter().map(|n| n.full.to_vec()).collect();
+    parts[3] = tlv(0xa0, &kept);
+    parts[5] = tlv(4, signature.to_der().as_bytes());
+    seq(&parts)
+}
+
+/// CMS-006 and CMS-005: signed attributes hold a contentType and a
+/// messageDigest (RFC 5652 section 5.3). Each signer is one that verifies but
+/// for the attribute left out, and its signature is over what is left.
+#[test]
+fn signed_attributes_without_content_type_or_message_digest_are_refused() {
+    use crate::domain::{ErrorCode, Stage};
+    let id = identity();
+    for (oid, message) in [
+        (CONTENT_TYPE, "signed contentType mismatch"),
+        (MESSAGE_DIGEST, "missing signed messageDigest"),
+    ] {
+        let publisher = |oid: Option<&[u8]>| {
+            pe_signer(|signer| match oid {
+                Some(oid) => without(signer, oid, &id.key),
+                None => signer.to_vec(),
+            })
+        };
+        let token = |oid: Option<&[u8]>| {
+            rfc3161_pe_signer(|tsa, info| {
+                let signer = signer_info(tsa, info, Some(cms::TST_INFO), vec![], vec![]);
+                match oid {
+                    Some(oid) => without(&signer, oid, &tsa.key),
+                    None => signer,
+                }
+            })
+        };
+        let rdp = |oid: Option<&[u8]>| {
+            rdp_signer(|signer| match oid {
+                Some(oid) => without(signer, oid, &id.key),
+                None => signer.to_vec(),
+            })
+        };
+        let options = opts(None, false);
+        let pe = |bytes: Vec<u8>| crate::verify::verify_pe(&bytes, &options).map(|_| ());
+        let settings = |bytes: Vec<u8>| crate::verify::verify_rdp(&bytes, &options).map(|_| ());
+        for (whole, cut, code, stage) in [
+            (
+                pe(publisher(None)),
+                pe(publisher(Some(oid))),
+                ErrorCode::InvalidSignature,
+                Stage::Cms,
+            ),
+            (
+                pe(token(None)),
+                pe(token(Some(oid))),
+                ErrorCode::InvalidTimestamp,
+                Stage::Timestamp,
+            ),
+            (
+                settings(rdp(None)),
+                settings(rdp(Some(oid))),
+                ErrorCode::InvalidSignature,
+                Stage::Cms,
+            ),
+        ] {
+            whole.unwrap();
+            let error = cut.unwrap_err();
+            assert_eq!((error.code, error.stage), (code, stage), "{error:?}");
+            assert!(error.message.ends_with(message), "{error:?}");
+        }
+    }
+}
+
 /// How a CMS-008 fixture's signed list is made of the sorted one: reversed
 /// or, for the file each is paired with, unchanged.
 type Change = fn(&[u8], &SigningKey) -> Vec<u8>;
@@ -1115,6 +1196,7 @@ pub(super) fn write_attribute_order(out: &mut Generated) {
     }
 }
 
+/// The pairing the CMS-008 cases rest on.
 #[test]
 fn attribute_order_fixtures_differ_only_by_the_order_of_the_list() {
     let committed =
@@ -1145,10 +1227,11 @@ fn a_list_out_of_order_hides_no_repeated_or_misplaced_attribute() {
     })
     .unwrap();
     for (extra, order, message) in [
-        // contentType, messageDigest, contentType.
+        // The right contentType, messageDigest, the wrong contentType, which
+        // DER order puts first: read past, it would leave a file that verifies.
         (
             attr(CONTENT_TYPE, oid(cms::DATA)),
-            (|list| list.swap(1, 2)) as fn(&mut [&[u8]]),
+            (|list| list.rotate_left(1)) as fn(&mut [&[u8]]),
             "duplicate CMS attribute",
         ),
         // The countersignature last, where DER order puts it first.
@@ -1313,6 +1396,61 @@ fn inspection_rejects_a_countersigner_with_two_signing_times() {
     assert!(crate::parse::SignedData::inspect(&cms, &mut Default::default()).is_err());
 }
 
+/// CMS-010: an RFC 3161 token holds exactly one SignerInfo, and an RDP file's
+/// SignedData, which may hold several, at least one.
+#[test]
+fn a_token_holds_one_signer_and_an_rdp_file_at_least_one() {
+    use super::rdp_fixtures::{ec_signer, envelope, frame};
+    use crate::domain::{ErrorCode, Stage};
+    let id = identity();
+    let options = opts(None, false);
+    let token = |signers: usize| {
+        let file = rfc3161_pe_signer(|tsa, info| {
+            signer_info(tsa, info, Some(cms::TST_INFO), vec![], vec![]).repeat(signers)
+        });
+        crate::verify::verify_pe(&file, &options).map(|_| ())
+    };
+    let rdp = |signers: usize| {
+        let signers = ec_signer(&id.cert, true).repeat(signers);
+        let file = frame(&envelope(&id.cert, crypto::Hash::Sha256, &signers, &[]));
+        crate::verify::verify_rdp(file.as_bytes(), &options).map(|_| ())
+    };
+    token(1).unwrap();
+    rdp(1).unwrap();
+    rdp(2).unwrap();
+    for (error, expected) in [
+        (token(0), (ErrorCode::InvalidTimestamp, Stage::Timestamp)),
+        (token(2), (ErrorCode::InvalidTimestamp, Stage::Timestamp)),
+        (rdp(0), (ErrorCode::MalformedCms, Stage::Cms)),
+    ] {
+        let error = error.unwrap_err();
+        assert_eq!((error.code, error.stage), expected, "{error:?}");
+    }
+}
+
+/// CMS-009: an attribute with an empty value set in a timestamp's signer
+/// fails as the timestamp does.
+#[test]
+fn an_empty_attribute_of_a_timestamp_signer_fails_the_timestamp() {
+    use crate::domain::{ErrorCode, Stage};
+    let empty = || vec![seq(&[oid(&[42, 3, 4]), tlv(0x31, &[])])];
+    for file in [
+        rfc3161_pe_signer(|tsa, info| signer_info(tsa, info, Some(cms::TST_INFO), empty(), vec![])),
+        countersigned_pe_signer(|tsa, parent| signer_info(tsa, parent, None, empty(), vec![])),
+    ] {
+        let error = crate::verify::verify_pe(&file, &opts(None, false)).unwrap_err();
+        assert_eq!(
+            (error.code, error.stage),
+            (ErrorCode::InvalidTimestamp, Stage::Timestamp),
+            "{error:?}"
+        );
+        assert!(error.message.ends_with("empty CMS attribute"), "{error:?}");
+    }
+}
+
+/// CMS-009: the parser keeps a repeated OID and refuses an empty value set,
+/// signed or unsigned.
+/// CMS-010: a SignerInfo version of 1 with a padding octet is refused.
 #[test]
 fn cms_attribute_and_integer_boundaries() {
     let attribute = attr(&[42, 3, 4], tlv(2, &[1]));
@@ -1326,7 +1464,9 @@ fn cms_attribute_and_integer_boundaries() {
         2
     );
     let empty = seq(&[oid(&[42, 3, 4]), tlv(0x31, &[])]);
-    assert!(crate::parse::Attributes::parse(&tlv(0xa0, &empty)).is_err());
+    for set in [0xa0, 0xa1] {
+        assert!(crate::parse::Attributes::parse(&tlv(set, &empty)).is_err());
+    }
     let id = identity();
     let signer = signer_info(id, b"content", None, vec![], vec![]);
     let nodes = der::one(&signer, 0x30).unwrap().children().unwrap();

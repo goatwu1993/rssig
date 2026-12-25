@@ -170,6 +170,8 @@ audit wrote it.
 
 ### F5. CMS-009's Sources misstate which attributes the references limit, and its owner decision rests on that
 
+- **In part done:** CMS-T022 replaced the Sources' wrong sentence; the choice
+  and "Decided by" are CMS-T013's.
 - **Entry:** CMS-009 (Decided, acceptance).
 - **Checks:** 2 and 4.
 - **What is wrong:**
@@ -285,6 +287,8 @@ audit wrote it.
 
 ### F13. CMS-016 credits CMS-006 with the SpcIndirectDataContent content-type rule; no entry states it
 
+- **In part done:** CMS-T022 took the pointer to CMS-006 out of CMS-016. What
+  is left: no entry states Microsoft's rule.
 - **Entry:** CMS-016 (Decided, acceptance).
 - **Check:** 2.
 - **What is wrong:**
@@ -295,11 +299,7 @@ audit wrote it.
 
 ### F14. CMS-009 cites Bouncy Castle lines for rejecting an empty countersignature attribute that do not reject it
 
-- **Entry:** CMS-009 (Decided, acceptance).
-- **Check:** 2.
-- **What is wrong:** the entry says Bouncy Castle `cms/SignerInformation.java:305-312` "rejects an empty one". Those lines are in `getCounterSignatures` and do nothing: `if (values.size() < 1) { // TODO Throw an appropriate exception? }` (`:310-314`). The rejection is in `verifyCounterSignatureAttribute`, `:624-631` ("A countersignature attribute MUST contain at least one AttributeValue").
-- **Severity:** low.
-- **Fix:** correct the line range.
+- **Finished:** by CMS-T022, which cut the claim and its lines.
 
 ### F15. PE-004 does not record that Microsoft contradicts itself on dwLength
 
@@ -341,6 +341,6 @@ Spot-checked and correct, among others:
 ## Could not check
 
 - **PE-002, signify v0.9.3 (60fa494) and AuthHashCalc (69ffce7) citations:** no local clone, and not fetched. The owner decision does not rest on them alone.
-- **CMS-006, "Windows accepts such timestamps" (WebView2 `System.Numerics.Vectors.dll`):** the binary is not committed, and Windows cannot be run here.
+- **CMS-006, "Windows accepts such timestamps" (WebView2 `System.Numerics.Vectors.dll`):** the binary is not committed, and Windows cannot be run here. CMS-T022 cut the claim from CMS-006; the file is in [policy-t011.md](policy-t011.md).
 - **CMS-007, BoringSSL `crypto/pkcs7/pkcs7.cc:73` (289645a4):** no local clone. It is a side remark, not the deciding source.
 - **CMS-002, whether OpenSSL and Bouncy Castle accept a mismatched or parameterized signature algorithm:** not established; see F12.

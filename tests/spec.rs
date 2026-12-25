@@ -1963,15 +1963,6 @@ const LONGER_ENTRIES: &[&str] = &[
     "CAB-003",
     "CAB-007",
     "CAB-008",
-    "CMS-006",
-    "CMS-008",
-    "CMS-009",
-    "CMS-010",
-    "CMS-016",
-    "CMS-017",
-    "CMS-018",
-    "CMS-019",
-    "CMS-020",
     "CRL-002",
     "CRL-007",
     "CRL-008",
@@ -2085,7 +2076,7 @@ const ENTRIES_WITHOUT_SOURCES: &[&str] = &["CRL-040"];
 
 /// The entries that no case names and that have no "Unit tests", until their
 /// index's trim task names a test.
-const ENTRIES_WITHOUT_A_TEST: &[&str] = &["CMS-015", "CRL-003"];
+const ENTRIES_WITHOUT_A_TEST: &[&str] = &["CRL-003"];
 
 /// A decision entry's shape: its words outside "Decided by" and "Unit tests",
 /// whether its "Sources" hold text, and whether its "Unit tests" name a `.rs`

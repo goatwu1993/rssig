@@ -1,4 +1,8 @@
 use super::support::*;
+
+/// CMS-015: an envelope defect (the SignedData version) is `malformed_cms`, a
+/// SignerInfo defect (its version, a value set out of order, CMS-002's
+/// parameters) `invalid_signature`.
 #[test]
 fn cms_structure_and_binding() {
     let args = [
@@ -82,6 +86,9 @@ fn signed_attributes_are_accepted_in_the_order_received() {
     }
 }
 
+/// CMS-009: a repeated single-instance attribute and an empty value set fail,
+/// a repeated unknown one passes. CMS-015: the code of each is
+/// `invalid_signature`.
 #[test]
 fn cms_attribute_multiplicity() {
     let args = [

@@ -321,6 +321,8 @@ if-ready CRL-T148
 if-ready TIME-T021
 if-ready TSA-T017
 if-ready CMS-T022
+if-ready CMS-T023
+required CMS-T024
 if-ready ALG-T016
 if-ready TRUST-T007
 if-ready LIMIT-T064

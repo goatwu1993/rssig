@@ -45,7 +45,6 @@ check_purpose_timestamp_sign
 check_sig_alg_match
 check_signing_allowed
 cms_check_attribute
-cms_sd_set_version
 check_crl_chain
 check_crl_path
 crl_akid_check
@@ -64,7 +63,6 @@ nc_dns
 nc_match
 nc_minmax_valid
 partial_line_read
-pkcs7_create
 pkcs7_get_content_digest
 policy_id
 rsa_ossl_public_decrypt
@@ -92,8 +90,6 @@ CertificateFactory
 CrlCache
 DataLengthException
 PrincipalUtils
-SignerInformation
-TimeStampToken
 X500Name
 X500Principal
 X509CertSelector
@@ -135,7 +131,6 @@ signature_list_create
 verify_additional_hashes
 verify_content_member_digest
 verify_digests
-verify_signed_file
 
 # libmspack
 cabd_read_headers
@@ -156,9 +151,7 @@ VerifyCab
 CalculateFirstPageHash
 ExtKeyUsageAny
 GetCert
-GetOnlySigner
 Ia5StringRef
-SignedCms
 
 # cfb
 join_path

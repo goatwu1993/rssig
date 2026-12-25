@@ -19,7 +19,7 @@ cli-t006.md 162
 cli-t008.md 140
 cli-t011.md 177
 cli-t012.md 172
-cms-t012.md 3942
+cms-t012.md 3935
 cms-t013.md 612
 cms-t015.md 219
 crl-t002.md 163
