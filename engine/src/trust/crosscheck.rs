@@ -474,7 +474,7 @@ fn scope_name_holds(tbs: &x509_cert::crl::TbsCertList, cert: &x509_cert::Certifi
             .flat_map(|(_, names)| &names.0)
             .filter_map(compared)
             .collect(),
-        Err(_) => super::written_names::issuer_alt_names(&cert.tbs_certificate)
+        Err(_) => super::written_names::issuer_alt_names::<Vec<PointName>>(&cert.tbs_certificate)
             .into_iter()
             .flatten()
             .map(as_written)

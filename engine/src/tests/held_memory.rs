@@ -902,9 +902,82 @@ enum Filling {
     Extensions,
     /// One extension.
     Extension,
-    /// The empty URIs of an issuingDistributionPoint's fullName: two octets
-    /// each. What reading them holds is LIMIT-T054's.
+    /// The names of its critical issuingDistributionPoint (LIMIT-T054).
+    Point(Named),
+    /// The authorityCertIssuer of its authorityKeyIdentifier.
+    Authority(Named),
+    /// Half `Point`, half `Authority`.
+    Both(Named),
+}
+
+/// What the names of a CRL's extension are.
+#[derive(Clone, Copy, Debug)]
+enum Named {
+    /// Empty URIs, two octets each.
     EmptyUris,
+    /// An x400Address, which x509-cert does not decode, and empty URIs.
+    X400ThenEmptyUris,
+    /// Empty URIs and an x400Address.
+    EmptyUrisThenX400,
+    /// URIs that differ up to 2^21, 5 octets each.
+    Uris,
+    /// Empty directoryNames, 4 octets each.
+    EmptyDirectories,
+    /// directoryNames of one attribute that differ up to 2^21, 18 octets each.
+    Directories,
+    /// One directoryName, in this shape: what a CRL's issuer costs, too.
+    Directory(Shape),
+    /// One directoryName of RDNs of one attribute, the first RDN of two that
+    /// are out of order, so that the whole is copied to put them in order.
+    Misordered,
+    /// One RDN relative to the CRL's issuer, of attributes of types that differ
+    /// and no value, 9 octets each, out of order.
+    Relative,
+}
+
+impl Named {
+    /// A DistributionPointName of about `octets` octets: a fullName, but for
+    /// `Relative`.
+    fn value(self, octets: usize) -> Vec<u8> {
+        const X400: [u8; 4] = [0xa3, 2, 5, 0];
+        // Three ASCII octets that differ for each `n`.
+        let distinct = |n: usize| [n >> 14, n >> 7, n].map(|octet| octet as u8 & 0x7f);
+        let empty = || [0x86, 0].repeat(octets / 2);
+        let each = |size: usize, one: &dyn Fn([u8; 3]) -> Vec<u8>| -> Vec<u8> {
+            (0..octets / size).flat_map(|n| one(distinct(n))).collect()
+        };
+        let attribute =
+            |value: [u8; 3]| tlv(0x30, &[&[6, 3, 0x55, 4, 3, 0x0c, 3][..], &value].concat());
+        let names = match self {
+            Self::EmptyUris => empty(),
+            Self::X400ThenEmptyUris => [&X400[..], &empty()].concat(),
+            Self::EmptyUrisThenX400 => [&empty()[..], &X400].concat(),
+            Self::Uris => each(5, &|value| tlv(0x86, &value)),
+            Self::EmptyDirectories => [0xa4, 2, 0x30, 0].repeat(octets / 4),
+            Self::Directories => each(18, &|value| {
+                tlv(0xa4, &tlv(0x30, &tlv(0x31, &attribute(value))))
+            }),
+            Self::Directory(shape) => tlv(0xa4, &long_name(shape, "n", octets)),
+            Self::Misordered => {
+                let attribute = |value| [0x30, 8, 6, 3, 0x2a, 3, 4, 0x0c, 1, value];
+                let head = tlv(0x31, &[attribute(b'B'), attribute(b'A')].concat());
+                let one = [0x31, 9, 0x30, 7, 6, 3, 0x2a, 3, 4, 5, 0];
+                let rdns = [head, one.repeat(octets / one.len())].concat();
+                tlv(0xa4, &tlv(0x30, &rdns))
+            }
+            Self::Relative => {
+                let count = octets / 9;
+                let rdn = (0..count).rev().flat_map(|n| {
+                    let [a, b, c] = distinct(n);
+                    assert!(a < 0x56, "{count} attributes");
+                    [0x30, 7, 6, 3, 0x2a + a, b, c, 0x0c, 0]
+                });
+                let rdn: Vec<u8> = rdn.collect();
+                return tlv(0xa1, &rdn);
+            }
+        };
+        tlv(0xa0, &names)
+    }
 }
 
 /// (d) One short signature beside `count` CRLs of about `octets` octets each,
@@ -952,11 +1025,29 @@ fn stored(count: usize, octets: usize, filling: Filling) -> Input {
                     let filler = extension("1.2.3.5", &vec![0; octets]);
                     crate::trust::crl_under(&short, 3, vec![number, filler], |_| {})
                 }
-                Filling::EmptyUris => {
-                    let names = tlv(0xa0, &tlv(0xa0, &[0x86, 0].repeat(octets / 2)));
-                    let mut point = extension("2.5.29.28", &tlv(0x30, &names));
-                    point.critical = true;
-                    crate::trust::crl_under(&short, 3, vec![number, point], |_| {})
+                Filling::Point(_) | Filling::Authority(_) | Filling::Both(_) => {
+                    let point = |named: Named, octets| {
+                        let mut point =
+                            extension("2.5.29.28", &tlv(0x30, &tlv(0xa0, &named.value(octets))));
+                        point.critical = true;
+                        point
+                    };
+                    let authority = |named: Named, octets| {
+                        // `[1]` and a serial, as the two stand together.
+                        let mut names = named.value(octets);
+                        names[0] = 0xa1;
+                        names.extend([0x82, 1, 1]);
+                        extension("2.5.29.35", &tlv(0x30, &names))
+                    };
+                    let filled = match filling {
+                        Filling::Point(named) => vec![point(named, octets)],
+                        Filling::Authority(named) => vec![authority(named, octets)],
+                        Filling::Both(named) => {
+                            vec![point(named, octets / 2), authority(named, octets / 2)]
+                        }
+                        _ => vec![],
+                    };
+                    crate::trust::crl_under(&short, 3, [vec![number], filled].concat(), |_| {})
                 }
             }
         })
@@ -964,7 +1055,6 @@ fn stored(count: usize, octets: usize, filling: Filling) -> Input {
     crls.push(full_crl(&short, 3));
     Input {
         crls,
-        excepted: matches!(filling, Filling::EmptyUris).then_some("LIMIT-T054"),
         ..unused(0, 0, Shape::Rdns)
     }
 }
@@ -1916,10 +2006,38 @@ fn held_memory_figures() {
         (3, 8_000_000, Filling::Reasons),
         (3, 8_000_000, Filling::Extensions),
         (3, 8_000_000, Filling::Extension),
-        // What reading an issuingDistributionPoint holds is not bounded by
-        // LIMIT-T049 but LIMIT-T054's.
-        (1, 8_000_000, Filling::EmptyUris),
-        (3, 8_000_000, Filling::EmptyUris),
+        // The names of an extension (LIMIT-T054): of one CRL, as reading each
+        // is over before the next. A list that doubles its room holds the most
+        // just past a power of two: 2^21 and 2^19 names.
+        (1, 8_000_000, Filling::Point(Named::EmptyUris)),
+        (3, 8_000_000, Filling::Point(Named::EmptyUris)),
+        (1, 4_400_000, Filling::Point(Named::EmptyUris)),
+        (1, 1_100_000, Filling::Point(Named::EmptyUris)),
+        (1, 8_000_000, Filling::Point(Named::X400ThenEmptyUris)),
+        (1, 8_000_000, Filling::Point(Named::EmptyUrisThenX400)),
+        (1, 8_000_000, Filling::Point(Named::Uris)),
+        (1, 8_000_000, Filling::Point(Named::EmptyDirectories)),
+        (1, 8_000_000, Filling::Point(Named::Directories)),
+        (1, 8_000_000, Filling::Point(Named::Relative)),
+        (1, 8_000_000, Filling::Point(Named::Directory(Shape::Rdns))),
+        (1, 8_000_000, Filling::Point(Named::Directory(Shape::Cns))),
+        (1, 8_000_000, Filling::Point(Named::Misordered)),
+        (
+            1,
+            8_000_000,
+            Filling::Authority(Named::Directory(Shape::Rdns)),
+        ),
+        (
+            1,
+            8_000_000,
+            Filling::Authority(Named::Directory(Shape::Cns)),
+        ),
+        (1, 8_000_000, Filling::Authority(Named::Misordered)),
+        (1, 1_100_000, Filling::Authority(Named::Misordered)),
+        (1, 8_000_000, Filling::Both(Named::Misordered)),
+        (1, 8_000_000, Filling::Authority(Named::EmptyUris)),
+        (1, 1_100_000, Filling::Authority(Named::EmptyUris)),
+        (1, 8_000_000, Filling::Both(Named::EmptyUris)),
     ] {
         inputs.push((
             format!("(d) {count} CRLs, {filling:?}"),

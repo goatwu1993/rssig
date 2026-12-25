@@ -31,11 +31,12 @@ use x509_cert::ext::pkix::{IssuerAltName, crl::dp::IssuingDistributionPoint};
 
 /// An issuingDistributionPoint that has a distributionPoint: its other fields,
 /// as x509-cert decodes them, and the names of the point, one relative to the
-/// CRL's issuer appended to `issuer`, the DER of that issuer's name.
-pub(super) fn issuing_point(
+/// CRL's issuer appended to `issuer`, the DER of that issuer's name. Each name
+/// is read as `N` comes to it: a CRL may be filled by them (LIMIT-T054).
+pub(super) fn issuing_point<N: FromIterator<PointName>>(
     value: &[u8],
     issuer: &[u8],
-) -> Option<(IssuingDistributionPoint, Vec<PointName>)> {
+) -> Option<(IssuingDistributionPoint, N)> {
     let mut fields = one(value, 0x30).ok()?.body;
     if !ascend(fields) {
         return None;
@@ -51,7 +52,8 @@ pub(super) fn issuing_point(
             let mut rdn = name.full.to_vec();
             rdn[0] = 0x31;
             let expanded = sequence(&[one(issuer, 0x30).ok()?.body, &rdn].concat())?;
-            vec![PointName::Directory(CanonicalName::read(expanded)?)]
+            let name = PointName::Directory(CanonicalName::read(expanded)?);
+            core::iter::once(name).collect()
         }
         _ => return None,
     };
@@ -60,13 +62,15 @@ pub(super) fn issuing_point(
 
 /// The names of the issuerAltName of `tbs`; `None` when it is malformed or
 /// repeated, or there is none.
-pub(super) fn issuer_alt_names(tbs: &x509_cert::TbsCertificate) -> Option<Vec<PointName>> {
+pub(super) fn issuer_alt_names<N: FromIterator<PointName>>(
+    tbs: &x509_cert::TbsCertificate,
+) -> Option<N> {
     let extension = only(tbs, IssuerAltName::OID).ok()??;
     general_names(extension.extn_value.as_bytes())
 }
 
 /// The names of a GeneralNames, the value of an issuerAltName.
-fn general_names(value: &[u8]) -> Option<Vec<PointName>> {
+fn general_names<N: FromIterator<PointName>>(value: &[u8]) -> Option<N> {
     names(one(value, 0x30).ok()?.body)
 }
 
@@ -76,12 +80,15 @@ fn sequence(body: &[u8]) -> Option<Vec<u8>> {
     sequence.to_der().ok()
 }
 
-fn names(mut body: &[u8]) -> Option<Vec<PointName>> {
-    let mut names = Vec::new();
-    while !body.is_empty() {
-        names.push(general_name(take(&mut body).ok()?)?);
-    }
-    Some(names)
+/// The names of these contents; `None` when one is not read.
+fn names<N: FromIterator<PointName>>(mut body: &[u8]) -> Option<N> {
+    core::iter::from_fn(|| {
+        if body.is_empty() {
+            return None;
+        }
+        Some(take(&mut body).ok().and_then(general_name))
+    })
+    .collect()
 }
 
 /// A GeneralName (RFC 5280 section 4.2.1.6), by its tag.
@@ -286,7 +293,7 @@ pub(crate) fn check(der: &[u8]) -> usize {
     let mut value = |der: &[u8]| {
         if let (Ok(theirs), Some((rest, ours))) = (
             extension_value::<IssuingDistributionPoint>(der),
-            issuing_point(der, ISSUER),
+            issuing_point::<Vec<PointName>>(der, ISSUER),
         ) {
             let named = theirs.distribution_point.as_ref();
             let names = point_names(named.expect("a point rssig reads"), ISSUER);
@@ -302,9 +309,10 @@ pub(crate) fn check(der: &[u8]) -> usize {
             assert_eq!(rest, unnamed, "issuingDistributionPoint");
             both += 1;
         }
-        if let (Ok(theirs), Some(ours)) =
-            (extension_value::<IssuerAltName>(der), general_names(der))
-        {
+        if let (Ok(theirs), Some(ours)) = (
+            extension_value::<IssuerAltName>(der),
+            general_names::<Vec<PointName>>(der),
+        ) {
             let names: Vec<PointName> = theirs.0.iter().filter_map(PointName::of).collect();
             assert_eq!(compared(&names), compared(&ours), "issuerAltName");
             both += 1;

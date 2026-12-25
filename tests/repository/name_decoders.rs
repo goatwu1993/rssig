@@ -90,7 +90,7 @@ const GENERIC: [&str; 2] = ["as_type", "decoded"];
 /// is written with more path, which is not an end of it, but for one at the
 /// crate's root, which `sharing` finds. The paths in a call are listed without
 /// their modules (`short`).
-const LISTED: [(&str, &str); 21] = [
+const LISTED: [(&str, &str); 28] = [
     // `universal_string`: a certificate, a CRL, a GeneralName and a Name, each
     // from a copy with its RDNs in order.
     (
@@ -156,6 +156,36 @@ const LISTED: [(&str, &str); 21] = [
     (
         "set_order::read_point_name",
         "ContextSpecific::<RelativeDistinguishedName>::decode_implicit::<'_, R>",
+    ),
+    // A CRL's issuingDistributionPoint and authorityKeyIdentifier, whose names
+    // are then decoded one at a time, from the same copy.
+    (
+        "set_order::authority_key",
+        "<KeyIdentifier as Decode<'_>>::from_der",
+    ),
+    (
+        "set_order::read_issuing_point",
+        "ContextSpecific::<PointName>::decode_explicit::<'_, R>",
+    ),
+    (
+        "set_order::read_issuing_point",
+        "ContextSpecific::<FlagSet<Reasons>>::decode_implicit::<'_, R>",
+    ),
+    (
+        "set_order::read_issuing_point::flag",
+        "ContextSpecific::<bool>::decode_implicit::<'_, R>",
+    ),
+    (
+        "set_order::each_name::{closure#0}",
+        "<GeneralName as Decode<'_>>::from_der",
+    ),
+    (
+        "set_order::issuing_point",
+        "<IssuingPoint as Decode<'_>>::from_der",
+    ),
+    (
+        "set_order::issuing_point",
+        "ContextSpecific::<RelativeDistinguishedName>::decode_implicit::<'_, SliceReader<'_>>",
     ),
     // `GENERIC`.
     ("report::decoded", "<T as Decode<'_>>::from_der"),

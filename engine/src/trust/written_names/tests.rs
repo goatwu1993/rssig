@@ -174,13 +174,13 @@ fn a_name_x509_cert_does_not_decode_is_read_as_openssl_compares_it() {
         assert!(beside[0].matches(&PointName::Other(uri.clone())));
         assert!(beside[1].matches(&of));
         let scope = point(&tlv(0xa0, &name), &[0x81, 1, 0xff]);
-        let (rest, names) = issuing_point(&scope, &forge::name("X")).unwrap();
+        let (rest, names): (_, Vec<PointName>) = issuing_point(&scope, &forge::name("X")).unwrap();
         assert!(rest.only_contains_user_certs && !rest.only_contains_ca_certs);
         assert!(names.len() == 1 && names[0].matches(&of), "{name:02x?}");
     }
     // Relative to the CRL's issuer.
     let scope = point(&tlv(0xa1, &attribute(0x1c, &ucs4("point"))), &[]);
-    let (_, names) = issuing_point(&scope, &forge::name("X")).unwrap();
+    let (_, names): (_, Vec<PointName>) = issuing_point(&scope, &forge::name("X")).unwrap();
     let rdn = |tag: u8, value: &[u8]| tlv(0x31, &attribute(tag, value));
     let expanded = [rdn(0x0c, b"X"), rdn(0x0c, b"point")].concat();
     let expanded = one_name(&tlv(0xa4, &tlv(0x30, &expanded))).unwrap();
@@ -188,7 +188,7 @@ fn a_name_x509_cert_does_not_decode_is_read_as_openssl_compares_it() {
     // Several attributes are one RDN.
     let two = [attribute(0x0c, b"a"), attribute(0x1c, &ucs4("b"))].concat();
     let scope = point(&tlv(0xa1, &two), &[]);
-    let (_, names) = issuing_point(&scope, &forge::name("X")).unwrap();
+    let (_, names): (_, Vec<PointName>) = issuing_point(&scope, &forge::name("X")).unwrap();
     let one = tlv(
         0x31,
         &[attribute(0x0c, b"a"), attribute(0x0c, b"b")].concat(),
@@ -446,7 +446,7 @@ fn a_malformed_name_leaves_the_value_unread() {
         assert!(read(&[good.clone(), name.clone()]).is_none(), "{name:02x?}");
         let scope = point(&tlv(0xa0, &[name.clone(), good.clone()].concat()), &[]);
         assert!(
-            issuing_point(&scope, &forge::name("X")).is_none(),
+            issuing_point::<Vec<_>>(&scope, &forge::name("X")).is_none(),
             "{name:02x?}"
         );
     }
@@ -471,7 +471,7 @@ fn a_malformed_name_leaves_the_value_unread() {
 fn a_malformed_point_is_not_read() {
     let issuer = forge::name("X");
     let named = tlv(0xa0, &x400());
-    let read = |value: &[u8]| issuing_point(value, &issuer).is_some();
+    let read = |value: &[u8]| issuing_point::<Vec<_>>(value, &issuer).is_some();
     let user = [0x81, 1, 0xff];
     let both = |first: &[u8], second: &[u8]| tlv(0x30, &[first, second].concat());
     let field = tlv(0xa0, &named);
@@ -510,6 +510,7 @@ fn a_malformed_point_is_not_read() {
     }
     // An issuer that is no Name expands nothing.
     let relative = point(&tlv(0xa1, &relative), &[]);
-    assert!(issuing_point(&relative, &[]).is_none());
-    assert!(general_names(&[]).is_none() && general_names(&tlv(0x31, &x400())).is_none());
+    assert!(issuing_point::<Vec<_>>(&relative, &[]).is_none());
+    assert!(general_names::<Vec<_>>(&[]).is_none());
+    assert!(general_names::<Vec<_>>(&tlv(0x31, &x400())).is_none());
 }

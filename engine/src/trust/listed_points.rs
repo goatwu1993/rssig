@@ -404,7 +404,7 @@ impl CertificateScope {
                         .collect(),
                     // A name x509-cert does not decode, or a malformed or
                     // repeated extension.
-                    Err(_) => ScopeNames::written(issuer_alt_names(tbs)?),
+                    Err(_) => issuer_alt_names::<ScopeNames>(tbs)?.written(),
                 };
                 #[cfg(test)]
                 super::counts::add(&super::counts::CERT_NAMES_READ, names.len());

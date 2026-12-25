@@ -285,9 +285,12 @@ for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   RDN, whose attributes are held together; and a TSA's whose subjectAltName has
   a long directoryName that TSA-006 compares with the token's `tsa` field,
   whether it matches or not, as a name is decoded whole to be compared (LIMIT-T068).
-- **Not in it:** a CRL whose issuingDistributionPoint lists so many names that
-  they fill it (LIMIT-T054),
-  and what reading the file's own structure holds, which is each format's own
+- **A CRL's issuingDistributionPoint and authorityKeyIdentifier.** Their names
+  are decoded one at a time too, and kept in one run of octets, as a CRL may be
+  filled by them (`a_crl_holds_one_decoded_name_at_a_time`): decoded whole, a
+  point of 4,000,000 empty URIs took 97 times the CRL's octets, and an
+  authorityKeyIdentifier of one long directoryName 64.
+- **Not in it:** what reading the file's own structure holds, which is each format's own
   ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
 - **Time.** Decoding and reporting take at most 1 s, and 1 s for each MiB of the
   file, or 30 s beside a store's CRLs, on a shared machine of four cores: a
@@ -391,8 +394,8 @@ aborted at `ulimit -v` 11,500,000 and at 13,000,000 KB, so it takes over 12 GB o
 The rows (l) (`engine/src/tests/held_memory/names.rs`) hold files whose signatures fail to it too, for certificates filled by the names, points, subtrees
 or mappings of an extension, up to 127 MiB.
 The bound leaves out: other text of the file an error quotes,
-such as a messageDigest, once the verification returns ([LIMIT-T062](tasks/limit-t062.md)); signatures set aside whole (LIMIT-T052); what `--fetch-crls` adds to an error; a CRL
-filled by empty names (LIMIT-T054); a file's own structure; the JSON text a caller writes; and time. No row varies a timestamp's imprint or expiry
+such as a messageDigest, once the verification returns ([LIMIT-T062](tasks/limit-t062.md)); signatures set aside whole (LIMIT-T052); what `--fetch-crls` adds to an error;
+a file's own structure; the JSON text a caller writes; and time. No row varies a timestamp's imprint or expiry
 failure, a countersignature's, CAB, NAVX and script files, or two of the above at their most together.
 
 ## Format detection
