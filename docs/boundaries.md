@@ -223,7 +223,11 @@ one, and an intermediate with no subjectKeyIdentifier, fail the path, as
 OpenSSL's strict check (`-x509_strict`) fails them; OpenSSL's default,
 Bouncy Castle and webpki accept them, but for a self-issued certificate
 without an authorityKeyIdentifier whose signature algorithm suits its key,
-which OpenSSL takes as self-signed and refuses in either mode. A configured root needs neither
+which OpenSSL takes as self-signed and refuses in either mode. What an
+authorityKeyIdentifier says of the issuer fails no path in rssig, Bouncy Castle
+or webpki, where OpenSSL refuses one that names another certificate and more
+self-issued certificates, and its strict check an issuer without a serial number
+or the reverse. A configured root needs neither
 ([PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it)).
 A leaf, intermediate, timestamp signer or RDP signer that marks critical an
 extension rssig does not process fails the path; rssig processes only

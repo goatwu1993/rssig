@@ -293,15 +293,6 @@ that.
   `path_error` asks whether any candidate's rejection is `LacksCertSign`
   (once a shared flag), so a later unknown-issuer failure is reported as
   `invalid_key_usage`. This changes PATH-035's rule.
-- [ ] **PATH-T068** fix: Decide what a path certificate's authorityKeyIdentifier must say of its issuer.
-  PATH-039 requires it present only; OpenSSL also matches it against the
-  issuer and takes some self-issued certificates as self-signed, refusing
-  chains rssig accepts ([detail](docs/tasks/path-t068.md)). Found in PATH-T032.
-  Owner decision (PR #324): a candidate issuer's key identifier is not read
-  in choosing it, name alone, as Bouncy Castle (2026-12-16, "1 A", of the
-  [options](docs/tasks/limit-t027.md#choosing-an-issuer-path-t068)); PATH-039
-  records it. The rest stays the agent's only as checks on a path rssig's
-  check has accepted.
 - [ ] **PATH-T034** fix: Decide the RFC 5280 certificate rules webpki does not enforce on a signer or intermediate.
   A serial number of zero, a noncritical subjectAltName beside an empty
   subject, a dNSName with an underscore or holding an IP address, and a non-CA leaf asserting

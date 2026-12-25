@@ -2246,6 +2246,46 @@ fn good_own_signer_without_key_identifiers() {
     assert_eq!(signature["chain_trusted"], true, "{signature}");
 }
 
+/// PATH-039: what an authorityKeyIdentifier says is not judged. The path is
+/// accepted, revocation checked, where it names another certificate than the
+/// issuer, has one of the issuer and serial number without the other, or
+/// belongs to a self-issued signer that OpenSSL takes as self-signed.
+#[test]
+fn good_authority_key_identifier_that_openssl_refuses() {
+    for input in [
+        "good-path-ca-aki-other-issuer.exe",
+        "good-path-leaf-aki-issuer-no-serial.exe",
+        "good-path-leaf-aki-serial-no-issuer.exe",
+        "good-path-leaf-self-issued-aki-own-key.exe",
+        "good-path-leaf-self-issued-aki-own-serial.exe",
+        "good-path-leaf-self-issued-no-ski.exe",
+    ] {
+        let output = run_fixture(
+            input,
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/path-root.der",
+                "--crl",
+                "fixtures/path-root.crl",
+                "--crl",
+                "fixtures/path-issuer.crl",
+                "--time",
+                "1800000000",
+            ],
+        );
+        assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
+        let signature = &output.json["results"][0]["signatures"][0];
+        assert_eq!(signature["chain_trusted"], true, "{input}: {signature}");
+        assert_eq!(
+            signature["revocation_checked"], true,
+            "{input}: {signature}"
+        );
+        assert_eq!(signature["path"].as_array().unwrap().len(), 3, "{input}");
+    }
+}
+
 /// PATH-039 (PATH-T032): the rule holds on a timestamp's TSA chain and on
 /// an RDP signer's, which `TrustStore::verify` builds with the same builder:
 /// each is its good fixture's signer without its authorityKeyIdentifier.

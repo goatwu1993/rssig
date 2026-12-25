@@ -1797,8 +1797,9 @@ and needs neither (PATH-011); so a self-signed signer trusted as a root,
 the root at the top of its own path, needs neither. A certificate that is
 only self-issued (its subject its issuer's name) gets no exemption. Only presence
 is judged: an authorityKeyIdentifier that names only an issuer and serial
-counts, and neither identifier is compared with another certificate's
-(PATH-T068). A critical one fails as an extension rssig does not process
+counts, one of those two without the other included; none of its fields is
+compared with the issuer; and a self-issued certificate is not taken as
+self-signed for what its identifiers say. A critical one fails as an extension rssig does not process
 (PATH-006), and a signer's malformed or repeated one as such (PATH-013,
 PATH-014, judged before the path); an intermediate whose identifier does not
 decode or repeats, or a certificate whose first authorityKeyIdentifier is
@@ -1847,9 +1848,10 @@ an intermediate's extensions after it, and fails either way.
     its default mode. Its self-signed test is wider than this rule: it
     also takes as self-signed a self-issued certificate that has an
     authorityKeyIdentifier but no subjectKeyIdentifier, or one whose
-    keyIdentifier is its own subjectKeyIdentifier (`v3_purp.c:793-796`),
-    and refuses it below its root as well; rssig judges only presence here
-    and accepts those, as it did before this entry (PATH-T068). Bouncy Castle e03fee0b checks
+    keyIdentifier is its own subjectKeyIdentifier or absent, where no issuer
+    or serial it names is another certificate's (`v3_purp.c:793-796`),
+    and refuses it below its root as well; rssig accepts those (the last
+    source below). Bouncy Castle e03fee0b checks
     neither: its path validation
     (`prov/.../PKIXCertPathValidatorSpi.java:307-487`) never reads them; it
     reads an authorityKeyIdentifier only in CRL processing, to narrow the
@@ -1874,6 +1876,27 @@ an intermediate's extensions after it, and fails either way.
     re-keys under its own name must write the identifier. An
     authorityKeyIdentifier must name something, as OpenSSL's strict check
     asks, not the keyIdentifier field in particular.
+  - Written choice: what an authorityKeyIdentifier says fails no path, where
+    OpenSSL 3a3f1356 refuses three kinds of certificate that Bouncy Castle and
+    webpki, which read neither extension on a path, accept:
+    - one whose authorityCertSerialNumber is not the serial of its issuer's
+      certificate, or whose authorityCertIssuer is not the name that issued
+      that certificate (`X509_check_akid`, `v3_purp.c:1351-1385`). RFC 4158 section 3.5.12
+      ranks candidates by those two as by the key identifier, and says "KIDs
+      are not required to match during certification path validation and cannot
+      be used to eliminate certificates". A CA certificate that is re-issued
+      changes its serial and keeps its key, which is what the signature proves;
+    - under `-x509_strict` alone, one with an authorityCertIssuer and no
+      serial, or the reverse (`x509_vfy.c:728-738`; OpenSSL 3.0.13 has no such
+      check). RFC 5280 appendix A.2 has the two both present or both absent, a
+      duty of the issuing CA; rssig compares neither. A refusal would not only reject: under
+      `--signatures any` a refused timestamp spares the signer's own path
+      search, and a refused signature's report is shorter (LIMIT-007), so a
+      file that a limit refuses can verify on another signature;
+    - a self-issued one that it takes as self-signed (above). The key above it
+      on the path signed it, not its own, which rssig checks and OpenSSL's
+      test does not. RFC 5280 asks no subjectKeyIdentifier of a signer: section
+      4.2.1.2 says SHOULD of an end entity.
   - What it can break: a real signing, timestamping or RDP chain whose
     signer or intermediate was issued without an authorityKeyIdentifier
     (rssig counts only 2.5.29.35, as OpenSSL does), a CA's certificate
@@ -1911,7 +1934,7 @@ an intermediate's extensions after it, and fails either way.
   subjectKeyIdentifier differs from the certificate's authorityKeyIdentifier,
   as OpenSSL 3a3f1356 does (`crypto/x509/v3_purp.c:1287`, `X509_check_akid`
   at `:1319`), nor try the matching candidates first. The owner chose this
-  over both, keeping today's paths and their order (PATH-T068).
+  over both, keeping today's paths and their order.
 - **Unit tests:** `a_path_certificate_needs_its_key_identifiers`,
   `the_key_identifiers_are_judged_on_a_complete_path`,
   `a_path_failed_for_its_key_identifiers_reaches_no_check` and
@@ -1921,7 +1944,8 @@ an intermediate's extensions after it, and fails either way.
   `engine/src/trust/differential/tests.rs`;
   `bad_path_missing_authority_key_identifier`,
   `bad_path_ca_missing_subject_key_identifier`,
-  `good_own_signer_without_key_identifiers` and
+  `good_own_signer_without_key_identifiers`,
+  `good_authority_key_identifier_that_openssl_refuses` and
   `bad_tsa_and_rdp_signers_without_authority_key_identifier` (a timestamp's
   TSA chain and an RDP signer's) in `tests/cli/certificate_paths.rs`;
   `the_key_identifier_cases_rest_on_one_changed_extension` in

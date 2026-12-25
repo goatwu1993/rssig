@@ -13077,6 +13077,102 @@
       ]
     },
     {
+      "file": "good-path-ca-aki-other-issuer.exe",
+      "sha256": "eaa0ea196e12c4a91f5e3b9f64b9e15241b8726ab7e11106b9f696460dc7398c",
+      "bytes": 2240,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the intermediate's authorityKeyIdentifier keeps the root's keyIdentifier and names another certificate by authorityCertIssuer (other root) and serial number (99). Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain, since PATH-039 judges nothing an authorityKeyIdentifier says (OpenSSL finds no issuer for it).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-good-ca-aki-other-issuer"
+      ]
+    },
+    {
+      "file": "good-path-leaf-aki-issuer-no-serial.exe",
+      "sha256": "925071f7343d44efc46965420e738d5c013c4a2ae7190965889ee43b956df4cb",
+      "bytes": 2232,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer's authorityKeyIdentifier keeps its issuer's keyIdentifier and has an authorityCertIssuer without an authorityCertSerialNumber. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain, since PATH-039 judges nothing an authorityKeyIdentifier says (OpenSSL refuses it under -x509_strict alone).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-good-leaf-aki-issuer-no-serial"
+      ]
+    },
+    {
+      "file": "good-path-leaf-aki-serial-no-issuer.exe",
+      "sha256": "00a1ba14fff52eac19c84e7d5208e537e3f2f0c3369428323b46925746f3dbfc",
+      "bytes": 2200,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer's authorityKeyIdentifier keeps its issuer's keyIdentifier and has an authorityCertSerialNumber without an authorityCertIssuer. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain, since PATH-039 judges nothing an authorityKeyIdentifier says (OpenSSL refuses it under -x509_strict alone).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-good-leaf-aki-serial-no-issuer"
+      ]
+    },
+    {
+      "file": "good-path-leaf-self-issued-aki-own-key.exe",
+      "sha256": "9e99022ced24b010a6934fabd41b4c5744e1823715978bf00848659ebf208ccc",
+      "bytes": 2200,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer has its subject set to its issuer's name (issuer) and its authorityKeyIdentifier to its own subjectKeyIdentifier. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain, since PATH-039 judges nothing an authorityKeyIdentifier says (OpenSSL takes it as self-signed and refuses the path).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-good-leaf-self-issued-aki-own-key"
+      ]
+    },
+    {
+      "file": "good-path-leaf-self-issued-aki-own-serial.exe",
+      "sha256": "b503ecd2119325f2b90b93f17a135fea7d83dcdfae824a2eca2560e740d7c1c0",
+      "bytes": 2208,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer has its subject set to its issuer's name (issuer) and an authorityKeyIdentifier that names only its own issuer and serial number. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain, since PATH-039 judges nothing an authorityKeyIdentifier says (OpenSSL takes it as self-signed and refuses the path).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-good-leaf-self-issued-aki-own-serial"
+      ]
+    },
+    {
+      "file": "good-path-leaf-self-issued-no-ski.exe",
+      "sha256": "6f10743294a4b27a87d15b2d985d62489c3b194210733c3325a2ff034478fe46",
+      "bytes": 2168,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer has its subject set to its issuer's name (issuer) and its subjectKeyIdentifier removed. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain, since PATH-039 asks no subjectKeyIdentifier of a signer and takes no self-issued certificate as self-signed (OpenSSL takes it as self-signed and refuses the path).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-good-leaf-self-issued-no-ski"
+      ]
+    },
+    {
       "file": "path-own-signer.der",
       "sha256": "d658eb2d1f71b8fcb48eab9df2d934e932488edced3a800a15d6dd20ee280c28",
       "bytes": 356,

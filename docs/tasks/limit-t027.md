@@ -776,9 +776,8 @@ OpenSSL does is how rssig searches already: at each step the configured
 roots are tried before the file's certificates. The key identifier is not.
 rssig takes any certificate of the issuer's name as a candidate; PATH-039
 requires the identifiers to be present on a complete path and compares
-none. PATH-T068, open since PATH-T032, already asks what an
-authorityKeyIdentifier must say of its issuer
-([path-t068.md](path-t068.md)); this is the key identifier's part of its
+none. PATH-T068 asked what an
+authorityKeyIdentifier must say of its issuer; this is the key identifier's part of its
 first question, and the owner's interest makes that part the owner's. The references disagree:
 
 - OpenSSL takes an issuer only if `X509_check_akid` passes
@@ -804,15 +803,9 @@ verifies today through a certificate tried early may be refused when decoys
 that copy the identifier are tried before it. So it moves verdicts both
 ways there and is asked. None of the three bounds a hostile file, so a
 search's limits stay and [what the removal costs](#what-the-removal-costs)
-does not change. The rest of PATH-T068 (the serial and issuer fields of its
-first question, unpaired fields, a self-issued certificate taken as
-self-signed) stays the agent's only where it can only refuse: on a
-complete path that rssig's check has accepted. Applied earlier, while a
-candidate is chosen, as OpenSSL applies them, or where PATH-039 judges
-presence, before rssig's check, a refusal spares work that the candidates
-of one search share (signature checks, policy steps), so a file refused
-today at a search's limits may verify: that moves verdicts as B does and is
-asked first.
+does not change. The rest of PATH-T068 (the serial and issuer fields,
+unpaired fields, a self-issued certificate taken as self-signed) refuses
+nothing either (PATH-039).
 
 ### Nested signatures (LIMIT-T031)
 
@@ -923,6 +916,6 @@ rejects more; both stay webpki's unless the owner takes OpenSSL's.
 | LIMIT-T006, LIMIT-T008, LIMIT-T010 | may change with CRL-T141 |
 | LIMIT-T023 | stays: it bounds the system listing, which today's counts do not. LIMIT-T033 keeps the counts of roots and CRLs until `add_roots` and `add_crl` drop repeats with a set as well, which LIMIT-T023's entry now asks for; the count of CRLs also waits for CRL-T141 |
 | CRL-T002 | CRL-T140 changes the listing of the supplied set it builds on |
-| PATH-T068 | its question of the key identifier is answered: not read (owner, 2026-12-16); the rest of the task is unchanged |
+| PATH-T068 | its question of the key identifier is answered: not read (owner, 2026-12-16); the rest is decided in PATH-039: none of its fields is judged |
 | APPX-T012 | changes: its fixture, the bundle of 64 members under one identity, is refused today by `containers`, and by `reports` once this task removes the other counters, unless APPX-T012 rejects the repeated identity first |
 | ALG-T012 | unaffected: key sizes are not a budget; OpenSSL's figure is in the table above |
