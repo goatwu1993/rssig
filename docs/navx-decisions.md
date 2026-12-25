@@ -39,8 +39,9 @@ each format key covers is in [Format indexes](decisions.md#format-indexes).
   Microsoft's signing component, accepts its files.
 - osslsigncode 2.16 (04c9aa7e) and relic 02c54d58 do not read NAVX.
 
-Every entry is Observed: Microsoft documents none of the rules, and no signature
-Microsoft's tools made has been read here (NAVX-T003).
+Every entry but NAVX-003 is Observed: Microsoft documents none of the rules.
+Files Microsoft's build signed were read for NAVX-003 alone, and none is a
+fixture.
 
 ## Order
 
@@ -59,7 +60,7 @@ Entries are numbered from most to least important, in the tiers used by
 |---|---|---|---|
 | [NAVX-001](#navx-001-the-package-hash-covers-the-whole-header-and-content) | The package hash covers the whole header and content | Observed | acceptance |
 | [NAVX-002](#navx-002-one-signature-block-fills-the-file-from-the-end-of-the-content) | One signature block fills the file from the end of the content | Observed | acceptance |
-| [NAVX-003](#navx-003-the-signed-content-must-have-the-sip-identity-jsign-signs-with) | The signed content must have the SIP identity jsign signs with | Observed | acceptance |
+| [NAVX-003](#navx-003-the-signed-content-must-be-a-version-1-sip-identity-of-any-uuid) | The signed content must be a version 1 SIP identity, of any UUID | Decided | acceptance |
 | [NAVX-004](#navx-004-a-signed-navx-file-verifies-with-a-sha-256-sha-384-or-sha-512-digest) | A signed NAVX file verifies with a SHA-256, SHA-384 or SHA-512 digest | Observed | acceptance |
 | [NAVX-005](#navx-005-a-file-that-ends-with-its-content-is-unsigned) | A file that ends with its content is unsigned | Observed | diagnostics |
 | [NAVX-006](#navx-006-data-after-the-cms-object-is-reported-before-a-changed-content) | Data after the CMS object is reported before a changed content | Observed | diagnostics |
@@ -124,32 +125,45 @@ anything else is CMS-010's `malformed_cms`.
 - **Unit tests:** `each_check_of_the_navx_envelope_rejects_alone` and
   `truncations_and_unbounded_content_sizes_fail_closed` in `engine/src/navx.rs`.
 
-### NAVX-003: The signed content must have the SIP identity jsign signs with
+### NAVX-003: The signed content must be a version 1 SIP identity, of any UUID
 
 The SignedData must hold an SpcIndirectDataContent whose data type is
 SPC_SIPINFO_OBJID (1.3.6.1.4.1.311.2.1.30), and whose SpcSipInfo has version 1,
-the UUID 12341234-F804-0000-781D-123412341234, its octets in that order, and
-five reserved integers, all zero. Anything else is `malformed_cms` at `cms`,
-before any digest is compared.
+a UUID of 16 octets and five reserved integers, all zero. Anything else is
+`malformed_cms` at `cms`, before any digest is compared. The UUID is compared
+with nothing, so a signature whose digest fits is accepted whatever its UUID
+names, another format's included.
 
-- **Status:** Observed
-- **Decided by:** —
+- **Status:** Decided
+- **Decided by:** owner, PR #452 (2026-12-25, in the Claude conversation,
+  NAVX-T003): asked "Should rssig accept any UUID in a signed `.app`/`.navx`
+  file except those of MSI and scripts?", the owner answered "any uuid". Before,
+  only jsign's 12341234-F804-0000-781D-123412341234 was accepted. Decided
+  without asking, as rejecting more: a UUID that is not 16 octets is refused.
 - **Pins:** acceptance
 - **Sources:**
-  - jsign signs with these values: `NAVXFile.java:116-125`
-    (`createIndirectData`) and `SpcSipInfo.java:67-78`. It does not say where
-    the UUID is from, and its verifier reads no SIP
-    (`SignatureUtils.java:217-231`, `getDigestInfo`).
-  - **Microsoft's own UUID is another**, 36FFA03E-F824-48E7-8E07-4A2DCB034CC7:
-    its container scripts register each function of NavSip.dll under it
+  - Microsoft states no rule for the signed UUID (read 2026-12-25): a signer
+    passes "a GUID structure that identifies the subject type"
+    ([SIP_SUBJECTINFO](https://learn.microsoft.com/en-us/windows/win32/api/mssip/ns-mssip-sip_subjectinfo)),
+    and Windows chooses the SIP from the file
+    ([CryptSIPRetrieveSubjectGuid](https://learn.microsoft.com/en-us/windows/win32/api/mssip/nf-mssip-cryptsipretrievesubjectguid)).
+  - Microsoft's own files hold no fixed UUID: 718 read, a different value in
+    each, likely the signing process's memory
+    ([navx.md](navx.md#the-uuid-in-microsofts-files)).
+  - jsign signs with 12341234-F804-0000-781D-123412341234
+    (`NAVXFile.java:116-125`); its verifier reads no SIP
+    (`SignatureUtils.java:217-231`).
+  - Microsoft registers NavSip.dll under 36FFA03E-F824-48E7-8E07-4A2DCB034CC7
     ([nav-docker](https://github.com/microsoft/nav-docker) bf78d97
-    `generic/Run/HelperFunctions.ps1:518-548`), and the AL-Go script signs with
-    it, all else in the SpcSipInfo alike (`New-SpcIndirectDataContent`). So
-    rssig likely refuses a file Microsoft's tools signed. Accepting that UUID
-    is the owner's decision (NAVX-T003).
-  - Written argument for reading the SIP at all: it says what kind of file the
-    digest beside it was computed over, as CAB-004 says of a cabinet's data
-    type.
+    `generic/Run/HelperFunctions.ps1:518-548`;
+    [dotnet/sign](https://github.com/dotnet/sign) 175a96f
+    `scripts/UpdateWintrust.ps1:15-24`), and the AL-Go script signs with it. No
+    file with it was read.
+  - Written argument for reading the rest: every file read and every signer
+    here has that type, version and zero integers. jsign, osslsigncode and
+    relic sign an MSI, and jsign a Windows Script Host script, with the same
+    type and version, so the UUID alone told those signatures from this
+    format's.
 - **Unit tests:** `each_field_of_the_navx_sip_identity_is_checked` in
   `engine/src/navx.rs`.
 

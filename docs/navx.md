@@ -25,11 +25,10 @@ wrappers, trailing bytes, and CMS padding are rejected. An exact header and
 payload without a signature reports `unsigned` at stage `navx`.
 
 The signed indirect data must use SPC_SIPINFO_OBJID (`1.3.6.1.4.1.311.2.1.30`),
-version 1, UUID `12341234-F804-0000-781D-123412341234` in its stored octet order,
-and five zero reserved integers. Other SIP identities fail as `malformed_cms`,
-the one Microsoft registers for its own signing component among them, so a file
-Microsoft's tools signed is likely refused
-([NAVX-003](navx-decisions.md#navx-003-the-signed-content-must-have-the-sip-identity-jsign-signs-with)).
+version 1, a UUID of 16 octets and five zero reserved integers; anything else
+fails as `malformed_cms`. The UUID is compared with nothing, since the files
+Microsoft's own build signs hold a different value each
+([NAVX-003](navx-decisions.md#navx-003-the-signed-content-must-be-a-version-1-sip-identity-of-any-uuid)).
 SHA-256/384/512 are supported; SHA-1 requires `--allow-sha1`. Signature algorithms,
 nested signatures, RFC 3161 and PKCS#9 timestamps, certificate trust, and local
 CRL checks use the shared verifier and its documented restrictions.
@@ -40,6 +39,30 @@ and no `image_digest`. Malformed envelopes report `invalid_navx` at stage
 `package_digest`, including `details.digest` with algorithm, expected, and
 computed values. Integrity-only verification explicitly leaves chain trust and
 revocation unchecked. Embedded certificates never become trusted roots.
+
+## The UUID in Microsoft's files
+
+Read on 2026-12-25 in the W1 product zips of Business Central builds 12076,
+23795, 46853, 18056, 29378 and 55407 (releases 16 to 29.0) from
+download.microsoft.com, every `.app` under 3 MB compressed:
+
+- 718 signed files, all with SIP version 1 and five zero reserved integers.
+- The UUID differs in each file of a release. None is jsign's
+  `12341234-F804-0000-781D-123412341234`, and none is
+  `36FFA03E-F824-48E7-8E07-4A2DCB034CC7`, under which Microsoft registers
+  NavSip.dll.
+- Each value is four little-endian 32-bit words: an address, a multiple of 4
+  under 0x10000, an address, zero. That is the order of `pgSubjectType`,
+  `hFile`, `pwsFileName` and `pwsDisplayName` in a 32-bit
+  [SIP_SUBJECTINFO](https://learn.microsoft.com/en-us/windows/win32/api/mssip/ns-mssip-sip_subjectinfo),
+  so the value is likely the signing process's memory. That is an inference.
+  jsign's value resembles them in its second word alone, 0x4f8: its words are
+  0x34123412, 0x4f8, 0x34121d78 and 0x34123412, the last not zero.
+- The 15 files tried were refused for the UUID alone. Without that check they
+  verified whole, against Microsoft's roots of 2010 and 2011 with their CRLs.
+
+No file signed outside Microsoft's own build was read, and none of these files
+is in the repository.
 
 ## Fixtures and scope
 
@@ -66,6 +89,7 @@ Review all generated artifacts and update the manifest hashes intentionally.
 Java and jsign are maintenance tools only; builds, tests, and verification need
 neither. These fixtures establish specific format/signature checks, not Windows
 policy equivalence or broad real-world Dynamics package compatibility. No
-Windows oracle or Microsoft-produced NAVX signature has been validated.
+Windows oracle has been used, and no Microsoft-produced NAVX signature is a
+fixture: NAVX-003 records the ones read.
 
 Read-only implementation reference: [jsign NAVX classes at cf5d2ce](https://github.com/ebourg/jsign/tree/cf5d2ceaf2ec80cb793f7377749ef811d4be4d34/jsign-core/src/main/java/net/jsign/navx).

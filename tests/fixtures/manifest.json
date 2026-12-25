@@ -7451,8 +7451,8 @@
     },
     {
       "file": "bad-navx-sip-uuid.navx",
-      "bytes": 1226,
-      "sha256": "12adfdcefb65369243e7656a6752c483e719e0a73f563b5f5d3f74f2bd967854",
+      "bytes": 1223,
+      "sha256": "8a6d5f8882f48beb55746559f94db47dcafa509827c24ea5d83603588e89221f",
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
@@ -7532,6 +7532,16 @@
       ]
     },
     {
+      "file": "good-navx-msi-uuid.navx",
+      "bytes": 1225,
+      "sha256": "f8ebb5975a87b5ab594a106f3f7b06ae119dd8080c09af332d042062f7e05972",
+      "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
+      "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
+      "cases": [
+        "navx-003-msi-uuid"
+      ]
+    },
+    {
       "file": "good-navx-nested.navx",
       "bytes": 2420,
       "sha256": "b30a73bc0b395bdc932efc6ac2a92c0abcf261aa6d8efe472609fba1858827e3",
@@ -7539,6 +7549,16 @@
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
         "cms-013-navx-good-navx-nested"
+      ]
+    },
+    {
+      "file": "good-navx-other-uuid.navx",
+      "bytes": 1226,
+      "sha256": "ad616c7ee4c6537f9d5c82491a42e9bb56d5659b2a09907254beede88bb34c4f",
+      "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
+      "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
+      "cases": [
+        "navx-003-other-uuid"
       ]
     },
     {

@@ -87,8 +87,8 @@ mod tests {
             assert_eq!(error.inner.to_string(), message, "{fault}");
         }
     }
-    /// NAVX-003: each part of the signed content's identity is read, the
-    /// UUID Microsoft registers for NavSip.dll among the refused ones.
+    /// NAVX-003: each part of the signed content's identity is read, and
+    /// the UUID only for its length.
     #[test]
     fn each_field_of_the_navx_sip_identity_is_checked() {
         let tlv = |tag: u8, body: &[u8]| {
@@ -114,6 +114,10 @@ mod tests {
             0x3e, 0xa0, 0xff, 0x36, 0x24, 0xf8, 0xe7, 0x48, 0x8e, 0x07, 0x4a, 0x2d, 0xcb, 0x03,
             0x4c, 0xc7,
         ];
+        // The UUID rssig asks of an MSI package.
+        const MSI: &[u8] = &[
+            0xf1, 0x10, 0x0c, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46,
+        ];
         let reserved = |at: usize| {
             let mut fields = [0; 5];
             fields[at] = 1;
@@ -129,13 +133,24 @@ mod tests {
                 [0; 5].to_vec(),
                 Some("unsupported NAVX SIP version"),
             ),
+            (SIP, 1, NAVSIP, [0; 5].to_vec(), None),
+            (SIP, 1, MSI, [0; 5].to_vec(), None),
+            (SIP, 1, &[0; 16], [0; 5].to_vec(), None),
             (
                 SIP,
                 1,
-                NAVSIP,
+                &UUID[..15],
                 [0; 5].to_vec(),
                 Some("invalid NAVX SIP UUID"),
             ),
+            (
+                SIP,
+                1,
+                &[0; 17],
+                [0; 5].to_vec(),
+                Some("invalid NAVX SIP UUID"),
+            ),
+            (SIP, 1, &[], [0; 5].to_vec(), Some("invalid NAVX SIP UUID")),
             (
                 SIP,
                 1,

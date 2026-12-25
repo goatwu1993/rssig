@@ -253,14 +253,9 @@ impl<'a> SignedData<'a> {
             sip[0].expect(2)?.body == [1],
             "unsupported NAVX SIP version"
         );
-        ensure!(
-            sip[1].expect(4)?.body
-                == [
-                    0x12, 0x34, 0x12, 0x34, 0xf8, 0x04, 0, 0, 0x78, 0x1d, 0x12, 0x34, 0x12, 0x34,
-                    0x12, 0x34
-                ],
-            "invalid NAVX SIP UUID"
-        );
+        // NAVX-003: the UUID is not compared; Microsoft's own files hold
+        // no fixed one.
+        ensure!(sip[1].expect(4)?.body.len() == 16, "invalid NAVX SIP UUID");
         for reserved in &sip[2..] {
             ensure!(
                 reserved.expect(2)?.body == [0],
