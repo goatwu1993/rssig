@@ -47,7 +47,7 @@ use alloc::{
 use anyhow::Result;
 pub(crate) use cert::{Anchor, AnchorFields};
 use cert::{Cert, Reading, Remembered};
-use core::cell::RefCell;
+use core::cell::{OnceCell, RefCell};
 use core::time::Duration;
 pub(crate) use error::PathError;
 /// The OID and algorithm reading `webpki_error` (test-only) shares, as the
@@ -153,6 +153,7 @@ fn anchors<'a>(roots: &'a [CertificateDer<'static>], reading: Reading) -> Result
 impl PathBuilder for Rssig {
     type Signer<'a> = Cert<'a>;
     type Anchors<'a> = Vec<Anchor<'a>>;
+    type Candidates<'a> = Candidates<'a>;
 
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
         Cert::read(der.as_ref()).map_err(|e| e.signer_error())
@@ -162,20 +163,21 @@ impl PathBuilder for Rssig {
         anchors(roots, Reading::Rssig)
     }
 
+    fn candidates<'a>(
+        octets: &'a [CertificateDer<'a>],
+        budget: &Budget<'_>,
+    ) -> Self::Candidates<'a> {
+        Candidates::new(octets, Reading::Rssig, budget.trust.names())
+    }
+
     fn search(
         signer: &Self::Signer<'_>,
         anchors: &Self::Anchors<'_>,
+        candidates: &Self::Candidates<'_>,
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
-        search(
-            Reading::Rssig,
-            Role::Signer,
-            signer,
-            anchors,
-            request,
-            check,
-        )
+        search(Role::Signer, signer, anchors, candidates, request, check)
     }
 }
 
@@ -191,6 +193,7 @@ pub(crate) struct Prediction;
 impl PathBuilder for Prediction {
     type Signer<'a> = Cert<'a>;
     type Anchors<'a> = Vec<Anchor<'a>>;
+    type Candidates<'a> = Candidates<'a>;
 
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
         Cert::read_as(der.as_ref(), Reading::Webpki).map_err(|e| e.signer_error())
@@ -200,20 +203,20 @@ impl PathBuilder for Prediction {
         anchors(roots, Reading::Webpki)
     }
 
+    /// With names of their own, since webpki's classes are by a name's bytes
+    /// and those of the verification are not (`Names`).
+    fn candidates<'a>(octets: &'a [CertificateDer<'a>], _: &Budget<'_>) -> Self::Candidates<'a> {
+        Candidates::new(octets, Reading::Webpki, Rc::default())
+    }
+
     fn search(
         signer: &Self::Signer<'_>,
         anchors: &Self::Anchors<'_>,
+        candidates: &Self::Candidates<'_>,
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
-        search(
-            Reading::Webpki,
-            Role::Signer,
-            signer,
-            anchors,
-            request,
-            check,
-        )
+        search(Role::Signer, signer, anchors, candidates, request, check)
     }
 }
 
@@ -441,7 +444,7 @@ std::thread_local! {
     /// Certificates parsed, whoever asked (`Cert::read_with`): a signer, a
     /// root, a candidate, and the differential's own reading.
     pub(crate) static PARSED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
-    /// Candidates a search read (`Search::issuers`).
+    /// Candidates read (`Candidates::issuers`).
     pub(crate) static READ: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
     /// Roots a search gave the class of their name (`Search::rooted`).
     pub(crate) static ROOTS_NAMED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
@@ -462,7 +465,6 @@ pub(crate) fn count(count: &'static std::thread::LocalKey<core::cell::Cell<usize
 /// What a search for a CRL signer's path needs (`crl_signer.rs`, CRL-007): a
 /// [`PathRequest`] without a usage.
 pub(super) struct CrlSignerRequest<'a> {
-    pub(super) candidates: &'a [CertificateDer<'a>],
     pub(super) time: u64,
     pub(super) budget: &'a Budget<'a>,
     pub(super) algorithms: &'a [&'a dyn SignatureVerificationAlgorithm],
@@ -480,33 +482,33 @@ pub(super) struct CrlSignerRequest<'a> {
 pub(super) fn search_crl_signer(
     signer: &Cert<'_>,
     anchors: &[Anchor<'_>],
+    candidates: &Candidates<'_>,
     request: &CrlSignerRequest<'_>,
     check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
 ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
     let CrlSignerRequest {
-        candidates,
         time,
         budget,
         algorithms,
     } = *request;
     let request = PathRequest {
-        candidates,
         time,
         usage: &[],
         budget,
         algorithms,
     };
     let first = Role::CrlSigner;
-    search(Reading::Rssig, first, signer, anchors, &request, check)
+    search(first, signer, anchors, candidates, &request, check)
 }
 
-/// One search, reading candidates as `reading` does, from a certificate judged
-/// as `first`; from a CRL signer the request's usage is not read.
+/// One search, with names and certificates read as `candidates` reads them,
+/// from a certificate judged as `first`; from a CRL signer the request's usage
+/// is not read.
 fn search(
-    reading: Reading,
     first: Role,
     signer: &Cert<'_>,
     anchors: &[Anchor<'_>],
+    candidates: &Candidates<'_>,
     request: &PathRequest<'_>,
     check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
 ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
@@ -519,16 +521,10 @@ fn search(
         .iter()
         .map(|a| a as &dyn SignatureVerificationAlgorithm)
         .collect();
-    #[cfg(any(
-        feature = "path-differential",
-        all(feature = "revocation-crosscheck", debug_assertions)
-    ))]
-    let own = RefCell::default();
     let mut search = Search {
-        reading,
         first,
         anchors,
-        candidates: request.candidates,
+        candidates,
         time: request.time,
         usage: (first != Role::CrlSigner).then_some(request.usage),
         algorithms: &algorithms,
@@ -536,15 +532,6 @@ fn search(
         rejections: Vec::new(),
         limits: Limits::new(request.budget),
         groups: BTreeMap::new(),
-        names: match reading {
-            Reading::Rssig => request.budget.trust.names(),
-            #[cfg(any(
-                feature = "path-differential",
-                all(feature = "revocation-crosscheck", debug_assertions)
-            ))]
-            Reading::Webpki => &own,
-        },
-        keys: BTreeMap::new(),
         rooted: None,
         issuers: None,
         checked: BTreeMap::new(),
@@ -553,7 +540,12 @@ fn search(
     let mut path = Path {
         signer,
         issuers: Vec::new(),
-        marks: alloc::vec![search.mark(signer, None)],
+        marks: alloc::vec![Mark {
+            subject: candidates.class(signer.subject),
+            issuer: candidates.class(signer.issuer),
+            key: None,
+            at: None,
+        }],
     };
     match search.extend(&mut path, 0) {
         Ok(anchor) => Ok(AcceptedPath {
@@ -675,8 +667,11 @@ struct Mark {
     /// The classes of its subject and of its issuer (`Names`).
     subject: usize,
     issuer: usize,
-    /// Its key: one number for each distinct subjectPublicKeyInfo.
-    key: usize,
+    /// Its key: one number for each distinct subjectPublicKeyInfo among the
+    /// candidates (`Issuers::keys`). None for a signer whose key no candidate
+    /// has, which so is no candidate's, and until the search needs the
+    /// candidates (`Search::issuers`).
+    key: Option<usize>,
     /// Its place among the candidates; none for the signer.
     at: Option<usize>,
 }
@@ -704,15 +699,13 @@ enum Role {
     Issuer,
 }
 
-struct Search<'s, 'p> {
-    /// How each candidate issuer is read, and whether the search takes rssig's
-    /// rules or does as webpki does: each predicted difference the module's
-    /// head lists.
-    reading: Reading,
+struct Search<'s, 'p, 'c> {
     /// What the certificate the search starts from is judged as.
     first: Role,
     anchors: &'s [Anchor<'p>],
-    candidates: &'p [CertificateDer<'p>],
+    /// The candidates, which searches share, and what every name of this one
+    /// is compared by.
+    candidates: &'s Candidates<'c>,
     time: u64,
     /// None on a CRL signer's path, whose extKeyUsages are not read.
     usage: Option<&'static [u8]>,
@@ -723,18 +716,12 @@ struct Search<'s, 'p> {
     /// The configured roots each anchor stands for, worked out once per
     /// anchor a path ends at.
     groups: BTreeMap<usize, Vec<usize>>,
-    /// Every name the search compares, each given its class once
-    /// (`a_search_prepares_each_distinct_name_once`).
-    names: &'s RefCell<Names>,
     /// The anchors by the class of their subject, in configuration order:
     /// worked out at the search's first path-build call.
     rooted: Option<Rc<BTreeMap<usize, Vec<usize>>>>,
-    /// The number of each key the search has met, by its
-    /// subjectPublicKeyInfo (content octets).
-    keys: BTreeMap<&'p [u8], usize>,
-    /// The candidates as read: worked out when a path-build call first finds
-    /// no anchor to end at, so a search that ends at its signer reads none.
-    issuers: Option<Rc<Issuers<'p>>>,
+    /// The candidates as read, had when a path-build call first finds no
+    /// anchor to end at, so a search that ends at its signer reads none.
+    issuers: Option<&'s Issuers<'c>>,
     /// What the checks that need no issuer made of a candidate, by its place
     /// among the candidates and the issuers below it on the path: they read
     /// the certificate's extensions, so they are made once for each, not at
@@ -748,13 +735,102 @@ struct Search<'s, 'p> {
     usages: BTreeMap<usize, core::result::Result<(), PathError>>,
 }
 
+/// The certificates a path may go through, and what the builder reads of them
+/// when a search first needs an issuer: once for all the searches that borrow
+/// them, a file's signer's and those of its CRL signers (LIMIT-T074). What is
+/// kept rests on the octets, `reading` and `names` alone. What rests on a
+/// search too, its time, usage and signer and a certificate's place on its
+/// path, is the search's own (`Search::checked`, `Search::usages`, `Mark`).
+///
+/// A class is a number only within one `Names`, so a search has `reading` and
+/// `names` from here and from nowhere else.
+pub(crate) struct Candidates<'c> {
+    octets: &'c [CertificateDer<'c>],
+    /// How each certificate is read, and whether a search takes rssig's
+    /// rules or does as webpki does: each predicted difference the module's
+    /// head lists.
+    reading: Reading,
+    /// Every name the searches compare, each given its class once
+    /// (`a_search_prepares_each_distinct_name_once`).
+    names: Rc<RefCell<Names>>,
+    issuers: OnceCell<Issuers<'c>>,
+}
+
+impl<'c> Candidates<'c> {
+    fn new(octets: &'c [CertificateDer<'c>], reading: Reading, names: Rc<RefCell<Names>>) -> Self {
+        Self {
+            octets,
+            reading,
+            names,
+            issuers: OnceCell::new(),
+        }
+    }
+
+    /// The class of `name`, given by its content octets.
+    fn class(&self, name: &[u8]) -> usize {
+        self.names.borrow_mut().class(name, self.reading)
+    }
+
+    /// The certificates as read, each once (LIMIT-T036).
+    fn issuers(&self) -> &Issuers<'c> {
+        self.issuers.get_or_init(|| self.read())
+    }
+
+    fn read(&self) -> Issuers<'c> {
+        let mut issuers = Issuers {
+            read: Vec::new(),
+            named: BTreeMap::new(),
+            keys: BTreeMap::new(),
+            unread: BTreeMap::new(),
+        };
+        for (at, candidate) in self.octets.iter().enumerate() {
+            #[cfg(all(test, feature = "std"))]
+            count(&READ);
+            match Cert::read_as(candidate.as_ref(), self.reading) {
+                Ok(cert) => {
+                    let subject = self.class(cert.subject);
+                    let next = issuers.keys.len();
+                    let key = *issuers.keys.entry(cert.spki).or_insert(next);
+                    let mark = Mark {
+                        subject,
+                        issuer: self.class(cert.issuer),
+                        key: Some(key),
+                        at: Some(at),
+                    };
+                    issuers
+                        .named
+                        .entry((subject, key))
+                        .or_default()
+                        .push(issuers.read.len());
+                    issuers.read.push(Read { at, cert, mark });
+                }
+                Err(failure) => {
+                    debug_assert!(!failure.is_fatal(), "a limit read from a candidate");
+                    let Some(subject) = self.reading.unread_subject(candidate.as_ref()) else {
+                        continue;
+                    };
+                    let under = self.reading.unread_under(self.class(subject));
+                    let more = issuers
+                        .unread
+                        .get(&under)
+                        .is_none_or(|(_, first)| first.rank() < failure.rank());
+                    if more {
+                        issuers.unread.insert(under, (at, failure));
+                    }
+                }
+            }
+        }
+        issuers
+    }
+}
+
 /// Names by class: two names are of one class exactly when the builder takes
 /// them as the same name. Read as rssig reads names (`Reading::Rssig`) that is
 /// as OpenSSL compares names (PATH-037), so a name is prepared (decoded) when
 /// it is first given a class: once for a verification, whose searches share
 /// these (`TrustCache`, LIMIT-T048), however many path-build calls compare it.
 /// Read as webpki 0.103.16 reads names (`Reading::Webpki`) it is by their
-/// bytes, nothing is prepared, and each search has its own. A class is only
+/// bytes, nothing is prepared, and each `Candidates` has its own. A class is only
 /// ever asked whether it is another, so which number it is decides nothing.
 #[derive(Default)]
 pub(super) struct Names {
@@ -811,16 +887,19 @@ impl Names {
     }
 }
 
-/// The candidates of one search, each read once (LIMIT-T036): a path-build
+/// The candidates as read, each once (LIMIT-T036): a path-build
 /// call looks up the candidates of its head's issuer's name whose key is not
 /// on the path, and reads nothing, so it works only on candidates it tries,
 /// each charged to the search's path-build calls.
-struct Issuers<'p> {
+struct Issuers<'c> {
     /// Each candidate that reads, in candidate order.
-    read: Vec<Read<'p>>,
+    read: Vec<Read<'c>>,
     /// The candidates of one name and key, by the class of their subject and
     /// then their key: their places in `read`, in order.
     named: BTreeMap<(usize, usize), Vec<usize>>,
+    /// The number of each key a candidate that reads has, by its
+    /// subjectPublicKeyInfo (content octets).
+    keys: BTreeMap<&'c [u8], usize>,
     /// The candidates that do not read, by the class of their subject
     /// (PATH-044), those of a name as one: the failure a path-build call ends
     /// with is the most specific of those it met, the earlier on a tie
@@ -836,9 +915,9 @@ struct Issuers<'p> {
 }
 
 /// A candidate that reads, with its place among the candidates.
-struct Read<'p> {
+struct Read<'c> {
     at: usize,
-    cert: Cert<'p>,
+    cert: Cert<'c>,
     mark: Mark,
 }
 
@@ -865,7 +944,7 @@ pub(super) fn name_header(length: usize) -> Vec<u8> {
     der
 }
 
-impl<'p> Search<'_, 'p> {
+impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
     /// Complete `path` from its head to an anchor: the anchor's index.
     /// `sub_cas` counts the issuers below the head, the signer's own issuer
     /// not counted (webpki's `sub_ca_count`), for the path length.
@@ -879,7 +958,7 @@ impl<'p> Search<'_, 'p> {
             None => {
                 issuer_independent(head, self.time, self.first, sub_cas, self.usage)?;
                 if self.first == Role::Signer {
-                    names::signer_constraints(head, self.reading)?;
+                    names::signer_constraints(head, self.candidates.reading)?;
                 }
                 self.first
             }
@@ -906,11 +985,13 @@ impl<'p> Search<'_, 'p> {
             Role::Signer | Role::CrlSigner => sub_cas,
             Role::Issuer => sub_cas + 1,
         };
-        let issuers = self.issuers();
+        let issuers = self.issuers(path);
         // The candidates of this name that do not read (PATH-044) count where
         // the first of their most specific failures stands among the
         // candidates.
-        let mut unread = issuers.unread.get(&self.reading.unread_under(named));
+        let mut unread = issuers
+            .unread
+            .get(&self.candidates.reading.unread_under(named));
         // The candidates of this name, in candidate order, but those whose
         // key a certificate of this name on the path has: a loop, which is
         // `UnknownIssuer` too. Each key's candidates are in order, so the
@@ -922,7 +1003,7 @@ impl<'p> Search<'_, 'p> {
                 !path
                     .marks
                     .iter()
-                    .any(|on| on.subject == named && on.key == *key)
+                    .any(|on| on.subject == named && on.key == Some(*key))
             })
             .filter_map(|((_, key), of_key)| Some(core::cmp::Reverse((*of_key.first()?, *key, 0))))
             .collect();
@@ -946,16 +1027,18 @@ impl<'p> Search<'_, 'p> {
         Err(Flow::Next(error))
     }
 
-    /// `cert` as the search numbers it (`Mark`).
-    fn mark(&mut self, cert: &Cert<'p>, at: Option<usize>) -> Mark {
-        let next = self.keys.len();
-        let mut names = self.names.borrow_mut();
-        Mark {
-            subject: names.class(cert.subject, self.reading),
-            issuer: names.class(cert.issuer, self.reading),
-            key: *self.keys.entry(cert.spki).or_insert(next),
-            at,
-        }
+    /// The candidates as read. When the search first has them, the signer of
+    /// `path` is given the number they have for its key, without which a
+    /// candidate of its name and key would not be a loop.
+    fn issuers(&mut self, path: &mut Path<'p, 'p>) -> &'s Issuers<'c> {
+        let candidates = self.candidates;
+        self.issuers.get_or_insert_with(|| {
+            let issuers = candidates.issuers();
+            if let Some(signer) = path.marks.first_mut() {
+                signer.key = issuers.keys.get(path.signer.spki).copied();
+            }
+            issuers
+        })
     }
 
     /// The checks of the candidate at `at`, the path's head, that need no
@@ -990,53 +1073,10 @@ impl<'p> Search<'_, 'p> {
         for (index, anchor) in self.anchors.iter().enumerate() {
             #[cfg(all(test, feature = "std"))]
             count(&ROOTS_NAMED);
-            let class = self.names.borrow_mut().class(anchor.subject, self.reading);
+            let class = self.candidates.class(anchor.subject);
             rooted.entry(class).or_default().push(index);
         }
         self.rooted.insert(Rc::new(rooted)).clone()
-    }
-
-    /// The candidates, each read once in this search (LIMIT-T036).
-    fn issuers(&mut self) -> Rc<Issuers<'p>> {
-        if let Some(issuers) = &self.issuers {
-            return issuers.clone();
-        }
-        let mut issuers = Issuers {
-            read: Vec::new(),
-            named: BTreeMap::new(),
-            unread: BTreeMap::new(),
-        };
-        for (at, candidate) in self.candidates.iter().enumerate() {
-            #[cfg(all(test, feature = "std"))]
-            count(&READ);
-            match Cert::read_as(candidate.as_ref(), self.reading) {
-                Ok(cert) => {
-                    let mark = self.mark(&cert, Some(at));
-                    issuers
-                        .named
-                        .entry((mark.subject, mark.key))
-                        .or_default()
-                        .push(issuers.read.len());
-                    issuers.read.push(Read { at, cert, mark });
-                }
-                Err(failure) => {
-                    debug_assert!(!failure.is_fatal(), "a limit read from a candidate");
-                    let Some(subject) = self.reading.unread_subject(candidate.as_ref()) else {
-                        continue;
-                    };
-                    let class = self.names.borrow_mut().class(subject, self.reading);
-                    let under = self.reading.unread_under(class);
-                    let more = issuers
-                        .unread
-                        .get(&under)
-                        .is_none_or(|(_, first)| first.rank() < failure.rank());
-                    if more {
-                        issuers.unread.insert(under, (at, failure));
-                    }
-                }
-            }
-        }
-        self.issuers.insert(Rc::new(issuers)).clone()
     }
 
     /// The anchor at `index`, whose subject names the head's issuer
@@ -1062,9 +1102,9 @@ impl<'p> Search<'_, 'p> {
             &top_down,
             anchor.name_constraints,
             &mut self.limits,
-            self.reading,
+            self.candidates.reading,
         )?;
-        if self.reading == Reading::Rssig {
+        if self.candidates.reading == Reading::Rssig {
             self.path_key_identifiers(&top_down, anchor)?;
         }
         let candidate = CandidatePath {
@@ -1146,11 +1186,8 @@ impl<'p> Search<'_, 'p> {
     /// (`Names`). Read as webpki 0.103.16 reads names (`Reading::Webpki`)
     /// that is only the same bytes: the path differential's predicted
     /// difference (`PredictedDifference::IssuerNameSpelling`).
-    fn same_name(&mut self, first: &'p [u8], second: &'p [u8]) -> bool {
-        first == second || {
-            let mut names = self.names.borrow_mut();
-            names.class(first, self.reading) == names.class(second, self.reading)
-        }
+    fn same_name(&self, first: &'p [u8], second: &'p [u8]) -> bool {
+        first == second || self.candidates.class(first) == self.candidates.class(second)
     }
 
     /// The configured roots the anchor at `index` stands for: every one with

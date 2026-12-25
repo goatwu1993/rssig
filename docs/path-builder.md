@@ -54,7 +54,9 @@ webpki's data, copied (NOTICE).
 1. The signer and every configured root are read (`cert.rs`). A signer that
    does not read fails the search, and a root that does not read fails every
    verification with that store. The candidates are read once, when a step
-   of the search first finds no root to end at (LIMIT-T036): one that does
+   of the search first finds no root to end at (LIMIT-T036), or a step of a
+   search for the path of one of its CRL signers does: those searches and it
+   share the reading (`Candidates`, LIMIT-T074). One that does
    not read is rejected at each step that seeks an issuer of its subject's
    name (PATH-044), where it stands among the candidates, its failure ranked,
    and the search goes on. A step looks its roots and

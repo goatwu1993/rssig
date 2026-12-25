@@ -12,9 +12,10 @@
 //! So is what each offered path asks of a certificate on it: its names,
 //! whether it is self-issued (OpenSSL's `EXFLAG_SI`, `:781`), its digest, and
 //! its key as the issuer of the one below. The path builder keeps what it
-//! reads of a candidate for one search only (`rssig_path::Issuers`,
-//! LIMIT-T036), as it borrows the octets it is handed; these are asked by
-//! rssig's own check of a path, of the decoded certificate, in every search.
+//! reads of a candidate for one path search and those for its CRL signers'
+//! paths only (`rssig_path::Issuers`, LIMIT-T036, LIMIT-T074), as it borrows
+//! the octets it is handed; these are asked by rssig's own check of a path, of
+//! the decoded certificate, in every search.
 //!
 //! That the points or the issuerAltName cannot be read is a reading like any
 //! other: it is kept, and each judgement finds the same.

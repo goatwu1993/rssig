@@ -110,13 +110,10 @@ that.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs). What LIMIT-012 leaves to it:
-  [Order of work](docs/tasks/limit-t027.md#order-of-work). Waits for LIMIT-T074 and LIMIT-T078.
+  [Order of work](docs/tasks/limit-t027.md#order-of-work). Waits for LIMIT-T078.
   Its bound must cover path-search time: with only `reports` left, a package of 250 KB (60 signatures spending the name-constraint subtrees over
   250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
   `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
-- [ ] **LIMIT-T074** fix: Read a file's certificates once for all of a path search's CRL signers' searches.
-  Each of up to eight reads every certificate again, and only budget counters hold that down (LIMIT-011).
-  A speed-up: no verdict moves. Detail in [limit-t074.md](docs/tasks/limit-t074.md).
 - [ ] **LIMIT-T075** fix: Settle the error of a CRL signer's search at a limit before a ninth try (owner decision).
   It is `crl_signers`, fatal under `any`, by LIMIT-011's words but by no test. The search's own limit accepts more
   there. Detail in [limit-t075.md](docs/tasks/limit-t075.md).

@@ -504,7 +504,11 @@ impl TrustStore {
             anchor_certificates,
             anchor_crl_sign,
             crls: &crls,
-            crl_signers: crl_signer::CrlSigners::new(&held, &intermediates, &anchors),
+            crl_signers: crl_signer::CrlSigners::new(
+                &held,
+                Builder::candidates(&intermediates, budget),
+                &anchors,
+            ),
             refused: loading::RefusedCrls {
                 bodies: &self.refused,
                 names: &budget.trust.claimed,
@@ -520,7 +524,6 @@ impl TrustStore {
             state: Default::default(),
         };
         let request = path::PathRequest {
-            candidates: &intermediates,
             time: requirements.validation_time,
             usage: eku,
             budget,
@@ -545,7 +548,8 @@ impl TrustStore {
         // replayed to webpki below.
         #[cfg(feature = "path-differential")]
         let recording = differential::Recording::new(budget);
-        let path = Builder::search(&signer, &anchors, &request, &|candidate| {
+        let candidates = &evaluator.crl_signers.candidates;
+        let path = Builder::search(&signer, &anchors, candidates, &request, &|candidate| {
             #[cfg(feature = "path-differential")]
             return recording.checked(candidate, || check(candidate));
             #[cfg(not(feature = "path-differential"))]
@@ -559,6 +563,7 @@ impl TrustStore {
         differential::compare_search::<webpki_path::Webpki>(
             &leaf_der,
             &self.roots,
+            &intermediates,
             &request,
             recording,
             &path,
@@ -580,6 +585,10 @@ impl TrustStore {
             Some(failure) => Err(failure),
             None => path,
         };
+        // No search is left to read the candidates for, and what was read of
+        // them is as much as the file has certificates: it is not held while
+        // the result is made.
+        drop(evaluator.crl_signers);
         budget.hash_bytes.check()?;
         budget.decoded_bytes.check()?;
         if path.is_err()
@@ -868,6 +877,13 @@ pub(crate) fn time_compared() -> Duration {
 #[cfg(all(test, feature = "verify"))]
 pub(crate) fn crl_signer_keys_read() -> usize {
     counts::crl_signer_work()[0]
+}
+
+/// How many candidates this thread's path searches read since the last call,
+/// for the figures.
+#[cfg(all(test, feature = "verify"))]
+pub(crate) fn candidates_read() -> usize {
+    rssig_path::READ.take()
 }
 
 /// How many names of certificates' distribution points and issuerAltNames

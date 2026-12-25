@@ -538,3 +538,142 @@ fn certificates_of_the_signers_own_key_are_passed_over_together() {
     }
     assert!(ran, "RSSIG_FIGURE_ONLY={only:?} matches no file");
 }
+
+/// The certificates of [`beside`] that no path goes through.
+#[derive(Clone, Copy)]
+enum Beside {
+    /// Of 7.9 KB each, full of extensions of 9 octets, the shortest there are:
+    /// what takes the path builder longest to read for its octets.
+    Long,
+    /// Of 112 octets each, the least the path builder reads with a name and a
+    /// key of their own: what a search holds most of for its octets.
+    Small,
+}
+
+/// How many certificates [`beside`] adds: with its own, close to the 16,384 a
+/// SignedData holds.
+const BESIDE: u16 = 16_370;
+
+/// The certificate `n` of `kind`.
+fn unused(n: u16, kind: Beside) -> Vec<u8> {
+    let mut cert = Cert::ca(&format!("{n:05}"), 90, "nobody", 91);
+    cert.serial = tlv(2, &[&[1][..], &n.to_be_bytes()].concat());
+    match kind {
+        Beside::Long => {
+            let extension = [0x30, 7, 6, 3, 0x2a, 3, 4, 4, 0];
+            cert.with(extension.repeat(844)).der()
+        }
+        Beside::Small => {
+            let digit = |shift: u16| b'0' + ((n >> shift) & 31) as u8;
+            let name = |kind| {
+                forge::name(std::str::from_utf8(&[kind, digit(10), digit(5), digit(0)]).unwrap())
+            };
+            let algorithm = seq(&[oid(&[42, 3, 4])]);
+            cert.subject = name(b's');
+            cert.issuer = name(b'i');
+            cert.validity = seq(&[forge::utc(NOW - 9), forge::utc(NOW + 9)]);
+            cert.spki = seq(&[
+                algorithm.clone(),
+                tlv(3, &[&[0][..], &n.to_be_bytes()].concat()),
+            ]);
+            cert.inner_algorithm = algorithm.clone();
+            cert.extensions = None;
+            seq(&[cert.tbs(), algorithm, tlv(3, &[0, 1])])
+        }
+    }
+}
+
+/// A file of one signature with [`BESIDE`] certificates of `kind`, and its
+/// store's CRLs: `signers` more certificates of the signer's issuer `X` sign a
+/// CRL of `X` each, or, with none, its own key does. All are issued below the
+/// root, so that the search for each one's path needs the file's certificates.
+/// With it, how many certificates the file holds.
+fn beside(kind: Beside, signers: u8) -> (Vec<u8>, Vec<Vec<u8>>, usize) {
+    let der = Cert::leaf("signer", LEAF, "X", X).der();
+    let mut certificates = vec![
+        der.clone(),
+        Cert::ca("X", X, "P", P).der(),
+        Cert::ca("P", P, "R", ROOT).der(),
+    ];
+    let keys = SIGNERS..SIGNERS + signers;
+    certificates.extend(keys.clone().map(|key| Cert::ca("X", key, "P", P).der()));
+    certificates.extend((0..BESIDE).map(|n| unused(n, kind)));
+    let mut crls = vec![crl256("R", ROOT, 0), crl256("P", P, 0)];
+    if signers == 0 {
+        crls.push(crl256("X", X, 0));
+    }
+    crls.extend(keys.map(|key| crl256("X", key, 0)));
+    let file = pe_of(&authenticode(&Signs { der, key: LEAF }, &certificates, &[]));
+    (file, crls, certificates.len())
+}
+
+/// LIMIT-T074: what the certificates of a file cost beside eight CRL signers.
+/// Only `certificates` and the counters of octets refuse the files today, so
+/// they are out of reach here. Each file verifies, reads each certificate once
+/// for all of its path searches, and holds what docs/verification-budgets.md
+/// allows. For the figures, each a process of its own (`long, 8 signers`,
+/// `long, 0 signers` or `small, 8 signers`):
+///
+/// `RSSIG_FIGURE_ONLY="long, 8 signers" cargo test --release --locked -p rssig-engine --lib certificates_beside_eight_crl_signers -- --ignored --nocapture`
+#[cfg(feature = "path-differential")]
+#[test]
+#[ignore = "measures; run by hand in a release build"]
+fn certificates_beside_eight_crl_signers_are_read_once() {
+    use bundle_report_figures::{peak, reset_peak};
+    let only = std::env::var("RSSIG_FIGURE_ONLY").ok();
+    let mut ran = false;
+    for (name, kind, signers) in [
+        ("long", Beside::Long, 8),
+        ("long", Beside::Long, 0),
+        ("small", Beside::Small, 8),
+    ] {
+        let what = format!("{name}, {signers} signers");
+        if only.as_ref().is_some_and(|only| *only != what) {
+            continue;
+        }
+        ran = true;
+        let (file, crls, certificates) = beside(kind, signers);
+        let mut store = TrustStore::default();
+        store
+            .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+            .unwrap();
+        for crl in &crls {
+            store.add_crl(crl).unwrap();
+        }
+        let out_of_reach = |name| Counter::new(name, usize::MAX);
+        let budget = Budget {
+            certificates: out_of_reach("certificates"),
+            report_certificates: out_of_reach("report_certificates"),
+            cms_bytes: out_of_reach("cms_bytes"),
+            decoded_bytes: out_of_reach("decoded_bytes"),
+            hash_bytes: out_of_reach("hash_bytes"),
+            crypto: out_of_reach("crypto_operations"),
+            ..Budget::default()
+        };
+        let options = opts(Some(&store), true);
+        reset_peak();
+        crate::trust::time_compared();
+        crate::trust::candidates_read();
+        let start = std::time::Instant::now();
+        let format = crate::format::Format::Pe;
+        let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
+        let took = start.elapsed();
+        let compared = crate::trust::time_compared();
+        let read = crate::trust::candidates_read();
+        let lists: usize = crls.iter().map(Vec::len).sum();
+        let bound = 40 * file.len() + 50 * lists + (24 << 20);
+        std::println!(
+            "{what}: file {} KB, {certificates} certificates, {read} read, {:.2?} ({compared:.2?} \
+             of webpki's comparison left out), peak {} of {} KB",
+            file.len() / 1024,
+            took.saturating_sub(compared),
+            peak(),
+            bound / 1024,
+        );
+        assert_eq!(result.unwrap().signatures.len(), 1);
+        assert_eq!(budget.path_searches.used(), 1 + usize::from(signers));
+        assert_eq!(read, certificates);
+        assert!(peak() * 1024 <= bound, "{} KB of {bound}", peak());
+    }
+    assert!(ran, "RSSIG_FIGURE_ONLY={only:?} matches no file");
+}
