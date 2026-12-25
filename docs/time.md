@@ -728,12 +728,3 @@ out when no listing is named.
     `decided_without_next_update` names a CRL without nextUpdate (CRL-002).
   - No reference reports it: Bouncy Castle's `CertStatus` keeps no
     revocation it does not count, and OpenSSL has no such rule.
-
-## Candidate rules
-
-Unnumbered. `tests/decision-claims.json` assigns these cases here until they
-name an entry.
-
-- `attach`: cases that pin an existing TIME entry but do not name it yet: the
-  pre-TIME-T001 time cases (TIME-T004) and every format's expired-with-timestamp
-  and validity cases.

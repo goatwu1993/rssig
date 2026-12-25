@@ -830,7 +830,8 @@
       }
     },
     {
-      "id": "future-timestamp",
+      "id": "time-004-future-timestamp-integrity-only",
+      "decision": "TIME-004",
       "input": "bad-future-timestamp.exe",
       "command": [
         "verify",
@@ -1264,7 +1265,8 @@
       }
     },
     {
-      "id": "expired-without-timestamp",
+      "id": "time-006-expired-untimestamped",
+      "decision": "TIME-006",
       "input": "good-pe64.exe",
       "command": [
         "verify",
@@ -1301,7 +1303,8 @@
       }
     },
     {
-      "id": "expired-with-rfc3161",
+      "id": "time-003-expired-rfc3161",
+      "decision": "TIME-003",
       "input": "good-rfc3161.exe",
       "command": [
         "verify",
@@ -1332,7 +1335,8 @@
       }
     },
     {
-      "id": "expired-with-counter",
+      "id": "time-003-expired-countersigned",
+      "decision": "TIME-003",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -3362,7 +3366,8 @@
       }
     },
     {
-      "id": "bad-certificate-not-yet-valid",
+      "id": "time-006-not-yet-valid-leaf",
+      "decision": "TIME-006",
       "input": "bad-certificate-not-yet-valid.exe",
       "command": [
         "verify",
@@ -3401,7 +3406,8 @@
       }
     },
     {
-      "id": "bad-certificate-expired",
+      "id": "time-006-expired-leaf",
+      "decision": "TIME-006",
       "input": "bad-certificate-expired.exe",
       "command": [
         "verify",
@@ -3935,7 +3941,8 @@
       }
     },
     {
-      "id": "msi-future-timestamp",
+      "id": "time-004-msi-future-timestamp-integrity-only",
+      "decision": "TIME-004",
       "input": "msi-bad-future-timestamp.msi",
       "command": [
         "verify",
@@ -4077,7 +4084,8 @@
       }
     },
     {
-      "id": "msi-expired-without-timestamp",
+      "id": "time-006-msi-expired-untimestamped",
+      "decision": "TIME-006",
       "input": "msi-good-pe64.msi",
       "command": [
         "verify",
@@ -4114,7 +4122,8 @@
       }
     },
     {
-      "id": "msi-expired-with-rfc3161",
+      "id": "time-003-msi-expired-rfc3161",
+      "decision": "TIME-003",
       "input": "msi-good-rfc3161.msi",
       "command": [
         "verify",
@@ -4146,7 +4155,8 @@
       }
     },
     {
-      "id": "msi-expired-with-counter",
+      "id": "time-003-msi-expired-countersigned",
+      "decision": "TIME-003",
       "input": "msi-good-countersignature.msi",
       "command": [
         "verify",
@@ -4912,7 +4922,8 @@
       }
     },
     {
-      "id": "msi-bad-certificate-not-yet-valid",
+      "id": "time-006-msi-not-yet-valid-leaf",
+      "decision": "TIME-006",
       "input": "msi-bad-certificate-not-yet-valid.msi",
       "command": [
         "verify",
@@ -4951,7 +4962,8 @@
       }
     },
     {
-      "id": "msi-bad-certificate-expired",
+      "id": "time-006-msi-expired-leaf",
+      "decision": "TIME-006",
       "input": "msi-bad-certificate-expired.msi",
       "command": [
         "verify",
@@ -13409,7 +13421,8 @@
       }
     },
     {
-      "id": "powershell-expired-with-rfc3161",
+      "id": "time-003-powershell-expired-rfc3161",
+      "decision": "TIME-003",
       "input": "good-powershell-rfc3161.ps1",
       "command": [
         "verify",
@@ -13490,7 +13503,8 @@
       }
     },
     {
-      "id": "powershell-expired-with-countersignature",
+      "id": "time-003-powershell-expired-countersigned",
+      "decision": "TIME-003",
       "input": "good-powershell-countersignature.ps1",
       "command": [
         "verify",
@@ -14375,7 +14389,8 @@
       }
     },
     {
-      "id": "powershell-expired",
+      "id": "time-006-powershell-expired-untimestamped",
+      "decision": "TIME-006",
       "input": "good-powershell.ps1",
       "command": [
         "verify",
@@ -15276,7 +15291,8 @@
       }
     },
     {
-      "id": "rdp-expired-with-rfc3161",
+      "id": "time-003-rdp-expired-rfc3161",
+      "decision": "TIME-003",
       "input": "good-rdp-rfc3161.rdp",
       "command": [
         "verify",
@@ -15363,7 +15379,8 @@
       }
     },
     {
-      "id": "rdp-expired-with-countersignature",
+      "id": "time-003-rdp-expired-countersigned",
+      "decision": "TIME-003",
       "input": "good-rdp-countersignature.rdp",
       "command": [
         "verify",
@@ -16835,7 +16852,8 @@
       }
     },
     {
-      "id": "rdp-expired",
+      "id": "time-006-rdp-expired-untimestamped",
+      "decision": "TIME-006",
       "input": "good.rdp",
       "command": [
         "verify",
@@ -17608,7 +17626,8 @@
       }
     },
     {
-      "id": "psxml-expired-with-rfc3161",
+      "id": "time-003-psxml-expired-rfc3161",
+      "decision": "TIME-003",
       "input": "good-psxml-rfc3161.ps1xml",
       "command": [
         "verify",
@@ -17689,7 +17708,8 @@
       }
     },
     {
-      "id": "psxml-expired-with-countersignature",
+      "id": "time-003-psxml-expired-countersigned",
+      "decision": "TIME-003",
       "input": "good-psxml-countersignature.ps1xml",
       "command": [
         "verify",
@@ -18361,7 +18381,8 @@
       }
     },
     {
-      "id": "psxml-expired",
+      "id": "time-006-psxml-expired-untimestamped",
+      "decision": "TIME-006",
       "input": "good-psxml.ps1xml",
       "command": [
         "verify",
@@ -19132,7 +19153,8 @@
       }
     },
     {
-      "id": "appx-expired-with-rfc3161",
+      "id": "time-003-appx-expired-rfc3161",
+      "decision": "TIME-003",
       "input": "good-appx-rfc3161.msix",
       "command": [
         "verify",
@@ -19213,7 +19235,8 @@
       }
     },
     {
-      "id": "appx-expired-with-countersignature",
+      "id": "time-003-appx-expired-countersigned",
+      "decision": "TIME-003",
       "input": "good-appx-countersignature.msix",
       "command": [
         "verify",
@@ -21019,7 +21042,8 @@
       }
     },
     {
-      "id": "appx-expired",
+      "id": "time-006-appx-expired-untimestamped",
+      "decision": "TIME-006",
       "input": "good.msix",
       "command": [
         "verify",
@@ -30711,7 +30735,8 @@
       }
     },
     {
-      "id": "rfc3161-fractional",
+      "id": "time-004-fraction-before-the-validation-second",
+      "decision": "TIME-004",
       "input": "good-rfc3161-fractional.exe",
       "command": [
         "verify",
@@ -30761,7 +30786,8 @@
       }
     },
     {
-      "id": "rfc3161-fractional-future",
+      "id": "time-004-fraction-in-the-validation-second-is-future",
+      "decision": "TIME-004",
       "input": "bad-rfc3161-fractional-future.exe",
       "command": [
         "verify",
@@ -30793,7 +30819,8 @@
       }
     },
     {
-      "id": "rfc3161-fractional-expired",
+      "id": "time-005-not-after-fraction-before-a-later-validation-time",
+      "decision": "TIME-005",
       "input": "bad-rfc3161-fractional-expired.exe",
       "command": [
         "verify",

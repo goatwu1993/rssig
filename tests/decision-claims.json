@@ -496,37 +496,6 @@
         "rdp-unknown-scope"
       ]
     },
-    "TIME": {
-      "attach": [
-        "appx-expired",
-        "appx-expired-with-countersignature",
-        "appx-expired-with-rfc3161",
-        "bad-certificate-expired",
-        "bad-certificate-not-yet-valid",
-        "expired-with-counter",
-        "expired-with-rfc3161",
-        "expired-without-timestamp",
-        "future-timestamp",
-        "msi-bad-certificate-expired",
-        "msi-bad-certificate-not-yet-valid",
-        "msi-expired-with-counter",
-        "msi-expired-with-rfc3161",
-        "msi-expired-without-timestamp",
-        "msi-future-timestamp",
-        "powershell-expired",
-        "powershell-expired-with-countersignature",
-        "powershell-expired-with-rfc3161",
-        "psxml-expired",
-        "psxml-expired-with-countersignature",
-        "psxml-expired-with-rfc3161",
-        "rdp-expired",
-        "rdp-expired-with-countersignature",
-        "rdp-expired-with-rfc3161",
-        "rfc3161-fractional",
-        "rfc3161-fractional-expired",
-        "rfc3161-fractional-future"
-      ]
-    },
     "TSA": {
       "attach": [
         "appx-countersignature",
