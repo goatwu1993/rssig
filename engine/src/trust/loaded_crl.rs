@@ -4,7 +4,8 @@
 use super::counts;
 use super::crl_reading::{CrlDefect, CrlReading, Unjudged};
 use super::issuer_key::Spki;
-use super::names::{CanonicalName, NameDigest, NameIndex, Sorted};
+use super::listed_points::Number;
+use super::names::{CanonicalName, NameDigest, NameDigests, NameIndex, Sorted};
 use super::revocation::SignedAt;
 use super::rssig_crl;
 use crate::crypto::ALGORITHMS;
@@ -63,6 +64,13 @@ pub(super) struct CrlContent {
     pub(super) signature: ::der::asn1::BitString,
     /// The issuer, prepared once for comparison (CRL-041).
     pub(super) issuer: CanonicalName,
+    /// The issuer's digests, made for the first certificate it is compared
+    /// with (LIMIT-T078).
+    issuer_digests: OnceCell<NameDigests>,
+    /// Its number in the cache that loaded it, by which a certificate keeps
+    /// what the CRL says of it (LIMIT-T078). `None` for one that no cache
+    /// loaded, or none could number: nothing is kept of that one.
+    pub(super) number: Option<Number>,
     /// The authorityKeyIdentifier keyIdentifier; `Err` when malformed.
     pub(super) authority_key: core::result::Result<Option<Vec<u8>>, ()>,
     /// The authorityKeyIdentifier's authorityCertIssuer (its directoryNames)
@@ -594,7 +602,23 @@ impl LoadedCrl {
         order
     }
 
+    /// The issuer's digests, made once.
+    pub(super) fn issuer_digests(&self) -> &NameDigests {
+        self.issuer_digests.get_or_init(|| {
+            #[cfg(test)]
+            counts::add(&counts::ISSUERS_DIGESTED, 1);
+            self.issuer.digests()
+        })
+    }
+
+    /// The CRL that no cache loads: it has no number.
+    #[cfg(test)]
     pub(super) fn load(bytes: &[u8]) -> Result<Self> {
+        Self::load_as(bytes, None)
+    }
+
+    /// The CRL `bytes`, as `number` of the cache that loads it.
+    pub(super) fn load_as(bytes: &[u8], number: Option<Number>) -> Result<Self> {
         #[cfg(test)]
         counts::add(&counts::LOADS, 1);
         let crl = crate::oid::crl_from_der(bytes).map_err(crate::compat_error)?;
@@ -668,6 +692,8 @@ impl LoadedCrl {
             algorithm: crl.signature_algorithm.oid,
             signature: crl.signature,
             issuer,
+            issuer_digests: OnceCell::new(),
+            number,
             authority_key,
             authority_cert,
             tbs,

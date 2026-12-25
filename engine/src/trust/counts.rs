@@ -66,8 +66,15 @@ std::thread_local! {
     static MAPPINGS: Cell<[usize; 2]> = const { Cell::new([0; 2]) };
     /// Certificates whose key was read as an issuer's (LIMIT-T048).
     pub(super) static CERT_KEYS: Cell<usize> = const { Cell::new(0) };
-    /// CRL issuers compared with a certificate's (LIMIT-T048).
-    pub(super) static CRL_ISSUERS_COMPARED: Cell<usize> = const { Cell::new(0) };
+    /// Issuers of certificates and CRLs digested, to compare the one's with
+    /// the other's (LIMIT-T078).
+    pub(super) static ISSUERS_DIGESTED: Cell<usize> = const { Cell::new(0) };
+    /// CRLs with an issuingDistributionPoint matched with a certificate
+    /// (LIMIT-T078).
+    pub(super) static CRLS_MATCHED: Cell<usize> = const { Cell::new(0) };
+    /// Certificates that came to keep [`MANY_ANSWERS`] answers of CRLs
+    /// (LIMIT-T078).
+    pub(super) static CERTIFICATES_OF_MANY_ANSWERS: Cell<usize> = const { Cell::new(0) };
     /// Certificates' cRLDistributionPoints decoded, to judge the path's
     /// extensions or a CRL's scope (LIMIT-T018).
     pub(super) static CERT_POINTS_READ: Cell<usize> = const { Cell::new(0) };
@@ -75,6 +82,8 @@ std::thread_local! {
     /// compared (LIMIT-T018).
     pub(super) static CERT_NAMES_READ: Cell<usize> = const { Cell::new(0) };
 }
+/// How many answers make a certificate one of `CERTIFICATES_OF_MANY_ANSWERS`.
+pub(super) const MANY_ANSWERS: usize = 1_000;
 /// Count `more` pieces of one kind of work.
 pub(super) fn add(count: &'static LocalKey<Cell<usize>>, more: usize) {
     count.with(|count| count.set(count.get() + more));
@@ -127,15 +136,15 @@ pub(super) fn crl_scope_work() -> (usize, usize, usize) {
     )
 }
 /// The names of certificates encoded again, the certificates hashed,
-/// encoded again and read as an issuer, and the CRL issuers compared with one's, since the last
-/// call, which it resets (LIMIT-T048).
+/// encoded again and read as an issuer, and the issuers of certificates and CRLs
+/// digested, since the last call, which it resets (LIMIT-T048, LIMIT-T078).
 pub(super) fn certificate_work() -> [usize; 5] {
     [
         CERT_NAMES_ENCODED.with(Cell::take),
         CERT_HASHES.with(Cell::take),
         CERT_ENCODINGS.with(Cell::take),
         CERT_KEYS.with(Cell::take),
-        CRL_ISSUERS_COMPARED.with(Cell::take),
+        ISSUERS_DIGESTED.with(Cell::take),
     ]
 }
 /// The cRLDistributionPoints of certificates decoded, and the names of
@@ -153,6 +162,15 @@ pub(super) fn crl_signer_work() -> [usize; 2] {
     [
         SIGNER_KEYS_READ.with(Cell::take),
         CERTIFICATES_LOOKED_AT.with(Cell::take),
+    ]
+}
+/// The CRLs matched with a certificate, and the certificates of
+/// [`MANY_ANSWERS`], since the last call, which it resets (LIMIT-T078).
+#[cfg(all(feature = "verify", feature = "path-differential"))]
+pub(super) fn answer_work() -> [usize; 2] {
+    [
+        CRLS_MATCHED.with(Cell::take),
+        CERTIFICATES_OF_MANY_ANSWERS.with(Cell::take),
     ]
 }
 /// Counts a policyMappings' mapping as read, or as put in a map.

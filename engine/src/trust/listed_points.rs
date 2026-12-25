@@ -5,8 +5,9 @@
 //! search offers, and again in every search, and asks which of the
 //! certificate's cRLDistributionPoints it names (CRL-010). What answers that
 //! depends on the certificate alone, or on it and the CRL: both are read once
-//! and shared by every clone of the [`DecodedCertificate`]. OpenSSL 3a3f1356
-//! likewise decodes the points once and keeps them with the certificate
+//! and shared by every clone of the [`DecodedCertificate`]. Of a CRL it keeps
+//! four octets, and only of one with an issuingDistributionPoint (LIMIT-T078).
+//! OpenSSL 3a3f1356 likewise decodes the points once and keeps them with the certificate
 //! (`crypto/x509/v3_purp.c:380-393`, `setup_crldp`, called at `:817`).
 //!
 //! So is what each offered path asks of a certificate on it: its names,
@@ -40,24 +41,17 @@ use super::{
     extensions::{ExtensionDefect, extension_defect, has_extension},
     issuer_key::{IssuerIdentity, issuer_identity},
     loaded_crl::{
-        CrlContent, CrlScope, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable,
-        point_names, read_name, subject_name,
+        CrlScope, IssuingPoint, LoadedCrl, PointName, ScopeNames, comparable, point_names,
+        read_name, subject_name,
     },
-    names::{NameDigest, Sorted},
+    names::{NameDigest, NameDigests, Sorted},
     path_check::same_name,
     rssig_path::name_header,
     written_names::issuer_alt_names,
 };
-use alloc::{
-    boxed::Box,
-    collections::BTreeMap,
-    rc::{Rc, Weak},
-    string::String,
-    vec,
-    vec::Vec,
-};
+use alloc::{boxed::Box, rc::Rc, string::String, vec, vec::Vec};
 use anyhow::Result;
-use core::cell::{OnceCell, RefCell};
+use core::cell::{Cell, OnceCell, RefCell};
 
 /// The most issuer-relative points a certificate may list for a CRL's
 /// issuingDistributionPoint to be matched with it (CRL-010; owner,
@@ -65,13 +59,102 @@ use core::cell::{OnceCell, RefCell};
 /// more. OpenSSL 3a3f1356's `MAX_DP_NAMES` (`crypto/x509/x509_vfy.c:34-38`).
 pub(super) const MAX_RELATIVE_POINTS: usize = 16;
 
-/// A CRL, and what it says of a certificate.
-type MetCrl = (Weak<CrlContent>, Coverage);
+/// The CRLs one verification's cache has numbered (LIMIT-T078): how many, in a
+/// cell that is the cache's own. No number is given twice, so a number and the
+/// cell name one CRL as long as the cell is held.
+#[derive(Clone, Default)]
+pub(super) struct Numbers(Rc<Cell<u32>>);
+
+/// A CRL's number among those of the cache that loaded it.
+pub(super) struct Number {
+    of: Numbers,
+    at: u32,
+}
+
+/// The bits of an answer below the CRL's number: four for each role.
+const ANSWER_BITS: u32 = 8;
+
+impl Numbers {
+    /// The next number; `None` once an answer has no room for another.
+    pub(super) fn next(&self) -> Option<Number> {
+        let at = self.0.get();
+        if at >> (u32::BITS - ANSWER_BITS) != 0 {
+            return None;
+        }
+        self.0.set(at + 1);
+        Some(Number {
+            of: self.clone(),
+            at,
+        })
+    }
+
+    fn are(&self, others: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &others.0)
+    }
+}
+
+/// What the CRLs of one cache say of a certificate (LIMIT-T078): for each, in
+/// the order of their numbers, its number and an answer for each role.
+///
+/// Every CRL of a certificate's issuer is counted in LIMIT-012 before it is
+/// asked, in the store's order, and one path search counts 1,024 at most. So
+/// only the first 1,024 of them are asked, however many searches judge the
+/// certificate, and what it keeps is at most 4 KB
+/// (`a_certificate_keeps_at_most_1024_answers`).
+#[derive(Default)]
+struct Answers {
+    /// The numbers they are by. Held, so that no other cache's cell can stand
+    /// at its address.
+    of: Option<Numbers>,
+    kept: Vec<u32>,
+}
+
+impl Answers {
+    /// Where a role's answer stands in an entry.
+    fn shift(end_entity: bool) -> u32 {
+        if end_entity { 0 } else { ANSWER_BITS / 2 }
+    }
+
+    fn place(&self, number: &Number) -> core::result::Result<usize, usize> {
+        self.kept
+            .binary_search_by_key(&number.at, |kept| kept >> ANSWER_BITS)
+    }
+
+    fn find(&self, number: &Number, end_entity: bool) -> Option<Coverage> {
+        if !self.of.as_ref()?.are(&number.of) {
+            return None;
+        }
+        let kept = self.kept[self.place(number).ok()?];
+        Coverage::of_code(kept >> Self::shift(end_entity) & 0xf)
+    }
+
+    fn keep(&mut self, number: &Number, end_entity: bool, coverage: Coverage) {
+        if !self.of.as_ref().is_some_and(|of| of.are(&number.of)) {
+            *self = Self {
+                of: Some(number.of.clone()),
+                kept: Vec::new(),
+            };
+        }
+        let answer = coverage.code() << Self::shift(end_entity);
+        match self.place(number) {
+            Ok(at) => self.kept[at] |= answer,
+            Err(at) => {
+                self.kept.insert(at, number.at << ANSWER_BITS | answer);
+                #[cfg(test)]
+                if self.kept.len() == super::counts::MANY_ANSWERS {
+                    super::counts::add(&super::counts::CERTIFICATES_OF_MANY_ANSWERS, 1);
+                }
+            }
+        }
+    }
+}
 
 /// What one certificate has been read as.
 #[derive(Default)]
 pub(crate) struct CertificateScope {
     issuer: OnceCell<Rc<CanonicalName>>,
+    /// The issuer's digests, by which it is compared with each CRL's.
+    issuer_digests: OnceCell<NameDigests>,
     subject: OnceCell<CanonicalName>,
     /// The subject's digest, for one of the many candidates whose name no
     /// path asks for.
@@ -81,9 +164,6 @@ pub(crate) struct CertificateScope {
     identity: OnceCell<IssuerIdentity>,
     /// The SHA-256 of its encoding.
     reencoded: OnceCell<Vec<u8>>,
-    /// Whether each CRL it was judged by is its issuer's, by the address of
-    /// the CRL's content, as `coverage`.
-    issuers: RefCell<BTreeMap<usize, (Weak<CrlContent>, IssuerNames)>>,
     lists_points: OnceCell<bool>,
     points: OnceCell<ListedPoints>,
     /// The issuerAltName's names, none for a certificate without one; `None`
@@ -93,10 +173,8 @@ pub(crate) struct CertificateScope {
     plain: OnceCell<bool>,
     defect: OnceCell<Option<ExtensionDefect>>,
     /// What each CRL with an issuingDistributionPoint it was judged by says
-    /// of the certificate, by the address of the CRL's content and whether
-    /// the certificate is judged as an end entity. The `Weak` keeps the
-    /// address from standing for another CRL.
-    coverage: RefCell<BTreeMap<(usize, bool), MetCrl>>,
+    /// of the certificate.
+    answers: RefCell<Answers>,
 }
 
 impl core::fmt::Debug for CertificateScope {
@@ -347,23 +425,20 @@ impl CertificateScope {
         Ok(self.reencoded.get_or_init(|| digest))
     }
 
-    /// How the issuer of `crl` compares with the certificate's: compared once
-    /// for a verification.
+    /// How the issuer of `crl` compares with the certificate's. Every path asks
+    /// it of every CRL, and a name may be as long as a certificate: each keeps
+    /// digests of its own, and nothing is kept of the two (LIMIT-T078).
     pub(super) fn issuer_names(&self, cert: &DecodedCertificate, crl: &LoadedCrl) -> IssuerNames {
-        let key = Rc::as_ptr(&crl.0) as usize;
-        if let Some((_, names)) = self.issuers.borrow().get(&key) {
-            return *names;
+        let own = self.issuer_digests.get_or_init(|| {
+            #[cfg(test)]
+            super::counts::add(&super::counts::ISSUERS_DIGESTED, 1);
+            self.issuer(cert).digests()
+        });
+        let of_crl = crl.issuer_digests();
+        IssuerNames {
+            same: own.name == of_crl.name,
+            alike: own.octets == of_crl.octets,
         }
-        #[cfg(test)]
-        super::counts::add(&super::counts::CRL_ISSUERS_COMPARED, 1);
-        let issuer = self.issuer(cert);
-        let names = IssuerNames {
-            same: crl.issuer.matches(issuer),
-            alike: crl.issuer.der() == issuer.der(),
-        };
-        let met = (Rc::downgrade(&crl.0), names);
-        self.issuers.borrow_mut().insert(key, met);
-        names
     }
 
     /// Whether the certificate has a cRLDistributionPoints, readable or not.
@@ -459,7 +534,8 @@ impl CertificateScope {
     }
 
     /// What `crl` says of the certificate, judged as an end entity or a CA:
-    /// asked of the two once for a verification.
+    /// asked of the two once for a verification, where its cache numbered the
+    /// CRL.
     pub(super) fn coverage(
         &self,
         cert: &DecodedCertificate,
@@ -471,13 +547,15 @@ impl CertificateScope {
         if matches!(crl.scope().point, IssuingPoint::Absent) {
             return of();
         }
-        let key = (Rc::as_ptr(&crl.0) as usize, end_entity);
-        if let Some((_, coverage)) = self.coverage.borrow().get(&key) {
-            return *coverage;
+        let Some(number) = &crl.number else {
+            return of();
+        };
+        if let Some(coverage) = self.answers.borrow().find(number, end_entity) {
+            return coverage;
         }
         let coverage = of();
-        let met = (Rc::downgrade(&crl.0), coverage);
-        self.coverage.borrow_mut().insert(key, met);
+        let mut answers = self.answers.borrow_mut();
+        answers.keep(number, end_entity, coverage);
         coverage
     }
 }
@@ -632,6 +710,36 @@ impl ListedPoint {
 }
 
 impl Coverage {
+    /// The answer as a number a certificate keeps in four bits, never 0, which
+    /// is a role that was not asked.
+    const fn code(self) -> u32 {
+        let Self {
+            authority,
+            covers,
+            too_many,
+        } = self;
+        let authority = match authority {
+            None => 0,
+            Some(false) => 1,
+            Some(true) => 2,
+        };
+        1 + authority + 3 * covers as u32 + 6 * too_many as u32
+    }
+
+    /// The answer of a [`Self::code`]; `None` of 0.
+    fn of_code(code: u32) -> Option<Self> {
+        let code = code.checked_sub(1)?;
+        Some(Self {
+            authority: match code % 3 {
+                0 => None,
+                1 => Some(false),
+                _ => Some(true),
+            },
+            covers: code / 3 % 2 == 1,
+            too_many: code / 6 == 1,
+        })
+    }
+
     /// What a CRL of `crl_issuer` whose extensions say `scope` says of
     /// `cert`.
     pub(super) fn of(
@@ -654,6 +762,8 @@ impl Coverage {
                 named,
             } => (*only_user_certs, *only_ca_certs, named),
         };
+        #[cfg(test)]
+        super::counts::add(&super::counts::CRLS_MATCHED, 1);
         if only_ca_certs && end_entity || only_user_certs && !end_entity {
             return says(Some(false), false);
         }
@@ -677,6 +787,15 @@ impl Coverage {
         )
     }
 }
+
+const _: () = {
+    let highest = Coverage {
+        authority: Some(true),
+        covers: true,
+        too_many: true,
+    };
+    assert!(highest.code() < 1 << (ANSWER_BITS / 2));
+};
 
 /// Whether matching a CRL's issuingDistributionPoint with the points
 /// `listed` of a certificate asks for the name of an issuer-relative one, of
@@ -841,7 +960,7 @@ impl CertificateScope {
     }
 
     /// The octets it holds, but for what it holds of each CRL, and the CRLs it
-    /// holds something of, for a test that bounds both.
+    /// has room for something of, for a test that bounds both.
     pub(super) fn kept(&self) -> (usize, usize) {
         let name = |name: &CanonicalName| name.kept();
         let points = self.points.get().map_or(0, |listed| {
@@ -872,6 +991,7 @@ impl CertificateScope {
         let digests = [
             self.subject_digest.get().map(|_| 32),
             self.reencoded.get().map(Vec::capacity),
+            self.issuer_digests.get().map(NameDigests::kept),
         ];
         let kept = size_of::<Self>()
             + self.issuer.get().map_or(0, |issuer| name(issuer))
@@ -881,13 +1001,18 @@ impl CertificateScope {
             + digests.iter().flatten().sum::<usize>()
             + points
             + alternatives;
-        let met = self.coverage.borrow().len();
-        (kept, met.max(self.issuers.borrow().len()))
+        (kept, self.answers.borrow().kept.capacity())
     }
 
     /// The octets of what it holds of one CRL.
-    pub(super) const PER_CRL: usize = size_of::<((usize, bool), MetCrl)>()
-        + size_of::<(usize, (Weak<CrlContent>, IssuerNames))>();
+    pub(super) const PER_CRL: usize = size_of::<u32>();
+
+    /// The numbers of the CRLs it holds an answer of.
+    pub(super) fn answered(&self) -> Vec<u32> {
+        let answers = self.answers.borrow();
+        let number = |kept: &u32| kept >> ANSWER_BITS;
+        answers.kept.iter().map(number).collect()
+    }
 }
 
 #[cfg(test)]

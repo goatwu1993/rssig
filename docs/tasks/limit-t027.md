@@ -492,7 +492,7 @@ one and its timestamp another. What that leaves, on these figures:
   `tsa` field, whether it matches or not. An MSI of 127 MiB with one of an RDN of two attributes out of order and then RDNs of one-letter CNs holds 4,669 MB, 36.8 times the file, once `cms_bytes`, which holds such a token to 32 MiB,
   goes: the most memory found, within the bound's 5,104 MB. A PE of 127 MiB whose next name matches, so that it verifies, holds 4,448 MB, 35.0 times, and so does one that fails for its name;
   one whose long name is itself the match verifies and holds about 19 times, 21 in an MSI (the rows (l) of `held_memory_figures`, release build, 2026-12-24). LIMIT-T068 is to bound what such a
-  name holds ([its two ways](limit-t068.md#two-ways)): the question to the owner names it, and this task does not wait for it.
+  name holds ([its two ways](limit-t068.md#two-ways)): the question to the owner names it, and this task waits for it.
   What signatures that fail hold is in it since LIMIT-T053
   ([its bound](../verification-budgets.md#what-a-verification-whose-signatures-fail-holds)).
 - **Signatures `any` sets aside whole.** The certificates of one that holds
@@ -606,7 +606,7 @@ bounds one reading of one document, not their sum. A bundle and its members may 
 POLICY-T004 could make it five readings, 512 s; APPX-T015 makes it one, 102 s.
 
 Steps 1 to 4f come first because the budget is the only bound on what they
-fix, and LIMIT-T078 does too. What step 5 still costs after them is in
+fix, and LIMIT-T068 does too. What step 5 still costs after them is in
 [What the removal costs](#what-the-removal-costs).
 
 **What LIMIT-012 leaves to step 5.** Its count of 1,024 shows once `crypto_operations` goes, so step 5:

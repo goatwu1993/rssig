@@ -886,6 +886,14 @@ pub(crate) fn candidates_read() -> usize {
     rssig_path::READ.take()
 }
 
+/// How many CRLs this thread has matched with a certificate since the last
+/// call, and how many certificates came to keep 1,000 answers of CRLs, for the
+/// figures.
+#[cfg(all(test, feature = "verify", feature = "path-differential"))]
+pub(crate) fn crl_answers() -> [usize; 2] {
+    counts::answer_work()
+}
+
 /// How many names of certificates' distribution points and issuerAltNames
 /// this thread has read since the last call, for tests elsewhere.
 #[cfg(all(test, feature = "verify"))]

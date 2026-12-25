@@ -19,6 +19,7 @@ use super::{
     Builder, DecodedCertificate, PathBuilder,
     extensions::{roots_with_eku, undecodable_extension},
     issuer_key::RootCrlSign,
+    listed_points::Numbers,
     loaded_crl::{LoadedCrl, crl_issuer, subject_name},
     loading::ClaimedNames,
     names::NameDigest,
@@ -44,6 +45,8 @@ pub(crate) struct TrustCache {
     roots: RefCell<Option<Rc<ReadRoots>>>,
     /// Each CRL asked about, by the address of its bytes.
     crls: RefCell<BTreeMap<usize, ReadCrl>>,
+    /// The numbers of the CRLs it loads (LIMIT-T078).
+    numbers: Numbers,
     /// The issuers the store's refused bodies claim.
     pub(super) claimed: ClaimedNames,
     /// The names its path searches compared, by class (LIMIT-T048).
@@ -202,7 +205,12 @@ impl TrustCache {
                 })
                 .or_insert_with(|| ReadCrl::new(crl.clone()));
             if applies(read.issuer.as_ref()) {
-                applicable.push(kept(&read.loaded, || LoadedCrl::load(&read.key))?.clone());
+                applicable.push(
+                    kept(&read.loaded, || {
+                        LoadedCrl::load_as(&read.key, self.numbers.next())
+                    })?
+                    .clone(),
+                );
             }
         }
         Ok(applicable)

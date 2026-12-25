@@ -62,10 +62,12 @@ What the failures of a file hold of certificates is bounded by the signatures' o
 at most 8 KiB of JSON for each time one is named, a CA's purposes at most 16 ([the bound](#what-a-verification-whose-signatures-fail-holds),
 [POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)).
 A certificate's own cRLDistributionPoints and issuerAltName are read once with the certificate, and each CRL with an
-issuingDistributionPoint is matched with it once, however many paths and searches judge the two; no more than 16 points named relative
+issuingDistributionPoint is matched with it once, however many paths and searches judge the two. It keeps the answer in 4 octets, for the
+first 1,024 CRLs of its issuer in the store alone, as one search checks no more (LIMIT-012): 4 KB at most, whatever the store holds, and
+nothing of any other CRL (LIMIT-T078, `a_certificate_keeps_at_most_1024_answers`). No more than 16 points named relative
 to the CRL issuer are matched, each kept as what it adds to the issuer's name (LIMIT-T018, [CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
 What a path's check asks of a certificate is read once with it too: its names encoded and prepared, whether it is self-issued,
-its hash, its key as an issuer's, and whether a CRL's issuer is its own. The names the path searches compare are each prepared
+its hash, its key as an issuer's, and two digests of its issuer's name, which are compared with those a CRL keeps of its own (LIMIT-T078). The names the path searches compare are each prepared
 once for them all, and so is the issuer each body that did not load claims. Whether a CRL may apply to a search is looked up
 by a digest of its issuer's name among those of the search's certificates and roots, each made once (LIMIT-T048).
 A search reads the key of each embedded certificate that may sign CRLs once and compares each CRL with it once; a path then passes
@@ -295,9 +297,7 @@ for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   a long directoryName that TSA-006 compares with the token's `tsa` field,
   whether it matches or not, as a name is decoded whole to be compared (LIMIT-T068).
 - **Not in it:** a CRL whose issuingDistributionPoint lists so many names that
-  they fill it (LIMIT-T054), hundreds of CRLs of a library caller's store, from about 250, beside the RDP signers of one file, ten or more
-  with 50 paths each, as each certificate judged on a path keeps an entry for each CRL (LIMIT-T078),
-  and what reading the file's own structure holds, which is each format's own
+  they fill it (LIMIT-T054), and what reading the file's own structure holds, which is each format's own
   ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
 - **Time.** Decoding and reporting take at most 1 s, and 1 s for each MiB of the
   file, or 30 s beside a store's CRLs, on a shared machine of four cores: a

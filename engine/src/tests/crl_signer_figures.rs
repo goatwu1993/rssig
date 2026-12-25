@@ -677,3 +677,341 @@ fn certificates_beside_eight_crl_signers_are_read_once() {
     }
     assert!(ran, "RSSIG_FIGURE_ONLY={only:?} matches no file");
 }
+
+/// A file whose certificates are judged by many CRLs (LIMIT-T078).
+#[derive(Clone, Copy, PartialEq)]
+enum Judged {
+    /// 64 signers, each with 50 issuers of its own, which 1,000 CRLs of the
+    /// root judge that have no issuingDistributionPoint: 1,065 with the
+    /// signers' and the root's full one.
+    Whole,
+    /// This many signers so, beside this many partitions of the root.
+    Partitions { signers: u16, count: u16 },
+    /// 24 signers whose 790 issuers are certificates of `X`, and 40 with 1,400
+    /// points each over 50 shared certificates of `X`, which 1,000 partitions
+    /// of 12 KB judge.
+    ShortFirst,
+    /// 64 signers, each with four CRL signers, whose searches judge 250
+    /// certificates of the root beside this many partitions of it: the
+    /// smallest certificates found that a path takes, and as many as a
+    /// SignedData holds.
+    CrlSigners(u16),
+}
+
+impl Judged {
+    fn name(self) -> String {
+        match self {
+            Self::Whole => "64 signers, 1065 CRLs".into(),
+            Self::Partitions { signers, count } => {
+                format!("{signers} signers, {count} partitions")
+            }
+            Self::ShortFirst => "short certificates first".into(),
+            Self::CrlSigners(count) => format!("CRL signers, {count} partitions"),
+        }
+    }
+
+    fn signers(self) -> u16 {
+        match self {
+            Self::Partitions { signers, .. } => signers,
+            _ => 64,
+        }
+    }
+
+    /// How many times a CRL is matched with a certificate, and how many
+    /// certificates keep 1,000 answers: each certificate, CRL and role once.
+    fn answers(self) -> [usize; 2] {
+        match self {
+            Self::Whole => [0, 0],
+            Self::Partitions { signers, count } => {
+                [usize::from(signers) * 50 * usize::from(count), 0]
+            }
+            // The certificates of `X` that the first 24 judge, and the 40.
+            Self::ShortFirst => {
+                let judged = 24 * 33 + 40;
+                [judged * 1_000, judged]
+            }
+            Self::CrlSigners(count) => {
+                let judged = 64 * 250;
+                let many = if count >= 1_000 { judged } else { 0 };
+                [judged * usize::from(count), many]
+            }
+        }
+    }
+
+    /// The path searches of the file, and its signature checks: for each signer
+    /// one of its SignerInfo, those of the certificates of every path offered,
+    /// and one for each CRL and key a search asks about.
+    fn spent(self) -> (usize, usize) {
+        let of_two = 50 * 2;
+        match self {
+            Self::Whole => (64, 64 * (1 + of_two + 1 + 1_001)),
+            Self::Partitions { signers, count } => {
+                let signers = usize::from(signers);
+                let asked = 1 + usize::from(count) + 1;
+                (signers, signers * (1 + of_two + asked))
+            }
+            // The first 24 are offered 33 paths of three certificates and ask
+            // about the CRL of their issuers' name too.
+            Self::ShortFirst => {
+                let asked = 1_001 + 1;
+                (
+                    64,
+                    24 * (1 + 33 * 3 + 1 + asked) + 40 * (1 + of_two + asked),
+                )
+            }
+            // Four CRLs of the issuers' name, each under two keys, and one of
+            // the name above each CRL signer.
+            Self::CrlSigners(count) => {
+                let asked = 4 * 2 + 4 + usize::from(count) + 1;
+                (64 * 5, 64 * (1 + 5 * of_two + asked))
+            }
+        }
+    }
+
+    /// The file and its store's CRLs.
+    fn build(self) -> (Vec<u8>, Vec<Vec<u8>>) {
+        // `rdp_info` signs with the first.
+        const OWN: u8 = 1;
+        const ISSUER: u8 = 2;
+        const TOP: u8 = 3;
+        const ABOVE: u8 = 4;
+        const FIRST_SIGNER: u8 = 5;
+        let mut last = 0_u16;
+        let mut numbered = |mut cert: Cert| {
+            last += 1;
+            cert.serial = tlv(2, &serial(last));
+            (cert, last)
+        };
+        let usages: [&[u8]; 3] = [
+            &[43, 6, 1, 5, 5, 7, 3, 3],
+            &[43, 6, 1, 5, 5, 7, 3, 1],
+            &[43, 6, 1, 4, 1, 130, 55, 54, 1, 2],
+        ];
+        let leaf = |issuer: &str, key: u8| {
+            let mut leaf = Cert::leaf("signer", OWN, issuer, key);
+            leaf.extensions.as_mut().unwrap()[0] = forge::eku(&usages);
+            leaf
+        };
+        // A CA of the fewest octets: a compressed point, UTCTimes, and no
+        // extension but those a path asks for (PATH-039), with key identifiers
+        // of an octet, which no CRL names.
+        let small = |subject: &str, key: u8| {
+            let mut ca = Cert::ca(subject, key, "R", TOP);
+            let point = forge::key(key).verifying_key().to_encoded_point(true);
+            let algorithm = seq(&[
+                oid(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 2, 1]),
+                oid(&[0x2a, 0x86, 0x48, 0xce, 0x3d, 3, 1, 7]),
+            ]);
+            ca.spki = seq(&[algorithm, tlv(3, &[&[0][..], point.as_bytes()].concat())]);
+            ca.validity = seq(&[forge::utc(NOW - 1_000), forge::utc(NOW + 1_000)]);
+            ca.extensions = Some(vec![
+                forge::basic_constraints(true, None),
+                forge::extension(&forge::id_ce(14), false, &tlv(4, &[0])),
+                forge::extension(&forge::id_ce(35), false, &seq(&[tlv(0x80, &[0])])),
+            ]);
+            ca
+        };
+        // A distributionPoint field of this many URIs of two letters, no two
+        // of which are one for unlike `from`.
+        let points = |from: u16, count: u16| {
+            let uri = |n: u16| tlv(0x86, &[(n >> 7) as u8, n as u8 & 0x7f]);
+            let names = (from..from + count).flat_map(uri).collect::<Vec<_>>();
+            tlv(0xa0, &tlv(0xa0, &names))
+        };
+        let extension = |id: &str, critical: bool, value: Vec<u8>| x509_cert::ext::Extension {
+            extn_id: ObjectIdentifier::new_unwrap(id),
+            critical,
+            extn_value: ::der::asn1::OctetString::new(value).unwrap(),
+        };
+        // A CRL of `issuer` that `key` signed and names, and that lists these.
+        let listing = |issuer: &str, key: u8, listed: &[u16], more: Vec<_>| {
+            let naming = extension("2.5.29.35", false, seq(&[tlv(0x80, &[key; 4])]));
+            let revoked = |n: &u16| x509_cert::crl::RevokedCert {
+                serial_number: x509_cert::serial_number::SerialNumber::new(&serial(*n)).unwrap(),
+                revocation_date: tm(NOW - 500),
+                crl_entry_extensions: None,
+            };
+            let extensions = [vec![naming], more].concat();
+            crate::trust::crl_under(&forge::name(issuer), key, extensions, |tbs| {
+                tbs.revoked_certificates =
+                    (!listed.is_empty()).then(|| listed.iter().map(revoked).collect());
+            })
+        };
+        let marked = |n: u16| extension("1.2.3.4", false, tlv(4, &n.to_be_bytes()));
+        let partitions = |issuer: &str, key: u8, count: u16, names: u16| -> Vec<Vec<u8>> {
+            let point = extension("2.5.29.28", true, seq(&[points(0, names)]));
+            (0..count)
+                .map(|n| listing(issuer, key, &[], vec![point.clone(), marked(n)]))
+                .collect()
+        };
+        let (mut leaves, mut held, mut crls) = (Vec::new(), Vec::new(), Vec::new());
+        // What the root and `X` revoke: every certificate of a name but the
+        // last, so that each path is judged.
+        let (mut by_root, mut by_x) = (Vec::new(), Vec::new());
+        match self {
+            Self::Whole | Self::Partitions { .. } => {
+                for n in 0..self.signers() {
+                    let name = format!("X{n}");
+                    leaves.push(numbered(leaf(&name, ISSUER)).0.der());
+                    for at in 0..50 {
+                        let (ca, number) = numbered(Cert::ca(&name, ISSUER, "R", TOP));
+                        held.push(ca.der());
+                        by_root.extend((at < 49).then_some(number));
+                    }
+                    crls.push(listing(&name, ISSUER, &[], vec![]));
+                }
+                crls.extend(match self {
+                    Self::Partitions { count, .. } => partitions("R", TOP, count, 1),
+                    _ => (0..1_000)
+                        .map(|n| listing("R", TOP, &[], vec![marked(n)]))
+                        .collect(),
+                });
+            }
+            Self::ShortFirst => {
+                for n in 0..24 {
+                    let name = format!("Z{n}");
+                    leaves.push(numbered(leaf(&name, ABOVE)).0.der());
+                    for at in 0..33 {
+                        let (ca, number) = numbered(Cert::ca(&name, ABOVE, "X", ISSUER));
+                        held.push(ca.der());
+                        by_x.extend((at < 32).then_some(number));
+                    }
+                    crls.push(listing(&name, ABOVE, &[], vec![]));
+                }
+                for _ in 0..40 {
+                    let listed = seq(&[seq(&[points(8_192, 1_400)])]);
+                    let listed = forge::extension(&forge::id_ce(31), false, &listed);
+                    let leaf = leaf("X", ISSUER).with(listed);
+                    leaves.push(numbered(leaf).0.der());
+                }
+                // Only the last may stand above another CA, so the first 24
+                // are offered paths through it alone.
+                for at in 0..50 {
+                    let mut ca = Cert::ca("X", ISSUER, "R", TOP);
+                    if at < 49 {
+                        ca.extensions.as_mut().unwrap()[0] =
+                            forge::basic_constraints(true, Some(0));
+                    }
+                    let (ca, number) = numbered(ca);
+                    held.push(ca.der());
+                    by_root.extend((at < 49).then_some(number));
+                }
+                crls.extend(partitions("X", ISSUER, 1_000, 2_900));
+                crls.push(listing("X", ISSUER, &by_x, vec![]));
+            }
+            Self::CrlSigners(count) => {
+                for n in 0..64 {
+                    let name = format!("X{n}");
+                    leaves.push(numbered(leaf(&name, ISSUER)).0.der());
+                    let mut issuers = |ca: Cert| {
+                        for at in 0..50 {
+                            let (ca, number) = numbered(ca.clone());
+                            held.push(ca.der());
+                            by_root.extend((at < 49).then_some(number));
+                        }
+                    };
+                    issuers(small(&name, ISSUER));
+                    let above = |k: u8| format!("P{n}.{k}");
+                    for k in 0..4 {
+                        issuers(small(&above(k), ABOVE));
+                    }
+                    for k in 0..4 {
+                        let key = FIRST_SIGNER + k;
+                        held.push(numbered(Cert::ca(&name, key, &above(k), ABOVE)).0.der());
+                        crls.push(listing(&name, key, &[], vec![]));
+                        crls.push(listing(&above(k), ABOVE, &[], vec![]));
+                    }
+                }
+                crls.extend(partitions("R", TOP, count, 1));
+            }
+        }
+        crls.push(listing("R", TOP, &by_root, vec![]));
+        let infos = leaves.iter().flat_map(|der| rdp_info(der)).collect();
+        let certificates = [leaves, held].concat();
+        (rdp_of(&certificates, infos), crls)
+    }
+}
+
+/// LIMIT-T078: what certificates judged by many CRLs hold and cost. The files
+/// verify, but not under the counters of today, which are out of reach here.
+/// Each holds what docs/verification-budgets.md allows, though a certificate
+/// keeps what each CRL with an issuingDistributionPoint says of it, so that
+/// none is matched with it again: the counts say so. For the figures, each a
+/// process of its own (the names of `Judged`):
+///
+/// `RSSIG_FIGURE_ONLY="64 signers, 900 partitions" cargo test --release --locked -p rssig-engine --lib certificates_beside_many_crls -- --ignored --nocapture`
+#[cfg(feature = "path-differential")]
+#[test]
+#[ignore = "measures; run by hand in a release build"]
+fn certificates_beside_many_crls_hold_what_the_file_and_the_crls_allow() {
+    use bundle_report_figures::{peak, reset_peak};
+    let only = std::env::var("RSSIG_FIGURE_ONLY").ok();
+    let mut ran = false;
+    for judged in [
+        Judged::Whole,
+        Judged::Partitions {
+            signers: 64,
+            count: 900,
+        },
+        Judged::Partitions {
+            signers: 64,
+            count: 250,
+        },
+        Judged::Partitions {
+            signers: 10,
+            count: 900,
+        },
+        Judged::ShortFirst,
+        Judged::CrlSigners(1_000),
+        Judged::CrlSigners(520),
+    ] {
+        let what = judged.name();
+        if only.as_ref().is_some_and(|only| *only != what) {
+            continue;
+        }
+        ran = true;
+        let (file, crls) = judged.build();
+        let mut store = TrustStore::default();
+        store.add_roots(&Cert::ca("R", 3, "R", 3).der()).unwrap();
+        for crl in &crls {
+            store.add_crl(crl).unwrap();
+        }
+        let budget = Budget::unlimited();
+        let options = opts(Some(&store), true);
+        reset_peak();
+        let before = peak();
+        crate::trust::time_compared();
+        crate::trust::crl_answers();
+        let start = std::time::Instant::now();
+        let format = crate::format::Format::Rdp;
+        let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
+        let took = start.elapsed();
+        let held = peak();
+        let compared = crate::trust::time_compared();
+        let answers = crate::trust::crl_answers();
+        let lists: usize = crls.iter().map(Vec::len).sum();
+        let bound = 40 * file.len() + 50 * lists + (24 << 20);
+        std::println!(
+            "{what}: file {} KB, {} CRLs of {} KB, {:.2?} ({compared:.2?} of webpki's comparison \
+             left out), peak {held} of {} KB ({before} before), {} matches, {} certificates of \
+             1,000 answers",
+            file.len() / 1024,
+            crls.len(),
+            lists / 1024,
+            took.saturating_sub(compared),
+            bound / 1024,
+            answers[0],
+            answers[1],
+        );
+        assert_eq!(
+            result.unwrap().signatures.len(),
+            usize::from(judged.signers())
+        );
+        // Each search was offered every path, and judged it.
+        let spent = (budget.path_searches.used(), budget.crypto.used());
+        assert_eq!(spent, judged.spent(), "{what}");
+        assert_eq!(answers, judged.answers(), "{what}");
+        assert!(held * 1024 <= bound, "{held} KB of {} KB", bound / 1024);
+    }
+    assert!(ran, "RSSIG_FIGURE_ONLY={only:?} matches no file");
+}
