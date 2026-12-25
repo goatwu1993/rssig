@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T078` | LIMIT-T077 fix: Keep one list of the certificates that CRLs of one issuer and key identifier name |
+| `LIMIT` | `LIMIT-T079` | LIMIT-T078 fix: Bound what following the chains of an MSI's small streams costs |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -147,9 +147,9 @@ that.
   The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
   row since LIMIT-T049, or restate the bound without that part. Detail in
   [verification-budgets.md](docs/verification-budgets.md#what-a-verification-holds-and-takes).
-- [ ] **LIMIT-T059** fix: Hold an MSI's directory by its entries, not by the depth of their paths.
-  Each entry read from a storage holds its whole path, and a storage's are held together, so many streams in deep storages hold
-  far more than their directory entries. Detail in [limit-t059.md](docs/tasks/limit-t059.md).
+- [ ] **LIMIT-T078** fix: Bound what following the chains of an MSI's small streams costs.
+  `cfb` follows a small stream's whole chain at each read, and many streams may share one long chain: 8.8 MiB took 61 s.
+  Detail in [limit-t078.md](docs/tasks/limit-t078.md).
 - [ ] **LIMIT-T060** test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md.
   LIMIT-T056's bound is of signatures, certificates and CRLs alone. Detail in [limit-t060.md](docs/tasks/limit-t060.md).
 - [ ] **LIMIT-T063** test: Count what `include_certificates` and `include_crls` allocate, which peak resident memory hides.

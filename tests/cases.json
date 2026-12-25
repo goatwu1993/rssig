@@ -8793,6 +8793,28 @@
       }
     },
     {
+      "id": "msi-good-storage-depth",
+      "input": "msi-good-storage-depth.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "msi_authenticode"
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "msi-good-v4",
       "input": "msi-good-v4.msi",
       "command": [
@@ -9062,6 +9084,70 @@
         },
         "contains": {
           "/detail": "MSI extended digest stream"
+        }
+      }
+    },
+    {
+      "id": "msi-bad-repeated-name",
+      "input": "msi-bad-repeated-name.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+          "title": "Invalid MSI container",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_msi",
+                "stage": "msi",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+                "title": "Invalid MSI container"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "MSI storage holds a name twice"
+        }
+      }
+    },
+    {
+      "id": "msi-bad-repeated-name-case",
+      "input": "msi-bad-repeated-name-case.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+          "title": "Invalid MSI container",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_msi",
+                "stage": "msi",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+                "title": "Invalid MSI container"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "MSI entry is not the one its path opens"
         }
       }
     },

@@ -138,7 +138,7 @@ Existing local structural caps remain in force: DER children are bounded, CMS
 has at most 64 SignerInfos per envelope (an Authenticode one holds one,
 [CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo), so
 only an RDP signature reaches the cap), opaque certificate DER recursion is
-bounded, MSI storage depth is 64 with 100,000 entries and aggregate stream lengths
+bounded, MSI storage depth is 32 with 100,000 entries and aggregate stream lengths
 bounded by input, ZIP has 4,096 entries with 64 MiB per entry and 256 MiB total
 (a bundle and its packages share one 256 MiB total, and their signature parts
 4 MiB, [appx.md](appx.md#bundles)),
