@@ -71,7 +71,7 @@ that.
 | `CRL` | `CRL-T155` | CRL-T154 docs: State the CRL rules that cases pin and no entry states |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T082` | PATH-T081 fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts |
-| `TSA` | `TSA-T018` | TSA-T017 docs: Trim the TSA entries over the word limit |
+| `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T017` | ALG-T016 docs: Trim the ALG entries over the word limit |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
@@ -414,6 +414,9 @@ that.
   Detail in [tsa-t014.md](docs/tasks/tsa-t014.md).
 - [ ] **TSA-T015** docs: Correct the count of signed files under `tools/wv2winrt/` in docs/tsa.md.
   TSA-003's count of signed files is stale: count again and give the command. Detail in [tsa-t015.md](docs/tasks/tsa-t015.md).
+- [ ] **TSA-T018** test: Assert the timestamp kind in every TSA-007 success control.
+  The `appxbundle`, `navx`, `wsh` and PE and MSI countersignature cases assert no
+  `timestamp_verification.kind`. Found in TSA-T003.
 
 ### CRL
 
@@ -921,8 +924,8 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for CLI-T001, MSI-T001,
-  TSA-T003 and PATH-T019.
+  Waits for CLI-T001, MSI-T001
+  and PATH-T019.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
   report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s
@@ -1260,8 +1263,6 @@ that.
 
 ### TSA
 
-- [ ] **TSA-T003** refactor: Attach the claimed `TSA-` cases. Name existing
-  entries for the cases claimed under `attach`.
 - [ ] **TSA-T006** fix: Decode the TSA subjectAltName once for the tsa name
   check (owner decision). Iterate the decoded `SubjectAltName` instead of re-reading it with
   the DER reader, whose 16,384-element cap rejects a larger well-formed one,

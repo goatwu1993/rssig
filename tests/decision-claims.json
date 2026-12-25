@@ -191,35 +191,6 @@
         "path-bad-ca-repeated-san-first-under-another-root",
         "path-bad-unrelated-repeated-issuer-fails-in-webpki"
       ]
-    },
-    "TSA": {
-      "attach": [
-        "appx-countersignature",
-        "appx-rfc3161",
-        "appxbundle-countersignature",
-        "appxbundle-rfc3161",
-        "cab-countersignature",
-        "cab-rfc3161",
-        "legacy-counter",
-        "msi-legacy-counter",
-        "msi-rfc3161",
-        "msp-rfc3161",
-        "navx-good-navx-countersignature",
-        "navx-good-navx-rfc3161",
-        "powershell-countersignature",
-        "powershell-rfc3161",
-        "psxml-countersignature",
-        "psxml-rfc3161",
-        "rdp-countersignature",
-        "rdp-rfc3161",
-        "rfc3161",
-        "wsh-good-countersignature-js",
-        "wsh-good-countersignature-vbs",
-        "wsh-good-countersignature-wsf",
-        "wsh-good-rfc3161-js",
-        "wsh-good-rfc3161-vbs",
-        "wsh-good-rfc3161-wsf"
-      ]
     }
   }
 }

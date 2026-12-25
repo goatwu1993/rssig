@@ -1193,7 +1193,8 @@
       }
     },
     {
-      "id": "rfc3161",
+      "id": "tsa-007-pe-rfc3161",
+      "decision": "TSA-007",
       "input": "good-rfc3161.exe",
       "command": [
         "verify",
@@ -1235,7 +1236,8 @@
       }
     },
     {
-      "id": "legacy-counter",
+      "id": "tsa-007-pe-countersignature",
+      "decision": "TSA-007",
       "input": "good-countersignature.exe",
       "command": [
         "verify",
@@ -4019,7 +4021,8 @@
       }
     },
     {
-      "id": "msi-rfc3161",
+      "id": "tsa-007-msi-rfc3161",
+      "decision": "TSA-007",
       "input": "msi-good-rfc3161.msi",
       "command": [
         "verify",
@@ -4062,7 +4065,8 @@
       }
     },
     {
-      "id": "msi-legacy-counter",
+      "id": "tsa-007-msi-countersignature",
+      "decision": "TSA-007",
       "input": "msi-good-countersignature.msi",
       "command": [
         "verify",
@@ -11580,7 +11584,8 @@
       }
     },
     {
-      "id": "cab-rfc3161",
+      "id": "tsa-007-cab-rfc3161",
+      "decision": "TSA-007",
       "input": "good-cab-rfc3161.cab",
       "command": [
         "verify",
@@ -11621,7 +11626,8 @@
       }
     },
     {
-      "id": "cab-countersignature",
+      "id": "tsa-007-cab-countersignature",
+      "decision": "TSA-007",
       "input": "good-cab-countersignature.cab",
       "command": [
         "verify",
@@ -13648,7 +13654,8 @@
       }
     },
     {
-      "id": "powershell-rfc3161",
+      "id": "tsa-007-powershell-rfc3161",
+      "decision": "TSA-007",
       "input": "good-powershell-rfc3161.ps1",
       "command": [
         "verify",
@@ -13730,7 +13737,8 @@
       }
     },
     {
-      "id": "powershell-countersignature",
+      "id": "tsa-007-powershell-countersignature",
+      "decision": "TSA-007",
       "input": "good-powershell-countersignature.ps1",
       "command": [
         "verify",
@@ -15699,7 +15707,8 @@
       }
     },
     {
-      "id": "rdp-rfc3161",
+      "id": "tsa-007-rdp-rfc3161",
+      "decision": "TSA-007",
       "input": "good-rdp-rfc3161.rdp",
       "command": [
         "verify",
@@ -15787,7 +15796,8 @@
       }
     },
     {
-      "id": "rdp-countersignature",
+      "id": "tsa-007-rdp-countersignature",
+      "decision": "TSA-007",
       "input": "good-rdp-countersignature.rdp",
       "command": [
         "verify",
@@ -18538,7 +18548,8 @@
       }
     },
     {
-      "id": "psxml-rfc3161",
+      "id": "tsa-007-psxml-rfc3161",
+      "decision": "TSA-007",
       "input": "good-psxml-rfc3161.ps1xml",
       "command": [
         "verify",
@@ -18620,7 +18631,8 @@
       }
     },
     {
-      "id": "psxml-countersignature",
+      "id": "tsa-007-psxml-countersignature",
+      "decision": "TSA-007",
       "input": "good-psxml-countersignature.ps1xml",
       "command": [
         "verify",
@@ -20089,7 +20101,8 @@
       }
     },
     {
-      "id": "appx-rfc3161",
+      "id": "tsa-007-appx-rfc3161",
+      "decision": "TSA-007",
       "input": "good-appx-rfc3161.msix",
       "command": [
         "verify",
@@ -20171,7 +20184,8 @@
       }
     },
     {
-      "id": "appx-countersignature",
+      "id": "tsa-007-appx-countersignature",
+      "decision": "TSA-007",
       "input": "good-appx-countersignature.msix",
       "command": [
         "verify",
@@ -23795,7 +23809,8 @@
       }
     },
     {
-      "id": "appxbundle-rfc3161",
+      "id": "tsa-007-appxbundle-rfc3161",
+      "decision": "TSA-007",
       "input": "good-appxbundle-rfc3161.msixbundle",
       "command": [
         "verify",
@@ -23834,7 +23849,8 @@
       }
     },
     {
-      "id": "appxbundle-countersignature",
+      "id": "tsa-007-appxbundle-countersignature",
+      "decision": "TSA-007",
       "input": "good-appxbundle-countersignature.msixbundle",
       "command": [
         "verify",
@@ -27658,7 +27674,8 @@
       }
     },
     {
-      "id": "wsh-good-countersignature-js",
+      "id": "tsa-007-wsh-countersignature-js",
+      "decision": "TSA-007",
       "input": "good-wsh-countersignature.js",
       "command": [
         "verify",
@@ -27693,7 +27710,8 @@
       }
     },
     {
-      "id": "wsh-good-countersignature-vbs",
+      "id": "tsa-007-wsh-countersignature-vbs",
+      "decision": "TSA-007",
       "input": "good-wsh-countersignature.vbs",
       "command": [
         "verify",
@@ -27728,7 +27746,8 @@
       }
     },
     {
-      "id": "wsh-good-countersignature-wsf",
+      "id": "tsa-007-wsh-countersignature-wsf",
+      "decision": "TSA-007",
       "input": "good-wsh-countersignature.wsf",
       "command": [
         "verify",
@@ -27892,7 +27911,8 @@
       }
     },
     {
-      "id": "wsh-good-rfc3161-js",
+      "id": "tsa-007-wsh-rfc3161-js",
+      "decision": "TSA-007",
       "input": "good-wsh-rfc3161.js",
       "command": [
         "verify",
@@ -27927,7 +27947,8 @@
       }
     },
     {
-      "id": "wsh-good-rfc3161-vbs",
+      "id": "tsa-007-wsh-rfc3161-vbs",
+      "decision": "TSA-007",
       "input": "good-wsh-rfc3161.vbs",
       "command": [
         "verify",
@@ -27962,7 +27983,8 @@
       }
     },
     {
-      "id": "wsh-good-rfc3161-wsf",
+      "id": "tsa-007-wsh-rfc3161-wsf",
+      "decision": "TSA-007",
       "input": "good-wsh-rfc3161.wsf",
       "command": [
         "verify",
@@ -30108,7 +30130,8 @@
       }
     },
     {
-      "id": "navx-good-navx-rfc3161",
+      "id": "tsa-007-navx-rfc3161",
+      "decision": "TSA-007",
       "input": "good-navx-rfc3161.navx",
       "command": [
         "verify",
@@ -30145,7 +30168,8 @@
       }
     },
     {
-      "id": "navx-good-navx-countersignature",
+      "id": "tsa-007-navx-countersignature",
+      "decision": "TSA-007",
       "input": "good-navx-countersignature.navx",
       "command": [
         "verify",
@@ -31413,7 +31437,8 @@
       }
     },
     {
-      "id": "msp-rfc3161",
+      "id": "tsa-007-msp-rfc3161",
+      "decision": "TSA-007",
       "input": "msp-good-rfc3161.msp",
       "command": [
         "verify",

@@ -326,8 +326,8 @@
       "id": "timestamp",
       "claim": "RFC3161/countersignature structure, multiplicity, TSA policy, signature/imprint/time",
       "cases": [
-        "rfc3161",
-        "legacy-counter",
+        "tsa-007-pe-rfc3161",
+        "tsa-007-pe-countersignature",
         "tsa-001-bad-imprint",
         "time-004-future-timestamp-integrity-only",
         "tsa-002-bad-timestamp-signature",
