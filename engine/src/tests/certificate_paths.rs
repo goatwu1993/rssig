@@ -1860,6 +1860,69 @@ fn generate(out: &mut Files) {
         let file = format!("crl-path-root-idp-{label}.crl");
         write_scoped_crl(out, &file, (&root, &root_key), Some(scope), None);
     }
+    // PATH-039: what an authorityKeyIdentifier says is not judged. An
+    // intermediate's names, by issuer and serial number, another certificate
+    // than its issuer; a signer's has one of those two fields without the
+    // other, or names the self-issued signer itself, by key or by issuer and
+    // serial number; and a self-issued signer has no subjectKeyIdentifier. The first three keep the keyIdentifier of
+    // the issuer. OpenSSL refuses each, the unpaired ones only when strict.
+    let cert_issuer = |label: &str| tlv(0xa1, &tlv(0xa4, &name(label).to_der().unwrap()));
+    let cert_serial = |serial: u8| tlv(0x82, &[serial]);
+    let key_of = |issuer: &Certificate| {
+        let value = authority_key_identifier(issuer);
+        der::one(&value, 0x30).unwrap().body.to_vec()
+    };
+    let mut elsewhere = ca.clone();
+    extension(
+        &mut elsewhere,
+        AUTHORITY_KEY_IDENTIFIER,
+        false,
+        Some(seq(&[
+            key_of(&root),
+            cert_issuer("other root"),
+            cert_serial(99),
+        ])),
+    );
+    sign(&mut elsewhere, &root_key);
+    write_pe(out, "good-path-ca-aki-other-issuer", &leaf, &[elsewhere]);
+    for label in [
+        "aki-issuer-no-serial",
+        "aki-serial-no-issuer",
+        "self-issued-aki-own-key",
+        "self-issued-aki-own-serial",
+        "self-issued-no-ski",
+    ] {
+        let mut changed = leaf.clone();
+        if label.starts_with("self-issued") {
+            changed.tbs_certificate.subject = name("issuer");
+        }
+        let own = authority_key_identifier(&changed);
+        let (oid, value) = match label {
+            "aki-issuer-no-serial" => (
+                AUTHORITY_KEY_IDENTIFIER,
+                Some(seq(&[key_of(&ca), cert_issuer("root")])),
+            ),
+            "aki-serial-no-issuer" => (
+                AUTHORITY_KEY_IDENTIFIER,
+                Some(seq(&[key_of(&ca), cert_serial(ISSUER_SERIAL as u8)])),
+            ),
+            "self-issued-aki-own-key" => (AUTHORITY_KEY_IDENTIFIER, Some(own)),
+            "self-issued-aki-own-serial" => {
+                let serial = changed.tbs_certificate.serial_number.as_bytes();
+                let names_itself = seq(&[cert_issuer("issuer"), tlv(0x82, serial)]);
+                (AUTHORITY_KEY_IDENTIFIER, Some(names_itself))
+            }
+            _ => (SUBJECT_KEY_IDENTIFIER, None),
+        };
+        extension(&mut changed, oid, false, value);
+        sign(&mut changed, &ca_key);
+        write_pe(
+            out,
+            &format!("good-path-leaf-{label}"),
+            &changed,
+            core::slice::from_ref(&ca),
+        );
+    }
     // CRL-T001: a full root CRL that revokes the intermediate issuer.
     write_scoped_crl(
         out,
@@ -5568,11 +5631,12 @@ fn the_email_name_cases_rest_on_one_added_name_or_constraint() {
     );
 }
 
-/// PATH-039 (PATH-T032): each key-identifier case rests on one certificate
-/// of `good-path-basic.exe` with one identifier removed or emptied and
-/// nothing else changed but, for the self-issued signer, its subject; and
-/// each cross-signed or cycle certificate's authorityKeyIdentifier names the
-/// key that signs it, so those cases do not fail for want of one.
+/// PATH-039: each key-identifier case rests on one certificate of
+/// `good-path-basic.exe` with one identifier removed, emptied or replaced and
+/// nothing else changed but, for a self-issued signer, its subject; each
+/// replaced one is, octet for octet, what the case is named for; and each
+/// cross-signed or cycle certificate's authorityKeyIdentifier names the key
+/// that signs it, so those cases do not fail for want of one.
 #[test]
 fn the_key_identifier_cases_rest_on_one_changed_extension() {
     let without = |cert: &Certificate, oid: &str| {
@@ -5618,6 +5682,90 @@ fn the_key_identifier_cases_rest_on_one_changed_extension() {
         self_issued.tbs_certificate.subject,
         self_issued.tbs_certificate.issuer
     );
+    // What an identifier says is not judged: one changed extension each, and
+    // the self-issued signers' subject.
+    let elsewhere = embedded("good-path-ca-aki-other-issuer.exe", &root);
+    assert_eq!(
+        without(&elsewhere, AUTHORITY_KEY_IDENTIFIER),
+        without(&issuer, AUTHORITY_KEY_IDENTIFIER)
+    );
+    // The keyIdentifier of `of`, an authorityCertIssuer and a serial number.
+    let key_of = |of: &Certificate| {
+        let value = authority_key_identifier(of);
+        der::one(&value, 0x30).unwrap().body.to_vec()
+    };
+    let issued_by = |cert: &Certificate| {
+        tlv(
+            0xa1,
+            &tlv(0xa4, &cert.tbs_certificate.issuer.to_der().unwrap()),
+        )
+    };
+    let serial = |cert: &Certificate| tlv(0x82, cert.tbs_certificate.serial_number.as_bytes());
+    let other_root = committed_certificate("path-other-root.der");
+    assert_ne!(issued_by(&other_root), issued_by(&root));
+    assert_ne!(serial(&root), tlv(0x82, &[99]));
+    assert_eq!(
+        extension_value(&elsewhere, AUTHORITY_KEY_IDENTIFIER),
+        seq(&[key_of(&root), issued_by(&other_root), tlv(0x82, &[99])])
+    );
+    for (label, value) in [
+        (
+            "aki-issuer-no-serial",
+            seq(&[key_of(&issuer), issued_by(&issuer)]),
+        ),
+        (
+            "aki-serial-no-issuer",
+            seq(&[key_of(&issuer), serial(&issuer)]),
+        ),
+        ("self-issued-aki-own-key", authority_key_identifier(&leaf)),
+        (
+            "self-issued-aki-own-serial",
+            seq(&[issued_by(&leaf), serial(&leaf)]),
+        ),
+    ] {
+        let signer = embedded(&format!("good-path-leaf-{label}.exe"), &issuer);
+        let mut expected = without(&leaf, AUTHORITY_KEY_IDENTIFIER);
+        if label.starts_with("self-issued") {
+            expected.subject = issuer.tbs_certificate.subject.clone();
+        }
+        assert_eq!(
+            without(&signer, AUTHORITY_KEY_IDENTIFIER),
+            expected,
+            "{label}"
+        );
+        assert_eq!(
+            extension_value(&signer, AUTHORITY_KEY_IDENTIFIER),
+            value,
+            "{label}"
+        );
+    }
+    let no_ski = embedded("good-path-leaf-self-issued-no-ski.exe", &issuer);
+    let mut expected = without(&leaf, SUBJECT_KEY_IDENTIFIER);
+    assert_ne!(expected, leaf.tbs_certificate);
+    expected.subject = issuer.tbs_certificate.subject.clone();
+    assert_eq!(no_ski.tbs_certificate, expected);
+    // Nor does a file hold the unchanged certificate beside the changed one,
+    // through which its path could go instead.
+    let held = |file: &str| {
+        let signed = committed(file);
+        let pe = pe::Pe::parse(&signed).unwrap();
+        let sd = cms::SignedData::parse(pe.certificate().unwrap()).unwrap();
+        plain(&sd.certs)
+    };
+    assert_eq!(
+        held("good-path-ca-aki-other-issuer.exe"),
+        [leaf.clone(), elsewhere]
+    );
+    for label in [
+        "aki-issuer-no-serial",
+        "aki-serial-no-issuer",
+        "self-issued-aki-own-key",
+        "self-issued-aki-own-serial",
+        "self-issued-no-ski",
+    ] {
+        let file = format!("good-path-leaf-{label}.exe");
+        assert_eq!(held(&file), [embedded(&file, &issuer), issuer.clone()]);
+    }
     // Cross-signed and cycle certificates: each AKI is its issuer's SKI.
     let upper = committed_certificate("path-upper.der");
     let other = committed_certificate("path-other-root.der");
