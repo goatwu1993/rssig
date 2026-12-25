@@ -529,7 +529,8 @@ pub(super) fn evaluate_crls(
                 });
                 continue;
             }
-            // The work budget is spent: the run ends with that error.
+            // The search's count (LIMIT-012) or the work budget is spent: the
+            // run ends with that error.
             Err(()) => continue,
         }
         // A listing counts only from a CRL that is current at the validation

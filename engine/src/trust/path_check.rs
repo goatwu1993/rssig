@@ -715,11 +715,13 @@ impl PathEvaluator<'_, '_> {
     }
 
     /// Whether `crl` is signed by `issuer`, cached by (CRL, issuer key) for
-    /// the search, which charges `crypto_operations` once for each pair it
-    /// asks about, and answered by the verification's own result for the
-    /// pair once one search has checked it (`CrlContent::signed_under`,
-    /// LIMIT-T038). A charge the budget refuses is kept for this search
-    /// alone and never reaches the verification's results.
+    /// the search, which counts each pair it asks about once (LIMIT-012) and
+    /// charges it to `crypto_operations`, and answered by the verification's
+    /// own result for the pair once one search has checked it
+    /// (`CrlContent::signed_under`, LIMIT-T038). A pair the count or the
+    /// budget refuses is not checked: the search goes on, and the verification
+    /// fails once it has ended. The refusal is kept for this search alone and
+    /// never reaches the verification's results.
     pub(super) fn crl_signature(
         &self,
         index: usize,
@@ -732,8 +734,10 @@ impl PathEvaluator<'_, '_> {
             return *check;
         }
         let check = (|| {
-            // Over budget: no verification, and the exhausted counter ends
-            // the run after path building.
+            // Over the search's count or the budget: no verification, and the
+            // exhausted counter ends the run after path building.
+            let counted = self.crl_signers.signature_checks.charge(1);
+            counted.map_err(|_| ())?;
             self.budget.crypto.charge(1).map_err(|_| ())?;
             // An identifier the path builder's algorithm adapter
             // (`crypto::ALGORITHMS`) rejects is unsupported, whatever its OID.

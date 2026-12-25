@@ -1,6 +1,6 @@
 # Aggregate verification budgets (LIMIT-T002)
 
-The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page, LIMIT-001 and LIMIT-011 for the path search); this page describes the budget.
+The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page, LIMIT-001, LIMIT-011 and LIMIT-012 for the path search); this page describes the budget.
 
 Every public verification call creates one consumable budget. All CMS signers,
 nested signatures, RFC 3161 tokens, PKCS#9 countersigners, RDP signers, and embedded AppX bundle children share it. Parsed-container entry
@@ -125,6 +125,9 @@ of CRLs that the path's issuers did not sign (one can take more than one try,
 and refuses the ninth with `resource_limit_exceeded` (`crl_signers`); the search for each one's path is
 charged as any other
 ([LIMIT-011](limit.md#limit-011-one-path-search-tries-at-most-eight-signers-of-other-keys-crls)).
+It asks about at most 1,024 (CRL, issuer key) pairs, those of its CRL signers' searches included, a count of its own
+beside `crypto_operations`, which refuses first
+([LIMIT-012](limit.md#limit-012-one-path-search-checks-at-most-1024-crl-signatures)).
 
 Existing local structural caps remain in force: DER children are bounded, CMS
 has at most 64 SignerInfos per envelope (an Authenticode one holds one,

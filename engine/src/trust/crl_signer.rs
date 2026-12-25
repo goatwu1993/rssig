@@ -43,6 +43,11 @@ use rustls_pki_types::CertificateDer;
 /// certificate's key once more for each such key (LIMIT-011).
 pub(super) const MAX_CRL_SIGNERS: usize = 8;
 
+/// At most this many CRL signatures are checked in one path search, those of
+/// its CRL signers' own searches included: one for each CRL and key asked
+/// about, however many paths ask (LIMIT-012).
+const MAX_CRL_SIGNATURE_CHECKS: usize = 1_024;
+
 /// The embedded certificates of one path search as CRL signers.
 pub(super) struct CrlSigners<'a> {
     /// The embedded certificates the builder is given (`builder_candidates`).
@@ -58,6 +63,9 @@ pub(super) struct CrlSigners<'a> {
     named: RefCell<BTreeMap<usize, Rc<[usize]>>>,
     /// The signers tried, each a unit (LIMIT-011).
     pub(super) tried: Counter,
+    /// The pairs of a CRL and a key the search has asked about, whichever
+    /// certificate has the key (LIMIT-012).
+    pub(super) signature_checks: Counter,
     /// What is known of each signer tried; none until a CRL is found to be
     /// signed by its key.
     standings: RefCell<BTreeMap<Sought, Option<Standing>>>,
@@ -96,6 +104,7 @@ impl<'a> CrlSigners<'a> {
             may_sign: OnceCell::new(),
             named: RefCell::default(),
             tried: Counter::new("crl_signers", MAX_CRL_SIGNERS),
+            signature_checks: Counter::new("crl_signature_checks", MAX_CRL_SIGNATURE_CHECKS),
             standings: RefCell::default(),
             unfinished: RefCell::default(),
         }
