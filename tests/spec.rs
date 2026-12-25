@@ -2082,7 +2082,7 @@ const LONGER_ENTRIES: &[&str] = &[
 ];
 
 /// The entries without "Sources", until CRL-T128 adds them.
-const ENTRIES_WITHOUT_SOURCES: &[&str] = &["CRL-025", "CRL-040"];
+const ENTRIES_WITHOUT_SOURCES: &[&str] = &["CRL-040"];
 
 /// The entries that no case names and that have no "Unit tests", until their
 /// index's trim task names a test.

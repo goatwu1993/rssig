@@ -142,14 +142,14 @@
         "crl-012-root-crl-malformed-aki",
         "crl-012-root-signed-other-aki-crl-still-rejected",
         "crl-unrelated-malformed-aki-crl-excluded",
-        "crl-012-root-unknown-critical-extension-crl-unsupported",
-        "crl-012-root-delta-crl-unsupported",
-        "crl-012-root-indirect-crl-unsupported",
+        "crl-056-root-unknown-critical-extension-crl-unsupported",
+        "crl-056-root-delta-crl-unsupported",
+        "crl-056-root-indirect-crl-unsupported",
         "crl-root-unknown-noncritical-extension-crl-accepted",
-        "crl-012-root-entry-critical-extension-crl-unsupported",
-        "crl-012-root-delta-expired-crl-reports-feature",
-        "crl-012-root-idp-user-certs-crl-unsupported",
-        "crl-012-root-idp-ca-certs-crl-unsupported",
+        "crl-056-root-entry-critical-extension-crl-unsupported",
+        "crl-057-root-delta-expired-crl-reports-feature",
+        "crl-056-root-idp-user-certs-crl-unsupported",
+        "crl-056-root-idp-ca-certs-crl-unsupported",
         "crl-012-root-aki-issuer-serial-crl-name-matched",
         "crl-012-root-idp-named-point-crl-rejected",
         "crl-competing-crls-good-first-revoked",
@@ -174,7 +174,7 @@
         "crl-016-superseded-crl-revocation-beside-newer-crl-is-ignored",
         "crl-016-superseded-crl-revocation-alone-revokes",
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
-        "crl-025-role-partition-crl-revocation-alone-is-unsupported",
+        "crl-056-role-partition-crl-revocation-alone-is-unsupported",
         "cms-006-good-countersignature-without-content-type",
         "cms-006-good-countersignature-without-content-type-with-allowance",
         "policy-006-the-default-reports-no-countersignature-content-type-allowance",
@@ -443,14 +443,14 @@
         "crl-012-root-crl-malformed-aki",
         "crl-012-root-signed-other-aki-crl-still-rejected",
         "crl-unrelated-malformed-aki-crl-excluded",
-        "crl-012-root-unknown-critical-extension-crl-unsupported",
-        "crl-012-root-delta-crl-unsupported",
-        "crl-012-root-indirect-crl-unsupported",
+        "crl-056-root-unknown-critical-extension-crl-unsupported",
+        "crl-056-root-delta-crl-unsupported",
+        "crl-056-root-indirect-crl-unsupported",
         "crl-root-unknown-noncritical-extension-crl-accepted",
-        "crl-012-root-entry-critical-extension-crl-unsupported",
-        "crl-012-root-delta-expired-crl-reports-feature",
-        "crl-012-root-idp-user-certs-crl-unsupported",
-        "crl-012-root-idp-ca-certs-crl-unsupported",
+        "crl-056-root-entry-critical-extension-crl-unsupported",
+        "crl-057-root-delta-expired-crl-reports-feature",
+        "crl-056-root-idp-user-certs-crl-unsupported",
+        "crl-056-root-idp-ca-certs-crl-unsupported",
         "crl-012-root-aki-issuer-serial-crl-name-matched",
         "crl-012-root-idp-named-point-crl-rejected",
         "crl-competing-crls-good-first-revoked",
@@ -635,7 +635,7 @@
         "crl-016-superseded-crl-revocation-beside-newer-crl-is-ignored",
         "crl-016-superseded-crl-revocation-alone-revokes",
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
-        "crl-025-role-partition-crl-revocation-alone-is-unsupported",
+        "crl-056-role-partition-crl-revocation-alone-is-unsupported",
         "crl-011-fetch-invalid-nested-signature-requests-nothing",
         "crl-020-not-yet-valid-local-refreshed-by-provider",
         "crl-036-not-yet-valid-local-asks-provider",
@@ -17240,7 +17240,7 @@
       "license": "Apache-2.0",
       "cases": [
         "crl-006-role-partition-crl-revocation-beside-full-crl-revokes",
-        "crl-025-role-partition-crl-revocation-alone-is-unsupported"
+        "crl-056-role-partition-crl-revocation-alone-is-unsupported"
       ]
     },
     {
@@ -17613,7 +17613,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-012-root-unknown-critical-extension-crl-unsupported",
+        "crl-056-root-unknown-critical-extension-crl-unsupported",
         "crl-012-root-unknown-critical-extension-crl-unsupported-beside-good-crl",
         "crl-020-unknown-critical-extension-local-refreshed-by-provider",
         "crl-036-unknown-critical-extension-local-source-abort-is-marked"
@@ -17766,7 +17766,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-012-root-delta-crl-unsupported",
+        "crl-056-root-delta-crl-unsupported",
         "crl-012-root-delta-crl-unsupported-beside-good-crl"
       ]
     },
@@ -17778,7 +17778,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-012-root-indirect-crl-unsupported",
+        "crl-056-root-indirect-crl-unsupported",
         "crl-012-root-indirect-crl-unsupported-beside-good-crl"
       ]
     },
@@ -17878,7 +17878,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-012-root-entry-critical-extension-crl-unsupported",
+        "crl-056-root-entry-critical-extension-crl-unsupported",
         "crl-012-root-entry-critical-extension-crl-unsupported-beside-good-crl"
       ]
     },
@@ -17890,7 +17890,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-012-root-delta-expired-crl-reports-feature",
+        "crl-057-root-delta-expired-crl-reports-feature",
         "crl-012-root-delta-expired-crl-reports-feature-beside-good-crl"
       ]
     },
@@ -17950,7 +17950,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-012-root-idp-user-certs-crl-unsupported",
+        "crl-056-root-idp-user-certs-crl-unsupported",
         "crl-012-root-idp-user-certs-crl-unsupported-beside-good-crl"
       ]
     },
@@ -17962,7 +17962,7 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-012-root-idp-ca-certs-crl-unsupported",
+        "crl-056-root-idp-ca-certs-crl-unsupported",
         "crl-012-root-idp-ca-certs-crl-unsupported-beside-good-crl"
       ]
     },
@@ -18848,7 +18848,7 @@
       "file": "crl-issuer-idp-role-only.crl",
       "sha256": "8d988ebfa258dcb3dfc0844b464b323c190823524b16091d54ed4339291b1cc6",
       "bytes": 198,
-      "description": "CRL-T132: As path-issuer.crl, with a critical issuingDistributionPoint that holds onlyContainsUserCerts and names no distribution point, which the CRL reader rejects (CRL-025). Deterministic public test keys.",
+      "description": "CRL-T132: As path-issuer.crl, with a critical issuingDistributionPoint that holds onlyContainsUserCerts and names no distribution point, which the CRL reader rejects (CRL-056). Deterministic public test keys.",
       "provenance": {
         "kind": "synthetic",
         "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",

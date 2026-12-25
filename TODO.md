@@ -66,7 +66,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T153` | CRL-T152 feat: Report what the status of a CRL signer relied on |
+| `CRL` | `CRL-T154` | CRL-T153 fix: Decide whether a role-only partition decides alone (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T082` | PATH-T081 fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts |
 | `TSA` | `TSA-T018` | TSA-T017 docs: Trim the TSA entries over the word limit |
@@ -578,29 +578,14 @@ that.
   the report records a spelling that looks like the point but differs byte
   for byte. Record such a spelling as the point as listed, or screen it out
   (found in PR #141 review; predates CRL-T057).
-- [ ] **CRL-T095** refactor: Reindex CRL-025 under CRL-056.
-  CRL-025 (a role-only partition alone is unsupported) pins one of the
-  rejections CRL-056 (a CRL is usable only if rssig's CRL reader admits it)
-  states; CRL-056 leaves it to CRL-025 for now. Merge them, rename the cases,
-  in a reindex PR, the agent's call unless it changes the rule of a Decided
-  entry that pins acceptance (AGENTS.md, "Ask the owner first"; found
-  in PR #174 review).
-  Its PR also finishes CRL-T097.
 - [ ] **CRL-T096** docs: Compare CRL-056's reading rules with OpenSSL and Bouncy Castle.
-  CRL-056 cites webpki 0.103.16, which rssig's reader matches, and RFC 5280
-  only. Cite, rule by rule, what OpenSSL and Bouncy Castle do at the commits
+  Except for a point relative to the issuer and a role-only partition, CRL-056
+  cites only webpki 0.103.16, which rssig's reader matches, and RFC 5280. Cite, rule by rule, what OpenSSL and Bouncy Castle do at the commits
   in docs/decisions.md, and open a task for each rule where they reject or
   admit otherwise (found in PR #174 review).
-- [ ] **CRL-T097** refactor: Reindex the cases that pin the CRL reader's rejections under CRL-056 and CRL-057.
-  `crl-012-root-delta-crl-unsupported`, `crl-012-root-indirect-crl-unsupported`,
-  `crl-012-root-unknown-critical-extension-crl-unsupported`,
-  `crl-012-root-entry-critical-extension-crl-unsupported` and the like pin
-  which CRLs the reader rejects and how, but name CRL-012 (the best usable CRL
-  decides). Move each to the entry that asks its question, renaming cases and
-  fixtures, in a reindex PR, the agent's call unless it changes the rule of a
-  Decided entry that pins acceptance (AGENTS.md, "Ask the owner first";
-  found in PR #174 review).
-  Waits for CRL-T095, whose PR finishes it.
+- [ ] **CRL-T153** fix: Decide whether a role-only partition decides alone (owner decision).
+  OpenSSL and Bouncy Castle use a CRL scoped by onlyContainsUserCerts or onlyContainsCACerts alone for a certificate of
+  that role; rssig's reader refuses it as webpki does (CRL-056, "Sources"). Using it accepts more: ask first.
 - [ ] **CRL-T146** refactor: Classify the built-in CRL source's failures by typed values, not by what `details` holds.
   `HttpCrlSource` (`src/crl.rs`) reads `source_spent` and `io_error`, which it writes itself, and `resource`, `limit`, `used` and `requested`,
   which the engine's public `retrieval::limit` writes, back out of `details` to choose an error's kind and what it keeps. No output changes.
@@ -1188,9 +1173,9 @@ that.
 
 - [ ] **CRL-T128** docs: Correct the CRL- entries' sources and departures the decision audit found.
   Eighteen findings across CRL-001 to CRL-062, two of them tracked as
-  CRL-T126 and CRL-T127: references described wrongly (CRL-012, CRL-014,
+  CRL-T126 and CRL-T127, and F7 done in CRL-056: references described wrongly (CRL-012, CRL-014,
   CRL-015, CRL-024, CRL-053), unrecorded departures (CRL-009, CRL-021,
-  CRL-025, CRL-056), missing Sources, BoringSSL tiebreakers without a commit,
+  CRL-056), missing Sources, BoringSSL tiebreakers without a commit,
   and drifted citations. No verdict changes. CRL-015's rejected option rested
   on a wrong reading of Bouncy Castle; the PR tells the owner. Detail in
   [crl-t128.md](docs/tasks/crl-t128.md).

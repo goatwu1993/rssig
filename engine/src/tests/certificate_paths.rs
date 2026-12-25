@@ -263,7 +263,7 @@ fn scope_forms() -> Vec<(&'static str, Vec<u8>)> {
         ("second-point", seq(&[full_name(&[uri(MULTI_POINTS[2])])])),
         ("dns", seq(&[full_name(&[tlv(0x82, b"crl.invalid")])])),
         // CRL-T132: onlyContainsUserCerts and no point, which the CRL reader
-        // rejects (CRL-025).
+        // rejects (CRL-056).
         ("role-only", seq(&[tlv(0x81, &[0xff])])),
         ("relative", seq(&[relative_name()])),
         // The directoryName that `CN=sec10` relative to the issuer expands to

@@ -779,7 +779,7 @@ pub(super) fn names_issuer(scope: &ScopeNames, cert: &DecodedCertificate) -> Opt
 ///
 /// `None` when the scope cannot be read: certificate points that cannot be
 /// read, or an issuingDistributionPoint that names no point, which the CRL
-/// reader rejects as unsupported (CRL-025, CRL-056). A certificate that lists
+/// reader rejects as unsupported (CRL-056). A certificate that lists
 /// no point is authoritatively covered by a CRL whose issuingDistributionPoint
 /// names no point, as before; the reader rejects such a CRL in any case.
 fn authority_for(

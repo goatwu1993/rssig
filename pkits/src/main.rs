@@ -209,7 +209,7 @@ const CAPABILITIES: &[(&str, bool, &str)] = &[
     // distribution point by every name RFC 5280 matches (CRL-010, CRL-T126),
     // one the CRL gives relative to its issuer included (CRL-T132), and uses
     // no reason-partitioned, indirect, role-only (alone) or attribute
-    // certificate CRL (CRL-T006, CRL-025, CRL-013).
+    // certificate CRL (CRL-T006, CRL-056, CRL-013).
     ("crl-distribution-point-names", true, "4.14"),
     ("reason-partitioned-crls", false, "4.14"),
     ("indirect-crls", false, "4.14"),
@@ -264,7 +264,7 @@ const CAPABILITY_REJECTIONS: &[(&str, &[&str])] = &[
         "indirect-crls",
         &["invalid_crl:indirect_crl", "revocation_unknown"],
     ),
-    // A role-only partition standing alone is unusable (CRL-025).
+    // A role-only partition standing alone is unusable (CRL-056).
     (
         "role-only-crls",
         &["invalid_crl:issuing_distribution_point"],
