@@ -1222,57 +1222,187 @@ fn every_candidate_is_offered_in_order_until_one_passes() {
 #[test]
 fn a_candidate_that_does_not_read_ranks_above_an_unknown_issuer() {
     let (root, ca, leaf) = basic();
-    let mut chain = Chain::new(&leaf, &[&ca], &root);
+    let mut unread = ca.clone();
+    unread.trailing = vec![0x05, 0x00];
+    let mut chain = Chain::new(&leaf, &[&unread, &ca], &root);
     chain.roots = vec![Forged::ca("other", 9, "other", 9).der()];
-    chain.candidates.insert(0, vec![0x05, 0x00]);
-    chain.fails(PathError::TrailingData(Structure::SignedData));
+    chain.fails(PathError::TrailingData(Structure::Certificate));
     chain.candidates.remove(0);
     chain.fails(PathError::UnknownIssuer);
 }
 
-/// LIMIT-T036: a search reads its candidates once and keeps those that do
-/// not read as one failure, the first of their most specific. It counts where
-/// that candidate stands: of two failures as specific as each other the
-/// search ends with the earlier (`PathError::most_specific`), as it did
-/// reading every candidate at every path-build call, and as webpki does (the
-/// differential runs beside each search here).
+/// PATH-044: a candidate that does not read, for each kind of reason, is
+/// blamed where it holds the name of the head's issuer, spelled as the head
+/// spells it or otherwise (PATH-037), and nowhere else: neither beside a head
+/// that names no candidate, nor for a certificate off the path that names it.
+#[test]
+fn a_candidate_that_does_not_read_is_blamed_only_where_it_is_named() {
+    let san = || forge::san(&[forge::dns("a.example.invalid")]);
+    let constraints = || forge::name_constraints(Some(&[forge::dns("example.invalid")]), None);
+    let points = || forge::extension(&forge::id_ce(31), false, &[0x30, 0x00]);
+    let ca = |subject: &str| Forged::ca(subject, 4, "root", 1);
+    type Change = Box<dyn Fn(Forged) -> Forged>;
+    type Unread = (fn(Forged) -> Forged, PathError);
+    let repeated = PathError::ExtensionValueInvalid;
+    let mut kinds: Vec<(Change, PathError)> = Vec::new();
+    for extension in [san(), constraints(), points()] {
+        kinds.push((
+            Box::new(move |ca| ca.with(extension.clone()).with(extension.clone())),
+            repeated.clone(),
+        ));
+    }
+    let plain: [Unread; 5] = [
+        (
+            |ca| ca.with(forge::extension(&[0x2a, 3], true, &[0x05, 0x00])),
+            PathError::UnsupportedCriticalExtension,
+        ),
+        (
+            |ca| ca.with(forge::extension(&forge::id_ce(17), false, &[0x04, 0x00])),
+            PathError::BadDer,
+        ),
+        (
+            |mut ca| {
+                ca.trailing = vec![0x05, 0x00];
+                ca
+            },
+            PathError::TrailingData(Structure::Certificate),
+        ),
+        (
+            |mut ca| {
+                ca.version = Vec::new();
+                ca
+            },
+            PathError::UnsupportedCertVersion,
+        ),
+        (
+            |mut ca| {
+                ca.outer_algorithm = forge::seq(&[tlv(0x06, &[0x2a, 3])]);
+                ca
+            },
+            PathError::SignatureAlgorithmMismatch,
+        ),
+    ];
+    for (change, error) in plain {
+        kinds.push((Box::new(change), error));
+    }
+    // Longer than the builder reads (PATH-016), as a whole and in a field
+    // before the subject.
+    let long = || vec![0x05; reader::SIZE_LIMIT];
+    kinds.push((
+        Box::new(move |ca| ca.with(forge::extension(&[0x2a, 3], false, &long()))),
+        PathError::TrailingData(Structure::SignedData),
+    ));
+    kinds.push((
+        Box::new(move |mut ca| {
+            ca.issuer = tlv(0x30, &long());
+            ca
+        }),
+        PathError::TrailingData(Structure::SignedData),
+    ));
+    let root = Forged::ca("root", 1, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    // Its CA is on no path of the signer.
+    let stranger = Forged::leaf("stranger", 5, "dangling", 4);
+    // An issuer that leads to no root, and names a candidate above it.
+    let nowhere = Forged::ca("issuer", 2, "upper", 4);
+    for (change, error) in &kinds {
+        Chain::new(&leaf, &[&change(ca("issuer"))], &root).fails(error.clone());
+        Chain::new(&leaf, &[&change(ca("ISSUER"))], &root).fails(error.clone());
+        Chain::new(&leaf, &[&nowhere, &change(ca("upper"))], &root).fails(error.clone());
+        for off in [
+            vec![&stranger, &change(ca("dangling"))],
+            vec![&change(ca("dangling")), &stranger, &nowhere],
+        ] {
+            Chain::new(&leaf, &off, &root).fails(PathError::UnknownIssuer);
+        }
+        // A path rejected for a missing keyCertSign is an unknown issuer
+        // too, which such a certificate must not hide (PATH-035).
+        let issuer = Forged::ca("issuer", 2, "root", 1);
+        let beside = Chain::new(&leaf, &[&change(ca("dangling")), &issuer], &root);
+        match beside.run_with(&|_| Err(PathRejection::LacksCertSign)) {
+            Outcome::Failed(decisive, _) => assert_eq!(decisive, Decisive::UnknownIssuer),
+            other => panic!("{other:?}"),
+        }
+        beside.accepts(&[1]);
+    }
+    // Nor may the subject be too long to be blamed: a short issuer field can
+    // name it, as white space compares as one space (PATH-037).
+    let spaced = ca(&alloc::format!(
+        "two{}words",
+        " ".repeat(reader::SIZE_LIMIT)
+    ));
+    Chain::new(
+        &Forged::leaf("publisher", 3, "two words", 2),
+        &[&spaced],
+        &root,
+    )
+    .fails(PathError::TrailingData(Structure::SignedData));
+    // One whose subject does not read is no named issuer.
+    for junk in [
+        &[][..],
+        &[0x05, 0x00],
+        &[0x30, 0x00],
+        &[0x30, 0x02, 0x30, 0x00],
+    ] {
+        let mut chain = Chain::new(&leaf, &[&nowhere], &root);
+        chain.candidates.insert(0, junk.to_vec());
+        chain.fails(PathError::UnknownIssuer);
+    }
+}
+
+/// LIMIT-T036: a search reads its candidates once and keeps those of one
+/// name that do not read as one failure, the first of their most specific
+/// (PATH-044). It counts where that candidate stands: of two failures as
+/// specific as each other the search ends with the earlier
+/// (`PathError::most_specific`), as it did reading every candidate at every
+/// path-build call.
 #[test]
 fn a_candidate_that_does_not_read_counts_where_it_stands() {
-    let unread = vec![0x05, 0x00];
-    let unread_error = PathError::TrailingData(Structure::SignedData);
+    // Two failures to read as specific as each other: octets after the
+    // certificate, and after the signature inside it.
+    let trailed = |mut cert: Forged| {
+        cert.trailing = vec![0x05, 0x00];
+        cert.der()
+    };
+    let trailed_error = PathError::TrailingData(Structure::Certificate);
+    let longer = |cert: Forged| {
+        let der = cert.der();
+        let (_, contents) = Reader::new(&der).tlv().unwrap();
+        tlv(0x30, &[contents, &[0x05, 0x00]].concat())
+    };
+    let longer_error = PathError::TrailingData(Structure::SignedData);
+    assert_eq!(trailed_error.rank(), longer_error.rank());
     // An issuer that reads, with a validity that does not: a failure of the
     // path through it, as specific as the unread candidate's.
     let (root, mut ca, leaf) = basic();
+    let unread = trailed(ca.clone());
     ca.validity = forge::seq(&[
         tlv(0x18, b"20240101000000Z0"),
         forge::generalized(NOW + 1000),
     ]);
     let path_error = PathError::TrailingData(Structure::Time);
-    assert_eq!(unread_error.rank(), path_error.rank());
+    assert_eq!(trailed_error.rank(), path_error.rank());
     let mut chain = Chain::new(&leaf, &[&ca], &root);
-    chain.candidates.push(unread.clone());
+    chain.candidates.push(unread);
     chain.fails(path_error);
     chain.candidates.swap(0, 1);
-    chain.fails(unread_error.clone());
+    chain.fails(trailed_error.clone());
 
     // Two that do not read, as specific as each other, after one less
     // specific: the first of the most specific, in either order.
-    let short = vec![0x30, 0x00];
-    let mut trailed = Forged::ca("other", 9, "root", 1);
-    trailed.trailing = vec![0x05, 0x00];
-    let trailed_error = PathError::TrailingData(Structure::Certificate);
-    assert_eq!(unread_error.rank(), trailed_error.rank());
-    let (root, ca, leaf) = basic();
-    let mut chain = Chain::new(&leaf, &[&ca], &root);
-    chain.roots = vec![Forged::ca("unknown", 8, "unknown", 8).der()];
-    chain.candidates = vec![short.clone(), unread.clone(), trailed.der()];
-    chain.fails(unread_error);
-    chain.candidates = vec![short, trailed.der(), unread.clone()];
-    chain.fails(trailed_error);
+    let (_, ca, leaf) = basic();
+    let san = forge::san(&[forge::dns("a.example.invalid")]);
+    let repeated = ca.clone().with(san.clone()).with(san).der();
+    assert!(PathError::ExtensionValueInvalid.rank() < trailed_error.rank());
+    let mut chain = Chain::new(&leaf, &[&ca], &Forged::ca("unknown", 8, "unknown", 8));
+    chain.candidates = vec![repeated.clone(), longer(ca.clone()), trailed(ca.clone())];
+    chain.fails(longer_error);
+    chain.candidates = vec![repeated, trailed(ca.clone()), longer(ca)];
+    chain.fails(trailed_error.clone());
 
-    // At every path-build call, not only the signer's: under the first
-    // issuer, which leads nowhere, the call meets the unread candidate
-    // first; the second issuer's validity is met after it.
+    // At every path-build call, not only the signer's: the call under the
+    // first issuer, which leads nowhere, meets the unread candidate it names;
+    // the second issuer's validity is met after it.
     let root = Forged::ca("root", 1, "root", 1);
     let nowhere = Forged::ca("a", 4, "nobody", 9);
     let mut late = Forged::ca("a", 5, "root", 1);
@@ -1282,8 +1412,10 @@ fn a_candidate_that_does_not_read_counts_where_it_stands() {
     ]);
     let leaf = Forged::leaf("publisher", 3, "a", 4);
     let mut chain = Chain::new(&leaf, &[&nowhere, &late], &root);
-    chain.candidates.push(unread);
-    chain.fails(PathError::TrailingData(Structure::SignedData));
+    chain
+        .candidates
+        .push(trailed(Forged::ca("nobody", 9, "root", 1)));
+    chain.fails(trailed_error);
 }
 
 #[test]

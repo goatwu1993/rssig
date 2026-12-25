@@ -132,8 +132,9 @@ pub(crate) enum Reading {
     /// `UnsupportedCriticalExtension`, as webpki 0.103.16 rejects it
     /// (PATH-027), the search takes none of rssig's name-constraint rules
     /// webpki lacks (`names.rs`, PATH-022, PATH-023, PATH-036) nor its key-identifier
-    /// rule (`key_identifiers`, PATH-039), and it compares names by their
-    /// bytes, as webpki does (PATH-037). Test builds only.
+    /// rule (`key_identifiers`, PATH-039), it compares names by their
+    /// bytes, as webpki does (PATH-037), and it counts a candidate that does
+    /// not read at every step (PATH-044). Test builds only.
     #[cfg(any(
         feature = "path-differential",
         all(feature = "revocation-crosscheck", debug_assertions)
@@ -150,6 +151,54 @@ impl Reading {
             _ => false,
         }
     }
+
+    /// The subject a candidate that does not read is blamed by (PATH-044);
+    /// for webpki, which blames it whatever it names, no name.
+    pub(super) fn unread_subject(self, der: &[u8]) -> Option<&[u8]> {
+        match self {
+            Self::Rssig => subject(der),
+            #[cfg(any(
+                feature = "path-differential",
+                all(feature = "revocation-crosscheck", debug_assertions)
+            ))]
+            Self::Webpki => Some(&[]),
+        }
+    }
+
+    /// What a search keeps the failure of a candidate that does not read
+    /// under, and looks it up by at a step that seeks an issuer of the name
+    /// `class`: the name, or, for webpki, nothing.
+    pub(super) fn unread_under(self, class: usize) -> Option<usize> {
+        match self {
+            Self::Rssig => Some(class),
+            #[cfg(any(
+                feature = "path-differential",
+                all(feature = "revocation-crosscheck", debug_assertions)
+            ))]
+            Self::Webpki => None,
+        }
+    }
+}
+
+/// The subject (content octets) of a certificate that does not read, each
+/// field before it read only by its tag, and whatever follows it not at all
+/// (PATH-044). Any of these, the subject too, may be longer than the builder
+/// reads (`SIZE_LIMIT`), which may be why the certificate does not read.
+/// `None` when that much does not read.
+pub(super) fn subject(der: &[u8]) -> Option<&[u8]> {
+    let any = |reader: &mut Reader<'_>, tag| reader.expect_limited(tag, usize::MAX).map(|_| ());
+    let certificate = Reader::new(der).expect_limited(SEQUENCE, usize::MAX).ok()?;
+    let tbs = Reader::new(certificate).expect_limited(SEQUENCE, usize::MAX);
+    let mut tbs = Reader::new(tbs.ok()?);
+    if tbs.peek(CONTEXT_0) {
+        any(&mut tbs, CONTEXT_0).ok()?;
+    }
+    // serialNumber, then signature, issuer and validity.
+    any(&mut tbs, INTEGER).ok()?;
+    for _ in 0..3 {
+        any(&mut tbs, SEQUENCE).ok()?;
+    }
+    tbs.expect_limited(SEQUENCE, usize::MAX).ok()
 }
 
 impl<'a> Cert<'a> {

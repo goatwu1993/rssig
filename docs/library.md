@@ -989,6 +989,20 @@ caller's code, and nothing is removed or renamed: `trust.chain` stays beside
 `path` until step 4 of [the redesigned result](tasks/limit-t043.md#order-of-work)
 (CLI-T021).
 
+#### An embedded certificate on no path is not blamed
+
+A file for which no path is accepted, and that embeds a certificate the path
+builder cannot read, failed `ErrorCode::CertificateChainInvalid` with
+that certificate's `details.failure` even where it is on no path. It now fails
+with what is wrong with the signer's own paths, such as
+`ErrorCode::UntrustedRoot` or `ErrorCode::InvalidKeyUsage` (PATH-044). One
+kind of file that verified fails: a CRL that may list a certificate is signed
+by another key of its issuer, and the search for that key's own path ends at
+the depth limit. The unreadable certificate hid that limit; now it fails
+`ErrorCode::CertificateChainInvalid` with `details.failure`
+`path_depth_limit`, as the same file without that certificate did (LIMIT-011).
+No API changes.
+
 #### Signed attributes are accepted in the order received
 
 A SignerInfo whose signed attributes are not in DER order verifies when its

@@ -39,7 +39,10 @@ for the signer, each candidate and each root. PATH-039's key-identifier
 rule is one more of the search (`key_identifiers` in `mod.rs`): a signer or
 candidate that has no authorityKeyIdentifier, or an empty one, and a candidate with no subjectKeyIdentifier, taken under
 `Reading::Rssig` only and told apart by
-`PredictedDifference::of_key_identifiers`. The test-only `Prediction`
+`PredictedDifference::of_key_identifiers`. Two more are how the search finds
+an issuer: names are compared as OpenSSL compares them (PATH-037), and a
+candidate that does not read counts only where it is named (PATH-044). The
+test-only `Prediction`
 builder reads and searches with each undone, and the path differential
 compares webpki with it wherever a search meets one.
 webpki's source was consulted for its
@@ -52,8 +55,9 @@ webpki's data, copied (NOTICE).
    does not read fails the search, and a root that does not read fails every
    verification with that store. The candidates are read once, when a step
    of the search first finds no root to end at (LIMIT-T036): one that does
-   not read is rejected at each step, where it stands among the candidates,
-   its failure ranked, and the search goes on. A step looks its roots and
+   not read is rejected at each step that seeks an issuer of its subject's
+   name (PATH-044), where it stands among the candidates, its failure ranked,
+   and the search goes on. A step looks its roots and
    candidates up by name, and a candidate's checks that need no issuer are
    made once for each place it may take on a path, so a step works only on
    the issuers it tries, which the search counts.
@@ -122,6 +126,7 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
 | A root or candidate is an issuer when its subject is the certificate's issuer as OpenSSL compares names (ASCII case and white space, string type, SET OF order); webpki compares octet for octet, a predicted difference (`IssuerNameSpelling`) | [PATH-002](path.md#path-002-an-issuer-is-identified-by-its-key-not-its-name), [PATH-037](path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names) | `verify_cert.rs`, `build_chain_inner` (`public_values_eq`) |
+| A candidate that does not read counts only where its subject is the issuer sought; webpki counts it at every step, a predicted difference (`UnreadCandidate`) | [PATH-044](path.md#path-044-a-certificate-the-path-builder-cannot-read-is-blamed-only-as-a-named-issuer) | `verify_cert.rs`, `build_chain_inner` |
 | Roots first, in configuration order, then candidates, in the order given, depth-first | [PATH-009](path.md#path-009-a-rejected-candidate-issuer-does-not-stop-path-building), [PATH-010](path.md#path-010-cross-signed-paths-lead-to-the-configured-root) | `verify_cert.rs`, `build_chain_inner` |
 | A candidate with the name (compared as PATH-037 compares names) and key of a certificate already on the path is not followed | [PATH-001](path.md#path-001-trust-comes-only-from-a-configured-root), [PATH-037](path.md#path-037-an-issuer-is-found-by-its-name-as-openssl-compares-names) | `verify_cert.rs`, `build_chain_inner` |
 | Signatures are checked when a root completes the path, from the root down; the first algorithm whose identifier is the certificate's and whose key algorithm is the issuer key's decides | [PATH-002](path.md#path-002-an-issuer-is-identified-by-its-key-not-its-name), [PATH-043](path.md#path-043-an-invalid-certificate-signature-under-the-right-issuer-fails-the-path) | `verify_cert.rs`, `check_signed_chain`; `signed_data.rs`, `verify_signed_data` |

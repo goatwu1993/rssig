@@ -8,11 +8,10 @@ What follows was written before PATH-T029: webpki is now compiled only for
 tests (`engine/src/trust/webpki_path.rs`, its header), rssig's own builder is
 what a user sees, and [PATH-025](../path.md#path-025-a-search-reports-its-most-specific-failure)
 is the entry on which failure a search reports.
-[docs/boundaries.md](../boundaries.md) and
-[docs/problems.md](../problems.md) still call open how the builder's error
-for an embedded certificate it cannot read ranks, and name PATH-T019 and
-this task for it. The session that takes the task says in its scope which
-builder each test pins, and corrects those sentences for its part.
+[docs/boundaries.md](../boundaries.md) still calls open how the builder's
+error for an embedded certificate it cannot read ranks, and names this task
+for it. The session that takes the task says in its scope which
+builder each test pins, and corrects that sentence for its part.
 
 rssig's check rejects a path through an intermediate whose extension does
 not decode, and the webpki builder ranks that rejection as
@@ -32,8 +31,8 @@ Which error webpki reports depends on that rank, and no fixture pins it:
   hides PATH-013's `details.reason`; in the other order it is reported. Decide
   which is reported, and pin it in both orders.
 - **Off-path candidates.** webpki raises such errors for an embedded
-  certificate on no path too (PATH-T019 decides whether it is blamed there);
-  keep the two in step.
+  certificate on no path too; rssig's builder does not
+  ([PATH-044](../path.md#path-044-a-certificate-the-path-builder-cannot-read-is-blamed-only-as-a-named-issuer)).
 - **Never raised by webpki.** The builder reads it back as the rejection it
   was ranked for, and a `debug_assert!` in `failure` (`webpki_path.rs`) checks
   that webpki never raises it itself while building a path; in a release

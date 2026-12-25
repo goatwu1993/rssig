@@ -185,12 +185,6 @@
         "msi-unsigned",
         "msp-unsigned"
       ]
-    },
-    "PATH": {
-      "unparsed-candidate": [
-        "path-bad-ca-repeated-san-first-under-another-root",
-        "path-bad-unrelated-repeated-issuer-fails-in-webpki"
-      ]
     }
   }
 }

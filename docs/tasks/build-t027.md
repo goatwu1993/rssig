@@ -118,10 +118,7 @@ Gates exit criteria 1 and 2.
    Microsoft or the references settle it, and is audited against every index
    first ([decisions.md](../decisions.md#pinned-expectations)).
 3. **Attach the claimed cases** of the numbered indexes: CRL-T027, TIME-T004,
-   PATH-T004, TSA-T003. The two
-   cases claimed under the PATH candidate rule `unparsed-candidate` are
-   PATH-T019's (workstream C), which decides their rule and gives them an
-   entry.
+   PATH-T004, TSA-T003.
 4. **Settle the known reindexes**, each as its own PR: CRL-T080, CRL-T053,
    CMS-T007, CRL-T095 with CRL-T097, CRL-T099, POLICY-T009 and POLICY-T010.
    A reindex is the agent's call unless it changes the rule of a Decided
@@ -141,7 +138,7 @@ Gates exit criteria 1 and 2.
    DOC-T020 moves that entry into a new task to follow BUILD-T022, and
    finishes DOC-T020 without it.
 7. **TEST-T046** last, after every task that numbers or attaches a claimed
-   case, PATH-T019 included: delete `tests/decision-claims.json`, its check in
+   case: delete `tests/decision-claims.json`, its check in
    `tests/spec.rs` and every mention of it.
 
 #### Numbering and attaching
@@ -239,8 +236,7 @@ agent's call (AGENTS.md, "Ask the owner first").
 - JSON result and errors: ALG-T010 (`weak_algorithm` for a SHA-1
   SignerInfo digest and timestamp imprint), APPX-T003 (`AppxReport.kind` required), LIB-T031
   (no `null` through a `Value` detail), CLI-T002 (precise failure
-  classifications), CRL-T020 (which certificates `unknown_status` names), PATH-T007 (the keyCertSign rejection per candidate path), PATH-T019
-  (whether an unparsable embedded certificate is blamed), POLICY-T008 (the
+  classifications), CRL-T020 (which certificates `unknown_status` names), PATH-T007 (the keyCertSign rejection per candidate path), POLICY-T008 (the
   bundle's outcomes on a bundle-binding `appx_publisher_mismatch`).
 - Prose, logs and stderr: CLI-T006 (no repeated source text in `causes` or
   `message`), CLI-T011 (a nested parser error's summary once), LIB-T026 (log
@@ -330,7 +326,7 @@ for one whose result it needs.
    record corrections. B, C and E run beside it; their verdict and diagnostics changes add and change cases in
    `tests/cases.json` too (the TDD workflow), and take
    the new case IDs of a renaming PR of A that merged first.
-   TEST-T046 waits for PATH-T019 in C as well as for A.
+   TEST-T046 waits for A.
 3. The WebView2 re-check, then BUILD-T027.
 
 ## Risks

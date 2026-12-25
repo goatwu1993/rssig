@@ -902,7 +902,7 @@ difference (PATH-T034 to PATH-T037, PATH-T041, where one decides
 that rssig reads otherwise than webpki) adds its own `PredictedDifference`
 variant and its own `Reading` in `rssig_path/cert.rs`, and is predicted the
 same way (one that is only in a report is predicted from rssig's report, as below).
-One is keyed on the search rather than on a certificate: PATH-037's
+One is told by the names of the search rather than by a certificate: PATH-037's
 `IssuerNameSpelling`, where the search holds two names the same as OpenSSL
 compares names and not the same bytes, which webpki tells apart; its search
 is predicted with names compared by their bytes, and the revocation
@@ -943,6 +943,9 @@ does not read), judged as an issuer, has no authorityKeyIdentifier or an empty o
 subjectKeyIdentifier (`MissingSubjectKeyIdentifier`), whether or not the
 search reaches it; a configured root is never judged
 (`a_key_identifier_rule_webpki_lacks_is_compared_with_the_prediction`).
+PATH-044's `UnreadCandidate` is any search with a candidate that does not read:
+the prediction counts it at every step, as webpki does
+(`a_candidate_that_does_not_read_is_compared_with_the_prediction`).
 
 **The report's predicted difference (PATH-026, PATH-T044).** webpki's error
 for `required_eku_not_found` holds only the arcs its decoder read, so its

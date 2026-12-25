@@ -453,18 +453,33 @@ fn intermediate_webpki_rejects_is_passed_over_for_a_valid_issuer() {
 }
 
 #[test]
-fn candidate_webpki_rejects_is_reported_when_no_path_is_found() {
-    // webpki 0.103.16 parses each embedded candidate before it compares its
-    // subject, and ranks the parse failure above the unknown issuer: under a
-    // root that issued neither candidate, and for a CA on no path, the result
-    // is not untrusted_root (PATH-T019).
+fn a_candidate_that_does_not_read_is_blamed_only_for_the_name_sought() {
+    // PATH-044: the signer names it as its issuer, though no path through it
+    // or its valid copy reaches the root.
     fails_in_webpki(
         "good-path-ca-repeated-san-first.exe",
         "fixtures/path-other-root.der",
     );
-    fails_in_webpki(
+    // On no path, it changes nothing: the result is the one of the same file
+    // with a CA that reads, and it hides no missing keyCertSign (PATH-035).
+    for input in [
         "bad-path-unrelated-repeated-issuer.exe",
+        "bad-path-unrelated-issuer.exe",
+    ] {
+        rejected(
+            input,
+            "fixtures/path-root.der",
+            ErrorCode::UntrustedRoot,
+            Stage::CertificateChain,
+            "no issuer chains the signer certificate to a configured trust anchor",
+        );
+    }
+    rejected(
+        "bad-path-ca-ku-beside-unrelated-repeated-issuer.exe",
         "fixtures/path-root.der",
+        ErrorCode::InvalidKeyUsage,
+        Stage::CertificateChain,
+        "intermediate certificate KeyUsage lacks keyCertSign",
     );
 }
 

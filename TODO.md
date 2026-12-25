@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T076` | LIMIT-T075 fix: Settle the error of a CRL signer's search at a limit before a ninth try (owner decision) |
+| `LIMIT` | `LIMIT-T077` | LIMIT-T076 fix: Fail a verification whose CRL signer's search met the depth limit, whatever failure it kept |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -89,7 +89,7 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T074` | TEST-T073 test: Report a faulty claim by the claim form's faults alone, and name `date` in `take-task` |
+| `TEST` | `TEST-T075` | TEST-T074 test: Fail a list of the path differential's predicted differences that leaves an entry out |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T069` | DOC-T068 docs: Decide whether one prompt may take the owner's open questions past three |
 | `BUILD` | `BUILD-T074` | BUILD-T073 build: Refuse `--list` in `MUTANTS_FLAGS` with a message |
@@ -123,6 +123,9 @@ that.
 - [ ] **LIMIT-T075** fix: Settle the error of a CRL signer's search at a limit before a ninth try (owner decision).
   It is `crl_signers`, fatal under `any`, by LIMIT-011's words but by no test. The search's own limit accepts more
   there. Detail in [limit-t075.md](docs/tasks/limit-t075.md).
+- [ ] **LIMIT-T076** fix: Fail a verification whose CRL signer's search met the depth limit, whatever failure it kept.
+  A newer CRL's entry is missed (LIMIT-011): `standing()` (`crl_signer.rs`) asks only for the failure kept, and one on
+  the signer's path that ranks above the depth (61, PATH-025), such as a CA's unknown critical extension, hides it.
 - [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
   Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go.
   Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of
@@ -269,9 +272,6 @@ that.
   `x509-cert` 0.2 has no x400Address [3] choice, so since PATH-013 a path
   certificate whose subjectAltName (or another GeneralNames) holds one fails
   the path, where OpenSSL reads it (`GEN_X400`; found in PR #97).
-- [ ] **PATH-T019** fix: Decide whether an embedded certificate webpki cannot parse is blamed when no path is found.
-  It replaces `untrusted_root`, and hides PATH-008's `invalid_key_usage`.
-  Detail in [path-t019.md](docs/tasks/path-t019.md).
 - [ ] **PATH-T021** test: Pin a countersignature's TSA basicConstraints and keyUsage that do not decode.
   PATH-T020 pinned the countersignature form for extKeyUsage only; add
   `counter-malformed-bc` and `counter-malformed-ku` faults, each with a
@@ -927,8 +927,7 @@ that.
   file, its check in `tests/spec.rs` and every mention: docs/glossary.md, docs/decisions.md,
   docs/compatibility.md and the "Unnumbered" sections of the index documents.
   Exit criterion 1 of 0.4.0 ([build-t027.md](docs/tasks/build-t027.md)).
-  Waits for CLI-T001, MSI-T001
-  and PATH-T019.
+  Waits for CLI-T001 and MSI-T001.
 - [ ] **TEST-T048** test: Match `.rs` in any case in every repository walker of Rust sources.
   `only_the_parse_command_uses_the_cms_inspector` (`tests/repository.rs`), the
   report-compatibility scan (`tests/repository/compatibility.rs`), `tests/manifest.rs`'s
@@ -997,6 +996,9 @@ that.
 - [ ] **TEST-T073** test: Report a faulty claim by the claim form's faults alone, and name `date` in `take-task`.
   A claim whose `owner_answers` item had no `date` printed a fault for each field of the whole form (PR #452's session):
   report by the claim's form when no field but `task` and `owner_answers` is there. `take-task`, 4.1, names no `date`.
+- [ ] **TEST-T074** test: Fail a list of the path differential's predicted differences that leaves an entry out.
+  Comments, documents and the limbo and PKITS reports list the entries by hand; PR #476 left PATH-044 out of six
+  and no check failed. Derive the reports' text from one constant; check the others against `PredictedDifference`.
 
 ### BUILD
 
@@ -1227,7 +1229,7 @@ that.
   Bouncy Castle accepts. No verdict changes. Detail in
   [path-t055.md](docs/tasks/path-t055.md).
 - [ ] **PATH-T056** test: Compare rssig's own result in a search the path differential predicts.
-  Where a search has a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039),
+  Where a search has a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044),
   `compare_predicted` compares webpki with the prediction only, so rssig's own
   result there is compared with nothing, even when no predicted rule fired in
   it. Record which predicted rules rssig's search hit, and require its result

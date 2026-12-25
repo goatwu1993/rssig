@@ -206,7 +206,7 @@ full CRL alone still clears it
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
 decided otherwise on purpose (the predicted differences: PATH-022, PATH-023,
-PATH-027, PATH-036, PATH-037, PATH-039); its rules, and the entries that own
+PATH-027, PATH-036, PATH-037, PATH-039, PATH-044); its rules, and the entries that own
 them, are in [path builder](path-builder.md). A root's or intermediate's nameConstraints
 with neither subtree list, or a list with no subtree, fails every path it
 is on, and a dNSName constraint with a leading period fails a path where a
@@ -272,10 +272,10 @@ A leaf, intermediate, timestamp signer or RDP signer that carries any
 extension more than once fails the path too
 ([PATH-014](path.md#path-014-a-path-certificate-that-repeats-an-extension-fails-the-path)).
 An embedded certificate rssig's path builder cannot read, such as one that
-repeats its subjectAltName, on no path or on a path to a root that is not
-configured, turns what would be `untrusted_root` into the builder's reading
-error (`ExtensionValueInvalid` for that repeat, PATH-025); how it ranks against rssig's
-other failures is open (PATH-T019, PATH-T011).
+repeats its subjectAltName, is reported only where a certificate on the path
+names it as its issuer ([PATH-044](path.md#path-044-a-certificate-the-path-builder-cannot-read-is-blamed-only-as-a-named-issuer));
+which of it and a failure of rssig's check of the same rank is reported is
+open (PATH-T011).
 What a configured root's extensions say is not judged as a path rule
 (PATH-011), but a path that ends at a root fails when that root, or another
 configured root of its name and key, has one of the eight extensions above

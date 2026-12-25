@@ -68,6 +68,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-041](#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit) | A certificate with a name over 1 MiB or over 16,384 fields is refused as a limit | Observed | acceptance |
 | [PATH-042](#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256) | An error names a certificate by its subject and SHA-256 | Observed | diagnostics |
 | [PATH-043](#path-043-an-invalid-certificate-signature-under-the-right-issuer-fails-the-path) | An invalid certificate signature under the right issuer fails the path | Decided | acceptance |
+| [PATH-044](#path-044-a-certificate-the-path-builder-cannot-read-is-blamed-only-as-a-named-issuer) | A certificate the path builder cannot read is blamed only as a named issuer | Observed | diagnostics |
 
 ## Tier 1: fail-open
 
@@ -1021,9 +1022,8 @@ equal. It is judged where PATH-013 is, and reported the same way:
   `certificate_chain` with the builder's message (a certificate carries one
   of its extensions twice), `details.failure` `repeated_extension` and no
   `details.reason`. Such a candidate is
-  passed over when a path through another one is accepted (PATH-009). What
-  is reported when none is, for a certificate on no path too, is not this
-  entry's: see the candidate rule `unparsed-candidate` and PATH-T019.
+  passed over when a path through another one is accepted (PATH-009); where
+  it is reported when none is, is PATH-044's.
 - The rule holds for a timestamp signer and an RDP signer too, with the same
   code, stage, `details.reason` and `details.extension`; an RDP signer is
   checked for a configured root first too (cases of a signer that repeats
@@ -2332,8 +2332,8 @@ algorithms are supported is ALG-'s.
 ### PATH-025: A search reports its most specific failure
 
 Every failure of the path builder has a rank, and a search keeps the first
-failure of the highest rank across every candidate, starting from
-`UnknownIssuer`. First is in the order the search tries them (configured
+failure of the highest rank across every candidate (one that does not read
+only where it is named, PATH-044), starting from `UnknownIssuer`. First is in the order the search tries them (configured
 roots in configuration order, then embedded candidates in the order given,
 depth-first; [path builder](path-builder.md#how-a-search-runs), step 2), so
 of two failures of one rank the search keeps the one tried first whatever
@@ -3148,8 +3148,39 @@ UTF8String) are now accepted, as PKITS expects
   path-build calls compare it (`a_search_prepares_each_distinct_name_once`),
   so the comparison adds work linear in the names, not in the calls.
 
-## Candidate rules
+### PATH-044: A certificate the path builder cannot read is blamed only as a named issuer
 
-Unnumbered. `tests/decision-claims.json` assigns these cases here until they name an entry.
+An embedded certificate the path builder cannot read (one that repeats its
+subjectAltName, say) is a failure of the search only where its subject is the
+issuer sought, by PATH-037's comparison: the signer's, or that of an issuer
+on the path being built. There it ranks by PATH-025, at its place among the
+candidates, though no path through it reaches a configured root. Anywhere
+else it changes no result, so it does not hide that a CRL signer's search
+ended at the depth limit, which fails the verification (LIMIT-011). Its subject is found by the tags of the fields
+before it, so one of another version, with unequal signature algorithms or
+longer than the builder reads (PATH-016) is blamed too; one whose subject
+cannot be found so is not.
 
-- `unparsed-candidate`: an embedded certificate that rssig's path builder cannot read, on no accepted path, where the result would otherwise be `untrusted_root`. The builder reads every candidate (`Cert::read`, once for a search, in `Search::issuers`) and counts one that does not read at each step where it stands among the candidates, as webpki 0.103.16 reads each before it compares its subject (`verify_cert.rs:120-124`, `build_chain_inner`), and keeps that error, which outranks `UnknownIssuer` (PATH-025), so it is reported instead, even for a certificate on no path. PATH-T019 decides which is right, and needs an entry.
+- **Status:** Observed
+- **Decided by:** —
+- **Pins:** diagnostics
+- **Sources:**
+  - OpenSSL compares the candidate's subject before it reads its extensions
+    (`crypto/x509/v3_purp.c:1291-1299`, `ossl_x509_likely_issued`); Bouncy
+    Castle selects issuers by subject (`CertPathValidatorUtilities.java`,
+    `findIssuerCerts`). webpki 0.103.16 reads each candidate first
+    (`verify_cert.rs:120-124`), so it blames one on no path: the path
+    differential's predicted difference `UnreadCandidate`.
+  - Written argument: a certificate on no path is not why none was found, and
+    blaming it hid `untrusted_root` and PATH-035's missing keyCertSign. A
+    named one may be the reason, and the builder reports its other failures of
+    a named issuer, such as an expired one, without a root above it; it cannot
+    follow what it cannot read. PATH-013's check judges only paths that reach
+    a root.
+- **Unit tests:** `a_candidate_that_does_not_read_is_blamed_only_where_it_is_named`,
+  `a_candidate_that_does_not_read_counts_where_it_stands` in
+  `engine/src/trust/rssig_path/tests.rs`;
+  `an_unread_certificate_on_no_path_does_not_hide_a_crl_signers_depth_limit` in
+  `engine/src/trust/crl_signer/tests.rs`;
+  `a_candidate_that_does_not_read_is_compared_with_the_prediction` in
+  `engine/src/trust/differential/tests.rs`.
