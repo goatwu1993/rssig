@@ -9,6 +9,11 @@ MSIX/AppX packages and bundles: ZIP, block map, Publisher, bundle members.
 ## Boundaries
 
 - A rule that is the same in every format stays in its subject index (`CMS-`, `ALG-`, `TSA-`, `TIME-`, `CRL-`, `PATH-`, `POLICY-`); this index links to it.
+- Whether a bundle's package has the bundle's signer is
+  [POLICY-002](policy.md#policy-002-under-any-each-primary-verifies-on-its-own-and-only-a-typed-signature-failure-is-set-aside),
+  since the signature policy selects the signatures that bind; the candidate
+  rule `publisher` reads one file's own Publisher and compares it with that
+  file's signer.
 
 ## Sources
 

@@ -21902,7 +21902,8 @@
       }
     },
     {
-      "id": "appxbundle-different-signer",
+      "id": "policy-002-all-rejects-a-bundle-member-of-another-signer-integrity-only",
+      "decision": "POLICY-002",
       "input": "bad-appxbundle-different-signer.msixbundle",
       "command": [
         "verify",

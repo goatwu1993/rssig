@@ -4922,7 +4922,7 @@
       "description": "Synthetic signed bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Intentional faults are signed by the outer bundle so failures isolate the named check. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
-        "appxbundle-different-signer"
+        "policy-002-all-rejects-a-bundle-member-of-another-signer-integrity-only"
       ]
     },
     {

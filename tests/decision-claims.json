@@ -33,7 +33,6 @@
         "appx-publisher-quoted-mismatch",
         "appx-publisher-relic",
         "appx-publisher-trailing-escape",
-        "appxbundle-different-signer",
         "appxbundle-publisher",
         "appxbundle-publisher-keyword-mismatch",
         "appxbundle-publisher-keywords"

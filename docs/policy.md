@@ -9,7 +9,8 @@ are in [Decision indexes](decisions.md#which-index).
 ## Scope
 
 Trusted, integrity-only and revocation-disabled modes, and their reflection in
-JSON; which of a file's signatures must verify (the signature policy); how a
+JSON; which of a file's signatures must verify (the signature policy), and
+which bind a bundle's package to the bundle (POLICY-002); how a
 result reports the critical-TSA-EKU policy, whose check is TSA-003's;
 repeatable verification.
 
