@@ -505,10 +505,12 @@ read; a hand-written `Serialize` in any engine source is an item it cannot read.
 ## Raw DER
 
 Members that carry an encoding (`der`, `der_hex`, `value_der_hex`,
-`version_der` and every member ending in `_der`) hold the
+and every member ending in `_der`) hold the
 exact original bytes as lowercase hexadecimal, with no prefix, separator or
-whitespace, never re-encoded. A certificate report's `der_hex` (a `parse`
-result's, and what the library's `inspect::certificate` builds), and every
+whitespace, never re-encoded. A `parse` result holds them only under
+`--include der` ([INSPECT-008](inspect.md#inspect-008-a-report-writes-each-part-once-and-its-octets-only-when-asked)).
+The `der` of a `parse` result's certificate choice, the `der_hex` of the report
+the library's `inspect::certificate` builds, and every
 `sha256` and `certificate_sha256` that names a certificate, are of the bytes
 the certificate was decoded from, not the decoded certificate encoded again
 ([PATH-031](path.md#path-031-a-certificate-report-holds-the-bytes-the-certificate-was-decoded-from)):
@@ -529,7 +531,7 @@ the bytes are in `certificates` when `--include certificates` asks for them,
 as PEM. rssig keeps the DER of a value it does not
 understand rather than dropping it (docs/architecture.md, "Constraints"), so a new decoded member beside a DER member is additive and the
 DER member stays. DER is evidence of what the file holds, not of what was
-verified: `revocation_choices_der` and every other
+verified: `revocation_choices` and every other
 member of a `parse` report are unauthenticated. Fingerprints (`sha256`,
 `certificate_sha256`, `crl_sha256`, `file_sha256`) are lowercase hex too, and so is a name
 attribute's `raw_value_hex`, which is not DER: it holds the value's content

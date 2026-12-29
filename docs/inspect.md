@@ -65,6 +65,7 @@ a report that says more than was read. A new entry takes the next free number.
 | [INSPECT-005](#inspect-005-nested-signatures-timestamps-and-countersignatures-are-read-under-their-signer) | Nested signatures, timestamps and countersignatures are read under their signer | Observed | diagnostics |
 | [INSPECT-006](#inspect-006-each-x509-certificate-is-reported-at-its-place-in-the-signature) | Each X.509 certificate is reported at its place in the signature | Observed | diagnostics |
 | [INSPECT-007](#inspect-007-a-file-the-named-format-cannot-read-gets-that-formats-error) | A file the named format cannot read gets that format's error | Observed | diagnostics |
+| [INSPECT-008](#inspect-008-a-report-writes-each-part-once-and-its-octets-only-when-asked) | A report writes each part once, and its octets only when asked | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -165,18 +166,19 @@ that is a TSTInfo (INSPECT-002). `parse` never detects a format.
 
 ### INSPECT-004: A value `parse` does not read is reported as its DER
 
-Beyond what INSPECT-002 asks of them, these are not judged and fail no file:
+Beyond what INSPECT-002 asks of them, these are not judged and fail no file.
+Their DER is in the report when asked for (INSPECT-008):
 
-- a digest algorithm rssig does not know has its `oid` and `der`, and any content
-  type its OID, with the content's DER;
-- a certificate choice other than an X.509 certificate has its `tag` and `der`
-  and no `certificate`, and a revocation choice its DER;
+- a digest algorithm rssig does not know has its `oid` and its parameters' DER,
+  and any content type its OID, with the content's DER;
+- a certificate choice other than an X.509 certificate has its `tag`, `sha256`
+  and `der` and no `certificate`, and so has a revocation choice;
 - an attribute that INSPECT-005 does not make a child, known to verification or
   not, stays in its signer's DER, whatever its values hold and however often it
   is there, but for a countersigner's signed signingTime; so does a signer's
   issuer, whatever its SEQUENCE holds;
-- a TSTInfo's `tsa` and `extensions` are in `optional_fields_der`, whatever they
-  hold.
+- a TSTInfo's `tsa` and `extensions` are in `optional_fields`, by their tag and
+  DER, whatever they hold.
 
 A nonnegative version number and an empty signer set that verification refuses
 (CMS-010) are reported too.
@@ -205,7 +207,7 @@ A nonnegative version number and an empty signer set that verification refuses
 ### INSPECT-005: Nested signatures, timestamps and countersignatures are read under their signer
 
 Every value of these unsigned attributes is a child of its signer under
-`inspection`, in the file's order, with its `value_der`:
+`inspection`, in the file's order:
 
 - `nested`: a signature in Microsoft's nested-signature attribute, with its own
   report as `cms`;
@@ -238,7 +240,7 @@ reported, though verification rejects them (TSA-004).
 ### INSPECT-006: Each X.509 certificate is reported at its place in the signature
 
 `certificate_choices` has the certificates in the order the file holds them,
-each decoded: a certificate that signs nothing or is not valid is reported as any
+each decoded, but for one the report has already (INSPECT-008): a certificate that signs nothing or is not valid is reported as any
 other. `not_before` and `not_after` are its own dates in Unix seconds, and no
 member says whether it is valid, used or trusted.
 
@@ -280,3 +282,38 @@ verification (PE-004, which PE-T004 may align).
 - **Unit tests:** `inspection_rejects_other_formats_and_malformed_cms` and
   `a_pe_payload_that_is_no_der_object_is_a_certificate_table_fault` in
   `engine/tests/inspect.rs`.
+
+### INSPECT-008: A report writes each part once, and its octets only when asked
+
+A report holds what was decoded of each part, and no copy of its octets:
+
+- a certificate choice that the signature holds at several places is whole at the
+  first, in the order of the report, and its `tag` and `sha256` after it, and so
+  is a revocation choice among those;
+- a part's DER, and the octets of a name attribute that `value` gives as text,
+  are left out unless `--include der` (in the library,
+  `Inspection::report_with_der`) asks for them. That adds members and changes no
+  other;
+- a digest, a serial number, and the octets of a name attribute that is no text
+  are always there. What `parse` does not decode is not, such as an extension's
+  value or a signer's issuer, attributes and signature: `--include der` shows it.
+
+With `--include der` a part's DER holds that of the parts inside it, so the
+octets of a nested signature come again in each signer around it.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #499 (2026-12-29, in the Claude conversation,
+  INSPECT-T007): "yes for parse", told that each part would be printed once, raw
+  bytes only when asked, and that a file refused only because its output is too
+  big (LIMIT-007) would pass.
+- **Pins:** acceptance
+- **Sources:**
+  - Written argument: each level of nesting repeated the octets of all below it,
+    so the report of a file of 11,520 octets took 454,715, and a file within
+    LIMIT-008 could be refused for the size of its report alone.
+  - OpenSSL and Bouncy Castle settle nothing here ([Sources](#sources)).
+- **Unit tests:** `a_report_holds_the_der_of_its_parts_only_when_asked` and
+  `a_report_writes_a_repeated_choice_whole_once` in `tests/cli/parse.rs`;
+  `a_revocation_choice_does_not_stand_for_a_certificate` in
+  `engine/tests/parse_nested.rs`; `parse_refuses_a_certificate_over_a_limit` in `tests/cli/certificate_paths.rs`,
+  which reads a certificate with a name of 1 MiB.

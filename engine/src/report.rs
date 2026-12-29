@@ -271,7 +271,7 @@ impl DistinguishedName {
                     } else {
                         asn1_tag_name(tag)
                     },
-                    raw_value_hex: hex(raw),
+                    raw_value_hex: Some(hex(raw)),
                 });
             }
             result.rdns.push(attributes);
@@ -576,7 +576,7 @@ impl CertificateReport {
             or_undecoded::<ExtendedKeyUsage, _>(extended_key_usage(tbs), &mut undecoded_extensions);
         Self {
             sha256: hex(&Hash::Sha256.digest(der)),
-            der_hex: hex(der),
+            der_hex: Some(hex(der)),
             serial_number: hex(tbs.serial_number.as_bytes()),
             version: tbs.version as u8 + 1,
             subject: DistinguishedName::parse(&tbs.subject),
@@ -599,7 +599,7 @@ pub(crate) fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionRepo
         .map(|e| ExtensionReport {
             oid: crate::oid::dotted(&e.extn_id),
             critical: e.critical,
-            value_der_hex: hex(e.extn_value.as_bytes()),
+            value_der_hex: Some(hex(e.extn_value.as_bytes())),
         })
         .collect()
 }
@@ -754,7 +754,7 @@ mod tests {
                 continue;
             };
             let report = CertificateReport::parse(&cert);
-            assert_eq!(report.der_hex, hex(&der), "{}", path.display());
+            assert_eq!(report.der_hex, Some(hex(&der)), "{}", path.display());
             assert_eq!(report.sha256, hex(&Hash::Sha256.digest(&der)));
             seen += 1;
         }

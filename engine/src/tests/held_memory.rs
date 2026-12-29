@@ -1026,7 +1026,7 @@ impl Room {
                 self.text(&attribute.oid);
                 attribute.value.iter().for_each(|text| self.text(text));
                 self.text(&attribute.asn1_tag);
-                self.text(&attribute.raw_value_hex);
+                self.text(attribute.raw_value_hex.as_ref().unwrap());
             }
         }
     }
@@ -1035,7 +1035,7 @@ impl Room {
         self.list(extensions, "the reported extensions");
         for extension in extensions {
             self.text(&extension.oid);
-            self.text(&extension.value_der_hex);
+            self.text(extension.value_der_hex.as_ref().unwrap());
         }
     }
 }
@@ -1063,7 +1063,7 @@ fn what_is_decoded_and_reported_holds_no_room_to_spare() {
         let certificate = crate::report::DecodedCertificate::decode(&der).unwrap();
         let report = certificate.object().report();
         let mut room = Room::default();
-        room.text(&report.der_hex);
+        room.text(report.der_hex.as_ref().unwrap());
         room.reported_name(&report.subject);
         room.reported_name(&report.issuer);
         room.reported_extensions(&report.extensions);

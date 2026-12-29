@@ -26,14 +26,17 @@ fn inspection_reports_each_format_without_verifying() {
         (inspect::cab(CAB), "cab"),
         (inspect::navx(NAVX), "navx"),
     ] {
-        let report = report.unwrap();
+        let inspection = report.unwrap();
+        assert_eq!(inspection.format().as_str(), format);
+        let report = inspection.report();
         assert_eq!(report.format.as_str(), format);
         assert!(!report.verification_performed);
         assert_eq!(report.signatures.len(), 1, "{format}");
     }
     // A tampered image still inspects: nothing is hashed or authenticated.
-    let tampered =
-        inspect::pe(include_bytes!("../../tests/fixtures/bad-image-digest.exe")).unwrap();
+    let tampered = inspect::pe(include_bytes!("../../tests/fixtures/bad-image-digest.exe"))
+        .unwrap()
+        .report();
     assert!(!tampered.verification_performed);
     assert_eq!(tampered.signatures.len(), 1);
 }

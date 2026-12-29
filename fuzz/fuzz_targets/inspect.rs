@@ -1,14 +1,22 @@
-//! The engine's inspection reports (`inspect::{pe, cms, cab, navx}`) on
-//! arbitrary bytes. Inspection projects untrusted parser values into owned
-//! reports without verifying them, so it must never panic.
+//! The engine's inspection (`inspect::{pe, cms, cab, navx}`) on arbitrary
+//! bytes, and the two reports of each signature it reads. Inspection projects
+//! untrusted parser values without verifying them, so it must never panic.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
 use rssig_engine::inspect;
 
 fuzz_target!(|data: &[u8]| {
-    let _ = inspect::pe(data);
-    let _ = inspect::cms(data);
-    let _ = inspect::cab(data);
-    let _ = inspect::navx(data);
+    for inspection in [
+        inspect::pe(data),
+        inspect::cms(data),
+        inspect::cab(data),
+        inspect::navx(data),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let _ = inspection.report();
+        let _ = inspection.report_with_der();
+    }
 });

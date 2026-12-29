@@ -67,7 +67,7 @@ fuzz_target!(|data: &[u8]| {
             let report = inspect::certificate(&certificate);
             assert_eq!(report.sha256, certificate.sha256());
             let hex: String = data.iter().map(|octet| format!("{octet:02x}")).collect();
-            assert_eq!(report.der_hex, hex);
+            assert_eq!(report.der_hex, Some(hex));
             assert_eq!(report.version, certificate.version());
             assert_eq!(report.serial_number, certificate.serial_number());
             assert_eq!(shown(&report.subject), shown(&certificate.subject()));

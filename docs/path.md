@@ -2635,7 +2635,8 @@ is present. The rejection is logged at debug level.
 ### PATH-031: A certificate report holds the bytes the certificate was decoded from
 
 A certificate object's DER (`x509::Certificate::der`), a certificate
-report's `der_hex` (`rssig parse`, `inspect::certificate`), the `pem` of
+report's `der_hex` (`inspect::certificate`), the `der` of a `parse`
+result's certificate choice, the `pem` of
 `--include certificates`, and the `sha256` computed from them, are the
 bytes the certificate was decoded from: the embedded certificate as the file
 holds it (the signer, a certificate a signature carries, a path's
@@ -2855,7 +2856,7 @@ does, in one boundary (`engine/src/universal_string.rs`):
   a report or a reader of an object gives it (`DistinguishedName`)
   names the attribute
   `asn1_tag: universal_string`, writes its text as `value` and the content
-  octets as `raw_value_hex`, and the name's `display` writes the value under
+  octets as `raw_value_hex` (in a `parse` report only when asked, INSPECT-008), and the name's `display` writes the value under
   its own tag (`2.5.4.3=#1c...`).
 - It refuses what OpenSSL refuses: a value whose length is no multiple of four
   (`ASN1_R_UNIVERSALSTRING_IS_WRONG_LENGTH`), or that holds a surrogate or a

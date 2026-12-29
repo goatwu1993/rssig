@@ -17,6 +17,13 @@ enum Format {
     Navx,
 }
 
+/// `--include`: what the result holds whole when asked.
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Include {
+    /// The DER of each part, as hex.
+    Der,
+}
+
 #[derive(clap::Args)]
 pub(super) struct Args {
     #[arg(required = true)]
@@ -26,6 +33,9 @@ pub(super) struct Args {
     /// Input structure: signed PE/CAB/NAVX, or standalone DER CMS SignedData.
     #[arg(long, value_enum, default_value = "pe")]
     format: Format,
+    /// Add the octets of each part to the result, as hex: `der`, its DER.
+    #[arg(long, value_enum)]
+    include: Vec<Include>,
 }
 
 pub(super) fn execute(args: Args) -> Result<(Value, u8)> {
@@ -34,11 +44,20 @@ pub(super) fn execute(args: Args) -> Result<(Value, u8)> {
         CommandName::Parse,
         args.files,
         &args.limits,
-        |_, bytes| match args.format {
-            Format::Pe => inspect::pe(bytes),
-            Format::Cms => inspect::cms(bytes),
-            Format::Cab => inspect::cab(bytes),
-            Format::Navx => inspect::navx(bytes),
+        |_, bytes| {
+            let inspection = match args.format {
+                Format::Pe => inspect::pe(bytes),
+                Format::Cms => inspect::cms(bytes),
+                Format::Cab => inspect::cab(bytes),
+                Format::Navx => inspect::navx(bytes),
+            };
+            inspection.map(|inspection| {
+                if args.include.contains(&Include::Der) {
+                    inspection.report_with_der()
+                } else {
+                    inspection.report()
+                }
+            })
         },
         |file, file_hex, parse| {
             ParseFileResult::Success(ParseFileSuccess::new(file, parse).with_file_hex(file_hex))

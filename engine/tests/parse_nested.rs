@@ -492,6 +492,7 @@ fn inspect_unsigned(
         &der(0xa1, choices),
         &[0x31, 0],
     ]))
+    .map(|inspection| inspection.report_with_der())
 }
 
 /// INSPECT-002: an opaque certificate choice is read with 32 values inside each
@@ -539,10 +540,12 @@ fn inspection_reports_what_it_does_not_judge_as_the_file_holds_it() {
     const VALUE: &[u8] = &[0x30, 3, 2, 1, 5];
     let report = inspect_unsigned(VALUE, &[], VALUE).unwrap();
     let cms = &report.signatures[0];
-    assert_eq!(cms.version_der, "020163");
+    assert_eq!(cms.version, Some(99));
+    assert_eq!(cms.version_der.as_deref(), Some("020163"));
     assert_eq!(cms.content_der.as_deref(), Some("3003020105"));
-    assert_eq!(cms.revocation_choices_der, ["3003020105"]);
-    assert!(cms.signer_infos_der.is_empty());
+    assert_eq!(cms.revocation_choices.len(), 1);
+    assert_eq!(cms.revocation_choices[0].tag, 0x30);
+    assert_eq!(cms.revocation_choices[0].der.as_deref(), Some("3003020105"));
     assert!(cms.inspection.signers.is_empty());
 }
 
@@ -612,6 +615,35 @@ fn signed_by(info: &[u8], signer: &[u8]) -> Vec<u8> {
     ])
 }
 const UNKNOWN_CONTENT: &[u8] = &[6, 3, 42, 3, 4];
+
+/// INSPECT-008: a revocation choice is not decoded, so one with a
+/// certificate's octets does not stand for the certificate a nested signature
+/// carries.
+#[test]
+#[cfg(feature = "verify-core")]
+fn a_revocation_choice_does_not_stand_for_a_certificate() {
+    const CERTIFICATE: &[u8] = include_bytes!("../../tests/fixtures/root.der");
+    let signed = |field: u8, signer: &[u8]| {
+        content_info(&[
+            &[2, 1, 1],
+            &der(0x31, UNKNOWN),
+            &der(0x30, UNKNOWN_CONTENT),
+            &der(field, CERTIFICATE),
+            &der(0x31, signer),
+        ])
+    };
+    let inner = signed(0xa0, &signer_info(KEY, &[], &[]));
+    // Microsoft's nested-signature attribute, 1.3.6.1.4.1.311.2.4.1.
+    let oid = [6, 10, 43, 6, 1, 4, 1, 130, 55, 2, 4, 1];
+    let nested = der(0x30, &[oid.as_slice(), &der(0x31, &inner)].concat());
+    let file = signed(0xa1, &signer_info(KEY, &[], &nested));
+    let report = rssig_engine::inspect::cms(&file).unwrap().report();
+    let outer = &report.signatures[0];
+    let nested = &outer.inspection.signers[0].children[0];
+    let choice = &nested.cms.as_ref().unwrap().certificate_choices[0];
+    assert_eq!(choice.sha256, outer.revocation_choices[0].sha256);
+    assert!(choice.certificate.is_some());
+}
 
 /// The encapContentInfo of a TSTInfo with these fields after its genTime.
 fn tst_info(optional: &[u8]) -> Vec<u8> {

@@ -2968,6 +2968,8 @@ fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
         [
             std::ffi::OsString::from("rssig"),
             "parse".into(),
+            "--include".into(),
+            "der".into(),
             fixtures
                 .join("good-intermediate-explicit-false.exe")
                 .into_os_string(),
@@ -2984,11 +2986,9 @@ fn a_certificate_report_holds_the_bytes_the_certificate_was_decoded_from() {
     assert_eq!(choices.len(), 2);
     for (index, choice) in choices.iter().enumerate() {
         assert_eq!(choice["der"], hex(&held[index]));
-        reported(
-            &choice["certificate"],
-            &held[index],
-            &format!("parsed choice {index}"),
-        );
+        let certificate = &choice["certificate"];
+        assert_eq!(certificate["sha256"], digest(&held[index]));
+        assert_eq!(choice["sha256"], certificate["sha256"]);
     }
 }
 
@@ -3930,15 +3930,14 @@ fn parse_refuses_a_certificate_over_a_limit() {
         Scratch::new("certificate-limit"),
         parsed.signature().unwrap(),
     );
-    // At the cap the certificate is read, and its report is over the 8 MiB the
-    // command writes (LIMIT-007).
+    // At the cap the certificate is read and reported.
     for (octets, details) in [
-        (1 << 20, serde_json::json!({ "resource": "report_bytes" })),
+        (1 << 20, None),
         (
             (1 << 20) + 1,
-            serde_json::json!({
+            Some(serde_json::json!({
                 "resource": "certificate_name_bytes", "limit": 1048576, "used": 0, "requested": 1048577
-            }),
+            })),
         ),
     ] {
         // ContentInfo, [0], SignedData, certificates, the first one's
@@ -3946,15 +3945,23 @@ fn parse_refuses_a_certificate_over_a_limit() {
         let cms = replaced(signed, &[1, 0, 3, 0, 0, 3], &name(octets));
         let file = scratch.0.join(format!("{octets}.p7b"));
         std::fs::write(&file, cms).unwrap();
-        let output = run_fixture(file.to_str().unwrap(), &["parse", "--format", "cms"]);
-        assert_eq!(output.exit_code, 1, "{octets}");
-        let error = output.failure();
-        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{octets}");
-        for (key, value) in details.as_object().unwrap() {
-            assert_eq!(&error.details[key], value, "{octets}, {key}");
-        }
-        let limit = details["resource"] == "certificate_name_bytes";
-        assert_eq!(error.stage == Stage::Cms, limit, "{octets}");
+        let arguments = ["rssig", "parse", "--format", "cms", file.to_str().unwrap()];
+        let mut stdout = Vec::new();
+        let exit = rssig::cli::run(arguments, &mut stdout).unwrap();
+        let json: Value = serde_json::from_slice(&stdout).unwrap();
+        let result = &json["results"][0];
+        let Some(details) = details else {
+            assert_eq!(exit, 0, "{octets}");
+            let choice = &result["signatures"][0]["certificate_choices"][0];
+            let issuer = &choice["certificate"]["issuer"]["rdns"][0][0]["value"];
+            assert_eq!(issuer.as_str().unwrap().len(), octets - 25);
+            continue;
+        };
+        assert_eq!(exit, 1, "{octets}");
+        let error = &result["error"];
+        assert_eq!(error["code"], "resource_limit_exceeded", "{octets}");
+        assert_eq!(error["stage"], "cms", "{octets}");
+        assert_eq!(error["details"], details, "{octets}");
     }
 }
 

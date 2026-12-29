@@ -1155,7 +1155,7 @@ fn absent_parse_report_values_are_omitted_and_read_back() {
     // A detached CMS holding nested ones: no content, no algorithm parameters,
     // no TSTInfo, and a nested child without a countersigner or a time.
     let bytes = include_bytes!("../../tests/fixtures/parse-nested.der");
-    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap());
+    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap().report_with_der());
     let cms = &json["signatures"][0];
     absent(&cms["inspection"], "tst_info");
     let child = &cms["inspection"]["signers"][0]["children"][0];
@@ -1169,7 +1169,7 @@ fn absent_parse_report_values_are_omitted_and_read_back() {
     assert!(child.cms.is_some() && child.countersigner.is_none() && child.parsed_time.is_none());
 
     let bytes = include_bytes!("../../tests/fixtures/parse-nested-depth8.der");
-    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap());
+    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap().report_with_der());
     let cms = &json["signatures"][0];
     absent(cms, "content_der");
     absent(&cms["digest_algorithms"][0], "parameters_der");
@@ -1183,7 +1183,7 @@ fn absent_parse_report_values_are_omitted_and_read_back() {
     // An RFC 3161 timestamp: a time without a fraction, a TSTInfo, no cms child
     // of a countersignature.
     let bytes = include_bytes!("../../tests/fixtures/parse-rfc3161.der");
-    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap());
+    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap().report_with_der());
     let child = &json["signatures"][0]["inspection"]["signers"][0]["children"][0];
     assert_eq!(child["kind"], "rfc3161");
     absent(&child["parsed_time"], "fractional_seconds");
@@ -1198,7 +1198,7 @@ fn absent_parse_report_values_are_omitted_and_read_back() {
     assert!(time.fractional_seconds.is_none());
 
     let bytes = include_bytes!("../../tests/fixtures/parse-countersignature.der");
-    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap());
+    let (json, back) = read_back(&rssig_engine::inspect::cms(bytes).unwrap().report_with_der());
     let child = &json["signatures"][0]["inspection"]["signers"][0]["children"][0];
     assert_eq!(child["kind"], "pkcs9_countersignature");
     absent(child, "cms");
@@ -1211,7 +1211,7 @@ fn absent_parse_report_values_are_omitted_and_read_back() {
 
     // A certificate choice that is not X.509 has no decoded certificate.
     let bytes = include_bytes!("../../tests/fixtures/good-pe-certificate-choice.exe");
-    let (json, back) = read_back(&rssig_engine::inspect::pe(bytes).unwrap());
+    let (json, back) = read_back(&rssig_engine::inspect::pe(bytes).unwrap().report_with_der());
     let choices = &json["signatures"][0]["certificate_choices"];
     assert_eq!(choices[2]["tag"], 161);
     absent(&choices[2], "certificate");
