@@ -411,7 +411,7 @@ fn an_open_task_a_milestone_lists_waits_only_for_tasks_it_lists() {
 #[cfg(unix)]
 #[test]
 fn the_status_script_counts_a_milestone_from_the_tree() {
-    use std::{ffi::OsStr, os::unix::fs::PermissionsExt, process::Command};
+    use std::{ffi::OsStr, process::Command};
     let top = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("repository-status-{}", std::process::id()));
     let _remove = crate::Scratch::new(&top);
@@ -711,8 +711,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
     );
     let stub = |name: &str, script: &str| {
         let path = top.join(name);
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::stand_in(&path, script);
         path
     };
     let failing = stub("gh-fails", "#!/bin/sh\nexit 1\n");
@@ -783,7 +782,7 @@ fn the_status_script_counts_a_milestone_from_the_tree() {
 #[cfg(unix)]
 #[test]
 fn the_status_script_lists_each_scheduled_fuzz_run_until_it_is_handled() {
-    use std::{ffi::OsStr, os::unix::fs::PermissionsExt, process::Command};
+    use std::{ffi::OsStr, process::Command};
     let top = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("repository-status-fuzz-{}", std::process::id()));
     let _remove = crate::Scratch::new(&top);
@@ -884,8 +883,7 @@ fn the_status_script_lists_each_scheduled_fuzz_run_until_it_is_handled() {
     std::fs::write(top.join("artifacts.txt"), "shrink 17\nshrink 99\n").unwrap();
     let stub = |name: &str, script: &str| {
         let path = top.join(name);
-        std::fs::write(&path, script).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::stand_in(&path, script);
         path
     };
     // The artifact the script asks for is the one the workflow uploads: under

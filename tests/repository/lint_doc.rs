@@ -157,9 +157,7 @@ fn lock(dir: &Path) {
 /// An executable shell script at `dir/name`.
 #[cfg(unix)]
 fn program(dir: &Path, name: &str, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
-    write(dir, name, &format!("#!/bin/sh\n{body}\n"));
-    std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::stand_in(&dir.join(name), &format!("#!/bin/sh\n{body}\n"));
 }
 
 /// The script on the workspace in `dir`, building under `target`, as a caller

@@ -60,7 +60,6 @@ fn the_workflow_makes_the_report_the_script_reads() {
 #[cfg(unix)]
 mod on_a_branch {
     use std::{
-        os::unix::fs::PermissionsExt,
         path::PathBuf,
         process::{Command, Output},
     };
@@ -230,9 +229,8 @@ mod on_a_branch {
             // Not written again while another run may start it.
             let path = self.top.join("gh");
             if std::fs::read(&path).ok().as_deref() != Some(gh.as_bytes()) {
-                write(&path, gh);
+                crate::stand_in(&path, gh);
             }
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
             let mut command = Command::new("bash");
             command
                 .arg(root().join("scripts/pr-check.sh"))
@@ -679,14 +677,13 @@ mod on_a_branch {
         let awk = String::from_utf8(found.stdout).unwrap();
         // The text checks alone pass `awk` a variable.
         let shim = branch.top.join("bin/awk");
-        write(
+        crate::stand_in(
             &shim,
             &format!(
                 "#!/bin/sh\n[ \"$1\" != -v ] || exit 2\nexec {} \"$@\"\n",
                 awk.trim()
             ),
         );
-        std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o755)).unwrap();
         let mut path = shim.parent().unwrap().as_os_str().to_owned();
         path.push(":");
         path.push(std::env::var_os("PATH").unwrap());
@@ -1409,9 +1406,7 @@ mod on_a_branch {
                 "#!/bin/sh\ncase \"$*\" in {pattern}) exit 129 ;; esac\n\
                  PATH=\"${{PATH#*:}}\" exec {tool} \"$@\"\n"
             );
-            write(&bin.join(tool), &script);
-            let mode = std::fs::Permissions::from_mode(0o755);
-            std::fs::set_permissions(bin.join(tool), mode).unwrap();
+            crate::stand_in(&bin.join(tool), &script);
             let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
             let (code, printed) = rebase.run(&[
                 ("PR_CHECK_RENUMBERED", PAIR),
@@ -1640,8 +1635,7 @@ mod on_a_branch {
         branch.git(&["reset", "-q", "--hard", "HEAD~1"]);
         // An amend that fails is said, with the way back.
         let hook = branch.work.join(".git/hooks/pre-commit");
-        write(&hook, "#!/bin/sh\nexit 1\n");
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::stand_in(&hook, "#!/bin/sh\nexit 1\n");
         let (code, printed) = branch.rename("CRL-T005");
         assert_eq!(code, Some(1), "{printed}");
         assert!(printed.contains("git reset --hard"), "{printed}");

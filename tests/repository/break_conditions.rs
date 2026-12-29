@@ -2300,14 +2300,12 @@ fn quick_tests_share_a_run_and_slow_ones_have_their_own() {
 /// A run past its time fails, and nothing in its process group runs on.
 #[test]
 fn a_run_without_an_end_is_ended_with_what_it_started() {
-    use std::os::unix::fs::PermissionsExt;
     let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("break-conditions-end-{}", std::process::id()));
     let _remove = crate::Scratch::new(&scratch);
     let program = scratch.join("program");
     let run = |text: &str| {
-        put(&program, format!("#!/bin/sh\n{text}\n").as_bytes()).unwrap();
-        std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+        crate::stand_in(&program, &format!("#!/bin/sh\n{text}\n"));
         let second = Duration::from_secs(1);
         passes(&program, &scratch, &["a"], 7, None, second)
     };
@@ -2441,14 +2439,12 @@ fn the_copy_holds_the_files_of_the_checkout_and_nothing_else() {
 /// already did.
 #[test]
 fn the_first_to_fail_is_run_by_itself_once() {
-    use std::os::unix::fs::PermissionsExt;
     let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("break-conditions-first-{}", std::process::id()));
     let _remove = crate::Scratch::new(&scratch);
     let program = scratch.join("program");
-    let text = b"#!/bin/sh\necho \"$*\" >> ran\ncase \"$*\" in *b*) exit 1;; esac\n";
-    put(&program, text).unwrap();
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    let text = "#!/bin/sh\necho \"$*\" >> ran\ncase \"$*\" in *b*) exit 1;; esac\n";
+    crate::stand_in(&program, text);
     let first = |tests: &[(&str, u64)]| {
         let tests: Vec<Test> = tests
             .iter()
@@ -2488,13 +2484,11 @@ fn the_first_to_fail_is_run_by_itself_once() {
 /// there, and finds the copy's own.
 #[test]
 fn a_run_reaches_no_repository_around_the_copy() {
-    use std::os::unix::fs::PermissionsExt;
     let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("break-conditions-around-{}", std::process::id()));
     let _remove = crate::Scratch::new(&scratch);
     let program = scratch.join("program");
-    put(&program, b"#!/bin/sh\ncd ./$4 && git rev-parse\n").unwrap();
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    crate::stand_in(&program, "#!/bin/sh\ncd ./$4 && git rev-parse\n");
     let tree = scratch.join("tree");
     put(&tree.join("inside/file"), b"").unwrap();
     put(&scratch.join("target/tmp/file"), b"").unwrap();

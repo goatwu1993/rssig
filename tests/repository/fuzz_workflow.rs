@@ -736,8 +736,6 @@ fn lint_problems(ci: &str, makefile: &str, dir: &Path) -> Vec<&'static str> {
 #[cfg(target_os = "linux")]
 #[test]
 fn lint_runs_clippy_on_the_fuzz_crate() {
-    use std::os::unix::fs::PermissionsExt;
-
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let ci = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
     let makefile = std::fs::read_to_string(root.join("Makefile")).unwrap();
@@ -746,8 +744,7 @@ fn lint_runs_clippy_on_the_fuzz_crate() {
     let _remove = crate::Scratch::new(&dir);
     let cargo = dir.join("cargo");
     let script = format!("#!/bin/sh\necho \"stand-in: $*\"\n[ \"$*\" != \"{FUZZ_CLIPPY}\" ]\n");
-    std::fs::write(&cargo, script).unwrap();
-    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::stand_in(&cargo, &script);
     assert_eq!(lint_problems(&ci, &makefile, &dir), Vec::<&str>::new());
 
     let step = "the Lint job does not run `make fuzz-lint` in one plain step";
