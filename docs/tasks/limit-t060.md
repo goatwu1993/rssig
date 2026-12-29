@@ -21,7 +21,7 @@ was found false for packages, for XML and for MSI in turn ([the bound](../verifi
   filled otherwise than in the rows (d).
 
 A package's payloads and XML are measured by the rows (g) of `held_memory_figures`;
-what is over them is LIMIT-T058's, and an MSI's directory is LIMIT-T059's.
+what is over them is LIMIT-T058's, and an MSI's directory by the rows (i).
 
 ## What to do
 
