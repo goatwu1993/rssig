@@ -202,7 +202,7 @@ const ENCODED: [(&str, &str, usize); 20] = [
     ),
     // Names of an extension, where no value is re-tagged.
     (
-        "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::load",
+        "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::load_as",
         "<RdnSequence as Encode>::to_der",
         1,
     ),
@@ -260,7 +260,7 @@ const ENCODED: [(&str, &str, usize); 20] = [
     ),
     // The parameters of an algorithm or a key.
     (
-        "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::load",
+        "trust::loaded_crl::<impl at engine/src/trust/loaded_crl.rs>::load_as",
         "<AlgorithmIdentifier<Any> as Encode>::to_der",
         1,
     ),

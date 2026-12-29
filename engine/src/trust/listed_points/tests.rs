@@ -207,6 +207,17 @@ fn no_name_of_too_many_relative_points_is_expanded() {
     }
 }
 
+/// `crls`, each in a store's Arc of its own, as `cache` loads and numbers them.
+fn loaded_by(cache: &TrustCache, crls: &[Vec<u8>]) -> Result<Vec<LoadedCrl>> {
+    let crls: Vec<Arc<[u8]>> = crls.iter().map(|crl| crl[..].into()).collect();
+    cache.applicable_crls(&crls, |_| true)
+}
+
+/// The CRL `der`, as the first of a cache of its own.
+fn numbered(der: &[u8]) -> Result<LoadedCrl> {
+    Ok(loaded_by(&TrustCache::default(), &[der.to_vec()])?.remove(0))
+}
+
 /// What a certificate and a CRL say of each other, asked twice, as a
 /// fresh reading of both says it.
 fn assert_as_fresh(crl: &LoadedCrl, cert: &DecodedCertificate, named: &str) -> Coverage {
@@ -355,7 +366,7 @@ fn scoped() -> Vec<LoadedCrl> {
         .map(|value| vec![point(&value)])
         .chain([vec![]])
         .map(|extensions| crl_under(&forge::name("X"), 2, extensions, |_| {}))
-        .map(|der| LoadedCrl::load(&der).unwrap())
+        .map(|der| numbered(&der).unwrap())
         .collect()
 }
 
@@ -417,7 +428,7 @@ fn every_committed_signer_is_judged_as_a_fresh_reading_judges_it() {
                 }
             }
         } else if name.ends_with(".crl")
-            && let Ok(crl) = LoadedCrl::load(&fixture(&name))
+            && let Ok(crl) = numbered(&fixture(&name))
             && !matches!(crl.scope().point, IssuingPoint::Absent)
         {
             crls.push((name, crl));
@@ -478,7 +489,7 @@ fn a_name_of_too_many_relative_points_is_asked_for_as_openssl_asks() {
                        refused: bool| {
         let extensions = scope.iter().map(|value| point(value)).collect();
         let der = crl_under(&x, 2, extensions, |_| {});
-        let crl = LoadedCrl::load(&der).unwrap();
+        let crl = numbered(&der).unwrap();
         for _ in 0..2 {
             let coverage = cert.scope().coverage(cert, &crl, end_entity);
             assert_eq!(coverage.too_many, refused, "{what}");
@@ -591,7 +602,7 @@ fn one_of_too_many_relative_points_never_decides() {
     let expanded = [&x[2..], &forge::name("sub")[2..]].concat();
     let sub = full_name(&[tlv(0xa4, &tlv(0x30, &expanded))]);
     let der = crl_under(&x, 2, vec![point(&tlv(0x30, &sub))], |_| {});
-    let crl = LoadedCrl::load(&der).unwrap();
+    let crl = numbered(&der).unwrap();
     for (count, decides) in [(15, true), (16, false)] {
         let mut points = vec![listed(&[sub.clone(), vec![0x81, 2, 6, 0x40]])];
         points.push(listed(&[relative("sub")]));
@@ -978,7 +989,7 @@ fn a_shared_name_is_found_at_every_place_of_both_lists() {
             let held = names("l", count, at, kind);
             let point_names = names("s", scoped, scoped_at, kind);
             let scope = point(&tlv(0x30, &full_name(&point_names)));
-            let crl = LoadedCrl::load(&crl_under(&x, 2, vec![scope], |_| {})).unwrap();
+            let crl = numbered(&crl_under(&x, 2, vec![scope], |_| {})).unwrap();
             let shares = at < count && scoped_at < scoped;
             for (what, extension) in [
                 ("one point", listing(&[listed(&[full_name(&held)])])),
@@ -1006,8 +1017,8 @@ fn a_shared_name_is_found_at_every_place_of_both_lists() {
 /// What a verification keeps of a certificate, but for its decoded form
 /// and its report, is bounded by it: at most eight times its octets,
 /// whatever its names, those the path builder keeps of it (`TrustCache`)
-/// included; and two small entries for each CRL it was judged by, one of
-/// them only for a CRL with an issuingDistributionPoint, however often. Each input is the most of one kind of name found, on a
+/// included; and four octets for each CRL with an issuingDistributionPoint it was
+/// judged by, however often. Each input is the most of one kind of name found, on a
 /// certificate as long as one can be, but for the relative ones.
 #[test]
 fn no_certificate_keeps_more_than_eight_times_its_octets() {
@@ -1088,10 +1099,7 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
             "{form}: {octets}"
         );
         assert!(!cert.scope().points_unreadable(&cert), "{form}");
-        let crls: Vec<_> = partitions(&issuer, CRLS)
-            .iter()
-            .map(|crl| LoadedCrl::load(crl).unwrap())
-            .collect();
+        let crls = loaded_by(&TrustCache::default(), &partitions(&issuer, CRLS)).unwrap();
         for _ in 0..3 {
             for crl in &crls {
                 cert.scope().coverage(&cert, crl, true);
@@ -1104,7 +1112,9 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
         std::println!("{form}: {kept} octets kept of {octets}, {names} by the path builder");
         assert!(kept <= 8 * octets, "{form}: {kept} of {octets}");
         assert!(kept > octets / 4, "{form}: {kept} of {octets}");
-        assert_eq!(met, crls.len(), "{form}");
+        // Of the partitions alone, in room that doubles.
+        assert_eq!(cert.scope().answered().len(), CRLS, "{form}");
+        assert_eq!(met, CRLS.next_power_of_two(), "{form}");
     }
     // Two names as long as they can be, on one that does not encode to its
     // bytes, as it writes `critical FALSE` out.
@@ -1120,7 +1130,7 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
     std::println!("two long names: {kept} octets kept of {octets}, {names} by the path builder");
     assert!(names > 2 * octets, "{names} of {octets}");
     assert!(kept <= 6 * octets + 1_024, "{kept} of {octets}");
-    const { assert!(CertificateScope::PER_CRL <= 64) };
+    const { assert!(CertificateScope::PER_CRL == 4) };
 }
 
 /// Runs each of `rows` in a process of its own, this test run again for it
@@ -1359,7 +1369,7 @@ fn long_name_otherwise(rdns: usize) -> Vec<u8> {
 
 /// Every search of a verification, and every path it offers, asks the
 /// same of the certificates on it: only the first encodes their names
-/// again, hashes them and compares them with a CRL's issuer, and prepares a
+/// again, hashes them and digests them for a CRL's issuer, and prepares a
 /// name, the path builder's included (`Names`).
 #[test]
 fn a_path_certificates_names_are_read_once_for_every_path_and_search() {
@@ -1379,15 +1389,16 @@ fn a_path_certificates_names_are_read_once_for_every_path_and_search() {
             // it is self-issued; the same and its subject, for the CRLs
             // that may apply, of each issuer; the root's two. Each but the
             // root is hashed; each issuer encoded whole; the key of each
-            // and of the root read; each but the root compared
-            // with every CRL, the partitions, the full one and the root's.
+            // and of the root read; the issuer digested of each but the
+            // root, and of every CRL, the partitions, the full one and the
+            // root's, which are then compared by those digests.
             let once = if search == 0 {
                 [
                     3 + 4 * paths + 2,
                     1 + paths,
                     paths,
                     paths + 1,
-                    (1 + paths) * (CRLS + 2),
+                    1 + paths + CRLS + 2,
                 ]
             } else {
                 [0; 5]
@@ -1802,4 +1813,212 @@ fn path_name_figures() {
     }
     let rows: Vec<&dyn Fn()> = rows.iter().map(|row| &**row).collect();
     each_in_its_own_process("trust::listed_points::tests::path_name_figures", &rows);
+}
+
+/// LIMIT-T078: what a certificate keeps of its issuer's CRLs is 4 KB at most,
+/// beside a store of any number of them, as of those one search checks the first
+/// 1,024 alone (LIMIT-012): over several searches, under two keys of the
+/// issuer's name, and on the path of another certificate's CRL signer. No other counter ends a search here.
+#[test]
+fn a_certificate_keeps_at_most_1024_answers() {
+    use crate::verify::budget::Counter;
+    const FIRST: u8 = 2;
+    const SECOND: u8 = 4;
+    const OTHER: u8 = 5;
+    const SIGNER: u8 = 6;
+    let decoded = |cert: forge::Cert| DecodedCertificate::decode(&cert.der()).unwrap();
+    let x = forge::name("X");
+    let partitions = |key: fn(usize) -> u8| -> Vec<Vec<u8>> {
+        let scope = |n: usize| point(&tlv(0x30, &full_name(&[uri(&format!("http://a/{n}"))])));
+        (0..1_100)
+            .map(|n| crl_under(&x, key(n), vec![scope(n)], |_| {}))
+            .collect()
+    };
+    // `Y`'s CRL is signed by another key of its name, whose certificate `X`
+    // issued: that one is judged on a CRL signer's path, and is a signer of the
+    // file's too.
+    let naming = extension("2.5.29.35", &tlv(0x30, &tlv(0x80, &[SIGNER; 4])));
+    let of_y = crl_under(&forge::name("Y"), SIGNER, vec![naming], |_| {});
+    let of_r = crl_under(&forge::name("R"), 3, vec![], |_| {});
+    let signers = [
+        decoded(forge::Cert::leaf("first", 1, "X", FIRST)),
+        decoded(forge::Cert::leaf("second", 1, "X", SECOND)),
+        decoded(forge::Cert::leaf("third", 1, "Y", OTHER)),
+        decoded(
+            forge::Cert::leaf("Y", SIGNER, "X", FIRST).with(forge::subject_key_identifier(SIGNER)),
+        ),
+    ];
+    let mut held: Vec<_> = [("X", FIRST), ("X", SECOND), ("Y", OTHER)]
+        .map(|(name, key)| decoded(forge::Cert::ca(name, key, "R", 3)))
+        .into();
+    held.push(signers[3].clone());
+    // The CRLs of the first key alone, and of the two in turn.
+    let one: fn(usize) -> u8 = |_| FIRST;
+    let two: fn(usize) -> u8 = |n| [FIRST, SECOND][n % 2];
+    for (key, most) in [(one, 1_024), (two, 512)] {
+        // Certificates that no other store's CRLs judged.
+        let signers = signers
+            .each_ref()
+            .map(|cert| DecodedCertificate::decode(cert.der()).unwrap());
+        let mut held = held.clone();
+        held[3] = signers[3].clone();
+        let mut crls = partitions(key);
+        crls.extend([of_y.clone(), of_r.clone()]);
+        let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+        let store = store(&forge::Cert::ca("R", 3, "R", 3).der(), &crls);
+        let budget = Budget {
+            crypto: Counter::new("crypto_operations", usize::MAX),
+            ..Budget::default()
+        };
+        // Each order, so that each is judged with every count of checks left.
+        for at in [2, 0, 1, 3, 3, 1, 0, 2] {
+            let error = searched(&store, &signers[at], &held, None, &budget).unwrap_err();
+            let resource = error.details.get("resource");
+            assert_eq!(
+                resource,
+                Some(&"crl_signature_checks".into()),
+                "{at}: {error:?}"
+            );
+            for (at, cert) in signers.iter().enumerate() {
+                let (_, room) = cert.scope().kept();
+                let kept = room * CertificateScope::PER_CRL;
+                assert!(kept <= 4_096, "{at}: {kept} octets");
+                let answered = cert.scope().answered();
+                assert!(answered.iter().all(|number| *number < 1_024), "{at}");
+            }
+        }
+        // The one of `X`'s first key, and the CRL signer.
+        for at in [0, 3] {
+            assert_eq!(signers[at].scope().answered().len(), most, "{at}");
+        }
+    }
+}
+
+/// LIMIT-T078: of a CRL without an issuingDistributionPoint a certificate
+/// keeps nothing: neither what it says, nor that its issuer is another.
+#[test]
+fn a_certificate_keeps_nothing_of_a_crl_without_a_point() {
+    let (root, leaf, issuers) = chain_under(&forge::name("X"), PATHS, &[]);
+    let whole = |issuer: &str, key: u8| {
+        let marked = move |n: u16| extension("1.2.3.4", &tlv(4, &n.to_be_bytes()));
+        let issuer = forge::name(issuer);
+        (0..150).map(move |n| crl_under(&issuer, key, vec![marked(n)], |_| {}))
+    };
+    let crls = whole("X", 2).chain(whole("R", 3)).collect();
+    let store = all_paths_offered(&root, PATHS, crls);
+    searched(&store, &leaf, &issuers, None, &Budget::default()).unwrap();
+    for cert in issuers.iter().chain([&leaf]) {
+        assert_eq!(cert.scope().kept().1, 0);
+    }
+}
+
+/// LIMIT-T078: a cache gives no number twice, whatever a store holds from one
+/// search to the next, and also where a CRL does not load; it gives a CRL its
+/// number once.
+#[test]
+fn a_number_is_never_used_again() {
+    let cache = TrustCache::default();
+    let der = |n: u8| crl_under(&forge::name("X"), n, vec![], |_| {});
+    let held: Vec<Arc<[u8]>> = (1..5).map(|n| der(n)[..].into()).collect();
+    let copy: Arc<[u8]> = held[0].to_vec().into();
+    let garbage: Arc<[u8]> = [0x30, 0][..].into();
+    let numbers = |crls: &[&Arc<[u8]>]| -> Result<Vec<u32>> {
+        let crls: Vec<Arc<[u8]>> = crls.iter().map(|crl| Arc::clone(crl)).collect();
+        let loaded = cache.applicable_crls(&crls, |_| true)?;
+        Ok(loaded
+            .iter()
+            .map(|crl| crl.number.as_ref().unwrap().at)
+            .collect())
+    };
+    let first = numbers(&[&held[0], &held[1]]).unwrap();
+    // One that grew before what it held, one that lost a CRL and one that
+    // cannot be read.
+    let grown = numbers(&[&held[2], &held[0], &held[1]]).unwrap();
+    assert!(numbers(&[&garbage]).is_err());
+    let last = numbers(&[&held[3], &copy, &held[1]]).unwrap();
+    assert_eq!(grown[1..], first);
+    assert_eq!(last[2], first[1]);
+    let all = BTreeSet::from([first[0], first[1], grown[0], last[0], last[1]]);
+    assert_eq!(all.len(), 5, "{first:?} {grown:?} {last:?}");
+}
+
+/// LIMIT-T078: an answer is of the CRL a cache numbered so, and is read for
+/// none of another cache, nor for one without a number.
+#[test]
+fn an_answer_of_another_cache_is_not_read() {
+    let x = forge::name("X");
+    let named = |name: &str| {
+        let scope = point(&tlv(0x30, &full_name(&[uri(name)])));
+        crl_under(&x, 2, vec![scope], |_| {})
+    };
+    let (_, cert, _) = chain_under(&x, 1, &[listing(&[point_of(uri("http://a/"))])]);
+    let (own, other) = (named("http://a/"), named("http://b/"));
+    let (first, second) = (numbered(&own).unwrap(), numbered(&other).unwrap());
+    let at = |crl: &LoadedCrl| crl.number.as_ref().map(|number| number.at);
+    assert_eq!((at(&first), at(&second)), (Some(0), Some(0)));
+    let (alone, other_alone) = (
+        LoadedCrl::load(&own).unwrap(),
+        LoadedCrl::load(&other).unwrap(),
+    );
+    assert_eq!(at(&alone), None);
+    for _ in 0..2 {
+        for (crl, says) in [
+            (&first, true),
+            (&second, false),
+            (&alone, true),
+            (&other_alone, false),
+            (&first, true),
+            (&other_alone, false),
+        ] {
+            let coverage = cert.scope().coverage(&cert, crl, true);
+            assert_eq!((coverage.authority, coverage.covers), (Some(says), says));
+        }
+    }
+    assert_eq!(cert.scope().answered(), [0]);
+}
+
+/// LIMIT-T078: every answer reads back as it was kept, in either role and in
+/// both, at the first number and the last that has room. The CRL after that
+/// has none, and is matched each time.
+#[test]
+fn a_kept_answer_reads_back() {
+    let mut all = Vec::new();
+    for authority in [None, Some(false), Some(true)] {
+        for covers in [false, true] {
+            for too_many in [false, true] {
+                all.push(Coverage {
+                    authority,
+                    covers,
+                    too_many,
+                });
+            }
+        }
+    }
+    let codes: BTreeSet<u32> = all.iter().map(|coverage| coverage.code()).collect();
+    assert_eq!(codes.len(), 12);
+    assert!(!codes.contains(&0));
+    assert_eq!(Coverage::of_code(0), None);
+    let numbers = Numbers::default();
+    let first = numbers.next().unwrap();
+    numbers.0.set((1 << 24) - 1);
+    let last = numbers.next().unwrap();
+    assert_eq!((first.at, last.at), (0, 0xff_ffff));
+    assert!(numbers.next().is_none() && numbers.next().is_none());
+    for signer in &all {
+        for ca in &all {
+            let mut answers = Answers::default();
+            // The later number first: the list is sorted.
+            for (number, signer, ca) in [(&last, signer, ca), (&first, ca, signer)] {
+                assert_eq!(answers.find(number, true), None);
+                answers.keep(number, true, *signer);
+                assert_eq!(answers.find(number, false), None);
+                answers.keep(number, false, *ca);
+            }
+            assert_eq!(answers.kept.len(), 2);
+            for (number, signer, ca) in [(&last, signer, ca), (&first, ca, signer)] {
+                assert_eq!(answers.find(number, true), Some(*signer));
+                assert_eq!(answers.find(number, false), Some(*ca));
+            }
+        }
+    }
 }

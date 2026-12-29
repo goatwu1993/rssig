@@ -140,6 +140,15 @@ impl CanonicalName {
         NameDigest(crate::crypto::Hash::Sha256.digest(&self.octets()))
     }
 
+    /// Its digests, which tell how it compares with another name without
+    /// reading either again.
+    pub(super) fn digests(&self) -> NameDigests {
+        NameDigests {
+            name: self.digest(),
+            octets: crate::crypto::Hash::Sha256.digest(&self.der),
+        }
+    }
+
     /// The octets it holds, for a test that bounds them.
     #[cfg(test)]
     pub(super) fn kept(&self) -> usize {
@@ -158,6 +167,21 @@ impl CanonicalName {
 /// long as a certificate (LIMIT-T048).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) struct NameDigest(Vec<u8>);
+
+/// A name's digests: as names match, and of its DER alone (LIMIT-T078).
+pub(super) struct NameDigests {
+    pub(super) name: NameDigest,
+    /// The SHA-256 of its DER.
+    pub(super) octets: Vec<u8>,
+}
+
+#[cfg(test)]
+impl NameDigests {
+    /// The octets it holds, for a test that bounds them.
+    pub(super) fn kept(&self) -> usize {
+        self.name.0.capacity() + self.octets.capacity()
+    }
+}
 
 /// Octet strings to look others up in, sorted, in one run: one CRL or one
 /// certificate can have as many names as it is long, and a box for each would

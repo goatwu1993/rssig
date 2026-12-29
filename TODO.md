@@ -110,7 +110,7 @@ that.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs). What LIMIT-012 leaves to it:
-  [Order of work](docs/tasks/limit-t027.md#order-of-work). Waits for LIMIT-T078.
+  [Order of work](docs/tasks/limit-t027.md#order-of-work). Waits for LIMIT-T068.
   Its bound must cover path-search time: with only `reports` left, a package of 250 KB (60 signatures spending the name-constraint subtrees over
   250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
   `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
@@ -120,9 +120,6 @@ that.
 - [ ] **LIMIT-T076** fix: Fail a verification whose CRL signer's search met the depth limit, whatever failure it kept.
   A newer CRL's entry is missed (LIMIT-011): `standing()` (`crl_signer.rs`) asks only for the failure kept, and one on
   the signer's path that ranks above the depth (61, PATH-025), such as a CA's unknown critical extension, hides it.
-- [ ] **LIMIT-T078** fix: Keep what a CRL says of a certificate in 4 octets.
-  A certificate judged on a path keeps up to 120 octets for each CRL, so 64 RDP signers beside a library caller's
-  1,000 CRLs pass the memory bound. Detail in [limit-t078.md](docs/tasks/limit-t078.md).
 - [ ] **LIMIT-T043** fix: Return signature objects from the library, and print only the answer from `verify`.
   Step 4 of the redesigned result ([limit-t043.md](docs/tasks/limit-t043.md)): the report types it replaces go.
   Of errors it still owes: `details` private, the outcomes out of `error`, a CRL by four fields, and the certificate objects in place of
