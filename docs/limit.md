@@ -39,7 +39,7 @@ Entries are numbered from most to least important, in the tiers of [CRL decision
 | [LIMIT-002](#limit-002-the-engines-store-retains-at-most-64-crls-and-a-body-past-that-is-not-loaded) | The engine's store retains at most 64 CRLs, and a body past that is not loaded | CRL count | Decided | acceptance |
 | [LIMIT-003](#limit-003-a-verification-examines-at-most-64-signatures-and-timestamps) | A verification examines at most 64 signatures and timestamps | Reports | Decided | acceptance |
 | [LIMIT-004](#limit-004-a-nested-signature-is-verified-to-depth-eight-and-a-deeper-one-is-malformed) | A nested signature is verified to depth eight, and a deeper one is malformed | Nesting | Observed | acceptance |
-| [LIMIT-001](#limit-001-a-path-search-stops-at-its-own-limits) | A path search stops at its own limits | Path search | Observed | acceptance |
+| [LIMIT-001](#limit-001-a-path-search-stops-at-its-own-limits) | A path search stops at its own limits | Path search | Decided | acceptance |
 | [LIMIT-005](#limit-005-an-input-is-read-up-to-its-byte-limits-before-its-format-is-detected) | An input is read up to its byte limits, before its format is detected | Host input | Observed | acceptance |
 | [LIMIT-006](#limit-006-a-command-names-at-most-128-files-and-loads-a-bounded-store) | A command names at most 128 files and loads a bounded store | Host input | Observed | acceptance |
 | [LIMIT-007](#limit-007-a-result-is-kept-only-within-the-report-limits) | A result is kept only within the report limits | Host report | Observed | acceptance |
@@ -98,19 +98,21 @@ Each signer's nested Authenticode signatures (SpcNestedSignature: CMS-013) are v
 
 ### LIMIT-001: A path search stops at its own limits
 
-One path search stops at the first of 100 signature checks, 200,000 issuers tried (path-build calls) and 250,000 name-constraint subtrees read (`MAX_SIGNATURE_CHECKS`, `MAX_PATH_BUILD_CALLS`, `MAX_NAME_CONSTRAINT_COMPARISONS` in `engine/src/trust/rssig_path/mod.rs`). The failure is `certificate_chain_invalid` at `certificate_chain`, reported as PATH-026 reports it, ranked below every other failure (PATH-025) but deciding whenever it stops the search. It is one signature's own failure, which `--signatures any` sets aside (POLICY-013).
+One path search stops at the first of 100 signature checks, 262,144 issuers tried (path-build calls) and 250,000 name-constraint subtrees read (`MAX_SIGNATURE_CHECKS`, `MAX_PATH_BUILD_CALLS`, `MAX_NAME_CONSTRAINT_COMPARISONS` in `engine/src/trust/rssig_path/mod.rs`). The failure is `certificate_chain_invalid` at `certificate_chain`, reported as PATH-026 reports it, ranked below every other failure (PATH-025) but deciding whenever it stops the search. It is one signature's own failure, which `--signatures any` sets aside (POLICY-013).
 
 No search takes from another's limits, and the searches of a verification are not counted: a signature or a timestamp makes one, an RDP signer one for each usage tried (LIMIT-010), and each CRL signer tried at most one (LIMIT-011). So the 64 reports bound them (LIMIT-003).
 
-The checks of CRL signatures are LIMIT-012's, the depth PATH-024's, and the policy trees' nodes and steps PATH-029's.
+rssig counts the issuers tried alone. Bouncy Castle's nodes include the target and a certificate already on the path, so its 262,144 are at most 262,143 issuers, and fewer where a certificate comes back.
 
-- **Status:** Observed
-- **Decided by:** —
+CRL signatures are LIMIT-012's, the depth PATH-024's, and a policy tree's nodes and steps PATH-029's; those 100,000 steps are a departure, which neither reference has.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #324 (2026-12-16, LIMIT-T030, option C: Bouncy Castle's 262,144 in place of webpki's 200,000 issuers, the 100 signature checks, the 250,000 subtrees and the policy steps staying as the search's own). It accepts a file whose search finds a path after more than 200,000 issuers
 - **Pins:** acceptance
 - **Sources:**
-  - webpki 0.103.16 `verify_cert.rs`, `Budget::default`: the values rssig's builder was matched against. The path differential's second search stops at them too.
-  - Bouncy Castle bounds one path build by a count of nodes visited, 262,144 (bc-java e03fee0b `PKIXCertPathBuilderSpi.java:101`, checked at `:142`), and gives each build its own. OpenSSL 3a3f1356 tries no second path and has no count for a search: it bounds the name constraints of one certificate, names times subtrees, at 2^20 (`crypto/x509/v3_ncons.c:252`, `:296-297`) and one policy tree at 1,000 nodes (`crypto/x509/pcy_tree.c:25`, `:181`).
-- **Unit tests:** `a_search_stops_after_its_path_build_calls`, `a_search_stops_after_its_signature_checks`, `a_search_stops_after_its_name_constraint_comparisons`, `a_hostile_chain_stops_at_its_path_build_calls`, `a_search_makes_a_path_build_call_for_each_issuer_it_tries` and `a_search_counts_the_name_constraint_subtrees_it_reads` (`engine/src/trust/rssig_path/tests.rs`).
+  - webpki 0.103.16 `verify_cert.rs`, `Budget::default`: the signature checks and subtrees; its 200,000 path-build calls are a predicted difference (`PathBuildCalls`).
+  - Bouncy Castle bounds one path build by 262,144 nodes (bc-java e03fee0b `PKIXCertPathBuilderSpi.java:101`; `:142`, `++nodesVisited > maxNodes`, before the loop check of `:152`). OpenSSL 3a3f1356 tries no second path; it bounds one certificate's names times subtrees at 2^20 (`crypto/x509/v3_ncons.c:252`, `:296-297`) and one policy tree at 1,000 nodes (PATH-029).
+- **Unit tests:** `a_search_stops_after_its_path_build_calls`, `a_search_stops_after_its_signature_checks`, `a_search_stops_after_its_name_constraint_comparisons`, `a_hostile_chain_stops_at_its_path_build_calls`, `a_search_past_webpkis_path_build_calls_goes_on_to_its_own`, `a_searchs_path_build_calls_end_after_the_last_allowed`, `a_search_makes_a_path_build_call_for_each_issuer_it_tries` and `a_search_counts_the_name_constraint_subtrees_it_reads` (`engine/src/trust/rssig_path/tests.rs`), `a_search_past_webpkis_path_build_calls_is_compared_with_the_prediction` (`engine/src/trust/differential/tests.rs`), `a_search_tries_262144_issuers_and_no_more` (`tests/cli/certificate_paths.rs`).
 
 ### LIMIT-005: An input is read up to its byte limits, before its format is detected
 

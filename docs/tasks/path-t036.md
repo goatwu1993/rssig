@@ -48,8 +48,8 @@ a pull request.
 - RFC 5280 section 4.2.1.10: applications "MUST be able to process name
   constraints that are imposed on the directoryName name form". OpenSSL
   (`crypto/x509/v3_ncons.c:609-627`) and Bouncy Castle
-  (`PKIXNameConstraintValidator.java`) do. A research subagent read that they
-  differ on a constraint with an empty name; compare them there first.
+  (`PKIXNameConstraintValidator.java`) do. They may differ on a constraint
+  with an empty name; compare them there first.
 
 ## The work
 
@@ -66,7 +66,8 @@ a pull request.
   constraints are rejected": it changes with the rule.
 - `good-intermediate-behind-repeated-decoys.exe` (PATH-T049) relies on its
   self-issued decoys counting against the real intermediate's pathLen 0 to
-  stay under the signature-check limit. Re-derive it.
+  stay under the signature-check limit. Re-derive it and
+  `good-intermediate-behind-nine-decoys.exe` (LIMIT-001).
 - webpki keeps its rules, so each is a new predicted difference of the path
   differential.
 - Move the rows this fixes: x509-limbo `pathlen::self-issued-certs-pathlen`,

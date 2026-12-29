@@ -42,6 +42,9 @@ candidate that has no authorityKeyIdentifier, or an empty one, and a candidate w
 `PredictedDifference::of_key_identifiers`. Two more are how the search finds
 an issuer: names are compared as OpenSSL compares them (PATH-037), and a
 candidate that does not read counts only where it is named (PATH-044). The
+last is a limit: a search tries 262,144 issuers, where webpki tries 200,000
+(LIMIT-001), told by the calls rssig's search made
+(`PredictedDifference::of_build_calls`). The
 test-only `Prediction`
 builder reads and searches with each undone, and the path differential
 compares webpki with it wherever a search meets one.
@@ -155,15 +158,17 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 ### Limits
 
 Named constants in `engine/src/trust/rssig_path/mod.rs`, with the values
-the builder was matched against. The three that end a search are
+the builder was matched against; `MAX_PATH_BUILD_CALLS` is Bouncy Castle's
+instead. The three that end a search are
 [LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits);
-the depth is PATH-024. They are each one search's own ceiling, kept because
-the path differential's second search stops at them too. What one search offers rssig's check is LIMIT-T013.
+the depth is PATH-024. They are each one search's own ceiling. The path
+differential's second search stops at them too, but for the path-build calls,
+of which webpki allows 200,000: a predicted difference (`PathBuildCalls`). What one search offers rssig's check is LIMIT-T013.
 
 | Limit | Value | Effect | Matched against webpki 0.103.16 |
 | --- | --- | --- | --- |
 | `MAX_SIGNATURE_CHECKS` | 100 | ends the search | `verify_cert.rs`, `Budget::default` (`signatures`) |
-| `MAX_PATH_BUILD_CALLS` | 200,000 | ends the search | `verify_cert.rs`, `Budget::default` (`build_chain_calls`) |
+| `MAX_PATH_BUILD_CALLS` | 262,144 | ends the search | `verify_cert.rs`, `Budget::default` (`build_chain_calls`), 200,000 there (`WEBPKI_PATH_BUILD_CALLS`) |
 | `MAX_NAME_CONSTRAINT_COMPARISONS` | 250,000 | ends the search | `verify_cert.rs`, `Budget::default` (`name_constraint_comparisons`) |
 | `MAX_INTERMEDIATES` | 6 | rejects the candidate (rank 61), PATH-024 | `verify_cert.rs`, `MAX_SUB_CA_COUNT` |
 

@@ -387,6 +387,7 @@ impl Chain {
             usage: self.usage,
             algorithms: crate::crypto::ALGORITHMS,
             tally: &budget.tally,
+            build_calls: None,
         };
         let recording = differential::Recording::default();
         let offered = Cell::new(0);
@@ -1636,11 +1637,13 @@ fn counted(
 
 /// LIMIT-T036: a search reads (parses) each candidate once, however many
 /// path-build calls try it as an issuer. `hostile()` runs the search to its
-/// path-build limit, 200,000 calls over twelve candidates; reading every
-/// candidate at every call, as the search did, read them 389,648 times. The
-/// search reads twelve. Every parse of a certificate while it runs, the
+/// path-build limit over twelve candidates; reading every candidate at every
+/// call, as the search did, read them 389,648 times when the limit was 200,000
+/// calls. The search reads twelve. Every parse of a certificate while it runs, the
 /// signer's, the root's and the differential's own included, is a few for
-/// each certificate of the chain, wherever in the search it is made.
+/// each certificate of the chain, wherever in the search it is made: eight
+/// each at most, and one more each with two of the signer for the prediction,
+/// which this search, past webpki's limit, is compared with (LIMIT-001).
 #[test]
 #[cfg(feature = "std")]
 fn a_search_reads_each_candidate_once() {
@@ -1652,7 +1655,7 @@ fn a_search_reads_each_candidate_once() {
         });
     });
     assert_eq!(read, 12);
-    assert!(parsed <= 8 * 14, "{parsed} certificates parsed");
+    assert!(parsed <= 9 * 14 + 2, "{parsed} certificates parsed");
 }
 
 /// LIMIT-T036: a search whose signer is issued by a root reads no candidate.
@@ -1953,6 +1956,24 @@ fn repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate() {
     assert!(budget.tally.issuers.get() < MAX_PATH_BUILD_CALLS);
 }
 
+/// The certificates of the PE fixture `file` under the root of the core
+/// fixtures: its signer, the first, and every other as a candidate.
+fn held(file: &[u8]) -> Chain {
+    let pe = crate::parse::Pe::parse(file).unwrap();
+    let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
+    let mut held = sd
+        .certificate_choices()
+        .iter()
+        .map(|choice| choice.as_der().to_vec());
+    Chain {
+        signer: held.next().unwrap(),
+        candidates: held.collect(),
+        roots: vec![include_bytes!("../../../../tests/fixtures/root.der").to_vec()],
+        time: 1_800_000_000,
+        usage: forge::CODE_SIGNING,
+    }
+}
+
 /// PATH-032, PATH-T049: the same premise on the fixture's own certificates
 /// (which carry key identifiers the forged ones do not): offered every
 /// embedded certificate after the signer as a candidate, as `builder_candidates`
@@ -1960,24 +1981,10 @@ fn repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate() {
 /// intermediate, the last of them.
 #[test]
 fn the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate() {
-    let pe = crate::parse::Pe::parse(include_bytes!(
+    let chain = held(include_bytes!(
         "../../../../tests/fixtures/good-intermediate-behind-repeated-decoys.exe"
-    ))
-    .unwrap();
-    let sd = crate::parse::SignedData::parse(pe.signature().unwrap()).unwrap();
-    let held: Vec<Vec<u8>> = sd
-        .certificate_choices()
-        .iter()
-        .map(|choice| choice.as_der().to_vec())
-        .collect();
-    assert_eq!(held.len(), 18);
-    let chain = Chain {
-        signer: held[0].clone(),
-        candidates: held[1..].to_vec(),
-        roots: vec![include_bytes!("../../../../tests/fixtures/root.der").to_vec()],
-        time: 1_800_000_000,
-        usage: forge::CODE_SIGNING,
-    };
+    ));
+    assert_eq!(chain.candidates.len(), 17);
     let budget = Budget::default();
     chain.fails_in(&budget, PathError::MaximumPathBuildCallsExceeded);
     assert_eq!(budget.tally.issuers.get(), MAX_PATH_BUILD_CALLS);
@@ -2007,6 +2014,82 @@ fn a_hostile_chain_stops_at_its_path_build_calls() {
     let budget = Budget::default();
     hostile().fails_in(&budget, PathError::MaximumPathBuildCallsExceeded);
     assert_eq!(budget.tally.issuers.get(), MAX_PATH_BUILD_CALLS);
+}
+
+/// A signer whose real issuer, last of the candidates, stands behind nine
+/// decoy issuers of its name, each with a key of its own, the ninth with the
+/// pathLenConstraint `ninth`: the forged form of the fixtures
+/// `good-intermediate-behind-nine-decoys.exe` (2) and
+/// `bad-intermediate-behind-nine-free-decoys.exe` (none).
+pub(in crate::trust) fn nine_decoys(ninth: Option<u8>) -> (Forged, Vec<Forged>) {
+    // pathLen 0, as the fixtures' intermediate: below a decoy it is refused
+    // before any signature is checked.
+    let ca = |key, issuer, issuer_key, path_len| {
+        let mut ca = Forged::ca("x", key, issuer, issuer_key);
+        ca.extensions = Some(vec![
+            forge::basic_constraints(true, path_len),
+            forge::subject_key_identifier(key),
+            forge::authority_key_identifier(issuer_key),
+        ]);
+        ca
+    };
+    let mut issuers: Vec<Forged> = (20..28).map(|key| ca(key, "x", key, None)).collect();
+    issuers.push(ca(28, "x", 28, ninth));
+    issuers.push(ca(40, "root", 1, Some(0)));
+    (Forged::leaf("publisher", 3, "x", 40), issuers)
+}
+
+/// LIMIT-001: a search that tries more issuers than webpki's 200,000 and
+/// fewer than the limit reaches the issuer it tries last, and one that would
+/// try more than 262,144 stops there, before it.
+#[test]
+fn a_search_past_webpkis_path_build_calls_goes_on_to_its_own() {
+    assert_eq!(MAX_PATH_BUILD_CALLS, 262_144);
+    let forged = |ninth| {
+        let (leaf, issuers) = nine_decoys(ninth);
+        let refs: Vec<&Forged> = issuers.iter().collect();
+        Chain::new(&leaf, &refs, &Forged::ca("root", 1, "root", 1))
+    };
+    for within in [
+        forged(Some(2)),
+        held(include_bytes!(
+            "../../../../tests/fixtures/good-intermediate-behind-nine-decoys.exe"
+        )),
+    ] {
+        let budget = Budget::default();
+        match within.run_in(&budget, &|_| Ok(())) {
+            Outcome::Accepted(path, _) => assert_eq!(path, [9]),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(budget.tally.issuers.get(), 240_403);
+    }
+    for over in [
+        forged(None),
+        held(include_bytes!(
+            "../../../../tests/fixtures/bad-intermediate-behind-nine-free-decoys.exe"
+        )),
+    ] {
+        let budget = Budget::default();
+        over.fails_in(&budget, PathError::MaximumPathBuildCallsExceeded);
+        assert_eq!(budget.tally.issuers.get(), 262_144);
+    }
+}
+
+/// LIMIT-001: the 262,144th issuer is tried and the next is not; a search
+/// that reads as webpki does stops after webpki's 200,000.
+#[test]
+fn a_searchs_path_build_calls_end_after_the_last_allowed() {
+    for (reading, allowed) in [(Reading::Rssig, 262_144), (Reading::Webpki, 200_000)] {
+        let mut limits = Limits::of(reading);
+        for _ in 0..allowed {
+            assert_eq!(limits.build(), Ok(()));
+        }
+        assert_eq!(
+            limits.build(),
+            Err(PathError::MaximumPathBuildCallsExceeded)
+        );
+        assert_eq!(limits.build_calls_made(reading), allowed);
+    }
 }
 
 #[test]
@@ -4340,6 +4423,7 @@ fn ends(sought: &Sought<'_>, candidates: &Candidates<'_>, budget: &Budget<'_>) -
                 usage: forge::CODE_SIGNING,
                 algorithms,
                 tally: &budget.tally,
+                build_calls: None,
             };
             Rssig::search(&signer, &anchors, candidates, &request, &check)
         }

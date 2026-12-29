@@ -967,6 +967,17 @@ search reaches it; a configured root is never judged
 PATH-044's `UnreadCandidate` is any search with a candidate that does not read:
 the prediction counts it at every step, as webpki does
 (`a_candidate_that_does_not_read_is_compared_with_the_prediction`).
+LIMIT-001's `PathBuildCalls` is told by what rssig's search did, not by what it
+was given: it made more than webpki's 200,000 path-build calls, of the 262,144
+rssig allows (`differential::counted` takes the number from the search, and
+`PredictedDifference::of_build_calls` judges it). Whether rssig's search then
+accepted, failed otherwise or stopped at its own limit, webpki must stop as the
+prediction does, at 200,000
+(`a_search_past_webpkis_path_build_calls_is_compared_with_the_prediction`).
+Where that is a search's only difference, the prediction itself must stop there
+and offer first what rssig's search did, so a search that spends calls webpki
+does not need still panics
+(`a_search_that_need_not_pass_webpkis_path_build_calls_differs`).
 
 **The report's predicted difference (PATH-026, PATH-T044).** webpki's error
 for `required_eku_not_found` holds only the arcs its decoder read, so its

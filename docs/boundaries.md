@@ -210,7 +210,7 @@ full CRL alone still clears it
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
 decided otherwise on purpose (the predicted differences: PATH-022, PATH-023,
-PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045); its rules, and the entries that own
+PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001); its rules, and the entries that own
 them, are in [path builder](path-builder.md). A root's or intermediate's nameConstraints
 with neither subtree list, or a list with no subtree, fails every path it
 is on, and a dNSName constraint with a leading period fails a path where a

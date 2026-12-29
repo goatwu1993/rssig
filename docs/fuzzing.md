@@ -143,9 +143,11 @@ maximum input, which libFuzzer would cut short
 (`every_seed_fixture_over_the_fuzz_input_limit_is_excluded` fails when such a
 fixture is not listed). `limit-containers-65.msixbundle` (204 KB) and
 `bad-wsh-markup.wsf` (4 MiB) are listed for their size. `good-intermediate-behind-repeated-decoys.exe` is listed for the
-timeout (PATH-T049): it drives the path search through about 98,000 of its 200,000
+timeout (PATH-T049): it drives the path search through about 98,000 of its 262,144
 path-build calls (LIMIT-001; `engine/src/tests/path_limit_certificates.rs` counts 98,241 for one copy of each decoy), a fraction of a second in a release build, and timed out
-`verify_trusted` in CI. The fixture stays in the spec suite. Before it seeds,
+`verify_trusted` in CI. `good-intermediate-behind-nine-decoys.exe` (240,403
+calls) and `bad-intermediate-behind-nine-free-decoys.exe` (all 262,144) are
+listed for the same. Each fixture stays in the spec suite. Before it seeds,
 the script also deletes from every existing `fuzz/corpus/<target>/` each file
 whose bytes equal a listed fixture, whatever its name, because CI restores a
 cached corpus (`.github/workflows/fuzz.yml`, "Restore the accumulated corpus")

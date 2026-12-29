@@ -277,7 +277,7 @@
       "file": "good-intermediate-behind-repeated-decoys.exe",
       "sha256": "c900d87b55a624c4378e03e07c51994273153450f49b98128c81e39dd4eea9a8",
       "bytes": 8640,
-      "description": "good-intermediate.exe with eight decoy issuers, each held twice as byte-identical copies, between its signer and its intermediate. A decoy is a self-issued CA of the intermediate's name with a key of its own, so the builder tries it as the signer's issuer and, below it, the other decoys; the real intermediate is last in the file. Were every copy a candidate, the search would try 2^depth times the paths of one copy of each and stop at the path-build limit (200,000 calls, LIMIT-001) before the intermediate; the copies are one candidate (PATH-032), so it reaches the intermediate and the chain verifies. With the copies as candidates again (the dedupe of `builder_candidates` removed) rssig fails it `certificate_chain_invalid` for the limit; `repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate` (`engine/src/trust/rssig_path/tests.rs`), `the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate` pin that for the same search. The fixture stays under the signature-check limit only because the real intermediate's pathLen 0 refuses it below a self-issued decoy (PATH-T036).",
+      "description": "good-intermediate.exe with eight decoy issuers, each held twice as byte-identical copies, between its signer and its intermediate. A decoy is a self-issued CA of the intermediate's name with a key of its own, so the builder tries it as the signer's issuer and, below it, the other decoys; the real intermediate is last in the file. Were every copy a candidate, the search would try 2^depth times the paths of one copy of each and stop at the path-build limit (262,144 calls, LIMIT-001) before the intermediate; the copies are one candidate (PATH-032), so it reaches the intermediate and the chain verifies. With the copies as candidates again (the dedupe of `builder_candidates` removed) rssig fails it `certificate_chain_invalid` for the limit; `repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate` (`engine/src/trust/rssig_path/tests.rs`), `the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate` pin that for the same search. The fixture stays under the signature-check limit only because the real intermediate's pathLen 0 refuses it below a self-issued decoy (PATH-T036).",
       "generator": "engine/src/tests/path_limit_certificates.rs::regenerate_path_limit_certificate_fixtures",
       "paired_good": "good-intermediate.exe",
       "cases": [
@@ -285,6 +285,34 @@
       ],
       "tests": [
         "certificate_paths::repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit"
+      ]
+    },
+    {
+      "file": "good-intermediate-behind-nine-decoys.exe",
+      "sha256": "551bf8de3fec239fec28826087a31ac5581774c3a7bb585612b6d89ee589d4f9",
+      "bytes": 5832,
+      "description": "good-intermediate.exe with nine decoy issuers, once each, between its signer and its intermediate: the eight of good-intermediate-behind-repeated-decoys.exe and a ninth of the same kind, a self-issued CA of the intermediate's name with a key of its own, whose pathLenConstraint is 2, so it stands on a path above at most two issuers. The real intermediate is last in the file, and the search reaches it with its 240,403rd path-build call: within the 262,144 of LIMIT-001 and past webpki 0.103.16's 200,000. `a_search_past_webpkis_path_build_calls_goes_on_to_its_own` (`engine/src/trust/rssig_path/tests.rs`) pins the count, on this file's certificates and on forged ones. The fixture stays under the signature-check limit only because the real intermediate's pathLen 0 refuses it below a self-issued decoy, and under the path-build limit only because the ninth decoy's 2 counts self-issued issuers (PATH-T036). The paired bad file is bad-intermediate-behind-nine-free-decoys.exe.",
+      "generator": "engine/src/tests/path_limit_certificates.rs::regenerate_path_limit_certificate_fixtures",
+      "paired_good": "good-intermediate.exe",
+      "cases": [
+        "limit-001-a-search-of-240403-issuers-verifies"
+      ],
+      "tests": [
+        "certificate_paths::a_search_tries_262144_issuers_and_no_more"
+      ]
+    },
+    {
+      "file": "bad-intermediate-behind-nine-free-decoys.exe",
+      "sha256": "58df21e1c2dde8f6be8b5a6e0de213ee9fd41931327c0fbfeed62ec9d0f128b4",
+      "bytes": 5832,
+      "description": "good-intermediate-behind-nine-decoys.exe with no pathLenConstraint on the ninth decoy, so it may stand anywhere on a path: the search would make 339,859 path-build calls to reach the real intermediate, last in the file, and stops after 262,144 (LIMIT-001). The image and CMS signatures are valid, and the chain through the intermediate is too, so the limit alone refuses the file: certificate_chain_invalid at certificate_chain with details.failure path_build_limit.",
+      "generator": "engine/src/tests/path_limit_certificates.rs::regenerate_path_limit_certificate_fixtures",
+      "paired_good": "good-intermediate-behind-nine-decoys.exe",
+      "cases": [
+        "limit-001-a-search-of-more-than-262144-issuers-is-refused"
+      ],
+      "tests": [
+        "certificate_paths::a_search_tries_262144_issuers_and_no_more"
       ]
     },
     {

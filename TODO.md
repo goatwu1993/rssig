@@ -151,9 +151,6 @@ that.
   A `path` names each certificate by its object's digest, which is the one the verification makes of it once
   (`DecodedCertificate::object`), with revocation checked or not. Left: a test that counts the digests made without revocation;
   [limit-t065.md](docs/tasks/limit-t065.md) has the count that opened the task.
-- [ ] **LIMIT-T030** fix: Bound the issuers one path search tries by Bouncy Castle's 262,144 nodes.
-  Owner decision (PR #324): in place of LIMIT-001's 200,000 issuers; its other limits stay (2026-12-16, option C).
-  Detail in [limit-t030.md](docs/tasks/limit-t030.md).
 - [ ] **LIMIT-T031** fix: Read nested signatures on the primary signature only, as osslsigncode and jsign do.
   Owner decision (PR #324): one inside a nested signature fails the file (2026-12-16, option B).
   Detail in [limit-t031.md](docs/tasks/limit-t031.md).
@@ -186,7 +183,6 @@ that.
   (PATH-T027), and each revocation-checked one every certificate's DER in
   `PathState::outcomes`; webpki's signature-check limit is the only
   bound, and no test pins it (found in PR #144 review).
-  Waits for LIMIT-T030, which decides what bounds one search.
 - [ ] **LIMIT-T010** docs: Say that a supplied store may exceed the retained-byte cap.
   The comment in `Retrieval::request` and the "Combined trust evidence" row of
   `docs/crl-retrieval.md` still say the store holds at most 32 MiB; since
@@ -1126,8 +1122,8 @@ that.
   Where a search has a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044,
   PATH-045), `compare_predicted` compares webpki with the prediction only, so rssig's own
   result there is compared with nothing, even when no predicted rule fired in
-  it. Record which predicted rules rssig's search hit, and require its result
-  to equal the prediction's when none did. Found in PR #275's review.
+  it (LIMIT-001's alone holds it to webpki's limit). Record which predicted rules rssig's search hit,
+  and require its result to equal the prediction's when none did. Found in PR #275's review.
 - [ ] **PATH-T063** fix: Decide whether an MSIX/AppX signer without an EKU is accepted on a chain free of EKUs (owner decision).
   MSIX/AppX keep rejecting one; accepting accepts more, so ask first. Detail
   in [path-t063.md](docs/tasks/path-t063.md).
