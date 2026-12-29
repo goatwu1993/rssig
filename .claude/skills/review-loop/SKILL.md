@@ -13,12 +13,8 @@ rounds: the session that owns the pull request decides by "Stop".
 
 ## Who reviews
 
-A subagent that did not write the change (the Agent tool, on Opus):
-
-| The change | `effort` |
-|---|---|
-| product code (`engine/src`, `src`; not comments or unit tests), its dependencies and features, a case, a fixture, an entry that pins acceptance, a move in CI's verdict report, or anything else that can move a verdict | `high` |
-| all else | `low`; unsure: `high` |
+A subagent that did not write the change (the Agent tool), on Opus at `effort`
+`low`, whatever the change (owner, 2026-12-29).
 
 A change that adds, rewrites or trims more than five decision entries:
 several such reviewers at once, one for each five entries or part of five, at
@@ -46,7 +42,7 @@ they are one review and one ledger row, whose Reviewer cell says how many.
      `git log -1 --format=%B`. Never a fix alone, or what changed since;
    - the description, its ledger included, and the task's entry and document,
      or the owner's request;
-   - these orders: run `/code-review` at the table's effort (`/code-review low` or `high`), then read the whole diff and the message;
+   - these orders: run `/code-review low`, then read the whole diff and the message;
      try `must_not_change` first; check each `covers` against its answer, or that its option loosens no check;
      look for the fuzz target of each new parser or public function given untrusted input, and hold to the code each line of `fuzz/entry-points.txt` that is new or whose function or target changed;
      read the head's checks and CI's verdict report before you report; run no complete suite.

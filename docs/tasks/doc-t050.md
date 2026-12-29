@@ -35,8 +35,8 @@ or changes sentences about the code, or opens a task:
   the tasks, documents and pull requests it names, sentence by sentence, with
   the reader told to report a sentence that is false, that holds without the
   exception the code makes, or that names something the tree does not have;
-- by whom: a subagent that did not write the change. PR #385 used a smaller
-  model than the round's reviewer; the task's session says which, and why;
+- by whom: a subagent that did not write the change, on the model and effort
+  take-task, "The work", gives;
 - where the rule lives: the `review-loop` skill's "Before a review", which adds
   a check and changes neither who decides, the review nor what merges
   (AGENTS.md, "Ask the owner first"). The harness's version rises with it

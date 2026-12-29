@@ -81,7 +81,9 @@ the owner first":
 
 ## 5. The work
 
-AGENTS.md, "Code", gives the order. Before every later push, after the amend:
+AGENTS.md, "Code", gives the order. An agent you start for any part of the task
+runs on Opus at low effort (owner, 2026-12-29). Before every later push, after
+the amend:
 
 1. `make quick`
 2. the tests the commit adds or edits, and those of the code it edits
