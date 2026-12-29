@@ -162,7 +162,7 @@ and `value()` (tag/length excluded). It retains the CMS OCTET STRING or legacy A
 wrapper. Detached CMS returns `None`. The same opaque view represents attribute
 values, including nested signatures and timestamps; recursive inspection is opt-in through `SignedData::inspect`. The existing `content_der()` and `signer_infos()` APIs retain their
 behavior. In particular, envelope parsing can succeed while explicit structured
-signer parsing fails. The parse CLI reports both raw signer DER and bounded recursive metadata by default.
+signer parsing fails. The parse CLI reports bounded recursive metadata, and raw signer DER under `--include der`.
 
 `SignedData::inspect(bytes, &mut InspectionBudget::default())` returns an
 `InspectedCms` tree containing the envelope, structured `InspectedSigner` values,
@@ -324,6 +324,7 @@ rssig parse --format pe application.exe
 rssig parse --format cms signature.p7s
 rssig parse --format cab setup.cab
 rssig parse --format navx extension.navx
+rssig parse --include der application.exe
 ```
 
 The default format is signed PE. `--format cms` selects a standalone DER
@@ -351,24 +352,28 @@ Each signature envelope contains:
 
 | Field | Meaning |
 | --- | --- |
-| `version_der` | Original DER INTEGER, encoded as lowercase hex. |
+| `version` | The SignedData's version; left out when it is over 64 bits. |
+| `version_der`* | Its original DER INTEGER. |
 | `content_type` | Content-type OID in dotted notation. |
-| `content_der` | Original encoded inner content; left out for detached CMS. |
-| `digest_algorithms` | Ordered entries with `oid`, original `der`, and `parameters_der` (hex; left out when the algorithm has no parameters). Unknown algorithms are preserved. |
-| `certificate_choices` | Ordered entries with the ASN.1 `tag`, original `der`, and `certificate` metadata for X.509 choices; opaque alternatives have no `certificate` member. |
-| `revocation_choices_der` | Raw embedded revocation choices as hex strings; neither loaded into the trust store nor validated. |
-| `signer_infos_der` | Raw SignerInfo encodings as hex strings. |
+| `detached` | Whether the SignedData holds no content of its own. |
+| `content_der`* | Original encoded inner content; left out for detached CMS. |
+| `digest_algorithms` | Ordered entries with `oid` and `parameters_der`* (left out when the algorithm has no parameters). Unknown algorithms are preserved. |
+| `certificate_choices` | Ordered entries with the ASN.1 `tag`, the `sha256` of the choice's octets, those octets as `der`*, and `certificate` metadata for X.509 choices; opaque alternatives have no `certificate` member. A choice with the octets of one above it is its `tag` and `sha256` alone. |
+| `revocation_choices` | Embedded revocation choices, each with its `tag`, `sha256` and `der`*; neither loaded into the trust store nor validated. |
 | `inspection` | Required structural signer/timestamp tree described below. |
 
+A member marked * is there only under `--include der` ([INSPECT-008](inspect.md#inspect-008-a-report-writes-each-part-once-and-its-octets-only-when-asked)).
+
 `inspection` contains `signers` and `tst_info` (left out when the structure is not a TSTInfo).
-Each signer has original `der` and ordered `children`. Each child has `kind`
-(`nested`, `rfc3161`, or `pkcs9_countersignature`), `value_der`, optional `cms`
+Each signer has `der`* and ordered `children`. Each child has `kind`
+(`nested`, `rfc3161`, or `pkcs9_countersignature`), `value_der`* (not of a countersignature, whose `countersigner` has it as `der`), optional `cms`
 (a complete recursive envelope report), optional `countersigner`, and optional
 `parsed_time`. An absent value is a missing member, never `null`. Times contain
-`der`, `unix_seconds`, and `fractional_seconds` (a digit string; left out for a
+`der`*, `unix_seconds`, and `fractional_seconds` (a digit string; left out for a
 time without a fraction), never `signing_time`.
-TSTInfo reports contain `der`, `policy`, `imprint_algorithm`, `imprint`,
-`serial_number_der`, `parsed_time`, and `optional_fields_der`. All DER and
+TSTInfo reports contain `policy`, `imprint_algorithm`, `imprint`,
+`serial_number` (the octets of the INTEGER), `parsed_time`, and `optional_fields`,
+each with its `tag` and `der`*. All DER and
 imprint bytes use lowercase hex. `verification_performed` remains false.
 The CLI gives each input file one default budget for its one top-level
 signature (a PE certificate table holds one entry, PE-008). A failure of that
@@ -381,8 +386,10 @@ recognized children fail the whole file. Library callers can still use
 There is no shallow CLI mode or recursion flag.
 
 Certificate metadata uses the existing `CertificateReport` fields, including
-names/RDNs, EKUs, key usage, validity, extensions, DER, and a SHA-256 certificate
-fingerprint. A basicConstraints, keyUsage or extKeyUsage that does not decode,
+names/RDNs, EKUs, key usage, validity, extensions, and a SHA-256 certificate
+fingerprint, without `der_hex`, which the choice has as `der`*; an extension's
+`value_der_hex`* and the `raw_value_hex`* of a name attribute with a `value` are
+there only when asked for. A basicConstraints, keyUsage or extKeyUsage that does not decode,
 or is repeated, is not an error: its field is left out and `undecoded_extensions`
 names it (PATH-015). Fingerprint calculation is for identification, not signature or
 file-integrity verification. The report contains no selected chain, trust
@@ -397,7 +404,10 @@ Problem Details contract; all inputs are retained, and the first failure also
 supplies the root problem. Usage errors are plain text on stderr; help/version
 are plain text on stdout. The public report types are `ParseReport`,
 `ParsedCmsReport`, `ParsedAlgorithmReport`, `ParsedCertificateChoice`,
-`ParseFileSuccess`, and `ParseFileResult` in `rssig_engine::domain`.
+`ParsedRevocationChoice`, `ParsedOptionalField`, `ParseFileSuccess`, and `ParseFileResult` in `rssig_engine::domain`.
+In the library, `inspect::{pe, cms, cab, navx}` return an `Inspection`, whose
+`signature()` is the parser's `InspectedCms`: it borrows the file, each part with
+its octets. `report()` and `report_with_der()` make the report from it.
 
 The CLI/report adapter requires `std`; the underlying parser builds on
 `core + alloc` without CLI, native-root, or verification dependencies. See the
@@ -432,11 +442,11 @@ every choice of a file in `certificate_choices`, an opaque one without a
 `certificate` member:
 
 ```json
-{ "tag": 161, "der": "a181f730819da123..." }
+{ "tag": 161, "sha256": "7f64ea26...", "der": "a181f730819da123..." }
 ```
 
 `tag` includes the ASN.1 class and constructed bits: 160 is `[0]`, 161 is `[1]`,
-162 is `[2]`, and 163 is `[3]`. `der` is the complete original hex encoding
+162 is `[2]`, and 163 is `[3]`. `der`, under `--include der`, is the complete original hex encoding
 (abbreviated above). These entries cannot replace a missing X.509 signer or
 issuer, become trust anchors, or bypass a failed signature check.
 
@@ -447,7 +457,7 @@ certificate and a CRL decoded from DER, each with the bytes it was decoded
 from. A verification returns them ([the verification result](#the-verification-result)):
 a signer, the certificates a SignedData carries, a path, a timestamp's signer
 and the CRLs of the trust store. A caller also makes one from DER of its own,
-such as the `der_hex` of a certificate `rssig parse` reports, what
+such as the `der` of a certificate choice `rssig parse --include der` reports, what
 `VerificationError::certificate_der` gives of a certificate an error names,
 or a CRL it supplied.
 
@@ -1144,6 +1154,40 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### `parse` prints each part once, and `inspect` returns an `Inspection`
+
+A `parse` result no longer repeats the octets of a part at each level, and holds
+them only under the new `--include der`
+([INSPECT-008](inspect.md#inspect-008-a-report-writes-each-part-once-and-its-octets-only-when-asked),
+INSPECT-T007). A file refused only because its report was over a report limit
+([LIMIT-007](limit.md#limit-007-a-result-is-kept-only-within-the-report-limits))
+is reported where the shorter one fits. `verify` does not change.
+
+`inspect::{pe, cms, cab, navx}` returned a `ParseReport` and return an
+`Inspection`: `inspection.report_with_der()` is the nearest to the old report,
+and `inspection.signature()` the parsed signature itself.
+
+| Was, in the JSON and `ParsedCmsReport` | Is |
+| --- | --- |
+| `version_der` | `version`, a number, and `version_der` when asked for |
+| no `content_der` for a detached CMS | `detached` |
+| `signer_infos_der` | `inspection.signers[].der` |
+| `revocation_choices_der`, strings | `revocation_choices`, each `tag`, `sha256` and `der` |
+| `digest_algorithms[].der`, also of an `imprint_algorithm` | removed: `oid` and `parameters_der` |
+| `certificate_choices[].certificate` of a choice met before | in the choice above with its `sha256`, which every choice now has |
+| `certificate.der_hex` | `certificate_choices[].der` |
+| a countersignature's `value_der` | its `countersigner.der` |
+| `tst_info.der` | removed: the value of the token's `content_der` |
+| `tst_info.serial_number_der` | `serial_number`, the octets of the INTEGER |
+| `tst_info.optional_fields_der`, strings | `optional_fields`, each `tag` and `der` |
+
+`version_der`, `content_der`, `parameters_der`, `value_der`, every `der`, an extension's
+`value_der_hex` and the `raw_value_hex` of a name attribute with a `value` are
+there only when asked for. In Rust, `version_der`, `der`, `value_der`,
+`CertificateReport::der_hex`, `ExtensionReport::value_der_hex` and
+`NameAttribute::raw_value_hex` are `Option<String>`; `inspect::certificate`
+still fills the last three.
 
 #### A verification counts its reports alone
 

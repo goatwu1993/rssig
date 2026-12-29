@@ -1452,9 +1452,6 @@ that.
 
 ### INSPECT
 
-- [ ] **INSPECT-T007** feat: Print each part of a signature once from `parse`, and raw bytes only when asked
-  (owner decision). As LIMIT-T043 did for `verify`; a file refused only for the size of its output then passes,
-  as the owner chose on 2026-12-29. Detail in [inspect-t007.md](docs/tasks/inspect-t007.md).
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
   Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
   "missing MZ" where `verify` reports `unsupported_format` (`inspect-007-catalog-as-pe`,

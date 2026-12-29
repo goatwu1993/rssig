@@ -67,7 +67,7 @@ are the default.
 | `parse_cms` | `SignedData::parse`/`inspect`, `SignerInfo`, `Attributes`, `AlgorithmIdentifier`, `TstInfo`, `ParsedTime` | `der`, `crl` |
 | `parse_pe` | `Pe::parse`, `signature`, `authenticode_digest`, then CMS on the one blob | `exe` |
 | `parse_cab_navx` | `Cab::parse`, `Navx::parse` and their digest ranges | `cab`, `navx` |
-| `inspect` | The engine's `inspect::pe`, `cms`, `cab` and `navx` reports | `exe`, `der`, `cab`, `navx` |
+| `inspect` | The engine's `inspect::pe`, `cms`, `cab` and `navx`, and both reports of what they read | `exe`, `der`, `cab`, `navx` |
 | `parse_msi` | `Msi::parse`, metadata and content digest streaming | `msi`, `msp` |
 | `parse_appx` | `Appx::parse`, ZIP parts, content types, identities (the manifest Publisher grammar included), `BlockMap` | `msix`, `appx`, bundles |
 | `parse_appx_publisher` | The manifest Publisher grammar on raw text, through the engine's fuzzing-only `fuzz_appx_publisher`; asserts every schema's reading agrees with the comparison's and that nothing read holds a backslash or passes 8192 characters | none |

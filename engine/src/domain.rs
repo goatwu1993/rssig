@@ -770,14 +770,16 @@ pub struct NameAttribute {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<NameAttributeName>,
     /// The text, left out for a value rssig does not decode as text;
-    /// `raw_value_hex` holds it either way.
+    /// `raw_value_hex` holds it either way, but in a `parse` result that was not
+    /// asked for DER, which has it only without a `value` (INSPECT-008).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
     /// The value's ASN.1 tag, named as `docs/compatibility.md`
     /// ("ASN.1 tags") defines: `utf8_string`, `printable_string`,
     /// `context_specific_0` and so on, never a library's `Debug` text.
     pub asn1_tag: String,
-    pub raw_value_hex: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_value_hex: Option<String>,
 }
 /// The short name of a name attribute rssig knows (`NameAttribute::name`), as written in the JSON result (LIB-T016).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -979,7 +981,9 @@ pub struct BasicConstraintsReport {
 pub struct ExtensionReport {
     pub oid: String,
     pub critical: bool,
-    pub value_der_hex: String,
+    /// The value's DER; left out of a `parse` result that was not asked for it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_der_hex: Option<String>,
 }
 /// An extension the certificate report decodes (basicConstraints, keyUsage or
 /// extKeyUsage) and could not. The report's field for it is `None`, left out
@@ -1007,11 +1011,13 @@ pub enum UndecodedReason {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct CertificateReport {
-    /// SHA-256 of `der_hex`'s bytes.
+    /// SHA-256 of the bytes the certificate was decoded from.
     pub sha256: String,
     /// The bytes the certificate was decoded from, as the input holds them
-    /// (PATH-031), not the decoded certificate encoded again.
-    pub der_hex: String,
+    /// (PATH-031), not the decoded certificate encoded again; left out of a
+    /// `parse` result, whose choice has them as `der` when asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub der_hex: Option<String>,
     pub serial_number: String,
     pub version: u8,
     pub subject: DistinguishedName,
@@ -2184,17 +2190,22 @@ impl fmt::Display for InspectedFormat {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ParsedCmsReport {
-    pub version_der: String,
+    /// The SignedData's version; left out when it is over 64 bits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<u64>,
+    /// The version's DER, when asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_der: Option<String>,
     pub content_type: String,
-    /// Left out for a detached CMS (no encapsulated content).
+    /// Whether the SignedData holds no content of its own.
+    pub detached: bool,
+    /// The encapsulated content's DER, when asked for and there is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_der: Option<String>,
     pub digest_algorithms: Vec<ParsedAlgorithmReport>,
     pub certificate_choices: Vec<ParsedCertificateChoice>,
-    /// Raw, untrusted revocation choices, not validated or configured CRLs.
-    pub revocation_choices_der: Vec<String>,
-    /// Raw SignerInfo bodies; recursive metadata is separate in `inspection`.
-    pub signer_infos_der: Vec<String>,
+    /// Untrusted revocation choices, not validated or configured CRLs.
+    pub revocation_choices: Vec<ParsedRevocationChoice>,
     /// Bounded, unauthenticated recursive inspection.
     pub inspection: ParsedCmsInspection,
 }
@@ -2203,20 +2214,40 @@ pub struct ParsedCmsReport {
 #[non_exhaustive]
 pub struct ParsedAlgorithmReport {
     pub oid: String,
-    pub der: String,
+    /// The parameters' DER, when asked for; left out too for an algorithm
+    /// without parameters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parameters_der: Option<String>,
 }
 
+/// One certificate choice of a SignedData. One whose octets another
+/// certificate choice above has is its `tag` and `sha256` alone.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ParsedCertificateChoice {
     pub tag: u8,
-    pub der: String,
+    /// SHA-256 of the choice's octets.
+    pub sha256: String,
+    /// The choice's octets, when asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub der: Option<String>,
     /// Decoded metadata for X.509 choices; left out for opaque alternatives,
-    /// which remain raw DER.
+    /// which are not decoded. Its `der_hex` is left out, as `der` has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub certificate: Option<CertificateReport>,
+}
+
+/// One revocation choice of a SignedData, not decoded.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ParsedRevocationChoice {
+    pub tag: u8,
+    /// SHA-256 of the choice's octets.
+    pub sha256: String,
+    /// The choice's octets, when asked for; left out too when a revocation
+    /// choice above has the same octets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub der: Option<String>,
 }
 
 #[cfg(feature = "std")]
@@ -2405,14 +2436,19 @@ pub struct ParsedCmsInspection {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ParsedSignerInspection {
-    pub der: String,
+    /// The SignerInfo's DER, when asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub der: Option<String>,
     pub children: Vec<ParsedChildInspection>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ParsedChildInspection {
     pub kind: InspectionChildKind,
-    pub value_der: String,
+    /// The DER of the attribute's value, when asked for; left out too for a
+    /// countersignature, whose `countersigner` has it as `der`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_der: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cms: Option<Box<ParsedCmsReport>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2452,21 +2488,35 @@ impl fmt::Display for InspectionChildKind {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ParsedTimeReport {
-    pub der: String,
+    /// The time's DER, when asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub der: Option<String>,
     pub unix_seconds: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fractional_seconds: Option<String>,
 }
+/// A token's TSTInfo, whose DER is the value of the token's content.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ParsedTstInfo {
-    pub der: String,
     pub policy: String,
     pub imprint_algorithm: ParsedAlgorithmReport,
     pub imprint: String,
-    pub serial_number_der: String,
+    /// The octets of the INTEGER, as a certificate's `serial_number`.
+    pub serial_number: String,
     pub parsed_time: ParsedTimeReport,
-    pub optional_fields_der: Vec<String>,
+    /// What follows genTime, in its order: accuracy, ordering, nonce, tsa and
+    /// extensions, those the token holds.
+    pub optional_fields: Vec<ParsedOptionalField>,
+}
+/// One optional field of a TSTInfo, by its ASN.1 tag, not decoded.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct ParsedOptionalField {
+    pub tag: u8,
+    /// The field's DER, when asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub der: Option<String>,
 }
 
 /// A domain type as a detail value. These types derive `Serialize`

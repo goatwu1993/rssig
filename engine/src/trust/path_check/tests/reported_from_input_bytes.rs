@@ -74,7 +74,7 @@ fn revocation_evidence_holds_the_bytes_the_certificate_was_decoded_from() {
         assert_eq!(object.der(), certificate.der());
         assert_eq!(
             object.report().der_hex,
-            crate::domain::hex(certificate.der())
+            Some(crate::domain::hex(certificate.der()))
         );
     }
 }
@@ -133,8 +133,14 @@ fn an_intermediate_is_found_by_the_bytes_the_builder_read_and_reported_from_them
     assert_eq!(chain.len(), 3);
     assert_eq!(listed[0].der(), certificates[0].der());
     assert_eq!(listed[1].der(), certificates[1].der());
-    assert_eq!(chain[0].der_hex, crate::domain::hex(certificates[0].der()));
-    assert_eq!(chain[1].der_hex, crate::domain::hex(certificates[1].der()));
+    assert_eq!(
+        chain[0].der_hex,
+        Some(crate::domain::hex(certificates[0].der()))
+    );
+    assert_eq!(
+        chain[1].der_hex,
+        Some(crate::domain::hex(certificates[1].der()))
+    );
     assert_eq!(
         chain[1].sha256,
         crate::domain::hex(&crate::crypto::Hash::Sha256.digest(certificates[1].der()))
@@ -142,7 +148,9 @@ fn an_intermediate_is_found_by_the_bytes_the_builder_read_and_reported_from_them
     // The configured root, as configured.
     assert_eq!(
         chain[2].der_hex,
-        crate::domain::hex(include_bytes!("../../../../../tests/fixtures/root.der"))
+        Some(crate::domain::hex(include_bytes!(
+            "../../../../../tests/fixtures/root.der"
+        )))
     );
 }
 

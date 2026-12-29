@@ -9812,7 +9812,9 @@
       "command": [
         "parse",
         "--format",
-        "cms"
+        "cms",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -32804,7 +32806,9 @@
       "id": "inspect-003-pe-by-default",
       "decision": "INSPECT-003",
       "command": [
-        "parse"
+        "parse",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -32819,7 +32823,7 @@
               "verification_performed": false,
               "signatures": [
                 {
-                  "version_der": "020101",
+                  "version": 1,
                   "content_type": "1.3.6.1.4.1.311.2.1.4",
                   "digest_algorithms": [
                     {
@@ -32849,7 +32853,7 @@
                       }
                     }
                   ],
-                  "revocation_choices_der": []
+                  "revocation_choices": []
                 }
               ]
             }
@@ -32863,7 +32867,9 @@
       "id": "inspect-001-tampered-image",
       "decision": "INSPECT-001",
       "command": [
-        "parse"
+        "parse",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -32878,7 +32884,7 @@
               "verification_performed": false,
               "signatures": [
                 {
-                  "version_der": "020101",
+                  "version": 1,
                   "content_type": "1.3.6.1.4.1.311.2.1.4",
                   "digest_algorithms": [
                     {
@@ -32908,7 +32914,7 @@
                       }
                     }
                   ],
-                  "revocation_choices_der": []
+                  "revocation_choices": []
                 }
               ]
             }
@@ -32922,7 +32928,9 @@
       "id": "inspect-001-invalid-signature",
       "decision": "INSPECT-001",
       "command": [
-        "parse"
+        "parse",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -32937,7 +32945,7 @@
               "verification_performed": false,
               "signatures": [
                 {
-                  "version_der": "020101",
+                  "version": 1,
                   "content_type": "1.3.6.1.4.1.311.2.1.4",
                   "digest_algorithms": [
                     {
@@ -32967,7 +32975,7 @@
                       }
                     }
                   ],
-                  "revocation_choices_der": []
+                  "revocation_choices": []
                 }
               ]
             }
@@ -32981,7 +32989,9 @@
       "id": "inspect-004-unknown-digest-algorithm",
       "decision": "INSPECT-004",
       "command": [
-        "parse"
+        "parse",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -32996,7 +33006,7 @@
               "verification_performed": false,
               "signatures": [
                 {
-                  "version_der": "020101",
+                  "version": 1,
                   "content_type": "1.3.6.1.4.1.311.2.1.4",
                   "digest_algorithms": [
                     {
@@ -33026,7 +33036,7 @@
                       }
                     }
                   ],
-                  "revocation_choices_der": []
+                  "revocation_choices": []
                 }
               ]
             }
@@ -33040,7 +33050,9 @@
       "id": "inspect-004-attribute-certificate",
       "decision": "INSPECT-004",
       "command": [
-        "parse"
+        "parse",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -33055,7 +33067,7 @@
               "verification_performed": false,
               "signatures": [
                 {
-                  "version_der": "020101",
+                  "version": 1,
                   "content_type": "1.3.6.1.4.1.311.2.1.4",
                   "digest_algorithms": [
                     {
@@ -33075,7 +33087,7 @@
                       "der": "a181f730819da123a421301f311d301b06035504030c1472737369672074657374207075626c69736865723023a421301f311d301b06035504030c1472737369672074657374207075626c6973686572300a06082a8648ce3d04030202012a3022180f32303237303131353037353832305a180f32303237303131353038303134305a301e301c06032a030431150c13746573742d6f6e6c7920617474726962757465300a06082a8648ce3d04030203490030460221009be5a43587ec1a3989870458b9a8f717e1ec7ce253b7bee88df904d30824791a022100d00e9e5371f1628aa201593e744bf5fcdc0b5cae5d30d35240b7eca0a03b7a09"
                     }
                   ],
-                  "revocation_choices_der": []
+                  "revocation_choices": []
                 }
               ]
             }
@@ -33094,7 +33106,9 @@
       "command": [
         "parse",
         "--format",
-        "cms"
+        "cms",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -33109,7 +33123,7 @@
               "verification_performed": false,
               "signatures": [
                 {
-                  "version_der": "020101",
+                  "version": 1,
                   "content_type": "1.3.6.1.4.1.311.2.1.4",
                   "digest_algorithms": [
                     {
@@ -33139,7 +33153,7 @@
                       }
                     }
                   ],
-                  "revocation_choices_der": []
+                  "revocation_choices": []
                 }
               ]
             }
@@ -33170,7 +33184,7 @@
               "verification_performed": false,
               "signatures": [
                 {
-                  "version_der": "020101",
+                  "version": 1,
                   "content_type": "1.3.6.1.4.1.311.10.1"
                 }
               ]
@@ -33187,7 +33201,9 @@
       "command": [
         "parse",
         "--format",
-        "pe"
+        "pe",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -33202,7 +33218,7 @@
               "verification_performed": false,
               "signatures": [
                 {
-                  "version_der": "020101",
+                  "version": 1,
                   "content_type": "1.3.6.1.4.1.311.2.1.4",
                   "digest_algorithms": [
                     {
@@ -33232,7 +33248,7 @@
                       }
                     }
                   ],
-                  "revocation_choices_der": []
+                  "revocation_choices": []
                 }
               ]
             }
@@ -33441,7 +33457,9 @@
     {
       "id": "parse-mixed-inputs",
       "command": [
-        "parse"
+        "parse",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 1,
@@ -33456,7 +33474,7 @@
               "verification_performed": false,
               "signatures": [
                 {
-                  "version_der": "020101",
+                  "version": 1,
                   "content_type": "1.3.6.1.4.1.311.2.1.4",
                   "digest_algorithms": [
                     {
@@ -33486,7 +33504,7 @@
                       }
                     }
                   ],
-                  "revocation_choices_der": []
+                  "revocation_choices": []
                 }
               ]
             },
@@ -33881,7 +33899,9 @@
       "command": [
         "parse",
         "--format",
-        "cms"
+        "cms",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -33897,10 +33917,16 @@
                 {
                   "content_type": "1.2.3.7",
                   "content_der": "040568656c6c6f",
-                  "signer_infos_der": [
-                    "304a02010130053000020101300d06096086480165030402010500a011300f06032a0304310804066f7061717565300706032a030530000403736967a10e300c06032a030631050401780500",
-                    "304b02010380066b65792d6964300d06096086480165030402010500a011300f06032a0304310804066f7061717565300706032a030530000403736967a10e300c06032a030631050401780500"
-                  ]
+                  "inspection": {
+                    "signers": [
+                      {
+                        "der": "304a02010130053000020101300d06096086480165030402010500a011300f06032a0304310804066f7061717565300706032a030530000403736967a10e300c06032a030631050401780500"
+                      },
+                      {
+                        "der": "304b02010380066b65792d6964300d06096086480165030402010500a011300f06032a0304310804066f7061717565300706032a030530000403736967a10e300c06032a030631050401780500"
+                      }
+                    ]
+                  }
                 }
               ]
             }
@@ -44540,7 +44566,9 @@
       "input": "good-universal-names.exe",
       "decision": "PATH-034",
       "command": [
-        "parse"
+        "parse",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -44623,7 +44651,9 @@
       "id": "cli-report-vocabulary-parse-purpose-and-attribute-names",
       "input": "good-pe64.exe",
       "command": [
-        "parse"
+        "parse",
+        "--include",
+        "der"
       ],
       "expect": {
         "exit_code": 0,
@@ -46079,6 +46109,181 @@
             }
           ]
         }
+      }
+    },
+    {
+      "id": "inspect-008-each-part-once-within-a-report-limit",
+      "input": "limit-depth-8.exe",
+      "decision": "INSPECT-008",
+      "command": [
+        "parse",
+        "--max-report-bytes",
+        "65536"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "pe"
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/content_der",
+          "/results/0/signatures/0/digest_algorithms/0/parameters_der",
+          "/results/0/signatures/0/certificate_choices/0/der",
+          "/results/0/signatures/0/certificate_choices/0/certificate/der_hex",
+          "/results/0/signatures/0/certificate_choices/0/certificate/extensions/0/value_der_hex",
+          "/results/0/signatures/0/inspection/signers/0/der",
+          "/results/0/signatures/0/inspection/signers/0/children/0/value_der",
+          "/results/0/signatures/0/certificate_choices/0/certificate/subject/rdns/0/0/raw_value_hex"
+        ]
+      }
+    },
+    {
+      "id": "inspect-008-der-over-the-report-limit",
+      "input": "limit-depth-8.exe",
+      "decision": "INSPECT-008",
+      "command": [
+        "parse",
+        "--max-report-bytes",
+        "65536",
+        "--include",
+        "der"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "resource_limit_exceeded",
+                "stage": "input",
+                "details": {
+                  "resource": "report_bytes",
+                  "limit": 65536
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "inspect-008-der-of-each-part-when-asked",
+      "input": "good-pe64.exe",
+      "decision": "INSPECT-008",
+      "command": [
+        "parse",
+        "--include",
+        "der"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "detached": false,
+                  "version": 1,
+                  "content_der": "304c3017060a2b06010401823702010f3009030100a004a20280003031300d060960864801650304020105000420dea5b51087a941e1757bc435b116fc1a7dfc9c8343bf4cb27b7fc9431a9dd30f",
+                  "certificate_choices": [
+                    {
+                      "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                      "certificate": {
+                        "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                        "extensions": [
+                          {
+                            "oid": "2.5.29.14",
+                            "value_der_hex": "04145771a5c3119828a66ef75d6c62dbfcf5bc3d05a0"
+                          },
+                          {},
+                          {},
+                          {},
+                          {}
+                        ]
+                      }
+                    },
+                    {
+                      "tag": 48
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/certificate_choices/0/certificate/der_hex"
+        ]
+      }
+    },
+    {
+      "id": "inspect-008-a-repeated-certificate-by-its-digest",
+      "input": "limit-depth-8.exe",
+      "decision": "INSPECT-008",
+      "command": [
+        "parse"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "certificate_choices": [
+                    {
+                      "tag": 48,
+                      "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                      "certificate": {
+                        "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                      }
+                    },
+                    {
+                      "tag": 48
+                    }
+                  ],
+                  "inspection": {
+                    "signers": [
+                      {
+                        "children": [
+                          {
+                            "kind": "nested",
+                            "cms": {
+                              "certificate_choices": [
+                                {
+                                  "tag": 48,
+                                  "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8"
+                                },
+                                {
+                                  "tag": 48
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures/0/inspection/signers/0/children/0/cms/certificate_choices/0/certificate"
+        ]
       }
     },
     {

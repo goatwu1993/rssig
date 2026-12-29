@@ -106,9 +106,9 @@ fn each_decoded_extension_is_absent_decoded_or_the_reason() {
     assert_eq!(
         listed,
         [
-            ("2.5.29.37".into(), false, hex(PURPOSES)),
-            ("2.5.29.15".into(), true, hex(SIGNS)),
-            ("2.5.29.19".into(), false, hex(CA)),
+            ("2.5.29.37".into(), false, Some(hex(PURPOSES))),
+            ("2.5.29.15".into(), true, Some(hex(SIGNS))),
+            ("2.5.29.19".into(), false, Some(hex(CA))),
         ]
     );
     assert!(

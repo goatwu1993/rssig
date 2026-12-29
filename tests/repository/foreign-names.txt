@@ -233,6 +233,7 @@ path_searches
 path_work
 report_certificates
 revocation_checked
+signer_infos_der
 
 # the frontmatter of a skill
 when_to_use

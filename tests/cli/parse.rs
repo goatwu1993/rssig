@@ -43,7 +43,7 @@ fn parse_pe_reports_metadata_without_verifying_tampered_images_or_signatures() {
         ("bad-image-digest.exe", Some(ErrorCode::ImageDigestMismatch)),
         ("bad-cms-signature.exe", Some(ErrorCode::InvalidSignature)),
     ] {
-        let (exit, json) = invoke(&[name], &[]);
+        let (exit, json) = invoke(&[name], &["--include", "der"]);
         assert_eq!(exit, 0);
         assert_eq!(json["command"], "parse");
         assert_eq!(json["ok"], true);
@@ -53,13 +53,14 @@ fn parse_pe_reports_metadata_without_verifying_tampered_images_or_signatures() {
         assert_eq!(result["verification_performed"], false);
         assert_eq!(result["signatures"].as_array().unwrap().len(), 1);
         let cms = &result["signatures"][0];
-        assert_eq!(cms["version_der"], "020101");
+        assert_eq!(cms["version"], 1);
+        assert_eq!(cms["detached"], false);
         assert_eq!(cms["content_type"], "1.3.6.1.4.1.311.2.1.4");
         assert_eq!(
             cms["digest_algorithms"],
-            serde_json::json!([{"oid":"2.16.840.1.101.3.4.2.1", "der":"300d06096086480165030402010500", "parameters_der":"0500"}])
+            serde_json::json!([{"oid":"2.16.840.1.101.3.4.2.1", "parameters_der":"0500"}])
         );
-        assert_eq!(cms["revocation_choices_der"], serde_json::json!([]));
+        assert_eq!(cms["revocation_choices"], serde_json::json!([]));
         assert_eq!(cms["certificate_choices"].as_array().unwrap().len(), 2);
         assert_eq!(
             cms["certificate_choices"][0]["certificate"]["subject"]["common_names"],
@@ -87,15 +88,18 @@ fn parse_pe_reports_metadata_without_verifying_tampered_images_or_signatures() {
         let parsed = SignedData::parse(pe.signature().unwrap()).unwrap();
         assert_eq!(cms["content_der"], hex(parsed.content_der().unwrap()));
         assert_eq!(
-            cms["signer_infos_der"],
-            serde_json::json!(
-                parsed
-                    .signer_infos()
-                    .iter()
-                    .copied()
-                    .map(hex)
-                    .collect::<Vec<_>>()
-            )
+            cms["inspection"]["signers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|signer| signer["der"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            parsed
+                .signer_infos()
+                .iter()
+                .copied()
+                .map(hex)
+                .collect::<Vec<_>>()
         );
         for (reported, certificate) in cms["certificate_choices"]
             .as_array()
@@ -127,7 +131,7 @@ fn parse_pe_reports_metadata_without_verifying_tampered_images_or_signatures() {
 #[test]
 fn parse_reports_a_certificate_extension_it_cannot_decode() {
     // PATH-015: the report marks the extension; only a path judges it.
-    let (exit, json) = invoke(&["bad-path-leaf-malformed-bc.exe"], &[]);
+    let (exit, json) = invoke(&["bad-path-leaf-malformed-bc.exe"], &["--include", "der"]);
     assert_eq!(exit, 0, "{json}");
     let choices = json["results"][0]["signatures"][0]["certificate_choices"]
         .as_array()
@@ -181,7 +185,7 @@ fn parse_preserves_unknown_algorithms_and_opaque_certificate_choices() {
             .code,
         ErrorCode::UnsupportedAlgorithm
     );
-    let (exit, json) = invoke(&["good-pe-certificate-choice.exe"], &[]);
+    let (exit, json) = invoke(&["good-pe-certificate-choice.exe"], &["--include", "der"]);
     assert_eq!(exit, 0);
     let choices = json["results"][0]["signatures"][0]["certificate_choices"]
         .as_array()
@@ -191,7 +195,9 @@ fn parse_preserves_unknown_algorithms_and_opaque_certificate_choices() {
     // also satisfy `choices[2]["certificate"] == Null`, so compare the object.
     assert_eq!(
         choices[2],
-        serde_json::json!({"tag":161, "der":hex(include_bytes!("../fixtures/attribute-certificate-v1.der"))})
+        serde_json::json!({"tag":161,
+            "sha256":"7f64ea2670119afc33ead2bc9c9c9ede4fb3a5caa1740f4ed8a561fc8ad6b906",
+            "der":hex(include_bytes!("../fixtures/attribute-certificate-v1.der"))})
     );
 }
 
@@ -405,9 +411,8 @@ fn parse_cms_decodes_signer_bodies_and_rejects_malformed_signature_tags() {
     assert_eq!(json["results"][0]["verification_performed"], false);
     let cms = &json["results"][0]["signatures"][0];
     assert_eq!(cms["content_type"], "1.2.3.7");
-    assert_eq!(cms["signer_infos_der"].as_array().unwrap().len(), 2);
     assert_eq!(cms["inspection"]["signers"].as_array().unwrap().len(), 2);
-    // INSPECT-004: the unknown attributes stay in the signer's DER.
+    // INSPECT-004: the unknown attributes make no child.
     for signer in cms["inspection"]["signers"].as_array().unwrap() {
         assert_eq!(signer["children"], serde_json::json!([]));
     }
@@ -496,7 +501,7 @@ fn parse_reports_children_in_the_files_order_with_their_der() {
             .flat_map(|attribute| attribute.values())
             .map(|value| hex(value.as_der()))
             .collect();
-        let (exit, json) = invoke(&[name], &[]);
+        let (exit, json) = invoke(&[name], &["--include", "der"]);
         assert_eq!(exit, 0);
         let children = json["results"][0]["signatures"][0]["inspection"]["signers"][0]["children"]
             .as_array()
@@ -504,7 +509,18 @@ fn parse_reports_children_in_the_files_order_with_their_der() {
         assert_eq!(children.len(), 2);
         for (child, (kind, value)) in children.iter().zip(kinds.iter().zip(&values)) {
             assert_eq!(child["kind"], *kind);
-            assert_eq!(child["value_der"], *value);
+            // A countersignature's value is its countersigner's SignerInfo.
+            let (at, other) = match *kind {
+                "rfc3161" => (child, child.get("countersigner")),
+                _ => (&child["countersigner"], child.get("value_der")),
+            };
+            assert!(other.is_none(), "{child}");
+            let member = if *kind == "rfc3161" {
+                "value_der"
+            } else {
+                "der"
+            };
+            assert_eq!(at[member], *value);
         }
     }
 }
@@ -751,4 +767,73 @@ fn parse_reads_the_imprint_algorithm_oid_of_a_timestamp_token_as_written() {
     let (exit, json) = invoke(&["tsa-imprint-oid-non-minimal.exe"], &[]);
     assert_eq!(exit, 1);
     assert_eq!(json["results"][0]["error"]["code"], "malformed_cms");
+}
+
+/// INSPECT-008: a report holds no octets of a part unless `--include der` asks
+/// for them, and then differs in those members alone.
+#[test]
+fn a_report_holds_the_der_of_its_parts_only_when_asked() {
+    /// The members under `value` that hold DER, taken out of it.
+    fn strip(value: &mut Value) -> usize {
+        match value {
+            Value::Object(members) => {
+                let before = members.len();
+                let text = members.contains_key("value");
+                members.retain(|name, _| {
+                    !(name == "der"
+                        || name.ends_with("_der")
+                        || name.ends_with("_der_hex")
+                        || name == "raw_value_hex" && text)
+                });
+                before - members.len() + members.values_mut().map(strip).sum::<usize>()
+            }
+            Value::Array(items) => items.iter_mut().map(strip).sum(),
+            _ => 0,
+        }
+    }
+    for (name, format) in [
+        ("limit-depth-8.exe", "pe"),
+        ("tsa-mixed.exe", "pe"),
+        ("good-pe-certificate-choice.exe", "pe"),
+        ("parse-rfc3161.der", "cms"),
+        ("parse-limit-der-nodes-65536.der", "cms"),
+    ] {
+        let (exit, mut plain) = invoke(&[name], &["--format", format]);
+        assert_eq!(exit, 0, "{name}");
+        let (exit, mut whole) = invoke(&[name], &["--format", format, "--include", "der"]);
+        assert_eq!(exit, 0, "{name}");
+        assert!(strip(&mut whole) > 0, "{name}");
+        assert_eq!(whole, plain, "{name}");
+        assert_eq!(strip(&mut plain), 0, "{name}");
+    }
+}
+
+/// INSPECT-008: a certificate or revocation choice that a report holds at
+/// several places is written whole at the first, and by its digest after it.
+#[test]
+fn a_report_writes_a_repeated_choice_whole_once() {
+    fn choices<'a>(cms: &'a Value, found: &mut Vec<&'a Value>) {
+        found.extend(cms["certificate_choices"].as_array().unwrap());
+        for signer in cms["inspection"]["signers"].as_array().unwrap() {
+            for child in signer["children"].as_array().unwrap() {
+                if let Some(cms) = child.get("cms") {
+                    choices(cms, found);
+                }
+            }
+        }
+    }
+    for flags in [&[][..], &["--include", "der"]] {
+        let (exit, json) = invoke(&["limit-depth-8.exe"], flags);
+        assert_eq!(exit, 0);
+        let mut found = Vec::new();
+        choices(&json["results"][0]["signatures"][0], &mut found);
+        let mut seen = std::collections::BTreeSet::new();
+        for choice in &found {
+            let first = seen.insert(choice["sha256"].as_str().unwrap());
+            assert_eq!(choice.get("certificate").is_some(), first, "{choice}");
+            assert_eq!(choice.get("der").is_some(), first && !flags.is_empty());
+            assert_eq!(choice["tag"], 48);
+        }
+        assert!(found.len() > seen.len());
+    }
 }
