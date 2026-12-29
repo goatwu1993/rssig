@@ -33,8 +33,8 @@ pub fn cms(bytes: &[u8]) -> Result<ParseReport, VerificationError> {
 /// prints of a certificate, from the bytes the object was decoded from.
 /// Nothing is verified, and the report judges nothing: a basicConstraints,
 /// keyUsage or extKeyUsage that does not decode, or is repeated, is listed
-/// in `undecoded_extensions` (PATH-015). It runs under no budget, and the
-/// report holds the certificate's DER again, as hex.
+/// in `undecoded_extensions` (PATH-015). The report
+/// holds the certificate's DER again, as hex.
 pub fn certificate(certificate: &crate::x509::Certificate) -> CertificateReport {
     certificate.report()
 }

@@ -864,15 +864,13 @@ path and its result is the one used. The differential:
 2. during rssig's builder's search, records each candidate path it offered
    rssig's check and the verdict the check gave it;
 3. after it, runs webpki on the same input, replaying those verdicts instead
-   of running the check (which retrieves CRLs, charges budgets and logs), with
-   a budget of its own that never runs out, so the caller's is never charged;
+   of running the check (which retrieves CRLs and logs);
 4. compares the candidates offered, one by one (each intermediate's DER,
    byte for byte, and the roots the anchor stands for), their number, and the
    result: the accepted path (likewise), or the decisive failure, every
    rejection in order and the whole report (code, stage, details and
-   message), and the signature checks and hashed octets each builder charged
-   itself (what rssig's check charged during the search set apart), which
-   decide when a verification's budget runs out. A message names a
+   message), and the signature checks and hashed octets of each builder
+   (what rssig's check did during the search set apart). A message names a
    certificate by a SHA-256 prefix and length.
 
 **The predicted differences of reading (PATH-027, PATH-045).** rssig processes the four policy
@@ -899,7 +897,7 @@ with the predicted text, and has no search. Otherwise the prediction searches
 first, every candidate rssig's builder offered getting the verdict rssig's
 check gave it and any other passing, and webpki, given the same verdicts,
 must offer the same candidates in the same order and end with the same
-result, rejections, report and charges; anything else panics as above
+result, rejections, report and counts; anything else panics as above
 (`an_unpredicted_difference_beside_a_predicted_one_panics`). Such a search is
 counted as `predicted`, not as accepted or rejected, and as
 `predicted_accepted` too when rssig's builder accepted in it; a signer with
@@ -984,11 +982,7 @@ SHA-256 (over 64 octets, PATH-026), and rewrites the message; it panics on an `o
 reading of its `hex`. It is not counted in the search counts. Any other
 difference in the report still panics.
 
-A search during which the caller's budget refused a charge is skipped: rssig's
-builder was then judged under limits the second run does not share. A refusal
-earlier in the same verification does not skip a later search. That is the
-only skip (`only_a_refusal_during_the_search_skips_it`), and there is no
-allowlist.
+No search is skipped, and there is no allowlist.
 
 A difference panics, so the test, the case or the limbo run fails, with a
 message that starts `PATH-T028 path differential: webpki differs from rssig's
@@ -1006,12 +1000,11 @@ usage <OID hex>)
 `engine/src/trust/differential/tests.rs` plants one difference at a time in a
 second builder that is otherwise webpki (another candidate order, an expired
 intermediate accepted, another decisive failure, another report message,
-rejections in another order, fewer candidates, one more signature check
-charged, another reading of the signer or a root, a root being loaded read
+rejections in another order, fewer candidates, one more signature
+check, another reading of the signer or a root, a root being loaded read
 otherwise) and checks that each panics.
 `tests/spec.rs` checks that the `tests/cases.json` run compared both accepted
-and rejected searches and roots as they were loaded, and skipped none (no case's budget refuses a charge mid-search, so a skip there
-means the skip rule or a case changed), reading the counts of its own thread
+and rejected searches and roots as they were loaded, reading the counts of its own thread
 (`path_differential_thread_counts`), and prints them; the x509-limbo report
 lists them too, and a limbo run that accepted a case without comparing an
 accepted search fails. The `compare_paths`
@@ -1067,9 +1060,8 @@ same octets (`rssig_crl::reading`), usually `TrailingData(Time)` where
 nextUpdate is missing, or an earlier field's defect such as
 `SignatureAlgorithmMismatch`. It panics on any other reading by either
 side; its panic gives the CRL's length, not its octets (every CRL `read`
-hands it is at least 2^28 - 17 octets), and it is not counted. No
-verification reaches it (the verification budget and the retrieval cap
-refuse so large a CRL first); a unit test does.
+hands it is at least 2^28 - 17 octets), and it is not counted. The
+command cannot load so large a CRL (LIMIT-006); a unit test reaches it.
 
 The second (CRL-060, `RepeatedExtension`) is a CRL, or an entry, that
 repeats an extension, which

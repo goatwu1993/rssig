@@ -566,7 +566,7 @@ fn no_policy_fixture_repeats_another() {
 
 /// POLICY-004: a fatal error after a nested signature has verified is the
 /// file's error, though the primary failed: the primary's failure no longer
-/// decides the file. Room for two CMS objects stops the second nested
+/// decides the file. Room for two reports stops the second nested
 /// signature.
 #[test]
 fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
@@ -578,7 +578,7 @@ fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
     };
     let run = |limit| {
         let budget = Budget {
-            cms_objects: Counter::new("cms_objects", limit),
+            reports: Counter::new("reports", limit),
             ..Budget::default()
         };
         crate::verify::verify_inner_budget(&bytes, &options, crate::format::Format::Pe, &budget)
@@ -598,7 +598,7 @@ fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
 }
 
 /// POLICY-001, POLICY-013: signers that `any` sets aside for an integrity
-/// failure are charged to the report budget like those it checks. Two nested
+/// failure take a report each like those it checks. Two nested
 /// SignedData, each holding its one SignerInfo (CMS-017) over a SHA-1 image
 /// digest, fail their integrity check; room for two reports stops the
 /// second.
@@ -635,6 +635,10 @@ fn set_aside_signers_are_charged_to_the_reports_budget() {
         Stage::Certificate,
     );
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
+    // `all` ends at the failure and takes no report for it, so with none left
+    // the error is the signature's own.
+    let error = counted(&file, crate::domain::SignaturePolicy::All, 1).unwrap_err();
+    assert_eq!(error.code, ErrorCode::WeakAlgorithm);
 }
 
 /// Each fixture's faults are where its name says: a signature built as
@@ -1050,60 +1054,51 @@ fn each_signer_info_of_a_two_signer_fixture_verifies_alone() {
     assert_eq!(member.bundle_packages().unwrap()[0].bytes, &msix[..]);
 }
 
-/// `file` under `policy` with `reports` reports and every other counter out of
-/// reach, `cms_objects` among them, which refuses first at its allowance; and
-/// the report slots of certificates it took.
+/// `file` under `policy` with room for `reports` reports.
 fn counted(
     file: &[u8],
     policy: crate::domain::SignaturePolicy,
     reports: usize,
-) -> (
-    Result<VerificationBundle, crate::domain::VerificationError>,
-    usize,
-) {
+) -> Result<VerificationBundle, crate::domain::VerificationError> {
     use crate::verify::budget::{Budget, Counter};
     let budget = Budget {
         reports: Counter::new("reports", reports),
-        ..bundle_report_figures::budget(false)
+        ..Budget::default()
     };
     let options = VerifyOptions {
         signatures: policy,
         ..VerifyOptions::integrity_only(NOW)
     };
     let format = crate::format::Format::Pe;
-    let result = crate::verify::verify_inner_budget(file, &options, format, &budget);
-    let result = result.map_err(|error| {
+    crate::verify::verify_inner_budget(file, &options, format, &budget).map_err(|error| {
         crate::domain::VerificationError::from_internal(
             error,
             ErrorCode::InvalidCertificate,
             Stage::Certificate,
         )
-    });
-    (result, budget.report_certificates.used())
+    })
 }
 
 /// LIMIT-003: a nested signature that `any` sets aside whole, one that does
 /// not parse or one of several SignerInfos (CMS-017), takes one of the
-/// `reports`, as a signature whose signer is checked does, and no slot of
-/// `report_certificates`: two of either beside the primary need three, and
+/// `reports`, as a signature whose signer is checked does: two of either beside the primary need three, and
 /// room for two stops the second.
 #[test]
 fn signatures_set_aside_whole_are_charged_to_the_reports_budget() {
-    use crate::domain::SignaturePolicy::Any;
+    use crate::domain::SignaturePolicy::{All, Any};
     use set_aside_figures::{Kind, carrying, failed};
-    let alone = attach(base_pe(true), &cms(&pe_content, Sig::Good, &[]), true);
-    let (_, slots) = counted(&alone, Any, 1);
     let two_signers = two_signers(&pe_content(crypto::Hash::Sha256));
     for nested in [Kind::Empty.der(), Kind::TwoSigners.der(), two_signers] {
         let file = carrying(nested.repeat(2));
-        let (result, taken) = counted(&file, Any, 3);
-        let outcomes = result.unwrap().signature_outcomes;
+        let outcomes = counted(&file, Any, 3).unwrap().signature_outcomes;
         assert_eq!((outcomes.len(), failed(&outcomes)), (3, 2));
-        assert_eq!(taken, slots);
-        let error = counted(&file, Any, 2).0.unwrap_err();
+        let error = counted(&file, Any, 2).unwrap_err();
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
         assert_eq!(error.details["resource"], "reports");
         assert!(error.signature_outcomes.is_none());
+        // `all` ends at the failure and takes no report for it.
+        let error = counted(&file, All, 1).unwrap_err();
+        assert_eq!(error.code, ErrorCode::MalformedCms);
     }
 }
 
@@ -1123,7 +1118,7 @@ fn a_refusal_of_a_signature_set_aside_whole_does_not_mask_a_failed_primary() {
             let primary = signature(&pe_content, Sig::BadSignature, nested);
             attach(base_pe(true), &primary, true)
         };
-        let error = counted(&file(whole.der().repeat(2)), Any, 2).0.unwrap_err();
+        let error = counted(&file(whole.der().repeat(2)), Any, 2).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidSignature);
         let codes: Vec<_> = error.signature_outcomes.unwrap();
         let codes: Vec<_> = codes
@@ -1140,12 +1135,12 @@ fn a_refusal_of_a_signature_set_aside_whole_does_not_mask_a_failed_primary() {
         );
         let good = signature(&pe_content, Sig::Good, vec![]);
         let later = file([whole.der().repeat(2), good.clone()].concat());
-        assert_eq!(counted(&later, Any, 4).0.unwrap().signatures.len(), 1);
-        let error = counted(&later, Any, 2).0.unwrap_err();
+        assert_eq!(counted(&later, Any, 4).unwrap().signatures.len(), 1);
+        let error = counted(&later, Any, 2).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidSignature);
         let file = file([good, whole.der()].concat());
-        assert_eq!(counted(&file, Any, 3).0.unwrap().signatures.len(), 1);
-        let error = counted(&file, Any, 2).0.unwrap_err();
+        assert_eq!(counted(&file, Any, 3).unwrap().signatures.len(), 1);
+        let error = counted(&file, Any, 2).unwrap_err();
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
         assert!(error.signature_outcomes.is_none());
     }
@@ -1162,7 +1157,7 @@ fn under_all_a_nested_signature_that_fails_whole_is_charged_nothing() {
         set_aside_figures::Kind::TwoSigners,
     ] {
         let file = set_aside_figures::carrying(whole.der());
-        let error = counted(&file, All, 1).0.unwrap_err();
+        let error = counted(&file, All, 1).unwrap_err();
         assert_eq!(error.code, ErrorCode::MalformedCms);
         assert_eq!(error.signature_outcomes.unwrap().len(), 2);
     }
@@ -1182,7 +1177,7 @@ fn a_primary_that_fails_whole_is_charged_nothing() {
     ] {
         let file = attach(base_pe(true), &whole.der(), true);
         for policy in [All, Any] {
-            let error = counted(&file, policy, 0).0.unwrap_err();
+            let error = counted(&file, policy, 0).unwrap_err();
             assert_eq!(error.code, code, "{whole:?} {policy:?}");
             assert!(error.signature_outcomes.is_none());
         }

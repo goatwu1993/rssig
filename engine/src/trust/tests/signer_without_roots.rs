@@ -9,9 +9,7 @@ fn check_signer_reports_untrusted_root_first() {
     let rdp = crate::parse::Rdp::parse(bytes).unwrap();
     let sd = crate::parse::SignedData::parse(rdp.signature()).unwrap();
     let leaf = DecodedCertificate::decode(sd.certificate_choices()[0].as_der()).unwrap();
-    let error = TrustStore::default()
-        .check_signer(&leaf, &Budget::default())
-        .unwrap_err();
+    let error = TrustStore::default().check_signer(&leaf).unwrap_err();
     let error = error.downcast_ref::<VerificationError>().unwrap();
     assert_eq!(error.code, ErrorCode::UntrustedRoot);
     assert_eq!(error.stage, Stage::CertificateChain);

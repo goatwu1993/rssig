@@ -1,4 +1,4 @@
-mod appx_fixtures;
+pub(crate) mod appx_fixtures;
 mod bundle_report_figures;
 mod cab_fixtures;
 mod catalog_fixtures;
@@ -784,12 +784,10 @@ fn timestamped_pe(legacy: bool, bad_imprint: bool, wrong_eku: bool, time: u64) -
 fn countersigned_signature(nested: usize) -> Vec<u8> {
     timestamped_signatures(nested, false)
 }
-/// The `cms_objects` budget (LIMIT-003): `countersigned_signature`, but each
+/// LIMIT-003: `countersigned_signature`, but each
 /// signature's timestamp is an RFC 3161 token by the test TSA, a SignedData
-/// of its own, so each signature is two CMS objects as well as two reports.
-/// Thirty-two signatures are 64 CMS objects, 64 reports and, trusted, 64
-/// path searches; the 33rd signature's own SignedData is the 65th CMS
-/// object, charged before its report.
+/// of its own. Thirty-two signatures are 64 reports; the 33rd signature's own
+/// is the 65th.
 fn rfc3161_signatures(nested: usize) -> Vec<u8> {
     timestamped_signatures(nested, true)
 }
@@ -867,11 +865,10 @@ fn timestamped_with(nested: usize, rfc3161: bool, more: Vec<u8>) -> Vec<u8> {
     values.extend(more);
     signature(vec![attr(cms::NESTED, values)])
 }
-/// The `certificates` budget (LIMIT-003): the test publisher's signature
+/// LIMIT-003's files of many certificates: the test publisher's signature
 /// over `base_pe(true)` whose SignedData holds its certificate, the test root and then
 /// `others` OtherCertificateFormat choices (`[3]`, format 1.2.3.4, a NULL
-/// value), which rssig carries as unverified choices (CMS-012); each choice
-/// is charged as the SignedData is framed, before any is decoded.
+/// value), which rssig carries as unverified choices (CMS-012).
 fn signature_with_other_choices(others: usize) -> Vec<u8> {
     let id = identity();
     let base = base_pe(true);
@@ -886,111 +883,40 @@ fn signature_with_other_choices(others: usize) -> Vec<u8> {
         vec![other; others],
     )
 }
-/// The `cms_objects` and `certificates` fixtures are well-formed signatures
-/// that only the budget refuses: 32 RFC 3161-timestamped signatures (64 CMS
-/// objects, `limit-cms-objects-64.exe`) and a SignedData of 256 certificate
-/// choices verify, and the 33
-/// signatures of `limit-cms-objects-65.exe` and the 257 choices of
-/// `limit-certificates-257.exe` verify too once the budget allows them.
+/// The files of 66 reports (LIMIT-003), 33 signatures each with a
+/// countersignature or an RFC 3161 token, are refused by the count alone: they
+/// verify once it allows them.
 #[test]
-fn cms_objects_and_certificates_fixtures_verify_below_their_budget() {
+fn timestamped_signatures_verify_below_the_count_of_reports() {
     use crate::verify::budget::{Budget, Counter};
     let store = trust();
-    let file = attach(base_pe(true), &rfc3161_signatures(31), true);
-    assert_eq!(
-        file,
-        include_bytes!("../../tests/fixtures/limit-cms-objects-64.exe")
-    );
-    let report = verify_pe(&file, &opts(Some(&store), false)).unwrap();
-    assert_eq!(report.signatures.len(), 32);
-    assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
-    let file = attach(base_pe(true), &rfc3161_signatures(32), true);
-    assert_eq!(
-        file,
-        include_bytes!("../../tests/fixtures/limit-cms-objects-65.exe")
-    );
-    let budget = Budget {
-        cms_objects: Counter::new("cms_objects", 66),
-        reports: Counter::new("reports", 66),
-        path_searches: Counter::new("path_searches", 66),
-        ..Budget::default()
-    };
-    let report = crate::verify::verify_inner_budget(
-        &file,
-        &opts(Some(&store), false),
-        crate::format::Format::Pe,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(report.signatures.len(), 33);
-    assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
-    let file = attach(base_pe(true), &signature_with_other_choices(254), true);
-    assert_eq!(
-        file,
-        include_bytes!("../../tests/fixtures/limit-certificates-256.exe")
-    );
-    let report = verify_pe(&file, &opts(Some(&store), false)).unwrap();
-    assert_eq!(report.signatures.len(), 1);
-    assert_eq!(
-        report.signatures[0].unverified_certificate_choices.len(),
-        254
-    );
-    let file = attach(base_pe(true), &signature_with_other_choices(255), true);
-    assert_eq!(
-        file,
-        include_bytes!("../../tests/fixtures/limit-certificates-257.exe")
-    );
-    let budget = Budget {
-        certificates: Counter::new("certificates", 257),
-        ..Budget::default()
-    };
-    let report = crate::verify::verify_inner_budget(
-        &file,
-        &opts(Some(&store), false),
-        crate::format::Format::Pe,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(report.signatures.len(), 1);
-    assert_eq!(
-        report.signatures[0].unverified_certificate_choices.len(),
-        255
-    );
-}
-/// The `reports` fixtures are well-formed signatures that only the budget
-/// refuses: one countersigned signature alone and 32 in one entry
-/// (`limit-reports-64.exe`) verify trusted, each with its timestamp, and
-/// the 33 in the one entry of `limit-reports-65.exe` verify too once the
-/// budget allows their 66 reports and 66 path searches.
-#[test]
-fn countersigned_signatures_verify_below_the_reports_budget() {
-    use crate::verify::budget::{Budget, Counter};
-    let store = trust();
-    for (nested, signatures) in [(0, 1), (31, 32)] {
-        let file = attach(base_pe(true), &countersigned_signature(nested), true);
-        let report = verify_pe(&file, &opts(Some(&store), false)).unwrap();
-        assert_eq!(report.signatures.len(), signatures);
+    for (signatures, fixture) in [
+        (
+            countersigned_signature(32),
+            include_bytes!("../../tests/fixtures/limit-reports-65.exe").as_slice(),
+        ),
+        (
+            rfc3161_signatures(32),
+            include_bytes!("../../tests/fixtures/limit-cms-objects-65.exe").as_slice(),
+        ),
+    ] {
+        let file = attach(base_pe(true), &signatures, true);
+        assert_eq!(file, fixture);
+        let budget = Budget {
+            reports: Counter::new("reports", 66),
+            ..Budget::default()
+        };
+        let report = crate::verify::verify_inner_budget(
+            &file,
+            &opts(Some(&store), false),
+            crate::format::Format::Pe,
+            &budget,
+        )
+        .unwrap();
+        assert_eq!(report.signatures.len(), 33);
         assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
+        assert_eq!(budget.tally.searches.get(), 66);
     }
-    let file = attach(base_pe(true), &countersigned_signature(32), true);
-    assert_eq!(
-        file,
-        include_bytes!("../../tests/fixtures/limit-reports-65.exe")
-    );
-    let budget = Budget {
-        reports: Counter::new("reports", 66),
-        path_searches: Counter::new("path_searches", 66),
-        ..Budget::default()
-    };
-    let report = crate::verify::verify_inner_budget(
-        &file,
-        &opts(Some(&store), false),
-        crate::format::Format::Pe,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(report.signatures.len(), 33);
-    assert!(report.signatures.iter().all(|s| s.timestamp.is_some()));
 }
 #[test]
 fn rfc3161_and_legacy_timestamps_authenticate_time_and_extend_validity() {
@@ -1612,9 +1538,8 @@ fn write_core_fixtures(out: &mut Generated) {
             );
         }
     }
-    // LIMIT-003's `cms_objects`: 32 signatures, each with an RFC 3161
-    // token, are 64 CMS objects and verify; with 33, the 33rd signature's
-    // own SignedData is the 65th.
+    // LIMIT-003: 32 signatures, each with an RFC 3161 token, are 64 reports
+    // and verify; with 33, the 33rd signature's own is the 65th.
     write(
         "limit-cms-objects-64.exe",
         &attach(base_pe(true), &rfc3161_signatures(31), true),
@@ -1623,8 +1548,8 @@ fn write_core_fixtures(out: &mut Generated) {
         "limit-cms-objects-65.exe",
         &attach(base_pe(true), &rfc3161_signatures(32), true),
     );
-    // LIMIT-003's `certificates`: 256 certificate choices verify, and the
-    // 257th is refused before any choice is decoded.
+    // LIMIT-003: 256 and 257 certificate choices verify, as nothing counts
+    // them.
     write(
         "limit-certificates-256.exe",
         &attach(base_pe(true), &signature_with_other_choices(254), true),

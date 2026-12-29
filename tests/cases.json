@@ -24265,6 +24265,45 @@
       }
     },
     {
+      "id": "appx-008-bundle-packages-declared-over-256-mib-are-refused",
+      "decision": "APPX-008",
+      "input": "bad-appxbundle-declared-over-256-mib.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_appx",
+                "stage": "appx",
+                "title": "Invalid MSIX/AppX package",
+                "message": "bundle packages' total uncompressed size limit",
+                "details": {
+                  "bundle_package": "neutral.appx"
+                }
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/signatures",
+          "/results/0/error/signature_outcomes"
+        ]
+      }
+    },
+    {
       "id": "appx-015-attributes",
       "decision": "APPX-015",
       "input": "good-appx-xml-attributes.msix",
@@ -34875,7 +34914,7 @@
       }
     },
     {
-      "id": "limit-003-the-257th-certificate-choice-is-refused",
+      "id": "limit-003-257-certificate-choices-verify",
       "decision": "LIMIT-003",
       "input": "limit-certificates-257.exe",
       "command": [
@@ -34889,32 +34928,19 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "resource_limit_exceeded",
-                "stage": "cms",
-                "details": {
-                  "resource": "certificates",
-                  "limit": 256,
-                  "used": 256,
-                  "requested": 1
-                }
-              }
+              "ok": true
             }
           ]
-        },
-        "json_absent": [
-          "/results/0/signatures"
-        ]
+        }
       }
     },
     {
-      "id": "limit-003-64-cms-objects-verify",
+      "id": "limit-003-64-reports-with-rfc-3161-tokens-verify",
       "decision": "LIMIT-003",
       "input": "limit-cms-objects-64.exe",
       "command": [
@@ -34940,7 +34966,7 @@
       }
     },
     {
-      "id": "limit-003-the-65th-cms-object-is-refused",
+      "id": "limit-003-the-65th-report-is-refused-with-rfc-3161-tokens",
       "decision": "LIMIT-003",
       "input": "limit-cms-objects-65.exe",
       "command": [
@@ -34964,7 +34990,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "cms_objects",
+                  "resource": "reports",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -34979,7 +35005,7 @@
       }
     },
     {
-      "id": "limit-003-the-65th-container-is-refused",
+      "id": "limit-003-the-65th-report-is-refused-in-a-bundle",
       "decision": "LIMIT-003",
       "input": "limit-containers-65.msixbundle",
       "command": [
@@ -35003,10 +35029,11 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "containers",
+                  "resource": "reports",
                   "limit": 64,
                   "used": 64,
-                  "requested": 1
+                  "requested": 1,
+                  "bundle_package": "p63.appx"
                 }
               }
             }
@@ -35018,7 +35045,7 @@
       }
     },
     {
-      "id": "limit-003-4096-report-certificate-slots-verify",
+      "id": "limit-003-64-rdp-signers-of-31-certificates-verify",
       "decision": "LIMIT-003",
       "input": "limit-rdp-report-certificates-31.rdp",
       "command": [
@@ -35044,7 +35071,7 @@
       }
     },
     {
-      "id": "limit-003-a-report-past-4096-certificate-slots-is-refused",
+      "id": "limit-003-64-rdp-signers-of-32-certificates-verify",
       "decision": "LIMIT-003",
       "input": "limit-rdp-report-certificates-32.rdp",
       "command": [
@@ -35058,32 +35085,19 @@
         "1800000000"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "resource_limit_exceeded",
-                "stage": "cms",
-                "details": {
-                  "resource": "report_certificates",
-                  "limit": 4096,
-                  "used": 4092,
-                  "requested": 33
-                }
-              }
+              "ok": true
             }
           ]
-        },
-        "json_absent": [
-          "/results/0/signatures"
-        ]
+        }
       }
     },
     {
-      "id": "limit-001-rdp-searches-32",
+      "id": "limit-001-32-rdp-signers-of-two-searches-verify",
       "input": "limit-rdp-searches-32.rdp",
       "decision": "LIMIT-001",
       "command": [
@@ -35111,7 +35125,7 @@
       }
     },
     {
-      "id": "limit-001-rdp-searches-33",
+      "id": "limit-001-33-rdp-signers-of-two-searches-verify",
       "input": "limit-rdp-searches-33.rdp",
       "decision": "LIMIT-001",
       "command": [
@@ -35127,22 +35141,12 @@
         "fixtures/rdp-eku-retry-ca.crl"
       ],
       "expect": {
-        "exit_code": 1,
+        "exit_code": 0,
         "json": {
-          "ok": false,
+          "ok": true,
           "results": [
             {
-              "ok": false,
-              "error": {
-                "code": "resource_limit_exceeded",
-                "stage": "cms",
-                "details": {
-                  "resource": "path_searches",
-                  "limit": 64,
-                  "used": 64,
-                  "requested": 1
-                }
-              }
+              "ok": true
             }
           ]
         }

@@ -217,8 +217,7 @@ pub fn revocation_crosscheck_thread_counts() -> RevocationCrosscheckCounts {
 pub const PATH_DIFFERENTIAL: bool = true;
 
 /// What the test-only path differential (PATH-T028) counts: roots as they
-/// were loaded, signers, root sets, and searches accepted, rejected or skipped because the caller's
-/// budget refused a charge during them. Exists only with the test-only `path-differential` feature. Not a
+/// were loaded, signers, root sets, and searches accepted or rejected. Exists only with the test-only `path-differential` feature. Not a
 /// supported interface.
 #[cfg(all(feature = "path-differential", feature = "verify-core"))]
 #[doc(hidden)]

@@ -822,6 +822,10 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     if fault == "child-digest" {
         child[38] ^= 1;
     }
+    // One ZIP's own limit, which the bundle's directory then takes past it.
+    if fault == "declared-over-256-mib" {
+        child = declaring(&child, 256 << 20);
+    }
     let filename = if fault == "multi" {
         "x64.appx"
     } else {
@@ -904,10 +908,9 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
         entries.push_str(&format!("<Package Type=\"application\" Version=\"1.0.0.0\" Architecture=\"arm64\" FileName=\"{name}\" Offset=\"{offset}\" Size=\"{}\"/>",second.len()));
         p.push(part(name, &second, false));
     }
-    // LIMIT-003's `containers`, 64: the one package under 63 more names, so
-    // the bundle and its first 63 members are 64 containers and the 64th
-    // member's charge is refused before that member is parsed; with 62 more
-    // names (`containers-63`), the bundle spends exactly 64 and verifies.
+    // LIMIT-003: the one package under 63 more names, so the signatures of
+    // the bundle and its first 63 members are 64 reports and the 64th member's
+    // is refused; with 62 more names (`containers-63`), the bundle verifies.
     let members = match fault {
         "containers" => 64,
         "containers-63" => 63,
@@ -1039,6 +1042,50 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     let compressed = signature_filler(fault).is_some();
     p.push(part(SIG, &signature, compressed));
     zip(&p, zip64, descriptor).0
+}
+fn u32_at(bytes: &[u8], at: usize) -> usize {
+    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
+}
+
+/// Write `value` in a ZIP entry's local header, at `local`, and in its
+/// directory record, at `central`. Every record keeps its length.
+pub(crate) fn set(zip: &mut [u8], name: &str, local: usize, central: usize, value: usize) {
+    let value = u32::try_from(value).unwrap().to_le_bytes();
+    let mut at = u32_at(zip, zip.len() - 6);
+    while &zip[at + 46..at + 46 + name.len()] != name.as_bytes() {
+        let lengths = &zip[at + 28..at + 32];
+        at += 46
+            + usize::from(u16::from_le_bytes([lengths[0], lengths[1]]))
+            + usize::from(u16::from_le_bytes([lengths[2], lengths[3]]));
+    }
+    let header = u32_at(zip, at + 42);
+    zip[header + local..header + local + 4].copy_from_slice(&value);
+    zip[at + central..at + central + 4].copy_from_slice(&value);
+}
+
+/// `package` with its unsigned directory declaring `total` uncompressed
+/// bytes; its parts are left as they are, so none can be read.
+pub(crate) fn declaring(package: &[u8], total: usize) -> Vec<u8> {
+    let mut out = package.to_vec();
+    let mut rest = total
+        - crate::appx::Appx::parse(package)
+            .unwrap()
+            .parts()
+            .last()
+            .unwrap()
+            .uncompressed_size();
+    for name in [
+        "data.bin",
+        "AppxManifest.xml",
+        "AppxBlockMap.xml",
+        "[Content_Types].xml",
+    ] {
+        let size = rest.min(64 << 20);
+        set(&mut out, name, 22, 24, size);
+        rest -= size;
+    }
+    assert_eq!(rest, 0);
+    out
 }
 /// APPX-014's fixtures: how many octets past 4 MiB the signature parts of the
 /// bundle `fault` and its package expand to together.
@@ -1175,6 +1222,7 @@ pub(super) fn write(out: &mut Generated) {
         "flat",
         "sip",
         "signatures-over-4-mib",
+        "declared-over-256-mib",
         "xml-manifest",
         "xml-member",
     ] {
@@ -1400,55 +1448,32 @@ fn the_no_architecture_fixtures_have_no_architecture_attribute() {
     );
 }
 
-/// LIMIT-003's `containers` fixture is a well-formed bundle that only the
-/// budget refuses: its 64 members verify once the budget allows the 65
-/// containers, and the CMS objects, reports and path searches that the
-/// bundle's signature and the members' take (65 of each). The same bundle
-/// with 63 members spends exactly 64 containers, CMS objects, reports and
-/// path searches, and verifies under the default budget.
+/// LIMIT-003: a bundle's members share its count of reports. One of 63 takes
+/// 64, itself included, and verifies; one of 64 verifies once the count allows
+/// 65.
 #[test]
-fn the_containers_fixture_verifies_below_its_budget() {
+fn a_bundle_of_64_members_verifies_below_the_count_of_reports() {
     use crate::verify::budget::{Budget, Counter};
     let inputs = Files::new();
     let inputs = Generated::new(&inputs);
-    let file = include_bytes!("../../../tests/fixtures/limit-containers-65.msixbundle");
-    assert_eq!(
-        bundle(&inputs, "containers", crypto::Hash::Sha256),
-        file.as_slice()
-    );
     let store = trust();
-    let budget = Budget::default();
-    let report = crate::verify::verify_inner_budget(
-        &bundle(&inputs, "containers-63", crypto::Hash::Sha256),
-        &opts(Some(&store), false),
-        crate::format::Format::Appx,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(report.appx.unwrap().bundle_packages.unwrap().len(), 63);
-    for counter in [
-        &budget.containers,
-        &budget.cms_objects,
-        &budget.reports,
-        &budget.path_searches,
-    ] {
-        assert_eq!(counter.used(), 64);
+    for (fault, members) in [("containers-63", 63), ("containers", 64)] {
+        let budget = Budget {
+            reports: Counter::new("reports", members + 1),
+            ..Budget::default()
+        };
+        let report = crate::verify::verify_inner_budget(
+            &bundle(&inputs, fault, crypto::Hash::Sha256),
+            &opts(Some(&store), false),
+            crate::format::Format::Appx,
+            &budget,
+        )
+        .unwrap();
+        let packages = report.appx.unwrap().bundle_packages.unwrap();
+        assert_eq!(packages.len(), members);
+        assert_eq!(budget.reports.used(), members + 1);
+        assert_eq!(budget.tally.searches.get(), members + 1);
     }
-    let budget = Budget {
-        containers: Counter::new("containers", 65),
-        cms_objects: Counter::new("cms_objects", 65),
-        reports: Counter::new("reports", 65),
-        path_searches: Counter::new("path_searches", 65),
-        ..Budget::default()
-    };
-    let report = crate::verify::verify_inner_budget(
-        file,
-        &opts(Some(&store), false),
-        crate::format::Format::Appx,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(report.appx.unwrap().bundle_packages.unwrap().len(), 64);
 }
 
 /// APPX-015: the stage at which a package is refused whose part `name`, of

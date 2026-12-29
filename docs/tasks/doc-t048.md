@@ -53,11 +53,10 @@ asked first", says which are asked.
   (reported). Today `held_memory_figures` fails on a child that does not exit
   0, through `each_in_its_own_process` in that `tests.rs`, and on an
   `RSSIG_FIGURE_ONLY` that matches no row; it asserts each row's expected
-  outcome with only the 64 reports left, and no outcome under today's
-  counters.
+  outcome.
   `bundle_report_figures`, `set_aside_figures` and `set_order_figures` share
   `each_row` of `set_aside_figures.rs`: every row names its
-  expected outcome, under today's counters too, and when all have run the test
+  expected outcome, and when all have run the test
   fails for one that ends otherwise, does not exit 0 or prints no row; a filter
   that matches no row fails the first two, and the third reads none. The figure
   tests of `listed_points/tests.rs` fail on a child that does not exit 0, name
@@ -70,7 +69,7 @@ asked first", says which are asked.
   [Repository checks](../testing.md#repository-checks) compares marked copies.
   The bound of LIMIT-T056 is worded in
   [verification-budgets.md](../verification-budgets.md) and in the documents of
-  LIMIT-T027, LIMIT-T049 and LIMIT-T056, not in the same words in each. The
+  LIMIT-T049 and LIMIT-T056, not in the same words in each. The
   LIMIT-T056 report says each fix of its claim left the older wording in three
   to five documents, which the next round found, and that this test would have
   caught every stale copy (reported).

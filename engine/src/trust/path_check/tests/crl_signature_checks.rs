@@ -1,12 +1,9 @@
-//! LIMIT-012: how many CRL signatures one path search may check, with
-//! `crypto_operations` out of reach: it counts the same checks and others, so
-//! by the budget's own allowance it refuses first.
+//! LIMIT-012: how many CRL signatures one path search may check.
 use crate::trust::counts;
 use crate::trust::loaded_crl::tests::crl_scopes_read_once::crl_under;
 use crate::trust::loaded_crl::tests::crls_read_whole_once::{extension, searched, store};
 use crate::trust::rssig_path::tests::forge::{self, Cert, tlv};
 use crate::trust::*;
-use crate::verify::budget::Counter;
 use ::der::{Decode, Encode, asn1::ObjectIdentifier};
 use x509_cert::crl::CertificateList;
 
@@ -28,14 +25,6 @@ fn crls(issuer: &str, key: u8, count: u16) -> Vec<Vec<u8>> {
         crl_under(&forge::name(issuer), key, vec![naming, mark], |_| {})
     };
     (0..count).map(crl).collect()
-}
-
-/// A budget no signature check exhausts.
-fn roomy() -> Budget<'static> {
-    Budget {
-        crypto: Counter::new("crypto_operations", usize::MAX),
-        ..Budget::default()
-    }
 }
 
 fn holding(crls: &[Vec<Vec<u8>>]) -> TrustStore {
@@ -94,7 +83,7 @@ fn assert_refused(result: Result<TrustReport, VerificationError>) {
 #[test]
 fn a_search_checks_1024_crl_signatures_and_refuses_the_next() {
     for count in [1_024, 1_025] {
-        let budget = roomy();
+        let budget = Budget::default();
         counts::crl_signature_work();
         let store = holding(&[crls("R", ROOT, count)]);
         let result = search(&store, &under_root(), &[], &budget);
@@ -113,7 +102,7 @@ fn a_search_checks_1024_crl_signatures_and_refuses_the_next() {
 /// second, though nothing is checked again.
 #[test]
 fn each_search_has_a_count_of_its_own() {
-    let budget = roomy();
+    let budget = Budget::default();
     let mut store = holding(&[crls("R", ROOT, 1_024)]);
     let other = Cert::leaf("another signer", LEAF, "R", ROOT);
     counts::crl_signature_work();
@@ -137,11 +126,11 @@ fn a_pair_two_paths_ask_about_counts_once() {
     };
     let certificates = [Cert::ca("X", CA, "R", ROOT), again];
     for count in [1_023, 1_024] {
-        let budget = roomy();
+        let budget = Budget::default();
         let store = holding(&[crls("X", NOBODY, count), crls("R", ROOT, 1)]);
         let result = search(&store, &under_x(), &certificates, &budget);
         // Two certificate signatures for each path, and the pairs.
-        assert_eq!(budget.crypto.used(), 2 * 2 + 1_024);
+        assert_eq!(budget.tally.checks.get(), 2 * 2 + 1_024);
         if count == 1_023 {
             assert_eq!(result.err().unwrap().code, ErrorCode::RevocationUnknown);
         } else {
@@ -157,7 +146,7 @@ fn checks_under_keys_nobody_certified_count() {
     for under_the_root in [7, 8] {
         // `X`'s own key and eight others for each of 113 CRLs: 1,017.
         let store = holding(&[crls("X", NOBODY, 113), crls("R", ROOT, under_the_root)]);
-        let result = search(&store, &under_x(), &x_and_forged(8), &roomy());
+        let result = search(&store, &under_x(), &x_and_forged(8), &Budget::default());
         if under_the_root == 7 {
             assert_eq!(result.err().unwrap().code, ErrorCode::RevocationUnknown);
         } else {
@@ -182,7 +171,7 @@ fn checks_on_a_crl_signers_own_path_count() {
             crls("R", ROOT, 1),
             crls("P", ABOVE, count),
         ]);
-        let result = search(&store, &under_x(), &certificates, &roomy());
+        let result = search(&store, &under_x(), &certificates, &Budget::default());
         if count == 1_021 {
             result.unwrap();
         } else {
@@ -192,7 +181,7 @@ fn checks_on_a_crl_signers_own_path_count() {
 }
 
 /// A pair counts though the CRL's signature algorithm is unsupported and
-/// nothing is checked, as `crypto_operations` counts it.
+/// nothing is checked.
 #[test]
 fn a_crl_of_an_unsupported_algorithm_counts() {
     let mut unsupported = CertificateList::from_der(&crls("R", ROOT, 1_025)[1_024]).unwrap();
@@ -204,7 +193,7 @@ fn a_crl_of_an_unsupported_algorithm_counts() {
     for count in [1_023, 1_024] {
         let store = holding(&[unsupported.clone(), crls("R", ROOT, count)]);
         counts::crl_signature_work();
-        let result = search(&store, &under_root(), &[], &roomy());
+        let result = search(&store, &under_root(), &[], &Budget::default());
         assert_eq!(counts::crl_signature_work().0, 1_023);
         if count == 1_023 {
             result.unwrap();
@@ -214,16 +203,14 @@ fn a_crl_of_an_unsupported_algorithm_counts() {
     }
 }
 
-/// Which refusal is reported where a search meets several: the budget's
-/// `crypto_operations`, then `crl_signers`, then this count.
+/// Which refusal is reported where a search meets both: `crl_signers`, then
+/// this count.
 #[test]
-fn the_budgets_refusal_and_that_of_crl_signers_come_first() {
+fn the_refusal_of_crl_signers_comes_first() {
     let store = holding(&[crls("X", NOBODY, 114)]);
-    let resource = |forged: u8, budget: &Budget| {
-        let result = search(&store, &under_x(), &x_and_forged(forged), budget);
-        result.err().unwrap().details["resource"].clone()
-    };
-    assert_eq!(resource(8, &roomy()), "crl_signature_checks");
-    assert_eq!(resource(9, &roomy()), "crl_signers");
-    assert_eq!(resource(9, &Budget::default()), "crypto_operations");
+    for (forged, resource) in [(8, "crl_signature_checks"), (9, "crl_signers")] {
+        let certificates = x_and_forged(forged);
+        let result = search(&store, &under_x(), &certificates, &Budget::default());
+        assert_eq!(result.err().unwrap().details["resource"], resource);
+    }
 }

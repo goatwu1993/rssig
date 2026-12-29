@@ -31,6 +31,3 @@ input as a row of `held_memory_figures` that asserts it
 ([docs/testing.md](../testing.md#measured-figures)); and write it in
 [parser-bounds.md](../parser-bounds.md#what-reading-a-structure-holds). A structure
 found to cost more than it should becomes a `fix` task of its own.
-
-No counter is known to hold any of these down today, so LIMIT-T027 does not wait
-for this; one found here that a counter does hold is added to its "Waits for".

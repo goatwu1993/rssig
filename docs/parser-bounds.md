@@ -1,7 +1,7 @@
 # Parser bounds audit (LIMIT-T001)
 
 This audit covers local structural arithmetic and allocation bounds on 32-bit and
-64-bit targets. It does not establish exhaustive input safety. Aggregate verification work is covered by [LIMIT-T002 budgets](verification-budgets.md).
+64-bit targets. It does not establish exhaustive input safety. What a verification counts and holds is in [its own page](verification-budgets.md).
 CLI file reads and retained reports use [LIMIT-T003 host limits](host-limits.md).
 Fuzz targets for these parsers are described in [fuzzing](fuzzing.md).
 
@@ -16,7 +16,7 @@ Fuzz targets for these parsers are described in [fuzzing](fuzzing.md).
 | PowerShell/XML | Strict text decoding, even UTF-16 byte counts, ordered marker ranges, bounded signature text before base64 allocation. Whole-file decoding is proportional to caller input; host input caps remain LIMIT-T003. |
 | WSH | Input/signature limits, checked marker ordering and UTF-16 position conversion; XML node budget, a limit on what a WSF's namespaces and attributes cost to read, asked before the parser reads it ([WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)), and one before it on what the parser reserves ([WSH-012](wsh-decisions.md#wsh-012-a-wsf-for-which-the-parser-would-reserve-over-288-mib-is-refused)), and DTD prohibition. Existing encoding, truncation, and resource-limit cases retained. |
 | RDP | Input/property budgets precede signature decoding; wrapper length compared by subtraction after a minimum-header check. Existing scope/encoding and maximum-count cases retained. |
-| Format detection | One pass over the input for every text marker in UTF-8, UTF-16LE and UTF-16BE, each start position reading a bounded number of bytes (`MAX_READS_PER_START`), about 7.5 reads per byte at worst measured, before and outside the verification budget; unit tests count the reads and compare the classification with the old per-marker scans on every fixture, and the `detect_markers` fuzz target does so on arbitrary input (LIMIT-T014, [verification budgets](verification-budgets.md#format-detection)). |
+| Format detection | One pass over the input for every text marker in UTF-8, UTF-16LE and UTF-16BE, each start position reading a bounded number of bytes (`MAX_READS_PER_START`), about 7.5 reads per byte at worst measured; unit tests count the reads and compare the classification with the old per-marker scans on every fixture, and the `detect_markers` fuzz target does so on arbitrary input (LIMIT-T014, [format detection](verification-budgets.md#format-detection)). |
 | AppX XML | Footprint byte and XML node limits, and one on what namespaces and attributes cost to read, asked before the parser reads the part ([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)), and one before it on what the parser reserves ([APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused)); bounded block sizes and checked accumulation. Existing namespace, identity, block-map, and bundle cases retained. |
 
 ## What reading a structure holds
@@ -58,9 +58,9 @@ that is over it; at 0.4 s a step may take about 21 ns, and the slowest measured 
 **Readings** in one verification. Content types, block map and a package's manifest: once for each digest
 algorithm of the file's signatures, of which a second ends in `invalid_appx`, so twice at most
 (`Digests::validated`, `engine/src/verify/integrity.rs`). A bundle's manifest and each member's: the
-same, and once more when it verifies, twice at most. A `.wsf`: once. The bound does not cover the
-sum over a bundle's members, which `decoded_bytes` holds down today
-([a condition of LIMIT-T027](tasks/limit-t027.md)). If POLICY-T004 lets `any` set the second reading's failure aside,
+same, and once more when it verifies, twice at most. A `.wsf`: once. The bound is of one document. The
+XML of a bundle and its members together is within the 256 MiB they may declare
+([APPX-008](appx-decisions.md#appx-008-a-package-is-one-plain-zip-whose-records-follow-each-other-and-end-with-the-signature)). If POLICY-T004 lets `any` set the second reading's failure aside,
 each of four digest algorithms may bring one, and a manifest one more. APPX-T015 would make it one.
 
 **The figures**, of whole verifications on 2026-12-24 at a load average of 1.0 to 1.4, 2.1 as one of the six runs began, 28 samples of each row of

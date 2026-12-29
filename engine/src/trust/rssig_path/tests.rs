@@ -349,8 +349,8 @@ impl Chain {
         self.run_in(&Budget::default(), verdict)
     }
 
-    /// [`Chain::run_with`], charging `budget`, so that a test reads what the
-    /// search charged or gives it a budget that refuses (LIMIT-T015).
+    /// [`Chain::run_with`] in the verification of `budget`, whose tally then
+    /// has the work of the search.
     fn run_in(
         &self,
         budget: &Budget<'_>,
@@ -385,22 +385,19 @@ impl Chain {
         let request = PathRequest {
             time: self.time,
             usage: self.usage,
-            budget,
             algorithms: crate::crypto::ALGORITHMS,
+            tally: &budget.tally,
         };
-        let recording = differential::Recording::new(budget);
+        let recording = differential::Recording::default();
         let offered = Cell::new(0);
-        let result = Rssig::search(
-            &ours,
-            &anchors,
-            &Rssig::candidates(&candidates, budget),
-            &request,
-            &|candidate| {
+        let (result, checked) = differential::counted(&request, |request| {
+            let candidates = Rssig::candidates(&candidates, &budget.trust);
+            Rssig::search(&ours, &anchors, &candidates, request, &|candidate| {
                 let at = offered.get();
                 offered.set(at + 1);
-                recording.checked(candidate, || verdict(at))
-            },
-        );
+                recording.record(candidate, verdict(at))
+            })
+        });
         differential::compare_search::<Webpki>(
             &signer,
             &roots,
@@ -408,6 +405,7 @@ impl Chain {
             &request,
             recording,
             &result,
+            checked,
         );
         match result {
             Ok(path) => Outcome::Accepted(
@@ -437,7 +435,7 @@ impl Chain {
         self.fails_in(&Budget::default(), error);
     }
 
-    /// [`Chain::fails`], charging `budget`.
+    /// [`Chain::fails`] in the verification of `budget`.
     #[track_caller]
     fn fails_in(&self, budget: &Budget<'_>, error: PathError) {
         let decisive = if error.is_search_limit() {
@@ -1946,13 +1944,13 @@ fn repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate() {
     let twice: Vec<&Forged> = decoys.iter().chain(decoys.iter()).chain([&real]).collect();
     let budget = Budget::default();
     Chain::new(&leaf, &twice, &root).fails_in(&budget, PathError::MaximumPathBuildCallsExceeded);
-    assert_eq!(budget.path_work.used(), MAX_PATH_BUILD_CALLS);
+    assert_eq!(budget.tally.issuers.get(), MAX_PATH_BUILD_CALLS);
     let budget = Budget::default();
     match Chain::new(&leaf, &once, &root).run_in(&budget, &|_| Ok(())) {
         Outcome::Accepted(path, _) => assert_eq!(path, [8]),
         other => panic!("{other:?}"),
     }
-    assert!(budget.path_work.used() < MAX_PATH_BUILD_CALLS);
+    assert!(budget.tally.issuers.get() < MAX_PATH_BUILD_CALLS);
 }
 
 /// PATH-032, PATH-T049: the same premise on the fixture's own certificates
@@ -1982,22 +1980,12 @@ fn the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate() {
     };
     let budget = Budget::default();
     chain.fails_in(&budget, PathError::MaximumPathBuildCallsExceeded);
-    assert_eq!(budget.path_work.used(), MAX_PATH_BUILD_CALLS);
+    assert_eq!(budget.tally.issuers.get(), MAX_PATH_BUILD_CALLS);
 }
 
-/// What a budget's counter says it refused (`Counter::check`): the typed
-/// error's details, or `None` while nothing was refused.
-fn refusal(counter: &crate::verify::budget::Counter) -> Option<serde_json::Value> {
-    let error = counter.check().err()?;
-    let error = error.downcast_ref::<crate::domain::VerificationError>()?;
-    assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
-    Some(serde_json::to_value(&error.details).unwrap())
-}
-
-/// LIMIT-T015: a search charges the verification's `path_work` for the
-/// issuers it tries, as it tries them, and reserves nothing up front.
+/// LIMIT-001: a search makes a path-build call for each issuer it tries.
 #[test]
-fn a_search_charges_the_path_build_calls_it_makes() {
+fn a_search_makes_a_path_build_call_for_each_issuer_it_tries() {
     let (root, ca, leaf) = basic();
     let budget = Budget::default();
     // One issuer between the signer and the root: one call.
@@ -2005,48 +1993,20 @@ fn a_search_charges_the_path_build_calls_it_makes() {
         Outcome::Accepted(path, _) => assert_eq!(path, [0]),
         other => panic!("{other:?}"),
     }
-    assert_eq!(budget.path_work.used(), 1);
+    assert_eq!(budget.tally.issuers.get(), 1);
     // A signer the root issued directly tries none.
     let direct = Forged::leaf("publisher", 3, "root", 1);
     let budget = Budget::default();
     Chain::new(&direct, &[], &root).run_in(&budget, &|_| Ok(()));
-    assert_eq!(budget.path_work.used(), 0);
+    assert_eq!(budget.tally.issuers.get(), 0);
 }
 
-/// LIMIT-T015: a search the budget refuses a path-build call stops there:
-/// the call is not made, the counter keeps its first refusal for the
-/// verification to report (`resource_limit_exceeded`, `path_work`), and the
-/// search ends as it does at its own limit, whatever else it could still try.
+/// LIMIT-001: a hostile chain stops at the search's own limit.
 #[test]
-fn a_search_stops_when_the_budget_refuses_a_path_build_call() {
-    let budget = Budget {
-        path_work: crate::verify::budget::Counter::new("path_work", 1000),
-        ..Budget::default()
-    };
-    match hostile().run_in(&budget, &|_| Ok(())) {
-        Outcome::Failed(decisive, _) => assert_eq!(decisive, Decisive::SearchLimit),
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(budget.path_work.used(), 1000);
-    assert_eq!(
-        refusal(&budget.path_work),
-        Some(serde_json::json!({
-            "resource": "path_work", "limit": 1000, "used": 1000, "requested": 1,
-        }))
-    );
-}
-
-/// LIMIT-T015: a hostile chain stops within the budget: one search never
-/// charges more than its own limit, so the budget it is charged to is not
-/// exhausted by it, and a verification's worth of such searches is what
-/// `path_work` allows.
-#[test]
-fn a_hostile_chain_stops_within_the_budget() {
+fn a_hostile_chain_stops_at_its_path_build_calls() {
     let budget = Budget::default();
     hostile().fails_in(&budget, PathError::MaximumPathBuildCallsExceeded);
-    assert_eq!(budget.path_work.used(), MAX_PATH_BUILD_CALLS);
-    assert_eq!(refusal(&budget.path_work), None);
-    assert!(budget.path_work.limit() >= 64 * MAX_PATH_BUILD_CALLS);
+    assert_eq!(budget.tally.issuers.get(), MAX_PATH_BUILD_CALLS);
 }
 
 #[test]
@@ -2097,15 +2057,10 @@ fn a_search_stops_after_its_name_constraint_comparisons() {
         let leaf = Forged::leaf("publisher", 3, "issuer", 2).with(forge::san(&names));
         let chain = Chain::new(&leaf, &[&ca], &root);
         if over {
-            // The own limit stops the search before the budget is charged
-            // past it (LIMIT-001): exactly the limit is charged.
+            // The search reads exactly the limit (LIMIT-001).
             let budget = Budget::default();
             chain.fails_in(&budget, PathError::MaximumNameConstraintComparisonsExceeded);
-            assert_eq!(
-                budget.name_constraint_comparisons.used(),
-                MAX_NAME_CONSTRAINT_COMPARISONS
-            );
-            assert_eq!(refusal(&budget.name_constraint_comparisons), None);
+            assert_eq!(budget.tally.subtrees.get(), MAX_NAME_CONSTRAINT_COMPARISONS);
         } else {
             chain.accepts(&[0]);
         }
@@ -2145,7 +2100,7 @@ fn a_path_failed_for_forbidden_constraints_does_not_stop_the_search() {
         Outcome::Accepted(path, _) => assert_eq!(path, [1]),
         other => panic!("expected the path through `plain`, got {other:?}"),
     }
-    assert_eq!(budget.name_constraint_comparisons.used(), 0);
+    assert_eq!(budget.tally.subtrees.get(), 0);
     // A leading period early in the excluded list: one comparison, then the
     // path fails.
     let mut leading = vec![dns(".example")];
@@ -2158,7 +2113,7 @@ fn a_path_failed_for_forbidden_constraints_does_not_stop_the_search() {
         Outcome::Accepted(path, _) => assert_eq!(path, [1]),
         other => panic!("expected the path through `plain`, got {other:?}"),
     }
-    assert_eq!(budget.name_constraint_comparisons.used(), 1);
+    assert_eq!(budget.tally.subtrees.get(), 1);
     // Well formed, the same subtrees stop the search at the limit.
     let costly = ca.with(forge::name_constraints(None, Some(&bases)));
     Chain::new(&leaf, &[&costly, &plain], &root)
@@ -2168,7 +2123,7 @@ fn a_path_failed_for_forbidden_constraints_does_not_stop_the_search() {
 /// PATH-022: a path that fails for an email name does not stop the search:
 /// the next candidate is tried, as after any rejected candidate (PATH-009),
 /// and the comparisons the rest of its names would have cost are not spent,
-/// nor what rssig's check, which it is never offered to, would have charged.
+/// and rssig's check is never offered it.
 /// Before PATH-T073 a SmtpUTF8Mailbox was compared with no rfc822Name
 /// constraint, so this search went on to the other names and stopped at the
 /// limit, as it still does for an otherName of another type.
@@ -2197,7 +2152,7 @@ fn a_path_failed_for_an_email_name_does_not_stop_the_search() {
         Outcome::Accepted(path, _) => assert_eq!(path, [1]),
         other => panic!("expected the path through `plain`, got {other:?}"),
     }
-    assert_eq!(budget.name_constraint_comparisons.used(), 1);
+    assert_eq!(budget.tally.subtrees.get(), 1);
     assert_eq!(offered.get(), 1, "only the path through `plain`");
     let other = signer(&[0x2b, 6, 1, 4, 1, 0x82, 0x37, 0x14, 2, 3]);
     Chain::new(&other, &[&costly, &plain], &root)
@@ -2218,10 +2173,9 @@ fn named(names: usize) -> (Forged, Forged, Forged) {
     (root, ca, leaf)
 }
 
-/// LIMIT-T015: a search charges the verification's
-/// `name_constraint_comparisons` for the subtrees it reads, as it reads them.
+/// LIMIT-001: a search counts each name-constraint subtree it reads.
 #[test]
-fn a_search_charges_the_name_constraint_comparisons_it_reads() {
+fn a_search_counts_the_name_constraint_subtrees_it_reads() {
     let (root, ca, leaf) = named(10);
     let budget = Budget::default();
     match Chain::new(&leaf, &[&ca], &root).run_in(&budget, &|_| Ok(())) {
@@ -2230,88 +2184,14 @@ fn a_search_charges_the_name_constraint_comparisons_it_reads() {
     }
     // At least each of the signer's ten names against the root's 500
     // subtrees: the count the limit counts down, the same as webpki's.
-    let used = budget.name_constraint_comparisons.used();
+    let used = budget.tally.subtrees.get();
     assert!(used >= 10 * 500, "{used}");
     assert!(used < MAX_NAME_CONSTRAINT_COMPARISONS, "{used}");
     // Nothing is read where no name constraint applies.
     let (root, ca, leaf) = basic();
     let budget = Budget::default();
     Chain::new(&leaf, &[&ca], &root).run_in(&budget, &|_| Ok(()));
-    assert_eq!(budget.name_constraint_comparisons.used(), 0);
-}
-
-/// LIMIT-T015: a search the budget refuses a subtree stops there, as at its
-/// own limit, and the counter keeps the refusal.
-#[test]
-fn a_search_stops_when_the_budget_refuses_a_name_constraint_comparison() {
-    let (root, ca, leaf) = named(400);
-    let budget = Budget {
-        name_constraint_comparisons: crate::verify::budget::Counter::new(
-            "name_constraint_comparisons",
-            1000,
-        ),
-        ..Budget::default()
-    };
-    match Chain::new(&leaf, &[&ca], &root).run_in(&budget, &|_| Ok(())) {
-        Outcome::Failed(decisive, _) => assert_eq!(decisive, Decisive::SearchLimit),
-        other => panic!("{other:?}"),
-    }
-    assert_eq!(budget.name_constraint_comparisons.used(), 1000);
-    assert_eq!(
-        refusal(&budget.name_constraint_comparisons),
-        Some(serde_json::json!({
-            "resource": "name_constraint_comparisons", "limit": 1000,
-            "used": 1000, "requested": 1,
-        }))
-    );
-    // The same chain under the default budget is accepted and charges what
-    // it read.
-    let budget = Budget::default();
-    Chain::new(&leaf, &[&ca], &root).accepts(&[0]);
-    Chain::new(&leaf, &[&ca], &root).run_in(&budget, &|_| Ok(()));
-    assert!(budget.name_constraint_comparisons.used() > 1000);
-    assert_eq!(refusal(&budget.name_constraint_comparisons), None);
-}
-
-/// LIMIT-T015: rssig's check can run the budget out too (its policy steps),
-/// and the search then ends at that candidate instead of offering the rest;
-/// a budget that was out already when the search began does not end it.
-#[test]
-fn a_search_stops_when_rssigs_check_runs_the_budget_out() {
-    // Three issuers the root signed, none accepted.
-    let root = Forged::ca("root", 1, "root", 1);
-    let issuers: Vec<Forged> = (0..3u8)
-        .map(|serial| {
-            let mut ca = Forged::ca("issuer", 2, "root", 1);
-            ca.serial = tlv(0x02, &[serial]);
-            ca
-        })
-        .collect();
-    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
-    let refs: Vec<&Forged> = issuers.iter().collect();
-    let chain = Chain::new(&leaf, &refs, &root);
-    let offered = |budget: &Budget<'_>| {
-        let offered = Cell::new(0);
-        let outcome = chain.run_in(budget, &|_| {
-            offered.set(offered.get() + 1);
-            // rssig's check is refused a policy step and rejects the path.
-            let _ = budget.policy_steps.charge(usize::MAX);
-            Err(PathRejection::Revoked)
-        });
-        (offered.get(), outcome)
-    };
-    let (count, outcome) = offered(&Budget::default());
-    assert_eq!(count, 1);
-    assert!(matches!(outcome, Outcome::Failed(Decisive::SearchLimit, _)));
-    // The refusal was before this search: all three are offered.
-    let spent = Budget::default();
-    let _ = spent.policy_steps.charge(usize::MAX);
-    let (count, outcome) = offered(&spent);
-    assert_eq!(count, 3);
-    assert!(matches!(
-        outcome,
-        Outcome::Failed(Decisive::Rejection(0), _)
-    ));
+    assert_eq!(budget.tally.subtrees.get(), 0);
 }
 
 // Signatures.
@@ -3013,11 +2893,11 @@ fn an_intermediates_email_name_must_be_within_the_subtree() {
         .fails(PathError::InvalidSignatureForPublicKey);
 }
 
-/// PATH-022 with LIMIT-T015: each emailAddress of a subject is charged a
+/// PATH-022 with LIMIT-001: each emailAddress of a subject counts a
 /// comparison for each subtree, as a subjectAltName's name is, and only where
 /// a subtree is an rfc822Name.
 #[test]
-fn a_subjects_email_names_are_charged_as_other_names_are() {
+fn a_subjects_email_names_are_counted_as_other_names_are() {
     let (root, ca, mut leaf) = basic();
     let emails: Vec<_> = (0..20)
         .map(|i| forge::email_rdn(&alloc::format!("n{i}@example.com")))
@@ -3035,7 +2915,7 @@ fn a_subjects_email_names_are_charged_as_other_names_are() {
             Outcome::Accepted(path, _) => assert_eq!(path, [0]),
             other => panic!("{other:?}"),
         }
-        budget.name_constraint_comparisons.used()
+        budget.tally.subtrees.get()
     };
     // The two subjects as directoryNames.
     assert_eq!(used(&bases), 2 * 99);
@@ -3177,8 +3057,8 @@ fn without(cert: &Forged, id_ce: u8) -> Forged {
 }
 
 /// PATH-039: a path that fails the rule is never offered to rssig's check,
-/// so it spends none of what the check charges, the search's shared
-/// policy-step count among them (PATH-029), and the search goes on to the
+/// so it spends none of the search's shared
+/// policy-step count (PATH-029), and the search goes on to the
 /// next candidate (PATH-009). A later path valid on its own can so verify
 /// where, before PATH-T032, the paths before it reached the check and spent
 /// that count; the owner chose to accept it (2026-12-16, PR #298, "1 A"),
@@ -4368,11 +4248,11 @@ fn a_crl_signers_search_makes_every_check_but_those_of_a_files_signer() {
         let budget = Budget::default();
         let request = CrlSignerRequest {
             time: NOW,
-            budget: &budget,
             algorithms: crate::crypto::ALGORITHMS,
+            tally: &budget.tally,
         };
         let signer = Rssig::signer(&der).unwrap();
-        let candidates = Rssig::candidates(&candidates, &budget);
+        let candidates = Rssig::candidates(&candidates, &budget.trust);
         search_crl_signer(&signer, &anchors, &candidates, &request, &|path| {
             assert_eq!(path.intermediates.len(), 1);
             verdict.clone()
@@ -4442,32 +4322,32 @@ struct Sought<'a> {
     at: Option<u64>,
 }
 
-/// What a search among `candidates` ends with, its failure whole, and what it
-/// charges.
+/// What a search among `candidates` ends with, its failure whole, and the
+/// issuers it tries and signatures it checks.
 fn ends(sought: &Sought<'_>, candidates: &Candidates<'_>, budget: &Budget<'_>) -> String {
     let roots = [CertificateDer::from(Forged::ca("root", 1, "root", 1).der())];
     let anchors = Rssig::anchors(&roots).unwrap();
     let der = CertificateDer::from(sought.signer.der());
     let signer = Rssig::signer(&der).unwrap();
     let algorithms = crate::crypto::ALGORITHMS;
-    let charged = || (budget.path_work.used(), budget.crypto.used());
-    let before = charged();
+    let worked = || (budget.tally.issuers.get(), budget.tally.checks.get());
+    let before = worked();
     let check = |_: &CandidatePath<'_>| Ok(());
     let found = match sought.at {
         Some(time) => {
             let request = PathRequest {
                 time,
                 usage: forge::CODE_SIGNING,
-                budget,
                 algorithms,
+                tally: &budget.tally,
             };
             Rssig::search(&signer, &anchors, candidates, &request, &check)
         }
         None => {
             let request = CrlSignerRequest {
                 time: NOW,
-                budget,
                 algorithms,
+                tally: &budget.tally,
             };
             search_crl_signer(&signer, &anchors, candidates, &request, &check)
         }
@@ -4476,7 +4356,7 @@ fn ends(sought: &Sought<'_>, candidates: &Candidates<'_>, budget: &Budget<'_>) -
         Ok(path) => alloc::format!("Accepted {:?}", path.intermediates),
         Err(failure) => alloc::format!("{:?} {:?}", failure.decisive, failure.report),
     };
-    let after = charged();
+    let after = worked();
     alloc::format!("{found}, {} and {}", after.0 - before.0, after.1 - before.1)
 }
 
@@ -4490,13 +4370,13 @@ fn alone_and_shared(searches: &[Sought<'_>], candidates: &[&Forged]) -> Vec<Stri
         .collect();
     let alone = |sought| {
         let budget = Budget::default();
-        ends(sought, &Rssig::candidates(&octets, &budget), &budget)
+        ends(sought, &Rssig::candidates(&octets, &budget.trust), &budget)
     };
     let alone: Vec<_> = searches.iter().map(alone).collect();
     let mut order: Vec<_> = (0..searches.len()).collect();
     for _ in 0..2 {
         let budget = Budget::default();
-        let shared = Rssig::candidates(&octets, &budget);
+        let shared = Rssig::candidates(&octets, &budget.trust);
         for &at in &order {
             let found = ends(&searches[at], &shared, &budget);
             assert_eq!(found, alone[at], "search {at} in the order {order:?}");

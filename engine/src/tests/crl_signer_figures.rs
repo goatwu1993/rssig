@@ -2,8 +2,10 @@
 //! the figures of LIMIT-011's Note, and the files that make them.
 use super::held_memory::{Signs, authenticode, pe_of, rdp_info, rdp_of};
 use super::*;
+use crate::domain::SignaturePolicy;
+use crate::format::Format;
 use crate::trust::path_forge::{self as forge, Cert};
-use crate::verify::budget::{Budget, Counter};
+use crate::verify::budget::Budget;
 use ::der::{
     Decode,
     asn1::{BitString, ObjectIdentifier},
@@ -105,48 +107,61 @@ fn signature(certificates: Vec<Vec<u8>>, nested: &[Vec<u8>]) -> Vec<u8> {
     authenticode(&Signs { der, key: LEAF }, &certificates, nested)
 }
 
-/// A file of one signature, and its store's CRLs: 8 certificates of `X` that
-/// `P` issued sign the CRLs of `X`, `crls` in all, and each path search, the
-/// signer's and theirs, spends its 100 signature checks.
-fn with_signers(crls: u16) -> (Vec<u8>, Vec<Vec<u8>>) {
+/// The certificates of [`with_signers`]'s files beside the signer's, whose
+/// issuer the root certified as `certified`.
+fn beside_signers(certified: Vec<u8>) -> Vec<Vec<u8>> {
     let signer = |n| signed(&ca(n, "X", n, "P", P));
-    let certificates = [
-        issuers("X", X, 2),
-        issuers("P", P, 2),
-        dead_ends(7, 7),
-        (SIGNERS..SIGNERS + 8).map(signer).collect(),
-    ];
-    let crls = (0..crls).map(|n| crl("X", SIGNERS + (n % 8) as u8, n));
-    (
-        pe_of(&signature(certificates.concat(), &[])),
-        crls.chain([crl("P", P, 0), crl("R", ROOT, 0)]).collect(),
-    )
+    let mut all = issuers("X", X, 2);
+    all.pop();
+    all.push(certified);
+    let signers = (SIGNERS..SIGNERS + 8).map(signer);
+    [all, issuers("P", P, 2), dead_ends(7, 7), signers.collect()].concat()
 }
 
-/// A file of 10 signatures, 9 of them nested in the first, whose searches
-/// spend 100 signature checks each but for the last one's 94: with no signer
-/// of another key's CRL, what main accepts too.
-fn without_signers() -> (Vec<u8>, Vec<Vec<u8>>) {
-    let certificates =
-        |firsts, middles, tops| [issuers("X", X, firsts), dead_ends(middles, tops)].concat();
-    let mut nested: Vec<_> = (0..8)
-        .map(|_| signature(certificates(2, 7, 7), &[]))
-        .collect();
-    nested.push(signature(certificates(2, 2, 23), &[]));
-    (
-        pe_of(&signature(certificates(2, 7, 7), &nested)),
-        vec![crl("X", X, 0), crl("R", ROOT, 0)],
-    )
+/// A PE of one signature, and its store's CRLs: 8 certificates of `X` that
+/// `P` issued sign the CRLs of `X`, `crls` in all, and each path search, the
+/// signer's and theirs, spends its 100 signature checks. A signature the root
+/// itself certified is nested in it.
+fn with_signers(crls: u16) -> (Vec<u8>, Vec<Vec<u8>>) {
+    let certificates = beside_signers(signed(&ca(60, "X", X, "R", ROOT)));
+    let der = signed(&sha384(Cert::leaf("cheap", LEAF, "R", ROOT)));
+    let certificate = [der.clone()];
+    let nested = authenticode(&Signs { der, key: LEAF }, &certificate, &[]);
+    (pe_of(&signature(certificates, &[nested])), crls_of(crls))
 }
 
-/// Verifies one of the two files and prints what it took: it must hold
+/// The CRLs of [`with_signers`]'s files, `crls` of them of `X`.
+fn crls_of(crls: u16) -> Vec<Vec<u8>> {
+    (0..crls)
+        .map(|n| crl("X", SIGNERS + (n % 8) as u8, n))
+        .chain([crl("P", P, 0), crl("R", ROOT, 0)])
+        .collect()
+}
+
+/// The same as an RDP file, whose signer's issuer lets it be used for
+/// serverAuth alone: the search for code signing ends at its 100 checks.
+fn rdp_with_signers(crls: u16) -> (Vec<u8>, Vec<Vec<u8>>) {
+    const SERVER_AUTH: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 1];
+    let mut issuer = ca(60, "X", X, "R", ROOT);
+    let extensions = issuer.extensions.as_mut().unwrap();
+    extensions.push(forge::eku(&[SERVER_AUTH]));
+    // `rdp_info` signs with the key 1.
+    let mut leaf = Cert::leaf("signer", 1, "X", X);
+    leaf.extensions.as_mut().unwrap()[0] = forge::eku(&[crate::trust::CODE_SIGNING, SERVER_AUTH]);
+    let der = signed(&sha384(leaf));
+    let info = rdp_info(&der);
+    let certificates = [vec![der], beside_signers(signed(&issuer))].concat();
+    (rdp_of(&certificates, info), crls_of(crls))
+}
+
+/// Verifies one of the files and prints what it took: it must hold
 /// `signatures` and spend `searches` path searches and `checks` signature
-/// checks.
+/// checks in them.
 fn figures(
     what: &str,
     (file, crls): (Vec<u8>, Vec<Vec<u8>>),
+    (format, policy): (Format, SignaturePolicy),
     (signatures, searches, checks): (usize, usize, usize),
-    budget: Budget<'_>,
 ) {
     use bundle_report_figures::{peak, reset_peak};
     let mut store = TrustStore::default();
@@ -154,13 +169,16 @@ fn figures(
     for crl in &crls {
         store.add_crl(crl).unwrap();
     }
-    let options = opts(Some(&store), true);
+    let options = VerifyOptions {
+        signatures: policy,
+        ..opts(Some(&store), true)
+    };
+    let budget = Budget::default();
     reset_peak();
     let before = peak();
     #[cfg(feature = "path-differential")]
     crate::trust::time_compared();
     let start = std::time::Instant::now();
-    let format = crate::format::Format::Pe;
     let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
     let took = start.elapsed();
     #[cfg(feature = "path-differential")]
@@ -170,64 +188,62 @@ fn figures(
          {took:.2?}, peak {} KB ({before} before)",
         file.len() / 1024,
         crls.len(),
-        budget.path_searches.used(),
-        budget.crypto.used(),
+        budget.tally.searches.get(),
+        budget.tally.checks.get(),
         peak(),
     );
     assert_eq!(result.unwrap().signatures.len(), signatures);
-    assert_eq!(budget.path_searches.used(), searches);
-    assert_eq!(budget.crypto.used(), checks);
+    assert_eq!(budget.tally.searches.get(), searches);
+    assert_eq!(budget.tally.checks.get(), checks);
 }
 
-/// The file found that makes the most signature checks for CRLs other keys
-/// signed, and the one without such a CRL: each verifies, and each spends all
-/// of the 1,024 `crypto_operations` it can, which LIMIT-011 leaves as they were. In the
-/// first one path search and the 8 it starts make 900 certificate signature
-/// checks, all that LIMIT-011 lets one make: beside them it spends one on its
-/// SignerInfo, one on each of 60 CRLs under each of two keys, and one on each
-/// of the two CRLs that show the signers good. The time and memory of each are
-/// printed. For figures, run it in a release build, which runs no
-/// cross-check, one file to a process:
+/// LIMIT-003, LIMIT-011: nothing counts the signature checks of a file. In
+/// each file here one path search and the 8 it starts for its CRL signers make
+/// 900 certificate signature checks, all that LIMIT-011 lets one make, and
+/// 1,026 with those of 62 CRLs under each of two keys and of the two CRLs that
+/// show the signers good. Each verifies: a PE beside a nested signature of one
+/// path, under both policies, and an RDP signer whose search for code signing
+/// ends at its limit first. The time and memory of each are printed. For figures, run it
+/// in a release build, which runs no cross-check, one file to a process (`PE,
+/// all`, `PE, any` or `RDP`):
 ///
-/// `RSSIG_FIGURE_ONLY=with cargo test --release --locked -p rssig-engine --lib the_costliest_crl_signers -- --nocapture`
-///
-/// and the same with `RSSIG_FIGURE_ONLY=without`.
+/// `RSSIG_FIGURE_ONLY="PE, all" cargo test --release --locked -p rssig-engine --lib the_costliest_crl_signers -- --nocapture`
 #[test]
-fn the_costliest_crl_signers_stay_within_the_totals() {
+fn the_costliest_crl_signers_verify() {
+    use crate::domain::SignaturePolicy::{All, Any};
     let only = std::env::var("RSSIG_FIGURE_ONLY").ok();
-    let runs = |what: &str| only.as_ref().is_none_or(|only| only == what);
+    const CHECKS: usize = 900 + 2 * 62 + 2;
     // Side by side, as each takes many seconds in a debug build.
     std::thread::scope(|scope| {
-        if runs("with") {
-            let spent = (1, 9, 1 + 900 + 2 * 60 + 2);
-            scope.spawn(move || figures("with", with_signers(60), spent, Budget::default()));
-        }
-        if runs("without") {
-            let spent = (10, 10, 1_024);
-            scope.spawn(move || figures("without", without_signers(), spent, Budget::default()));
+        for (what, format, policy, spent) in [
+            ("PE, all", Format::Pe, All, (2, 10, CHECKS + 2)),
+            ("PE, any", Format::Pe, Any, (2, 10, CHECKS + 2)),
+            ("RDP", Format::Rdp, All, (1, 10, CHECKS + 100)),
+        ] {
+            if only.as_ref().is_none_or(|only| only == what) {
+                scope.spawn(move || {
+                    let file = match format {
+                        Format::Rdp => rdp_with_signers(62),
+                        _ => with_signers(62),
+                    };
+                    figures(what, file, (format, policy), spent)
+                });
+            }
         }
     });
 }
 
-/// A budget no signature check exhausts, as LIMIT-T027 is to leave none.
-fn roomy() -> Budget<'static> {
-    Budget {
-        crypto: Counter::new("crypto_operations", usize::MAX),
-        ..Budget::default()
-    }
-}
-
 /// LIMIT-012: a path search that spends every signature check, and verifies:
-/// 900 of certificates, all LIMIT-011 leaves it, and 1,024 of CRLs, beside the
-/// one of the SignerInfo. It is the costliest by signature checks; name
-/// constraints can cost a search more (LIMIT-T027 measures it). It takes a library caller's store of 513 CRLs. For the figure, one file to a process:
+/// 900 of certificates, all LIMIT-011 leaves it, and 1,024 of CRLs. It is the costliest by signature checks; name
+/// constraints can cost a search more. It takes a library caller's store of 513 CRLs. For the figure, one file to a process:
 ///
 /// `cargo test --release --locked -p rssig-engine --lib the_costliest_path_search -- --ignored --nocapture`
 #[test]
 #[ignore = "measures; run by hand in a release build"]
 fn the_costliest_path_search_makes_1024_crl_signature_checks() {
-    let spent = (1, 9, 1 + 900 + 2 * 511 + 2);
-    figures("511 CRLs of", with_signers(511), spent, roomy());
+    let spent = (2, 10, 900 + 2 * 511 + 2 + 2);
+    let run = (Format::Pe, SignaturePolicy::All);
+    figures("511 CRLs of", with_signers(511), run, spent);
 }
 
 /// A CRL of `issuer` by the P-256 key `key`, which it names, told apart by its
@@ -289,17 +305,14 @@ fn sixty_four_crls_under_17_keys_are_refused() {
             let error = result.unwrap_err();
             error.downcast::<VerificationError>().unwrap().details
         };
-        let budget = roomy();
+        let budget = Budget::default();
         let details = ends(&budget);
-        // The SignerInfo's check, those of certificates, and the pairs.
+        // The checks of certificates, and the pairs.
         if forgeries == 7 {
             assert_eq!(details["failure"], "signature_check_limit");
-            assert_eq!(budget.crypto.used(), 1 + 100 + 64 * 16);
+            assert_eq!(budget.tally.checks.get(), 100 + 64 * 16);
         } else {
             assert_eq!(details["resource"], "crl_signature_checks");
-            // Until LIMIT-T027 the budget refuses it first.
-            let details = ends(&Budget::default());
-            assert_eq!(details["resource"], "crypto_operations");
         }
     }
 }
@@ -330,7 +343,8 @@ fn the_count_of_crl_signature_checks_is_fatal_under_any() {
             ..opts(Some(&store), true)
         };
         let format = crate::format::Format::Pe;
-        let result = crate::verify::verify_inner_budget(&file, &options, format, &roomy());
+        let result =
+            crate::verify::verify_inner_budget(&file, &options, format, &Budget::default());
         result
             .map(|bundle| bundle.signatures.len())
             .map_err(|error| error.downcast::<VerificationError>().unwrap())
@@ -339,6 +353,69 @@ fn the_count_of_crl_signature_checks_is_fatal_under_any() {
     let error = nested(1_024).unwrap_err();
     assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
     assert_eq!(error.details["resource"], "crl_signature_checks");
+}
+
+/// LIMIT-010, LIMIT-012: an RDP signer whose search for code signing passes the
+/// count fails the file there, under either policy, though the search for
+/// serverAuth, the next usage, would verify it: the CA for code signing is
+/// certified by one of many CRLs, that for serverAuth by the root.
+#[test]
+fn the_count_of_crl_signature_checks_ends_an_rdp_signers_usages() {
+    use crate::domain::SignaturePolicy::{All, Any};
+    const SERVER_AUTH: &[u8] = &[43, 6, 1, 5, 5, 7, 3, 1];
+    const Y: u8 = 6;
+    let for_usage = |usage: &[u8], n: u8, issuer: &str, key: u8| {
+        let mut cert = Cert::ca("X", X, issuer, key).with(forge::eku(&[usage]));
+        cert.serial = tlv(2, &[n]);
+        cert.der()
+    };
+    let verified = |usages: &[&[u8]], crls: u16, policy| {
+        // `rdp_info` signs with the key 1.
+        let mut leaf = Cert::leaf("signer", 1, "X", X);
+        leaf.extensions.as_mut().unwrap()[0] = forge::eku(usages);
+        let der = leaf.der();
+        let info = rdp_info(&der);
+        let certificates = [
+            der,
+            for_usage(crate::trust::CODE_SIGNING, 10, "Y", Y),
+            for_usage(SERVER_AUTH, 11, "R", 3),
+            Cert::ca("Y", Y, "R", 3).der(),
+        ];
+        let mut store = TrustStore::default();
+        store.add_roots(&Cert::ca("R", 3, "R", 3).der()).unwrap();
+        store.add_crl(&crl256("R", 3, 0)).unwrap();
+        store.add_crl(&crl256("X", X, 0)).unwrap();
+        for n in 0..crls {
+            store.add_crl(&crl256("Y", Y, n)).unwrap();
+        }
+        let options = VerifyOptions {
+            signatures: policy,
+            ..opts(Some(&store), true)
+        };
+        let budget = Budget::default();
+        let file = rdp_of(&certificates, info);
+        let result = crate::verify::verify_inner_budget(&file, &options, Format::Rdp, &budget);
+        let result = result.map_err(|error| error.downcast::<VerificationError>().unwrap());
+        (result, budget.tally.searches.get())
+    };
+    let both = [crate::trust::CODE_SIGNING, SERVER_AUTH];
+    for policy in [All, Any] {
+        let (result, searches) = verified(&both, 1_024, policy);
+        let error = result.unwrap_err();
+        assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
+        assert_eq!(error.details["resource"], "crl_signature_checks");
+        // A signature's own failure would list the outcomes under `any`.
+        assert!(error.signature_outcomes.is_none());
+        assert_eq!(searches, 1);
+    }
+    // Within the count the first usage verifies, and alone the second does.
+    for (usages, crls) in [(&both[..], 1), (&both[1..], 1_024)] {
+        let (result, searches) = verified(usages, crls, All);
+        let trust = result.unwrap().signatures.remove(0).trust.unwrap();
+        let usage = ObjectIdentifier::from_bytes(usages[0]).unwrap();
+        assert_eq!(trust.required_eku.oid, usage.to_string());
+        assert_eq!(searches, 1);
+    }
 }
 
 /// A serial number of its own for the certificate `n`.
@@ -447,9 +524,7 @@ fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<
 }
 
 /// LIMIT-T072: what certificates of the signers' own key cost, which take no
-/// try of LIMIT-011 and no check of LIMIT-012: only `certificates` refuses the
-/// files today, so it is out of reach here, with the counters of octets and of
-/// signature checks. A search makes 100 signature checks and a path of two
+/// try of LIMIT-011 and no check of LIMIT-012. A search makes 100 signature checks and a path of two
 /// certificates takes two, so 50 paths are the most. Each file verifies, and reads
 /// each key once in a search and one more for each CRL and path. Where each has
 /// a key of its own the ninth try ends the verification. A library caller's store
@@ -493,15 +568,7 @@ fn certificates_of_the_signers_own_key_are_passed_over_together() {
         for crl in &crls {
             store.add_crl(crl).unwrap();
         }
-        let out_of_reach = |name| Counter::new(name, usize::MAX);
-        let budget = Budget {
-            certificates: out_of_reach("certificates"),
-            report_certificates: out_of_reach("report_certificates"),
-            decoded_bytes: out_of_reach("decoded_bytes"),
-            hash_bytes: out_of_reach("hash_bytes"),
-            crypto: out_of_reach("crypto_operations"),
-            ..Budget::default()
-        };
+        let budget = Budget::default();
         let options = opts(Some(&store), true);
         reset_peak();
         crate::trust::time_compared();
@@ -608,9 +675,7 @@ fn beside(kind: Beside, signers: u8) -> (Vec<u8>, Vec<Vec<u8>>, usize) {
 }
 
 /// LIMIT-T074: what the certificates of a file cost beside eight CRL signers.
-/// `certificates`, `report_certificates` and the counters of octets refuse the
-/// files today, so they are out of reach here, with the counter of signature
-/// checks. Each file verifies, reads each certificate once for all of its path
+/// Each file verifies, reads each certificate once for all of its path
 /// searches, and holds what docs/verification-budgets.md allows. For the figures, each a process of its own (`long, 8 signers`,
 /// `long, 0 signers` or `small, 8 signers`):
 ///
@@ -640,16 +705,7 @@ fn certificates_beside_eight_crl_signers_are_read_once() {
         for crl in &crls {
             store.add_crl(crl).unwrap();
         }
-        let out_of_reach = |name| Counter::new(name, usize::MAX);
-        let budget = Budget {
-            certificates: out_of_reach("certificates"),
-            report_certificates: out_of_reach("report_certificates"),
-            cms_bytes: out_of_reach("cms_bytes"),
-            decoded_bytes: out_of_reach("decoded_bytes"),
-            hash_bytes: out_of_reach("hash_bytes"),
-            crypto: out_of_reach("crypto_operations"),
-            ..Budget::default()
-        };
+        let budget = Budget::default();
         let options = opts(Some(&store), true);
         reset_peak();
         crate::trust::time_compared();
@@ -671,7 +727,7 @@ fn certificates_beside_eight_crl_signers_are_read_once() {
             bound / 1024,
         );
         assert_eq!(result.unwrap().signatures.len(), 1);
-        assert_eq!(budget.path_searches.used(), 1 + usize::from(signers));
+        assert_eq!(budget.tally.searches.get(), 1 + usize::from(signers));
         assert_eq!(read, certificates);
         assert!(peak() * 1024 <= bound, "{} KB of {bound}", peak());
     }
@@ -739,31 +795,27 @@ impl Judged {
     }
 
     /// The path searches of the file, and its signature checks: for each signer
-    /// one of its SignerInfo, those of the certificates of every path offered,
-    /// and one for each CRL and key a search asks about.
+    /// those of the certificates of every path offered, and one for each CRL and key a search asks about.
     fn spent(self) -> (usize, usize) {
         let of_two = 50 * 2;
         match self {
-            Self::Whole => (64, 64 * (1 + of_two + 1 + 1_001)),
+            Self::Whole => (64, 64 * (of_two + 1 + 1_001)),
             Self::Partitions { signers, count } => {
                 let signers = usize::from(signers);
                 let asked = 1 + usize::from(count) + 1;
-                (signers, signers * (1 + of_two + asked))
+                (signers, signers * (of_two + asked))
             }
             // The first 24 are offered 33 paths of three certificates and ask
             // about the CRL of their issuers' name too.
             Self::ShortFirst => {
                 let asked = 1_001 + 1;
-                (
-                    64,
-                    24 * (1 + 33 * 3 + 1 + asked) + 40 * (1 + of_two + asked),
-                )
+                (64, 24 * (33 * 3 + 1 + asked) + 40 * (of_two + asked))
             }
             // Four CRLs of the issuers' name, each under two keys, and one of
             // the name above each CRL signer.
             Self::CrlSigners(count) => {
                 let asked = 4 * 2 + 4 + usize::from(count) + 1;
-                (64 * 5, 64 * (1 + 5 * of_two + asked))
+                (64 * 5, 64 * (5 * of_two + asked))
             }
         }
     }
@@ -933,8 +985,7 @@ impl Judged {
 }
 
 /// LIMIT-T078: what certificates judged by many CRLs hold and cost. The files
-/// verify, but not under the counters of today, which are out of reach here.
-/// Each holds what docs/verification-budgets.md allows, though a certificate
+/// verify. Each holds what docs/verification-budgets.md allows, though a certificate
 /// keeps what each CRL with an issuingDistributionPoint says of it, so that
 /// none is matched with it again: the counts say so. For the figures, each a
 /// process of its own (the names of `Judged`):
@@ -976,7 +1027,7 @@ fn certificates_beside_many_crls_hold_what_the_file_and_the_crls_allow() {
         for crl in &crls {
             store.add_crl(crl).unwrap();
         }
-        let budget = Budget::unlimited();
+        let budget = Budget::default();
         let options = opts(Some(&store), true);
         reset_peak();
         let before = peak();
@@ -1008,7 +1059,7 @@ fn certificates_beside_many_crls_hold_what_the_file_and_the_crls_allow() {
             usize::from(judged.signers())
         );
         // Each search was offered every path, and judged it.
-        let spent = (budget.path_searches.used(), budget.crypto.used());
+        let spent = (budget.tally.searches.get(), budget.tally.checks.get());
         assert_eq!(spent, judged.spent(), "{what}");
         assert_eq!(answers, judged.answers(), "{what}");
         assert!(held * 1024 <= bound, "{held} KB of {} KB", bound / 1024);

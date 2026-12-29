@@ -300,34 +300,6 @@ fn a_crl_signer_tried_under_two_roots_counts_twice() {
     assert_eq!(error.details["limit"], 8);
 }
 
-/// A search for a signer's path that the verification's `path_searches`
-/// refuses ends the verification with that refusal, not with an unknown
-/// status.
-#[test]
-fn a_crl_signers_search_is_charged_and_its_refusal_ends_the_verification() {
-    let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
-    let crls = [crl("X", SIGNER, |_| {}), crl("R", ROOT, |_| {})];
-    let store = store(&Cert::ca("R", ROOT, "R", ROOT).der(), &[&crls[0], &crls[1]]);
-    let run = |searches: usize| {
-        let budget = Budget {
-            path_searches: crate::verify::budget::Counter::new("path_searches", searches),
-            ..Budget::default()
-        };
-        let result = searched(
-            &store,
-            &decoded(&Cert::leaf("signer", LEAF, "X", CA)),
-            &[decoded(&Cert::ca("X", CA, "R", ROOT)), decoded(&signer())],
-            None,
-            &budget,
-        );
-        result.map(|_| budget.path_searches.used())
-    };
-    assert_eq!(run(2).unwrap(), 2);
-    let error = run(1).unwrap_err();
-    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(error.details["resource"], "path_searches");
-}
-
 /// A key above the issuer on the certificate's own path signs for it only as
 /// the certificate of the issuer's name that may sign CRLs, and never where it
 /// is the certificate's own key, under another name.
@@ -543,7 +515,7 @@ fn a_crl_signers_path_apart_from_the_certificates_key_is_found_in_any_order() {
             let held = [&issuer, &twin, held[0], held[1], &signer];
             let result = verified_among(&held, &crls, &budget);
             assert_eq!(result.err().unwrap().code, ErrorCode::CertificateRevoked);
-            assert_eq!(budget.path_searches.used(), searches);
+            assert_eq!(budget.tally.searches.get(), searches);
         }
         // With no other path, the signer says nothing of that certificate.
         let held = [&issuer, &twin, &through, &signer];
@@ -680,8 +652,8 @@ fn a_crl_signers_candidate_paths_share_the_policy_steps_of_one_search() {
         // No CRL of `P`: the signer has no status on any of its paths.
         let crls = [listing("X", SIGNER, AT - 50, None)];
         assert!(verified_among(&certificates, &crls, &budget).is_err());
-        assert_eq!(budget.path_searches.used(), 2);
-        budget.policy_steps.used()
+        assert_eq!(budget.tally.searches.get(), 2);
+        budget.tally.policy_steps.get()
     };
     let one = used(1);
     let limit = crate::trust::policy::MAX_POLICY_VISITS;
@@ -786,7 +758,7 @@ fn a_certificates_own_key_is_known_in_either_form_of_its_point() {
                 let budget = Budget::default();
                 let result = verified_among(&[&issuer, &signer, &over], &crls, &budget);
                 // The leaf's own and those for the embedded signer.
-                assert!(budget.path_searches.used() <= searches);
+                assert!(budget.tally.searches.get() <= searches);
                 result.is_ok()
             })
         };
@@ -1226,7 +1198,7 @@ fn a_crl_signers_search_has_policy_steps_of_its_own() {
         &budget,
     );
     assert!(result.is_ok());
-    assert!(budget.policy_steps.used() > crate::trust::policy::MAX_POLICY_VISITS);
+    assert!(budget.tally.policy_steps.get() > crate::trust::policy::MAX_POLICY_VISITS);
 }
 
 /// CRL-008 does not end the search where a CRL of another key brought the path
@@ -1411,7 +1383,7 @@ fn evaluator_of<'a>(
         anchor_certificates: &[],
         anchor_crl_sign: &[],
         crls,
-        crl_signers: CrlSigners::new(&[], Builder::candidates(&[], budget), &[]),
+        crl_signers: CrlSigners::new(&[], Builder::candidates(&[], &budget.trust), &[]),
         refused: loading::RefusedCrls {
             bodies: &[],
             names: &budget.trust.claimed,
@@ -1462,7 +1434,7 @@ fn evaluator_among<'a>(
     budget: &'a Budget<'a>,
 ) -> PathEvaluator<'a, 'a> {
     PathEvaluator {
-        crl_signers: CrlSigners::new(held, Builder::candidates(&[], budget), &[]),
+        crl_signers: CrlSigners::new(held, Builder::candidates(&[], &budget.trust), &[]),
         ..evaluator_of(held[0], crls, budget)
     }
 }
@@ -2320,6 +2292,6 @@ fn a_path_search_and_its_crl_signers_read_each_candidate_once() {
     let budget = Budget::default();
     let before = READ.get();
     verified_among(&held.iter().collect::<Vec<_>>(), &crls, &budget).unwrap();
-    assert_eq!(budget.path_searches.used(), 9);
+    assert_eq!(budget.tally.searches.get(), 9);
     assert_eq!(READ.get() - before, held.len());
 }

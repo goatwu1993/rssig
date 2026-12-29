@@ -121,8 +121,7 @@ impl DecodedCertificate {
         Self(Rc::new(Held::new(certificate, der.into())))
     }
 
-    /// Its report, which every clone shares, built when it is first asked for:
-    /// the caller has made the charges that guard it (LIMIT-003).
+    /// Its report, which every clone shares, built when it is first asked for.
     pub(crate) fn report(&self) -> Arc<CertificateReport> {
         Arc::clone(
             self.0

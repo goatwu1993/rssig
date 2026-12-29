@@ -53,11 +53,10 @@ pub(super) enum Unjudged {
     /// It re-encodes to its own bytes, but its copy with a stand-in
     /// nextUpdate does not encode (CRL-T094): with der 0.7, a CRL fewer octets
     /// below the 2^28 - 1 octets der encodes than its encoded thisUpdate has
-    /// (within 14 octets for a UTCTime, 16 for a GeneralizedTime). No verification
-    /// reaches it: the verification budget and the retrieval cap refuse such
-    /// a CRL before it is read (`stand_in_overflow_is_out_of_reach` in
-    /// `revocation/tests.rs`). It fails closed all the same, with the verdict of a CRL
-    /// that does not re-encode.
+    /// (within 14 octets for a UTCTime, 16 for a GeneralizedTime). Only a library
+    /// caller's store can hold one: the command line reads and retrieval keeps
+    /// at most 8 MiB. It fails closed, with the verdict of a CRL that does not
+    /// re-encode.
     StandInDoesNotEncode,
 }
 
@@ -70,7 +69,7 @@ impl Unjudged {
             }
             Self::StandInDoesNotEncode => {
                 "CRL without nextUpdate cannot be judged: its copy with a stand-in nextUpdate \
-                 does not encode as DER, which the verification's size limits should prevent"
+                 does not encode as DER"
             }
         }
     }
@@ -402,7 +401,7 @@ mod tests {
         assert_eq!(
             Unjudged::StandInDoesNotEncode.message(),
             "CRL without nextUpdate cannot be judged: its copy with a stand-in nextUpdate does \
-             not encode as DER, which the verification's size limits should prevent"
+             not encode as DER"
         );
     }
 }

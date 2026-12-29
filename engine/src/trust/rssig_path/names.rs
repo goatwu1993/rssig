@@ -220,7 +220,7 @@ enum Kind {
 pub(super) fn check_path(
     path: &[&Cert<'_>],
     anchor_constraints: Option<&[u8]>,
-    limits: &mut Limits<'_>,
+    limits: &mut Limits,
     reading: Reading,
 ) -> Result<(), PathError> {
     let mut constraints = anchor_constraints;
@@ -260,7 +260,7 @@ pub(super) fn signer_constraints(signer: &Cert<'_>, reading: Reading) -> Result<
 fn check_certificates<'v>(
     value: Option<&mut Reader<'v>>,
     certificates: &[&Cert<'_>],
-    limits: &mut Limits<'_>,
+    limits: &mut Limits,
     reading: Reading,
 ) -> Result<(), PathError> {
     let Some(value) = value else {
@@ -423,7 +423,7 @@ fn conforms(
     name: Name<'_>,
     permitted: Option<&[u8]>,
     excluded: Option<&[u8]>,
-    limits: &mut Limits<'_>,
+    limits: &mut Limits,
     reading: Reading,
 ) -> Result<bool, PathError> {
     let mut constrains_email = false;

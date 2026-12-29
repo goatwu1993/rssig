@@ -112,13 +112,8 @@ fn a_malformed_policy_extension_is_rejected_as_its_certificates_defect() {
             1,
         ),
     ] {
-        let (failure, named) = path_policy_failure(
-            &path,
-            &PolicyInputs::RSSIG,
-            &core::cell::Cell::new(0),
-            &Budget::default(),
-        )
-        .unwrap();
+        let (failure, named) =
+            path_policy_failure(&path, &PolicyInputs::RSSIG, &core::cell::Cell::new(0)).unwrap();
         assert!(matches!(failure, PolicyFailure::Malformed { .. }));
         assert_eq!(named, Some(at));
         let PathRejection::ExtensionDefect(cert, defect) = policy_rejection(&path, failure, named)
@@ -187,15 +182,7 @@ fn the_paths_of_one_search_share_the_policy_step_cap() {
         der("path-policy-node-cap-ca.der"),
     ];
     let check = |steps: &core::cell::Cell<usize>| {
-        path_check_failure(
-            &path,
-            None,
-            None,
-            &PolicyInputs::RSSIG,
-            steps,
-            &Budget::default(),
-        )
-        .unwrap()
+        path_check_failure(&path, None, None, &PolicyInputs::RSSIG, steps).unwrap()
     };
     let steps = core::cell::Cell::new(0);
     assert!(check(&steps).is_none());
@@ -212,76 +199,4 @@ fn the_paths_of_one_search_share_the_policy_step_cap() {
     ));
     // A fresh search starts again from nothing.
     assert!(check(&core::cell::Cell::new(0)).is_none());
-}
-
-/// LIMIT-001: each allowance is the number of searches a verification
-/// may make times one search's own limit, so searches within their own
-/// limits never exhaust it, and a change to one without the other fails.
-#[test]
-fn the_allowances_are_the_searches_worth_of_each_own_limit() {
-    let budget = Budget::default();
-    let searches = budget.path_searches.limit();
-    assert_eq!(searches, 64);
-    assert_eq!(
-        budget.path_work.limit(),
-        searches * rssig_path::MAX_PATH_BUILD_CALLS
-    );
-    assert_eq!(
-        budget.name_constraint_comparisons.limit(),
-        searches * rssig_path::MAX_NAME_CONSTRAINT_COMPARISONS
-    );
-    assert_eq!(
-        budget.policy_steps.limit(),
-        searches * policy::MAX_POLICY_VISITS
-    );
-}
-
-/// LIMIT-T015: the steps a policy tree takes are charged to the
-/// verification's `policy_steps` as they are taken, besides the search's
-/// own count (PATH-029); a batch the budget refuses fails the path as the
-/// cap does, and the counter keeps the refusal for the verification to
-/// report.
-#[test]
-fn policy_steps_are_charged_to_the_budget() {
-    let der = |name: &str| {
-        let path = alloc::format!("{}/../tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
-        DecodedCertificate::decode(&std::fs::read(&path).unwrap()).unwrap()
-    };
-    let path = [
-        der("path-policy-node-cap-leaf.der"),
-        der("path-policy-node-cap-ca.der"),
-    ];
-    let run = |budget: &Budget| {
-        let steps = core::cell::Cell::new(0);
-        let failure =
-            path_check_failure(&path, None, None, &PolicyInputs::RSSIG, &steps, budget).unwrap();
-        (failure, steps.get())
-    };
-    let budget = Budget::default();
-    let (failure, taken) = run(&budget);
-    assert!(failure.is_none());
-    assert!(taken > 1);
-    assert_eq!(budget.policy_steps.used(), taken);
-    assert!(!budget.policy_steps.refused());
-    // A budget one step short refuses the tree its last step.
-    let short = Budget {
-        policy_steps: crate::verify::budget::Counter::new("policy_steps", taken - 1),
-        ..Budget::default()
-    };
-    let (failure, _) = run(&short);
-    assert!(matches!(
-        failure,
-        Some(PathCheckFailure::Policy(PolicyFailure::TreeTooLarge, None))
-    ));
-    assert!(short.policy_steps.refused());
-    assert!(short.path_refusals() == [false, false, true]);
-    assert_eq!(
-        short
-            .check_path()
-            .unwrap_err()
-            .downcast_ref::<VerificationError>()
-            .unwrap()
-            .details["resource"],
-        "policy_steps"
-    );
 }

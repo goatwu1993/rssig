@@ -124,7 +124,7 @@ and a CRL body with or without a URL.
 - Messages can quote text derived from untrusted input, such as certificate
   subjects and CRL URLs. That text is Rust-debug-escaped, but a sink must still
   treat every message as untrusted data.
-- Logging is not charged to [verification budgets](verification-budgets.md). A
+- No limit of a verification counts its logging. A
   sink bounds its own retention and I/O, and must not panic or block.
 - `verify_parsed_*` entry points and the `parse` command do not log.
 - The `rssig` binary has no logging flag and injects no logger, so its stdout

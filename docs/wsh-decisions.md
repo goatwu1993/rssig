@@ -115,7 +115,7 @@ UTF-8, and a VBScript or JScript is ASCII. In a script whose style is chosen
 (WSH-011), these are `invalid_wsh` at `wsh`, signed or not: a byte outside ASCII
 in a VBScript or JScript without a mark, invalid UTF-8, an odd number of bytes or
 an unpaired surrogate in UTF-16, a NUL, and a file over 64 MiB (over 128 MiB,
-LIMIT-005 and LIMIT-009 decide first). An XML declaration selects no other
+the command line's LIMIT-005 decides first). An XML declaration selects no other
 encoding.
 
 - **Status:** Observed

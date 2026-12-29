@@ -17,14 +17,9 @@ title and checkbox.
   verification. The subagent that judged PR #401's figures counted none
   before that change and two after it in the first search, then none; the
   reviewer of the pull request that opened this task counted two for a
-  signer, an intermediate and a root. The judge found it "within the
-  eightfold reservation each search already charges".
-- The sentence that is not exact: "a `path` is made from what a path's
-  check has read" in [verification-budgets.md](../verification-budgets.md),
-  which is true of the octets and not of the digest when revocation is not
-  checked.
+  signer, an intermediate and a root.
 - To do: take the digest from the certificate's report, as for a root, and
-  pin the count without revocation in a test; or correct the sentence.
+  pin the count without revocation in a test.
 - Waits for LIMIT-T043: step 4 of the redesigned result
   ([limit-t043.md](limit-t043.md)) replaces the reports of a result, and may
   leave no report to take a digest from, or nothing to do.

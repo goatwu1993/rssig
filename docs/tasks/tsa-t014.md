@@ -70,15 +70,14 @@ not try that reading.
 
 ## Where to judge
 
-By reading where the counts are charged; no code exists yet. Under
+By reading where the reports are counted; no code exists yet. Under
 `--signatures any`, rejecting a token before a certificate path is searched
-spares work ([the budget effect](limit-t027.md#the-budget-effect)).
+spares work ([the budget effect](../verification-budgets.md#the-count-of-reports)).
 
 - Judge the attribute after the token's signature is verified
   (`token.verify` in `verify_timestamp`, `engine/src/verify/timestamp.rs`).
   Its report is counted by then.
-- Until LIMIT-T027 merges, also judge it after both certificate paths, so
-  that nothing new is accepted, or ask the owner for this rule. The paths are
-  the TSA's (`trust.verify` in the same function) and the signature's own,
-  which `verify_signer` (`engine/src/verify/authenticode.rs`) searches after
-  `verify_timestamp` returns.
+- Also judge it after both certificate paths, whose CRL limits (LIMIT-011,
+  LIMIT-012) fail the file, so that nothing new is accepted, or ask the owner.
+  The paths are the TSA's (`trust.verify` in the same function)
+  and the signature's own, searched after `verify_timestamp` returns.

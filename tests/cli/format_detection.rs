@@ -161,10 +161,8 @@ fn a_broken_file_that_starts_with_mz_stays_invalid_pe() {
 /// LIMIT-T014: through the CLI the host's per-file input limit decides
 /// before detection, so input of no supported format past it is
 /// `resource_limit_exceeded` (`input_bytes`) at `input`, not
-/// `unsupported_format`. The limit's ceiling, 128 MiB, is the container
-/// reservation (`detection_decides_before_the_container_reservation` in
-/// `engine/tests/format_selection.rs`), so no CLI input reaches detection
-/// past it; a higher ceiling is a configuration error.
+/// `unsupported_format`. A library caller's input has no such limit
+/// (`detection_decides_at_any_size` in `engine/tests/format_selection.rs`).
 #[test]
 fn over_the_input_limit_the_host_limit_decides_before_detection() {
     let output = run_fixture(

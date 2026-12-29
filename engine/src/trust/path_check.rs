@@ -5,7 +5,7 @@
 use super::counts;
 use super::crl_signer::{CrlSigners, JudgedPath, PathKeys};
 use super::extensions::{
-    ExtensionDefect, carries_eku, charge_extensions, extension_defect_error, with_extension_defect,
+    ExtensionDefect, carries_eku, extension_defect_error, with_extension_defect,
 };
 use super::issuer_key::{CertificateName, IssuerKey, RootCrlSign};
 use super::loaded_crl::LoadedCrl;
@@ -24,6 +24,8 @@ use crate::domain::{
 };
 use crate::report::DecodedCertificate;
 use crate::verify::budget::Budget;
+#[cfg(test)]
+use crate::verify::budget::Tally;
 use alloc::{
     boxed::Box,
     format,
@@ -40,7 +42,7 @@ use anyhow::Result;
 #[derive(Default)]
 pub(super) struct PathState {
     /// CRL signature results by (CRL, issuer key), shared by every candidate
-    /// path and charged to the work budget once each.
+    /// path and counted once each (LIMIT-012).
     pub(super) signatures: SignatureCache,
     /// Per candidate path: the revocation outcomes it produced.
     pub(super) outcomes: Vec<CertificateEvidence>,
@@ -352,8 +354,8 @@ impl PathEvaluator<'_, '_> {
         }
     }
 
-    /// [`path_check_failure`] under this verification's policy inputs and
-    /// budget, its policy steps added to `steps`.
+    /// [`path_check_failure`] under this verification's policy inputs, its
+    /// policy steps added to `steps`.
     pub(super) fn path_check_failure<'c>(
         &self,
         certificates: &'c [DecodedCertificate],
@@ -361,14 +363,18 @@ impl PathEvaluator<'_, '_> {
         fractional_at: Option<u64>,
         steps: &core::cell::Cell<usize>,
     ) -> core::result::Result<Option<PathCheckFailure<'c>>, PathRejection> {
-        path_check_failure(
+        #[cfg(test)]
+        let before = steps.get();
+        let failure = path_check_failure(
             certificates,
             lifetime_signed_at,
             fractional_at,
             self.policy_inputs,
             steps,
-            self.budget,
-        )
+        );
+        #[cfg(test)]
+        Tally::add(&self.budget.tally.policy_steps, steps.get() - before);
+        failure
     }
 
     /// PATH-013, PATH-014 and PATH-006 of each of `certificates`.
@@ -376,9 +382,6 @@ impl PathEvaluator<'_, '_> {
         &self,
         certificates: &[DecodedCertificate],
     ) -> core::result::Result<(), PathRejection> {
-        for cert in certificates {
-            charge_extensions(cert, self.budget).map_err(|_| PathRejection::Unreadable)?;
-        }
         if let Some((cert, defect)) = certificates
             .iter()
             .find_map(|cert| Some((cert, cert.scope().defect(cert)?)))
@@ -509,8 +512,7 @@ impl PathEvaluator<'_, '_> {
         Err(PathRejection::ChainCarriesEku(Box::new(carrier.clone())))
     }
 
-    /// `signer` and the path's intermediates, decoded under the budget: each
-    /// intermediate is the embedded certificate the builder read it
+    /// `signer` and the path's intermediates, decoded: each intermediate is the embedded certificate the builder read it
     /// from, with the bytes it was decoded from (PATH-031).
     pub(super) fn path_certificates(
         &self,
@@ -519,12 +521,6 @@ impl PathEvaluator<'_, '_> {
     ) -> core::result::Result<Vec<DecodedCertificate>, PathRejection> {
         let mut path_certificates = vec![signer.clone()];
         for intermediate in &path.intermediates {
-            for _ in 0..8 {
-                self.budget
-                    .decoded_bytes
-                    .charge(intermediate.as_ref().len())
-                    .map_err(|_| PathRejection::Unreadable)?;
-            }
             path_certificates.push(
                 embedded_certificate(self.embedded, intermediate.as_ref())
                     .ok_or(PathRejection::Unreadable)?
@@ -718,11 +714,10 @@ impl PathEvaluator<'_, '_> {
     }
 
     /// Whether `crl` is signed by `issuer`, cached by (CRL, issuer key) for
-    /// the search, which counts each pair it asks about once (LIMIT-012) and
-    /// charges it to `crypto_operations`, and answered by the verification's
-    /// own result for the pair once one search has checked it
-    /// (`CrlContent::signed_under`, LIMIT-T038). A pair the count or the
-    /// budget refuses is not checked: the search goes on, and the verification
+    /// the search, which counts each pair it asks about once (LIMIT-012),
+    /// and answered by the verification's own result for the pair once one
+    /// search has checked it (`CrlContent::signed_under`, LIMIT-T038). A pair
+    /// the count refuses is not checked: the search goes on, and the verification
     /// fails once it has ended. The refusal is kept for this search alone and
     /// never reaches the verification's results.
     pub(super) fn crl_signature(
@@ -737,11 +732,12 @@ impl PathEvaluator<'_, '_> {
             return *check;
         }
         let check = (|| {
-            // Over the search's count or the budget: no verification, and the
-            // exhausted counter ends the run after path building.
+            // Over the search's count: no verification, and the exhausted
+            // counter ends the run after path building.
             let counted = self.crl_signers.signature_checks.charge(1);
             counted.map_err(|_| ())?;
-            self.budget.crypto.charge(1).map_err(|_| ())?;
+            #[cfg(test)]
+            Tally::add(&self.budget.tally.checks, 1);
             // An identifier the path builder's algorithm adapter
             // (`crypto::ALGORITHMS`) rejects is unsupported, whatever its OID.
             if !crl.algorithm_accepted {
@@ -953,7 +949,6 @@ fn path_check_failure<'c>(
     fractional_at: Option<u64>,
     policy_inputs: &PolicyInputs<'_>,
     policy_steps: &core::cell::Cell<usize>,
-    budget: &Budget,
 ) -> core::result::Result<Option<PathCheckFailure<'c>>, PathRejection> {
     let mut lacks_cert_sign = false;
     for cert in &path_certificates[1..] {
@@ -978,8 +973,7 @@ fn path_check_failure<'c>(
     // The path's policies before the fractional expiry, so that a path
     // rejected for that expiry passed every other path check, as TIME-014
     // reports it.
-    if let Some((failure, at)) =
-        path_policy_failure(path_certificates, policy_inputs, policy_steps, budget)
+    if let Some((failure, at)) = path_policy_failure(path_certificates, policy_inputs, policy_steps)
     {
         return Ok(Some(PathCheckFailure::Policy(failure, at)));
     }
@@ -999,7 +993,6 @@ fn path_policy_failure(
     path_certificates: &[DecodedCertificate],
     inputs: &PolicyInputs<'_>,
     steps: &core::cell::Cell<usize>,
-    budget: &Budget,
 ) -> Option<(PolicyFailure, Option<usize>)> {
     // Top down: the certificate the anchor issued first.
     let top_down: Vec<_> = path_certificates
@@ -1008,11 +1001,7 @@ fn path_policy_failure(
         .map(|cert| policy_cert(cert))
         .collect();
     let mut spent = steps.get();
-    // Each batch of steps is charged to the verification's budget before it
-    // is taken (LIMIT-T015).
-    let result = policy::process_within(&top_down, inputs, &mut spent, &|steps| {
-        budget.policy_steps.charge(steps).is_ok()
-    });
+    let result = policy::process_within(&top_down, inputs, &mut spent);
     steps.set(spent);
     let failure = result.err()?;
     let named = match failure {

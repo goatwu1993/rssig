@@ -27,4 +27,4 @@ not make; the last section is from a later audit.
   the archives go to a draft release.
 - LIMIT-T032's entry does not say which of its figures go, nor its bound under
   "Measured figures"; the recommendation is in
-  [limit-t027.md](limit-t027.md).
+  [limit-t032.md](limit-t032.md).

@@ -1,7 +1,6 @@
 //! LIMIT-T038: a CRL's signature is checked once under each issuer key, and
 //! its tbsCertList digested once, for a verification, however many path
-//! searches it runs; each search still charges `crypto_operations` for each
-//! pair as it did when it checked them itself.
+//! searches it runs; each search still counts each pair (LIMIT-012).
 use crate::VerifyOptions;
 use crate::format::Format;
 use crate::trust::counts;
@@ -42,10 +41,10 @@ fn verified(
 
 /// A signer and its RFC 3161 timestamp, both issued by the root: two
 /// searches, each judging the two CRLs of the root's name under the
-/// root's key. Each search checked both CRLs before; now the second
-/// meets the first's results, and the charges are those of main.
+/// root's key. The second meets the first's results, and counts the two
+/// as its own all the same (LIMIT-012).
 #[test]
-fn two_searches_check_each_crl_once_and_charge_as_before() {
+fn two_searches_check_each_crl_once_and_count_it_twice() {
     let store = store(&[GOOD_CRL, FORGED_CRL]);
     let budget = Budget::default();
     counts::crl_signature_work();
@@ -56,12 +55,10 @@ fn two_searches_check_each_crl_once_and_charge_as_before() {
     )
     .unwrap();
     assert_eq!(bundle.signatures.len(), 1);
-    assert_eq!(budget.path_searches.used(), 2);
-    // The signer's SignerInfo (1) and the token's (1); then, in each of
-    // the two searches, the path's one certificate signature (1) and
-    // the two CRLs under the root's key (2), the second search's
-    // charged though it checks nothing again: 2 + 2 * (1 + 2).
-    assert_eq!(budget.crypto.used(), 8);
+    assert_eq!(budget.tally.searches.get(), 2);
+    // In each of the two searches the path's one certificate signature and
+    // the two CRLs under the root's key.
+    assert_eq!(budget.tally.checks.get(), 2 * (1 + 2));
     // One check and one digest for each CRL, for both searches.
     assert_eq!(counts::crl_signature_work(), (2, 2));
 }
@@ -79,7 +76,7 @@ fn a_forged_crl_fails_every_search_alike() {
     assert_eq!(first.code, ErrorCode::InvalidCrlSignature);
     let second = verified(pe, &store, &budget).unwrap_err();
     assert_eq!(json(first), json(second));
-    assert_eq!(budget.path_searches.used(), 2);
+    assert_eq!(budget.tally.searches.get(), 2);
     assert_eq!(counts::crl_signature_work(), (1, 1));
 }
 
@@ -128,40 +125,4 @@ fn each_key_keeps_its_own_outcome() {
     assert_eq!(forged.signed_under(&root), Some(false));
     assert_eq!(crl.signed_under(&root), Some(true));
     assert_eq!(counts::crl_signature_work(), (1, 1));
-}
-
-/// A check the budget refuses is made by no search and kept by none: the
-/// run ends with the refusal, and the CRL holds no outcome.
-#[test]
-fn a_refused_check_is_not_an_outcome() {
-    let store = store(&[GOOD_CRL]);
-    // The SignerInfo (1) and the path's certificate signature (1); the
-    // CRL's check would be the third.
-    let budget = Budget {
-        crypto: crate::verify::budget::Counter::new("crypto_operations", 2),
-        ..Budget::default()
-    };
-    counts::crl_signature_work();
-    let error = verified(
-        include_bytes!("../../../../../tests/fixtures/good-pe64.exe"),
-        &store,
-        &budget,
-    )
-    .unwrap_err();
-    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(error.details["resource"], "crypto_operations");
-    assert_eq!(error.details["used"], 2);
-    assert_eq!(counts::crl_signature_work(), (0, 0));
-    assert_eq!(budget.trust.crl_signature_outcomes(), 0);
-    // With room for it the same verification checks it, and keeps it.
-    let budget = Budget::default();
-    verified(
-        include_bytes!("../../../../../tests/fixtures/good-pe64.exe"),
-        &store,
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(budget.crypto.used(), 3);
-    assert_eq!(counts::crl_signature_work(), (1, 1));
-    assert_eq!(budget.trust.crl_signature_outcomes(), 1);
 }

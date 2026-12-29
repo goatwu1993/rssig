@@ -32,8 +32,7 @@
 //! outcome for that certificate is predicted exactly, and anything else
 //! panics. There is no allowlist.
 //!
-//! It never changes a result: the unbudgeted algorithms are used so budgets
-//! are not charged, and nothing is logged. What it compared is counted
+//! It never changes a result: nothing it does is counted or logged. What it compared is counted
 //! ([`crate::RevocationCrosscheckCounts`]).
 use super::issuer_key::{IssuerKey, Spki};
 use super::loaded_crl::{LoadedCrl, PointName, listed_after_signing, lists_releasing};

@@ -595,10 +595,8 @@ a byte above 0x7F does not decode.
     `lifetime_signing` and `signing_time` are there as for a failed path
     search (TIME-013).
   - A signature whose timestamp's path ends at such a root is set aside, as
-    any that fails on its own is, before its own certificate-path work: so
-    under `--signatures any` a verification budget only that work would have
-    exhausted does not fail a file another signature passes (the owner's
-    answer of 2026-12-24, below).
+    any that fails on its own is, before its own certificate-path work (the
+    owner's answer of 2026-12-24, below).
 
 - **Status:** Decided
 - **Decided by:** owner, PR #97 (PATH-T002); the report and integrity-only
@@ -1291,7 +1289,7 @@ form. Each failure is `certificate_chain_invalid` at `certificate_chain`.
   `every_email_name_must_be_within_an_email_subtree`,
   `an_unreadable_email_name_fails_under_any_email_constraint`,
   `an_intermediates_email_name_must_be_within_the_subtree`,
-  `a_subjects_email_names_are_charged_as_other_names_are`,
+  `a_subjects_email_names_are_counted_as_other_names_are`,
   `a_subject_that_does_not_read_counts_as_an_email_name` and
   `a_path_failed_for_an_email_name_does_not_stop_the_search`
   (`engine/src/trust/rssig_path/tests.rs`);
@@ -1310,7 +1308,7 @@ form. Each failure is `certificate_chain_invalid` at `certificate_chain`.
 - **Owner decision (2026-12-24, PR #390, "Keep simple rule
   (Recommended)"):** a path that fails for an email name does not stop the
   search: it spends no later comparison and nothing of what rssig's check
-  charges, and the next candidate is tried (PATH-009). So a search that
+  counts, and the next candidate is tried (PATH-009). So a search that
   before PATH-T073 ran into a limit on such a path (the name comparisons, or
   the policy steps of PATH-029) may now accept a later candidate whose path
   is valid on its own. The owner kept that, as for PATH-023 and PATH-039,
@@ -1652,16 +1650,10 @@ verification (LIMIT-011).
     copying a mapping's many policies; 100,000 is far beyond any real path
     and keeps the work of one path small. Counted per tree, it would not
     bound a search: one that offers a hundred candidates, each with a tree
-    just under the cap, would take a hundred times the work, which no
-    budget sees (review of PR #175). Counted per search, a verification's
-    policy work is at most 100,000 steps for each search its
-    `path_searches` budget admits. A real path's tree takes a few steps, so sharing the
+    just under the cap, would take a hundred times the work (review of PR #175). A real path's tree takes a few steps, so sharing the
     count rejects no real path. `MAX_POLICY_NODES` and
     `MAX_POLICY_VISITS` (`engine/src/trust/policy.rs`) are path-builder
-    limits like the others; the steps are charged to the verification's
-    `policy_steps` as they are taken (LIMIT-001), and a batch its budget
-    refuses fails the path as the cap does, though the verification then
-    reports `resource_limit_exceeded`. The node cap bounds one tree's size,
+    limits like the others. The node cap bounds one tree's size,
     not work, and stays a limit of the path alone, but on a CRL signer's own
     path (LIMIT-011).
 - **Unit tests:** `the_tree_is_bounded` and
@@ -1964,7 +1956,7 @@ an intermediate's extensions after it, and fails either way.
     ([limbo triage](limbo.md#fail-open)).
 - **Owner decision (2026-12-16, PR #298, "1 A"):** a path that fails this
   rule is never offered to rssig's check, so it spends none of what the
-  check charges, the search's shared policy-step count (PATH-029) among
+  check counts, the search's shared policy-step count (PATH-029) among
   them, and the next candidate is tried (PATH-009). So a search whose
   earlier paths, before PATH-T032, reached the check and spent that count
   (a later path then failing `policy_tree_limit`) may now accept a later
@@ -2107,8 +2099,8 @@ octets, tag and length included (`certificate_from_der`, `engine/src/oid.rs`,
 which decodes every certificate in the engine). The refusal is
 `resource_limit_exceeded` at `cms`, whether the certificate is used or not and
 whether the signature's own set or its timestamp token's holds it, in trusted
-and integrity-only verification and in `parse`. Its `details` are as a budget
-counter's:
+and integrity-only verification and in `parse`. Its `details` are as those of
+the 65th report (LIMIT-003):
 
 | `resource` | `limit` | `used` | `requested` |
 |---|---|---|---|
@@ -2123,11 +2115,11 @@ that PATH-034 or PATH-040 would refuse too reports the limit. Their refusal is
 A certificate that `x509-cert` decodes and whose two names rssig cannot walk to the last value is
 refused as `certificate_fields` too, with the elements it has as `used`; none is
 known. The library's `parse::SignedData::parse` fails with
-`parse::ErrorKind::MalformedCms`, as the parser has no budget, and
+`parse::ErrorKind::MalformedCms`, as the parser has no `resource_limit_exceeded`, and
 `x509::Certificate::from_der` with its one `x509::DecodeError`, whose cause is the
 limit; `x509::Crl::from_der` has none.
 
-It fails the file under every signature policy, as a budget refusal does
+It fails the file under every signature policy, as the 65th report does
 (POLICY-001, POLICY-013). `malformed_cms` would not: a malformed nested
 SignedData is that signature's own failure, "and the others are still checked"
 (POLICY-001), so under `any` a file would verify through another signature with
@@ -2307,7 +2299,7 @@ read. Any other form fails the certificate (`certificate_chain_invalid` at
 A candidate issuer that would be a seventh certificate between the signer
 and the configured root is rejected (`MaximumPathDepthExceeded`), and the
 search goes on with the others. It is a rejection like any other: it ends
-no search ([LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-or-when-the-verification-budget-refuses-its-work) lists the limits that do),
+no search ([LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits) lists the limits that do),
 and is reported only when no candidate failed for a reason ranked higher
 (PATH-025), as `certificate_chain_invalid` at `certificate_chain`.
 

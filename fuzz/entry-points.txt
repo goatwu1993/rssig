@@ -11,7 +11,6 @@ engine/src/cms.rs SignedData::parse_timestamp_token: as verify_as
 engine/src/cms.rs SignedData::verify: as verify_as
 engine/src/cms.rs SignedData::verify_signer: as verify_as
 engine/src/crypto.rs AcceptsAny::verify_signature: as compare_paths_input
-engine/src/crypto.rs BudgetedAlgorithm::verify_signature: as verify_chain
 engine/src/crypto.rs DigestSink::update: none, digests what it is given
 engine/src/crypto.rs Hash::digest: none, digests what it is given
 engine/src/crypto.rs Hash::from_oid: as verify_as
@@ -80,6 +79,7 @@ engine/src/retrieval.rs fetch_each: verify_retrieval
 engine/src/retrieval.rs limit: none, a report's text from a source
 engine/src/retrieval.rs verify_with_crl_source: verify_retrieval
 engine/src/trust/crosscheck.rs Watched::verify_signature: none, a test-only cross-check the fuzz build leaves out
+engine/src/trust/differential.rs Counting::verify_signature: as compare_paths_input
 engine/src/trust/issuer_key.rs Spki::from: none, digests what it is given
 engine/src/trust/loading.rs TrustStore::add_crl: trust_loading
 engine/src/trust/loading.rs TrustStore::add_roots: trust_loading

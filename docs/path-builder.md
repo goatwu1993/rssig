@@ -145,7 +145,7 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | A dNSName is within a constraint that is a suffix on a label boundary; an empty constraint matches all; a wildcard name matches an excluded subtree by its first label; a malformed name or constraint fails | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `dns_name.rs`, `presented_id_matches_reference_id`, `is_valid_dns_id` |
 | An iPAddress is within an address-and-prefix-mask subtree of its family; a mask that is not a prefix fails | [PATH-022](path.md#path-022-dns-ip-and-email-name-constraints-are-processed) | `ip_address.rs`, `presented_id_matches_constraint` |
 | A directoryName or URI constraint is not processed: it never permits and always excludes a name of its form; a name of another unsupported form fails a constraint of the same form (PATH-T036, PATH-T082) | [PATH-022](path.md#path-022-dns-ip-and-email-name-constraints-are-processed) | `subject_name/mod.rs`, `check_presented_id_conforms_to_constraints` |
-| An rfc822Name, a SmtpUTF8Mailbox and an emailAddress in the subject, beside a subjectAltName or not, are within an rfc822Name constraint of their mailbox, their host or a domain above it; one that does not read fails, as does a constraint. A subject's are compared, each charged as a name, only where a subtree is an rfc822Name | [PATH-022](path.md#path-022-dns-ip-and-email-name-constraints-are-processed) | none: webpki fails every rfc822Name under one, and compares neither of the others (`PredictedDifference::EmailNameConstraint`) |
+| An rfc822Name, a SmtpUTF8Mailbox and an emailAddress in the subject, beside a subjectAltName or not, are within an rfc822Name constraint of their mailbox, their host or a domain above it; one that does not read fails, as does a constraint. A subject's are compared, each counted as a name, only where a subtree is an rfc822Name | [PATH-022](path.md#path-022-dns-ip-and-email-name-constraints-are-processed) | none: webpki fails every rfc822Name under one, and compares neither of the others (`PredictedDifference::EmailNameConstraint`) |
 | A subtree with a minimum or maximum fails (`TrailingData(GeneralName)`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | `subject_name/mod.rs`, `general_subtree` |
 | A nameConstraints with neither subtree list, or a list with no subtree, fails before any name is compared (`EmptyNameConstraints`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as no constraint (`PredictedDifference::EmptyNameConstraints`) |
 | A dNSName constraint with a leading period is malformed where a dNSName is compared with it (`MalformedNameConstraint`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as any name below it (`PredictedDifference::LeadingPeriodDnsConstraint`) |
@@ -156,14 +156,9 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 
 Named constants in `engine/src/trust/rssig_path/mod.rs`, with the values
 the builder was matched against. The three that end a search are
-[LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-or-when-the-verification-budget-refuses-its-work);
+[LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits);
 the depth is PATH-024. They are each one search's own ceiling, kept because
-the path differential's second search stops at them too. Every unit of work
-under them is also charged to the verification's `Budget` as it is done
-(`path_work` for issuers tried, `name_constraint_comparisons` for subtrees
-read, `policy_steps` for PATH-029's steps; signature checks go to
-`crypto_operations`), and a refusal ends the search (LIMIT-001,
-LIMIT-T015). What one search offers rssig's check is LIMIT-T013.
+the path differential's second search stops at them too. What one search offers rssig's check is LIMIT-T013.
 
 | Limit | Value | Effect | Matched against webpki 0.103.16 |
 | --- | --- | --- | --- |

@@ -1,276 +1,212 @@
-# Aggregate verification budgets (LIMIT-T002)
+# What a verification counts and holds
 
-The numbered rules, with their cases and sources, are the [`LIMIT-` index](limit.md) (LIMIT-003, LIMIT-004, LIMIT-008, LIMIT-009 and LIMIT-010 for this page, LIMIT-001, LIMIT-011 and LIMIT-012 for the path search); this page describes the budget.
+A verification counts its reports, 64 for a file, and keeps no other total of
+its work. Each structure it reads and each path search it makes has limits of
+its own. The numbered rules, with their cases and sources, are the
+[`LIMIT-` index](limit.md); this page explains them.
 
-Every public verification call creates one consumable budget. All CMS signers,
-nested signatures, RFC 3161 tokens, PKCS#9 countersigners, RDP signers, and embedded AppX bundle children share it. Parsed-container entry
-points use the same limits. Each CLI input receives its own budget. Limits are
-fixed engine limits; there is no implicit bypass in integrity-only mode.
+## The count of reports
 
-| Resource (`details.resource`) | Allowance per verification |
-| --- | --- |
-| `cms_objects` | 64 SignedData envelopes, including RFC 3161 tokens |
-| `cms_bytes` | 64 MiB of submitted CMS DER and countersigner DER, including repeated/nested bytes |
-| `certificates` | 256 CertificateChoices decoded across envelopes, including inherited timestamp candidate copies |
-| `reports` | 64 signatures and timestamps examined across the complete bundle tree; each signature is one, whether it verifies or `any` sets it aside for its own failure, a nested one that does not parse or holds several SignerInfos included, and each timestamp whose signature is checked is one, so no counter of signers is kept (LIMIT-003) |
-| `report_certificates` | 4,096 certificate metadata/candidate slots reserved across reports and chain invocations |
-| `decoded_bytes` | 512 MiB of conservatively reserved decoding/copy work |
-| `hash_bytes` | 1 GiB of conservatively reserved digest input work |
-| `containers` | 64 containers, including the outer bundle and all verified children |
-| `path_searches` | 64 path searches, counted when each begins (an RDP usage retry is another search, and so is the search for the path of a CRL's signer, LIMIT-011) |
-| `path_work` | 12,800,000 issuers tried by the path builder, one per path-build call, charged as each is made (64 searches' worth of its 200,000-call limit) |
-| `name_constraint_comparisons` | 16,000,000 name-constraint subtrees read, charged as each is read (64 searches' worth of 250,000) |
-| `policy_steps` | 6,400,000 certificate-policy tree steps, charged before they are taken (64 searches' worth of 100,000, PATH-029) |
-| `crypto_operations` | 1,024 CMS, timestamp and certificate signature primitive attempts, and each (CRL, issuer key) pair a path search judges |
-| `nesting` | Nested Authenticode depth eight (outer signature has depth zero) |
+Every public verification call has one count of 64 reports
+([LIMIT-003](limit.md#limit-003-a-verification-examines-at-most-64-signatures-and-timestamps)).
+Each of these takes one:
 
-These are work allowances, not measured peak heap usage or promises that every
-combination below each individual limit succeeds. Reservations are deliberately
-conservative, consumed before work, and never refunded; a signature set aside before its SignerInfo is
-checked, whole or for its integrity, is counted in `reports` once it has failed, before its outcome is kept. Four times each container's
-stored bytes reserves text decoding and adapter copies. ZIP metadata is checked
-before decompression; four times every entry's expanded size is reserved before
-package parsing and again before each CMS integrity pass. Certificate metadata
-reserves eight times DER length before repeated decoding/report construction;
-opaque certificate metadata copies are charged separately. Candidate CA decoding
-in rssig's path check also consumes the shared byte allowance before parsing. Container integrity
-passes reserve four times stored input length, plus four times expanded ZIP entry
-lengths. The reservation is made for each signature, though a container is digested once
-for each digest algorithm its signatures name, as an RDP signature's settings are for its signers (LIMIT-T028), whose reports also hold one list of its certificates (LIMIT-T037) and one report of each certificate of the SignedData that they, their timestamps and their paths name (LIMIT-T039), the one that list holds (LIMIT-T049), between them, though each is charged for its own. CMS content and SignerInfo bytes are additionally charged for each signer;
-The path builder's algorithm adapter charges actual signed message bytes before each primitive.
-Certificate/root/CRL metadata hashing reserves the same eightfold DER allowance.
-Every path search makes that reservation for the loaded roots and CRLs, though a verification's searches
-read each root and each CRL once between them, however many they are (LIMIT-T029).
-Likewise every path search charges one `crypto_operations` for each (CRL, issuer key) pair it judges,
-though a verification checks each pair's signature once between its searches, and digests a CRL's
-tbsCertList once for its signature's digest algorithm, a check under another key verifying over that digest (LIMIT-T038).
-It also sorts a CRL's entries by serial number once, when a certificate is first looked up in it, and
-each lookup then finds that serial's entries alone (LIMIT-T041), which the revocation rules read once
-for the verification, however often a CRL lists the serial (LIMIT-T044).
-A CRL its searches' results name is hashed once for them all, and reported without decoding it again (LIMIT-T044).
-What its extensions say of the certificates it covers is read once too, with the names of its issuingDistributionPoint and
-authorityKeyIdentifier sorted, so that a certificate's name is looked up among them, not compared with each; and two
-CRLs that only their bytes order are compared once (LIMIT-T046).
-No counter holds the order of a name's attributes: rssig puts those of each RDN in DER order before `der` reads them,
-in n log n, as `der` sorts a SET OF by insertion, in time quadratic in its members (LIMIT-T051).
-What a failed search's error holds of a CRL is bounded by no counter but by
-[CRL-065](crl.md#crl-065-a-result-lists-each-crl-its-trust-store-held-once-by-sha-256-and-header)'s
-figures, whatever the CRL holds: 16 entries, eight extensions of the CRL and three of an entry, and values
-and an issuer in full only up to 256 octets (32 in an entry), under 32 KiB of JSON in all (LIMIT-T045). A verification makes that part, the digests of
-the values not in full included, once for a CRL and once for each serial number whose entries a failure names.
-What the failures of a file hold of certificates is bounded by the signatures' own octets, each certificate's once for its signature, and
-at most 8 KiB of JSON for each time one is named, a CA's purposes at most 16 ([the bound](#what-a-verification-whose-signatures-fail-holds),
-[POLICY-003](policy.md#policy-003-a-result-names-the-signature-policy-and-every-signatures-outcome)).
-A certificate's own cRLDistributionPoints and issuerAltName are read once with the certificate, and each CRL with an
-issuingDistributionPoint is matched with it once, however many paths and searches judge the two. It keeps the answer in 4 octets, for the
-first 1,024 CRLs of its issuer in the store alone, as one search checks no more (LIMIT-012): 4 KB at most, whatever the store holds, and
-nothing of any other CRL (LIMIT-T078, `a_certificate_keeps_at_most_1024_answers`). No more than 16 points named relative
-to the CRL issuer are matched, each kept as what it adds to the issuer's name (LIMIT-T018, [CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
-What a path's check asks of a certificate is read once with it too: its names encoded and prepared, whether it is self-issued,
-its hash, its key as an issuer's, and two digests of its issuer's name, which are compared with those a CRL keeps of its own (LIMIT-T078). The names the path searches compare are each prepared
-once for them all, and so is the issuer each body that did not load claims. Whether a CRL may apply to a search is looked up
-by a digest of its issuer's name among those of the search's certificates and roots, each made once (LIMIT-T048).
-A search reads the key of each embedded certificate that may sign CRLs once and compares each CRL with it once; a path then passes
-over those of a certificate's own key together, which no try or count of signature checks bounds (LIMIT-T072). Each CRL keeps the first it names, nine
-of a key and 18 in all, 4 octets each: whichever key is the own one, nine others are among them, and the ninth try is refused (LIMIT-011, LIMIT-T077). The bound on time: with 15,000 of them and
-60 CRLs, 50 paths and four RDP signers verify in at most 2.06 s, what LIMIT-012's costliest search takes
-(`certificates_of_the_signers_own_key_are_passed_over_together` prints the time, and asserts the memory below, with 1,000 CRLs too).
-A path search and those for its CRL signers' paths, nine at most, read the certificates of the signature once between them (LIMIT-T074),
-and hold what they read until the search is judged. The bound: beside 16,370 certificates in 124 MiB, eight CRL signers add at most
-2.06 s, what LIMIT-012's costliest search takes (`certificates_beside_eight_crl_signers_are_read_once` prints the figure).
-What is decoded and reported is kept in lists with the room they need, and the certificates of a signature are dropped
-decoded once it is judged, before those nested in it are read.
-[What a verification holds and takes](#what-a-verification-holds-and-takes) states the bound.
-A `path` is within the bound: it holds a digest for each certificate of a path, and one text of the subject of each certificate of a
-SignedData, and of each configured root, whatever number of that SignedData's paths, or for a root of the verification's, name it. So that it can be asked for them, a result also keeps, asked or not, the octets of the certificates each
-RFC 3161 token carried, once for each token, and those of its store's CRLs, which are the store's own and outlive it with the result
-([library.md](library.md#a-result-names-each-path-and-holds-pem-when-asked)). A result asked for its certificates or its CRLs whole
-(`VerificationBundle::include_certificates` and `include_crls`, the command's `--include`) holds their PEM beside what the bound counts:
-at most seven fifths of the octets of each distinct certificate and of each CRL, and 64 octets for each; while a certificate read from
-its report is written, its own octets once more; and a digest, an entry and the markers for each.
-`what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes` pins the room of each PEM and that `unhex`, which reads a report's
-octets, takes exactly their room, and `a_pem_block_is_written_in_exactly_its_room` that a PEM's text has exactly its room; that the
-writer makes no other text of it, and a call no other copy, is the code's, and no test's yet (LIMIT-T063). So with both it
-holds, more than the bound, at most 3 times the octets of the file and its roots, a package's signature counted as it expands as the
-bound counts it, 2 times those of the store's CRLs, and 1 KiB for each certificate and CRL listed
-(CLI-T021, PR #401, whose description has the judged figures; the rows (j) of `held_memory_figures` print a process's peak with both, so a row shows the options only where they raise that peak).
-Each result that is asked counts for itself: a bundle member's `verification` is a result too, and a caller that asks it and then the bundle holds the member's certificates as PEM in both.
-Time has no bound of its own for these: a `path` is made from what a path's check has read, and the two methods read each octet a result holds of its certificates and CRLs a fixed number of times, one that tokens carry being hashed once for each copy carried and written once.
-Two values of `details.resource` are no counter of this budget but limits of one certificate, each from none:
-`certificate_name_bytes`, 1,048,576 octets of its issuer or subject, and `certificate_fields`, 16,384 elements of its tbsCertificate
-([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)). They stay when a counter goes.
-A result lists the store's CRLs once, by digest and header (CRL-065); decoding for
-that one listing each that no search judged is within the reservation every path search of the verification made for the loaded CRLs,
-so it is charged nothing more.
-The final file SHA-256 is charged too. This bounds repeated work without treating
-these reservations as an exact allocation or instruction counter.
+- a signature, nested or not, whether it verifies or `--signatures any` sets it
+  aside;
+- each signer of an RDP signature;
+- a timestamp whose signature is checked: an RFC 3161 token or a PKCS#9
+  countersignature.
 
-rssig's path builder (PATH-T029) has limits of its own for one search: 100
-signature checks, 200,000 path-build calls, 250,000 name-constraint
-comparisons and six subordinate CAs, the values of webpki 0.103.16 it was
-matched against ([LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits-or-when-the-verification-budget-refuses-its-work),
-and PATH-024), and the policy trees of one search share 100,000 steps
-(PATH-029). Since LIMIT-T015 the work is also charged to the verification's
-budget as it is done, and nothing is reserved up front: a search counts itself
-in `path_searches` (64 per verification, RDP EKU retries included, as the 64
-whole-search reservations of `path_work` were), then charges `path_work` one
-per issuer it tries, `name_constraint_comparisons` one per subtree it reads and
-`policy_steps` for each batch of steps before they are taken. The allowances
-are 64 searches' worth of each own limit, so searches that stay within
-their own limits never exhaust them; a refusal ends the search (after the candidate being checked, LIMIT-001) and the
-verification fails `resource_limit_exceeded` for that resource, even if the
-search would have found a path (LIMIT-001). A per-request RustCrypto
-adapter charges each actual certificate signature attempt against the same
-crypto counter as CMS, which is where a search's signature checks are charged; rssig's check charges it once
-for each (CRL, issuer key) pair a search judges, whether that search checks the signature or meets the outcome
-an earlier search of the verification found (LIMIT-T038). An exhausted adapter records that fact and returns the
-typed budget error after the builder returns, even if the builder translates
-it into an ordinary signature/path failure or finds another path. Each counter retains the
-first rejected charge’s original usage and requested amount, so later callbacks
-cannot alter the structured exhaustion evidence.
+The members of a bundle and the passes of CRL retrieval share the count. The
+CLI gives each input its own. The count is taken before the signer is verified,
+but for a signature set aside whole or for its container's integrity, which
+takes its one once it has failed and before its outcome is kept.
 
-One path search makes at most 8 tries of embedded certificates as the signers
-of CRLs that the path's issuers did not sign (one can take more than one try,
-[LIMIT-011](limit.md#limit-011-one-path-search-tries-at-most-eight-signers-of-other-keys-crls)),
-and refuses the ninth with `resource_limit_exceeded` (`crl_signers`); the search for each one's path is
-charged as any other
-([LIMIT-011](limit.md#limit-011-one-path-search-tries-at-most-eight-signers-of-other-keys-crls)).
-It asks about at most 1,024 (CRL, issuer key) pairs, those of its CRL signers' searches included, a count of its own
-beside `crypto_operations`, which refuses first
-([LIMIT-012](limit.md#limit-012-one-path-search-checks-at-most-1024-crl-signatures)).
+The 65th report fails the file: `resource_limit_exceeded` at `cms`, with
+`details.resource` `reports`, `limit` 64, `used` and `requested`. A
+definite failure found before it stays instead (CRL-029, POLICY-004). The result
+holds no partial signature or bundle report. No signature policy sets the
+failure aside, and integrity-only verification has no bypass.
 
-Existing local structural caps remain in force: DER children are bounded, CMS
-has at most 64 SignerInfos per envelope (an Authenticode one holds one,
-[CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo), so
-only an RDP signature reaches the cap), opaque certificate DER recursion is
-bounded, MSI storage depth is 32 with 100,000 entries and aggregate stream lengths
-bounded by input, ZIP has 4,096 entries with 64 MiB per entry and 256 MiB total
-(a bundle and its packages share one 256 MiB total, and their signature parts
-4 MiB, [appx.md](appx.md#bundles)),
-and AppX XML has 8 MiB and 100,000-node limits, and one on what its namespaces
-and attributes cost to read
-([APPX-015](appx-decisions.md#appx-015-xml-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused)) and one on
-what the parser reserves for it ([APPX-017](appx-decisions.md#appx-017-xml-for-which-the-parser-would-reserve-over-288-mib-is-refused)), which a WSF has too. Script/RDP encoding, signature,
-setting and XML limits are documented in their format guides. CMS inspection
-has its own shared `InspectionBudget`; it does not establish verification.
-See also the [structural audit](parser-bounds.md).
+A signature that a rule rejects before its timestamp is checked takes one
+report and not two, and nothing below a signature set aside whole, or one whose
+unsigned attributes cannot be read, is counted. So under `--signatures any` a
+rule that rejects a signature sooner can leave room for another signature,
+which then verifies: the **budget effect**. A rule that spares a path search
+does the same when that search would have met a limit that fails the file
+(LIMIT-011, LIMIT-012). The owner has allowed it one rule
+at a time (CMS-019, CMS-022, TSA-005, PATH-013). A new rule that meets it needs the owner's
+answer, or judges after the work it would spare.
 
-New exhaustion failures use `resource_limit_exceeded` at stage `cms`, with
-a string `resource` and integer `limit`, `used`, and `requested` details.
-Depth exhaustion retains the existing `malformed_cms` code/message and now carries
-the same details. An exhausted input returns a failure, without partial signature
-or bundle reports. The CLI still emits exactly one JSON document and processes
-other inputs independently. Certificate-table framing/collection is bounded
-before CMS verification; within a CMS object nested children are visited only
-after their parent signer verifies. Malformed deep children are never decoded
-past the depth limit.
+## What has a limit of its own
 
-Evidence includes committed 64/65-report and 64/65-RDP-signer fixtures,
-depth-eight/depth-nine malformed-child fixtures, and a fixture that each of
-`certificates`, `cms_objects`, `containers` and `report_certificates` refuses
-at its real allowance (LIMIT-003, LIMIT-T021): `limit-certificates-256.exe`
-verifies and `limit-certificates-257.exe` is refused (`certificates`, used
-256), its SignedData holding the publisher's certificate and the test root
-and then OtherCertificateFormat choices; `limit-cms-objects-64.exe` holds 32
-signatures, each with an RFC 3161 token, and verifies, and in
-`limit-cms-objects-65.exe`, with 33, the 33rd signature's own SignedData is
-the 65th CMS object; `limit-containers-65.msixbundle` lists 64
-signed members, and the 64th is refused before it is parsed; and
-`limit-rdp-report-certificates-31.rdp`, 64 RDP signers over 31 certificates,
-spends exactly 4,096 certificate slots and verifies, where
-`limit-rdp-report-certificates-32.rdp` is refused at the 63rd signer's
-report (`used` 4,092, `requested` 33). Each refused fixture verifies once the
-budget allows it (`cms_objects_and_certificates_fixtures_verify_below_their_budget`,
-`the_containers_fixture_verifies_below_its_budget`,
-`the_report_certificates_fixtures_mark_the_allowance`). A signature is at most two reports, its own and its timestamp's, since an Authenticode
-SignedData holds one SignerInfo (CMS-017): `limit-reports-64.exe` holds 32
-signatures, a primary and 31 nested ones, each with a PKCS#9
-countersignature, 64 reports and, trusted, 64 path searches, and verifies;
-`limit-reports-65.exe` holds 33 in its one certificate-table entry (PE-008),
-and the 33rd's own report, charged before its path search, is refused as
-`reports` (`the_65th_report_is_refused`). `limit-set-aside-unparsable-62.exe` and
-`limit-set-aside-two-signers-62.exe`, a countersigned signature and 62 nested ones that `any` sets aside
-whole, are 64 and verify under it; with a 63rd each is refused as `reports`
-(`the_65th_is_refused_when_it_is_a_signature_set_aside_whole`). The parser's 64
-SignerInfos are reached through RDP, which keeps several signers:
-`limit-rdp-signers-64.rdp` verifies and `limit-rdp-signers-65.rdp` is
-`malformed_cms` (`wide_signer_sets_meet_the_one_signer_rule_first`). PE files
-pinned them before: `limit-wide-64.exe` (64 SignerInfos in one SignedData)
-now fails CMS-017 at its SignedData, and `limit-wide-65.exe` (63 SignerInfos
-in a first certificate-table entry, then a second entry with two) was removed
-by PR #294, since a second entry is now PE-008's
-`duplicate_certificate_entry`. Before the aggregate budget (LIMIT-T002), that
-removed 63-signers-plus-two file was observed returning success with 65
-reports. Named CLI tests assert successful boundaries, typed serialized failures
-and absence of partial reports. Focused unit tests exercise overflow, each work
-counter, inherited timestamp/nested/RDP budgets, bundle sharing, and crypto/path
-exhaustion. An RDP fixture whose CA admits serverAuth only covers a failed first
-EKU followed by budget exhaustion on a retry: exhaustion propagates immediately
-with its original typed resource details
-(`rdp_eku_retry_propagates_later_budget_exhaustion`). Ordinary EKU failures are
-ranked as [CRL-027](crl.md#crl-027-which-error-a-rejected-chain-reports) pins: a
-revocation first, with the other usages' CRL gaps merged into it, then a
-failure a CRL could complete, then the first. Existing failure expectations
-remain unchanged.
+- **Nesting.** A nested signature is verified to depth eight, and a deeper one
+  is `malformed_cms`, whatever the policy
+  ([LIMIT-004](limit.md#limit-004-a-nested-signature-is-verified-to-depth-eight-and-a-deeper-one-is-malformed)).
+- **One path search.** 100 signature checks, 200,000 issuers tried and 250,000
+  name-constraint subtrees read
+  ([LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits)), six
+  intermediates (PATH-024) and 100,000 policy steps (PATH-029); eight tries of
+  the signers of other keys' CRLs
+  ([LIMIT-011](limit.md#limit-011-one-path-search-tries-at-most-eight-signers-of-other-keys-crls)),
+  each with a search of its own; and 1,024 CRL signature checks, those searches'
+  included
+  ([LIMIT-012](limit.md#limit-012-one-path-search-checks-at-most-1024-crl-signatures)).
+  A signer or a timestamp makes one search, and an RDP signer one for each
+  usage it lists that is tried ([below](#the-usages-of-an-rdp-signer)).
+- **One certificate.** 1,048,576 octets of its issuer or subject
+  (`certificate_name_bytes`) and 16,384 elements of its tbsCertificate
+  (`certificate_fields`,
+  [PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)).
+- **One format.** DER children, SignerInfos, opaque certificates, MSI, ZIP, XML,
+  script and RDP limits are in the [structural audit](parser-bounds.md) and the
+  format guides. A bundle and its packages share one 256 MiB of expanded
+  entries, and their signature parts 4 MiB ([appx.md](appx.md#bundles)).
+- **`parse`** has a shared `InspectionBudget`, and verifies nothing (LIMIT-008).
+- **The command** bounds what it reads and writes
+  ([host limits](host-limits.md)). A library caller owns its input and the
+  result's memory.
 
-The 65th path search is reached through the CLI by that retry: `limit-rdp-searches-32.rdp`
-repeats the retry fixture's one signer 32 times, two searches each, and verifies;
-`limit-rdp-searches-33.rdp` repeats it 33 times and fails `resource_limit_exceeded`
-(`path_searches`, `used` 64) at the 33rd signer's first search, with every signer
-valid (`the_65th_path_search_is_refused_path_searches`).
+None of these is a wall-clock deadline or a claim about Windows policy.
 
-An RDP usage is retried only when another usage could change its failure
-(LIMIT-T007), since each retry is a whole search. Two failures cannot
-change:
+## What is done once
+
+A verification keeps what several signatures ask of the same thing:
+
+- A container, and an RDP file's settings, are digested once for each digest
+  algorithm its signatures name (LIMIT-T028). Each pass of CRL retrieval does so
+  again (LIMIT-T082).
+- The signers of one SignedData share one list of its certificates and one
+  report of each (LIMIT-T037, LIMIT-T039, LIMIT-T049).
+- The searches read each root and each CRL once between them (LIMIT-T029), and
+  each name, extension and key of a certificate once (LIMIT-T048, LIMIT-T078).
+  A path search and those for its CRL signers read the file's certificates once
+  between them, and hold what they read until the search is judged (LIMIT-T074).
+- The signature of a CRL is checked once under each key, over one digest of its
+  tbsCertList for each algorithm (LIMIT-T038). LIMIT-012 counts the pair in each
+  search that asks.
+- The entries of a CRL are sorted by serial number once (LIMIT-T041), and the
+  names of its issuingDistributionPoint and authorityKeyIdentifier once
+  (LIMIT-T046). A CRL that results name is hashed once for them all (LIMIT-T044).
+- A certificate keeps, in 4 octets each, whether the points of the first 1,024
+  CRLs of its issuer cover it: 4 KB at most
+  (`a_certificate_keeps_at_most_1024_answers`).
+- A CRL keeps the first certificates it names that may have signed it, nine of a
+  key and 18 in all: whichever key is the certificate's own, nine others are
+  among them, and the ninth try is refused (LIMIT-011, LIMIT-T077).
+- The attributes of an RDN are put in DER order in n log n before `der`, which
+  sorts them by insertion, reads them (LIMIT-T051).
+
+Two figures print what this saves. With 15,000 certificates of the signer's own
+key and 60 CRLs that name them, four RDP signers verify in at most 2.06 s, what
+LIMIT-012's costliest search takes
+(`certificates_of_the_signers_own_key_are_passed_over_together`). Beside 16,370
+certificates in 124 MiB, eight CRL signers add at most as much
+(`certificates_beside_eight_crl_signers_are_read_once`).
+
+## The usages of an RDP signer
+
+Each usage an RDP signer lists is a path search of its own, and the next is
+tried only while it could change the failure
+([LIMIT-010](limit.md#limit-010-an-rdp-signers-usages-are-tried-only-while-another-usage-could-change-its-failure)).
+Two failures cannot change:
 
 - **A failure of the signer alone**, found before any path is built: a KeyUsage
-  without digitalSignature, or a lifetime signer issued after its signing time.
-  Neither reads the usage, which for RDP is never timeStamping and is always in
-  the signer's own list. The failure returned must be that one too
-  (`invalid_key_usage` at `certificate`, or lifetime signing's
-  `certificate_not_yet_valid`), so a usage-dependent check placed ahead of them
-  keeps the search going. (A signer extension that does not decode is rejected
-  before any usage is tried, by PATH-013.)
+  without digitalSignature (`invalid_key_usage`), or a lifetime signer issued
+  after its signing time (`certificate_not_yet_valid`). Neither reads the usage.
+  The failure returned must be that one, so a check of the usage placed ahead of
+  them keeps the search going.
 - **Any failure when no embedded certificate other than the signer that can be
-  on its path carries an extKeyUsage.** rssig's path builder judges the
-  requested usage in one place only, a certificate on a candidate path that
-  carries one (`check_usage`; `usage_is_read_once` fails if it is read
-  anywhere else), the signer lists every usage tried, and a configured anchor
-  keeps no extension but its name constraints (`anchors_hold_no_usage`). An embedded certificate can be on a
-  path only when its subject is the signer's issuer or another such
-  certificate's; a timestamp authority's certificate beside the signer's
-  usually is not, and counts only if its subject is on that chain. With none of those carrying an extKeyUsage, every usage builds the same
-  candidate paths, and rssig's path callback never reads the usage, so each
-  fails the same way and names only another `required_eku`
-  (`without_a_steering_certificate_every_usage_has_the_same_result`,
-  `only_a_certificate_that_can_be_on_the_path_steers_it`, which also fails when
-  the builder reads the usage elsewhere or the path checks' fields change). Which certificates
-  can be on a path is found at most once, after the first failure the signer
-  alone does not explain and only while another usage is left to try, in time
-  linear in the embedded certificates; the names it re-encodes are charged to
-  `decoded_bytes`.
+  on its path carries an extKeyUsage.** The path builder judges the requested
+  usage in one place only, a certificate on a candidate path that carries one
+  (`usage_is_read_once`), the signer lists every usage tried, and an anchor
+  keeps no usage (`anchors_hold_no_usage`). So every usage builds the same paths
+  and fails the same way, but for the `required_eku` it names
+  (`without_a_steering_certificate_every_usage_has_the_same_result`). An
+  embedded certificate can be on a path only when its subject is the signer's
+  issuer or another such certificate's
+  (`only_a_certificate_that_can_be_on_the_path_steers_it`). Which can is found
+  at most once, after the first failure, in time linear in the certificates.
 
-In both, every usage not tried would fail as the first did, so the CRL-027
-ranking over the usages tried returns the same failure: the first, with its own
-CRL gaps. Otherwise (an embedded CA that can be on the path carries an
-extKeyUsage, which may admit one usage and not another) every usage is still
-tried. Stopping never accepts more: at worst it reports the first usage's
-failure. The budget effect is pinned by
-`rdp_stops_after_a_path_failure_no_other_eku_can_change` (one search, and
-the same `untrusted_root` with a single search left) and
-`rdp_stops_after_a_signer_failure_no_other_eku_can_change`; before LIMIT-T007 a
-file whose first usage failed this way, verified with a single search left,
-reported `resource_limit_exceeded` (`path_searches`) for the retry instead.
+Otherwise every usage is tried, and
+[CRL-027](crl.md#crl-027-which-error-a-rejected-chain-reports) ranks the
+failures. Stopping never accepts more: at worst it reports the first usage's
+failure.
 
-CLI file/root/CRL reads, batch/report buffering, and nonregular/changing inputs
-are covered by [LIMIT-T003 host limits](host-limits.md). Library callers own their
-input and returned report memory. This is not a wall-clock deadline,
-fuzzing audit, Windows policy equivalence, or independent interoperability proof.
+## What the references bound
+
+rssig's count of reports is its own: neither OpenSSL nor Bouncy Castle has a
+total for a verification.
+
+Read on 2026-12-16 at OpenSSL 3a3f1356 and bc-java e03fee0b; webpki is
+0.103.16. "None" means the code loops over the structure without a count.
+
+| What | OpenSSL | Bouncy Castle |
+|---|---|---|
+| A total for one verification | none: each `d2i` call, each `X509_verify_cert` and each signer starts afresh | none: the node count below is per `engineBuild` |
+| DER nesting | 30 recursive calls of the template decoder for one `d2i` call (`crypto/asn1/tasn_dec.c:27`, checked at `:221`); a value decoded later (an extension, an attribute of type ANY) starts at 0 again (`:143`) | 64 constructed levels of one object (`core/src/main/java/org/bouncycastle/asn1/StreamUtil.java:36` to `39`, spent at `ASN1InputStream.java:114`); property `org.bouncycastle.asn1.max_cons_depth`. A value held in an OCTET STRING is decoded afresh, as an extension's is (`core/src/main/java/org/bouncycastle/asn1/x509/Extension.java:392`); an attribute's value is part of the object |
+| Size of one object | `INT_MAX` octets read from a BIO (`crypto/asn1/a_d2i_fp.c:263`, `:311`) | the length of the input, or property `org.bouncycastle.asn1.max_limit`, or the JVM's memory (`StreamUtil.java:47` to `96`) |
+| Elements of a SET OF or SEQUENCE OF | none (`tasn_dec.c:663`) | none |
+| Signers, certificates and CRLs of a SignedData | none (`crypto/cms/cms_smime.c:396`) | none (`pkix/src/main/java/org/bouncycastle/cms/CMSSignedData.java:338`) |
+| Digests of the content | one digest BIO for each entry of the SignedData's digestAlgorithms (`crypto/cms/cms_sd.c:1406`) | one per algorithm, kept for every signer of one SignedData (`pkix/src/main/java/org/bouncycastle/cms/ContentDigestCache.java:10` to `11`: "signers sharing an algorithm digest the content once"); property `org.bouncycastle.cms.max_digest_algorithms`, default unlimited |
+| Countersignatures | not verified (`crypto/cms/cms_att.c:47` checks placement only) | not verified by `verify`: placement and count are checked (`pkix/src/main/java/org/bouncycastle/cms/SignerInformation.java:612`, "We don't recursively validate the countersignature value", `:633`) and the countersigners are handed to the caller (`:277`) |
+| Signers of a timestamp token | exactly one (`crypto/ts/ts_rsp_verify.c:135`) | exactly one (`pkix/src/main/java/org/bouncycastle/tsp/TimeStampToken.java:101`) |
+| How a path is searched | greedy: one issuer is chosen at each step, with one kind of retry, a shorter chain through the trust store (`crypto/x509/x509_vfy.c:3925` `build_chain`, `S_DOALTERNATE` at `:3945`), at most once for each untrusted certificate and only without `X509_V_FLAG_TRUSTED_FIRST`, which the default parameters set (`x509_vpm.c:945`); signatures are checked once, on the one chain built (`:2640`) | depth first with backtracking over every certificate of the issuer's name (`prov/src/main/java/org/bouncycastle/jce/provider/PKIXCertPathBuilderSpi.java:135` `build`) |
+| Work of one path search | the depth times the certificates offered; no count | 262,144 nodes visited (`PKIXCertPathBuilderSpi.java:101`, checked at `:142`); property `org.bouncycastle.x509.max_cert_path_build_nodes` |
+| Path length | 100 intermediate CAs (`crypto/x509/x509_vpm.c:946`; `build_chain` allows `depth + 1`, `x509_vfy.c:4001`) | 5 non-self-issued intermediates (`prov/src/main/java/org/bouncycastle/jcajce/PKIXExtendedBuilderParameters.java:26`, checked at `PKIXCertPathBuilderSpi.java:163`) |
+| Name constraints | names times subtrees at most 2^20 for one certificate against one constraining CA (`crypto/x509/v3_ncons.c:252`, checked at `:291` to `296`) | none in validation |
+| Policy tree | 1,000 nodes (`crypto/x509/pcy_tree.c:25`, checked at `pcy_node.c:67`) | 8,192 nodes (`prov/src/main/java/org/bouncycastle/jce/provider/CertPathValidatorUtilities.java:443`); property `org.bouncycastle.x509.max_policy_nodes` |
+| CRLs considered, entries of a CRL | none (`x509_vfy.c:1603`); a CRL is decoded once and its entries sorted once (`crypto/x509/x_crl.c:535`) | none |
+| Relative distribution points of a certificate | 16 (`x509_vfy.c:38`, checked at `:1422`) | none |
+| CRL issuer off the path | one nested path validation, never a second level (`x509_vfy.c:1932`) | a new path build per candidate signer, each with its own node count |
+| Fetching a CRL | 32 MiB a CRL (`include/openssl/http.h:44`, chosen at `crypto/x509/x_all.c:254`), 50 redirections (`crypto/http/http_client.c:34`), 256 header lines, 4 KiB a line (`http.h:42`, `:45`) | 15 s to connect and 15 s a read (`prov/src/main/java/org/bouncycastle/jce/provider/CrlCache.java:41`, `:187`); no size or count |
+| Key sizes | RSA modulus 16,384 bits (`include/openssl/rsa.h:39`) | in [the ALG index](alg.md)'s Sources; ALG-T012 decides rssig's |
+
+webpki 0.103.16, which rssig's path builder was matched against, bounds one
+search by 100 signature checks, 200,000 path-build calls and 250,000
+name-constraint comparisons (`src/verify_cert.rs:347`, `:351`, `:355`) and six
+intermediates (`:860`). Its comments give their origin: Go's fix of
+CVE-2018-16875, mozilla::pkix and Go's default.
+
+Microsoft documents no bound on the work or the size of a verification. Its
+pages, read on 2026-12-16:
+
+- [WINTRUST_SIGNATURE_SETTINGS](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_signature_settings)
+  (updated 2024-02-22) describes a flat index and a count: "Contains the index
+  of the signature to be validated if the dwFlags member is set to
+  WSS_VERIFY_SPECIFIC" and "Contains the number of secondary signatures found
+  if the dwFlags member is set to WSS_GET_SECONDARY_SIG_COUNT". It states no
+  maximum and no nesting.
+- [CertGetCertificateChain](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/nf-wincrypt-certgetcertificatechain)
+  (updated 2024-08-14) gives the only figures: "each revocation URL is
+  assigned a maximum default timeout of 15 seconds" and, with
+  `CERT_CHAIN_REVOCATION_ACCUMULATIVE_TIMEOUT`, "the maximum cumulative
+  timeout is set, by default, to 20 seconds".
+- [CERT_CHAIN_ENGINE_CONFIG](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-cert_chain_engine_config)
+  (updated 2024-02-22) names `MaximumCachedCertificates` and
+  `CycleDetectionModulus` with "the default limit", which it does not state.
+- [CERT_REVOCATION_CHAIN_PARA](https://learn.microsoft.com/en-us/windows/win32/api/wincrypt/ns-wincrypt-cert_revocation_chain_para)
+  (updated 2024-02-22): `cbMaxUrlRetrievalByteCount`, "A value of 0 specifies
+  no limit."
+- A Microsoft Q&A answer of 2026-11-19, by a moderator who is Microsoft
+  external staff, to
+  ["Resource-bound guarantees for Windows CNG/Authenticode verification"](https://learn.microsoft.com/en-us/answers/questions/6075891/resource-bound-guarantees-for-windows-cng-authenti):
+  "I went through the public Microsoft documentation for these APIs but wasn't
+  able to find the guarantees you're looking for", among them "documented
+  upper bounds on resource usage".
+
+osslsigncode 04c9aa7e reads the nested signatures of the primary signer into
+one list and does not read a nested signature's own attribute
+(`osslsigncode.c:3384` to `3414`); jsign cf5d2ce does the same
+(`jsign-core/src/main/java/net/jsign/SignatureUtils.java:91` to `112`).
+Neither counts them. relic 02c54d58 reads no nested signature: its Go sources
+hold neither the attribute's OID nor a reader of it, and the one nested
+reading is a bundle's members, each verified with no count
+(`lib/signappx/bundle.go:95` to `103`).
 
 ## What a verification holds and takes
 
-With no counter above but the 64 `reports`, as LIMIT-T027 is to leave them, and
-for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
+For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
 
 - **Memory.** What a verification holds for its signatures, certificates and
   CRLs, when they fail too
@@ -297,13 +233,32 @@ for a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   extensions, whose list `x509-cert` holds. Of the directoryNames TSA-006 compares
   with a token's `tsa` field only digests are held, and they are read once for
   every token that asks the same certificate, as an RDP file's can (LIMIT-T068).
+- **What a result holds.** One digest for each certificate of a path, and one
+  text of the subject of each certificate and root, however many paths name it.
+  It keeps the octets of the certificates each RFC 3161 token carried, once for
+  each token, and those of its store's CRLs, which are the store's own, so that
+  it can be asked for them
+  ([library.md](library.md#a-result-names-each-path-and-holds-pem-when-asked)).
+  It lists the store's CRLs once, by digest and header (CRL-065). What an error
+  holds of a CRL is under 32 KiB of JSON, whatever the CRL holds.
+- **A result asked for PEM** (`VerificationBundle::include_certificates` and
+  `include_crls`, the command's `--include`) holds, more than the bound, at most
+  3 times the octets of the file and its roots, 2 times those of the store's
+  CRLs, and 1 KiB for each certificate and CRL listed: seven fifths of the
+  octets of each and 64 octets, a certificate's own octets once more while it is
+  written, and a digest, an entry and the markers for each
+  (`what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes`,
+  `a_pem_block_is_written_in_exactly_its_room`; that no other copy is made has no
+  test yet, LIMIT-T063). A bundle member's `verification` is a result too, so a
+  caller that asks it and then the bundle holds the member's PEM in both. The
+  rows (j) of `held_memory_figures` print the peak with both.
 - **Not in it:** a CRL whose issuingDistributionPoint lists so many names that
   they fill it (LIMIT-T054), and what reading the file's own structure holds, which is each format's own
   ([parser-bounds.md](parser-bounds.md#what-reading-a-structure-holds)).
 - **Time.** Decoding and reporting take at most 1 s, and 1 s for each MiB of the
   file, or 30 s beside a store's CRLs, on a shared machine of four cores: a
   measurement to compare with, which no test pins. Path searches have no bound
-  by the file's octets (LIMIT-T027, LIMIT-T030). RDP files of up to 64 signers
+  by the file's octets (LIMIT-T030). RDP files of up to 64 signers
   were to take 30 s, webpki's comparison included, and one no longer does
   (LIMIT-T057): 64 signers and 50 other certificates took 22.7 s when LIMIT-T049
   stated it, and since then a median of 35.9 s on main at 95b3174, 20.2 s of it
@@ -324,14 +279,13 @@ its names filled as `Pairs`, the costliest filling of a certificate's name found
 | (f) an MSI of one unused certificate of two names of 1 MB | 101 MB | 105 MB | 1.1 s of 3 |
 
 The rows (l) (`engine/src/tests/held_memory/names.rs`) are of a certificate's
-extensions, each with today's counters and with `reports` alone, and each says how its
-file ends. Each row prints its figure with
+extensions, and each says how its file ends. Each row prints its figure with
 
 ```sh
 (ulimit -v 9000000; RSSIG_FIGURE_ONLY="(l)" cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)
 ```
 
-The most they hold, `reports` alone, on 2026-12-24, and of a TSA on 2026-12-29:
+The most they hold, on 2026-12-24, and of a TSA on 2026-12-29:
 
 | Row | Holds | Times the file | Held to |
 | --- | --- | --- | --- |
@@ -366,8 +320,8 @@ error that grew with a certificate would hold it many times over. An error there
    JSON, not of memory: what the values take in memory can be more, and the first sentence covers it.
    `what_a_failure_writes_does_not_grow_with_its_certificates` checks the parts.
 
-The rows (e) and (k) of `held_memory_figures` (`engine/src/tests/held_memory/failures.rs`) assert the first, each with today's counters and with
-`reports` alone, and how each file ends, so that one refused early does not pass:
+The rows (e) and (k) of `held_memory_figures` (`engine/src/tests/held_memory/failures.rs`) assert the first,
+and how each file ends, so that one refused early does not pass:
 
 ```sh
 (ulimit -v 9000000; RSSIG_FIGURE_ONLY="(k)" cargo test --release --locked -p rssig-engine --lib held_memory_figures -- --ignored --nocapture)
@@ -412,48 +366,31 @@ failure, a countersignature's, CAB, NAVX and script files, or two of the above a
 ## Format detection
 
 Format detection (`format::detect`, and `verify`, `verify_with_hint` and
-`verify_with_crl_source` before they choose a parser) runs before anything is
-charged to the budget and is not charged itself (LIMIT-T014); so is the WSH
-style detection of `verify_wsh`, the same scan, whose failure likewise
-decides before the container reservation. It reads binary magic and the
-filename hint, then makes one pass over the input for every text signature
-marker (the WSH, PowerShell, PowerShell XML and RDP markers) in UTF-8,
-UTF-16LE and UTF-16BE together, and only when none is found reads a security
-catalog's DER headers. A
-comparison starts only where a marker's first character is found in some
-encoding, so each start position reads a bounded number of bytes
-(`MAX_READS_PER_START` in `engine/src/parse/markers.rs`, 74) and the scan is
-linear in the input. In practice it costs far less: a non-zero byte that
-starts no comparison is read once, a zero byte twice (it and the byte after
-it, for UTF-16BE), and the worst average measured is about seven and a
-half reads per byte, on runs of UTF-16 `s`, the first character of both RDP
-markers, where each unit starts six comparisons (UTF-8 and UTF-16LE at the `s`,
-UTF-16BE at the zero byte, for each marker; the unit test asserts at most
-eight), and the pass stops once
-every marker is found. Before LIMIT-T014 it made one pass per marker and
-encoding, 21 over input that matched none (at most 18 when a WSH marker matched):
-128 MiB of random bytes took 36.5 s in a debug build and 4.2 s in a release
-build on the measuring host, and takes 2.2 s and 0.16 s now.
+`verify_with_crl_source` before they choose a parser) and the WSH style
+detection of `verify_wsh` read binary magic and the filename hint, then make one
+pass over the input for every text signature marker (WSH, PowerShell, PowerShell
+XML and RDP) in UTF-8, UTF-16LE and UTF-16BE together. Only when none is found
+do they read a security catalog's DER headers. A comparison starts only where a
+marker's first character is found in some encoding, so each start position reads
+a bounded number of bytes (`MAX_READS_PER_START` in
+`engine/src/parse/markers.rs`, 74) and the scan is linear in the input. The
+worst average measured is about seven and a half reads a byte, on runs of UTF-16
+`s`, the first character of both RDP markers (the unit test asserts at most
+eight). 128 MiB of random bytes took 0.16 s in a release build on the measuring
+host, where one pass for each marker and encoding took 4.2 s (LIMIT-T014).
 
-The scan is not bounded by position, and its results are unchanged: each
-marker is still found anywhere in the input, at any byte offset, in any of the
-three encodings and whatever the byte order mark says. The formats' rules
-would not support a position bound that keeps every result: a PowerShell or
-WSH signature block must end the file, but a marker anywhere else still makes
-detection choose that parser, which then rejects the file with the format's
-own error ([PowerShell](powershell.md) counts markers inside script text
-toward the single block; [WSH](wsh.md) rejects a second begin or end marker anywhere),
-and RDP's `signscope` and `signature` properties may be on any line ([RDP](rdp.md): file property order is free). A bound
-would turn those `invalid_*` results into `unsupported_format`. Charging the
-scan instead would need detection to take the budget, and would make large
-input of no supported format `resource_limit_exceeded` rather than
-`unsupported_format`. One linear pass is less work than the four-fold
-`decoded_bytes` reservation and the digest that verification of any
-recognised input charges next, so it is left uncharged.
+The scan is not bounded by position: each marker is found at any byte offset,
+in any of the three encodings, whatever the byte order mark says. A bound would
+turn an `invalid_*` result into `unsupported_format`. A PowerShell or WSH
+signature block must end the file, but a marker anywhere else still makes
+detection choose that parser, which rejects the file with the format's own error
+([PowerShell](powershell.md) counts markers inside script text toward the single
+block; [WSH](wsh.md) rejects a second begin or end marker anywhere), and RDP's
+`signscope` and `signature` properties may be on any line ([RDP](rdp.md)).
 
-Library input past the container reservation (128 MiB, four times its length
-against `decoded_bytes`) is therefore `unsupported_format` when it matches no
-format, detection's own error when detection fails (`invalid_wsh` at `wsh`
-for mixed WSH signature styles), and `resource_limit_exceeded`
-(`decoded_bytes`) when detection names a format. The CLI's per-file input ceiling is the same 128 MiB, so its host limit
-decides first ([host limits](host-limits.md)).
+A library's input has no limit of size but what a format sets for itself
+(LIMIT-005): it is `unsupported_format` when it
+matches no format, detection's own error when detection fails (`invalid_wsh` at
+`wsh` for mixed WSH signature styles), and is parsed when detection names a
+format. The CLI reads at most 128 MiB of a file, before detection
+([host limits](host-limits.md)).

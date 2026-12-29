@@ -193,7 +193,7 @@ fn searched(
     let budget = Budget::default();
     let result = retrieve(&file, None, &options, &mut source, &budget);
     let result = result.map(|_| ()).map_err(|error| error.code);
-    (result, source.asked, budget.path_searches.used())
+    (result, source.asked, budget.tally.searches.get())
 }
 
 /// [`searched`] but for the path searches.
@@ -333,7 +333,7 @@ fn a_limit_ends_the_run_before_other_keys_crls_are_read() {
         let asking = retrieve(&file, None, &options, &mut source, &budget);
         assert_eq!(asking.unwrap_err().code, ErrorCode::ResourceLimitExceeded);
         assert_eq!(source.1, asked);
-        assert_eq!(budget.path_searches.used(), searches);
+        assert_eq!(budget.tally.searches.get(), searches);
     }
 }
 
@@ -392,7 +392,7 @@ fn a_signer_of_too_many_relative_points_waits_for_no_source() {
         let file = pe_of(&signature(0, Whole, &[signature(1, is, &[])]));
         let verified = retrieve(&file, None, &options, &mut source, &budget);
         let code = verified.map(|_| ()).map_err(|error| error.code);
-        let searched = budget.path_searches.used();
+        let searched = budget.tally.searches.get();
         assert_eq!((code, source.asked, searched), (result, vec![0], 2 + 2 + 3));
     }
 }
@@ -530,7 +530,7 @@ fn a_limit_leaves_nothing_to_ask() {
             };
             let result = retrieve(file, None, &options, &mut source, &budget);
             let code = result.unwrap_err().code;
-            (code, source.asked.len(), budget.path_searches.used())
+            (code, source.asked.len(), budget.tally.searches.get())
         };
         let (result, requests, _) = run(All, &pe_of(&signature1), &[]);
         assert_eq!((result, requests), (code, asked));
@@ -647,10 +647,10 @@ fn a_signature_that_fails_without_revocation_leaves_nothing_to_ask() {
     // With nothing to ask the definite one is (CRL-029).
     let file = [(Whole, OwnLists), (Broken, Own)];
     assert_eq!(verify(Any, &file, &[]), (revoked, vec![]));
-    // Of 17 signatures' path searches, 17 with the CRLs of the issuers' own
-    // keys, 33 with those of other keys and 17 without revocation, the 65th
-    // is one of the last.
-    let mut many = vec![(Whole, Another); 17];
+    // Of 22 signatures' reports, 22 with the CRLs of the issuers' own keys, 22
+    // with those of other keys and 22 without revocation, the 65th is one of
+    // the last.
+    let mut many = vec![(Whole, Another); 22];
     many[0].1 = OwnLists;
     let limit = Err(ErrorCode::ResourceLimitExceeded);
     assert_eq!(verify(Any, &many, &[]), (limit, vec![]));
@@ -666,11 +666,11 @@ fn a_signature_that_fails_without_revocation_leaves_nothing_to_ask() {
 }
 
 /// CRL-029: a revocation found with the CRLs of the issuers' own keys keeps its
-/// code where reading those of other keys as well would take more than the work
-/// budget has left, also once the source stopped. Found in round 12 of PR #395,
-/// with a file of 70 MiB, which `decoded_bytes` lets be verified once.
+/// code where reading those of other keys as well would take more than the 64
+/// reports have left, also once the source stopped. With room for it that
+/// verification is the result, and another path may verify the file.
 #[test]
-fn a_revocation_keeps_its_code_where_other_keys_crls_exhaust_the_budget() {
+fn a_revocation_keeps_its_code_where_other_keys_crls_pass_the_count_of_reports() {
     let (signer, issuer, other) = keys(0);
     let numbered = |mut cert: Cert, serial| {
         cert.serial = tlv(2, &[serial]);
@@ -690,9 +690,9 @@ fn a_revocation_keeps_its_code_where_other_keys_crls_exhaust_the_budget() {
     store.add_crl(&crl("R", ROOT, [issuer])).unwrap();
     store.add_crl(&crl("X0", other, None)).unwrap();
     let stops = [(0, Err(CrlSourceErrorKind::Abort))];
-    // A path search with the issuers' own CRLs, and one without revocation
-    // before the source is asked; the next has no room.
-    for (certificates, answers, asked, searches) in [
+    // A report and a path search with the issuers' own CRLs, and one without
+    // revocation before the source is asked; the next has no room.
+    for (certificates, answers, asked, passes) in [
         (&revoked_alone, &[][..], &[][..], 1),
         (&and_another_path, &[], &[0], 2),
         (&and_another_path, &stops, &[0], 2),
@@ -703,31 +703,39 @@ fn a_revocation_keeps_its_code_where_other_keys_crls_exhaust_the_budget() {
         };
         let file = pe_of(&authenticode(&signs, certificates, &[]));
         for policy in [All, Any] {
-            let mut source = Source {
-                answers,
-                asked: vec![],
-            };
             let options = VerifyOptions {
                 signatures: policy,
                 ..opts(Some(&store), true)
             };
+            let run = |budget: &Budget<'_>| {
+                let mut source = Source {
+                    answers,
+                    asked: vec![],
+                };
+                let result = retrieve(&file, None, &options, &mut source, budget);
+                (result, source)
+            };
+            let verified = run(&Budget::default()).0.is_ok();
+            assert_eq!(verified, certificates.len() == and_another_path.len());
             let budget = Budget {
-                path_searches: Counter::new("path_searches", searches),
+                reports: Counter::new("reports", passes),
                 ..Budget::default()
             };
-            let failure = retrieve(&file, None, &options, &mut source, &budget).unwrap_err();
+            let (result, source) = run(&budget);
+            let failure = result.unwrap_err();
             assert_eq!(failure.code, ErrorCode::CertificateRevoked);
             assert_eq!(source.asked, asked);
-            assert_eq!(budget.path_searches.used(), searches);
+            assert_eq!(budget.reports.used(), passes);
+            assert_eq!(budget.tally.searches.get(), passes);
             let aborted = failure.details.get("retrieval_aborted");
             assert_eq!(aborted.is_some(), !answers.is_empty());
         }
     }
 }
 
-/// The limit of LIMIT-011 is no lack of budget: it is the result beside a
-/// revocation too, as without a source. And an unknown status is no definite
-/// result, so the budget's limit is the result over it.
+/// The limit of LIMIT-011 is one search's, not the count of reports: it is the
+/// result beside a revocation too, as without a source. And an unknown status
+/// is no definite result, so the 65th report is the result over it.
 #[test]
 fn a_limit_is_the_result_where_no_revocation_keeps_its_code() {
     const NAMED: u8 = 99;
@@ -752,9 +760,9 @@ fn a_limit_is_the_result_where_no_revocation_keeps_its_code() {
     let clean = crl_under(&forge::name("X0"), 118, vec![naming(NAMED)], |_| {});
     let one = pe_of(&signature(0, Whole, &[]));
     let another = crl("X0", keys(0).2, None);
-    for (file, held, revoked, searches, resource) in [
+    for (file, held, revoked, reports, resource) in [
         (&nine, &clean, Some(issuer), 64, "crl_signers"),
-        (&one, &another, None, 2, "path_searches"),
+        (&one, &another, None, 2, "reports"),
     ] {
         let mut store = TrustStore::default();
         store
@@ -768,7 +776,7 @@ fn a_limit_is_the_result_where_no_revocation_keeps_its_code() {
         };
         let options = opts(Some(&store), true);
         let budget = Budget {
-            path_searches: Counter::new("path_searches", searches),
+            reports: Counter::new("reports", reports),
             ..Budget::default()
         };
         let failure = retrieve(file, None, &options, &mut source, &budget).unwrap_err();
@@ -815,25 +823,21 @@ fn many_crls(count: u16, revoked: bool) -> (Vec<u8>, TrustStore) {
 }
 
 /// What the file of [`many_crls`] ends with and which certificates the source,
-/// which has nothing, was asked about, with `crypto_operations` out of reach.
+/// which has nothing, was asked about.
 fn retrieved(count: u16, revoked: bool) -> (VerificationError, Vec<u8>) {
     let (file, store) = many_crls(count, revoked);
     let mut source = Source {
         answers: &[],
         asked: vec![],
     };
-    let budget = Budget {
-        crypto: Counter::new("crypto_operations", usize::MAX),
-        ..Budget::default()
-    };
     let options = opts(Some(&store), true);
-    let failure = retrieve(&file, None, &options, &mut source, &budget).unwrap_err();
+    let failure = retrieve(&file, None, &options, &mut source, &Budget::default()).unwrap_err();
     (failure, source.asked)
 }
 
 /// LIMIT-012: a revocation the first verification found gives way to the
 /// count, which the next one reaches as it reads the CRLs of other keys, as it
-/// does to the limit of LIMIT-011: neither is the budget's. Both reject.
+/// does to the limit of LIMIT-011: neither is the count of reports. Both reject.
 #[test]
 fn the_count_of_crl_signature_checks_is_the_result_over_a_revocation() {
     // Nine pairs for each CRL of `X0`, and the root's.

@@ -35,10 +35,9 @@ before it starts.
 
 A certificate report that signers share is printed once for each of them: 64
 RDP signers naming one certificate of 8 MB make a result of 4.1 GB from a file
-of 10.7 MB (release build with the budget's counters out of reach, 2026-12-22,
+of 10.7 MB (release build with every limit but the reports out of reach, 2026-12-22,
 LIMIT-T039). The command refuses a result over 8 MiB (LIMIT-007); a library
-caller that serializes one has no such guard once LIMIT-T027 removes the
-counters that refuse the file today.
+caller that serializes one has no such guard.
 
 ## The owner's answers (2026-12-23, in the Claude conversation)
 
@@ -539,13 +538,8 @@ Rules for every step:
 - LIMIT-T043: the answer no longer grows with certificates times signers.
 - LIMIT-007's limits are 8 MiB a successful file, 32 MiB a command's
   successes, and a reserve of 64 KiB for a failing result.
-- LIMIT-T027 keeps its order (what its entry in `TODO.md` waits for), and
-  the owner's count of 64 reports stays.
-- The budget's charges stay as they are until LIMIT-T027, those made for
-  reports included (`reports`, `report_certificates`): dropping one with the
-  report it is named for would accept more than the owner approved.
-  `report_certificates` is charged for every path search too
-  (`TrustStore::verify`), so the reports' going does not empty it.
+- The total budget is gone (LIMIT-T027, PR #445); the owner's count of 64
+  reports stays.
 - LIMIT-T053 was fixed on today's types (the owner's order of 2026-12-24): a
   failed signature holds the DER of the certificates it names, shared, not JSON
   copies. Each member changed once.

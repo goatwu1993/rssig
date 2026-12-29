@@ -7,10 +7,8 @@ use super::policy;
 use crate::domain::{ErrorCode, Stage, VerificationError};
 use crate::report::DecodedCertificate;
 use crate::set_order;
-use crate::verify::budget::Budget;
 use ::der::oid::AssociatedOid;
 use alloc::{format, vec, vec::Vec};
-use anyhow::Result;
 use x509_cert::{
     Certificate,
     ext::pkix::{AuthorityKeyIdentifier, SubjectKeyIdentifier},
@@ -263,19 +261,6 @@ pub(crate) fn check_judged(id: u8, value: &[u8]) -> Option<Option<&'static str>>
         .or_else(|| policy::defect(oid.as_bytes(), value))?;
     assert_eq!(judged, whole, "2.5.29.{id}: {value:02x?}");
     Some(whole)
-}
-
-/// Charge the decode of `cert`'s extension values to the decode budget.
-pub(super) fn charge_extensions(cert: &Certificate, budget: &Budget) -> Result<()> {
-    let len = cert
-        .tbs_certificate
-        .extensions
-        .iter()
-        .flatten()
-        .map(|e| e.extn_value.as_bytes().len())
-        .sum();
-    budget.decoded_bytes.charge(len)?;
-    Ok(())
 }
 
 /// The failure of PATH-013, PATH-014 or PATH-006 for `cert`, whose

@@ -2,7 +2,7 @@
 use crate::crypto::Hash;
 pub(crate) use crate::parse::Pe;
 use alloc::{vec, vec::Vec};
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 
 // Adapt the verifier's runtime-selected RustCrypto hasher to the public sink.
 struct DigestSink<'a>(&'a mut dyn digest::DynDigest);
@@ -10,6 +10,13 @@ impl digest::Update for DigestSink<'_> {
     fn update(&mut self, bytes: &[u8]) {
         self.0.update(bytes);
     }
+}
+
+/// An offset as the page hash table writes it, in 32 bits. A file of 4 GiB or
+/// more can hold one that does not fit, which fails and never wraps.
+fn table_offset(offset: usize) -> Result<[u8; 4]> {
+    let offset = u32::try_from(offset).context("PE page offset does not fit its hash table")?;
+    Ok(offset.to_le_bytes())
 }
 
 impl Pe<'_> {
@@ -37,13 +44,26 @@ impl Pe<'_> {
                 let count = (start + size - offset).min(self.page_size);
                 let mut page = self.data[offset..offset + count].to_vec();
                 page.resize(self.page_size, 0);
-                result.extend((offset as u32).to_le_bytes());
+                result.extend(table_offset(offset)?);
                 result.extend(hash.digest(&page));
             }
             end = start + size;
         }
-        result.extend((end as u32).to_le_bytes());
+        result.extend(table_offset(end)?);
         result.extend(vec![0; hash.digest(&[]).len()]);
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// A library caller's file has no size limit (LIMIT-005 is the command
+    /// line's), so a section can end past what the table's 32 bits hold.
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn a_page_offset_past_32_bits_is_refused_and_does_not_wrap() {
+        let last = u32::MAX as usize;
+        assert_eq!(super::table_offset(last).unwrap(), [0xff; 4]);
+        assert!(super::table_offset(last + 1).is_err());
     }
 }

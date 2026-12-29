@@ -4866,7 +4866,7 @@ fn a_point_that_does_not_decode_outranks_one_that_names_no_crl() {
         let mut store = crate::TrustStore::default();
         store.add_roots(&root.to_der().unwrap()).unwrap();
         let leaf = crate::report::DecodedCertificate::from_certificate(damaged);
-        let as_signer = store.check_signer(&leaf, &crate::verify::budget::Budget::default());
+        let as_signer = store.check_signer(&leaf);
         let as_signer = as_signer.unwrap_err();
         let as_signer = as_signer.downcast_ref::<VerificationError>().unwrap();
         assert_eq!(as_signer.details["reason"], "malformed_extension");
@@ -5173,57 +5173,6 @@ fn a_root_passed_over_is_reported_over_a_search_limit() {
     for issuers in [[&deep[..], root], [root, &deep[..]]] {
         assert_eq!(details(&issuers)["reason"], "malformed_extension");
     }
-}
-
-/// PATH-013, LIMIT-001: a unit of work refused before the first request ends
-/// the verification as that, though the search had passed over a path to a
-/// damaged root by then.
-#[cfg(feature = "retrieval")]
-#[test]
-fn a_refused_unit_of_work_is_reported_before_a_root_passed_over() {
-    use crate::domain::ErrorCode;
-    use crate::verify::budget::{Budget, Counter};
-    let mut store = crate::TrustStore::default();
-    for root in [
-        "path-other-root-undecodable-ski.der",
-        "path-root-undecodable-aki.der",
-    ] {
-        store.add_roots(&committed(root)).unwrap();
-    }
-    let options = verify::VerifyOptions::trusted_with_revocation(
-        &store,
-        NOW,
-        verify::RevocationPolicy::Disabled,
-    );
-    let file = committed("good-path-cross-first.exe");
-    let code = |budget: &Budget| {
-        let error = budget
-            .trust
-            .before_requests(|| {
-                verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, budget)
-            })
-            .unwrap_err();
-        crate::domain::VerificationError::typed_layer(&error)
-            .unwrap()
-            .code
-    };
-    let whole = Budget::default();
-    assert_eq!(code(&whole), ErrorCode::CertificateChainInvalid);
-    let tried = whole.path_work.used();
-    assert!(tried > 1, "the search tries an issuer after the first path");
-    for limit in 0..tried {
-        let short = Budget {
-            path_work: Counter::new("path_work", limit),
-            ..Budget::default()
-        };
-        assert_eq!(code(&short), ErrorCode::ResourceLimitExceeded, "{limit}");
-    }
-    // Refused while the paths are judged, which rejects the last one.
-    let short = Budget {
-        decoded_bytes: Counter::new("decoded_bytes", whole.decoded_bytes.used() - 1),
-        ..Budget::default()
-    };
-    assert_eq!(code(&short), ErrorCode::ResourceLimitExceeded);
 }
 
 /// PATH-013: every format reports the root the same way, a timestamp's chain
@@ -5903,7 +5852,7 @@ fn the_unique_identifier_cases_rest_on_the_added_fields() {
 
 /// LIMIT-011: no CRL signer is tried where the source has the issuer's own CRL,
 /// which verifies the file as it does when it is supplied; where it has none,
-/// the ninth ends the run as a refused charge of the budget does.
+/// the ninth ends the run.
 #[cfg(feature = "retrieval")]
 #[test]
 fn a_source_is_asked_before_nine_crl_signers_are_tried() {

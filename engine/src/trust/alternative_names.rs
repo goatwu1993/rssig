@@ -16,22 +16,12 @@ use x509_cert::ext::pkix::SubjectAltName;
 /// A certificate's subjectAltNames up to the first that is not read.
 #[derive(Default)]
 pub(crate) struct AlternativeNames {
-    /// The digest of each directoryName, once and sorted, and what is read to
-    /// come to the first of it, itself included.
-    directories: Vec<(NameDigest, Read)>,
-    /// What all of them are.
-    all: Read,
+    /// The digest of each directoryName, once and sorted.
+    directories: Vec<NameDigest>,
     /// How many of the extensions are read.
     extensions: usize,
     /// Why the next is not.
     pub(crate) failure: Option<String>,
-}
-
-/// How many directoryNames, and the octets of their Names.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Read {
-    pub(crate) names: usize,
-    pub(crate) octets: usize,
 }
 
 /// The values of the certificate's subjectAltNames: each is searched, as
@@ -87,31 +77,25 @@ impl AlternativeNames {
                 }
             };
             for name in entries.into_iter().filter_map(directory_name) {
-                names.all.names += 1;
-                names.all.octets += name.len();
                 if names.directories.len() == names.directories.capacity() {
                     names.once();
                 }
-                names.directories.push((NameDigest::of(name), names.all));
+                names.directories.push(NameDigest::of(name));
             }
             names.extensions += 1;
         }
         names
     }
 
-    /// Sorts the names and leaves the first of each.
+    /// Sorts the names and leaves one of each.
     fn once(&mut self) {
         self.directories.sort_unstable();
-        self.directories.dedup_by(|a, b| a.0 == b.0);
+        self.directories.dedup();
     }
 
-    /// What is read to find the directoryName of this digest, and whether it
-    /// is there.
-    pub(crate) fn find(&self, name: &NameDigest) -> (Read, bool) {
-        match self.directories.binary_search_by(|kept| kept.0.cmp(name)) {
-            Ok(at) => (self.directories[at].1, true),
-            Err(_) => (self.all, false),
-        }
+    /// Whether the directoryName of this digest is there.
+    pub(crate) fn find(&self, name: &NameDigest) -> bool {
+        self.directories.binary_search(name).is_ok()
     }
 
     /// Whether an entry of the extensions read has the encoding `name`. They are
@@ -132,7 +116,7 @@ impl AlternativeNames {
     /// The octets it holds, for a test that bounds them.
     #[cfg(test)]
     pub(super) fn kept(&self) -> usize {
-        self.directories.capacity() * size_of::<(NameDigest, Read)>()
+        self.directories.capacity() * size_of::<NameDigest>()
     }
 
     /// How many names it has room for while `cert` is read, for a test.

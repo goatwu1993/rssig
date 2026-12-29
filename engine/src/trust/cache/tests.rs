@@ -41,7 +41,7 @@ fn many_searches_read_each_root_and_crl_once() {
     counts::take();
     counts::root_readings();
     assert_eq!(verified(&store, &budget), 32);
-    assert_eq!(budget.path_searches.used(), 64);
+    assert_eq!(budget.tally.searches.get(), 64);
     assert_eq!(
         counts::take(),
         Work {
@@ -54,6 +54,24 @@ fn many_searches_read_each_root_and_crl_once() {
     // The roots' cRLSign permissions and their subjects, each read once
     // for the 64 searches; no signer here is without an extKeyUsage.
     assert_eq!(counts::root_readings(), 2);
+}
+
+/// LIMIT-003: nothing counts what the store holds against the file: 64
+/// searches beside a CRL of over 1 MiB verify, though 8 times their octets
+/// together pass 512 MiB.
+#[test]
+fn many_searches_beside_a_long_crl_verify() {
+    use crate::trust::rssig_path::tests::forge;
+    let long = crate::trust::crl_under(&forge::name("another"), 5, vec![], |tbs| {
+        let entry = |n: u32| x509_cert::crl::RevokedCert {
+            serial_number: x509_cert::serial_number::SerialNumber::from(n),
+            revocation_date: tbs.this_update,
+            crl_entry_extensions: None,
+        };
+        tbs.revoked_certificates = Some((0..50_000).map(entry).collect());
+    });
+    assert!(64 * 8 * long.len() > 512 << 20, "{}", long.len());
+    assert_eq!(verified(&store(&[GOOD_CRL, &long]), &Budget::default()), 32);
 }
 
 /// PATH-013 for a configured root: the roots of the key a path ends at are
@@ -77,7 +95,7 @@ fn many_searches_read_the_copies_of_a_root_once_and_no_other_root() {
     counts::root_copies_read();
     let verified = verify_inner_budget(MANY, &options, Format::Pe, &budget).unwrap();
     assert_eq!(verified.signatures.len(), 32);
-    assert_eq!(budget.path_searches.used(), 64);
+    assert_eq!(budget.tally.searches.get(), 64);
     assert_eq!(counts::root_copies_read(), 2);
     // No search asked for every root decoded.
     assert_eq!(counts::take().decodes, 0);
@@ -149,7 +167,7 @@ fn an_eku_free_signer_without_revocation_reads_the_roots_once() {
             0
         )
     );
-    assert_eq!(budget.path_searches.used(), 2);
+    assert_eq!(budget.tally.searches.get(), 2);
 }
 
 /// Nothing is kept past a verification: another one, with its own

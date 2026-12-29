@@ -48,8 +48,6 @@ doc-t054.md 76
 doc-t058.md 1173
 lib-t033.md 276
 lib-t034.md 159
-limit-t022.md 158
-limit-t027.md 11401
 limit-t043.md 8785
 limit-t058.md 968
 limit-t060.md 316

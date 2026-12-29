@@ -1547,7 +1547,7 @@ fn cms_attribute_and_integer_boundaries() {
     );
 }
 
-/// Where `a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work`
+/// Where `a_misplaced_attribute_sets_a_signature_aside_before_the_work_that_follows`
 /// puts the misplaced attribute: none (main's verdict, as main ignored it),
 /// among the primary's unsigned attributes, or among those of its RFC 3161
 /// token's signer.
@@ -1610,14 +1610,12 @@ fn timestamped_primary_beside_a_nested_signature(misplaced: Misplaced) -> Vec<u8
 }
 
 #[test]
-fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
+fn a_misplaced_attribute_sets_a_signature_aside_before_the_work_that_follows() {
     // CMS-019, the owner's answer in PR #302 (2026-12-16, option A): under
     // `any` a signature rejected for a misplaced attribute is set aside
     // before the work that follows the check, as any signature that fails on
-    // its own is, so a budget only that work would have exhausted does not
-    // fail the file. The same file without the misplaced attribute, which
-    // main verified as it ignored the attribute, exhausts that budget and
-    // fails the file.
+    // its own is: its timestamp takes no report and no path is searched for
+    // it, which the same file without the misplaced attribute asks.
     use crate::domain::{ErrorCode, Stage, VerificationError};
     use crate::verify::budget::{Budget, Counter};
     let mut store = TrustStore::default();
@@ -1658,8 +1656,8 @@ fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
             assert!(outcomes[1].verified);
             assert_eq!(outcomes[1].nested_depth, 1);
         };
-    // In the primary's own SignerInfo: set aside before its timestamp, so a
-    // budget of two reports (primary, token, nested) is not exhausted.
+    // In the primary's own SignerInfo: set aside before its timestamp, so
+    // two reports are enough (primary, token, nested).
     let reports = || Budget {
         reports: Counter::new("reports", 2),
         ..Budget::default()
@@ -1671,21 +1669,18 @@ fn a_misplaced_attribute_sets_a_signature_aside_before_its_budgeted_work() {
         "contentType must be a signed attribute",
     );
     // In its timestamp's signer: set aside once the token's signer is read,
-    // before the TSA's and its own certificate paths, so the smallest crypto
-    // budget that passes the file this way fails it without the attribute.
-    let crypto = |limit| Budget {
-        crypto: Counter::new("crypto_operations", limit),
-        ..Budget::default()
-    };
-    let limit = (1..=32)
-        .find(|limit| run(Misplaced::TokenSigner, &trusted, &crypto(*limit)).is_ok())
-        .expect("the nested signature verifies within some crypto budget");
-    assert!(exhausted(run(Misplaced::Nowhere, &trusted, &crypto(limit))));
+    // before the TSA's and its own certificate paths.
+    let budget = Budget::default();
+    let whole = run(Misplaced::Nowhere, &trusted, &budget).unwrap();
+    assert!(whole.signature_outcomes.iter().all(|o| o.verified));
+    assert_eq!(budget.tally.searches.get(), 3);
+    let budget = Budget::default();
     set_aside(
-        run(Misplaced::TokenSigner, &trusted, &crypto(limit)),
+        run(Misplaced::TokenSigner, &trusted, &budget),
         ErrorCode::InvalidTimestamp,
         "signingTime must be a signed attribute",
     );
+    assert_eq!(budget.tally.searches.get(), 1);
 }
 
 /// A PE whose primary carries a legacy countersignature with the signingTime
@@ -1738,13 +1733,9 @@ fn primary_beside_a_nested_signature(
 fn a_forbidden_signing_time_sets_a_signature_aside_before_its_paths() {
     // TSA-005: under `any` a signature whose countersignature writes its time
     // in a form RFC 5652 forbids is set aside before the TSA's and its own
-    // certificate paths, as any signature that fails on its own is, so a
-    // budget only those paths would have exhausted does not fail the file.
-    // The same time written as a UTCTime exhausts that budget. A
-    // countersignature with no time to build a path at costs the same, so
-    // neither path is paid for.
-    use crate::domain::{ErrorCode, Stage, VerificationError};
-    use crate::verify::budget::{Budget, Counter};
+    // certificate paths, as any signature that fails on its own is.
+    use crate::domain::ErrorCode;
+    use crate::verify::budget::Budget;
     let mut store = TrustStore::default();
     store.add_roots(&identity().root.to_der().unwrap()).unwrap();
     let options = VerifyOptions {
@@ -1755,44 +1746,25 @@ fn a_forbidden_signing_time_sets_a_signature_aside_before_its_paths() {
             crate::verify::RevocationPolicy::Disabled,
         )
     };
-    let run = |time: Option<Vec<u8>>, limit| {
-        let file = countersigned_primary_beside_a_nested_signature(time);
-        let budget = Budget {
-            crypto: Counter::new("crypto_operations", limit),
-            ..Budget::default()
-        };
-        crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, &budget)
+    let run = |time: Vec<u8>| {
+        let file = countersigned_primary_beside_a_nested_signature(Some(time));
+        let budget = Budget::default();
+        let format = crate::format::Format::Pe;
+        let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
+        (
+            result.unwrap().signature_outcomes,
+            budget.tally.searches.get(),
+        )
     };
-    let forbidden = || Some(tm(NOW).to_der().unwrap());
-    let smallest = |time: Option<Vec<u8>>| {
-        (1..=32)
-            .find(|limit| run(time.clone(), *limit).is_ok())
-            .expect("the nested signature verifies within some crypto budget")
-    };
-    let limit = smallest(forbidden());
-    assert_eq!(limit, smallest(None));
-    let error = VerificationError::from_internal(
-        run(Some(utc_time(NOW)), limit).unwrap_err(),
-        ErrorCode::InvalidCertificate,
-        Stage::Certificate,
-    );
-    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    let outcomes = run(forbidden(), limit).unwrap().signature_outcomes;
-    assert_eq!(outcomes.len(), 2);
+    let (outcomes, searches) = run(tm(NOW).to_der().unwrap());
+    assert_eq!((outcomes.len(), searches), (2, 1));
     let error = outcomes[0].error.as_ref().unwrap();
     assert_eq!(error.code, ErrorCode::InvalidTimestamp);
     assert!(outcomes[1].verified);
-    // Within the default budget both signatures verify.
-    let both = crate::verify::verify(
-        &countersigned_primary_beside_a_nested_signature(Some(utc_time(NOW))),
-        &options,
-    )
-    .unwrap();
-    assert!(
-        both.signature_outcomes
-            .iter()
-            .all(|outcome| outcome.verified)
-    );
+    // The same time written as a UTCTime: both signatures verify.
+    let (outcomes, searches) = run(utc_time(NOW));
+    assert_eq!((outcomes.len(), searches), (2, 3));
+    assert!(outcomes.iter().all(|outcome| outcome.verified));
 }
 
 #[test]
@@ -1831,13 +1803,9 @@ fn a_second_signing_time_is_judged_after_the_signers_own_checks() {
 fn a_second_signing_time_sets_a_signature_aside_before_its_paths() {
     // CMS-022 for the publisher's signer and CMS-009 for its RFC 3161 token's:
     // under `any` a signature with two signingTime values in either is set
-    // aside before the certificate paths that would follow, so a budget only
-    // those would have exhausted does not fail the file. With one value the
-    // same file exhausts that budget. A file that never reaches those paths
-    // costs the same: one with no timestamp for the publisher's, one with a
-    // countersignature that states no time for the token's.
-    use crate::domain::{ErrorCode, Stage, VerificationError};
-    use crate::verify::budget::{Budget, Counter};
+    // aside before the certificate paths that would follow.
+    use crate::domain::ErrorCode;
+    use crate::verify::budget::Budget;
     let mut store = TrustStore::default();
     store.add_roots(&identity().root.to_der().unwrap()).unwrap();
     let options = VerifyOptions {
@@ -1848,49 +1816,30 @@ fn a_second_signing_time_sets_a_signature_aside_before_its_paths() {
             crate::verify::RevocationPolicy::Disabled,
         )
     };
-    let run = |file: &[u8], limit| {
-        let budget = Budget {
-            crypto: Counter::new("crypto_operations", limit),
-            ..Budget::default()
-        };
-        crate::verify::verify_inner_budget(file, &options, crate::format::Format::Pe, &budget)
-    };
-    let smallest = |file: &[u8]| {
-        (1..=32)
-            .find(|limit| run(file, *limit).is_ok())
-            .expect("the nested signature verifies within some crypto budget")
-    };
     let tsa = tsa_identity();
-    let one = || attr(SIGNING_TIME, utc_time(NOW));
-    let file = |publisher: Vec<u8>, token: Vec<u8>| {
-        primary_beside_a_nested_signature(&tsa, vec![publisher], |signature| {
+    let run = |publisher: Vec<u8>, token: Vec<u8>| {
+        let file = primary_beside_a_nested_signature(&tsa, vec![publisher], |signature| {
             let token = rfc3161_token(signature, cms::TST_INFO, vec![token], vec![]);
             vec![attr(cms::RFC3161, token)]
-        })
+        });
+        let budget = Budget::default();
+        let format = crate::format::Format::Pe;
+        let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
+        (
+            result.unwrap().signature_outcomes,
+            budget.tally.searches.get(),
+        )
     };
-    let untimed = primary_beside_a_nested_signature(&tsa, vec![two_signing_times()], |_| vec![]);
-    for (refused, no_path, code) in [
-        (
-            file(two_signing_times(), one()),
-            untimed,
-            ErrorCode::InvalidSignature,
-        ),
-        (
-            file(one(), two_signing_times()),
-            countersigned_primary_beside_a_nested_signature(None),
-            ErrorCode::InvalidTimestamp,
-        ),
+    let one = || attr(SIGNING_TIME, utc_time(NOW));
+    let (outcomes, searches) = run(one(), one());
+    assert_eq!((outcomes.len(), searches), (2, 3));
+    assert!(outcomes.iter().all(|outcome| outcome.verified));
+    for (publisher, token, code) in [
+        (two_signing_times(), one(), ErrorCode::InvalidSignature),
+        (one(), two_signing_times(), ErrorCode::InvalidTimestamp),
     ] {
-        let limit = smallest(&refused);
-        assert_eq!(limit, smallest(&no_path), "{code:?}");
-        let error = VerificationError::from_internal(
-            run(&file(one(), one()), limit).unwrap_err(),
-            ErrorCode::InvalidCertificate,
-            Stage::Certificate,
-        );
-        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{code:?}");
-        let outcomes = run(&refused, limit).unwrap().signature_outcomes;
-        assert_eq!(outcomes.len(), 2, "{code:?}");
+        let (outcomes, searches) = run(publisher, token);
+        assert_eq!((outcomes.len(), searches), (2, 1), "{code:?}");
         assert_eq!(outcomes[0].error.as_ref().unwrap().code, code);
         assert!(outcomes[1].verified, "{code:?}");
     }
@@ -1901,10 +1850,9 @@ fn a_damaged_tsa_root_sets_a_signature_aside_before_its_path() {
     // PATH-013: under `any` a signature whose timestamp's path ends at a root
     // with an extension that does not decode, or with such a copy beside it,
     // is set aside before its own certificate path, as any signature that
-    // fails on its own is, so a budget only that path would have exhausted
-    // does not fail the file. Under the clean root alone it does.
+    // fails on its own is.
     use crate::domain::{ErrorCode, Stage, VerificationError};
-    use crate::verify::budget::{Budget, Counter};
+    use crate::verify::budget::Budget;
     // A TSA under a root of its own, so the signer's root stays clean.
     let root_key = SigningKey::from_bytes((&[21u8; 32]).into()).unwrap();
     let mut clean = identity().root.clone();
@@ -1952,28 +1900,24 @@ fn a_damaged_tsa_root_sets_a_signature_aside_before_its_path() {
             })
     };
     use crate::verify::SignaturePolicy::{All, Any};
-    let crypto = |limit| Budget {
-        crypto: Counter::new("crypto_operations", limit),
-        ..Budget::default()
-    };
     for roots in [&[&damaged][..], &[&clean, &damaged]] {
-        let limit = (1..=32)
-            .find(|limit| run(roots, Any, &crypto(*limit)).is_ok())
-            .expect("the nested signature verifies within some crypto budget");
-        let outcomes = run(roots, Any, &crypto(limit)).unwrap().signature_outcomes;
+        let budget = Budget::default();
+        let outcomes = run(roots, Any, &budget).unwrap().signature_outcomes;
+        // The TSA's and the nested signature's.
+        assert_eq!(budget.tally.searches.get(), 2);
         assert_eq!(outcomes.len(), 2);
         let error = outcomes[0].error.as_ref().unwrap();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
         assert_eq!(error.details["reason"], "malformed_extension");
         assert!(outcomes[1].verified);
-        let error = run(&[&clean], Any, &crypto(limit)).unwrap_err();
-        assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
         // The other signature serves under `any` alone.
         let error = run(roots, All, &Budget::default()).unwrap_err();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
     }
-    // Within the default budget both signatures verify under the clean root.
-    let both = run(&[&clean], Any, &Budget::default()).unwrap();
+    // Both signatures verify under the clean root alone.
+    let budget = Budget::default();
+    let both = run(&[&clean], Any, &budget).unwrap();
+    assert_eq!(budget.tally.searches.get(), 3);
     assert_eq!(both.signature_outcomes.len(), 2);
     assert!(
         both.signature_outcomes

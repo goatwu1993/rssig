@@ -1591,7 +1591,7 @@ fn a_name_that_does_not_encode_fails_every_caller_closed() {
             crls: &[],
             crl_signers: crate::trust::crl_signer::CrlSigners::new(
                 &[],
-                Builder::candidates(&[], &budget),
+                Builder::candidates(&[], &budget.trust),
                 &[],
             ),
             refused,
@@ -2543,8 +2543,7 @@ fn a_crl_marking_its_crl_number_critical_is_unusable() {
 /// CRL-T094: a CRL without nextUpdate whose stand-in copy does not
 /// encode is not judged, and is reported as what it is, not as a CRL that
 /// does not re-encode. The verdict is the same: malformed, replaceable.
-/// No verification reaches it (`stand_in_overflow_is_out_of_reach`), so
-/// the reading is set here; `a_crl_too_large_for_its_stand_in_is_not_judged_for_that`
+/// The reading is set here; `a_crl_too_large_for_its_stand_in_is_not_judged_for_that`
 /// (`rssig_crl/tests.rs`) reaches it from a real CRL.
 #[test]
 fn a_crl_whose_stand_in_does_not_encode_is_reported_as_such() {
@@ -2565,36 +2564,8 @@ fn a_crl_whose_stand_in_does_not_encode_is_reported_as_such() {
     assert_eq!(
         error.message,
         "CRL without nextUpdate cannot be judged: its copy with a stand-in nextUpdate \
-         does not encode as DER, which the verification's size limits should prevent"
+         does not encode as DER"
     );
-}
-
-/// CRL-T094: no verification hands the CRL reader a CRL whose stand-in
-/// copy does not encode. The smallest such CRL has `DER_MAX - 16`
-/// octets (a GeneralizedTime thisUpdate, 17 octets, makes the copy one
-/// octet too long). A loaded CRL that large spends the verification
-/// budget (`charge_loaded`, eight times its length) before any CRL is
-/// read, and a retrieved one is over `MAX_CRL_BYTES`. This test fails
-/// when either stops being true, and the branch becomes reachable.
-#[test]
-fn stand_in_overflow_is_out_of_reach() {
-    let smallest = rssig_crl::DER_MAX - 16;
-    let mut trust = TrustStore::default();
-    trust
-        .add_roots(include_bytes!("../../../../tests/fixtures/root.der"))
-        .unwrap();
-    // Zeros: only the length is charged, and a CRL read before the charge
-    // would fail to decode instead.
-    trust.crls.push(vec![0; smallest].into());
-    let error = crate::verify(
-        include_bytes!("../../../../tests/fixtures/good-pe64.exe"),
-        &crate::VerifyOptions::trusted(&trust, AT),
-    )
-    .unwrap_err();
-    assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{error:?}");
-    assert_eq!(error.details["resource"], "decoded_bytes", "{error:?}");
-    #[cfg(feature = "retrieval")]
-    const _: () = assert!(crate::retrieval::MAX_CRL_BYTES < rssig_crl::DER_MAX - 16);
 }
 
 /// webpki judges a CRL without nextUpdate on a re-encoded copy, so one

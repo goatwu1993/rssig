@@ -1154,7 +1154,7 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
         assert_eq!(AlternativeNames::room(&cert), room);
         let held = cert.scope().alternative_names(&cert).kept();
         assert_eq!(cert.scope().kept().0, before + held);
-        assert_eq!(held, kept * (32 + 2 * size_of::<usize>()));
+        assert_eq!(held, kept * 32);
         assert!(held <= 4 * cert.der().len());
     }
     const { assert!(CertificateScope::PER_CRL == 4) };
@@ -1195,7 +1195,6 @@ fn print_figure(
     signers: &[DecodedCertificate],
     issuers: &[DecodedCertificate],
     rounds: usize,
-    counters: bool,
 ) {
     let peak = || {
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
@@ -1203,11 +1202,7 @@ fn print_figure(
         let peak = line.and_then(|line| line.split_whitespace().nth(1)?.parse::<usize>().ok());
         peak.map_or("unknown".into(), |peak| format!("{} MB", peak / 1024))
     };
-    let budget = if counters {
-        Budget::default()
-    } else {
-        Budget::unlimited()
-    };
+    let budget = Budget::default();
     let before = peak();
     let start = std::time::Instant::now();
     let (mut searches, mut last) = (0, String::from("good"));
@@ -1221,13 +1216,8 @@ fn print_figure(
         }
     }
     std::println!(
-        "{what}, {}: {searches} searches in {:.2?}, {:.2?} of it the differential's, peak {} \
+        "{what}: {searches} searches in {:.2?}, {:.2?} of it the differential's, peak {} \
          ({before} before), {last}",
-        if counters {
-            "the counters of today"
-        } else {
-            "no counters"
-        },
         start.elapsed(),
         differential::SPENT.with(core::cell::Cell::take),
         peak(),
@@ -1253,14 +1243,14 @@ fn issuers_under(long: &[u8], count: u8, extension: &Extension) -> Vec<DecodedCe
 
 /// Prints, and compares with no figure, what the searches cost for
 /// the most points, beside the same certificates with as many octets and
-/// no point, with the counters of today and with none: 64 searches for one
+/// no point: 64 searches for one
 /// signer; one search of 30 CA certificates that list them; and one for
 /// each of 64 signers that do. Each line is of a process of its own; its
 /// peak is that process's, the input included.
 ///
 /// The bounds a run is judged by (LIMIT-T018, PR #345): the points of one
-/// signer add at most 5 s and 50 MB with no counter; those on many
-/// certificates, with today's counters and with none, at most 3 s and 8 times
+/// signer add at most 5 s and 50 MB; those on many
+/// certificates at most 3 s and 8 times
 /// the octets of the certificates that list them (16 MB for the 30, 34 MB for
 /// 64 signers). The most measured, on 2026-12-22: 2.6 s and 1 MB, and 0.8 s
 /// and 1 MB.
@@ -1285,7 +1275,7 @@ fn certificate_point_figures() {
             (filler, "without")
         }
     }
-    let one_signer = |form: usize, with: bool, counters: bool| {
+    let one_signer = |form: usize, with: bool| {
         let long = long_name(2_500);
         let (what, issuer, points, paths, count) = match form {
             0 => ("2,000 URI points, 1 CRL", x(), uris(2_000), 20, 1),
@@ -1307,9 +1297,9 @@ fn certificate_point_figures() {
         let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
         let store = store(&root, &crls);
         let what = format!("one signer, {what}, {said}");
-        print_figure(&what, &store, &[leaf], &issuers, 64, counters);
+        print_figure(&what, &store, &[leaf], &issuers, 64);
     };
-    let many_issuers = |count: usize, with: bool, counters: bool| {
+    let many_issuers = |count: usize, with: bool| {
         const ISSUERS: u8 = 30;
         let long = long_name(LONGEST);
         let (extension, said) = listed_or_not(&relatives(MAX_RELATIVE_POINTS), with);
@@ -1327,9 +1317,9 @@ fn certificate_point_figures() {
         let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
         let store = store(&root, &crls);
         let what = format!("{ISSUERS} CA certificates, {count} CRLs, {said}");
-        print_figure(&what, &store, &[leaf], &issuers, 1, counters);
+        print_figure(&what, &store, &[leaf], &issuers, 1);
     };
-    let many_signers = |signers: u32, count: usize, with: bool, counters: bool| {
+    let many_signers = |signers: u32, count: usize, with: bool| {
         let long = long_name(LONGEST);
         let (extension, said) = listed_or_not(&relatives(MAX_RELATIVE_POINTS), with);
         let (root, _, issuers) = chain_under(&long, 1, &[]);
@@ -1346,29 +1336,21 @@ fn certificate_point_figures() {
         let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
         let store = store(&root, &crls);
         let what = format!("{signers} signers, {count} CRLs, {said}");
-        print_figure(&what, &store, &leaves, &issuers, 1, counters);
+        print_figure(&what, &store, &leaves, &issuers, 1);
     };
     let mut rows: Vec<alloc::boxed::Box<dyn Fn() + '_>> = Vec::new();
-    for counters in [true, false] {
-        for (count, with) in [(1, false), (1, true), (62, false), (62, true)] {
-            rows.push(alloc::boxed::Box::new(move || {
-                many_issuers(count, with, counters)
-            }));
-            rows.push(alloc::boxed::Box::new(move || {
-                many_signers(64, count, with, counters)
-            }));
-        }
-    }
-    for with in [false, true] {
+    for (count, with) in [(1, false), (1, true), (62, false), (62, true)] {
+        rows.push(alloc::boxed::Box::new(move || many_issuers(count, with)));
         rows.push(alloc::boxed::Box::new(move || {
-            many_signers(192, 62, with, false)
+            many_signers(64, count, with)
         }));
     }
+    for with in [false, true] {
+        rows.push(alloc::boxed::Box::new(move || many_signers(192, 62, with)));
+    }
     for form in 0..7 {
-        for (with, counters) in [(false, true), (true, true), (false, false), (true, false)] {
-            rows.push(alloc::boxed::Box::new(move || {
-                one_signer(form, with, counters)
-            }));
+        for with in [false, true] {
+            rows.push(alloc::boxed::Box::new(move || one_signer(form, with)));
         }
     }
     let rows: Vec<&dyn Fn()> = rows.iter().map(|row| &**row).collect();
@@ -1624,7 +1606,7 @@ fn what_is_kept_of_a_path_certificate_is_what_a_fresh_reading_gives() {
 /// signers under issuers of their own, which stand among the candidates of
 /// each.
 ///
-/// The bounds a run is judged by with no counter (LIMIT-T048, PR #346), each
+/// The bounds a run is judged by (LIMIT-T048, PR #346), each
 /// with the most measured on a shared machine on 2026-12-23. "Own" leaves out
 /// the differential's time, which each line prints, as it prepares every name
 /// again itself:
@@ -1661,7 +1643,7 @@ fn path_name_figures() {
     let filler = extension("1.2.3.4", policies.extn_value.as_bytes());
     let relative = listing(&relatives(MAX_RELATIVE_POINTS));
     let unlisted = extension("1.2.3.4", relative.extn_value.as_bytes());
-    let of_one_issuer = |what: &str, counters: bool| {
+    let of_one_issuer = |what: &str| {
         let (issuer, of_crls, extension) = match what {
             "a short issuer name" => (&short, &short, &filler),
             "the longest certificatePolicies" => (&short, &short, &policies),
@@ -1673,11 +1655,11 @@ fn path_name_figures() {
         };
         let (root, leaf, issuers) = chain_under(issuer, ISSUERS, core::slice::from_ref(extension));
         let store = all_paths_offered(&root, ISSUERS, partitions(of_crls, CRLS));
-        print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        print_figure(what, &store, &[leaf], &issuers, 64);
     };
     // CRLs no key on the path signed, that name the issuer's last
     // certificate by its issuer and serial.
-    let another_key = |counters: bool| {
+    let another_key = || {
         let points = core::slice::from_ref(&relative);
         let (root, leaf, issuers) = chain_under(&long, ISSUERS, points);
         let named = [tlv(0xa1, &directory("R")), tlv(0x82, &[1, ISSUERS])].concat();
@@ -1691,7 +1673,7 @@ fn path_name_figures() {
         crls.extend([crl_under(&long, 2, vec![], |_| {}), Vec::new()]);
         let store = all_paths_offered(&root, ISSUERS, crls);
         let what = "CRLs of another key";
-        print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        print_figure(what, &store, &[leaf], &issuers, 64);
     };
     // `rdns` RDNs that other names share, then one of its own.
     let ending_in = |rdns: usize, own: &str| {
@@ -1700,7 +1682,7 @@ fn path_name_figures() {
     };
     // The bodies a source returned that did not load, none of which claims
     // the signer's issuer.
-    let refused_bodies = |counters: bool| {
+    let refused_bodies = || {
         let issuer = ending_in(LONGEST, "issuer");
         let (root, leaf, issuers) = chain_under(&issuer, ISSUERS, core::slice::from_ref(&unlisted));
         let mut store = all_paths_offered(&root, ISSUERS, partitions(&issuer, 1));
@@ -1713,11 +1695,11 @@ fn path_name_figures() {
             })
             .collect();
         let what = "bodies that did not load";
-        print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        print_figure(what, &store, &[leaf], &issuers, 64);
     };
     // Signers each under an issuer of its own, beside a CRL of each of
     // the first.
-    let own_issuers = |signers: u32, counters: bool| {
+    let own_issuers = |signers: u32| {
         let name = |n: u32| ending_in(LONGEST, &format!("{n:04}"));
         let decode = |cert: forge::Cert| DecodedCertificate::decode(&cert.der()).unwrap();
         let (leaves, issuers): (Vec<_>, Vec<_>) = (0..signers)
@@ -1737,12 +1719,12 @@ fn path_name_figures() {
         let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
         let store = store(&root, &crls);
         let what = format!("{signers} signers of as many issuers");
-        print_figure(&what, &store, &leaves, &issuers, 1, counters);
+        print_figure(&what, &store, &leaves, &issuers, 1);
     };
     // As many octets of candidates as an RDP file holds (12 MB in 16 MiB
     // of base64), read by the 192 searches its 64 signers may make: of
     // long names, and of as many extensions as fit.
-    let read_again = |extensions: bool, counters: bool| {
+    let read_again = |extensions: bool| {
         let (root, leaf, mut issuers) = chain_under(&short, 1, &[]);
         issuers.extend((0..185u8).map(|n| {
             let mut ca = forge::Cert::ca("X", 5, "R", 3);
@@ -1761,10 +1743,10 @@ fn path_name_figures() {
         } else {
             "12 MB of candidates' names"
         };
-        print_figure(what, &store, &[leaf], &issuers, 192, counters);
+        print_figure(what, &store, &[leaf], &issuers, 192);
     };
     // Roots no path ends at, before the one it does.
-    let long_roots = |counters: bool| {
+    let long_roots = || {
         let (root, leaf, issuers) = chain_under(&short, 1, &[]);
         let mut store = store(&root, &[]);
         let more = (0..400).map(|n| {
@@ -1778,11 +1760,11 @@ fn path_name_figures() {
             store.add_crl(&crl).unwrap();
         }
         let what = "400 roots of long names";
-        print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        print_figure(what, &store, &[leaf], &issuers, 64);
     };
     // Candidates no path goes through, beside CRLs of the signer's issuer
     // or of other names as long.
-    let long_candidates = |of_crls: bool, counters: bool| {
+    let long_candidates = |of_crls: bool| {
         let (root, leaf, mut issuers) = chain_under(&short, 1, &[]);
         issuers.extend((0..500u16).map(|n| {
             let name = |role: &str| ending_in(2_800, &format!("{role}{n}"));
@@ -1799,44 +1781,34 @@ fn path_name_figures() {
         } else {
             "500 candidates of long names"
         };
-        print_figure(what, &store, &[leaf], &issuers, 64, counters);
+        print_figure(what, &store, &[leaf], &issuers, 64);
     };
     let of_one_issuer = &of_one_issuer;
     let mut rows: Vec<alloc::boxed::Box<dyn Fn() + '_>> = Vec::new();
-    for counters in [true, false] {
-        for what in [
-            "a short issuer name",
-            "the longest certificatePolicies",
-            "the longest issuer name",
-            "the longest, with points",
-            "the CRLs' spelled otherwise",
-            "spelled otherwise, with points",
-        ] {
-            rows.push(alloc::boxed::Box::new(move || {
-                of_one_issuer(what, counters)
-            }));
-        }
-        let (another_key, long_candidates) = (&another_key, &long_candidates);
-        rows.push(alloc::boxed::Box::new(move || another_key(counters)));
-        for of_crls in [false, true] {
-            rows.push(alloc::boxed::Box::new(move || {
-                long_candidates(of_crls, counters)
-            }));
-        }
-        let (refused_bodies, own_issuers) = (&refused_bodies, &own_issuers);
-        let (long_roots, read_again) = (&long_roots, &read_again);
-        for extensions in [false, true] {
-            rows.push(alloc::boxed::Box::new(move || {
-                read_again(extensions, counters)
-            }));
-        }
-        rows.push(alloc::boxed::Box::new(move || long_roots(counters)));
-        rows.push(alloc::boxed::Box::new(move || refused_bodies(counters)));
-        for signers in [64, 192] {
-            rows.push(alloc::boxed::Box::new(move || {
-                own_issuers(signers, counters)
-            }));
-        }
+    for what in [
+        "a short issuer name",
+        "the longest certificatePolicies",
+        "the longest issuer name",
+        "the longest, with points",
+        "the CRLs' spelled otherwise",
+        "spelled otherwise, with points",
+    ] {
+        rows.push(alloc::boxed::Box::new(move || of_one_issuer(what)));
+    }
+    let (another_key, long_candidates) = (&another_key, &long_candidates);
+    rows.push(alloc::boxed::Box::new(another_key));
+    for of_crls in [false, true] {
+        rows.push(alloc::boxed::Box::new(move || long_candidates(of_crls)));
+    }
+    let (refused_bodies, own_issuers) = (&refused_bodies, &own_issuers);
+    let (long_roots, read_again) = (&long_roots, &read_again);
+    for extensions in [false, true] {
+        rows.push(alloc::boxed::Box::new(move || read_again(extensions)));
+    }
+    rows.push(alloc::boxed::Box::new(long_roots));
+    rows.push(alloc::boxed::Box::new(refused_bodies));
+    for signers in [64, 192] {
+        rows.push(alloc::boxed::Box::new(move || own_issuers(signers)));
     }
     let rows: Vec<&dyn Fn()> = rows.iter().map(|row| &**row).collect();
     each_in_its_own_process("trust::listed_points::tests::path_name_figures", &rows);
@@ -1845,10 +1817,9 @@ fn path_name_figures() {
 /// LIMIT-T078: what a certificate keeps of its issuer's CRLs is 4 KB at most,
 /// beside a store of any number of them, as of those one search checks the first
 /// 1,024 alone (LIMIT-012): over several searches, under two keys of the
-/// issuer's name, and on the path of another certificate's CRL signer. No other counter ends a search here.
+/// issuer's name, and on the path of another certificate's CRL signer.
 #[test]
 fn a_certificate_keeps_at_most_1024_answers() {
-    use crate::verify::budget::Counter;
     const FIRST: u8 = 2;
     const SECOND: u8 = 4;
     const OTHER: u8 = 5;
@@ -1893,10 +1864,7 @@ fn a_certificate_keeps_at_most_1024_answers() {
         crls.extend([of_y.clone(), of_r.clone()]);
         let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
         let store = store(&forge::Cert::ca("R", 3, "R", 3).der(), &crls);
-        let budget = Budget {
-            crypto: Counter::new("crypto_operations", usize::MAX),
-            ..Budget::default()
-        };
+        let budget = Budget::default();
         // Each order, so that each is judged with every count of checks left.
         for at in [2, 0, 1, 3, 3, 1, 0, 2] {
             let error = searched(&store, &signers[at], &held, None, &budget).unwrap_err();
