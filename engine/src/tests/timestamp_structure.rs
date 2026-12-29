@@ -1191,6 +1191,210 @@ mod tsa_name {
         }
     }
 
+    /// TSA-006 by reading each subjectAltName and comparing each name as it comes,
+    /// decoded whole: what `check_tsa_name` did before LIMIT-T068, but for the
+    /// mismatch report. Its failure's text and what it charges.
+    fn reading_each(field: &[u8], cert: &DecodedCertificate, charged: &mut usize) -> Judged {
+        use crate::trust::{CanonicalName, subject_alt_name_decodes};
+        use x509_cert::ext::pkix::name::GeneralName;
+        let directory = |node: der::Node<'_>| {
+            let name = der::one(node.body, 0x30).ok()?.full.to_vec();
+            (node.tag == 0xa4).then(|| CanonicalName::new(name))
+        };
+        let mut body = der::one(field, 0xa0).unwrap().body;
+        let name = der::take(&mut body).unwrap();
+        assert!(body.is_empty());
+        let readable = crate::universal_string::readable(
+            name.full,
+            crate::universal_string::Kind::GeneralName,
+        );
+        let decoded = readable.and_then(|der| <GeneralName as ::der::Decode>::from_der(&der));
+        if decoded.is_err() {
+            return Err(Some("TSTInfo tsa is not a GeneralName".into()));
+        }
+        let wanted = directory(name);
+        let mut same = |wanted: &CanonicalName, other: &CanonicalName| {
+            *charged += wanted.der().len() + other.der().len();
+            wanted.matches(other)
+        };
+        if let Some(wanted) = &wanted {
+            let subject = crate::universal_string::name_der(&cert.tbs_certificate.subject);
+            if same(wanted, &CanonicalName::new(subject.unwrap())) {
+                return Ok(());
+            }
+        }
+        for extension in cert.tbs_certificate.extensions.iter().flatten() {
+            if extension.extn_id.to_string() != "2.5.29.17" {
+                continue;
+            }
+            let value = extension.extn_value.as_bytes();
+            if !subject_alt_name_decodes(value) {
+                let text = "TSA certificate subjectAltName does not decode";
+                return Err(Some(text.into()));
+            }
+            let entries = der::one(value, 0x30).unwrap().children();
+            for entry in entries.map_err(|error| Some(error.to_string()))? {
+                if match (&wanted, directory(entry)) {
+                    (Some(wanted), Some(entry)) => same(wanted, &entry),
+                    _ => entry.full == name.full,
+                } {
+                    return Ok(());
+                }
+            }
+        }
+        Err(None)
+    }
+
+    /// Whether a name matched, or its failure's text, `None` for a mismatch.
+    type Judged = Result<(), Option<String>>;
+
+    /// LIMIT-T068: what is kept of a certificate's names answers as reading each of
+    /// them for the token does (`reading_each`): the match, the failure, what is
+    /// charged, and from what limit of `decoded_bytes` on it is refused.
+    #[test]
+    fn the_kept_names_answer_as_reading_each_does() {
+        let rdn = |attributes: &[Vec<u8>]| tlv(0x31, &attributes.concat());
+        let attribute = |tag: u8, value: &[u8]| seq(&[oid(&[85, 4, 3]), tlv(tag, value)]);
+        let other = |value: &[u8]| seq(&[oid(&[85, 4, 10]), tlv(0x0c, value)]);
+        let name = |rdns: &[Vec<u8>]| tlv(0xa4, &seq(rdns));
+        let text = |text: &str| name(&[rdn(&[attribute(0x0c, text.as_bytes())])]);
+        let ucs4 = |tag| attribute(tag, &[0, 0, 0, b'a']);
+        let dns = |name: &[u8]| tlv(0x82, name);
+        // One that does not read: a BMPString that is no text.
+        let no_text = name(&[rdn(&[attribute(0x1e, &[0xd8, 0])])]);
+        let placeholder = name(&[rdn(&[ucs4(0xdc)])]);
+        // A bad RDN after good ones: the whole is compared by its octets.
+        let bad_last = name(&[rdn(&[other(b"o")]), rdn(&[attribute(0x1e, &[0])])]);
+        let good: Vec<Vec<u8>> = vec![
+            text("a"),
+            text("A "),
+            text("b"),
+            // As the subject.
+            text("RSSIG test TSA"),
+            name(&[]),
+            name(&[rdn(&[])]),
+            name(&[rdn(&[]), rdn(&[])]),
+            name(&[rdn(&[attribute(0x0c, b"a"), other(b"b")])]),
+            name(&[rdn(&[other(b"B"), attribute(0x13, b"A")])]),
+            name(&[rdn(&[attribute(0x0c, b"a")]), rdn(&[other(b"b")])]),
+            placeholder.clone(),
+            dns(b"a"),
+            dns(b"A"),
+            dns(b""),
+            tlv(0x86, b"a"),
+        ];
+        // Read in the field, or in an extension, alone.
+        let mut fields = good.clone();
+        fields.extend([
+            name(&[rdn(&[ucs4(0x1c)])]),
+            name(&[rdn(&[ucs4(0x1c), other(b"b")])]),
+            no_text.clone(),
+            bad_last.clone(),
+        ]);
+        let lone_universal = name(&[rdn(&[ucs4(0x1c)])]);
+        let paired_universal = name(&[rdn(&[ucs4(0x1c), other(b"b")])]);
+        let compared_by_octets = vec![no_text, placeholder, bad_last];
+        let malformed = vec![text("before"), tlv(0x89, &[])];
+        let many = |count| vec![dns(b"many"); count];
+        let one = |at: usize| vec![good[at].clone()];
+        let repeated = |at: usize| vec![good[at].clone(); 300];
+        let repeats = [&good[..3], &good[..5], &good[..]].concat();
+        let certificates: Vec<Vec<Vec<Vec<u8>>>> = vec![
+            vec![],
+            vec![vec![]],
+            vec![vec![], one(0)],
+            vec![good.clone()],
+            vec![good.iter().rev().cloned().collect()],
+            vec![repeats.clone()],
+            vec![repeated(4), repeated(5), repeats],
+            vec![compared_by_octets.clone()],
+            vec![one(2), compared_by_octets, one(0)],
+            vec![one(0), malformed.clone(), one(2)],
+            vec![malformed, one(0)],
+            vec![one(0), vec![lone_universal], one(2)],
+            vec![one(0), vec![paired_universal], one(2)],
+            vec![many(16_385), one(0)],
+            vec![one(0), many(16_385), one(2)],
+            vec![[many(16_383), one(0)].concat(), one(2)],
+        ];
+        for (at, extensions) in certificates.iter().enumerate() {
+            let cert = extensions.iter().fold(certificate(None), |cert, names| {
+                with_alt_name_value(cert, seq(names))
+            });
+            let shared = DecodedCertificate::from_certificate(cert);
+            for wanted in &fields {
+                let field = tlv(0xa0, wanted);
+                let what = format!("{wanted:02x?} of {at}");
+                let mut charged = 0;
+                let expected = reading_each(&field, &shared, &mut charged);
+                // What a mismatch charges for its report.
+                let report = match expected {
+                    Err(None) => 2 * wanted.len() + 8 * shared.der().len(),
+                    _ => 0,
+                };
+                let judged = |limit| {
+                    let budget = Budget {
+                        decoded_bytes: Counter::new("decoded_bytes", limit),
+                        ..Budget::default()
+                    };
+                    let result = check_tsa_name(&field, &shared, &budget);
+                    (result, budget.decoded_bytes.used())
+                };
+                let (result, used) = judged(1 << 30);
+                assert_eq!(used, charged + report, "{what}");
+                match (&expected, result) {
+                    (Ok(()), result) => result.unwrap_or_else(|error| panic!("{what}: {error}")),
+                    (Err(None), result) => {
+                        assert_eq!(reason(result).as_deref(), MISMATCH, "{what}")
+                    }
+                    (Err(Some(text)), result) => {
+                        let error = result.unwrap_err();
+                        assert_eq!(error.to_string(), *text, "{what}");
+                        assert!(error.downcast_ref::<VerificationError>().is_none());
+                        let causes = if text.contains("not a GeneralName") {
+                            2
+                        } else {
+                            1
+                        };
+                        assert_eq!(error.chain().count(), causes, "{what}");
+                    }
+                }
+                let refused = |limit| {
+                    let error = judged(limit).0.err()?;
+                    let error = error.downcast_ref::<VerificationError>()?;
+                    Some(error.code == ErrorCode::ResourceLimitExceeded)
+                };
+                assert_ne!(refused(charged + report), Some(true), "{what}");
+                if charged + report > 0 {
+                    assert_eq!(refused(charged + report - 1), Some(true), "{what}");
+                }
+            }
+        }
+    }
+
+    /// LIMIT-T068: tokens that ask one certificate for a name of their own read
+    /// its subjectAltNames once between them.
+    #[test]
+    fn a_tsa_certificates_names_are_read_once() {
+        use crate::set_order::elements;
+        let names: Vec<_> = (0..8)
+            .map(|n| directory_name(&format!("CN=rssig TSA {n}")))
+            .chain([tlv(0x82, b"tsa.example.invalid")])
+            .collect();
+        let cert = DecodedCertificate::from_certificate(certificate(Some(&names)));
+        // Of each directoryName, the field's too: itself and its one RDN, then
+        // that RDN again as its digest is made.
+        let field = |name: &[u8]| {
+            elements::take();
+            check_tsa_name(&tlv(0xa0, name), &cert.clone(), &Budget::default()).unwrap();
+            elements::take().1
+        };
+        let first = field(&names[7]);
+        let later: Vec<_> = names.iter().map(|name| field(name)).collect();
+        assert_eq!(later, [&[2; 8][..], &[0]].concat());
+        assert_eq!(first, 2 + 8 * 3 + 1);
+    }
+
     /// Every name comparison is charged to the budget, so many directoryNames
     /// in the subjectAltName cannot make a large `tsa` Name cost unbounded
     /// work.

@@ -368,14 +368,18 @@ pub(crate) fn decode_crl(der: &[u8]) -> Result<CertificateList, Error> {
     Ok(crl)
 }
 
-/// A GeneralName decoded as [`decode_certificate`] decodes a certificate: a
-/// directoryName may hold a UniversalString.
+/// Whether a GeneralName decodes as [`decode_certificate`] decodes a certificate, a
+/// directoryName with a UniversalString too, one RDN held decoded at a time
+/// (LIMIT-T068).
 #[cfg(feature = "verify-core")]
-pub(crate) fn decode_general_name(
-    der: &[u8],
-) -> Result<x509_cert::ext::pkix::name::GeneralName, Error> {
-    use ::der::Decode;
-    x509_cert::ext::pkix::name::GeneralName::from_der(&readable(der, Kind::GeneralName)?)
+pub(crate) fn judge_general_name(der: &[u8]) -> Result<(), Error> {
+    crate::set_order::judge_general_name(&readable(der, Kind::GeneralName)?)
+}
+
+/// Whether [`name_from_der`] decodes a Name, one RDN held decoded at a time.
+#[cfg(feature = "verify-core")]
+pub(crate) fn judge_name(der: &[u8]) -> Result<(), Error> {
+    crate::set_order::judge_name(&readable(der, Kind::Name)?)
 }
 
 /// A Name decoded as [`decode_certificate`] decodes a certificate.
@@ -570,10 +574,10 @@ mod tests {
     #[test]
     fn a_general_name_with_the_placeholder_tag_still_decodes() {
         let general = |tag: u8, content: &[u8]| tlv(0xa4, &name(tag, content));
-        assert!(decode_general_name(&general(PLACEHOLDER, &ucs4("rssig"))).is_ok());
-        assert!(decode_general_name(&general(0x1c, &ucs4("rssig"))).is_ok());
+        assert!(judge_general_name(&general(PLACEHOLDER, &ucs4("rssig"))).is_ok());
+        assert!(judge_general_name(&general(0x1c, &ucs4("rssig"))).is_ok());
         // A UniversalString that is no whole character does not.
-        assert!(decode_general_name(&general(0x1c, &[0, 0, 0])).is_err());
+        assert!(judge_general_name(&general(0x1c, &[0, 0, 0])).is_err());
     }
 
     #[test]
@@ -617,7 +621,7 @@ mod tests {
                 let error = name_from_der(der).unwrap_err();
                 assert!(refused(&error), "{value:02x?}: {error}");
                 let general = tlv(0xa4, der);
-                assert!(decode_general_name(&general).is_err(), "{value:02x?}");
+                assert!(judge_general_name(&general).is_err(), "{value:02x?}");
             }
         }
         // Whole values read: a BMPString of whole units holding no
@@ -682,7 +686,7 @@ mod tests {
         .concat());
         assert!(decode_crl(&crl).is_ok());
         assert!(name_from_der(&over).is_ok());
-        assert!(decode_general_name(&tlv(0xa4, &over)).is_ok());
+        assert!(judge_general_name(&tlv(0xa4, &over)).is_ok());
     }
 
     /// PATH-041: only the count of its fields keeps a certificate that

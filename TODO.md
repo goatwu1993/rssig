@@ -110,7 +110,7 @@ that.
   Research, design and order of work in [limit-t027.md](docs/tasks/limit-t027.md).
   [docs/testing.md, "Measured figures"](docs/testing.md#measured-figures) holds for the removal. Before its figures are measured again, its document states the bound
   in time and memory for the worst files of [What the removal costs](docs/tasks/limit-t027.md#what-the-removal-costs). What LIMIT-012 leaves to it:
-  [Order of work](docs/tasks/limit-t027.md#order-of-work). Waits for LIMIT-T068.
+  [Order of work](docs/tasks/limit-t027.md#order-of-work).
   Its bound must cover path-search time: with only `reports` left, a package of 250 KB (60 signatures spending the name-constraint subtrees over
   250-octet names) verifies in 48 to 63 s, and one of 6 KB (63 spending the P-384 signature checks) in 15 to 21 s; today `certificates` and
   `crypto_operations` refuse them (`bundle_report_figures`, `ConstraintSearches` and `SignatureSearches`; independent judge of PR #355).
@@ -1245,15 +1245,14 @@ that.
 
 ### TSA
 
-- [ ] **TSA-T006** fix: Decode the TSA subjectAltName once for the tsa name
-  check (owner decision). Iterate the decoded `SubjectAltName` instead of re-reading it with
-  the DER reader, whose 16,384-element cap rejects a larger well-formed one,
+- [ ] **TSA-T006** fix: Read a TSA subjectAltName of any number of names for the tsa name
+  check (owner decision). The DER reader's 16,384-element cap
+  (`AlternativeNames::of`) rejects a larger well-formed one: drop it,
   and report PATH-013's `malformed_extension` details for one that does not
   decode, which TSA-006's check now reports as a bare `invalid_timestamp`
   (found in PR #153). The fix moves `match_tsa_name`'s oversized edge seed,
   whose rejection its seed tests pin, to a match. Lifting the cap accepts more,
-  so it is asked first; and the names are to be read one at a time, as
-  LIMIT-T061 judges them, or every one is held decoded again.
+  so it is asked first.
 - [ ] **TSA-T007** test: Pin a malformed tsa field and TSA subjectAltName in
   the portable spec. Only unit tests pin TSA-006's rejection of a `tsa`
   field that is not one GeneralName and of an undecodable subjectAltName
@@ -1301,9 +1300,6 @@ that.
 - [ ] **LIMIT-T067** fix: Read a certificate's distribution points one name at a time in the public `crl_distribution_points`.
   It decodes the whole cRLDistributionPoints, many times its octets, before it stops at `MAX_LISTED_URLS`. Only a library caller reaches it
   with a certificate over 65,534 octets, on input it chose; retrieval asks about path certificates alone. Found by LIMIT-T061.
-- [ ] **LIMIT-T068** fix: Bound what a directoryName that TSA-006 compares with a token's `tsa` field holds.
-  `CanonicalName` (`engine/src/trust/names.rs`) decodes such a name whole, at any length. Prepare it one RDN at a time, or refuse one over OpenSSL's 1 MiB among
-  those TSA-006 compares alone: a cap on every GeneralName accepts more (PATH-041). Found by LIMIT-T061. Detail in [limit-t068.md](docs/tasks/limit-t068.md).
 - [ ] **LIMIT-T034** docs: Compare each format's structural caps with Microsoft's documentation, then osslsigncode, jsign and relic.
   [parser-bounds.md](docs/parser-bounds.md) and the format indexes hold caps
   on ZIP, XML, MSI, RDP and script input that OpenSSL and Bouncy Castle

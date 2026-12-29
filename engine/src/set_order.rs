@@ -314,7 +314,20 @@ pub(crate) fn judge<T: Judged>(value: &[u8]) -> Result<bool, ::der::Error> {
     judged_as::<T::Read>(value, T::SHAPE).map(|read| read.names_no_crl())
 }
 
-/// `value`, an extension of `shape` put in order, read as `R`.
+/// Whether `der` decodes as a Name, with the error decoding it whole gives: its
+/// RDNs are read one at a time, as [`judge`] reads an extension's (LIMIT-T068).
+#[cfg(feature = "verify-core")]
+pub(crate) fn judge_name(der: &[u8]) -> Result<(), ::der::Error> {
+    judged_as::<Each<x509_cert::name::RelativeDistinguishedName>>(der, Shape::Name).map(|_| ())
+}
+
+/// [`judge_name`] of a GeneralName.
+#[cfg(feature = "verify-core")]
+pub(crate) fn judge_general_name(der: &[u8]) -> Result<(), ::der::Error> {
+    judged_as::<OneName>(der, Shape::GeneralName).map(|_| ())
+}
+
+/// `value`, of `shape`, put in order and read as `R`.
 #[cfg(feature = "verify-core")]
 fn judged_as<R: for<'a> ::der::Decode<'a>>(value: &[u8], shape: Shape) -> Result<R, ::der::Error> {
     let read = R::from_der(&in_order(value, shape))?;
@@ -692,7 +705,7 @@ pub(crate) mod elements {
 /// then in the order of its attributes' octets, which `der` would sort it into
 /// again whatever this gave it, but in quadratic time. And unless [`judge`]
 /// gives the error decoding the value whole does, and its extension is judged
-/// as one decoded whole is, a policyMappings too (`crate::trust::check_judged`,
+/// as one decoded whole is, a Name, a GeneralName and a policyMappings too (`crate::trust::check_judged`,
 /// LIMIT-T061). `None`, unread, for more
 /// octets than `der` sorts in a moment, as it is the oracle.
 #[cfg(any(
@@ -701,7 +714,7 @@ pub(crate) mod elements {
 ))]
 pub(crate) fn check(der: &[u8]) -> Option<()> {
     use x509_cert::{crl::CertificateList, ext::pkix, name::Name};
-    fn same<T>(der: &[u8], shape: Shape) -> Option<T>
+    fn same<T>(der: &[u8], shape: Shape) -> Result<T, ::der::Error>
     where
         T: for<'a> ::der::Decode<'a> + PartialEq + core::fmt::Debug,
     {
@@ -717,31 +730,34 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
                 });
             assert!(!decodes || attributes.is_sorted(), "{shape:?} out of order");
         });
-        read.ok()
+        read
     }
     fn value(der: &[u8]) {
         for id in [17, 30, 31, 33, 35] {
             crate::trust::check_judged(id, der);
         }
-        same::<pkix::SubjectAltName>(der, Shape::GeneralNames);
-        same::<pkix::NameConstraints>(der, Shape::NameConstraints);
-        same::<pkix::CrlDistributionPoints>(der, Shape::DistributionPoints);
-        same::<pkix::crl::dp::IssuingDistributionPoint>(der, Shape::IssuingPoint);
-        same::<pkix::AuthorityKeyIdentifier>(der, Shape::AuthorityKey);
+        let _ = same::<pkix::SubjectAltName>(der, Shape::GeneralNames);
+        let _ = same::<pkix::NameConstraints>(der, Shape::NameConstraints);
+        let _ = same::<pkix::CrlDistributionPoints>(der, Shape::DistributionPoints);
+        let _ = same::<pkix::crl::dp::IssuingDistributionPoint>(der, Shape::IssuingPoint);
+        let _ = same::<pkix::AuthorityKeyIdentifier>(der, Shape::AuthorityKey);
     }
     const MOST: usize = 8 * 1024;
     if der.len() > MOST {
         return None;
     }
     value(der);
-    if let Some(name) = same::<Name>(der, Shape::Name) {
+    let name = same::<Name>(der, Shape::Name);
+    assert_eq!(judge_name(der).as_ref().err(), name.as_ref().err());
+    if let Ok(name) = name {
         // What `der` writes of a name it has sorted is what it was given.
         let written = ::der::Encode::to_der(&name).expect("a name that decodes");
         assert_eq!(written, *in_order(der, Shape::Name), "not in `der`'s order");
     }
-    same::<pkix::name::GeneralName>(der, Shape::GeneralName);
-    let certificate = same::<x509_cert::Certificate>(der, Shape::Certificate);
-    let crl = same::<CertificateList>(der, Shape::Crl);
+    let name = same::<pkix::name::GeneralName>(der, Shape::GeneralName);
+    assert_eq!(judge_general_name(der).as_ref().err(), name.as_ref().err());
+    let certificate = same::<x509_cert::Certificate>(der, Shape::Certificate).ok();
+    let crl = same::<CertificateList>(der, Shape::Crl).ok();
     let of_certificate = certificate.and_then(|certificate| certificate.tbs_certificate.extensions);
     let of_crl = crl.and_then(|crl| crl.tbs_cert_list.crl_extensions);
     for extension in of_certificate.iter().chain(&of_crl).flatten() {

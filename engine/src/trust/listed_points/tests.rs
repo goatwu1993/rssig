@@ -1130,6 +1130,33 @@ fn no_certificate_keeps_more_than_eight_times_its_octets() {
     std::println!("two long names: {kept} octets kept of {octets}, {names} by the path builder");
     assert!(names > 2 * octets, "{names} of {octets}");
     assert!(kept <= 6 * octets + 1_024, "{kept} of {octets}");
+    // A TSA's subjectAltNames (LIMIT-T068): the shortest directoryNames that differ,
+    // of 15 octets, each kept as a digest and two counts, then as many empty ones,
+    // which are kept once.
+    let short = |n: u16| {
+        let [a, b] = [(n >> 7) as u8 & 0x7f, n as u8 & 0x7f];
+        let rdn = tlv(0x31, &tlv(0x30, &[6, 3, 0x2a, a, b, 4, 0]));
+        tlv(0xa4, &tlv(0x30, &rdn))
+    };
+    let distinct: Vec<u8> = (0..3_000).flat_map(short).collect();
+    let empty = [0xa4, 2, 0x30, 0].repeat(4_000);
+    // The names that can differ are all there is room for while they are read, the
+    // 7,000 of the first too.
+    for (names, kept) in [
+        ([distinct.clone(), empty].concat(), 3_001),
+        ([distinct.clone(), distinct].concat(), 3_000),
+    ] {
+        let names = tlv(0x30, &names);
+        let room = names.len() / 15;
+        let names = extension("2.5.29.17", &names);
+        let (_, cert, _) = chain_under(&x, 1, &[names]);
+        let before = cert.scope().kept().0;
+        assert_eq!(AlternativeNames::room(&cert), room);
+        let held = cert.scope().alternative_names(&cert).kept();
+        assert_eq!(cert.scope().kept().0, before + held);
+        assert_eq!(held, kept * (32 + 2 * size_of::<usize>()));
+        assert!(held <= 4 * cert.der().len());
+    }
     const { assert!(CertificateScope::PER_CRL == 4) };
 }
 

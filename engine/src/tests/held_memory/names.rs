@@ -212,6 +212,12 @@ fn stamped(der: &[u8], value: &[u8], stamp: Stamp) -> Vec<u8> {
         Stamp::TokenOfSame(octets) => tlv(0xa0, &tlv(0xa4, &compared(b'A', octets))),
         Stamp::TokenOfDns => tlv(0xa0, &[0x82, 1, b'x']),
     };
+    token_by(&id, der, value, field)
+}
+
+/// The attribute of an RFC 3161 token over `value` by the TSA `id`, whose TSTInfo
+/// ends in `field` and which carries `certificates`, or no set of them.
+fn token_by(id: &Identity, certificates: &[u8], value: &[u8], field: Vec<u8>) -> Vec<u8> {
     let imprint = tlv(4, &crypto::Hash::Sha256.digest(value));
     let info = seq(&[
         vec![2, 1, 1],
@@ -221,12 +227,16 @@ fn stamped(der: &[u8], value: &[u8], stamp: Stamp) -> Vec<u8> {
         forge::generalized(NOW),
         field,
     ]);
-    let signed = signer_info(&id, &info, Some(cms::TST_INFO), vec![], vec![]);
+    let signed = signer_info(id, &info, Some(cms::TST_INFO), vec![], vec![]);
+    let carried = match certificates {
+        [] => vec![],
+        certificates => tlv(0xa0, certificates),
+    };
     let token = seq(&[
         vec![2, 1, 3],
         tlv(0x31, &sha256_alg()),
         seq(&[oid(cms::TST_INFO), tlv(0xa0, &tlv(4, &info))]),
-        tlv(0xa0, der),
+        carried,
         tlv(0x31, &signed),
     ]);
     let token = seq(&[oid(cms::SIGNED_DATA), tlv(0xa0, &token)]);
@@ -268,6 +278,95 @@ fn rdp(der: Vec<u8>) -> Input {
     let info = rdp_info(&der);
     Input {
         file: rdp_of(&[der], info),
+        ..Input::default()
+    }
+}
+
+/// What fills the subjectAltNames that the tokens of [`rdp_tokens`] ask for a name.
+#[derive(Clone, Copy, Debug)]
+enum Asked {
+    /// One directoryName, [`compared`]'s.
+    LongName,
+    /// The shortest directoryNames that differ, in the order of their digests: the
+    /// most that is kept of a name for its octets.
+    ShortNames,
+    /// Empty dNSNames, two octets each, asked for dNSNames.
+    DnsNames,
+}
+
+/// The `n`th of the shortest directoryNames that differ, 15 octets: an RDN of one
+/// attribute, its type of three octets, the fewest one has, and its value empty.
+fn short_name(n: usize) -> Vec<u8> {
+    // The first octet of a type is at most 119.
+    let [a, b, c] = [n % 120, n / 120 % 128, n / 120 / 128 % 128].map(|arc| arc as u8);
+    let tag = 0x80 + (n / 120 / 128 / 128) as u8;
+    let attribute = [6, 3, a, b, c, tag, 0];
+    tlv(0xa4, &tlv(0x30, &tlv(0x31, &tlv(0x30, &attribute))))
+}
+
+/// The digest of a [`short_name`] as names compare, by hand: its value is no text,
+/// so it compares by its octets.
+fn short_digest(name: &[u8]) -> Vec<u8> {
+    let prepared = [&[0, 1, 3], &name[10..13], &[3, 1], &name[13..]].concat();
+    crypto::Hash::Sha256.digest(&prepared)
+}
+
+impl Asked {
+    /// The name the `n`th token asks for, which stands after all others.
+    fn wanted(self, n: usize) -> Vec<u8> {
+        let name = format!("token {n}");
+        match self {
+            Self::DnsNames => tlv(0x82, name.as_bytes()),
+            Self::LongName | Self::ShortNames => tlv(0xa4, &forge::name(&name)),
+        }
+    }
+
+    /// A TSA's certificate under the root, with about `octets` octets of these
+    /// names, then those `tokens` tokens ask for. A subjectAltName holds as
+    /// many names as are read of one.
+    fn authority(self, octets: usize, tokens: usize) -> Vec<u8> {
+        let mut names: Vec<Vec<u8>> = match self {
+            Self::LongName => vec![tlv(0xa4, &compared(b'a', octets))],
+            Self::ShortNames => {
+                let mut names: Vec<_> = (0..octets / 15).map(short_name).collect();
+                names.sort_by_cached_key(|name| short_digest(name));
+                names
+            }
+            Self::DnsNames => vec![vec![0x82, 0]; octets / 2],
+        };
+        names.extend((0..tokens).map(|n| self.wanted(n)));
+        let mut cert = Cert::leaf("authority", 1, "R", 3);
+        cert.serial = vec![2, 1, 9];
+        let extensions = cert.extensions.as_mut().unwrap();
+        for names in names.chunks(der::MAX_CHILDREN) {
+            let value = tlv(0x30, &names.concat());
+            extensions.push(forge::extension(&forge::id_ce(17), false, &value));
+        }
+        cert.der()
+    }
+}
+
+/// An RDP file of `tokens` signers of one certificate, each stamped by a token
+/// that carries no certificate and asks for a name of its own, the last of those
+/// of the one TSA certificate the file holds, which `asked` fills.
+fn rdp_tokens(asked: Asked, octets: usize, tokens: usize) -> Input {
+    let own = plain();
+    let authority = asked.authority(octets, tokens);
+    let id = identity_of(&signs(&authority));
+    let bare = rdp_info(&own);
+    let fields = der::one(&bare, 0x30).unwrap().children().unwrap();
+    let value = fields.last().unwrap().body;
+    let info = |n: usize| {
+        let stamp = token_by(&id, &[], value, tlv(0xa0, &asked.wanted(n)));
+        let signed: Vec<u8> = fields
+            .iter()
+            .flat_map(|field| field.full)
+            .copied()
+            .collect();
+        tlv(0x30, &[signed, tlv(0xa1, &stamp)].concat())
+    };
+    Input {
+        file: rdp_of(&[own, authority], (0..tokens).flat_map(info).collect()),
         ..Input::default()
     }
 }
@@ -337,7 +436,7 @@ fn full_chains() -> Input {
 /// The rows (l). What a file whose certificate the fillings fill holds is at most
 /// 15 times its octets and its roots', and 24 MiB, however it ends, but for
 /// the rows of 40 times (docs/verification-budgets.md): one RDN, whose attributes
-/// are held together, and a name TSA-006 compares, which is decoded whole. `MB` are of 2^20 octets, of the filled certificate.
+/// are held together. `MB` are of 2^20 octets, of the filled certificate.
 pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
     use Fills::*;
     const MB: usize = 1 << 20;
@@ -478,21 +577,21 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
     row(
         "a TSA of a name compared, integrity only",
         31 * MB,
-        40,
+        15,
         short(&mismatch),
         integrity(token(Compared, Stamp::TokenOf(OTHER))),
     );
     row(
         "a TSA of a name compared, integrity only",
         127 * MB,
-        40,
+        15,
         refused("cms_bytes", &mismatch),
         integrity(token(Compared, Stamp::TokenOf(OTHER))),
     );
     row(
         "a TSA of a name compared, in an MSI, integrity only",
         126 * MB,
-        40,
+        15,
         refused("cms_bytes", &mismatch),
         integrity(Box::new(move |octets| {
             let der = tsa(Compared, octets);
@@ -501,12 +600,23 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
             })
         })),
     );
+    // The most tokens `reports` leaves a file, that ask one certificate, as long as
+    // an RDP file holds, for its last names. All match, so none ends the file.
+    for asked in [Asked::LongName, Asked::ShortNames, Asked::DnsNames] {
+        row(
+            &format!("32 RDP tokens that ask one TSA of {asked:?}, integrity only"),
+            119 * MB / 10,
+            15,
+            refused("decoded_bytes", &good),
+            integrity(Box::new(move |octets| rdp_tokens(asked, octets, 32))),
+        );
+    }
     // The second verifies, with the most a file that does was found to hold.
     for (megabytes, ends) in [(31, short(&good)), (127, refused("cms_bytes", &good))] {
         row(
             "a TSA of a name compared before the one that matches, integrity only",
             megabytes * MB,
-            40,
+            15,
             ends,
             integrity(token(ComparedThenOther, Stamp::TokenOf(OTHER))),
         );
@@ -518,7 +628,7 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         let make = integrity(Box::new(move |octets| {
             pe_stamped(tsa(Compared, octets / 2), Stamp::TokenOfSame(octets / 2))
         }));
-        row(what, megabytes * MB, 40, ends, make);
+        row(what, megabytes * MB, 15, ends, make);
     }
     for (megabytes, ends) in [(31, short(&good)), (126, refused("cms_bytes", &good))] {
         let what = "a TSA of a name that matches, in an MSI, integrity only";
@@ -528,7 +638,7 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
                 vec![stamped(&der, value, Stamp::TokenOfSame(octets / 2))]
             })
         }));
-        row(what, megabytes * MB, 40, ends, make);
+        row(what, megabytes * MB, 15, ends, make);
     }
     // In an MSI, which holds more for its signature than a PE does: one that
     // verifies, and one whose RDN is judged and held.
@@ -547,6 +657,35 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         40,
         refused("cms_bytes", &chain),
         msi_signer(OneRdn),
+    );
+    // As long as a file can hold: the most names whose digests are kept, and a
+    // compared name of one RDN, whose attributes are held together.
+    row(
+        "a TSA of short names, in an MSI, integrity only",
+        126 * MB,
+        15,
+        refused("cms_bytes", &good),
+        integrity(Box::new(|octets| {
+            let der = Asked::ShortNames.authority(octets, 1);
+            let field = |id: &Identity, value: &[u8]| {
+                let wanted = Asked::ShortNames.wanted(0);
+                token_by(id, &der, value, tlv(0xa0, &wanted))
+            };
+            let id = identity_of(&signs(&der));
+            msi(plain(), &|value| vec![field(&id, value)])
+        })),
+    );
+    row(
+        "a TSA of a compared OneRdn, in an MSI, integrity only",
+        126 * MB,
+        40,
+        refused("cms_bytes", &mismatch),
+        integrity(Box::new(move |octets| {
+            let der = tsa(OneRdn, octets);
+            msi(plain(), &|value| {
+                vec![stamped(&der, value, Stamp::TokenOf(OTHER))]
+            })
+        })),
     );
     row(
         "a countersigner of Names",
@@ -617,15 +756,46 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_certificate_filled_with_names_holds_a_few_times_its_octets() {
-    const FILE: &str = "RSSIG_NAMES_INPUT";
-    const NAME: &str = concat!(
-        "tests::held_memory::names::",
-        "a_certificate_filled_with_names_holds_a_few_times_its_octets"
+    // Refused for its length, which is asked once its extensions are judged.
+    held_by_itself(
+        "a_certificate_filled_with_names_holds_a_few_times_its_octets",
+        &|| pe(signer(Fills::Names, 2_000_000)),
+        NOT_READ,
     );
+}
+
+/// So does a TSA's certificate with a directoryName of 2 MB that TSA-006 compares
+/// with a token's `tsa` field, where decoding a name whole to compare it took
+/// 37 times (LIMIT-T068).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_compared_name_holds_a_few_times_its_octets() {
+    let integrity_only = |make: Input| Input {
+        integrity_only: true,
+        ..make
+    };
+    held_by_itself(
+        "a_compared_name_holds_a_few_times_its_octets",
+        &|| {
+            let authority = tsa(Fills::Compared, 2_000_000);
+            integrity_only(pe_stamped(authority, Stamp::TokenOf(OTHER)))
+        },
+        "TSTInfo tsa does not name the TSA certificate",
+    );
+}
+
+/// Verifies `make`'s PE in a process of its own, `test` run again for it, and
+/// asserts that it fails with `says` and adds at most 15 times the file and
+/// 8 MiB to the peak of that process.
+#[cfg(target_os = "linux")]
+fn held_by_itself(test: &str, make: &dyn Fn() -> Input, says: &str) {
+    const FILE: &str = "RSSIG_NAMES_INPUT";
+    const INTEGRITY_ONLY: &str = "RSSIG_NAMES_INTEGRITY_ONLY";
     if let Ok(at) = std::env::var(FILE) {
         let file = std::fs::read(at).unwrap();
         let mut store = TrustStore::default();
         store.add_roots(&root()).unwrap();
+        let trusted = std::env::var(INTEGRITY_ONLY).is_err();
         let peak = || {
             let status = std::fs::read_to_string("/proc/self/status").unwrap();
             let line = status.lines().find(|line| line.starts_with("VmHWM"));
@@ -637,7 +807,7 @@ fn a_certificate_filled_with_names_holds_a_few_times_its_octets() {
         let before = peak();
         let result = crate::verify::verify_inner_budget(
             &file,
-            &opts(Some(&store), false),
+            &opts(trusted.then_some(&store), false),
             crate::format::Format::Pe,
             &crate::verify::budget::Budget::default(),
         );
@@ -646,22 +816,53 @@ fn a_certificate_filled_with_names_holds_a_few_times_its_octets() {
         std::println!("ended {error:#} added {added} octets.");
         return;
     }
-    let file = pe(signer(Fills::Names, 2_000_000)).file;
-    let at = std::env::temp_dir().join(format!("rssig-names-{}", std::process::id()));
-    std::fs::write(&at, &file).unwrap();
-    let run = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--nocapture", "--exact", NAME])
-        .env(FILE, &at)
-        .output();
+    let input = make();
+    let at = std::env::temp_dir().join(format!("rssig-{test}-{}", std::process::id()));
+    std::fs::write(&at, &input.file).unwrap();
+    let mut run = std::process::Command::new(std::env::current_exe().unwrap());
+    let name = format!("tests::held_memory::names::{test}");
+    run.args(["--nocapture", "--exact", &name]).env(FILE, &at);
+    if input.integrity_only {
+        run.env(INTEGRITY_ONLY, "");
+    }
+    let run = run.output();
     std::fs::remove_file(&at).unwrap();
     let run = run.unwrap();
     let printed = String::from_utf8_lossy(&run.stdout);
     assert!(run.status.success(), "{printed}");
-    // Refused for its length, which is asked once its extensions are judged.
     let (_, said) = printed.split_once("ended ").expect("the child verified");
     let (error, said) = said.split_once(" added ").unwrap();
-    assert!(error.contains(NOT_READ), "{error}");
+    assert!(error.contains(says), "{error}");
     let added: usize = said.split_once(" octets.").unwrap().0.parse().unwrap();
-    let bound = 15 * file.len() + (8 << 20);
+    let bound = 15 * input.file.len() + (8 << 20);
     assert!(added <= bound, "added {added} octets of {bound}");
+}
+
+/// The signers of an RDP file whose tokens carry no certificate read the names of the
+/// one TSA certificate it holds once between them (LIMIT-T068).
+#[test]
+fn rdp_tokens_of_one_tsa_read_its_names_once() {
+    let read = |asked, tokens| {
+        let input = rdp_tokens(asked, 1_500, tokens);
+        crate::set_order::elements::take();
+        let result = crate::verify::verify_inner_budget(
+            &input.file,
+            &opts(None, false),
+            crate::format::Format::Rdp,
+            &crate::verify::budget::Budget::default(),
+        );
+        assert_eq!(result.unwrap().signatures.len(), tokens);
+        crate::set_order::elements::take().1
+    };
+    // Two tokens more read the name each asks for, in its field and in the
+    // certificate, and no other: a directoryName's one RDN in the field twice, and
+    // it and that RDN, twice, in the certificate; a dNSName in the certificate.
+    for (asked, one, names) in [
+        (Asked::ShortNames, 2 + 3, 100 * 3),
+        (Asked::DnsNames, 1, 750),
+    ] {
+        let alone = read(asked, 1);
+        assert_eq!(read(asked, 3) - alone, 2 * one, "{asked:?}");
+        assert_eq!(alone, names + one, "{asked:?}");
+    }
 }
