@@ -135,8 +135,10 @@ pub(crate) enum Reading {
     /// (PATH-045), the search takes none of rssig's name-constraint rules
     /// webpki lacks (`names.rs`, PATH-022, PATH-023, PATH-036) nor its key-identifier
     /// rule (`key_identifiers`, PATH-039), it compares names by their
-    /// bytes, as webpki does (PATH-037), and it counts a candidate that does
-    /// not read at every step (PATH-044). Test builds only.
+    /// bytes, as webpki does (PATH-037), it counts a candidate that does
+    /// not read at every step (PATH-044), and it stops after webpki's
+    /// path-build calls (`WEBPKI_PATH_BUILD_CALLS`, LIMIT-001). Test builds
+    /// only.
     #[cfg(any(
         feature = "path-differential",
         all(feature = "revocation-crosscheck", debug_assertions)

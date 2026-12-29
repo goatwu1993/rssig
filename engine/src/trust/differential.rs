@@ -52,7 +52,12 @@
 //! (`rssig_path::spells_a_name_otherwise`) is predicted with names compared
 //! by their bytes. PATH-044's is one too: a candidate that does not read,
 //! which webpki counts at every step and rssig only where it is named
-//! (`PredictedDifference::UnreadCandidate`). A search with no predicted difference is compared with
+//! (`PredictedDifference::UnreadCandidate`). LIMIT-001's is told by what rssig's
+//! search did, not by what it was given: one that made more path-build calls
+//! than webpki's limit, 200,000, where rssig's is 262,144
+//! (`PredictedDifference::PathBuildCalls`). It may have accepted, failed
+//! otherwise or stopped at its own limit; the prediction stops at webpki's.
+//! A search with no predicted difference is compared with
 //! rssig's builder's own result, as before. A second kind is in the
 //! report, not in a certificate (PATH-T044, `MalformedExtKeyUsagePurpose`):
 //! a `required_eku_not_found` report is compared as webpki's error can give
@@ -99,7 +104,8 @@ pub struct Counts {
     /// candidate read otherwise (PATH-027, PATH-045), or a signer, candidate or root
     /// that meets a name-constraint rule of rssig's search (PATH-022, PATH-023,
     /// PATH-036) or its key-identifier rule (PATH-039), two names spelled
-    /// otherwise (PATH-037), or a candidate that does not read (PATH-044), where webpki searched exactly as rssig's builder does with
+    /// otherwise (PATH-037), a candidate that does not read (PATH-044), or more
+    /// path-build calls than webpki's limit (LIMIT-001), where webpki searched exactly as rssig's builder does with
     /// its predicted differences undone. A signer read otherwise has no
     /// search to compare (its reading is compared, in `signers`), so it is
     /// not counted here but in `predicted_signers`; a signer that only meets
@@ -129,8 +135,8 @@ pub enum Compared {
     Accepted,
     /// Both searches failed alike.
     Rejected,
-    /// A certificate or root had a predicted difference (PATH-027, PATH-022, PATH-023,
-    /// PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), and webpki did as predicted.
+    /// A certificate, a root or the search had a predicted difference (PATH-027, PATH-022, PATH-023,
+    /// PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), and webpki did as predicted.
     Predicted,
 }
 
@@ -211,7 +217,7 @@ const FIRST: &str = "rssig's builder";
 /// The prediction of webpki where a certificate has a predicted difference,
 /// as each message names it.
 const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, \
-     PATH-037, PATH-039, PATH-044, PATH-045)";
+     PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001)";
 
 /// A reading rssig's builder gives a certificate on purpose that webpki
 /// 0.103.16 cannot, with webpki's search predicted: rssig's builder with
@@ -295,6 +301,12 @@ pub(super) enum PredictedDifference {
     /// and webpki, which reads a candidate before it compares its subject, at
     /// every step. Predicted as above; the candidate fails alike in both.
     UnreadCandidate,
+    /// LIMIT-001 (keyed on what rssig's search did, not on what it was given):
+    /// it made more path-build calls than webpki's limit
+    /// (`Prediction::PATH_BUILD_CALLS`), as rssig's own allows, whatever
+    /// it ended with. Predicted: webpki stops at its limit, as `Prediction`
+    /// does. Found by [`Self::of_build_calls`], never by [`Self::of_search`].
+    PathBuildCalls,
 }
 
 impl PredictedDifference {
@@ -464,7 +476,7 @@ impl PredictedDifference {
             .collect()
     }
 
-    /// Every predicted difference of a search, each with the certificate
+    /// Every predicted difference of what a search is given, each with the certificate
     /// that has it: the signer's, each candidate's and each configured
     /// root's, by reading ([`Self::of`]), by name-constraint rule
     /// ([`Self::of_constraints`]) and by key-identifier rule
@@ -499,6 +511,18 @@ impl PredictedDifference {
             found.push(("the search's names".into(), Self::IssuerNameSpelling));
         }
         found
+    }
+
+    /// The predicted difference of a search in which rssig's builder made
+    /// `calls` path-build calls: [`Self::PathBuildCalls`] past webpki's limit.
+    /// Up to it, the two stop nowhere apart.
+    fn of_build_calls(calls: usize) -> Option<(String, Self)> {
+        (calls > super::rssig_path::Prediction::PATH_BUILD_CALLS).then(|| {
+            (
+                format!("the search's {calls} path-build calls"),
+                Self::PathBuildCalls,
+            )
+        })
     }
 
     /// The predicted difference `der` has, if any: none where rssig's
@@ -680,11 +704,14 @@ struct Offered {
     verdict: Result<(), PathRejection>,
 }
 
-/// The signatures one search checked, and the octets they are over.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The signatures one search checked, and the octets they are over; and the
+/// path-build calls it made, 0 for webpki's search, which does not tell them,
+/// so [`same_checks`] does not compare them.
+#[derive(Clone, Copy, Debug)]
 pub(super) struct Checked {
     signatures: usize,
     octets: usize,
+    build_calls: usize,
 }
 
 /// A signature algorithm that counts what it is asked to check. Atomic, as
@@ -716,7 +743,7 @@ impl SignatureVerificationAlgorithm for Counting<'_> {
 }
 
 /// `search` with `request`, and the signatures it checked with the request's
-/// algorithms. Those rssig's check of a candidate makes are its own.
+/// algorithms and the path-build calls it made. Those rssig's check of a candidate makes are its own.
 pub(super) fn counted<T>(
     request: &PathRequest<'_>,
     search: impl FnOnce(&PathRequest<'_>) -> T,
@@ -735,13 +762,16 @@ pub(super) fn counted<T>(
         .iter()
         .map(|algorithm| algorithm as &dyn SignatureVerificationAlgorithm)
         .collect();
+    let build_calls = Cell::new(0);
     let found = search(&PathRequest {
         algorithms: &algorithms,
+        build_calls: Some(&build_calls),
         ..*request
     });
     let checked = Checked {
         signatures: signatures.load(Ordering::Relaxed),
         octets: octets.load(Ordering::Relaxed),
+        build_calls: build_calls.get(),
     };
     (found, checked)
 }
@@ -777,7 +807,9 @@ impl Recording {
 /// that each builder run here reads for itself, replaying the
 /// recorded verdicts, and panic on any difference from `first`, rssig's
 /// builder's result, or in the signatures the two builders checked (`checked`,
-/// from [`counted`]) and the octets they are over. A root that
+/// from [`counted`]) and the octets they are over. Where the search has a
+/// predicted difference, `B` is compared with the prediction instead
+/// ([`compare_predicted`]). A root that
 /// carries a unique identifier, which `B` refuses, is searched under without it
 /// (`rssig_path::webpki_roots`, PATH-045). The signer
 /// and the roots must already read alike ([`compare_signer`],
@@ -792,8 +824,10 @@ pub(super) fn compare_search<B: PathBuilder>(
     checked: Checked,
 ) -> Compared {
     let roots = &*super::rssig_path::webpki_roots(roots);
-    if !PredictedDifference::of_search(signer.as_ref(), candidates, roots).is_empty() {
-        if compare_predicted::<B>(signer, roots, candidates, request, recording) {
+    let mut differences = PredictedDifference::of_search(signer.as_ref(), candidates, roots);
+    differences.extend(PredictedDifference::of_build_calls(checked.build_calls));
+    if !differences.is_empty() {
+        if compare_predicted::<B>(signer, roots, candidates, request, recording, &differences) {
             count(&PREDICTED, |c| &mut c.predicted);
             if first.is_ok() {
                 count(&PREDICTED_ACCEPTED, |c| &mut c.predicted_accepted);
@@ -899,7 +933,8 @@ pub(super) fn compare_search<B: PathBuilder>(
 }
 
 /// A predicted difference (PATH-027, PATH-022, PATH-023, PATH-036, PATH-037,
-/// PATH-039, PATH-044, PATH-045): `B` must do exactly what rssig's builder does with its
+/// PATH-039, PATH-044, PATH-045, LIMIT-001), those of the search being
+/// `differences`: `B` must do exactly what rssig's builder does with its
 /// predicted differences undone. A signer read otherwise (PATH-027, PATH-045) reads in
 /// neither (`compare_signer` compared that), so there is no search; one that
 /// only meets a rule of the search reads alike and is searched. Otherwise the
@@ -915,6 +950,7 @@ fn compare_predicted<B: PathBuilder>(
     candidates: &[CertificateDer<'_>],
     request: &PathRequest<'_>,
     recording: Recording,
+    differences: &[(String, PredictedDifference)],
 ) -> bool {
     use super::rssig_path::Prediction;
     if PredictedDifference::of(signer.as_ref()).is_some() {
@@ -926,7 +962,7 @@ fn compare_predicted<B: PathBuilder>(
              usage {}",
             der_summary(signer.as_ref()),
             candidates.len(),
-            PredictedDifference::of_search(signer.as_ref(), candidates, roots)
+            differences
                 .iter()
                 .map(|(certificate, difference)| format!("{certificate} ({difference:?})"))
                 .collect::<Vec<_>>()
@@ -972,6 +1008,15 @@ fn compare_predicted<B: PathBuilder>(
         )
     });
     let predicted_offers = predicted_offers.into_inner();
+    if let [(_, PredictedDifference::PathBuildCalls)] = differences {
+        same_until_webpkis_limit(
+            &offered,
+            &predicted_offers,
+            &predicted,
+            predicted_checked,
+            &context,
+        );
+    }
     let next = Cell::new(0usize);
     let (second, second_checked) = counted(&shadow, |request| {
         B::search(
@@ -1020,10 +1065,51 @@ fn compare_predicted<B: PathBuilder>(
     true
 }
 
+/// LIMIT-001: panic unless the prediction of a search whose one difference is
+/// its path-build calls stopped at webpki's limit, having offered what rssig's
+/// builder `offered` first. The two search alike up to that call, so a
+/// prediction that ends otherwise shows that rssig's builder made calls it
+/// need not have made.
+fn same_until_webpkis_limit(
+    offered: &[Offered],
+    predicted_offers: &[(Vec<Vec<u8>>, Vec<usize>)],
+    predicted: &Result<AcceptedPath, Box<SearchFailure>>,
+    checked: Checked,
+    context: &dyn Fn() -> String,
+) {
+    let stopped = predicted.as_ref().is_err_and(|failure| {
+        failure
+            .report
+            .details
+            .get("failure")
+            .is_some_and(|failure| failure == "path_build_limit")
+    });
+    assert!(
+        stopped && checked.build_calls == super::rssig_path::Prediction::PATH_BUILD_CALLS,
+        "{DIFFERENCE}: {PREDICTION} ends after {} path-build calls, not at webpki's limit, where \
+         {FIRST} went past it ({})",
+        checked.build_calls,
+        context()
+    );
+    let alike = predicted_offers.len() <= offered.len()
+        && predicted_offers
+            .iter()
+            .zip(offered)
+            .all(|((intermediates, anchor_roots), offer)| {
+                *intermediates == offer.intermediates && *anchor_roots == offer.anchor_roots
+            });
+    assert!(
+        alike,
+        "{DIFFERENCE}: {FIRST} does not first offer the {} candidate(s) {PREDICTION} does ({})",
+        predicted_offers.len(),
+        context()
+    );
+}
+
 /// Panic unless the second builder checked the signatures `name`'s did.
 fn same_checks(name: &str, first: Checked, second: Checked, context: &dyn Fn() -> String) {
     assert!(
-        second == first,
+        (second.signatures, second.octets) == (first.signatures, first.octets),
         "{DIFFERENCE}: it checks {} signature(s) over {} octet(s), {name} {} over {} ({})",
         second.signatures,
         second.octets,
@@ -1212,6 +1298,7 @@ pub(crate) fn compare_raw(
         algorithms,
         #[cfg(test)]
         tally: &tally,
+        build_calls: None,
     };
     let recording = Recording::default();
     let offered = Cell::new(0);

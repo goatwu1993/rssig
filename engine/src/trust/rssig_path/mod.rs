@@ -10,7 +10,7 @@
 //! webpki departs from RFC 5280 (every such place names the task that will
 //! decide it), but for the rules rssig decided otherwise on purpose: the
 //! path differential's predicted differences (PATH-027, PATH-022, PATH-023,
-//! PATH-036, PATH-037, PATH-039, PATH-044, PATH-045), which `Reading::Webpki` undoes. Each rule,
+//! PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), which `Reading::Webpki` undoes. Each rule,
 //! with the decision entry that owns it and the webpki source it was matched against, is
 //! listed in `docs/path-builder.md`.
 //!
@@ -68,10 +68,20 @@ use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm, UnixTime}
 /// `MaximumSignatureChecksExceeded`. webpki 0.103.16 `verify_cert.rs`,
 /// `Budget::default`, `signatures`.
 pub(super) const MAX_SIGNATURE_CHECKS: usize = 100;
-/// At most this many candidate issuers pushed onto a path in one search; one
-/// more ends it with `MaximumPathBuildCallsExceeded`. webpki 0.103.16
-/// `verify_cert.rs`, `Budget::default`, `build_chain_calls`.
-pub(super) const MAX_PATH_BUILD_CALLS: usize = 200_000;
+/// At most this many candidate issuers tried in one search (path-build
+/// calls); one more ends it with `MaximumPathBuildCallsExceeded`. Bouncy
+/// Castle's default count of nodes for one path build (bc-java e03fee0b
+/// `PKIXCertPathBuilderSpi.java:101`, checked at `:142`), which counts the
+/// target too (LIMIT-001).
+pub(super) const MAX_PATH_BUILD_CALLS: usize = 262_144;
+/// Test-only: the same limit of webpki 0.103.16 (`verify_cert.rs`,
+/// `Budget::default`, `build_chain_calls`), which a search that reads as
+/// webpki does stops at (`Reading::Webpki`).
+#[cfg(any(
+    feature = "path-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+const WEBPKI_PATH_BUILD_CALLS: usize = 200_000;
 /// At most this many subtrees read in one search; one more ends it with
 /// `MaximumNameConstraintComparisonsExceeded`. webpki 0.103.16
 /// `verify_cert.rs`, `Budget::default`, `name_constraint_comparisons`.
@@ -184,9 +194,16 @@ impl PathBuilder for Rssig {
 /// 0.103.16 undone (`Reading::Webpki`): the path differential's prediction
 /// of what webpki does (`differential.rs`). It refuses a root that carries a
 /// unique identifier, as webpki does (PATH-045); its search applies an anchor's name constraints as webpki does
-/// (PATH-022, PATH-023).
+/// (PATH-022, PATH-023) and stops after webpki's path-build calls (LIMIT-001).
 #[cfg(feature = "path-differential")]
 pub(crate) struct Prediction;
+
+#[cfg(feature = "path-differential")]
+impl Prediction {
+    /// The path-build calls after which webpki 0.103.16 stops a search, and
+    /// this builder with it.
+    pub(crate) const PATH_BUILD_CALLS: usize = WEBPKI_PATH_BUILD_CALLS;
+}
 
 #[cfg(feature = "path-differential")]
 impl PathBuilder for Prediction {
@@ -215,6 +232,8 @@ impl PathBuilder for Prediction {
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
+        #[cfg(all(test, feature = "std"))]
+        let _uncounted = Uncounted::new();
         search(Role::Signer, signer, anchors, candidates, request, check)
     }
 }
@@ -251,7 +270,7 @@ pub(crate) fn webpki_refuses_names(anchor: &[u8], certificates: &[&[u8]]) -> boo
         names::check_path(
             &path,
             anchor.name_constraints,
-            &mut Limits::default(),
+            &mut Limits::of(reading),
             reading,
         )
     };
@@ -460,6 +479,34 @@ pub(crate) fn count(count: &'static std::thread::LocalKey<core::cell::Cell<usize
     count.with(|count| count.set(count.get() + 1));
 }
 
+/// The counts of a search's own work, but for [`PARSED`], which is of
+/// whoever asked.
+#[cfg(all(test, feature = "std", feature = "path-differential"))]
+const COUNTS: [&std::thread::LocalKey<core::cell::Cell<usize>>; 5] =
+    [&READ, &ROOTS_NAMED, &MET, &CHECKED, &USAGES_READ];
+
+/// Test-only: until it is dropped, what a search adds to [`COUNTS`] is not
+/// kept. The path differential's prediction searches beside rssig's builder
+/// on the same thread, and the counts are of the builder's work.
+#[cfg(all(test, feature = "std", feature = "path-differential"))]
+struct Uncounted([usize; 5]);
+
+#[cfg(all(test, feature = "std", feature = "path-differential"))]
+impl Uncounted {
+    fn new() -> Self {
+        Self(COUNTS.map(|count| count.with(core::cell::Cell::get)))
+    }
+}
+
+#[cfg(all(test, feature = "std", feature = "path-differential"))]
+impl Drop for Uncounted {
+    fn drop(&mut self) {
+        for (count, before) in COUNTS.iter().zip(self.0) {
+            count.with(|count| count.set(before));
+        }
+    }
+}
+
 /// What a search for a CRL signer's path needs (`crl_signer.rs`, CRL-007): a
 /// [`PathRequest`] without a usage.
 pub(super) struct CrlSignerRequest<'a> {
@@ -491,6 +538,8 @@ pub(super) fn search_crl_signer(
         algorithms: request.algorithms,
         #[cfg(test)]
         tally: request.tally,
+        #[cfg(feature = "path-differential")]
+        build_calls: None,
     };
     let first = Role::CrlSigner;
     search(first, signer, anchors, candidates, &request, check)
@@ -516,7 +565,7 @@ fn search(
         algorithms: request.algorithms,
         check,
         rejections: Vec::new(),
-        limits: Limits::default(),
+        limits: Limits::of(candidates.reading),
         groups: BTreeMap::new(),
         rooted: None,
         issuers: None,
@@ -535,7 +584,11 @@ fn search(
     };
     let found = search.extend(&mut path, 0);
     #[cfg(test)]
-    search.limits.tally(request.tally);
+    search.limits.tally(candidates.reading, request.tally);
+    #[cfg(feature = "path-differential")]
+    if let Some(calls) = request.build_calls {
+        calls.set(search.limits.build_calls_made(candidates.reading));
+    }
     match found {
         Ok(anchor) => Ok(AcceptedPath {
             intermediates: path
@@ -551,25 +604,30 @@ fn search(
     }
 }
 
-/// The work limits of one search, counted down: webpki's, which the
-/// differential matches (LIMIT-001).
+/// The work limits of one search, counted down (LIMIT-001).
 pub(super) struct Limits {
     signatures: usize,
     build_calls: usize,
     comparisons: usize,
 }
 
-impl Default for Limits {
-    fn default() -> Self {
+impl Limits {
+    /// What a search that reads as `reading` may do: rssig's limits, or
+    /// webpki's, which are the same but for the path-build calls.
+    fn of(reading: Reading) -> Self {
         Self {
             signatures: MAX_SIGNATURE_CHECKS,
-            build_calls: MAX_PATH_BUILD_CALLS,
+            build_calls: match reading {
+                Reading::Rssig => MAX_PATH_BUILD_CALLS,
+                #[cfg(any(
+                    feature = "path-differential",
+                    all(feature = "revocation-crosscheck", debug_assertions)
+                ))]
+                Reading::Webpki => WEBPKI_PATH_BUILD_CALLS,
+            },
             comparisons: MAX_NAME_CONSTRAINT_COMPARISONS,
         }
     }
-}
-
-impl Limits {
     fn take(left: &mut usize, exceeded: PathError) -> core::result::Result<(), PathError> {
         *left = left.checked_sub(1).ok_or(exceeded)?;
         Ok(())
@@ -592,11 +650,16 @@ impl Limits {
             PathError::MaximumNameConstraintComparisonsExceeded,
         )
     }
-    /// Adds what was taken to `tally`.
+    /// The path-build calls made of those [`Limits::of`] `reading` allows.
+    #[cfg(any(test, feature = "path-differential"))]
+    fn build_calls_made(&self, reading: Reading) -> usize {
+        Self::of(reading).build_calls - self.build_calls
+    }
+    /// Adds what was taken, reading as `reading`, to `tally`.
     #[cfg(test)]
-    fn tally(&self, tally: &Tally) {
+    fn tally(&self, reading: Reading, tally: &Tally) {
         Tally::add(&tally.checks, MAX_SIGNATURE_CHECKS - self.signatures);
-        Tally::add(&tally.issuers, MAX_PATH_BUILD_CALLS - self.build_calls);
+        Tally::add(&tally.issuers, self.build_calls_made(reading));
         Tally::add(
             &tally.subtrees,
             MAX_NAME_CONSTRAINT_COMPARISONS - self.comparisons,

@@ -3355,6 +3355,44 @@ fn repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit() {
     );
 }
 
+/// LIMIT-001: a search that makes 240,403 path-build calls, more than the
+/// 200,000 of webpki, reaches the intermediate `good-intermediate.exe` holds,
+/// the last of the file's candidates; one that would make 339,859 stops after
+/// 262,144 and fails the file for its limit. The files differ in the ninth
+/// decoy issuer alone.
+#[test]
+fn a_search_tries_262144_issuers_and_no_more() {
+    let verify = |name| {
+        run_fixture(
+            name,
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/root.der",
+                "--no-revocation",
+                "--time",
+                "1800000000",
+            ],
+        )
+    };
+    let path = |name| {
+        let output = verify(name);
+        expect_success(&output);
+        output.json["results"][0]["signatures"][0]["path"].clone()
+    };
+    assert_eq!(
+        path("good-intermediate-behind-nine-decoys.exe"),
+        path("good-intermediate.exe")
+    );
+    let output = verify("bad-intermediate-behind-nine-free-decoys.exe");
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(output.exit_code, 1);
+    assert_eq!(error["code"], "certificate_chain_invalid");
+    assert_eq!(error["stage"], "certificate_chain");
+    assert_eq!(error["details"]["failure"], "path_build_limit");
+}
+
 /// PATH-034: a name written as a UniversalString is reported under its own
 /// tag, in every place a report holds a name: `rdns` as `universal_string`
 /// with its text and octets, and `display` as `<oid>=#<DER>` with the tag the

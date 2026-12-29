@@ -45,7 +45,7 @@ answer, or judges after the work it would spare.
 - **Nesting.** A nested signature is verified to depth eight, and a deeper one
   is `malformed_cms`, whatever the policy
   ([LIMIT-004](limit.md#limit-004-a-nested-signature-is-verified-to-depth-eight-and-a-deeper-one-is-malformed)).
-- **One path search.** 100 signature checks, 200,000 issuers tried and 250,000
+- **One path search.** 100 signature checks, 262,144 issuers tried and 250,000
   name-constraint subtrees read
   ([LIMIT-001](limit.md#limit-001-a-path-search-stops-at-its-own-limits)), six
   intermediates (PATH-024) and 100,000 policy steps (PATH-029); eight tries of
@@ -167,7 +167,8 @@ Read on 2026-12-16 at OpenSSL 3a3f1356 and bc-java e03fee0b; webpki is
 webpki 0.103.16, which rssig's path builder was matched against, bounds one
 search by 100 signature checks, 200,000 path-build calls and 250,000
 name-constraint comparisons (`src/verify_cert.rs:347`, `:351`, `:355`) and six
-intermediates (`:860`). Its comments give their origin: Go's fix of
+intermediates (`:860`). rssig keeps these but for the path-build calls, of which
+it allows Bouncy Castle's 262,144 (LIMIT-001). webpki's comments give their origin: Go's fix of
 CVE-2018-16875, mozilla::pkix and Go's default.
 
 Microsoft documents no bound on the work or the size of a verification. Its
@@ -272,7 +273,7 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
 - **Time.** Decoding and reporting take at most 1 s, and 1 s for each MiB of the
   file, or 30 s beside a store's CRLs, on a shared machine of four cores: a
   measurement to compare with, which no test pins. Path searches have no bound
-  by the file's octets (LIMIT-T030). RDP files of up to 64 signers
+  by the file's octets, only their own limits (LIMIT-001). RDP files of up to 64 signers
   were to take 30 s, webpki's comparison included, and one no longer does
   (LIMIT-T057): 64 signers and 50 other certificates took 22.7 s when LIMIT-T049
   stated it, and since then a median of 35.9 s on main at 95b3174, 20.2 s of it

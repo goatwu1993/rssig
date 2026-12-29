@@ -506,6 +506,8 @@ impl TrustStore {
             algorithms: ALGORITHMS,
             #[cfg(test)]
             tally: &budget.tally,
+            #[cfg(feature = "path-differential")]
+            build_calls: None,
         };
         // Before the first request a path that ends at an undecodable root is
         // passed over, and the first such is kept for when no other passes.

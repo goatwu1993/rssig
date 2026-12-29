@@ -72,6 +72,10 @@ pub(super) struct PathRequest<'a> {
     /// What the search adds its work to.
     #[cfg(test)]
     pub(super) tally: &'a Tally,
+    /// Where rssig's builder leaves how many path-build calls the search made,
+    /// for the path differential (`differential::counted`).
+    #[cfg(feature = "path-differential")]
+    pub(super) build_calls: Option<&'a core::cell::Cell<usize>>,
 }
 
 /// A candidate path the builder's own checks accept, offered to rssig's.

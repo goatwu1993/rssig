@@ -51,6 +51,15 @@ fn compared<B: PathBuilder>(
     inputs: &Inputs,
     verdict: &dyn Fn(usize) -> Result<(), PathRejection>,
 ) -> (Option<String>, Option<Compared>) {
+    compared_after::<B>(inputs, verdict, |_, _| {})
+}
+
+/// [`compared`], where rssig's builder did as `alter` makes of what it did.
+fn compared_after<B: PathBuilder>(
+    inputs: &Inputs,
+    verdict: &dyn Fn(usize) -> Result<(), PathRejection>,
+    alter: impl FnOnce(&mut Recording, &mut Checked),
+) -> (Option<String>, Option<Compared>) {
     let signer = CertificateDer::from(inputs.signer.as_slice());
     let roots: Vec<CertificateDer<'static>> = inputs
         .roots
@@ -68,10 +77,11 @@ fn compared<B: PathBuilder>(
         usage: forge::CODE_SIGNING,
         algorithms: crate::crypto::ALGORITHMS,
         tally: &tally,
+        build_calls: None,
     };
-    let recording = Recording::default();
+    let mut recording = Recording::default();
     let offered = Cell::new(0);
-    let (first, checked) = counted(&request, |request| {
+    let (first, mut checked) = counted(&request, |request| {
         Rssig::search(
             &Rssig::signer(&signer).unwrap(),
             &Rssig::anchors(&roots).unwrap(),
@@ -84,6 +94,7 @@ fn compared<B: PathBuilder>(
             },
         )
     });
+    alter(&mut recording, &mut checked);
     let compared = Cell::new(None);
     let message = panic_of(|| {
         compared.set(Some(compare_search::<B>(
@@ -510,6 +521,7 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
             usage: forge::CODE_SIGNING,
             algorithms,
             tally: &Tally::default(),
+            build_calls: None,
         };
         Rssig::search(
             &Rssig::signer(&signer).unwrap(),
@@ -1000,7 +1012,7 @@ fn an_unpredicted_difference_beside_a_predicted_one_panics() {
         compare::<ChecksMore>(&inputs(&leaf, &[&different, &plain]), &|_| Ok(())),
         "it checks 3 signature(s) over 472 octet(s), rssig's builder with its \
          predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, \
-         PATH-044, PATH-045) 2 over 472",
+         PATH-044, PATH-045, LIMIT-001) 2 over 472",
     );
 }
 
@@ -1408,6 +1420,112 @@ fn a_candidate_that_does_not_read_is_compared_with_the_prediction() {
             assert_eq!(ours, None);
         }
     }
+}
+
+/// LIMIT-001: a search in which rssig's builder made more path-build calls
+/// than webpki's 200,000 is compared with the prediction, which stops there,
+/// whether rssig's accepted, failed otherwise or stopped at its own 262,144,
+/// and counted as predicted; one that made fewer is compared with rssig's
+/// own. A second builder that goes on as rssig's does, or checks one signature
+/// more than predicted, differs.
+#[test]
+fn a_search_past_webpkis_path_build_calls_is_compared_with_the_prediction() {
+    use crate::trust::rssig_path::tests::nine_decoys;
+    for (calls, kind) in [
+        (200_000, None),
+        (200_001, Some(PredictedDifference::PathBuildCalls)),
+    ] {
+        let found = PredictedDifference::of_build_calls(calls);
+        assert_eq!(found.map(|(_, kind)| kind), kind);
+    }
+    let search = |ninth, root_key| {
+        let (leaf, issuers) = nine_decoys(ninth);
+        let issuers: Vec<&Forged> = issuers.iter().collect();
+        let mut chain = inputs(&leaf, &issuers);
+        chain.roots = vec![Forged::ca("root", root_key, "root", root_key).der()];
+        chain
+    };
+    let predicted = (None, Some(Compared::Predicted));
+    let accepts = |chain: &Inputs| compared::<Webpki>(chain, &|_| Ok(()));
+    #[cfg(feature = "std")]
+    let before = mine();
+    // Accepted after 240,403 calls.
+    let accepted = search(Some(2), 1);
+    assert_eq!(accepts(&accepted), predicted);
+    #[cfg(feature = "std")]
+    assert_eq!(mine().predicted_accepted, before.predicted_accepted + 1);
+    // Failed after as many, for a root of another key.
+    assert_eq!(accepts(&search(Some(2), 2)), predicted);
+    // Stopped after 262,144.
+    assert_eq!(accepts(&search(None, 1)), predicted);
+    #[cfg(feature = "std")]
+    {
+        assert_eq!(mine().predicted, before.predicted + 3);
+        assert_eq!(mine().predicted_accepted, before.predicted_accepted + 1);
+    }
+    // 164,963 calls: webpki ends as rssig does.
+    let within = search(Some(0), 1);
+    assert_eq!(accepts(&within), (None, Some(Compared::Accepted)));
+    // Not as predicted: it accepts, where webpki stops.
+    assert_difference(
+        compare::<Rssig>(&accepted, &|_| Ok(())),
+        "it offers candidate 0, where rssig's builder with its predicted differences undone",
+    );
+    assert_difference(
+        compare::<ChecksMore>(&accepted, &|_| Ok(())),
+        "it checks 1 signature(s) over 0 octet(s)",
+    );
+}
+
+/// LIMIT-001: rssig's builder past webpki's path-build calls is still held to
+/// webpki: a search that needs fewer calls than webpki's limit, had rssig's
+/// builder spent more on it, differs, and so does one whose first offers are
+/// not the prediction's.
+#[test]
+fn a_search_that_need_not_pass_webpkis_path_build_calls_differs() {
+    use crate::trust::rssig_path::tests::nine_decoys;
+    let search = |ninth, first: &[&Forged]| {
+        let (leaf, issuers) = nine_decoys(ninth);
+        let issuers: Vec<&Forged> = first.iter().copied().chain(&issuers).collect();
+        inputs(&leaf, &issuers)
+    };
+    // 164,963 calls, as many as webpki needs.
+    let within = search(Some(0), &[]);
+    let wasteful = |_: &mut Recording, checked: &mut Checked| {
+        assert_eq!(checked.build_calls, 164_963);
+        checked.build_calls = 200_001;
+    };
+    assert_difference(
+        compared_after::<Webpki>(&within, &|_| Ok(()), wasteful).0,
+        "ends after 164963 path-build calls, not at webpki's limit",
+    );
+    // The real issuer again, before the decoys, which both offer first and
+    // rssig's check refuses; then both go on to webpki's limit, and rssig's
+    // builder past it.
+    let mut refused = nine_decoys(None).1.pop().unwrap();
+    refused.serial = vec![0x02, 1, 0x55];
+    let past = search(Some(2), &[&refused]);
+    let refuse_first = |at| match at {
+        0 => Err(PathRejection::Revoked),
+        _ => Ok(()),
+    };
+    assert_eq!(
+        compared::<Webpki>(&past, &refuse_first),
+        (None, Some(Compared::Predicted))
+    );
+    let elsewhere = |recording: &mut Recording, _: &mut Checked| {
+        let offered = recording.offered.get_mut();
+        let offer = Offered {
+            intermediates: offered[0].intermediates.clone(),
+            anchor_roots: vec![1],
+            verdict: Err(PathRejection::Revoked),
+        };
+        offered.insert(0, offer);
+    };
+    assert_difference(
+        compared_after::<Webpki>(&past, &refuse_first, elsewhere).0,
+        "does not first offer the",
+    );
 }
 
 /// PATH-044, PATH-045: a candidate whose unique identifier is malformed reads
