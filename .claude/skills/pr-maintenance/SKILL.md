@@ -96,7 +96,7 @@ done_when:
 
 | Round | Head | Reviewer | Found | Fixed or tracked |
 |---|---|---|---|---|
-| 1 | 0123abc | Opus, high | real: none; document nit: one false count | fixed |
+| 1 | 0123abc | Opus, low | real: none; document nit: one false count | fixed |
 | rebase | 0123abc to 1234abc | session | by hand: `TODO.md`, both rows kept | CI green |
 | wording | 2345abc | session | two unclear sentences | CI green |
 

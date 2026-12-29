@@ -638,6 +638,26 @@ DOC-T069. The table of review-loop, "Who reviews".
 - Not measured: what a reviewer at low effort misses. No review at low effort
   had been compared when the owner decided.
 
+### 27: every agent that writes or reviews on Opus at low effort (2026-12-29)
+
+DOC-T070. It replaces the table of version 26.
+
+- What a session does differently: it starts the reviewer of every change on
+  Opus at low effort, before at high where the change could move a verdict,
+  and that reviewer runs `/code-review low` (review-loop, "Who reviews"). An
+  agent it starts for any other part of its task runs so too (take-task, "The
+  work"), where no skill said how.
+- Owner, 2026-12-29: typed "use opus low ( for implementing and review) from
+  now on" in the two sessions at work, then to the coordinating session, which
+  had asked whether low effort becomes the rule for every change. It had
+  offered "Keep high for code" as the other option.
+- Seen that day in three pull requests on product code reviewed at low effort:
+  no real defect in #492 (one review) and #493 (two). In #445 the first review
+  missed what the second, at low effort too, found: a PE page offset over 4 GiB
+  could wrap for a library caller. Its mutation run found three missing assertions,
+  for code that was right.
+- Not measured: what a reviewer at high effort would have found in them.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
