@@ -17,15 +17,14 @@ fn navx_good() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }
@@ -47,15 +46,14 @@ fn navx_good_navx_sha384() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }
@@ -77,15 +75,14 @@ fn navx_good_navx_sha512() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }
@@ -107,15 +104,14 @@ fn navx_good_navx_nested() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }
@@ -137,15 +133,14 @@ fn navx_good_navx_rfc3161() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }
@@ -167,15 +162,14 @@ fn navx_good_navx_countersignature() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }
@@ -197,15 +191,14 @@ fn navx_navx_misnamed() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }
@@ -218,15 +211,14 @@ fn navx_integrity() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }
@@ -239,15 +231,14 @@ fn navx_independent() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }
@@ -311,15 +302,14 @@ fn navx_sha1_allowed() {
     );
     expect_success(&output);
     assert_eq!(output.success().format.as_str(), "navx_authenticode");
-    let digest = output.success().signatures[0]
-        .package_digest
-        .as_ref()
-        .unwrap();
-    assert_eq!(digest.expected, digest.computed);
-    assert!(output.success().signatures[0].image_digest.is_none());
+    let signature = &output.success().signatures[0];
+    assert!(signature.verified);
+    let digests = signature.digests.as_ref().unwrap();
+    assert!(!digests.package.as_ref().unwrap().value.is_empty());
+    assert!(digests.image.is_none());
     assert!(
-        output.json["results"][0]["signatures"][0]
-            .get("image_digest")
+        output.json["results"][0]["signatures"][0]["digests"]
+            .get("image")
             .is_none()
     );
 }

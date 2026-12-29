@@ -425,7 +425,7 @@ entry, holding one SignedData of one SignerInfo
 ([CMS-017](cms.md#cms-017-an-authenticode-signeddata-holds-one-signerinfo)):
 one primary signature. The error is a table defect, never a signature's own
 failure, so it fails the file under `--signatures all` and `any` alike, with no
-signature outcomes (POLICY-001). `parse` and `Pe::signature()` report it the
+`signatures` in the result (POLICY-001). `parse` and `Pe::signature()` report it the
 same way (`parse::ErrorKind::DuplicateCertificateEntry`). The rule holds in
 every subsystem, EFI images included.
 

@@ -1,6 +1,6 @@
 //! Complete verification of magic-detected binary containers under a fixed,
 //! offline policy: integrity-only (no roots, no CRLs, no clock, no network).
-//! Property: every input yields a bundle or a typed error within the
+//! Property: every input yields a verification or a typed error within the
 //! verifier's own budgets; never a panic, hang or unbounded allocation.
 #![no_main]
 

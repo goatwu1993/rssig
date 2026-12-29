@@ -267,7 +267,7 @@ A VBScript, JScript or WSF that meets the entries above, with a matching script
 hash in SHA-256, SHA-384 or SHA-512, verifies, subject to the CMS, path, time
 and revocation rules of the other indexes. The result's format is
 `vbscript_authenticode`, `jscript_authenticode` or `wsf_authenticode`, and each
-signature reports the hash in `script_digest`.
+signature reports the hash in `digests.script`.
 
 - **Status:** Observed
 - **Decided by:** —

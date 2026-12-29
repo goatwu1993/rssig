@@ -175,7 +175,7 @@ A file in the layout of NAVX-002, with a matching package hash in SHA-256,
 SHA-384 or SHA-512, verifies, subject to the CMS, path, time and revocation
 rules of the other indexes; which digests rssig knows is ALG-004's, and SHA-1
 ALG-001's. The result's format is `navx_authenticode`, and each
-signature reports the hash in `package_digest`.
+signature reports the hash in `digests.package`.
 
 - **Status:** Observed
 - **Decided by:** —

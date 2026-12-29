@@ -203,13 +203,20 @@ InformationReport
 InvalidArguments
 InvalidTestSuite
 MAX_REQUESTS
+RevocationReport
+SignatureOutcome
+SignatureReport
 TestAssertionFailed
 TestSuite
+TimestampReport
+TrustReport
+VerificationBundle
 add_crl_typed
 add_roots_typed
 asked_issuers
 certificate_entries
 certificate_report_error
+chain_trusted
 check_host_limits
 cms_bytes
 cms_objects
@@ -219,10 +226,13 @@ from_system
 from_system_typed
 hash_bytes
 in_flight
+include_certificates
+include_crls
 missing_next_update
 path_searches
 path_work
 report_certificates
+revocation_checked
 
 # the frontmatter of a skill
 when_to_use

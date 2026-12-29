@@ -63,7 +63,7 @@ implement using that project's lower-level dependencies.
 | Nested signatures | Yes, bounded depth | No recursive verification | No recursive verification | Primary + immediate nested blobs | Yes, via signature extraction | Yes, via Authenticode extraction |
 | PE page-hash verification | Yes | No verifier | No verifier | No check found | Not established in this review | Implemented in PE verifier |
 | Other relevant Windows formats | MSI/MSP, CAB, NAVX, PowerShell/XML, WSH, RDP, AppX/MSIX packages and bundles | PE only | PE only | PE only | Broad Signable handlers, including MSI/MSP, CAB, scripts, AppX, CAT, NAVX | MSI, CAB, AppX, PowerShell, CAT and others |
-| CLI reporting | One JSON document, typed errors and domain reports | Human-readable inspection / DER certificate extraction | Library API | Human-readable diagnostics | Structured Java result; human-readable CLI | Human-readable CLI; library signature structs |
+| CLI reporting | One JSON document: typed errors and a result of each file | Human-readable inspection / DER certificate extraction | Library API | Human-readable diagnostics | Structured Java result; human-readable CLI | Human-readable CLI; library signature structs |
 | Runtime model | Rust; OS roots only | `no_std` + alloc library; Rust CLI | Rust library | Rust application with additional native dependency concerns | JVM + Bouncy Castle | Go; platform X.509 policy requires care |
 
 Format lists describe handlers and the reviewed scope, not universal acceptance
@@ -112,7 +112,7 @@ verifysign has a different platform/format boundary:
 | Revocation | Disabled by default; configurable native chain checks and network policy | rssig defaults to required local CRL coverage |
 | Custom roots and time | No root-bundle or validation-time setter in public VerifyPolicy | rssig supports explicit roots and fixed time |
 | Process / Apple code signatures | PID verification; native macOS binaries and app bundles | Outside rssig's current Windows-artifact scope |
-| Output | Rust result, leaf names/serial/thumbprints, OS error codes; no supplied CLI | rssig supplies JSON domain bundles, selected chains, timestamps, CRLs and typed stages |
+| Output | Rust result, leaf names/serial/thumbprints, OS error codes; no supplied CLI | rssig supplies one JSON result of each file: its policy, the path of each signer, timestamps, warnings, the certificates and CRLs when asked, and typed stages |
 
 ## Significant source findings
 

@@ -224,20 +224,20 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
                 verifier.verify_with_hint(bytes, hint.as_deref())
             };
             // Only a file that verified gains anything, and before its
-            // result is measured (LIMIT-007): a failure's result is the same
-            // with and without the option.
-            verified.and_then(|mut verification| {
-                if include.contains(&Include::Certificates) {
-                    verification.include_certificates()?;
-                }
-                if include.contains(&Include::Crls) {
-                    verification.include_crls();
-                }
-                Ok(verification)
-            })
+            // result is measured (LIMIT-007): a rejected file's result is
+            // the same with and without the option. The answer is all the
+            // command keeps: the verification and its objects go here.
+            match verified {
+                Ok(verification) => Ok(verification.answer(
+                    rssig_engine::Include::none()
+                        .certificates(include.contains(&Include::Certificates))
+                        .crls(include.contains(&Include::Crls)),
+                )),
+                Err(rejection) => Err(batch::Refused::Rejected(Box::new(rejection.answer()))),
+            }
         },
-        |file, file_hex, verification| {
-            FileResult::Success(FileSuccess::new(file, verification).with_file_hex(file_hex))
+        |file, file_hex, answer| {
+            FileResult::Success(FileSuccess::new(file, answer).with_file_hex(file_hex))
         },
         FileResult::Failure,
     )

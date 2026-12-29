@@ -24,8 +24,10 @@ takes its one once it has failed and before its outcome is kept.
 
 The 65th report fails the file: `resource_limit_exceeded` at `cms`, with
 `details.resource` `reports`, `limit` 64, `used` and `requested`. A
-definite failure found before it stays instead (CRL-029, POLICY-004). The result
-holds no partial signature or bundle report. No signature policy sets the
+definite failure found before it stays instead (CRL-029, POLICY-004). It is a
+fatal error, whose result lists no signature but where
+[POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)
+lists a failed primary's, and no bundle member's result. No signature policy sets the
 failure aside, and integrity-only verification has no bypass.
 
 A signature that a rule rejects before its timestamp is checked takes one
@@ -77,7 +79,7 @@ A verification keeps what several signatures ask of the same thing:
   algorithm its signatures name (LIMIT-T028). Each pass of CRL retrieval does so
   again (LIMIT-T082).
 - The signers of one SignedData share one list of its certificates and one
-  report of each (LIMIT-T037, LIMIT-T039, LIMIT-T049).
+  object of each (LIMIT-T037, LIMIT-T039, LIMIT-T049).
 - The searches read each root and each CRL once between them (LIMIT-T029), and
   each name, extension and key of a certificate once (LIMIT-T048, LIMIT-T078).
   A path search and those for its CRL signers read the file's certificates once
@@ -216,7 +218,7 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   many certificates takes, the 50 over the 47.9 times of 62 CRLs of the signer's
   issuer, and the 24 MiB are for one certificate of two names of 1 MiB
   ([PATH-041](path.md#path-041-a-certificate-with-a-name-over-1-mib-or-over-16384-fields-is-refused-as-a-limit)),
-  held decoded beside its report, and a process's own few MB.
+  held decoded beside its octets, and a process's own few MB.
 - **A certificate's extensions.** A signer's subjectAltName, nameConstraints,
   cRLDistributionPoints, authorityKeyIdentifier and policyMappings are judged
   before the path builder refuses it for its length (PATH-016), and a TSA's
@@ -233,24 +235,36 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   extensions, whose list `x509-cert` holds. Of the directoryNames TSA-006 compares
   with a token's `tsa` field only digests are held, and they are read once for
   every token that asks the same certificate, as an RDP file's can (LIMIT-T068).
-- **What a result holds.** One digest for each certificate of a path, and one
-  text of the subject of each certificate and root, however many paths name it.
-  It keeps the octets of the certificates each RFC 3161 token carried, once for
-  each token, and those of its store's CRLs, which are the store's own, so that
-  it can be asked for them
-  ([library.md](library.md#a-result-names-each-path-and-holds-pem-when-asked)).
-  It lists the store's CRLs once, by digest and header (CRL-065). What an error
+- **What a result holds.** For each certificate it gives (a signer, those a
+  SignedData carries, a path's, a timestamp's), its octets and its decoding once
+  for each SignedData that carries it, and a configured root's once for the
+  verification. It holds no report of a certificate, which
+  `inspect::certificate` builds when asked. What the trust checks read of a
+  signature's certificates beside is dropped once the signature is judged.
+  It keeps the octets and the decoding of the certificates each RFC 3161 token carried, once for
+  each token, without their digests, which `Timestamp::certificates` makes when
+  called, and the octets of its store's CRLs, which are the store's own. It gives
+  those CRLs once, each an object (CRL-065). What an error
   holds of a CRL is under 32 KiB of JSON, whatever the CRL holds.
-- **A result asked for PEM** (`VerificationBundle::include_certificates` and
-  `include_crls`, the command's `--include`) holds, more than the bound, at most
+- **What an answer holds.** The bound covers the result (a `Verification` or a
+  `Rejection`) and the answer made of it (`Verification::answer` with
+  `Include::none`, `Rejection::answer`). An answer names a certificate by its
+  SHA-256 and its subject, a subject over PATH-042's cut by its length, and holds
+  no certificate and no CRL: as compact JSON, outside `rdp`, `appx`,
+  `crl_retrieval`, a signature's `digests.page_hashes` and each failed
+  signature's `error`, it takes at most 1 KiB, 1 KiB for each signature and 8 KiB
+  for each certificate it names (`check_answer_size` in `tests/spec.rs` holds
+  every accepted case to it, [testing.md](testing.md#portable-cli-specification)).
+- **An answer asked for PEM** (`Include::certificates` and `Include::crls`, the
+  command's `--include`) holds, more than the bound, at most
   3 times the octets of the file and its roots, 2 times those of the store's
   CRLs, and 1 KiB for each certificate and CRL listed: seven fifths of the
-  octets of each and 64 octets, a certificate's own octets once more while it is
-  written, and a digest, an entry and the markers for each
+  octets of each and 64 octets, and a digest, an entry and the markers for each
   (`what_a_result_gains_when_asked_is_seven_fifths_of_what_it_writes`,
   `a_pem_block_is_written_in_exactly_its_room`; that no other copy is made has no
-  test yet, LIMIT-T063). A bundle member's `verification` is a result too, so a
-  caller that asks it and then the bundle holds the member's PEM in both. The
+  test yet, LIMIT-T063). A bundle member's result
+  (`Verification::bundle_members`) gives an answer too, so a
+  caller that asks it and then the bundle's holds the member's PEM in both. The
   rows (j) of `held_memory_figures` print the peak with both.
 - **Not in it:** a CRL whose issuingDistributionPoint lists so many names that
   they fill it (LIMIT-T054), and what reading the file's own structure holds, which is each format's own
@@ -266,7 +280,9 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   in turn).
 
 `held_memory_figures` (`engine/src/tests/held_memory.rs`) prints every row and
-asserts the memory of each the bound covers. A row near the bound of each kind,
+asserts the memory of each the bound covers. A row's peak holds the result as
+the library gives it, and the answer made of it, without its certificates and
+CRLs but in the rows (j), which ask for both. A row near the bound of each kind,
 its names filled as `Pairs`, the costliest filling of a certificate's name found
 (the search is in `docs/tasks/limit-t056.md` at commit `019386d`), on
 2026-12-23:

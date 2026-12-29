@@ -7,6 +7,7 @@ use crate::{
     TrustStore,
     asked::AskedCertificate,
     domain::*,
+    result::{Rejection, Signature, Verification},
     verify::{VerifyOptions, budget::Budget, verify_inner_budget},
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,9 +88,8 @@ pub trait CrlSource {
 #[non_exhaustive]
 pub struct CrlRequest<'a> {
     /// The certificate, DER, as the input holds it: the bytes it was decoded
-    /// from, so their SHA-256 is the `sha256` of the certificate's report
-    /// even for a certificate that does not re-encode to itself (PATH-031,
-    /// CRL-T109).
+    /// from, so their SHA-256 is the `sha256` a result names it by, even for
+    /// a certificate that does not re-encode to itself (PATH-031, CRL-T109).
     pub certificate: &'a [u8],
     /// Its issuer Name, DER: the decoded name encoded, as a CRL's issuer is
     /// read, so it is the key a store of CRLs by issuer looks up. For a name
@@ -638,7 +638,7 @@ pub fn verify_with_crl_source(
     filename: Option<&str>,
     options: &VerifyOptions<'_>,
     source: &mut dyn CrlSource,
-) -> Result<VerificationBundle, VerificationError> {
+) -> Result<Verification, Rejection> {
     // The same as `Verifier::verify_with_crl_source` with no logger, so every
     // error, one raised before verification (configuration or detection) or
     // after it (such as `crl_fetch_aborted`), reports the same `causes` either
@@ -654,11 +654,13 @@ impl crate::verify::Verifier<'_> {
         bytes: &[u8],
         filename: Option<&str>,
         source: &mut dyn CrlSource,
-    ) -> Result<VerificationBundle, VerificationError> {
+    ) -> Result<Verification, Rejection> {
         let (options, logger) = self.parts();
         let budget = Budget::with_logger(logger);
-        crate::verify::logged(&budget, options, || {
-            Ok(retrieve(bytes, filename, options, source, &budget)?)
+        let format = crate::format::detect(bytes, filename);
+        let rdp = matches!(format, Ok(crate::format::Format::Rdp));
+        crate::verify::logged(&budget, options, rdp, || {
+            Ok(retrieve(bytes, format, options, source, &budget)?)
         })
     }
 }
@@ -1487,24 +1489,24 @@ impl<'b, 'l> Retrieval<'b, 'l> {
 
 pub(crate) fn retrieve(
     bytes: &[u8],
-    filename: Option<&str>,
+    format: Result<crate::format::Format, VerificationError>,
     options: &VerifyOptions<'_>,
     source: &mut dyn CrlSource,
     budget: &Budget,
-) -> Result<VerificationBundle, VerificationError> {
-    retrieve_capped(bytes, filename, options, source, budget, MAX_TOTAL_BYTES)
+) -> Result<Verification, VerificationError> {
+    retrieve_capped(bytes, format, options, source, budget, MAX_TOTAL_BYTES)
 }
 
 /// [`retrieve`] with the retained-byte cap given, so that a test can reach it
 /// without 32 MiB of evidence.
 fn retrieve_capped(
     bytes: &[u8],
-    filename: Option<&str>,
+    format: Result<crate::format::Format, VerificationError>,
     options: &VerifyOptions<'_>,
     source: &mut dyn CrlSource,
     budget: &Budget,
     max_total: usize,
-) -> Result<VerificationBundle, VerificationError> {
+) -> Result<Verification, VerificationError> {
     let base = options.trust.ok_or_else(|| {
         error(
             ErrorCode::Configuration,
@@ -1517,7 +1519,7 @@ fn retrieve_capped(
             "CRL retrieval requires revocation checking",
         ));
     }
-    let format = crate::format::detect(bytes, filename)?;
+    let format = format?;
     source.begin_verification();
     let mut state = Retrieval::new(base, budget);
     state.max_total = max_total;
@@ -1572,7 +1574,7 @@ fn retrieve_capped(
             }
             // Ask about exactly the certificates the verifier reports without
             // a usable CRL, as OpenSSL and Bouncy Castle look up CRLs for the
-            // certificate being checked. The report carries each certificate,
+            // certificate being checked. The error carries each certificate,
             // whichever candidate path it was on, and `uncovered` alone reads
             // it (a revocation can name another path's gap, and the failure of
             // a CRL a source could replace its certificates), so a new code
@@ -1673,8 +1675,7 @@ fn retrieve_capped(
                 // engine reads of them.
                 aborted.details.extend(e.details);
                 aborted.carried = e.carried;
-                aborted.signature_policy = e.signature_policy;
-                aborted.signature_outcomes = e.signature_outcomes;
+                aborted.signatures = e.signatures;
                 Err(aborted.detail("revocation_unknown", e.message))
             }
             result => result,
@@ -1686,8 +1687,8 @@ fn retrieve_capped(
     // by the count of reports or a failed check reports what was recorded until
     // then: that error is the result, but where a definite one stays (CRL-029).
     if let Err(failure) = &result {
-        let outcomes = failure.signature_outcomes.iter().flatten();
-        let others = outcomes.filter_map(|outcome| outcome.error.as_ref());
+        let signatures = failure.signatures.iter().flatten();
+        let others = signatures.filter_map(|signature| signature.result().err());
         let named: Vec<String> = core::iter::once(failure)
             .chain(others)
             .flat_map(VerificationError::asked)
@@ -1775,8 +1776,8 @@ fn uncovered(failure: &VerificationError) -> Uncovered<'_> {
 /// it names itself.
 fn limited(failure: &VerificationError) -> bool {
     let limit = |error: &VerificationError| error.code == ErrorCode::ResourceLimitExceeded;
-    let mut outcomes = failure.signature_outcomes.iter().flatten();
-    limit(failure) || outcomes.any(|outcome| outcome.error.as_ref().is_some_and(limit))
+    let mut signatures = failure.signatures.iter().flatten();
+    limit(failure) || signatures.any(|signature| signature.result().err().is_some_and(limit))
 }
 
 /// The certificates to ask about that `failure` does not name itself: under
@@ -1788,8 +1789,8 @@ fn waiting(failure: &VerificationError, budget: &Budget) -> Vec<AskedCertificate
     if limited(failure) {
         return waiting;
     }
-    let outcomes = failure.signature_outcomes.iter().flatten();
-    for error in outcomes.filter_map(|outcome| outcome.error.as_ref()) {
+    let signatures = failure.signatures.iter().flatten();
+    for error in signatures.filter_map(|signature| signature.result().err()) {
         for certificate in error.asked().flat_map(|(_, certificates)| certificates) {
             let sha256 = certificate.sha256();
             if budget.trust.waits(sha256) && !waiting.iter().any(|c| c.sha256() == sha256) {
@@ -1805,7 +1806,8 @@ fn waiting(failure: &VerificationError, budget: &Budget) -> Vec<AskedCertificate
 /// checks before a CRL source is asked about any of it (CRL-011). Under
 /// `--signatures any` a failure the policy sets aside still stops the run:
 /// the first failed outcome, in file order, is the result (the owner kept
-/// this in PR #143, POLICY-T005).
+/// this in PR #143, POLICY-T005). The failure says it is of this check, so
+/// that the rejection's policy does not claim revocation (POLICY-011).
 fn authenticate(
     bytes: &[u8],
     options: &VerifyOptions<'_>,
@@ -1829,40 +1831,37 @@ fn authenticate(
         .before_requests(|| verify_inner_budget(bytes, &options, format, budget))
         .map_err(|e| {
             VerificationError::from_internal(e, ErrorCode::InvalidCertificate, Stage::Certificate)
-        })?;
-    match first_set_aside(&verification) {
-        Some(error) => Err(error),
+        });
+    let failed = match verification {
+        Ok(verification) => first_set_aside(verification),
+        Err(error) => Some(error),
+    };
+    match failed {
+        Some(error) => Err(error.before_requests()),
         None => Ok(()),
     }
 }
 
 /// The first signature `any` set aside in `verification` or, after its own
 /// signatures, in a bundle member's, as the error CRL-011 makes the result:
-/// that signature's failure with the policy and the outcomes of the report
-/// it came from, and a member's name as a bundle member's error carries it.
-fn first_set_aside(verification: &VerificationBundle) -> Option<VerificationError> {
-    let failed = |verification: &VerificationBundle| {
-        verification
-            .signature_outcomes
-            .iter()
-            .find_map(|outcome| outcome.error.clone())
-            .map(|mut error| {
-                error.signature_policy = Some(verification.signature_policy);
-                error.signature_outcomes = Some(verification.signature_outcomes.clone());
-                error
-            })
+/// that signature's failure with the signatures of the file or member it came
+/// from, and a member's name as a bundle member's error carries it.
+fn first_set_aside(mut verification: Verification) -> Option<VerificationError> {
+    let failed = |signatures: &mut Vec<Signature>| {
+        let failure = signatures.iter().find_map(|s| s.result().err().cloned());
+        failure.map(|mut error| {
+            error.signatures = Some(core::mem::take(signatures));
+            error
+        })
     };
-    failed(verification).or_else(|| {
-        verification
-            .appx
-            .as_ref()?
-            .bundle_packages
-            .as_ref()?
-            .iter()
-            .find_map(|member| {
-                failed(&member.verification)
-                    .map(|e| e.detail("bundle_package", member.file_name.as_str()))
-            })
+    if let Some(error) = failed(&mut verification.signatures) {
+        return Some(error);
+    }
+    let packages = verification.appx.as_ref()?.bundle_packages.as_ref()?;
+    let members = verification.members.iter_mut().zip(packages);
+    members.into_iter().find_map(|(member, package)| {
+        failed(&mut member.signatures)
+            .map(|e| e.detail("bundle_package", package.file_name.as_str()))
     })
 }
 
@@ -1872,7 +1871,7 @@ fn verify_with(
     store: &TrustStore,
     format: crate::format::Format,
     budget: &Budget,
-) -> Result<VerificationBundle, VerificationError> {
+) -> Result<Verification, VerificationError> {
     budget.log.debug(
         Stage::Revocation,
         format_args!(
@@ -2017,6 +2016,7 @@ mod tests {
             assert_eq!(
                 verify_with_crl_source(bytes, None, &options, &mut Never)
                     .unwrap_err()
+                    .error()
                     .code,
                 code
             );
@@ -2033,6 +2033,7 @@ mod tests {
                 &mut Never
             )
             .unwrap_err()
+            .error()
             .code,
             ErrorCode::UntrustedRoot
         );
@@ -2044,6 +2045,7 @@ mod tests {
                 &mut Never
             )
             .unwrap_err()
+            .error()
             .code,
             ErrorCode::Configuration
         );
@@ -2052,6 +2054,7 @@ mod tests {
         assert_eq!(
             verify_with_crl_source(bytes, None, &options, &mut Never)
                 .unwrap_err()
+                .error()
                 .code,
             ErrorCode::Configuration
         );
@@ -2074,11 +2077,12 @@ mod tests {
             let verifier = crate::verify::Verifier::new(options)
                 .verify_with_crl_source(bytes, None, &mut Never)
                 .unwrap_err();
-            assert_eq!(plain.code, code);
-            assert_eq!(plain.causes, vec![plain.message.clone()]);
+            let error = plain.error();
+            assert_eq!(error.code, code);
+            assert_eq!(error.causes, vec![error.message.clone()]);
             assert_eq!(
-                serde_json::to_value(&plain).unwrap(),
-                serde_json::to_value(&verifier).unwrap()
+                serde_json::to_value(plain.answer()).unwrap(),
+                serde_json::to_value(verifier.answer()).unwrap()
             );
         }
     }
@@ -2099,7 +2103,8 @@ mod tests {
             &VerifyOptions::trusted(&store, 1800000000),
             &mut Huge,
         )
-        .unwrap_err();
+        .unwrap_err()
+        .into_error();
         // An over-cap response is no evidence: not loaded, not reported as an
         // artifact, and the status stays unknown with the reason recorded.
         assert_eq!(result.code, ErrorCode::RevocationUnknown);
@@ -3772,6 +3777,33 @@ mod tests {
                 .all(|f| f.details["resource"] == "retrieval_trust_bytes")
         );
     }
+    /// LIMIT-009: with a source, detection reads the input in the one pass
+    /// that it takes without.
+    #[test]
+    fn a_source_adds_no_pass_of_detection() {
+        struct Never;
+        impl CrlSource for Never {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                panic!("no source is asked about input of no format")
+            }
+        }
+        let store = store();
+        let options = VerifyOptions::trusted(&store, 1800000000);
+        let bytes = [b's'; 4096];
+        use crate::parse::markers::work::count;
+        let (alone, once) = count(|| crate::verify::verify(&bytes, &options));
+        assert_eq!(
+            alone.unwrap_err().error().code,
+            ErrorCode::UnsupportedFormat
+        );
+        assert!(once >= bytes.len());
+        let (sourced, reads) = count(|| verify_with_crl_source(&bytes, None, &options, &mut Never));
+        assert_eq!(
+            sourced.unwrap_err().error().code,
+            ErrorCode::UnsupportedFormat
+        );
+        assert_eq!(reads, once);
+    }
     #[test]
     fn supplied_evidence_over_the_retained_byte_cap_asks_nothing_and_the_result_stands() {
         // LIMIT-T004: roots and CRLs supplied past the retained-byte cap
@@ -3787,9 +3819,10 @@ mod tests {
         let store = store();
         let options = VerifyOptions::trusted(&store, 1800000000);
         let cap = store.encoded_len() - 1;
+        let file = include_bytes!("../../tests/fixtures/good-crl-discovery.exe");
         let e = retrieve_capped(
-            include_bytes!("../../tests/fixtures/good-crl-discovery.exe"),
-            None,
+            file,
+            crate::format::detect(file, None),
             &options,
             &mut Never,
             &Budget::default(),
@@ -4367,6 +4400,35 @@ mod tests {
         distinct.dedup();
         assert!(!source.0.is_empty());
         assert_eq!(source.0.len(), distinct.len());
+    }
+    /// A verification that retrieved a CRL gives what retrieval did, the
+    /// object its answer prints, and holds the CRL among those of its store.
+    #[test]
+    fn a_verification_through_a_source_gives_what_retrieval_did() {
+        struct Source;
+        impl CrlSource for Source {
+            fn crls(&mut self, _: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+                Ok(CrlResponse::new().with_crl(SourcedCrl::new(
+                    include_bytes!("../../tests/fixtures/good.crl").to_vec(),
+                )))
+            }
+        }
+        let trust = store();
+        let options = VerifyOptions::trusted(&trust, 1_800_000_000);
+        let input = include_bytes!("../../tests/fixtures/good-crl-discovery.exe");
+        let verified = verify_with_crl_source(input, None, &options, &mut Source).unwrap();
+        let report = verified.crl_retrieval().expect("what retrieval did");
+        assert!(!report.artifacts.is_empty());
+        let answer = verified.answer(crate::Include::none());
+        assert_eq!(
+            serde_json::to_value(report).unwrap(),
+            serde_json::to_value(answer.crl_retrieval).unwrap()
+        );
+        let held = verified.crls().iter().map(|crl| crl.sha256());
+        let held: Vec<_> = held.collect();
+        for artifact in &report.artifacts {
+            assert!(held.contains(&artifact.sha256.as_str()), "{report:?}");
+        }
     }
     #[test]
     fn a_source_is_told_when_a_verification_begins() {
@@ -5839,6 +5901,43 @@ mod tests {
         );
         assert_eq!(state.report.artifacts.len(), MAX_RESPONSE_ENTRIES);
     }
+    /// CRL-007: under `any` every certificate that waits for the source in a
+    /// signature that failed is asked about, once however many signatures name
+    /// it, and none that does not wait.
+    #[test]
+    fn each_certificate_that_waits_is_asked_about_once() {
+        let certificate = |der: &[u8]| crate::report::DecodedCertificate::decode(der).unwrap();
+        let first = certificate(include_bytes!("../../tests/fixtures/path-root.der"));
+        let second = certificate(include_bytes!("../../tests/fixtures/path-other-root.der"));
+        let settled = certificate(include_bytes!("../../tests/fixtures/crl-signer-root.der"));
+        let failure = |named: Vec<crate::report::DecodedCertificate>| {
+            let mut error = VerificationError::new(
+                ErrorCode::RevocationUnknown,
+                Stage::Revocation,
+                "no usable CRL",
+            );
+            error.ask_about([named, vec![], vec![]]);
+            error
+        };
+        let mut file = failure(vec![]);
+        file.signatures = Some(vec![
+            Signature::failed(0, None, failure(vec![first.clone(), settled])),
+            Signature::failed(1, Some(0), failure(vec![first.clone(), second.clone()])),
+        ]);
+        let budget = Budget::default();
+        budget.trust.own_crls_first();
+        assert!(budget.trust.awaits_own_crl(&first));
+        assert!(budget.trust.awaits_own_crl(&second));
+        let asked: Vec<_> = waiting(&file, &budget)
+            .iter()
+            .map(|certificate| certificate.sha256().to_owned())
+            .collect();
+        let sha256 = |certificate: &crate::report::DecodedCertificate| {
+            crate::domain::hex(&crate::crypto::Hash::Sha256.digest(certificate.der()))
+        };
+        assert_eq!(asked, [sha256(&first), sha256(&second)]);
+    }
+
     /// CRL-007: a file of one signature is verified once more for a CRL of
     /// another key, and only where the source did not send the issuer's own,
     /// which takes no more searches than without the other.
@@ -5871,7 +5970,14 @@ mod tests {
         ] {
             let options = VerifyOptions::trusted(store, 1_800_000_000);
             let budget = Budget::default();
-            retrieve(file, None, &options, &mut Answers(answer), &budget).unwrap();
+            retrieve(
+                file,
+                crate::format::detect(file, None),
+                &options,
+                &mut Answers(answer),
+                &budget,
+            )
+            .unwrap();
             // Verifications of one path search each: with the CRLs held,
             // without revocation, and with what the source sent, if anything.
             // One more also searches for the signer of the other key's CRL.
@@ -5910,7 +6016,8 @@ mod tests {
             &options,
             &mut source,
         )
-        .unwrap_err();
+        .unwrap_err()
+        .into_error();
         assert_eq!(source.0, 2);
         assert_eq!(error.code, ErrorCode::CrlFetchAborted, "{error:?}");
         let signer = &error.details["certificates_without_crl"][0]["sha256"];
@@ -5952,7 +6059,8 @@ mod tests {
             &VerifyOptions::trusted(&store, 1_800_000_000),
             &mut Never,
         )
-        .unwrap_err();
+        .unwrap_err()
+        .into_error();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{error:?}");
         assert_eq!(error.details["reason"], "ambiguous_issuer_keys");
     }
@@ -6069,7 +6177,8 @@ mod tests {
             (Abort, ErrorCode::CrlFetchAborted),
         ] {
             let error = verify_with_crl_source(input, None, &options, &mut Kinds::new(vec![kind]))
-                .unwrap_err();
+                .unwrap_err()
+                .into_error();
             assert_eq!(error.code, code, "{kind:?}");
             let failure = &error.details["crl_retrieval"]["failures"][0];
             assert_eq!(failure["source_error"], serde_json::to_value(kind).unwrap());

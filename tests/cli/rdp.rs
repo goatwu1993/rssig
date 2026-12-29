@@ -7,16 +7,21 @@ fn expect_rdp_success(output: &Output) {
     assert_eq!(rdp["full_file_signed"], false);
     assert!(!rdp["signed_settings"].as_array().unwrap().is_empty());
     assert_eq!(rdp["canonical_sha256"].as_str().unwrap().len(), 64);
+    // An RDP signature signs no digest of the file: `digests`, which holds
+    // the image, package, script and extended digests, is absent.
     for signature in output.json["results"][0]["signatures"].as_array().unwrap() {
-        for field in [
-            "image_digest",
-            "package_digest",
-            "script_digest",
-            "extended_digest",
-        ] {
-            assert!(signature.get(field).is_none());
-        }
+        assert!(signature.get("digests").is_none());
     }
+}
+
+/// The extKeyUsage of the first signature's TSA certificate, as the library
+/// gives it for the fixture under the command's `arguments`: the command's
+/// JSON names the certificate and prints no extension.
+fn tsa_eku(input: &str, arguments: &[&str]) -> rssig_engine::domain::EkuReport {
+    let verification = verify_library_as(input, arguments).unwrap();
+    let signature = verification.signatures()[0].result().unwrap();
+    let tsa = signature.timestamp().unwrap().signer();
+    tsa.extended_key_usage().unwrap().unwrap()
 }
 
 #[test]
@@ -1613,11 +1618,14 @@ fn rdp_a_revoked_usage_is_reported_over_another_usages_eku_failure() {
 fn rdp_multiple_accepted_ekus_preserves_certificate_metadata() {
     let output = run_fixture("good-rdp-multiple-ekus.rdp", TRUSTED);
     expect_rdp_success(&output);
-    let eku = output.success().signatures[0]
-        .certificate
-        .extended_key_usage
-        .as_ref()
-        .unwrap();
+    // The command's JSON names the signer; the library gives its certificate.
+    let verification = verify_library_as("good-rdp-multiple-ekus.rdp", TRUSTED).unwrap();
+    let signer = verification.signatures()[0].result().unwrap().signer();
+    assert_eq!(
+        output.json["results"][0]["signatures"][0]["signer"]["sha256"],
+        signer.sha256()
+    );
+    let eku = signer.extended_key_usage().unwrap().unwrap();
     assert_eq!(
         eku.usages
             .iter()
@@ -1625,9 +1633,9 @@ fn rdp_multiple_accepted_ekus_preserves_certificate_metadata() {
             .collect::<Vec<_>>(),
         ["1.3.6.1.5.5.7.3.3", "1.3.6.1.5.5.7.3.1"]
     );
+    let report = serde_json::to_value(rssig_engine::inspect::certificate(signer)).unwrap();
     assert_eq!(
-        output.json["results"][0]["signatures"][0]["certificate"]["extended_key_usage"]["usages"]
-            [1]["oid"],
+        report["extended_key_usage"]["usages"][1]["oid"],
         "1.3.6.1.5.5.7.3.1"
     );
 }
@@ -1643,9 +1651,13 @@ fn rdp_reports_the_critical_tsa_eku_requirement() {
             let output = run_fixture(input, &rdp_tsa_args(flag));
             expect_rdp_success(&output);
             let result = &output.json["results"][0];
-            assert_eq!(result["require_critical_tsa_eku"], required, "{input}");
-            let eku = &result["signatures"][0]["timestamp_verification"]["certificate"]["extended_key_usage"];
-            assert_eq!(eku["critical"], true, "{input}");
+            assert_eq!(
+                result["policy"]["require_critical_tsa_eku"], required,
+                "{input}"
+            );
+            assert!(result["signatures"][0].get("timestamp").is_some());
+            let eku = tsa_eku(input, &rdp_tsa_args(flag));
+            assert!(eku.critical, "{input}");
         }
     }
 }
@@ -1666,12 +1678,12 @@ fn rdp_tsa_eku_noncritical_follows_the_critical_tsa_eku_policy() {
     ] {
         let output = run_fixture(input, &rdp_tsa_args(None));
         expect_rdp_success(&output);
-        let ts = &output.json["results"][0]["signatures"][0]["timestamp_verification"];
+        let ts = &output.json["results"][0]["signatures"][0]["timestamp"];
         assert_eq!(ts["kind"], kind, "{input}");
-        let eku = &ts["certificate"]["extended_key_usage"];
-        assert_eq!(eku["critical"], false, "{input}");
-        assert_eq!(eku["usages"].as_array().unwrap().len(), 1, "{input}");
-        assert_eq!(eku["usages"][0]["oid"], "1.3.6.1.5.5.7.3.8", "{input}");
+        let eku = tsa_eku(input, &rdp_tsa_args(None));
+        assert!(!eku.critical, "{input}");
+        assert_eq!(eku.usages.len(), 1, "{input}");
+        assert_eq!(eku.usages[0].oid, "1.3.6.1.5.5.7.3.8", "{input}");
         let output = run_fixture(input, &rdp_tsa_args(Some("--require-critical-tsa-eku")));
         assert_eq!(output.exit_code, 1, "{input}");
         let error = &output.json["results"][0]["error"];

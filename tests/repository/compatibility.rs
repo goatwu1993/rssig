@@ -3,7 +3,8 @@
 //! Three of its conventions are mechanical, so they are read from the source rather
 //! than trusted to review: every public struct in `engine/src/domain.rs` is
 //! `#[non_exhaustive]` (LIB-T014), every unit-only enum in `engine/src/domain.rs` (a
-//! vocabulary) is `#[non_exhaustive]` and listed in the document's
+//! vocabulary), and every enum serde tags by a member (its variant names are
+//! one), is `#[non_exhaustive]` and listed in the document's
 //! "Vocabularies" table, and every `Option` field that still serializes as
 //! `null` is listed, with an open task, in its "Serialized as null today"
 //! table. The source is parsed with `syn`, never matched with a pattern, so a
@@ -24,14 +25,18 @@ const NULL_FIELDS: &str = "### Serialized as null today";
 /// What the report types declare, as the two checks read it.
 #[derive(Debug, Default, PartialEq)]
 pub struct Domain {
-    /// Every public unit-only enum, with whether it is `#[non_exhaustive]`
-    /// (the bare attribute; a `cfg_attr` form is reported, failing closed).
+    /// Every public unit-only enum, and every public enum that serde tags by
+    /// a member (`#[serde(tag = "..")]`), whose variant names that member
+    /// writes: with whether it is `#[non_exhaustive]` (the bare attribute; a
+    /// `cfg_attr` form is reported, failing closed).
     pub vocabularies: Vec<(String, bool)>,
-    /// Every public enum with a variant that carries data, with whether it
-    /// is `#[serde(untagged)]`: a tagged one would write a vocabulary of
-    /// variant names that the first check does not see.
+    /// Every other public enum with a variant that carries data, with
+    /// whether it is `#[serde(untagged)]`: one serde tags by the variant's
+    /// name as a key would write a vocabulary of variant names that the
+    /// first check does not see.
     pub data_enums: Vec<(String, bool)>,
-    /// Every `Type.field` of a struct, of any visibility, whose type is
+    /// Every `Type.field` of a struct, of any visibility, and every
+    /// `Enum::Variant.field` of an enum tagged by a member, whose type is
     /// `Option<..>` and that serializes as `null` when it has no value.
     pub null_fields: BTreeSet<String>,
     /// Every such field that is omitted instead, so a scan that recognizes no
@@ -42,7 +47,8 @@ pub struct Domain {
     /// one of `Option`, or a field whose type wraps an `Option` (an `Option`
     /// behind one would not be seen), a public re-export, an item macro, a
     /// tuple struct, an enum that is not public, a data variant that does not
-    /// wrap exactly one type without an `Option`, and a type serde writes
+    /// wrap exactly one type without an `Option` (or, of an enum tagged by a
+    /// member, that is neither a unit nor one of named fields), and a type serde writes
     /// otherwise than its derive says (a hand-written `Serialize`, or
     /// `serde(into, transparent, remote)`). Both checks fail on any.
     pub unread: Vec<String>,
@@ -337,6 +343,49 @@ pub fn manual_serialize(file: &syn::File) -> (BTreeSet<String>, Vec<String>) {
     (find.0, find.1)
 }
 
+/// Read one named field, `name` being `Type.field` or
+/// `Enum::Variant.field`: what the scan cannot see through, and how an
+/// `Option` with no value is written. A field serde never writes
+/// (`skip`, `skip_serializing`) is not read: its type reaches no document.
+fn read_field(
+    domain: &mut Domain,
+    name: String,
+    field: &syn::Field,
+    declared: &BTreeSet<String>,
+    generics: &syn::Generics,
+) {
+    let written = written(&field.attrs);
+    if written == Written::Never {
+        return;
+    }
+    for unknown in unknown_types(&field.ty, declared, generics) {
+        domain
+            .unread
+            .push(format!("field {name} of unknown type {unknown}"));
+    }
+    if !is_option(&field.ty) {
+        if mentions_option(&field.ty) {
+            domain
+                .unread
+                .push(format!("field {name} wrapping an Option"));
+        }
+        return;
+    }
+    // `Some(None)` of an `Option` inside writes `null` whatever the outer
+    // attribute says.
+    if option_argument(&field.ty).is_some_and(mentions_option) {
+        domain
+            .unread
+            .push(format!("field {name} wrapping an Option"));
+        return;
+    }
+    match written {
+        Written::Omitted => domain.omitted_fields.insert(name),
+        Written::Null => domain.null_fields.insert(name),
+        Written::Never => false,
+    };
+}
+
 /// Read the top-level items of a domain source.
 pub fn domain(source: &str) -> Domain {
     domain_with(source, &BTreeSet::new())
@@ -388,6 +437,27 @@ pub fn domain_with(source: &str, elsewhere: &BTreeSet<String>) -> Domain {
                 {
                     let open = has_path(&item.attrs, "non_exhaustive");
                     domain.vocabularies.push((name, open));
+                } else if serde_keys(&item.attrs).iter().any(|k| k == "tag") {
+                    // A member holds the variant's name, so the names are a
+                    // vocabulary; a variant's fields are the members beside
+                    // it, read as a struct's are.
+                    let open = has_path(&item.attrs, "non_exhaustive");
+                    for variant in &item.variants {
+                        match &variant.fields {
+                            Fields::Unit => {}
+                            Fields::Named(fields) => {
+                                for field in &fields.named {
+                                    let field_name = field.ident.as_ref().unwrap();
+                                    let at = format!("{name}::{}.{field_name}", variant.ident);
+                                    read_field(&mut domain, at, field, &declared, &item.generics);
+                                }
+                            }
+                            Fields::Unnamed(_) => domain
+                                .unread
+                                .push(format!("variant {name}::{}", variant.ident)),
+                        }
+                    }
+                    domain.vocabularies.push((name, open));
                 } else {
                     let untagged = serde_keys(&item.attrs).iter().any(|k| k == "untagged");
                     // A variant's own fields are not read: each must be a
@@ -423,35 +493,10 @@ pub fn domain_with(source: &str, elsewhere: &BTreeSet<String>) -> Domain {
                     }
                     continue;
                 };
-                for field in fields.named {
+                for field in &fields.named {
                     // serde writes private fields too, so visibility is no test.
-                    let name = format!("{}.{}", item.ident, field.ident.unwrap());
-                    for unknown in unknown_types(&field.ty, &declared, &item.generics) {
-                        domain
-                            .unread
-                            .push(format!("field {name} of unknown type {unknown}"));
-                    }
-                    if !is_option(&field.ty) {
-                        if mentions_option(&field.ty) {
-                            domain
-                                .unread
-                                .push(format!("field {name} wrapping an Option"));
-                        }
-                        continue;
-                    }
-                    // `Some(None)` of an `Option` inside writes `null` whatever
-                    // the outer attribute says.
-                    if option_argument(&field.ty).is_some_and(mentions_option) {
-                        domain
-                            .unread
-                            .push(format!("field {name} wrapping an Option"));
-                        continue;
-                    }
-                    match written(&field.attrs) {
-                        Written::Omitted => domain.omitted_fields.insert(name),
-                        Written::Null => domain.null_fields.insert(name),
-                        Written::Never => false,
-                    };
+                    let name = format!("{}.{}", item.ident, field.ident.as_ref().unwrap());
+                    read_field(&mut domain, name, field, &declared, &item.generics);
                 }
             }
             Item::Mod(item) if !has_cfg_test(&item.attrs) => {
@@ -562,7 +607,7 @@ pub fn vocabulary_problems(domain: &Domain, document: &str) -> Vec<String> {
     }
     for stale in listed.difference(&declared) {
         problems.push(format!(
-            "the vocabularies table lists {stale}, no unit-only enum"
+            "the vocabularies table lists {stale}, no enum of names"
         ));
     }
     problems
@@ -682,7 +727,7 @@ fn every_report_vocabulary_enum_is_non_exhaustive_and_listed() {
 fn every_public_report_struct_is_non_exhaustive() {
     let source = read(DOMAIN);
     assert!(
-        source.contains("pub struct VerificationBundle"),
+        source.contains("pub struct VerificationError"),
         "the scan finds the report structs"
     );
     assert_eq!(struct_problems(&source), Vec::<String>::new());
@@ -719,7 +764,7 @@ fn every_null_report_field_is_listed_with_an_open_task() {
     );
     let domain = engine_domain();
     assert!(
-        domain.omitted_fields.contains("SignatureReport.trust"),
+        domain.omitted_fields.contains("SignatureAnswer.timestamp"),
         "the scan reads the engine's domain types"
     );
     assert_eq!(
@@ -744,6 +789,23 @@ pub enum Tagged { Unit, Data(u8) }
 #[serde(rename(serialize = "list_form"), bound(serialize = "T: Serialize"))]
 #[serde(untagged)]
 pub enum ListForm<T> { One(T) }
+#[derive(Serialize)]
+#[serde(tag = "code", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum ByMember {
+    Unit,
+    Fields {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        left_out: Option<u8>,
+        null: Option<u8>,
+        #[serde(skip)]
+        unwritten: Option<crate::elsewhere::Unseen>,
+        always: Inner,
+    },
+}
+#[derive(Serialize)]
+#[serde(tag = "kind")]
+pub enum ByMemberClosed { Unit, Wrapped(Inner), Alias { arch: crate::appx::MaybeArch } }
 pub enum NotSerialized { A }
 #[cfg_attr(feature = "std", derive(Debug, Serialize))]
 pub struct Configured { pub x: Option<u8> }
@@ -770,6 +832,8 @@ pub struct Report {
     pub skipped: Option<u8>,
     #[serde(skip_serializing, default)]
     pub not_written: Option<u8>,
+    #[serde(skip)]
+    pub(crate) carried: Option<Vec<crate::elsewhere::Unseen>>,
     pub always: Vec<u8>,
     private: Option<u8>,
 }
@@ -781,6 +845,7 @@ const SAMPLE_DOCUMENT: &str = "\
 | Rust enum | JSON members |
 | --- | --- |
 | `Open` | `open` |
+| `ByMember` | `code` |
 | `Gone` | `gone` |
 
 ### Serialized as null today
@@ -797,7 +862,22 @@ fn the_compatibility_checks_read_attributes_not_text() {
     let domain = domain(SAMPLE);
     assert_eq!(
         domain.vocabularies,
-        vec![("Open".to_owned(), true), ("Closed".to_owned(), false)]
+        vec![
+            ("Open".to_owned(), true),
+            ("Closed".to_owned(), false),
+            ("ByMember".to_owned(), true),
+            ("ByMemberClosed".to_owned(), false),
+        ]
+    );
+    // A variant that wraps a type, and a field of a type the scan cannot
+    // see through, in an enum tagged by a member; a field serde never
+    // writes is of any type.
+    assert_eq!(
+        domain.unread,
+        [
+            "variant ByMemberClosed::Wrapped",
+            "field ByMemberClosed::Alias.arch of unknown type crate::appx::MaybeArch",
+        ]
     );
     assert_eq!(
         domain.data_enums,
@@ -813,11 +893,16 @@ fn the_compatibility_checks_read_attributes_not_text() {
             .map(|f| format!("Report.{f}"))
             .into_iter()
             .chain(["Configured.x".to_owned()])
+            .chain(["ByMember::Fields.null".to_owned()])
             .collect::<BTreeSet<_>>()
     );
     assert_eq!(
         domain.omitted_fields,
-        BTreeSet::from(["omitted", "qualified", "flattened"].map(|f| format!("Report.{f}")))
+        ["omitted", "qualified", "flattened"]
+            .map(|f| format!("Report.{f}"))
+            .into_iter()
+            .chain(["ByMember::Fields.left_out".to_owned()])
+            .collect::<BTreeSet<_>>()
     );
 }
 
@@ -827,10 +912,16 @@ fn the_compatibility_checks_report_each_disagreement() {
     assert_eq!(
         vocabulary_problems(&domain, SAMPLE_DOCUMENT),
         [
+            "engine/src/domain.rs has a variant ByMemberClosed::Wrapped the compatibility checks \
+             do not read",
+            "engine/src/domain.rs has a field ByMemberClosed::Alias.arch of unknown type \
+             crate::appx::MaybeArch the compatibility checks do not read",
             "Closed is not #[non_exhaustive]",
+            "ByMemberClosed is not #[non_exhaustive]",
             "Tagged carries data and is not #[serde(untagged)]",
+            "ByMemberClosed is not in the vocabularies table",
             "Closed is not in the vocabularies table",
-            "the vocabularies table lists Gone, no unit-only enum",
+            "the vocabularies table lists Gone, no enum of names",
         ]
     );
     // `XYZ` is no scope in scopes.yml, so the task-number check (tasks.rs)
@@ -839,7 +930,12 @@ fn the_compatibility_checks_report_each_disagreement() {
     assert_eq!(
         null_field_problems(&domain, SAMPLE_DOCUMENT, todo),
         [
+            "engine/src/domain.rs has a variant ByMemberClosed::Wrapped the compatibility checks \
+             do not read",
+            "engine/src/domain.rs has a field ByMemberClosed::Alias.arch of unknown type \
+             crate::appx::MaybeArch the compatibility checks do not read",
             "the table lists `Report.null` twice",
+            "ByMember::Fields.null serializes as null and is not in the table",
             "Configured.x serializes as null and is not in the table",
             "Report.commented serializes as null and is not in the table",
             "Report.other_predicate serializes as null and is not in the table",
@@ -853,7 +949,8 @@ fn the_compatibility_checks_report_each_disagreement() {
 
 /// An inline module or a type alias would hide report types or an `Option`
 /// from the scan, so both checks fail on one; the unit tests' module is not
-/// report code.
+/// report code. A struct without fields (`Marker`) hides nothing, and a field
+/// of an enum the file declares (`Aliased.kind`) is of a type the scan sees.
 #[test]
 fn the_compatibility_checks_fail_on_items_they_cannot_read() {
     let source = r#"
@@ -875,7 +972,9 @@ pub(crate) enum Internal { A }
 #[derive(Serialize)]
 pub(crate) struct Inner { pub arch: Option<String>, pub boxed: Box<Option<u8>>, pub shared: Arc<[Option<u8>]> }
 #[derive(Serialize)]
-pub struct Aliased { pub arch: crate::appx::MaybeArch, pub time: crate::util::Value, pub path: std::path::PathBuf }
+pub struct Aliased { pub arch: crate::appx::MaybeArch, pub time: crate::util::Value, pub path: std::path::PathBuf, pub kind: Results }
+#[derive(Serialize)]
+pub struct Marker;
 const _: () = { impl_reports!(Serialize); };
 pub struct Manual { pub x: Option<u8> }
 impl Serialize for Manual {}
@@ -971,6 +1070,8 @@ fn a_malformed_table_row_is_reported() {
         ### Serialized as null today\n\n| a | b |\n| - | - |\n| `Report.null` |\n";
     let vocabulary = vocabulary_problems(&domain, document);
     assert!(vocabulary.contains(&r#"a table row has 1 cells, not 2: ["`Open`"]"#.to_owned()));
+    // Such a row lists nothing.
+    assert!(vocabulary.contains(&"Open is not in the vocabularies table".to_owned()));
     let null = null_field_problems(&domain, document, "");
     assert!(null.contains(&r#"a table row has 1 cells, not 2: ["`Report.null`"]"#.to_owned()));
 }

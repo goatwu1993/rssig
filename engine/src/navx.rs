@@ -252,7 +252,9 @@ mod tests {
                 .as_str(),
             "navx_authenticode"
         );
-        let error = crate::verify_navx(b"MZ", &options).unwrap_err();
+        let error = crate::verify_navx(b"MZ", &options)
+            .unwrap_err()
+            .into_error();
         assert_eq!(error.code, ErrorCode::InvalidNavx);
         assert_eq!(error.stage, Stage::Navx);
         let json = serde_json::to_value(error).unwrap();

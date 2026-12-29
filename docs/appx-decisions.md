@@ -457,7 +457,7 @@ A package or bundle that keeps the other rules of this index verifies, subject t
 the rules of the other indexes, POLICY-002 for a bundle among them. It does so with
 SHA-256, SHA-384 and SHA-512 alike, the algorithms ALG-003 and ALG-004 leave.
 The result's format is `appx_authenticode`, and each signature reports the
-digest in `package_digest`.
+digest in `digests.package`.
 
 - **Status:** Decided
 - **Decided by:** Microsoft documents, PR #441

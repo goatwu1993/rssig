@@ -1,7 +1,7 @@
-//! POLICY-001 to POLICY-004 and POLICY-012: `--signatures all|any` and the per-signature
-//! outcomes in the serialized result.
+//! POLICY-001 to POLICY-004 and POLICY-012: `--signatures all|any` and each
+//! signature's own result in the serialized result.
 use super::support::*;
-use rssig_engine::domain::{ErrorCode, FileResult, SignaturePolicy, Stage};
+use rssig_engine::domain::{Answer, ErrorCode, FileFailure, SignaturePolicy, Stage};
 
 const TRUSTED_CRL: &[&str] = &[
     "verify",
@@ -19,12 +19,42 @@ fn with(base: &[&'static str], extra: &[&'static str]) -> Vec<&'static str> {
 }
 
 fn failure(output: &Output) -> rssig_engine::domain::VerificationError {
-    let report: rssig_engine::domain::CommandReport<FileResult> =
-        serde_json::from_value(output.json.clone()).unwrap();
-    match report.results.into_iter().next().unwrap() {
-        FileResult::Failure(failure) => failure.error,
-        FileResult::Success(_) => panic!("expected a verification failure"),
-    }
+    output.failure().clone()
+}
+
+/// The rejected file's result: its error, and beside it the policy and the
+/// signatures checked.
+fn rejected(output: &Output) -> FileFailure {
+    output.rejected().clone()
+}
+
+/// The verified signatures of an answer, in file order: each one's nested
+/// depth and its signer's SHA-256.
+fn verified(answer: &Answer) -> Vec<(usize, String)> {
+    let verified = answer.signatures.iter().filter(|s| s.verified);
+    verified
+        .map(|s| (s.nested_depth, s.signer.as_ref().unwrap().sha256.clone()))
+        .collect()
+}
+
+/// The SHA-256 of the signer of each verified signature of an answer.
+fn signers(answer: &Answer) -> Vec<String> {
+    verified(answer)
+        .into_iter()
+        .map(|(_, sha256)| sha256)
+        .collect()
+}
+
+/// The first member of the bundle an answer is of.
+fn first_member(bundle: &Answer) -> &Answer {
+    &bundle
+        .appx
+        .as_ref()
+        .unwrap()
+        .bundle_packages
+        .as_ref()
+        .unwrap()[0]
+        .verification
 }
 
 /// `all` is the default and keeps today's results: every fixture with a
@@ -32,9 +62,10 @@ fn failure(output: &Output) -> rssig_engine::domain::VerificationError {
 /// `--signatures all`, and names the policy `all`.
 #[test]
 fn all_is_the_default_and_names_itself() {
-    // Whether the result names the policy: every success and every
-    // signature's failure does; a fatal error (here the nesting limit) does not.
-    for (input, arguments, named) in [
+    // Every result of a verification names the policy. Whether it lists the
+    // signatures: every success and every signature's failure does; a fatal
+    // error (here the nesting limit) does not.
+    for (input, arguments, listed) in [
         ("good-nested.exe", TRUSTED_CRL, true),
         ("bad-nested-signature.exe", INTEGRITY, true),
         ("msi-good-nested.msi", INTEGRITY, true),
@@ -50,34 +81,27 @@ fn all_is_the_default_and_names_itself() {
         assert_eq!(default.json, explicit.json, "{input}");
         assert_eq!(default.exit_code, explicit.exit_code, "{input}");
         let result = &default.json["results"][0];
-        let policy = if result["ok"] == true {
-            &result["signature_policy"]
-        } else {
-            &result["error"]["signature_policy"]
-        };
-        if named {
-            assert_eq!(policy, "all", "{input}");
-        } else {
-            assert!(policy.is_null(), "{input}: {policy}");
+        assert_eq!(result["policy"]["signatures"], "all", "{input}");
+        assert_eq!(result.get("signatures").is_some(), listed, "{input}");
+        for moved in ["signature_policy", "signature_outcomes", "signatures"] {
+            assert!(result["error"].get(moved).is_none(), "{input}: {moved}");
         }
     }
     let output = run_fixture("good-nested.exe", TRUSTED_CRL);
-    assert_eq!(output.success().signature_policy, SignaturePolicy::All);
+    assert_eq!(output.success().policy.signatures, SignaturePolicy::All);
 }
 
 /// Under `any` a passing file lists every signature in file order, and the
-/// verified outcomes line up, in order, with `signatures`, which so holds only
-/// verified signatures (POLICY-002, POLICY-003).
+/// verified entries line up, in order, with the verified signatures the
+/// library gives.
 #[test]
 fn any_lists_every_outcome_and_the_verified_ones_line_up_with_the_reports() {
-    let output = run_fixture(
-        "policy-good-primary-untrusted-then-bad-nested.exe",
-        &with(TRUSTED_CRL, &["--signatures", "any"]),
-    );
+    let any = with(TRUSTED_CRL, &["--signatures", "any"]);
+    let output = run_fixture("policy-good-primary-untrusted-then-bad-nested.exe", &any);
     expect_success(&output);
     let bundle = output.success();
-    assert_eq!(bundle.signature_policy, SignaturePolicy::Any);
-    let outcomes = &bundle.signature_outcomes;
+    assert_eq!(bundle.policy.signatures, SignaturePolicy::Any);
+    let outcomes = &bundle.signatures;
     assert_eq!(outcomes.len(), 3);
     assert_eq!(
         outcomes.iter().map(|o| o.nested_depth).collect::<Vec<_>>(),
@@ -93,11 +117,22 @@ fn any_lists_every_outcome_and_the_verified_ones_line_up_with_the_reports() {
         .map(|o| {
             assert!(!o.verified);
             let error = o.error.as_ref().unwrap();
-            // An outcome's error never carries outcomes of its own.
-            assert!(error.signature_outcomes.is_none() && error.signature_policy.is_none());
             (error.code, error.stage)
         })
         .collect();
+    // A signature's error never carries signatures or a policy of its own.
+    for index in 1..3 {
+        let error = &output.json["results"][0]["signatures"][index]["error"];
+        assert!(error.is_object());
+        for member in [
+            "signature_outcomes",
+            "signature_policy",
+            "signatures",
+            "policy",
+        ] {
+            assert!(error.get(member).is_none(), "{index}: {member}");
+        }
+    }
     assert_eq!(
         errors,
         [
@@ -105,15 +140,25 @@ fn any_lists_every_outcome_and_the_verified_ones_line_up_with_the_reports() {
             (ErrorCode::InvalidSignature, Stage::Cms)
         ]
     );
-    let verified: Vec<_> = outcomes.iter().filter(|o| o.verified).collect();
-    assert_eq!(verified.len(), bundle.signatures.len());
-    for (outcome, report) in verified.iter().zip(&bundle.signatures) {
-        assert_eq!(outcome.nested_depth, report.nested_depth);
+    let listed: Vec<_> = outcomes.iter().filter(|o| o.verified).collect();
+    let verification =
+        verify_library_as("policy-good-primary-untrusted-then-bad-nested.exe", &any).unwrap();
+    assert_eq!(listed.len(), verification.verified().count());
+    for (outcome, signature) in listed.iter().zip(verification.verified()) {
+        assert_eq!(
+            outcome.signer.as_ref().unwrap().sha256,
+            signature.signer().sha256()
+        );
+    }
+    let depths = verification.signatures().iter();
+    let depths = depths.filter(|signature| signature.is_verified());
+    for (outcome, signature) in listed.iter().zip(depths) {
+        assert_eq!(outcome.nested_depth, signature.nested_depth());
     }
 }
 
-/// When `any` fails, the file's error is the primary signature's, and it
-/// carries every outcome; the nested failure is only an outcome.
+/// When `any` fails, the file's error is the primary signature's, and every
+/// signature stands beside it; the nested failure is only one of them.
 #[test]
 fn a_failing_any_reports_the_primarys_error_with_every_outcome() {
     let output = run_fixture(
@@ -129,8 +174,12 @@ fn a_failing_any_reports_the_primarys_error_with_every_outcome() {
         None,
     );
     let error = failure(&output);
-    assert_eq!(error.signature_policy, Some(SignaturePolicy::Any));
-    let outcomes = error.signature_outcomes.as_ref().unwrap();
+    let result = rejected(&output);
+    assert_eq!(
+        result.policy.as_ref().unwrap().signatures,
+        SignaturePolicy::Any
+    );
+    let outcomes = result.signatures.as_ref().unwrap();
     assert_eq!(outcomes.len(), 2);
     let primary = outcomes[0].error.as_ref().unwrap();
     assert_eq!(
@@ -147,17 +196,17 @@ fn a_failing_any_reports_the_primarys_error_with_every_outcome() {
         ErrorCode::UntrustedRoot
     );
     // The same file under `all` stops at the primary.
-    let all = failure(&run_fixture(
+    let all = rejected(&run_fixture(
         "policy-bad-primary-untrusted-nested.exe",
         TRUSTED_CRL,
     ));
-    assert_eq!((all.code, all.stage), (error.code, error.stage));
-    assert_eq!(all.signature_policy, Some(SignaturePolicy::All));
-    assert_eq!(all.signature_outcomes.unwrap().len(), 1);
+    assert_eq!((all.error.code, all.error.stage), (error.code, error.stage));
+    assert_eq!(all.policy.unwrap().signatures, SignaturePolicy::All);
+    assert_eq!(all.signatures.unwrap().len(), 1);
 }
 
-/// A bundle member applies the policy to its own signatures and reports its
-/// own outcomes; the bundle binds it through a signer verified on both sides.
+/// A bundle member applies the policy to its own signatures and lists its
+/// own; the bundle binds it through a signer verified on both sides.
 #[test]
 fn a_bundle_member_applies_the_policy_to_its_own_signatures() {
     let output = run_fixture(
@@ -166,22 +215,13 @@ fn a_bundle_member_applies_the_policy_to_its_own_signatures() {
     );
     expect_success(&output);
     let bundle = output.success();
-    let members = bundle
-        .appx
-        .as_ref()
-        .unwrap()
-        .bundle_packages
-        .as_ref()
-        .unwrap();
-    let member = &members[0].verification;
-    assert_eq!(member.signature_policy, SignaturePolicy::Any);
-    assert_eq!(member.signatures.len(), 1);
-    assert_eq!(member.signatures[0].nested_depth, 1);
-    assert_eq!(
-        member.signatures[0].certificate_sha256,
-        bundle.signatures[0].certificate_sha256
-    );
-    assert!(!member.signature_outcomes[0].verified);
+    let member = first_member(bundle);
+    assert_eq!(member.policy.signatures, SignaturePolicy::Any);
+    let member_verified = verified(member);
+    assert_eq!(member_verified.len(), 1);
+    assert_eq!(member_verified[0].0, 1);
+    assert_eq!(member_verified[0].1, signers(bundle)[0]);
+    assert!(!member.signatures[0].verified);
     // Under `all` the member's primary failure is the file's error, named by
     // the member it came from.
     let all = failure(&run_fixture(
@@ -199,32 +239,10 @@ fn a_bundle_member_applies_the_policy_to_its_own_signatures() {
 #[test]
 fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
     let any = with(TRUSTED_CRL, &["--signatures", "any"]);
-    let members = |bundle: &rssig_engine::domain::VerificationBundle| {
-        bundle
-            .appx
-            .as_ref()
-            .unwrap()
-            .bundle_packages
-            .as_ref()
-            .unwrap()[0]
-            .verification
-            .signatures
-            .iter()
-            .map(|s| s.certificate_sha256.clone())
-            .collect::<Vec<_>>()
-    };
-    let signers = |bundle: &rssig_engine::domain::VerificationBundle| {
-        bundle
-            .signatures
-            .iter()
-            .map(|s| s.certificate_sha256.clone())
-            .collect::<Vec<_>>()
-    };
+    let members = |bundle: &Answer| signers(first_member(bundle));
     // The test publisher (A) signs `good.msixbundle`; the second certificate
     // (B) has its subject and another key.
-    let a = run_fixture("good.msixbundle", &any).success().signatures[0]
-        .certificate_sha256
-        .clone();
+    let a = signers(run_fixture("good.msixbundle", &any).success())[0].clone();
 
     // Bundle: A fails, B verifies. Member: A and B verify. B binds.
     let output = run_fixture("policy-appxbundle-shared-nested-signer.msixbundle", &any);
@@ -233,7 +251,7 @@ fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
     let b = signers(bundle)[0].clone();
     assert_ne!(a, b);
     assert_eq!(signers(bundle), std::slice::from_ref(&b));
-    assert!(!bundle.signature_outcomes[0].verified);
+    assert!(!bundle.signatures[0].verified);
     assert_eq!(members(bundle), [a.clone(), b.clone()]);
     let all = failure(&run_fixture(
         "policy-appxbundle-shared-nested-signer.msixbundle",
@@ -254,14 +272,18 @@ fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
     expect_success(&output);
     let bundle = output.success();
     assert_eq!(signers(bundle), [a.clone(), b.clone()]);
-    let der = |report: &rssig_engine::domain::SignatureReport| {
-        let hex = &report.certificate.der_hex;
-        (0..hex.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-            .collect::<Vec<u8>>()
-    };
-    let (a_der, b_der) = (der(&bundle.signatures[0]), der(&bundle.signatures[1]));
+    // The bytes of A and B, which the library's result holds.
+    let held = verify_library_as(
+        "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+        &any,
+    )
+    .unwrap();
+    let held: Vec<_> = held.verified().map(|s| s.signer().clone()).collect();
+    assert_eq!(
+        held.iter().map(|c| c.sha256()).collect::<Vec<_>>(),
+        [a.as_str(), b.as_str()]
+    );
+    let (a_der, b_der) = (held[0].der().to_vec(), held[1].der().to_vec());
     // Which of A and B each side's own signature (AppxSignature.p7x, primary
     // and nested signatures with their certificates) carries, as the cases
     // below assume: the failed or merely embedded certificate is there.
@@ -371,9 +393,9 @@ fn assert_nested_two_signers(input: &str) {
     let output = run_fixture(input, &with(TRUSTED_CRL, &["--signatures", "any"]));
     expect_success(&output);
     let result = output.success();
-    assert_eq!(result.signatures.len(), 1, "{input}");
+    assert_eq!(verified(result).len(), 1, "{input}");
     let outcomes = result
-        .signature_outcomes
+        .signatures
         .iter()
         .map(|o| {
             let error = o.error.as_ref().map(|e| (e.code, e.stage));
@@ -393,7 +415,7 @@ fn assert_nested_two_signers(input: &str) {
         ],
         "{input}"
     );
-    let error = result.signature_outcomes[1].error.as_ref().unwrap();
+    let error = result.signatures[1].error.as_ref().unwrap();
     assert_eq!(error.details["signer_infos"], 2, "{input}");
 }
 
@@ -401,7 +423,7 @@ fn assert_nested_two_signers(input: &str) {
 /// Each fixture's signature is one SignedData with two SignerInfos (checked
 /// here through the public parsers), A then B, each of which verifies alone
 /// (`each_signer_info_of_a_two_signer_fixture_verifies_alone`); the file fails under both policies as `malformed_cms` at `cms` with
-/// `details.signer_infos`, a fatal error with no outcomes. The same holds for
+/// `details.signer_infos`, a fatal error with no signatures beside it. The same holds for
 /// a nested SignedData, which `any` sets aside, and the count is found before
 /// either SignerInfo is checked: a valid SignerInfo then one whose signature
 /// value is changed is `malformed_cms`, not `invalid_signature`. RDP keeps
@@ -465,15 +487,15 @@ fn an_authenticode_signed_data_holds_one_signer_info() {
     ] {
         assert_eq!(signer_infos(input, &read(input)), 2, "{input}");
         for arguments in [TRUSTED_CRL, &any[..]] {
-            let error = failure(&run_fixture(input, arguments));
+            let result = rejected(&run_fixture(input, arguments));
+            let error = &result.error;
             assert_eq!(
                 (error.code, error.stage),
                 (ErrorCode::MalformedCms, Stage::Cms),
                 "{input}"
             );
             assert_eq!(error.details["signer_infos"], 2, "{input}");
-            assert!(error.signature_policy.is_none(), "{input}");
-            assert!(error.signature_outcomes.is_none(), "{input}");
+            assert!(result.signatures.is_none(), "{input}");
         }
     }
     let input = "cms-017-nested-two-signers.exe";
@@ -481,28 +503,28 @@ fn an_authenticode_signed_data_holds_one_signer_info() {
     assert_nested_two_signers(input);
     // RDP is not Authenticode: two signers of one RDP file are each checked,
     // and the second's changed signature value is what fails.
-    let error = failure(&run_fixture("bad-rdp-good-then-bad-signers.rdp", &any));
+    let result = rejected(&run_fixture("bad-rdp-good-then-bad-signers.rdp", &any));
     assert_eq!(
-        (error.code, error.stage),
+        (result.error.code, result.error.stage),
         (ErrorCode::InvalidSignature, Stage::Cms)
     );
-    assert_eq!(error.signature_outcomes.map(|o| o.len()), Some(2));
+    assert_eq!(result.signatures.map(|o| o.len()), Some(2));
     // POLICY-012: in the other order the failing first signer decides, and
     // the signer after it that would verify is not checked as an
     // alternative (PE-008 left RDP the only file with several primaries).
-    let error = failure(&run_fixture("bad-rdp-bad-then-good-signers.rdp", &any));
+    let result = rejected(&run_fixture("bad-rdp-bad-then-good-signers.rdp", &any));
     assert_eq!(
-        (error.code, error.stage),
+        (result.error.code, result.error.stage),
         (ErrorCode::InvalidSignature, Stage::Cms)
     );
-    let outcomes = error.signature_outcomes.unwrap();
+    let outcomes = result.signatures.unwrap();
     assert_eq!(outcomes.len(), 1);
     assert!(!outcomes[0].verified);
 }
 
 /// CMS-017: an MSIX/AppX package or bundle signature's SignedData holds one
 /// SignerInfo, under both policies; one with two fails the file as
-/// `malformed_cms` at `cms`, a fatal error with no outcomes, though each of
+/// `malformed_cms` at `cms`, a fatal error with no signatures beside it, though each of
 /// its SignerInfos verifies on its own. Nested, the same SignedData is set
 /// aside under `any` (`assert_nested_two_signers`).
 #[test]
@@ -557,7 +579,7 @@ fn an_msix_signed_data_holds_one_signer_info() {
                 (ErrorCode::MalformedCms, Stage::Cms),
                 "{input}"
             );
-            assert!(error.signature_policy.is_none(), "{input}");
+            assert!(rejected(&output).signatures.is_none(), "{input}");
             assert_eq!(error.details["signer_infos"], 2, "{input}");
             assert_eq!(
                 error.details.get("bundle_package").and_then(|v| v.as_str()),
@@ -583,28 +605,8 @@ fn an_msix_signed_data_holds_one_signer_info() {
 #[test]
 fn only_the_primaries_bind_under_all() {
     let any = with(TRUSTED_CRL, &["--signatures", "any"]);
-    let a = run_fixture("good.msixbundle", &any).success().signatures[0]
-        .certificate_sha256
-        .clone();
-    let signatures = |bundle: &rssig_engine::domain::VerificationBundle| {
-        let member = &bundle
-            .appx
-            .as_ref()
-            .unwrap()
-            .bundle_packages
-            .as_ref()
-            .unwrap()[0];
-        let list = |signatures: &[rssig_engine::domain::SignatureReport]| {
-            signatures
-                .iter()
-                .map(|s| (s.nested_depth, s.certificate_sha256.clone()))
-                .collect::<Vec<_>>()
-        };
-        (
-            list(&bundle.signatures),
-            list(&member.verification.signatures),
-        )
-    };
+    let a = signers(run_fixture("good.msixbundle", &any).success())[0].clone();
+    let signatures = |bundle: &Answer| (verified(bundle), verified(first_member(bundle)));
     let mut seen = Vec::new();
     for (input, nested_in_bundle) in [
         (

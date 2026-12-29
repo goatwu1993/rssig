@@ -6,8 +6,7 @@
 //! keeps the bytes it was given, and its report names them. Each reader of a
 //! certificate gives what the report holds for the field, every member of
 //! it; the readers of a CRL's header are called and what they give is
-//! compared with nothing, since only a verification that lists a CRL gives
-//! its report.
+//! compared with nothing, since no report of a CRL holds them.
 #![no_main]
 
 use core::fmt::Debug;

@@ -8,10 +8,13 @@ fn policy_modes_are_explicit_in_serialized_results() {
     ] {
         let output = run_fixture("good-pe64.exe", args);
         expect_success(&output);
-        let result = &output.json["results"][0];
-        assert_eq!(result["validation_time"], 1800000000u64);
-        assert_eq!(result["signatures"][0]["chain_trusted"], trusted);
-        assert_eq!(result["signatures"][0]["revocation_checked"], revocation);
+        let policy = &output.json["results"][0]["policy"];
+        assert_eq!(policy["validation_time"], 1800000000u64);
+        assert_eq!(policy["trust"], if trusted { "roots" } else { "none" });
+        assert_eq!(
+            policy["revocation"],
+            if revocation { "crl" } else { "none" }
+        );
     }
 }
 #[test]
@@ -21,27 +24,15 @@ fn repeated_verification_has_identical_serialized_evidence() {
     expect_success(&first);
     expect_success(&second);
     assert_eq!(first.json, second.json);
-    assert_eq!(
-        first.json["results"][0]["signatures"][0]["chain_trusted"],
-        true
-    );
-    assert_eq!(
-        first.json["results"][0]["signatures"][0]["revocation_checked"],
-        true
-    );
+    assert_eq!(first.json["results"][0]["policy"]["trust"], "roots");
+    assert_eq!(first.json["results"][0]["policy"]["revocation"], "crl");
 }
 #[test]
 fn core_policy_matches_cli_serialized_result() {
     let output = run_fixture("good-pe64.exe", TRUSTED);
     expect_success(&output);
-    assert_eq!(
-        output.json["results"][0]["signatures"][0]["chain_trusted"],
-        true
-    );
-    assert_eq!(
-        output.json["results"][0]["signatures"][0]["revocation_checked"],
-        true
-    );
+    assert_eq!(output.json["results"][0]["policy"]["trust"], "roots");
+    assert_eq!(output.json["results"][0]["policy"]["revocation"], "crl");
 }
 /// POLICY-009: integrity-only verification builds no certificate path, so a
 /// signer past its notAfter still verifies there, while a revocation-disabled
@@ -55,9 +46,10 @@ fn integrity_only_judges_no_certificate_time() {
         &["verify", "--integrity-only", "--time", "1800020000"],
     );
     expect_success(&output);
-    let signature = &output.json["results"][0]["signatures"][0];
-    assert_eq!(signature["chain_trusted"], false);
-    assert_eq!(signature["revocation_checked"], false);
+    let policy = &output.json["results"][0]["policy"];
+    assert_eq!(policy["trust"], "none");
+    assert_eq!(policy["revocation"], "none");
+    assert_eq!(output.json["results"][0]["signatures"][0]["verified"], true);
     let without_revocation = run_fixture("good-pe64.exe", AFTER_CERTIFICATE_EXPIRY);
     assert_eq!(
         without_revocation.failure().code,
@@ -66,7 +58,7 @@ fn integrity_only_judges_no_certificate_time() {
 }
 /// POLICY-008: a CRL supplied with `--no-revocation` is loaded but decides
 /// nothing: the CRL that revokes the signer in a trusted run leaves it
-/// verified, with `revocation_checked` false.
+/// verified, with `policy.revocation` `none`.
 #[test]
 fn a_crl_supplied_without_revocation_decides_nothing() {
     let revoked = run_fixture("good-pe64.exe", REVOKED);
@@ -74,15 +66,23 @@ fn a_crl_supplied_without_revocation_decides_nothing() {
         revoked.failure().code,
         rssig_engine::domain::ErrorCode::CertificateRevoked
     );
-    let output = run_fixture("good-pe64.exe", &[REVOKED, &["--no-revocation"]].concat());
+    let arguments = [REVOKED, &["--no-revocation"]].concat();
+    let output = run_fixture("good-pe64.exe", &arguments);
     expect_success(&output);
-    let signature = &output.json["results"][0]["signatures"][0];
-    assert_eq!(signature["chain_trusted"], true);
-    assert_eq!(signature["revocation_checked"], false);
-    assert_eq!(signature["trust"]["revocation"]["status"], "not_checked");
+    let policy = &output.json["results"][0]["policy"];
+    assert_eq!(policy["trust"], "roots");
+    assert_eq!(policy["revocation"], "none");
+    assert_eq!(output.json["results"][0]["signatures"][0]["verified"], true);
+    let verification = verify_library_as("good-pe64.exe", &arguments).unwrap();
+    let revocation = first_verified(&verification).path().unwrap().revocation();
+    assert_eq!(
+        revocation.status,
+        rssig_engine::domain::RevocationStatus::NotChecked
+    );
+    assert_eq!(revocation.method, None);
 }
-/// POLICY-011: a bundle member's signatures report the mode of the run as
-/// the bundle's own do.
+/// POLICY-011: a bundle member's answer reports the mode of the run as the
+/// bundle's own does.
 #[test]
 fn a_bundle_members_signatures_report_the_mode() {
     for (args, trusted, revocation) in [
@@ -94,10 +94,17 @@ fn a_bundle_members_signatures_report_the_mode() {
         expect_success(&output);
         let result = &output.json["results"][0];
         let member = &result["appx"]["bundle_packages"][0]["verification"];
-        for signature in [&result["signatures"][0], &member["signatures"][0]] {
-            assert_eq!(signature["chain_trusted"], trusted);
-            assert_eq!(signature["revocation_checked"], revocation);
-            assert_eq!(signature.get("trust").is_some(), trusted);
+        for answer in [result, member] {
+            let policy = &answer["policy"];
+            assert_eq!(policy["trust"], if trusted { "roots" } else { "none" });
+            assert_eq!(
+                policy["revocation"],
+                if revocation { "crl" } else { "none" }
+            );
+            let signature = &answer["signatures"][0];
+            assert_eq!(signature["verified"], true);
+            assert_eq!(signature.get("path").is_some(), trusted);
+            assert_eq!(signature.get("time").is_some(), trusted);
         }
     }
 }
@@ -175,5 +182,5 @@ fn a_trusted_batch_gives_a_repeated_input_the_same_result() {
     assert_eq!(results[2]["error"]["code"], "certificate_chain_invalid");
     assert_eq!(results[2]["error"]["stage"], "certificate_chain");
     assert_eq!(results[0], results[3]);
-    assert_eq!(results[0]["signatures"][0]["revocation_checked"], true);
+    assert_eq!(results[0]["policy"]["revocation"], "crl");
 }

@@ -74,8 +74,8 @@ fn a_pe_payload_that_is_no_der_object_is_a_certificate_table_fault() {
     assert_eq!(error.code, ErrorCode::InvalidCertificateTable);
     assert_eq!(error.stage, Stage::CertificateTable);
     let error = verify_pe(&bad, &VerifyOptions::integrity_only(1_800_000_000)).unwrap_err();
-    assert_eq!(error.code, ErrorCode::MalformedCms);
-    assert_eq!(error.stage, Stage::Cms);
+    assert_eq!(error.error().code, ErrorCode::MalformedCms);
+    assert_eq!(error.error().stage, Stage::Cms);
 }
 
 /// CAB permits up to seven zero bytes after its CMS object; NAVX permits no
@@ -120,7 +120,7 @@ fn a_cab_signature_takes_seven_zero_bytes_after_its_cms_and_no_eighth() {
         assert!(inspect::cab(&padded(zeros)).is_ok(), "{zeros}");
     }
     for error in [
-        verify_cab(&padded(8), &options).unwrap_err(),
+        verify_cab(&padded(8), &options).unwrap_err().into_error(),
         inspect::cab(&padded(8)).unwrap_err(),
     ] {
         assert_eq!(error.code, ErrorCode::MalformedCms);

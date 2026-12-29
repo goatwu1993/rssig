@@ -1,103 +1,125 @@
 //! In-process CLI regressions against committed MSI fixtures.
 use super::support::*;
-use rssig_engine::domain::DigestAlgorithm;
+use rssig_engine::domain::{DigestAlgorithm, PolicyRevocation, PolicyTrust};
 use serde_json::json;
 
 #[test]
 fn pe64() {
     let output = run_fixture("msi-good-pe64.msi", TRUSTED_NO_REVOCATION);
     expect_success(&output);
+    let verification = verify_library_as("msi-good-pe64.msi", TRUSTED_NO_REVOCATION).unwrap();
+    let verified = verification.verified().next().unwrap();
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(!signature.revocation_checked);
-    assert_eq!(signature.digest_algorithm, DigestAlgorithm::Sha256);
-    assert_eq!(signature.certificate.subject.common_names.len(), 1);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::None);
+    assert_eq!(signature.digest_algorithm, Some(DigestAlgorithm::Sha256));
+    assert_eq!(verified.signer().subject().common_names.len(), 1);
     assert_eq!(
-        signature.certificate.subject.common_names[0],
+        verified.signer().subject().common_names[0],
         "rssig test publisher"
     );
     assert_eq!(
-        signature
-            .certificate
-            .extended_key_usage
-            .as_ref()
+        verified
+            .signer()
+            .extended_key_usage()
+            .unwrap()
             .unwrap()
             .usages
             .len(),
         1
     );
     assert_eq!(
-        signature
-            .certificate
-            .extended_key_usage
-            .as_ref()
+        verified
+            .signer()
+            .extended_key_usage()
+            .unwrap()
             .unwrap()
             .usages[0]
             .oid,
         "1.3.6.1.5.5.7.3.3"
     );
     assert_eq!(
-        signature
-            .certificate
-            .extended_key_usage
-            .as_ref()
+        verified
+            .signer()
+            .extended_key_usage()
+            .unwrap()
             .unwrap()
             .usages[0]
             .name
             .map(|name| name.as_str()),
         Some("code_signing")
     );
-    assert_eq!(signature.trust.as_ref().unwrap().chain.len(), 2);
+    assert_eq!(verified.path().unwrap().certificates().len(), 2);
     assert_eq!(
-        signature.trust.as_ref().unwrap().chain[0]
-            .subject
+        verified.path().unwrap().certificates()[0]
+            .subject()
             .common_names
             .len(),
         1
     );
     assert_eq!(
-        signature.trust.as_ref().unwrap().chain[0]
-            .subject
+        verified.path().unwrap().certificates()[0]
+            .subject()
             .common_names[0],
         "rssig test publisher"
     );
     assert_eq!(
-        signature.trust.as_ref().unwrap().chain[1]
-            .subject
+        verified.path().unwrap().certificates()[1]
+            .subject()
             .common_names
             .len(),
         1
     );
     assert_eq!(
-        signature.trust.as_ref().unwrap().chain[1]
-            .subject
+        verified.path().unwrap().certificates()[1]
+            .subject()
             .common_names[0],
         "rssig test root"
     );
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().algorithm,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .package
+            .as_ref()
+            .unwrap()
+            .algorithm,
         DigestAlgorithm::Sha256
     );
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().expected,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .package
+            .as_ref()
+            .unwrap()
+            .value,
         "6613892dcd2f9bff6155defe44398120c1358c4fc45a6c2d799058a5654239f5"
     );
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().computed,
-        "6613892dcd2f9bff6155defe44398120c1358c4fc45a6c2d799058a5654239f5"
-    );
-    assert_eq!(
-        signature.extended_digest.as_ref().unwrap().algorithm,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .extended
+            .as_ref()
+            .unwrap()
+            .algorithm,
         DigestAlgorithm::Sha256
     );
     assert_eq!(
-        signature.extended_digest.as_ref().unwrap().expected,
-        "68512dac13784bb8786e1c30adf8f458d7b30421b0d1d9dcaf845026cb14bc9d"
-    );
-    assert_eq!(
-        signature.extended_digest.as_ref().unwrap().computed,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .extended
+            .as_ref()
+            .unwrap()
+            .value,
         "68512dac13784bb8786e1c30adf8f458d7b30421b0d1d9dcaf845026cb14bc9d"
     );
     assert_eq!(report.format.as_str(), "msi_authenticode");
@@ -108,10 +130,10 @@ fn integrity_only() {
     let output = run_fixture("msi-good-pe64.msi", INTEGRITY);
     expect_success(&output);
     let report = output.success();
-    let signature = &report.signatures[0];
+    assert!(report.signatures[0].verified);
     assert_eq!(report.signatures.len(), 1);
-    assert!(!signature.chain_trusted);
-    assert!(!signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::None);
+    assert_eq!(report.policy.revocation, PolicyRevocation::None);
     assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
@@ -130,30 +152,34 @@ fn nested_signatures() {
 fn current_crl() {
     let output = run_fixture("msi-good-pe64.msi", TRUSTED);
     expect_success(&output);
+    let verification = verify_library_as("msi-good-pe64.msi", TRUSTED).unwrap();
+    let verified = verification.verified().next().unwrap();
     let report = output.success();
-    let signature = &report.signatures[0];
+    assert!(report.signatures[0].verified);
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::Crl);
     assert!(matches!(
-        signature.trust.as_ref().unwrap().revocation.status,
+        verified.path().unwrap().revocation().status,
         rssig_engine::domain::RevocationStatus::Good
     ));
     assert_eq!(
-        signature
-            .trust
-            .as_ref()
+        verified
+            .path()
             .unwrap()
-            .revocation
+            .revocation()
             .method
             .map(|method| method.as_str()),
         Some("crl")
     );
-    assert_eq!(report.crls.len(), 1);
-    assert_eq!(report.crls[0].issuer.common_names.len(), 1);
-    assert_eq!(report.crls[0].issuer.common_names[0], "rssig test root");
-    assert_eq!(report.crls[0].this_update, 1799999900);
-    assert_eq!(report.crls[0].next_update, Some(1800001000));
+    assert_eq!(verification.crls().len(), 1);
+    assert_eq!(verification.crls()[0].issuer().common_names.len(), 1);
+    assert_eq!(
+        verification.crls()[0].issuer().common_names[0],
+        "rssig test root"
+    );
+    assert_eq!(verification.crls()[0].this_update(), 1799999900);
+    assert_eq!(verification.crls()[0].next_update(), Some(1800001000));
     assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
@@ -213,46 +239,43 @@ fn wrong_tsa_eku() {
 fn rfc3161() {
     let output = run_fixture("msi-good-rfc3161.msi", TRUSTED_NO_REVOCATION);
     expect_success(&output);
+    let verification = verify_library_as("msi-good-rfc3161.msi", TRUSTED_NO_REVOCATION).unwrap();
+    let verified = verification.verified().next().unwrap();
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert_eq!(signature.timestamp, Some(1800000000));
-    assert!(signature.chain_trusted);
     assert_eq!(
         signature
-            .timestamp_verification
+            .timestamp
             .as_ref()
-            .unwrap()
-            .kind
-            .as_str(),
+            .map(|timestamp| timestamp.signing_time),
+        Some(1800000000)
+    );
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(
+        signature.timestamp.as_ref().unwrap().kind.as_str(),
         "rfc3161"
     );
     assert_eq!(
-        signature
-            .timestamp_verification
-            .as_ref()
-            .unwrap()
-            .signing_time,
+        signature.timestamp.as_ref().unwrap().signing_time,
         1800000000
     );
     assert_eq!(
-        signature
-            .timestamp_verification
-            .as_ref()
+        verified
+            .timestamp()
             .unwrap()
-            .certificate
-            .subject
+            .signer()
+            .subject()
             .common_names
             .len(),
         1
     );
     assert_eq!(
-        signature
-            .timestamp_verification
-            .as_ref()
+        verified
+            .timestamp()
             .unwrap()
-            .certificate
-            .subject
+            .signer()
+            .subject()
             .common_names[0],
         "rssig test TSA"
     );
@@ -266,8 +289,14 @@ fn legacy_counter() {
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert_eq!(signature.timestamp, Some(1800000000));
-    assert!(signature.chain_trusted);
+    assert_eq!(
+        signature
+            .timestamp
+            .as_ref()
+            .map(|timestamp| timestamp.signing_time),
+        Some(1800000000)
+    );
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
     assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
@@ -291,8 +320,14 @@ fn expired_with_rfc3161() {
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert_eq!(signature.timestamp, Some(1800000000));
-    assert!(signature.chain_trusted);
+    assert_eq!(
+        signature
+            .timestamp
+            .as_ref()
+            .map(|timestamp| timestamp.signing_time),
+        Some(1800000000)
+    );
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
     assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
@@ -303,8 +338,14 @@ fn expired_with_counter() {
     let report = output.success();
     let signature = &report.signatures[0];
     assert_eq!(report.signatures.len(), 1);
-    assert_eq!(signature.timestamp, Some(1800000000));
-    assert!(signature.chain_trusted);
+    assert_eq!(
+        signature
+            .timestamp
+            .as_ref()
+            .map(|timestamp| timestamp.signing_time),
+        Some(1800000000)
+    );
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
     assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
@@ -675,10 +716,10 @@ fn intermediate_current_crls() {
     let output = run_fixture("msi-good-intermediate.msi", INTERMEDIATE_CRLS);
     expect_success(&output);
     let report = output.success();
-    let signature = &report.signatures[0];
+    assert!(report.signatures[0].verified);
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::Crl);
     assert_eq!(report.format.as_str(), "msi_authenticode");
 }
 
@@ -1098,10 +1139,17 @@ fn good_legacy() {
     let signature = &report.signatures[0];
     assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::Crl);
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().algorithm,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .package
+            .as_ref()
+            .unwrap()
+            .algorithm,
         DigestAlgorithm::Sha256
     );
 }
@@ -1114,10 +1162,17 @@ fn good_v4() {
     let signature = &report.signatures[0];
     assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::Crl);
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().algorithm,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .package
+            .as_ref()
+            .unwrap()
+            .algorithm,
         DigestAlgorithm::Sha256
     );
 }
@@ -1130,10 +1185,17 @@ fn good_sha384() {
     let signature = &report.signatures[0];
     assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::Crl);
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().algorithm,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .package
+            .as_ref()
+            .unwrap()
+            .algorithm,
         DigestAlgorithm::Sha384
     );
 }
@@ -1146,10 +1208,17 @@ fn good_sha512() {
     let signature = &report.signatures[0];
     assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
-    assert!(signature.chain_trusted);
-    assert!(signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::Roots);
+    assert_eq!(report.policy.revocation, PolicyRevocation::Crl);
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().algorithm,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .package
+            .as_ref()
+            .unwrap()
+            .algorithm,
         DigestAlgorithm::Sha512
     );
 }
@@ -1163,7 +1232,14 @@ fn sha1_explicit_opt_in() {
     assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().algorithm,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .package
+            .as_ref()
+            .unwrap()
+            .algorithm,
         DigestAlgorithm::Sha1
     );
 }
@@ -1197,18 +1273,28 @@ fn independent_jsign() {
     let signature = &report.signatures[0];
     assert_eq!(report.format.as_str(), "msi_authenticode");
     assert_eq!(report.signatures.len(), 1);
-    assert!(!signature.chain_trusted);
-    assert!(!signature.revocation_checked);
+    assert_eq!(report.policy.trust, PolicyTrust::None);
+    assert_eq!(report.policy.revocation, PolicyRevocation::None);
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().algorithm,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .package
+            .as_ref()
+            .unwrap()
+            .algorithm,
         DigestAlgorithm::Sha256
     );
     assert_eq!(
-        signature.package_digest.as_ref().unwrap().expected,
-        "9790a1dbf5efb7c35e96ebd247edfc5533909e11c7e49dd62f38ebc708f14eac"
-    );
-    assert_eq!(
-        signature.package_digest.as_ref().unwrap().computed,
+        signature
+            .digests
+            .as_ref()
+            .unwrap()
+            .package
+            .as_ref()
+            .unwrap()
+            .value,
         "9790a1dbf5efb7c35e96ebd247edfc5533909e11c7e49dd62f38ebc708f14eac"
     );
 }

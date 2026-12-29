@@ -151,28 +151,31 @@ mod tests {
                 crate::verify_powershell(&b, &options).unwrap(),
             ] {
                 assert_eq!(report.format.as_str(), "powershell_authenticode");
-                let s = &report.signatures[0];
-                let digest = s.script_digest.as_ref().unwrap();
-                assert_eq!(digest.expected, digest.computed);
+                let s = report.signatures[0].result().unwrap();
+                // A verified signature gives the one value the signed and
+                // the computed digest share.
+                let digest = s.digests().script.as_ref().unwrap();
+                assert_eq!(digest.value.len(), 64);
                 assert!(
-                    s.image_digest.is_none()
-                        && s.package_digest.is_none()
-                        && s.extended_digest.is_none()
+                    s.digests().image.is_none()
+                        && s.digests().package.is_none()
+                        && s.digests().extended.is_none()
                 );
-                let json = serde_json::to_value(report).unwrap();
-                assert!(json["signatures"][0].get("script_digest").is_some());
-                assert!(json["signatures"][0].get("image_digest").is_none());
+                let json = serde_json::to_value(report.answer(crate::Include::none())).unwrap();
+                assert!(json.pointer("/signatures/0/digests/script").is_some());
+                assert!(json.pointer("/signatures/0/digests/image").is_none());
             }
         }
-        let error =
-            crate::verify_powershell(&fixture("unsigned-powershell.ps1"), &options).unwrap_err();
+        let error = crate::verify_powershell(&fixture("unsigned-powershell.ps1"), &options)
+            .unwrap_err()
+            .into_error();
         assert_eq!(error.code, ErrorCode::Unsigned);
         assert_eq!(error.stage, Stage::Powershell);
         let json = serde_json::to_value(error).unwrap();
         assert_eq!(json["code"], "unsigned");
         assert_eq!(json["stage"], "powershell");
-        let json =
-            serde_json::to_value(crate::verify_powershell(b"\xff", &options).unwrap_err()).unwrap();
+        let rejection = crate::verify_powershell(b"\xff", &options).unwrap_err();
+        let json = serde_json::to_value(rejection.error()).unwrap();
         assert_eq!(json["code"], "invalid_powershell");
         assert_eq!(json["stage"], "powershell");
         assert!(has_extension(Path::new("X.PS1")));
@@ -285,27 +288,27 @@ mod xml_tests {
                 crate::verify_powershell_xml(&bytes, &options).unwrap(),
             ] {
                 assert_eq!(report.format.as_str(), "powershell_xml_authenticode");
-                let value = serde_json::to_value(report).unwrap();
-                let signature = &value["signatures"][0];
-                assert!(signature.get("script_digest").is_some());
-                for field in ["image_digest", "package_digest", "extended_digest"] {
-                    assert!(signature.get(field).is_none());
+                let value = serde_json::to_value(report.answer(crate::Include::none())).unwrap();
+                let digests = &value["signatures"][0]["digests"];
+                assert!(digests.get("script").is_some());
+                for field in ["image", "package", "extended"] {
+                    assert!(digests.get(field).is_none());
                 }
                 assert!(value.get("rdp").is_none());
-                let roundtrip: crate::VerificationBundle =
+                let roundtrip: crate::domain::Answer =
                     serde_json::from_value(value.clone()).unwrap();
                 assert_eq!(serde_json::to_value(roundtrip).unwrap(), value);
             }
         }
-        let error =
-            crate::verify_powershell_xml(&fixture("unsigned.ps1xml"), &options).unwrap_err();
+        let error = crate::verify_powershell_xml(&fixture("unsigned.ps1xml"), &options)
+            .unwrap_err()
+            .into_error();
         assert_eq!(error.code, ErrorCode::Unsigned);
         assert_eq!(error.stage, Stage::Powershell);
-        let value = serde_json::to_value(
+        let rejection =
             crate::verify_powershell_xml(&fixture("bad-psxml-ambiguous-utf8.ps1xml"), &options)
-                .unwrap_err(),
-        )
-        .unwrap();
+                .unwrap_err();
+        let value = serde_json::to_value(rejection.error()).unwrap();
         assert_eq!(value["code"], "invalid_powershell");
         assert_eq!(value["stage"], "powershell");
     }

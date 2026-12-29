@@ -405,15 +405,16 @@ fn the_count_of_crl_signature_checks_ends_an_rdp_signers_usages() {
         assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
         assert_eq!(error.details["resource"], "crl_signature_checks");
         // A signature's own failure would list the outcomes under `any`.
-        assert!(error.signature_outcomes.is_none());
+        assert!(error.signatures.is_none());
         assert_eq!(searches, 1);
     }
     // Within the count the first usage verifies, and alone the second does.
     for (usages, crls) in [(&both[..], 1), (&both[1..], 1_024)] {
         let (result, searches) = verified(usages, crls, All);
-        let trust = result.unwrap().signatures.remove(0).trust.unwrap();
+        let verification = result.unwrap();
+        let path = verification.verified().next().unwrap().path().unwrap();
         let usage = ObjectIdentifier::from_bytes(usages[0]).unwrap();
-        assert_eq!(trust.required_eku.oid, usage.to_string());
+        assert_eq!(path.required_eku().oid, usage.to_string());
         assert_eq!(searches, 1);
     }
 }

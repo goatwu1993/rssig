@@ -1,7 +1,10 @@
 #![cfg(feature = "verify-core")]
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
-use rssig_engine::{TrustStore, VerifyOptions};
+use rssig_engine::{
+    Include, TrustStore, VerifyOptions,
+    domain::{PolicyRevocation, PolicyTrust},
+};
 #[test]
 fn core_checks_trust_revocation_and_integrity() {
     let mut trust = TrustStore::default();
@@ -17,30 +20,34 @@ fn core_checks_trust_revocation_and_integrity() {
         &options,
     )
     .unwrap();
-    let json = serde_json::to_value(report).unwrap();
-    assert_eq!(json["signatures"][0]["chain_trusted"], true);
-    assert_eq!(json["signatures"][0]["revocation_checked"], true);
-    // TIME-013: a successful report always states `lifetime_signing`, so a
-    // report without it is not one rssig writes and does not read back.
-    assert_eq!(json["signatures"][0]["trust"]["lifetime_signing"], false);
+    let json = serde_json::to_value(report.answer(Include::none())).unwrap();
+    assert_eq!(json["policy"]["trust"], "roots");
+    assert_eq!(json["policy"]["revocation"], "crl");
+    assert_eq!(json["signatures"][0]["verified"], true);
+    // TIME-013: a path always states whether its signer has the
+    // lifetime-signing EKU, and an answer what gave the time the path was
+    // judged at, so an answer without it is not one rssig writes and does
+    // not read back.
+    let path = report.signatures()[0].result().unwrap().path().unwrap();
+    assert!(!path.lifetime_signing());
+    assert_eq!(json["signatures"][0]["time"]["from"], "validation_time");
+    serde_json::from_value::<rssig_engine::domain::Answer>(json.clone()).unwrap();
     let mut missing = json.clone();
-    missing["signatures"][0]["trust"]
+    missing["signatures"][0]["time"]
         .as_object_mut()
         .unwrap()
-        .remove("lifetime_signing");
-    let error = serde_json::from_value::<rssig_engine::domain::VerificationBundle>(missing)
+        .remove("from");
+    let error = serde_json::from_value::<rssig_engine::domain::Answer>(missing)
         .unwrap_err()
         .to_string();
-    assert!(
-        error.contains("missing field `lifetime_signing`"),
-        "{error}"
-    );
+    assert!(error.contains("missing field `from`"), "{error}");
     assert_eq!(
         rssig_engine::verify(
             include_bytes!("../../tests/fixtures/bad-image-digest.exe"),
             &options
         )
         .unwrap_err()
+        .error()
         .code,
         rssig_engine::domain::ErrorCode::ImageDigestMismatch
     );
@@ -83,20 +90,23 @@ fn core_formats_and_timestamps_use_configured_trust() {
         ),
     ] {
         let report = rssig_engine::verify(bytes, &options).unwrap();
-        assert_eq!(report.format.as_str(), format);
-        assert!(report.signatures[0].chain_trusted);
-        assert!(report.signatures[0].revocation_checked);
+        assert_eq!(report.format().as_str(), format);
+        assert_eq!(report.policy().trust, PolicyTrust::Roots);
+        assert_eq!(report.policy().revocation, PolicyRevocation::Crl);
+        let path = report.signatures()[0].result().unwrap().path().unwrap();
+        assert_eq!(
+            path.revocation().status,
+            rssig_engine::domain::RevocationStatus::Good
+        );
     }
     for bytes in [
         include_bytes!("../../tests/fixtures/good-rfc3161.exe").as_slice(),
         include_bytes!("../../tests/fixtures/good-countersignature.exe").as_slice(),
     ] {
         let report = rssig_engine::verify(bytes, &options).unwrap();
-        let timestamp = report.signatures[0]
-            .timestamp_verification
-            .as_ref()
-            .unwrap();
-        assert!(!timestamp.trust.as_ref().unwrap().chain.is_empty());
+        let signature = report.signatures()[0].result().unwrap();
+        let timestamp = signature.timestamp().unwrap();
+        assert!(!timestamp.path().unwrap().certificates().is_empty());
     }
     let bad = rssig_engine::verify(
         include_bytes!("../../tests/fixtures/bad-timestamp-imprint.exe"),
@@ -104,7 +114,7 @@ fn core_formats_and_timestamps_use_configured_trust() {
     )
     .unwrap_err();
     assert_eq!(
-        bad.code,
+        bad.error().code,
         rssig_engine::domain::ErrorCode::TimestampImprintMismatch
     );
     let mut revoked = TrustStore::default();
@@ -120,6 +130,7 @@ fn core_formats_and_timestamps_use_configured_trust() {
             &VerifyOptions::trusted(&revoked, 1800000000)
         )
         .unwrap_err()
+        .error()
         .code,
         rssig_engine::domain::ErrorCode::CertificateRevoked
     );
@@ -132,7 +143,8 @@ fn disabled_package_adapter_fails_closed() {
         include_bytes!("../../tests/fixtures/good.msix"),
         &VerifyOptions::integrity_only(1800000000),
     )
-    .unwrap_err();
+    .unwrap_err()
+    .into_error();
     assert_eq!(error.code, rssig_engine::domain::ErrorCode::Configuration);
     assert_eq!(error.stage, rssig_engine::domain::Stage::Configuration);
 }

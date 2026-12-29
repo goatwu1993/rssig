@@ -221,7 +221,7 @@ fn an_attribute_sits_only_where_rfc_5652_allows_it() {
     any.extend(["--signatures", "any"]);
     let out = run_fixture(file, &any);
     assert_eq!(out.exit_code, 0, "{}", out.json);
-    let outcomes = &out.json["results"][0]["signature_outcomes"];
+    let outcomes = &out.json["results"][0]["signatures"];
     assert_eq!(outcomes[0]["verified"], false, "{outcomes}");
     assert_eq!(outcomes[0]["error"]["code"], "invalid_signature");
     assert!(
@@ -263,7 +263,7 @@ fn an_attribute_sits_only_where_rfc_5652_allows_it() {
     );
     let out = run_fixture(file, &any);
     assert_eq!(out.exit_code, 0, "{}", out.json);
-    let outcomes = &out.json["results"][0]["signature_outcomes"];
+    let outcomes = &out.json["results"][0]["signatures"];
     assert_eq!(outcomes[0]["verified"], true, "{outcomes}");
     assert_eq!(outcomes[1]["nested_depth"], 1, "{outcomes}");
     assert_eq!(outcomes[1]["error"]["code"], "invalid_signature");
@@ -310,15 +310,18 @@ fn legacy_countersignature_content_type() {
         assert_eq!(out.exit_code, 0, "{file} {flag}: {}", out.json);
         let result = &out.json["results"][0];
         assert_eq!(
-            result["allow_countersignature_content_type"], flag,
+            result["policy"]["allow_countersignature_content_type"], flag,
             "{file}"
         );
         let signature = &result["signatures"][0];
         assert_eq!(
-            signature["timestamp_verification"]["kind"], "pkcs9_countersignature",
+            signature["timestamp"]["kind"], "pkcs9_countersignature",
             "{file}"
         );
-        assert_eq!(signature["timestamp"], 1_800_000_000u64, "{file}");
+        assert_eq!(
+            signature["timestamp"]["signing_time"], 1_800_000_000u64,
+            "{file}"
+        );
     }
     for (file, flag, detail, reason) in [
         (
@@ -407,7 +410,7 @@ fn legacy_countersignature_signing_time() {
     for flag in [false, true] {
         let out = run_fixture("good-countersignature.exe", &args(flag));
         assert_eq!(out.exit_code, 0, "{flag}: {}", out.json);
-        let verification = &out.json["results"][0]["signatures"][0]["timestamp_verification"];
+        let verification = &out.json["results"][0]["signatures"][0]["timestamp"];
         assert_eq!(verification["kind"], "pkcs9_countersignature");
         assert_eq!(verification["signing_time"], 1_800_000_000u64);
     }
@@ -482,7 +485,7 @@ fn legacy_countersignature_signing_time() {
     ] {
         let out = run_fixture(file, &args);
         assert_eq!(out.exit_code, 0, "{file}: {}", out.json);
-        let verification = &out.json["results"][0]["signatures"][0]["timestamp_verification"];
+        let verification = &out.json["results"][0]["signatures"][0]["timestamp"];
         assert_eq!(verification["signing_time"], time, "{file}");
         assert!(verification.get("fractional_seconds").is_none(), "{file}");
     }
@@ -526,14 +529,16 @@ fn another_signers_signing_time_is_not_read() {
         );
         assert_eq!(out.exit_code, 0, "{file}: {}", out.json);
         let signature = &out.json["results"][0]["signatures"][0];
+        assert_eq!(signature["verified"], true, "{file}");
+        let stamped = signature.get("timestamp");
         assert_eq!(
-            signature.get("timestamp").and_then(|time| time.as_u64()),
+            stamped.and_then(|stamped| stamped["signing_time"].as_u64()),
             timestamp,
             "{file}"
         );
-        if timestamp.is_some() {
-            let verification = &signature["timestamp_verification"];
-            assert!(verification.get("fractional_seconds").is_none(), "{file}");
+        assert_eq!(stamped.is_some(), timestamp.is_some(), "{file}");
+        if let Some(stamped) = stamped {
+            assert!(stamped.get("fractional_seconds").is_none(), "{file}");
         }
     }
 }
@@ -591,15 +596,15 @@ fn a_signing_time_holds_one_value_in_every_signer() {
         any.extend(["--signatures", "any"]);
         let out = run_fixture(nested, &any);
         assert_eq!(out.exit_code, 0, "{}", out.json);
-        let outcomes = &out.json["results"][0]["signature_outcomes"];
-        assert_eq!(outcomes[0]["verified"], true, "{outcomes}");
-        assert_eq!(outcomes[1]["error"]["code"], "invalid_signature");
+        let signatures = &out.json["results"][0]["signatures"];
+        assert_eq!(signatures[0]["verified"], true, "{signatures}");
+        assert_eq!(signatures[1]["error"]["code"], "invalid_signature");
         assert!(
-            outcomes[1]["error"]["detail"]
+            signatures[1]["error"]["detail"]
                 .as_str()
                 .unwrap()
                 .contains(DETAIL),
-            "{outcomes}"
+            "{signatures}"
         );
     }
 }
@@ -748,10 +753,11 @@ fn an_authenticode_signature_names_its_signers_digest_algorithm_alone() {
     rejects(nested, &with(&["--signatures", "all"]), listed);
     let any = run_fixture(nested, &with(&["--signatures", "any"]));
     assert_eq!(any.exit_code, 0);
-    let verified = any.success();
-    assert_eq!(verified.signatures.len(), 1);
-    assert_eq!(verified.signatures[0].nested_depth, 0);
-    let outcome = &verified.signature_outcomes[1];
+    let answer = any.success();
+    let verified: Vec<_> = answer.signatures.iter().filter(|s| s.verified).collect();
+    assert_eq!(verified.len(), 1);
+    assert_eq!(verified[0].nested_depth, 0);
+    let outcome = &answer.signatures[1];
     assert_eq!((outcome.nested_depth, outcome.verified), (1, false));
     let error = outcome.error.as_ref().unwrap();
     assert_eq!(
@@ -895,8 +901,7 @@ fn an_authenticode_signed_data_has_version_1() {
                 "{input}"
             );
             assert!(error.details.is_empty(), "{input}: {:?}", error.details);
-            assert!(error.signature_policy.is_none(), "{input}");
-            assert!(error.signature_outcomes.is_none(), "{input}");
+            assert!(output.rejected().signatures.is_none(), "{input}");
         }
     }
     // An MSIX bundle's own signature, and its member's (named in
@@ -935,7 +940,7 @@ fn an_authenticode_signed_data_has_version_1() {
                 "{input}"
             );
             assert_eq!(serde_json::json!(error.details), details, "{input}");
-            assert!(error.signature_outcomes.is_none(), "{input}");
+            assert!(output.rejected().signatures.is_none(), "{input}");
         }
     }
     // Nested: the primary is version 1 and verifies; the nested signature's
@@ -956,12 +961,13 @@ fn an_authenticode_signed_data_has_version_1() {
         );
         assert!(error.details.is_empty(), "{input}");
         assert_eq!(
-            error.signature_policy,
-            Some(rssig_engine::SignaturePolicy::All),
+            output.rejected().policy.as_ref().unwrap().signatures,
+            rssig_engine::SignaturePolicy::All,
             "{input}"
         );
-        let outcomes: Vec<_> = error
-            .signature_outcomes
+        let outcomes: Vec<_> = output
+            .rejected()
+            .signatures
             .as_ref()
             .unwrap()
             .iter()
@@ -971,9 +977,10 @@ fn an_authenticode_signed_data_has_version_1() {
         let output = run_fixture(input, &any);
         expect_success(&output);
         let result = output.success();
-        assert_eq!(result.signatures.len(), 1, "{input}");
+        let verified = result.signatures.iter().filter(|s| s.verified);
+        assert_eq!(verified.count(), 1, "{input}");
         let outcomes: Vec<_> = result
-            .signature_outcomes
+            .signatures
             .iter()
             .map(|o| (o.nested_depth, o.error.as_ref().map(|e| (e.code, e.stage))))
             .collect();
@@ -1018,7 +1025,7 @@ fn an_attribute_read_only_when_unsigned_is_ignored_when_signed() {
         let signatures = out.json["results"][0]["signatures"].as_array().unwrap();
         assert_eq!(signatures.len(), 1, "{file}: {}", out.json);
         assert_eq!(
-            signatures[0]["timestamp_verification"]["kind"].as_str(),
+            signatures[0]["timestamp"]["kind"].as_str(),
             timestamp,
             "{file}: {}",
             out.json
@@ -1039,7 +1046,7 @@ fn an_attribute_read_only_when_unsigned_is_ignored_when_signed() {
             result["error"]["code"], "content_digest_mismatch",
             "{file}: {result}"
         );
-        let outcomes = result["error"]["signature_outcomes"].as_array().unwrap();
+        let outcomes = result["signatures"].as_array().unwrap();
         assert_eq!(outcomes.len(), 1, "{file}: {result}");
     }
 }

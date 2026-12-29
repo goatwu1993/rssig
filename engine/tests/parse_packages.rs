@@ -218,13 +218,18 @@ mod appx {
 }
 
 #[cfg(feature = "verify")]
+#[path = "common/whole.rs"]
+mod whole;
+
+#[cfg(feature = "verify")]
 mod verification {
+    use crate::whole::Whole;
     use rssig_engine::{
         TrustStore, VerifyOptions,
+        domain::PolicyTrust,
         parse::{Appx, Msi},
         verify_parsed_appx, verify_parsed_msi,
     };
-    use serde_json::to_value;
 
     #[test]
     fn parsed_msi_can_be_reused_across_integrity_and_trusted_policies() {
@@ -257,8 +262,8 @@ mod verification {
                 };
                 let actual = verify_parsed_msi(&mut package, &options).unwrap();
                 assert_eq!(
-                    to_value(actual).unwrap(),
-                    to_value(rssig_engine::verify_msi(bytes, &options).unwrap()).unwrap()
+                    actual.whole(),
+                    rssig_engine::verify_msi(bytes, &options).unwrap().whole()
                 );
             }
             assert_eq!(package.signature(), signature);
@@ -299,8 +304,8 @@ mod verification {
                 };
                 let actual = verify_parsed_appx(&package, &options).unwrap();
                 assert_eq!(
-                    to_value(actual).unwrap(),
-                    to_value(rssig_engine::verify_appx(bytes, &options).unwrap()).unwrap()
+                    actual.whole(),
+                    rssig_engine::verify_appx(bytes, &options).unwrap().whole()
                 );
             }
             for (before, after) in inputs.iter().zip(package.digest_inputs().unwrap()) {
@@ -326,11 +331,12 @@ mod verification {
             include_bytes!("../../tests/fixtures/msp-independent-jsign.msp").as_slice(),
         ] {
             let mut parsed = Msi::parse(bytes).unwrap();
-            let expected = to_value(rssig_engine::verify_msi(bytes, &options).unwrap()).unwrap();
+            let expected = rssig_engine::verify_msi(bytes, &options).unwrap().whole();
             for _ in 0..2 {
                 let result = verify_parsed_msi(&mut parsed, &options).unwrap();
-                assert!(!result.signatures[0].chain_trusted);
-                assert_eq!(to_value(result).unwrap(), expected);
+                assert_eq!(result.policy().trust, PolicyTrust::None);
+                assert!(result.signatures()[0].result().unwrap().path().is_none());
+                assert_eq!(result.whole(), expected);
             }
         }
     }
@@ -352,11 +358,14 @@ mod verification {
             include_bytes!("../../tests/fixtures/msi-bad-legacy-stream.msi").as_slice(),
         ] {
             let mut package = Msi::parse(bytes).unwrap();
-            let expected =
-                to_value(rssig_engine::verify_msi(bytes, &options).unwrap_err()).unwrap();
+            let expected = rssig_engine::verify_msi(bytes, &options)
+                .unwrap_err()
+                .whole();
             for _ in 0..2 {
                 assert_eq!(
-                    to_value(verify_parsed_msi(&mut package, &options).unwrap_err()).unwrap(),
+                    verify_parsed_msi(&mut package, &options)
+                        .unwrap_err()
+                        .whole(),
                     expected
                 );
             }
@@ -370,11 +379,12 @@ mod verification {
                 .as_slice(),
         ] {
             let package = Appx::parse(bytes).unwrap();
-            let expected =
-                to_value(rssig_engine::verify_appx(bytes, &options).unwrap_err()).unwrap();
+            let expected = rssig_engine::verify_appx(bytes, &options)
+                .unwrap_err()
+                .whole();
             for _ in 0..2 {
                 assert_eq!(
-                    to_value(verify_parsed_appx(&package, &options).unwrap_err()).unwrap(),
+                    verify_parsed_appx(&package, &options).unwrap_err().whole(),
                     expected
                 );
             }

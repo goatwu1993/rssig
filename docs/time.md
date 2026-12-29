@@ -355,8 +355,8 @@ keyCompromise, cACompromise, aACompromise, certificateHold and
 privilegeWithdrawn, and a listing at or before the token's time. The TSA's
 intermediates are judged as before: any current listing of one revokes the
 TSA's chain (TIME-007), so the token is rejected as `certificate_revoked`.
-An accepted token's
-`timestamp_verification.trust.revocation.revoked_after_signing` names the
+The signature's warning `revoked_after_signing`, with `path` `timestamp`,
+names an accepted token's
 discounted listing, its `reason` `unspecified` included, as
 [TIME-016](#time-016-an-accepted-result-names-the-newest-listing-time-015-discounted)
 names the signer's.
@@ -580,9 +580,10 @@ so neither error has a form without it, and the free-text
 `certificate_report_error` detail does not exist (TIME-T006). A signing-time
 message and certificate are attached only when the surviving path-builder
 error carries that certificate's notBefore at the signing time; otherwise the
-generic chain error is reported. Successful reports set
-`TrustReport.lifetime_signing` and `validation_time`, and a report without
-`lifetime_signing` does not deserialize.
+generic chain error is reported. An accepted path states both,
+`CertificatePath::lifetime_signing` and `CertificatePath::validation_time`;
+an answer prints the time as `time.at` with `time.from` (`timestamp` or
+`validation_time`), and one whose `time` has no `from` does not deserialize.
 
 On "not valid at the signing time", `validation_time` is the validation time
 and `signing_time` the instant the certificate was not valid at;
@@ -625,7 +626,9 @@ signer's own path carries both (TIME-010).
 
 - **Status:** Decided
 - **Decided by:** written choice, kept as a decision in TIME-T002; the field
-  made required with the owner's approval in PR #96 (TIME-T009); the
+  `lifetime_signing` of a result made required with the owner's approval in
+  PR #96 (TIME-T009), and `time.from`, which states the same of an answer,
+  required in its place, decided without asking in LIMIT-T043; the
   signing-time details, the builder's errors and the TSA's CRL errors
   stated in TIME-T008, PR #267; the CRL-008 rejection's lifetime details,
   decided without asking (AGENTS.md, "Ask the owner first") in TIME-T014,
@@ -659,7 +662,7 @@ signer's own path carries both (TIME-010).
   `time_ambiguous_issuer_keys_keeps_the_lifetime_signing_details` and
   `time_leaf_fraction_after_not_after_is_expired` among them; the last pins
   the fractional-expiry error's four details), and the
-  required field by `core_checks_trust_revocation_and_integrity` in
+  required `from` by `core_checks_trust_revocation_and_integrity` in
   `engine/tests/verification_core.rs`. That `certificate` is always present
   is guarded by `a_failure_names_its_certificates_and_builds_no_report`
   (`engine/src/tests/failure_certificates.rs`).
@@ -702,10 +705,10 @@ so is a path that only lacks a CRL. All outcomes reject.
 ### TIME-016: An accepted result names the newest listing TIME-015 discounted
 
 When TIME-015 discounts the listings of the signer of the accepted path,
-or TIME-017 those of the TSA of an accepted token, that path's trust report
-(the timestamp's, `timestamp_verification.trust`, for a TSA) names one in
-`revocation.revoked_after_signing`: the
-certificate's SHA-256, the SHA-256 of the CRL, and the first entry's
+or TIME-017 those of the TSA of an accepted token, the signature's warning
+`revoked_after_signing` names one, with its `path` (`signer`, or `timestamp`
+for a TSA): the certificate's SHA-256 (`certificate_sha256`), the CRL's
+(`crl_sha256`), and the first entry's
 `revocation_time` (its revocationDate), `invalidity_time` (its
 invalidityDate, left out when it has none) and `reason`
 (`affiliation_changed`, `superseded` or `cessation_of_operation`, and for a
@@ -714,8 +717,8 @@ the newest discounted listing at least as new as the deciding CRL, the
 smallest encoding of equally new ones (as CRL-059 names a revoking CRL), and
 a warning is logged for it. Another discounted listing as new as the deciding
 CRL is logged as discounted too; an older one did not decide and is logged as
-such ("do not decide"), as an ignored listing is. The member is left
-out when no listing is named.
+such ("do not decide"), as an ignored listing is. There is no such
+warning when no listing is named.
 
 - **Status:** Observed
 - **Decided by:** —

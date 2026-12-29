@@ -6,10 +6,12 @@ fn expect_xml(output: &Output) {
         output.success().format.as_str(),
         "powershell_xml_authenticode"
     );
-    for signature in &output.success().signatures {
-        let digest = signature.script_digest.as_ref().unwrap();
-        assert_eq!(digest.expected, digest.computed);
-        assert!(signature.image_digest.is_none() && signature.package_digest.is_none());
+    let signatures = &output.success().signatures;
+    for signature in signatures.iter().filter(|s| s.verified) {
+        // A verified signature's digest is the file's: one value.
+        let digests = signature.digests.as_ref().unwrap();
+        assert!(digests.script.is_some());
+        assert!(digests.image.is_none() && digests.package.is_none());
     }
     assert!(output.json["results"][0].get("rdp").is_none());
 }

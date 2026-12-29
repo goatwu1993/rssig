@@ -342,7 +342,7 @@ fn each_cms_018_fixture_breaks_only_its_digest_algorithms() {
     let accepts = |name: &str, bytes: &[u8], format: Format, options| {
         let report = verify(bytes, format, options)
             .unwrap_or_else(|error| panic!("{name} without its fault: {error:?}"));
-        report.signatures.len()
+        report.verified().count()
     };
     type Cms = fn(&[u8]) -> Vec<u8>;
     let cases: [(&str, Cms, Cms, &str); 2] = [

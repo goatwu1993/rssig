@@ -135,7 +135,8 @@ fn the_documented_verification_states_match_the_output() {
             let pointer = row[0].trim_matches('`');
             check(state, pointer, &row[column + 1], output.pointer(pointer));
         }
-        // Every signature shows the state, and every timestamp its trust.
+        // Every signature shows the state, and every timestamp's path
+        // follows it.
         // `parse` reports no state per signature: it lists nested ones under
         // `inspection`, and every row it would check here is absent.
         if *state == "parse-only" {
@@ -146,7 +147,7 @@ fn the_documented_verification_states_match_the_output() {
         assert!(signatures.len() > 1, "{SIGNATURES} has a nested signature");
         let timestamped = signatures
             .iter()
-            .filter(|s| s.get("timestamp_verification").is_some())
+            .filter(|s| s.get("timestamp").is_some())
             .count();
         assert!(timestamped > 0, "{SIGNATURES} has a timestamp");
         for row in &rows[1..] {
@@ -158,8 +159,8 @@ fn the_documented_verification_states_match_the_output() {
                 let here = format!("{SIGNATURES} signature {at} {member}");
                 check(state, &here, &row[column + 1], signature.pointer(member));
                 // A signature without a timestamp has none to check.
-                let timestamp = signature.get("timestamp_verification");
-                if let (true, Some(timestamp)) = (member.starts_with("/trust"), timestamp) {
+                let timestamp = signature.get("timestamp");
+                if let (true, Some(timestamp)) = (member.starts_with("/path"), timestamp) {
                     let here = format!("{SIGNATURES} signature {at} timestamp {member}");
                     check(state, &here, &row[column + 1], timestamp.pointer(member));
                 }

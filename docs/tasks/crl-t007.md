@@ -23,8 +23,4 @@ or has unknown status (`crl-013-ca-crl-dp-user-scope-excludes-issuer`), so
 the error does not identify the affected certificate; no test asserts it.
 `details.reason` values are string literals in `engine/src/trust.rs` and its modules under `engine/src/trust/`, documented in
 `docs/problems.md` but not a Serde domain enum in `engine/src/domain.rs` and not
-enumerated in `tests/cases.schema.json`. `details.crl` is attached with
-`CrlReport::parse(..).ok()` on the AKI, scope and unsupported-feature paths
-(null if the report parser fails) but with `?` on the nextUpdate and
-freshness paths (a report-parse error replaces the typed error); make them
-consistent.
+enumerated in `tests/cases.schema.json`.

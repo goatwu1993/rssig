@@ -33,12 +33,14 @@ SHA-256/384/512 are supported; SHA-1 requires `--allow-sha1`. Signature algorith
 nested signatures, RFC 3161 and PKCS#9 timestamps, certificate trust, and local
 CRL checks use the shared verifier and its documented restrictions.
 
-JSON uses `format: "navx_authenticode"`, `package_digest` on each signature,
-and no `image_digest`. Malformed envelopes report `invalid_navx` at stage
+JSON uses `format: "navx_authenticode"`, `digests.package` (`algorithm` and
+`value`) on each verified signature, and no `digests.image`. Malformed envelopes report `invalid_navx` at stage
 `navx`. A changed payload or header reports `navx_digest_mismatch` at stage
 `package_digest`, including `details.digest` with algorithm, expected, and
 computed values. Integrity-only verification explicitly leaves chain trust and
-revocation unchecked. Embedded certificates never become trusted roots.
+revocation unchecked: the result's `policy` has `trust: "none"` and
+`revocation: "none"`, and its `warnings` hold `trust_not_checked` and
+`revocation_not_checked`. Embedded certificates never become trusted roots.
 
 ## The UUID in Microsoft's files
 

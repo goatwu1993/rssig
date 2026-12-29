@@ -257,21 +257,25 @@ mod tests {
                 crate::verify_wsh(&bytes, &options).unwrap(),
             ] {
                 assert_eq!(report.format.as_str(), format);
-                let value = serde_json::to_value(report).unwrap();
-                assert!(value["signatures"][0].get("script_digest").is_some());
-                assert!(value["signatures"][0].get("image_digest").is_none());
-                let roundtrip: crate::VerificationBundle =
+                let value = serde_json::to_value(report.answer(crate::Include::none())).unwrap();
+                assert!(value.pointer("/signatures/0/digests/script").is_some());
+                assert!(value.pointer("/signatures/0/digests/image").is_none());
+                let roundtrip: crate::domain::Answer =
                     serde_json::from_value(value.clone()).unwrap();
                 assert_eq!(serde_json::to_value(roundtrip).unwrap(), value);
             }
         }
-        let error = crate::verify_wsh(&fixture("bad-wsh-mixed.vbs"), &options).unwrap_err();
+        let error = crate::verify_wsh(&fixture("bad-wsh-mixed.vbs"), &options)
+            .unwrap_err()
+            .into_error();
         assert_eq!(error.code, ErrorCode::InvalidWsh);
         assert_eq!(error.stage, Stage::Wsh);
         let value = serde_json::to_value(error).unwrap();
         assert_eq!(value["code"], "invalid_wsh");
         assert_eq!(value["stage"], "wsh");
-        let unsigned = crate::verify_wsh(&fixture("unsigned-wsh.vbs"), &options).unwrap_err();
+        let unsigned = crate::verify_wsh(&fixture("unsigned-wsh.vbs"), &options)
+            .unwrap_err()
+            .into_error();
         assert_eq!(unsigned.code, ErrorCode::Unsigned);
         assert_eq!(unsigned.stage, Stage::Wsh);
     }
@@ -295,12 +299,12 @@ mod tests {
             ("\u{e9}", "a.js"),
         ] {
             let unnamed = crate::verify_wsh(text.as_bytes(), &options).unwrap_err();
-            assert_eq!(unnamed.code, ErrorCode::Unsigned, "{text:?}");
-            assert_eq!(unnamed.stage, Stage::Wsh);
+            assert_eq!(unnamed.error().code, ErrorCode::Unsigned, "{text:?}");
+            assert_eq!(unnamed.error().stage, Stage::Wsh);
             let named =
                 crate::verify::verify_with_hint(text.as_bytes(), Some(name), &options).unwrap_err();
-            assert_eq!(named.code, ErrorCode::InvalidWsh, "{text:?}");
-            assert_eq!(named.stage, Stage::Wsh);
+            assert_eq!(named.error().code, ErrorCode::InvalidWsh, "{text:?}");
+            assert_eq!(named.error().stage, Stage::Wsh);
         }
     }
 }

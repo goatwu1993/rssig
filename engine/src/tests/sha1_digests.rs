@@ -160,7 +160,7 @@ fn each_sha1_digest_fixture_differs_only_by_its_sha1_digest() {
         let failure = |options| {
             verify(&sha1, options)
                 .map(|_| ())
-                .map_err(|error| (error.code, error.stage))
+                .map_err(|error| (error.error().code, error.error().stage))
         };
         assert_eq!(failure(&default), Err(refused), "{name}");
         let expected = match refused.0 {

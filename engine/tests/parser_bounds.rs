@@ -2,8 +2,8 @@
 #![cfg(feature = "verify")]
 #[path = "common/crosscheck.rs"]
 mod crosscheck;
-use rssig_engine::{VerificationBundle, VerificationError, VerifyOptions};
-type Verify = fn(&[u8], &VerifyOptions<'_>) -> Result<VerificationBundle, VerificationError>;
+use rssig_engine::{Rejection, Verification, VerifyOptions};
+type Verify = fn(&[u8], &VerifyOptions<'_>) -> Result<Verification, Rejection>;
 
 #[test]
 fn parser_header_truncations_and_extreme_fields_do_not_panic() {
@@ -76,8 +76,11 @@ fn parser_header_truncations_and_extreme_fields_do_not_panic() {
                 mutated[at..at + 4].copy_from_slice(&value.to_le_bytes());
                 // Some fields are intentionally unauthenticated. Acceptance is
                 // not asserted here; any panic fails the test directly.
-                if let Err(error) = verify(&mutated, &options) {
-                    assert!(!error.message.is_empty());
+                if let Err(rejection) = verify(&mutated, &options) {
+                    assert!(!rejection.error().message.is_empty());
+                    let answer = serde_json::to_value(rejection.answer()).unwrap();
+                    assert!(answer["error"]["code"].is_string());
+                    let error = rejection.into_error();
                     assert!(serde_json::to_value(error).unwrap()["code"].is_string());
                 }
             }

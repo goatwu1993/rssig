@@ -6,6 +6,7 @@ use crate::trust::cache::*;
 use crate::trust::counts::{self, Work};
 use crate::trust::*;
 use crate::verify::verify_inner_budget;
+use alloc::vec;
 
 const AT: u64 = 1_800_000_000;
 /// 32 signatures, each with a timestamp: 64 path searches.
@@ -29,8 +30,8 @@ fn store(crls: &[&[u8]]) -> TrustStore {
 fn verified(store: &TrustStore, budget: &Budget) -> usize {
     verify_inner_budget(MANY, &VerifyOptions::trusted(store, AT), Format::Pe, budget)
         .unwrap()
-        .signatures
-        .len()
+        .verified()
+        .count()
 }
 
 /// Each of the 64 searches read the root and both CRLs again before.
@@ -94,7 +95,7 @@ fn many_searches_read_the_copies_of_a_root_once_and_no_other_root() {
     counts::take();
     counts::root_copies_read();
     let verified = verify_inner_budget(MANY, &options, Format::Pe, &budget).unwrap();
-    assert_eq!(verified.signatures.len(), 32);
+    assert_eq!(verified.verified().count(), 32);
     assert_eq!(budget.tally.searches.get(), 64);
     assert_eq!(counts::root_copies_read(), 2);
     // No search asked for every root decoded.
@@ -138,7 +139,7 @@ fn an_eku_free_signer_without_revocation_reads_the_roots_once() {
             &budget,
         )
         .unwrap();
-        assert_eq!(verified.signatures.len(), 1);
+        assert_eq!(verified.verified().count(), 1);
         (counts::take(), counts::root_readings())
     };
     // The roots of an extKeyUsage's key are the one reading of the

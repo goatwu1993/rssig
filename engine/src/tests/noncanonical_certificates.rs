@@ -269,11 +269,11 @@ fn the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one() {
     let reported = |bytes: Vec<u8>| {
         let result =
             verify::verify_pe(&bytes, &verify::VerifyOptions::integrity_only(NOW)).unwrap();
-        result.signatures[0].certificate.clone()
+        result.signatures[0].result().unwrap().signer().clone()
     };
     let (written_first, plain_first) = (reported(both(true)), reported(both(false)));
-    assert_eq!(written_first.der_hex, plain_first.der_hex);
-    assert_eq!(written_first.sha256, plain_first.sha256);
+    assert_eq!(written_first.der(), plain_first.der());
+    assert_eq!(written_first.sha256(), plain_first.sha256());
     // The smaller of the two encodings, which is the one that is not written
     // out.
     let plain = {
@@ -282,10 +282,7 @@ fn the_order_of_two_encodings_of_the_signer_does_not_change_the_reported_one() {
         sd.certs[0].der().to_vec()
     };
     let written = with_explicit_false(&plain);
-    assert_eq!(
-        written_first.der_hex,
-        crate::domain::hex(core::cmp::min(&plain, &written))
-    );
+    assert_eq!(written_first.der(), core::cmp::min(&plain, &written));
 }
 
 #[test]

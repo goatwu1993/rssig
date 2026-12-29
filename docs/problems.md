@@ -2,8 +2,9 @@
 
 Every failed file-verification invocation emits one JSON Problem Details document using the
 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) data model. Each library
-`VerificationError` serializes as the same kind of object. Successful verification
-also emits JSON. Argument/configuration errors use plain text on stderr;
+`VerificationError` serializes as the same kind of object: the `error` of a
+rejected file's result and of a failed signature. Successful verification
+also emits JSON ([output contract](cli.md#output-contract)). Argument/configuration errors use plain text on stderr;
 help/version use plain text on stdout. Neither emits a JSON report.
 
 `type` is the primary machine-readable identifier, `title` is fixed per type,
@@ -44,14 +45,20 @@ does not contain. With no typed error in the chain, `causes` are every message
 in the chain and `message` joins them with `: `. An error built directly
 rather than converted, such as `read_failed` or a `crl_retrieval.failures`
 entry for a denied request or an undecodable body, has no causes. An error
-that is one signature's failure also carries `signature_policy` and
-`signature_outcomes`, every signature checked with its own outcome
-([POLICY-004](policy.md#policy-004-a-signatures-failure-carries-the-outcomes-checked-so-far-and-a-fatal-error-carries-none));
-a fatal error, such as a container error or an exhausted limit, carries
-neither, except under `any` when it follows a primary that failed with none of
-its nested signatures verified: then the error is that primary's failure, and
-the fatal error, `resource_limit_exceeded` say, appears only as the outcome of
-the signature it stopped. Consumers must ignore unknown extension members and
+object holds nothing of the other signatures. The result of a rejected file
+holds, beside its `error`, the `policy` and, when the error is one
+signature's failure, `signatures`: every signature checked, a failed one with
+its own `error`
+([a rejected file](cli.md#a-rejected-file),
+[POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)).
+A fatal error, such as a container error or an exhausted limit, comes with no
+`signatures`, except under `any` when it follows a primary that failed with none of
+its nested signatures verified: then the file's error is that primary's failure, and
+the fatal error, `resource_limit_exceeded` say, appears only as the `error` of
+the signature it stopped. An entry of a `warnings` list has a `code` and is
+not an error object: it has no `type`, `title`, `detail`, `message` or
+`stage`, and its codes are not problem types of this registry
+([warnings](cli.md#warnings)). Consumers must ignore unknown extension members and
 treat an unknown `code` or `stage` as unknown, never as success; the
 [compatibility conventions](compatibility.md#reading-conventions) say how codes, stages and
 members are added.
@@ -61,7 +68,8 @@ A failed command document carries the Problem Details members of its first
 failure at the root and no `error` member. For `verify` results,
 the first failed input supplies the
 root problem; `results` retains successful inputs and every per-file error in
-input order. Every nested `error` is itself a Problem Details object.
+input order. Every nested `error` is itself a Problem Details object, a
+failed signature's in `signatures` included.
 
 The former product `test --cases` command has been retired (its codes
 `invalid_test_suite` and `test_assertion_failed`, the code `invalid_arguments`
@@ -127,7 +135,7 @@ unverified metadata and does not establish a trusted publisher. See the
 | <a id="certificate_chain_invalid"></a>`certificate_chain_invalid` | Invalid certificate chain | 422 | Supply valid intermediate certificates and a configured trust anchor. A failure of the path builder carries `details.failure`, its name in snake case (`bad_der`, `ca_used_as_end_entity`, `name_constraint_violation`, `invalid_signature`, `trailing_data`, `unsupported_signature_algorithm` and the rest PATH-026 lists), with `details.structure` for `trailing_data` and, for `unsupported_signature_algorithm` and `signature_algorithm_key_mismatch`, `details.signature_algorithm` (and `details.public_key_algorithm`) as `{oid, hex}`: the dotted OID of an algorithm identifier that opens with one, and its content octets in hex; its message says the failure in words, never Rust `Debug` text (LIB-T021). `details.reason` is `malformed_extension` when a path certificate carries an extension that does not decode (PATH-013), or a cRLDistributionPoints with a point that has neither a distributionPoint nor a cRLIssuer name (PATH-038), with `details.extension` its OID and `details.certificate_sha256` the certificate (except an intermediate whose basicConstraints, extKeyUsage or nameConstraints does not decode, or whose subjectAltName or cRLDistributionPoints is not a SEQUENCE, which webpki rejects itself, reported with `details.failure` `bad_der` and no reason; the signer's own failure carries `details.certificate`, which names the signer (PATH-042), but not `required_eku`, as it is judged before any usage), also `malformed_extension` when the configured root the path ends at, or another configured root of its subject and key, carries one of the eight extensions PATH-013 names and it does not decode, with `details.certificate_sha256` that root, `details.certificate` the signer and `required_eku` (except a nameConstraints the path builder cannot read when no other root serves, reported with the builder's `details.failure`, such as `bad_der`, and no reason; a path that fails for another reason first keeps that error: a root's extKeyUsage under a signer without one is `invalid_eku` with `chain_carries_eku`, and, with revocation checked, a CRL from a root whose keyUsage does not decode is `invalid_key_usage`), `repeated_extension` when a path certificate carries an extension more than once (PATH-014), with the same details (except an intermediate that repeats an extension webpki keeps, reported with `details.failure` `repeated_extension` and no reason), `unknown_critical_extension` when a path certificate marks critical an extension rssig does not process (PATH-006), with the same details (`required_eku` only for an intermediate) (except an intermediate webpki itself rejects for a critical extension it does not keep, reported with `details.failure` `unsupported_critical_extension` and no reason), `no_valid_policy` when the path's policy constraints leave no valid policy where one is required (PATH-027), `any_policy_mapped` when an issuer's policyMappings maps anyPolicy (PATH-027), with `details.extension` `2.5.29.33` and `details.certificate_sha256` that issuer, `policy_tree_limit` when the path's policy tree, or that of a CRL signer's own path (LIMIT-011), would pass 1,000 nodes or take its search's policy steps past 100,000 (PATH-029) (each policy reason with `required_eku`; a certificate policy extension or qualifier that does not decode, or a certificatePolicies that names a policy twice, is `malformed_extension`, PATH-028), or `ambiguous_issuer_keys` (see `invalid_crl`). An embedded certificate the path builder cannot read (one that repeats its subjectAltName, say) gives this code, with the builder's failure in words and in `details.failure` and no `details.reason`, only where the signer or an issuer on the path names it as its issuer (PATH-044). |
 | <a id="read_failed"></a>`read_failed` | Input read failed | 404 | Check the input path and file access permissions. `details.file` is the input path as text, and `details.file_hex` its exact bytes when it is not UTF-8 ([CLI candidate rule `input-names`](cli.md#candidate-rules), CLI-T003), and `details.io_kind` names the failure in a vocabulary mapped from Rust's `std::io::ErrorKind`, open to additions like every vocabulary ([reading conventions](compatibility.md#reading-conventions)) (`not_found`, `permission_denied`, `is_a_directory` (never for the input itself: a directory input opens, and is then refused as not a regular file), `not_a_directory` (a path component is a file), `invalid_filename` (a name too long, say), `invalid_input` (an input that opens but is not a regular file, such as a directory, a FIFO or a device, or an operating system EINVAL), `resource_busy`, `timed_out`, `stale_network_file_handle`, `out_of_memory`), or `other` for any kind outside it, such as an I/O error (EIO), a symbolic link loop (ELOOP) or too many open files (EMFILE), whose kinds Rust has not stabilized, or a socket, which does not open (ENXIO on Linux, EOPNOTSUPP on macOS), never Rust `Debug` text ([CLI candidate rule `report-vocabulary`](cli.md#candidate-rules), LIB-T020); `details.os_error` is the raw OS error number, left out when there is none, as for an input refused as not a regular file (LIB-T022). |
 | <a id="configuration"></a>`configuration` | Invalid configuration | 400 | The library was configured in a way it cannot honor (a verification feature compiled out, CRL retrieval asked for without trust or revocation checking); CLI configuration errors are plain text. Correct the roots, CRLs, or verification policy described in the diagnostic. |
-| <a id="internal_error"></a>`internal_error` | Internal error | 500 | Inspect the diagnostic extensions and report the failure with a reproducing input. The CLI gives it at `input` to a file whose result does not serialize, which no domain report does, with the message `serializing the result: <text>` (the serializer's text cut to 1 KiB); when it replaces a failure, `details.original_code` and `details.original_stage` name the failure it replaced ([CLI candidate rule `input-names`](cli.md#candidate-rules)). The library's `VerificationBundle::include_certificates` gives it at `certificate`, with `details.sha256`, for a result read back or changed whose report's `der_hex` is not hexadecimal or is not the octets its `sha256` names; no verification gives that ([library](library.md#a-result-names-each-path-and-holds-pem-when-asked)). |
+| <a id="internal_error"></a>`internal_error` | Internal error | 500 | Inspect the diagnostic extensions and report the failure with a reproducing input. The CLI gives it at `input` to a file whose result does not serialize, which no domain report does, with the message `serializing the result: <text>` (the serializer's text cut to 1 KiB); when it replaces a failure, `details.original_code` and `details.original_stage` name the failure it replaced ([CLI candidate rule `input-names`](cli.md#candidate-rules)). |
 | <a id="invalid_msi"></a>`invalid_msi` | Invalid MSI container | 422 | Supply a complete, supported CFB container with unambiguous signature streams and valid stream chains. |
 | <a id="package_digest_mismatch"></a>`package_digest_mismatch` | MSI package digest mismatch | 422 | The package content/CLSID digest differs from the signed digest. Obtain the original package or re-sign it. |
 | <a id="extended_digest_mismatch"></a>`extended_digest_mismatch` | MSI extended digest mismatch | 422 | The extended metadata hash differs from the supplied Ex stream. Obtain the original metadata or re-sign the package. |

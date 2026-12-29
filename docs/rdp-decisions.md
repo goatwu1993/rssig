@@ -150,7 +150,8 @@ list at least one of codeSigning (1.3.6.1.5.5.7.3.3), serverAuth
 (1.3.6.1.5.5.7.3.1) and Remote Desktop Authentication (1.3.6.1.4.1.311.54.1.2).
 A signer that lists none, or has no extKeyUsage, is `invalid_eku` at
 `certificate`. Each usage it lists is tried in that order, and the whole path
-must allow the one that verifies, reported in `trust.required_eku`.
+must allow the one that verifies, which the library gives as
+`CertificatePath::required_eku`.
 
 - **Status:** Observed
 - **Decided by:** —
