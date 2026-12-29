@@ -134,7 +134,7 @@ fn an_exclusion_without_a_reason_or_a_fixture_is_reported() {
 #[cfg(unix)]
 #[test]
 fn the_seed_script_skips_and_purges_an_excluded_fixture() {
-    use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+    use std::{fs, process::Command};
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let tree = Path::new(env!("CARGO_TARGET_TMPDIR")).join("rssig-seed-exclude");
@@ -149,8 +149,7 @@ fn the_seed_script_skips_and_purges_an_excluded_fixture() {
         fuzz.join("seed-corpus.sh"),
     )
     .unwrap();
-    fs::write(fuzz.join("check.sh"), "#!/bin/sh\n").unwrap();
-    fs::set_permissions(fuzz.join("check.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    crate::stand_in(&fuzz.join("check.sh"), "#!/bin/sh\n");
     fs::write(fuzz.join("targets.txt"), "t exe bin # a target\n").unwrap();
     fs::write(
         fuzz.join("seed-exclude.txt"),

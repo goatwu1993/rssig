@@ -3,7 +3,7 @@
 
 #![cfg(unix)]
 
-use std::{os::unix::fs::PermissionsExt, process::Command};
+use std::process::Command;
 
 use crate::tasks::{read, root, scratch_path};
 
@@ -46,8 +46,7 @@ grep . "$kind.$at" || true
 "#,
         top.display()
     );
-    std::fs::write(&gh, script).unwrap();
-    std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::stand_in(&gh, &script);
     let work = top.join("work");
     let at = work.to_str().unwrap();
     for arguments in [

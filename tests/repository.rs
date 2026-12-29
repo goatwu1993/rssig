@@ -836,11 +836,13 @@ impl Drop for Scratch<'_> {
 /// Writes a program for a test to run. Another process writes it: while this
 /// one held it open for writing, a program another test starts at that moment
 /// would inherit it, and until that one runs the system refuses to run this
-/// one ("Text file busy").
+/// one ("Text file busy"). It is read-only, so a test that writes over it fails,
+/// but not as root.
 #[cfg(unix)]
 fn stand_in(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let mut child = std::process::Command::new("sh")
-        .args(["-c", "cat > \"$0\" && chmod 755 \"$0\""])
+        .args(["-c", "rm -f \"$0\" && cat > \"$0\" && chmod 555 \"$0\""])
         .arg(path)
         .stdin(std::process::Stdio::piped())
         .spawn()
@@ -849,6 +851,23 @@ fn stand_in(path: &Path, text: &str) {
     std::io::Write::write_all(&mut input, text.as_bytes()).unwrap();
     drop(input);
     assert!(child.wait().unwrap().success(), "{}", path.display());
+}
+
+/// A test that made its own file a program would have written it too, and could
+/// find it busy.
+#[test]
+fn only_stand_in_makes_a_program() {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let modules = std::fs::read_dir(tests.join("repository")).unwrap();
+    let mut files: Vec<_> = modules.map(|entry| entry.unwrap().path()).collect();
+    files.push(tests.join("repository.rs"));
+    files.retain(|path| path.extension().is_some_and(|e| e == "rs"));
+    assert!(files.len() > 20, "{files:?}");
+    for path in files {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let own = text.contains(concat!("Permissions", "Ext"));
+        assert!(!own, "{}: use `stand_in`", path.display());
+    }
 }
 
 #[test]

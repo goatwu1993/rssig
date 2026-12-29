@@ -740,7 +740,6 @@ fn every_outside_action_is_used_at_its_pinned_commit() {
 #[cfg(unix)]
 mod the_script {
     use std::{
-        os::unix::fs::PermissionsExt,
         path::{Path, PathBuf},
         process::Command,
     };
@@ -787,9 +786,7 @@ mod the_script {
 
     fn stand_in(dir: &Path, tool: &str, says: &str) {
         let path = dir.join("bin").join(tool);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, format!("#!/bin/sh\nprintf '%s\\n' '{says}'\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::stand_in(&path, &format!("#!/bin/sh\nprintf '%s\\n' '{says}'\n"));
     }
 
     fn git(dir: &Path, args: &[&str]) {
@@ -864,7 +861,7 @@ mod the_script {
             // The release alone is not the compiler: a commit is enough.
             stand_in(&dir, tool, "1.0.0 (another)\nrelease: 1.0.0");
             assert!(names.insert(key(&dir, "lint", &[])), "{tool}");
-            std::fs::write(dir.join("bin").join(tool), says).unwrap();
+            crate::stand_in(&dir.join("bin").join(tool), &says);
         }
         assert_eq!(key(&dir, "lint", &[]), first);
         // Each file, changed or new.
@@ -904,8 +901,7 @@ mod the_script {
         }
         assert_eq!(key(&dir, "lint", &[]), first);
         // A compiler that cannot be asked names no cache.
-        stand_in(&dir, "rustc", "x");
-        std::fs::write(dir.join("bin/rustc"), "#!/bin/sh\nexit 1\n").unwrap();
+        crate::stand_in(&dir.join("bin/rustc"), "#!/bin/sh\nexit 1\n");
         assert!(!run(&dir, &["key", "lint"], &[]).0);
     }
 
@@ -1188,8 +1184,7 @@ mod the_script {
         // A copy that breaks off is removed and fails the step, which may.
         std::fs::remove_dir_all(dir.join("target/verdict")).unwrap();
         let half = "#!/bin/sh\nmkdir \"$3\"\necho half > \"$3/file\"\nexit 1\n";
-        stand_in(&dir, "cp", "");
-        std::fs::write(dir.join("bin/cp"), half).unwrap();
+        crate::stand_in(&dir.join("bin/cp"), half);
         assert!(!run(&dir, &["share"], &[]).0);
         assert_eq!(files(&dir.join("target/verdict")), Vec::<PathBuf>::new());
     }

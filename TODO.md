@@ -987,10 +987,6 @@ that.
   cargo-mutants 27.1.0 changes nothing inside a macro call, and product code has 339 `ensure!` and 67 `matches!` (2026-12-24), among
   them most checks of the parsers: `engine/src/parse/cab.rs` has 23 `ensure!` and no mutant of a condition in one. The session finds out whether the
   copy that is mutated can have them written as `if`, or whether another tool or a script does it. Found by the review of BUILD-T035 (PR #425).
-- [ ] **BUILD-T064** test: Write the stand-in programs of every repository test from a process of its own.
-  A test that writes a program and runs it can fail with "Text file busy" when another test starts a program while the first still has the
-  file open. PR #425's own tests did, in CI and in 4 of 600 runs here, until `stand_in` in `tests/repository.rs` wrote theirs. The other modules
-  that call `set_permissions` under `tests/repository/` still write their own.
 - [ ] **BUILD-T065** build: Make `scripts/ci-state.sh` see a check that never started and a daily run on main.
   `wait` judges only checks that exist (a limbo run that never started is not missed), reads a daily run's cancelled macOS job on a main
   commit as red, and takes a run cancelled by hand for replaced; `main` reads push runs only, so a macOS-only break leaves main green. Found building PR #439.

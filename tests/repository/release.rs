@@ -1288,16 +1288,13 @@ fn expected_package_calls(prefix: &str, no_std: bool) -> Vec<String> {
 #[cfg(unix)]
 #[test]
 fn the_package_check_script_builds_each_set_with_cargos_toolchain() {
-    use std::os::unix::fs::PermissionsExt;
     let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("repository-package-check-{}", std::process::id()));
     let _remove = crate::Scratch::new(&scratch);
     // Each stand-in rustc logs its label; `on path` is first on PATH, `beside`
     // sits beside a Cargo named by path, and `named` has a space in its name.
     let stub = |path: &Path, body: String| {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, format!("#!/bin/sh\n{body}")).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::stand_in(path, &format!("#!/bin/sh\n{body}"));
     };
     // The stand-in Cargo fails a build whose arguments hold STUB_FAIL_CARGO.
     let cargo = "printf '%s\\n' \"$*\" >> \"$STUB_LOGS/cargo\"\npwd -P >> \"$STUB_LOGS/cargo-directory\"\nif [ -n \"${STUB_FAIL_CARGO:-}\" ]; then case \"$*\" in *\"$STUB_FAIL_CARGO\"*) exit 101 ;; esac; fi\n".to_owned();
@@ -1557,7 +1554,6 @@ fn the_package_check_script_builds_each_set_with_cargos_toolchain() {
 #[cfg(unix)]
 #[test]
 fn the_package_check_runs_cargo_with_a_private_cargo_home() {
-    use std::os::unix::fs::PermissionsExt;
     let scratch = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
         "repository-package-check-home-{}",
         std::process::id()
@@ -1573,8 +1569,8 @@ fn the_package_check_runs_cargo_with_a_private_cargo_home() {
     // and the extractions it can see.
     let bin = scratch.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::write(
-        bin.join("cargo"),
+    crate::stand_in(
+        &bin.join("cargo"),
         "#!/bin/sh\n\
          printf '%s\\n' \"$*\" >> \"$STUB_LOGS/cargo\"\n\
          pwd -P >> \"$STUB_LOGS/cargo-directory\"\n\
@@ -1589,15 +1585,11 @@ fn the_package_check_runs_cargo_with_a_private_cargo_home() {
            echo \"other extractions kept: $(ls \"$CARGO_HOME\"/registry/src/*/ 2>/dev/null | grep -vc '^rssig-' || true)\"\n\
            echo \"target=${CARGO_TARGET_DIR:-unset}\"\n\
          } >> \"$STUB_LOGS/home\"\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(bin.join("cargo"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    std::fs::write(
-        bin.join("rustc"),
+    );
+    crate::stand_in(
+        &bin.join("rustc"),
         "#!/bin/sh\nprintf '%s\\n' \"$STUB_LIBDIR\"\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(bin.join("rustc"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let libdir = scratch.join("lib");
     std::fs::create_dir_all(&libdir).unwrap();
     let target = scratch.join("target");

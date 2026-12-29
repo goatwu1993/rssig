@@ -464,15 +464,10 @@ fn lint_checks_the_documentation_without_warnings() {
     std::fs::create_dir_all(&dir).unwrap();
     let _remove = crate::Scratch::new(&dir);
     let cargo = dir.join("cargo");
-    std::fs::write(
+    crate::stand_in(
         &cargo,
         "#!/bin/sh\nprintf '%s|%s|%s\\n' \"$RUSTDOCFLAGS\" \"${CARGO_ENCODED_RUSTDOCFLAGS:-}\" \"$*\"\nif [ -n \"${STUB_FAIL:-}\" ]; then case \"$*\" in *\"$STUB_FAIL\"*) exit 101 ;; esac; fi\n",
-    )
-    .unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    );
     let run = |fail: &str| -> (bool, Vec<String>) {
         let output = Command::new("make")
             .args(["-s", "--no-print-directory", "lint-doc"])
