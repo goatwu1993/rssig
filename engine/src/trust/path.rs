@@ -22,35 +22,44 @@ use rustls_pki_types::{CertificateDer, SignatureVerificationAlgorithm};
 ///
 /// `signer` and `anchors` are separate steps so that each fails where
 /// `TrustStore::verify` has always asked for it: the signer before the
-/// loaded roots and CRLs are charged, the anchors after.
+/// loaded roots and CRLs are charged, the anchors after. `candidates` is one
+/// so that what a builder reads of them can serve more searches than one.
 pub(super) trait PathBuilder {
     /// The signer, read the way the builder needs it.
     type Signer<'a>;
     /// The configured roots, read as anchors.
     type Anchors<'a>;
+    /// The untrusted certificates a path may use as issuers.
+    type Candidates<'a>;
     /// Read the signer (DER, as the file holds it: PATH-032); fails for one
     /// the builder cannot read.
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>>;
     /// Read the configured roots, in configuration order; fails for one the
     /// builder cannot use as an anchor.
     fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>>;
-    /// Search for a path from `signer` to one of `anchors` that passes the
-    /// builder's checks and `check`. Every candidate that passes the
-    /// builder's checks is offered to `check`, in the order the builder tries
-    /// them, until one passes.
+    /// The certificates `octets` (DER, as the file holds them: PATH-032) as
+    /// chain candidates only, never anchors, for searches of the verification
+    /// whose budget is `budget`. None is read, so one that does not read fails
+    /// nothing here.
+    fn candidates<'a>(
+        octets: &'a [CertificateDer<'a>],
+        budget: &Budget<'_>,
+    ) -> Self::Candidates<'a>;
+    /// Search for a path from `signer` through `candidates` to one of
+    /// `anchors` that passes the builder's checks and `check`. Every path that
+    /// passes the builder's checks is offered to `check`, in the order the
+    /// builder tries them, until one passes.
     fn search(
         signer: &Self::Signer<'_>,
         anchors: &Self::Anchors<'_>,
+        candidates: &Self::Candidates<'_>,
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>>;
 }
 
-/// What a search needs besides the signer and the anchors.
+/// What a search needs besides the signer, the anchors and the candidates.
 pub(super) struct PathRequest<'a> {
-    /// The untrusted certificates a path may use as issuers (DER, as the file
-    /// holds them: PATH-032): chain candidates only, never anchors.
-    pub(super) candidates: &'a [CertificateDer<'a>],
     /// The time every certificate on a path must be valid at, in seconds.
     pub(super) time: u64,
     /// The extended key usage the path must permit: a certificate on it that

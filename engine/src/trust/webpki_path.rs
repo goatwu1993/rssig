@@ -15,6 +15,7 @@ use super::path::{
 };
 use crate::crypto::BudgetedAlgorithm;
 use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::verify::budget::Budget;
 use alloc::{
     boxed::Box,
     format,
@@ -418,6 +419,7 @@ pub(super) struct Webpki;
 impl PathBuilder for Webpki {
     type Signer<'a> = webpki::EndEntityCert<'a>;
     type Anchors<'a> = Vec<TrustAnchor<'a>>;
+    type Candidates<'a> = &'a [CertificateDer<'a>];
 
     fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
         webpki::EndEntityCert::try_from(der).map_err(webpki_signer_error)
@@ -434,9 +436,14 @@ impl PathBuilder for Webpki {
             .collect()
     }
 
+    fn candidates<'a>(octets: &'a [CertificateDer<'a>], _: &Budget<'_>) -> Self::Candidates<'a> {
+        octets
+    }
+
     fn search(
         signer: &Self::Signer<'_>,
         anchors: &Self::Anchors<'_>,
+        candidates: &Self::Candidates<'_>,
         request: &PathRequest<'_>,
         check: &dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     ) -> core::result::Result<AcceptedPath, Box<SearchFailure>> {
@@ -487,7 +494,7 @@ impl PathBuilder for Webpki {
         let path = signer.verify_for_usage(
             &algorithm_refs,
             anchors,
-            request.candidates,
+            candidates,
             UnixTime::since_unix_epoch(Duration::from_secs(request.time)),
             webpki::KeyUsage::required_if_present(request.usage),
             None,
@@ -643,7 +650,6 @@ fn search_limit(e: &webpki::Error) -> bool {
 mod tests {
     use super::*;
     use crate::trust::ExtensionDefect;
-    use crate::verify::budget::Budget;
 
     fn certificate(der: &[u8]) -> crate::report::DecodedCertificate {
         crate::report::DecodedCertificate::decode(der).unwrap()
@@ -680,7 +686,6 @@ mod tests {
         )];
         let budget = Budget::default();
         let request = PathRequest {
-            candidates: &candidates,
             time: 1_800_000_000,
             usage: crate::trust::CODE_SIGNING,
             budget: &budget,
@@ -689,6 +694,7 @@ mod tests {
         Webpki::search(
             &Webpki::signer(&signer).unwrap(),
             &Webpki::anchors(&roots).unwrap(),
+            &Webpki::candidates(&candidates, &budget),
             &request,
             check,
         )

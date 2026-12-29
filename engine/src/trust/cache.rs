@@ -47,7 +47,7 @@ pub(crate) struct TrustCache {
     /// The issuers the store's refused bodies claim.
     pub(super) claimed: ClaimedNames,
     /// The names its path searches compared, by class (LIMIT-T048).
-    names: RefCell<Names>,
+    names: Rc<RefCell<Names>>,
     /// Whether the verification running is the one made before the first
     /// request ([`TrustCache::before_requests`]).
     before_requests: Cell<bool>,
@@ -166,8 +166,8 @@ impl TrustCache {
     }
 
     /// The names its path searches compared so far, to give more to.
-    pub(super) fn names(&self) -> &RefCell<Names> {
-        &self.names
+    pub(super) fn names(&self) -> Rc<RefCell<Names>> {
+        self.names.clone()
     }
 
     /// What this verification has read of `roots`, to read the rest from.
