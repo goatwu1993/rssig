@@ -566,6 +566,9 @@ std::thread_local! {
     /// measurement of rssig's own time leaves out.
     pub(super) static SPENT: core::cell::Cell<core::time::Duration> =
         const { core::cell::Cell::new(core::time::Duration::ZERO) };
+    /// Whether this thread's searches are left uncompared: for a figure whose
+    /// searches take webpki many times what they take rssig (LIMIT-T080).
+    pub(super) static UNCOMPARED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
 
 /// Panic unless `B` reads the signer as rssig's builder did (`first`): both
@@ -802,6 +805,10 @@ pub(super) fn compare_search<B: PathBuilder>(
         core::ptr::eq(request.budget, recording.budget),
         "the recording was made under another budget than the search's"
     );
+    #[cfg(test)]
+    if UNCOMPARED.get() {
+        return Compared::Skipped;
+    }
     if request.budget.refusals() != recording.refusals {
         count(&SKIPPED, |c| &mut c.skipped);
         return Compared::Skipped;

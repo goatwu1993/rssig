@@ -876,6 +876,13 @@ pub(crate) fn time_compared() -> Duration {
     differential::SPENT.with(core::cell::Cell::take)
 }
 
+/// Leaves the searches this thread makes from here on uncompared with webpki's,
+/// for the figures of the slowest files alone.
+#[cfg(all(test, feature = "verify", feature = "path-differential"))]
+pub(crate) fn leave_searches_uncompared() {
+    differential::UNCOMPARED.set(true);
+}
+
 /// How many keys this thread's searches read as CRL signers' since the last
 /// call, for the figures.
 #[cfg(all(test, feature = "verify"))]

@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T079` | LIMIT-T078 fix: Keep what a CRL says of a certificate in 4 octets |
+| `LIMIT` | `LIMIT-T082` | LIMIT-T081 fix: Read a file once for all the passes of a CRL retrieval |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T022` | CLI-T021 feat: Add `--include certificates` and `--include crls` to `verify`, as PEM in the JSON |
 | `INSPECT` | `INSPECT-T007` | INSPECT-T006 test: Give each decoded-field check of a `verify` case a home in a `parse` case or a Rust test |
@@ -156,6 +156,9 @@ that.
 - [ ] **LIMIT-T069** test: Measure what a verification holds with a CRL source over many requests.
   No committed row shows the memory bound where a source returns CRLs of another key over many requests (CRL-T092):
   [limit-t069.md](docs/tasks/limit-t069.md).
+- [ ] **LIMIT-T081** fix: Read a file once for all the passes of a CRL retrieval.
+  Each answer of a CRL source makes `retrieve` verify the file from its bytes again, up to 64 times: row (g) of
+  [the slowest files](docs/verification-budgets.md#the-slowest-files). The command line does not reach it this way.
 - [ ] **LIMIT-T065** fix: Name a path's certificates by the digests their reports hold, so that none is hashed again without revocation.
   A `path` (CLI-T021) names a configured root by its report's digest, and hashes each other certificate of an accepted path once more for
   its name when revocation is not checked. Waits for LIMIT-T043, whose result may leave no report to take a digest from;

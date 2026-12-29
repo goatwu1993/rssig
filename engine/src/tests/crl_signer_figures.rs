@@ -19,7 +19,7 @@ fn key384(key: u8) -> SigningKey384 {
 
 /// What a CA of `subject` with key `key`, issued by `issuer`, is written as:
 /// its key and its issuer's are P-384.
-fn ca(serial: u8, subject: &str, key: u8, issuer: &str, issuer_key: u8) -> Cert {
+pub(super) fn ca(serial: u8, subject: &str, key: u8, issuer: &str, issuer_key: u8) -> Cert {
     let mut cert = Cert::ca(subject, key, issuer, issuer_key);
     cert.serial = tlv(2, &[serial]);
     cert.spki = SubjectPublicKeyInfoOwned::from_key(*key384(key).verifying_key())
@@ -39,7 +39,7 @@ fn sha384(mut cert: Cert) -> Cert {
 
 /// `cert` signed by the P-384 key `signed_by` names. `Cert::der` signs with
 /// the P-256 one, whose signature the P-384 key checks whole and refuses.
-fn signed(cert: &Cert) -> Vec<u8> {
+pub(super) fn signed(cert: &Cert) -> Vec<u8> {
     let tbs = cert.tbs();
     let signature: Signature384 = key384(cert.signed_by).sign(&tbs);
     let bits = [&[0][..], signature.to_der().as_bytes()].concat();
@@ -49,6 +49,11 @@ fn signed(cert: &Cert) -> Vec<u8> {
 /// A CRL of `issuer` by the P-384 key `key`, which it names, told apart by
 /// `mark`.
 fn crl(issuer: &str, key: u8, mark: u16) -> Vec<u8> {
+    crl_that_lists(issuer, key, mark, &[])
+}
+
+/// [`crl`], which lists these serial numbers, content octets.
+pub(super) fn crl_that_lists(issuer: &str, key: u8, mark: u16, listed: &[Vec<u8>]) -> Vec<u8> {
     let extension = |id: &str, value: Vec<u8>| x509_cert::ext::Extension {
         extn_id: ObjectIdentifier::new_unwrap(id),
         critical: false,
@@ -63,6 +68,13 @@ fn crl(issuer: &str, key: u8, mark: u16) -> Vec<u8> {
     let sha384 = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
     crl.tbs_cert_list.signature.oid = sha384;
     crl.signature_algorithm.oid = sha384;
+    let revoked = |serial: &Vec<u8>| x509_cert::crl::RevokedCert {
+        serial_number: SerialNumber::new(serial).unwrap(),
+        revocation_date: tm(NOW - 500),
+        crl_entry_extensions: None,
+    };
+    crl.tbs_cert_list.revoked_certificates =
+        (!listed.is_empty()).then(|| listed.iter().map(revoked).collect());
     let signature: Signature384 = key384(key).sign(&crl.tbs_cert_list.to_der().unwrap());
     crl.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
     crl.to_der().unwrap()
@@ -348,12 +360,12 @@ fn serial(n: u16) -> Vec<u8> {
 
 /// The certificates of [`own_keys`] that its CRLs name, and how many small
 /// ones: with its own, close to the 16,384 a SignedData holds.
-const NAMED: u16 = 15_000;
+pub(super) const NAMED: u16 = 15_000;
 const NAMED_SMALL: u16 = 16_300;
 
 /// The keys of the certificates [`own_keys`] has named.
 #[derive(Clone, Copy, PartialEq)]
-enum Keys {
+pub(super) enum Keys {
     /// The signers' own.
     Own,
     /// One each.
@@ -369,6 +381,19 @@ enum Keys {
 /// and `naming` CRLs that list each signer name. The root revoked every
 /// certificate of `X` but the last, so each search judges `paths` paths.
 fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<Vec<u8>>) {
+    own_keys_of(paths, signers, naming, keys, false)
+}
+
+/// [`own_keys`]; where `last_usage`, the certificate of `X` the root did not
+/// revoke allows the last of the three usages alone, so each search of the first
+/// two judges every other path and fails.
+pub(super) fn own_keys_of(
+    paths: u16,
+    signers: u16,
+    naming: u16,
+    keys: Keys,
+    last_usage: bool,
+) -> (Vec<u8>, Vec<Vec<u8>>) {
     // The key `rdp_info` signs with.
     const OWN: u8 = 1;
     const TOP: u8 = 3;
@@ -409,7 +434,13 @@ fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<
         }
         cert.der()
     };
-    let issuer = |n| numbered(Cert::ca("X", X, "R", TOP), 1_000 + n).der();
+    let issuer = |n| {
+        let mut ca = numbered(Cert::ca("X", X, "R", TOP), 1_000 + n);
+        if last_usage && n + 1 == paths {
+            ca = ca.with(forge::eku(&usages[2..]));
+        }
+        ca.der()
+    };
     let leaves: Vec<_> = (0..signers).map(leaf).collect();
     let infos = leaves.iter().flat_map(|der| rdp_info(der)).collect();
     let issuers = (0..paths).map(issuer);
@@ -541,7 +572,7 @@ fn certificates_of_the_signers_own_key_are_passed_over_together() {
 
 /// The certificates of [`beside`] that no path goes through.
 #[derive(Clone, Copy)]
-enum Beside {
+pub(super) enum Beside {
     /// Of 7.9 KB each, full of extensions of 9 octets, the shortest there are:
     /// what takes the path builder longest to read for its octets.
     Long,
@@ -555,7 +586,7 @@ enum Beside {
 const BESIDE: u16 = 16_370;
 
 /// The certificate `n` of `kind`.
-fn unused(n: u16, kind: Beside) -> Vec<u8> {
+pub(super) fn unused(n: u16, kind: Beside) -> Vec<u8> {
     let mut cert = Cert::ca(&format!("{n:05}"), 90, "nobody", 91);
     cert.serial = tlv(2, &[&[1][..], &n.to_be_bytes()].concat());
     match kind {

@@ -30,10 +30,11 @@ pub(super) fn long_names(octets: usize) -> String {
     format!(" xmlns:a=\"{head}a\" xmlns:b=\"{head}b\"")
 }
 
-/// Numbers below the one asked that look random, the same in every run.
+/// Numbers below the one asked that look random, the same in every run for one
+/// `seed`, which is not 0.
 #[cfg(feature = "path-differential")]
-fn numbers() -> impl FnMut(usize) -> usize {
-    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+pub(super) fn numbers(seed: u64) -> impl FnMut(usize) -> usize {
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64.wrapping_mul(seed);
     move |most| {
         state ^= state << 13;
         state ^= state >> 7;
@@ -52,7 +53,7 @@ pub(super) fn tenth_again(
     octets: usize,
     elements: usize,
 ) -> (String, String) {
-    let mut below = numbers();
+    let mut below = numbers(1);
     let one = |n| (["n", "nn"][below(2)], n);
     let all: Vec<_> = (0..count).map(one).collect();
     let declare = |(head, n): (&str, usize)| format!(" xmlns:{head}{}=\"u\"", name(n));
@@ -86,7 +87,7 @@ pub(super) fn tenth_again(
 /// (LIMIT-T058). The same in every run.
 #[cfg(feature = "path-differential")]
 pub(super) fn irregular(prefixes: usize, count: usize, of_ten: usize) -> String {
-    let mut below = numbers();
+    let mut below = numbers(1);
     let mut text = String::from("<x");
     for n in 0..prefixes {
         let end = ["a", "b"][below(2)];

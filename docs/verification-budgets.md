@@ -346,6 +346,45 @@ The rows `(l) 32 RDP tokens` are of the most tokens `reports` leaves a file, eac
 own. Held to 17 s, the time above for their 16 MiB, each takes 1.1 to 1.2 s, where a long name took 30 s before LIMIT-T068, short names 26 s
 and dNSNames 17 s (medians of nine on 2026-12-29, and of three on 2026-12-25).
 
+## The slowest files
+
+What the slowest files known take once only the 64 `reports` are left (LIMIT-T027). The bounds were stated on 2026-12-29, before any
+row was run, but for the 408 MiB of (f), written after a first run that was refused. Those of (a), (b) and (c) were stated again that day,
+before the rows below were run, after a judge found names slower to compare than 63-octet labels of `x`: 2.0 µs a subtree, not 1.4. That of (g), a file
+the judge found, was stated then too. Each file verifies. Memory is held to [the bound above](#what-a-verification-holds-and-takes), and (f) to 408 MiB, which each row
+asserts. Time is printed and compared by hand; the searches of these rows alone are not compared with webpki's, which would take over
+an hour (the files in small are, `the_slowest_files_spend_what_their_rows_say`).
+
+| Row | Time | Bound | Holds | Reason of the bound |
+| --- | --- | --- | --- | --- |
+| (a) 64 signatures, each path search spending nine searches' limits (LIMIT-011), 41 MB | 404 s | 580 s | 375 MB of 1,983 | 64 times 1,924 signature checks at 1.2 ms, 2,250,000 subtrees at 2.0 µs and 32 ms, and 0.4 s a signature to decode; and a quarter again |
+| (a) the same with 64 CRLs in all, 41 MB | 333 s | 480 s | 224 MB of 1,622 | the same, of 900 signature checks |
+| (b) 64 RDP signers, 192 such searches: two usages fail once all is spent, 7 MB | 1,246 s | 1,680 s | 494 MB of 1,384 | the searches of (a) 192 times, and a quarter again |
+| (b) the same with 64 CRLs in all, 6 MB | 1,001 s | 1,380 s | 43 MB of 263 | the same, of 900 signature checks |
+| (c) one search of 247,450 subtrees of dNSName; of rfc822Name | 0.43 s; 0.38 s | 0.62 s | 7 MB of 36 | 2.0 µs a subtree, on which (a) and (b) rest, and a quarter again |
+| (d) 64 RDP signers beside 15,000 certificates that 60 CRLs name; and where the first two usages fail | 6.6 s; 18.4 s | 33 s; 99 s | 79 MB of 281 | LIMIT-T072 allows four signers 2.06 s |
+| (e) 192 searches beside 12 MB of 9-octet extensions, as much as an RDP file holds | 8.1 s | 45 s | 172 MB of 659 | 9 s to read them, 10 s for CMS-004, 12 s to decode, and half again |
+| (f) a bundle that declares close to 256 MiB, and a source that answers one CRL a round: four passes | 96 s | 750 s | 100 MB of 408 | four passes of 137 s, at 0.4 s a MiB read, and over a third again; its 16 signatures spend 16 reports a pass, so 64 allow four |
+| (g) a `.wsf` of 63 MiB and one signature, whose XML is at the limit of [WSH-010](wsh-decisions.md#wsh-010-a-wsf-whose-namespaces-and-attributes-cost-too-much-to-read-is-refused), and a source that answers each request with one CRL, all but the last two expired: 64 passes | 619 s | 1,620 s | 264 MB of 2,542 | 64 readings of 25.2 s, at 0.4 s a MiB and 10 ms |
+
+Release build, four cores, load about 1, 2026-12-29: one run of (a), (b), (f), (g) and the second of (d), medians of three of the others
+(`slowest_files_figures`, `engine/src/tests/held_memory/slowest.rs`):
+
+```sh
+(ulimit -v 9000000; RSSIG_FIGURE_ONLY="(a) 64 signatures" cargo test --release --locked -p rssig-engine --features retrieval --lib slowest_files_figures -- --ignored --nocapture)
+```
+
+- The names of (a), (b) and (c) are 251 octets of letters, digits, `_`, `-` and `.` at random from fixed seeds, no two alike in one search.
+- One signature of (a) takes 6.3 s, and with 64 CRLs in all 5.5 s, medians of three in turn. The first row of (a) takes a store of 32,582 CRLs and that of (b) one of
+  97,606, which only a library caller has. Most of the time needs no such store: with the 64 CRLs the command line loads,
+  the signers share their issuers, and each search still makes its 900 signature checks of certificates and reads all its subtrees.
+- (g) is verified from its bytes again for each answer: once before the first request, once without revocation, and once for each of 62 answers. Each
+  pass spends one of the 64 `reports`, the first bound on passes that such a file meets. The command line does not reach it this way, as `HttpCrlSource` answers by
+  URL; the judge measured 99.6 s there for nine nested signatures in such a `.wsf`, 63 reports. LIMIT-T081 is to read the file once.
+- The path of each signature ends at a configured root, so whoever makes such a file has a CA certificate under one.
+- Each search makes 900 signature checks of certificates, 1,023 of CRLs (121 at most with 64 CRLs in all), reads at least 248,430 subtrees and makes 198,666 path-build calls in each of
+  the nine. It spends no policy steps: by arithmetic 7 ms in each of the nine, 0.06 s a search.
+
 ## What a verification whose signatures fail holds
 
 Each failure that `--signatures any` sets aside keeps its error, and the file's own error repeats one, so an

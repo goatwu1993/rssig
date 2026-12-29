@@ -10,6 +10,8 @@ use x509_cert::ext::Extension;
 mod failures;
 #[cfg(feature = "path-differential")]
 mod names;
+#[cfg(feature = "path-differential")]
+mod slowest;
 
 /// The least octets one element of a report's lists takes in a certificate,
 /// by kind: what makes a report longest for its certificate.
@@ -189,7 +191,19 @@ struct Input {
     /// How many times the octets of the file and its roots it may hold, beside the
     /// 24 MiB: 40 where it says nothing.
     times: Option<usize>,
+    /// The most octets it may hold, where its row has a bound below the one of
+    /// the files alike.
+    most: Option<usize>,
+    /// What verifying it spends, for a row of [`slowest`].
+    spends: Option<Spent>,
+    /// What a CRL source answers with, one a request: the CRLs are retrieved.
+    #[cfg(all(feature = "path-differential", feature = "retrieval"))]
+    fetched: Vec<Vec<u8>>,
 }
+
+/// The reports, path searches, signature checks, name-constraint subtrees and
+/// path-build calls of a verification.
+type Spent = [usize; 5];
 
 /// The SignerInfo of an RDP file by the certificate `der`, of key 1.
 pub(super) fn rdp_info(der: &[u8]) -> Vec<u8> {
@@ -739,9 +753,18 @@ impl Xml {
 /// be read there, and refused, if it is, for what it holds after it was read.
 #[cfg(feature = "path-differential")]
 fn at_the_limit(reader: Reader, xml: Xml) -> Input {
+    let count = most(reader, xml);
+    // Printed by the process that makes the input.
+    std::println!("{reader:?} of {xml:?}: {count}");
+    filled_with(reader, xml, count)
+}
+
+/// As much of `xml` as the limit lets be read in a document of `reader`.
+#[cfg(feature = "path-differential")]
+fn most(reader: Reader, xml: Xml) -> usize {
     // Judged in the file itself, as what else its documents declare counts too.
     let is_read = |count: usize| xml_share(&filled_with(reader, xml, count).file) <= 1.0;
-    let count = match xml {
+    match xml {
         Xml::Plain | Xml::ShortPlain | Xml::Open => 0,
         _ => {
             let (mut most, mut over) = match xml {
@@ -761,10 +784,7 @@ fn at_the_limit(reader: Reader, xml: Xml) -> Input {
             }
             most
         }
-    };
-    // Printed by the process that makes the input.
-    std::println!("{reader:?} of {xml:?}: {count}");
-    filled_with(reader, xml, count)
+    }
 }
 
 /// A document of `reader` filled with `count` of `xml`.
@@ -1674,6 +1694,16 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         if let Some(times) = input.times {
             std::fs::write(at.join("times"), times.to_string()).unwrap();
         }
+        if let Some(most) = input.most {
+            std::fs::write(at.join("most"), most.to_string()).unwrap();
+        }
+        if let Some(spends) = input.spends {
+            std::fs::write(at.join("spends"), format!("{spends:?}")).unwrap();
+        }
+        #[cfg(feature = "retrieval")]
+        for (n, der) in input.fetched.iter().enumerate() {
+            std::fs::write(at.join(format!("{n}.fetched")), der).unwrap();
+        }
         for (kind, held) in [("crl", &input.crls), ("root", &input.roots)] {
             for (n, der) in held.iter().enumerate() {
                 std::fs::write(at.join(format!("{n}.{kind}")), der).unwrap();
@@ -1728,11 +1758,28 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
     if read("integrity_only").is_ok() {
         options.trust = None;
     }
+    #[cfg(feature = "retrieval")]
+    let mut source = {
+        let fetched = |n| read(&format!("{n}.fetched")).ok();
+        slowest::OneARound::new((0..).map_while(fetched).collect())
+    };
     // Counts the peak again from here.
     std::fs::write("/proc/self/clear_refs", "5").unwrap();
     let loaded = status("VmHWM") - empty;
     crate::trust::time_compared();
+    // Webpki's searches of the slowest files take over an hour, and those files
+    // in small are compared.
+    if read("spends").is_ok() {
+        crate::trust::leave_searches_uncompared();
+    }
     let start = std::time::Instant::now();
+    #[cfg(feature = "retrieval")]
+    let result = match source.has_answers() {
+        true => crate::retrieval::retrieve(&file, None, &options, &mut source, &budget)
+            .map_err(anyhow::Error::from),
+        false => crate::verify::verify_inner_budget(&file, &options, format, &budget),
+    };
+    #[cfg(not(feature = "retrieval"))]
     let result = crate::verify::verify_inner_budget(&file, &options, format, &budget);
     let took = start.elapsed();
     // What the options hold, and what writing it takes, is in the peak.
@@ -1792,6 +1839,9 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
         // 1 KiB for each that is listed.
         bound += 3 * counted + 2 * crls + (listed << 10);
     }
+    if let Ok(most) = read("most") {
+        bound = bound.min(String::from_utf8(most).unwrap().parse().unwrap());
+    }
     let at_the_limit = what.contains("at the limit");
     let share = match at_the_limit {
         true => format!(", {:.1} % of the limit's steps", 100.0 * xml_share(&file)),
@@ -1816,6 +1866,11 @@ fn print_held(what: &str, make: &dyn Fn() -> Input, counters: bool) {
             Err(_) => format!("{} MB allowed", bound >> 20),
         },
     );
+    if let Ok(spends) = read("spends") {
+        let spent = format!("{:?}", slowest::spent(&budget));
+        std::println!("{what}: searches in it spend {spent}");
+        assert_eq!(spent, String::from_utf8(spends).unwrap(), "{what}");
+    }
     assert_eq!(ended, ends, "{what}: how it ends");
     if let (Ok(says), Some(message)) = (read("says"), message) {
         assert_eq!(message, String::from_utf8(says).unwrap(), "{what}");

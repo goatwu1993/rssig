@@ -452,8 +452,11 @@ one and its timestamp another. What that leaves, on these figures:
   the other kinds less) that is about a minute: a package of 60 such
   signatures takes 52 s, and 63 s on a busier machine, without CRL signers of
   their own ([what they add](#order-of-work)) (`ConstraintSearches`
-  of `bundle_report_figures`, 2026-12-23). An RDP
-  signature built the same way would take about three minutes, not run. A minute is far above what the budget admits, under five seconds here:
+  of `bundle_report_figures`, 2026-12-23). With
+  CRL signers and slower names, 64 signatures take 404 s and an RDP signature's 192 searches 1,246 s
+  ([the slowest files](../verification-budgets.md#the-slowest-files)). A CRL source's answers make retrieval verify a file again, and each pass
+  spends at least one of the 64 reports, the only total left that bounds them: 64 passes over a `.wsf` of 63 MiB take 619 s. LIMIT-T081 is to read a file
+  once for them all. A minute is far above what the budget admits, under five seconds here:
   of the files in the table, it refused those of
   path-build calls, of signature checks and of long names by another
   counter (`certificates`, `crypto_operations`) before 64 reports, and
@@ -613,11 +616,10 @@ fix, as LIMIT-T068 did. What step 5 still costs after them is in
 
 - pins 64 CRLs under 17 keys as refused by `crl_signature_checks` (`sixty_four_crls_under_17_keys_are_refused`), and writes that value's migration note in `docs/library.md`, as `crl_signers` has;
 - says there that with a CRL source the refusal replaces a revocation found before it, which a `Budget` counter's does not (`the_count_of_crl_signature_checks_is_the_result_over_a_revocation`);
-- keeps each CRL signer's search its own limits (LIMIT-011), so one path search can cost nine searches' limits. By arithmetic that is 5.8 s: 1,924 signature checks at 1.2 ms, 2,250,000 subtrees at 1.4 µs (a file spending these: 3.6 to 6.1 s, scratch), 25 ms of path-build calls and 7 ms of policy steps a search, plus 0.4 s a signature. 64 searches take about 400 s, and an RDP signature's 192 about 1,100 s;
-- states the bound, measures both files, and shows the owner the measured times before it merges: an item of `owner_answers`, `not answered` until then;
+- keeps each CRL signer's search its own limits (LIMIT-011), so one path search can cost nine searches' limits. Measured (LIMIT-T080, [the slowest files](../verification-budgets.md#the-slowest-files)): 404 s for 64 signatures, 1,246 s for an RDP signature's 192 searches; with 64 CRLs in all, as the command line loads, 333 s and 1,001 s;
+- shows the owner the measured times before it merges: an item of `owner_answers`, `not answered` until then;
 - lists among its verdict moves, with a test each, files only `crypto_operations` refuses, under `all` and `any`: a PE signature and an RDP signer whose 8 CRL signers' searches make 100 checks each, with CRLs enough to pass 1,024 checks;
-- states the time of 64 RDP signers beside 15,000 certificates that 60 CRLs name (`own_keys`): each search reads the keys and compares each CRL with each certificate again, 2.6 s for 1,000 CRLs that name 50 issuers each (one search, scratch);
-- states a bound for, and then the time of, the 192 searches of an RDP file of 12 MB of certificates full of 9-octet extensions, each of which reads them once (LIMIT-T074).
+- has there too the bounds and times of 64 RDP signers beside 15,000 certificates that 60 CRLs name (18.4 s) and of 192 searches beside 12 MB of 9-octet extensions (8.1 s).
 
 A step that accepts more is asked first (AGENTS.md, "Ask the owner first"). The
 owner's answer of 2026-12-16, "some existing limitation/crl decision flip is
