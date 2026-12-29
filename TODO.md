@@ -91,7 +91,7 @@ that.
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
 | `TEST` | `TEST-T077` | TEST-T076 test: Close what the compiled-code check of encoders of names misses |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
-| `DOC` | `DOC-T069` | DOC-T068 docs: Decide whether one prompt may take the owner's open questions past three |
+| `DOC` | `DOC-T070` | DOC-T069 docs: Review on Opus, at low effort where no product code or verdict changes |
 | `BUILD` | `BUILD-T074` | BUILD-T073 build: Refuse `--list` in `MUTANTS_FLAGS` with a message |
 
 ## P0 — Verification correctness and bounded work

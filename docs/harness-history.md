@@ -617,6 +617,27 @@ BUILD-T050. [fuzzing.md](fuzzing.md) asked for the target and nothing checked it
   the prose of the targets' table; no list of the parsers that are not `pub`,
   as most functions that take bytes there are steps of a listed one.
 
+### 26: every reviewer on Opus, at low effort where no product code or verdict changes (2026-12-29)
+
+DOC-T069. The table of review-loop, "Who reviews".
+
+- What a session does differently: it starts the reviewer of a change that
+  cannot move a verdict on Opus at low effort, before on Sonnet at high, and
+  that reviewer runs `/code-review low`, before `high`. Product code, a case, a
+  fixture and an entry that pins acceptance keep Opus at high effort.
+- The table's first row now also names product dependencies and features, and
+  anything else that can move a verdict: CI's report shows only what the cases
+  run. It leaves out unit tests, which the chosen option gives to low effort.
+- Owner, 2026-12-29: typed "use opus low is enough ( implemening as well as
+  reviewing" in the session of LIMIT-T027; asked by the coordinating session
+  how far that reaches, chose "Low, but high for code (Recommended)" over "Low
+  everywhere" and "Only that session for now".
+- As the chosen option says, that session keeps the words typed in it: its
+  reviewers run at low effort, on product code too (its PRs #492, #493 and
+  #445).
+- Not measured: what a reviewer at low effort misses. No review at low effort
+  had been compared when the owner decided.
+
 ## Answered, not yet on main
 
 The answers and instructions of the owner about the harness that were known
