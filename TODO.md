@@ -558,13 +558,6 @@ that.
 - [ ] **CRL-T158** fix: Decide whether CRL-061, CRL-008 and CRL-053 compare names as OpenSSL does (owner decision).
   They use CRL-041 alone, so a name only OpenSSL finds equal misses a body that did not load (CRL-061), two issuers of
   one name (CRL-008) and a root of the same key without cRLSign (CRL-053). OpenSSL lacks all three; it rejects more.
-- [ ] **CRL-T133** fix: Reverify the certificates a fetched partition named after their issuer covers (owner decision).
-  Since CRL-T126 such a partition decides for every certificate of its issuer
-  that no point matches, but retrieval reverifies only after a full CRL
-  (`crl_issuers`), so it still asks the source about the issuer's other
-  certificates. Not asking may accept more where the source would have
-  answered a second certificate with a newer CRL: settled before any code
-  (the take-task skill, section 3). Found in the CRL-T126 review.
 - [ ] **CRL-T076** fix: Let neither a delta CRL's removeFromCRL entry nor an indirect entry naming another CA revoke beside a full CRL.
   Owner decision (2026-12-01, delegated: OpenSSL 3a3f1356 `x509_vfy.c:1511`, `:1817`, `:1821`, `x_crl.c:495-517`, `:553`
   and bc-java e03fee0b `PKIXCRLStoreSelector.java:214`, `RFC3280CertPathUtilities.java:1706-1708`,

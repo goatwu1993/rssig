@@ -147,7 +147,8 @@ page links to them instead of restating them.
    the answer adds a full CRL (no issuingDistributionPoint), verification
    runs again before anything else is asked: its name and syntax do not
    establish authority or freshness, so only verification can tell which of
-   the issuer's certificates it covers. A body naming a URL, one outside the
+   the issuer's certificates it covers. A partition named after the issuer does
+   not stop the round (CRL-033). A body naming a URL, one outside the
    request or a spelling of a point that fails screening included, is not an
    answer by certificate.
    A certificate whose issuer was already asked about is still asked: the

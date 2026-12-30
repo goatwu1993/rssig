@@ -57,7 +57,7 @@ holds for the entries numbered when it was set.
 | [CRL-030](#crl-030-a-partition-for-another-point-is-no-evidence) | A partition for another point is no evidence | Scope | Decided | diagnostics |
 | [CRL-031](#crl-031-a-revocation-names-another-paths-refreshable-certificates) | A revocation names another path's refreshable certificates | Paths and usages | Decided | diagnostics |
 | [CRL-032](#crl-032-a-path-a-source-could-complete-is-reported-over-a-stuck-path) | A path a source could complete is reported over a stuck path | Paths and usages | Decided | diagnostics |
-| [CRL-033](#crl-033-retrieval-asks-per-certificate-only-about-what-lacks-a-crl) | Retrieval asks per certificate, only about what lacks a CRL | Retrieval | Decided | diagnostics |
+| [CRL-033](#crl-033-retrieval-asks-per-certificate-only-about-what-lacks-a-crl) | Retrieval asks per certificate, only about what lacks a CRL | Retrieval | Decided | acceptance |
 | [CRL-034](#crl-034-a-source-answering-by-certificate-leaves-no-per-point-failures) | A source answering by certificate leaves no per-point failures | Retrieval | Decided | diagnostics |
 | [CRL-035](#crl-035-a-missing-nextupdate-never-makes-a-crl-replaceable) | A missing nextUpdate never makes a CRL replaceable | Retrieval | Decided | acceptance |
 | [CRL-036](#crl-036-without-an-answer-an-expired-or-replaceable-crls-error-stands) | Without an answer, an expired or replaceable CRL's error stands | Retrieval | Decided | diagnostics |
@@ -565,16 +565,16 @@ Diagnostics pins on which requests a source receives and how retrieval is report
 
 ### CRL-033: Retrieval asks per certificate, only about what lacks a CRL
 
-Which requests are made. Each certificate the verifier reports without a usable CRL is asked about once in a verification, and no other certificate is. One that only a CRL of another key of its issuer clears counts as one without (CRL-007); under `--signatures any`, where the failure reported is another signature's, it is asked about too, once that failure names none that was not. The engine reuses no earlier answer: a certificate whose issuer name, authority key and CA role, or whose points, another certificate's request already carried is still asked (what the request carries is CRL-050's). Answering a repeat without new work is the source's, as any reuse is the lookup callback's in OpenSSL; the built-in source's is CRL-051's.
+Which requests are made. Each certificate the verifier reports without a usable CRL is asked about once in a verification, and no other certificate is. One that only a CRL of another key of its issuer clears counts as one without (CRL-007); under `--signatures any`, where the failure reported is another signature's, it is asked about too, once that failure names none that was not. The engine reuses no earlier answer: a certificate whose issuer name, authority key and CA role, or whose points, another certificate's request already carried is still asked (what the request carries is CRL-050's). So is one whose issuer's partition, named after the issuer (CRL-009), an answer in the same round brought; after a new full CRL that names no URL, verification runs first and may leave it covered. Answering a repeat without new work is the source's, as any reuse is the lookup callback's in OpenSSL; the built-in source's is CRL-051's.
 
 - **Status:** Decided
-- **Decided by:** references agree (OpenSSL, Bouncy Castle); the engine's issuer skip (a certificate with no new point, whose issuer, authority key and role were already asked about, was not asked) was removed by CRL-T041, leaving any reuse to the source (the built-in one reuses per-URL outcomes only, CRL-051); owner, PR #95 (approved)
-- **Pins:** diagnostics
+- **Decided by:** references agree (OpenSSL, Bouncy Castle); the engine's issuer skip (a certificate with no new point, whose issuer, authority key and role were already asked about, was not asked) was removed by CRL-T041, leaving any reuse to the source (the built-in one reuses per-URL outcomes only, CRL-051); owner, PR #95 (approved); owner, PR #505 (2026-12-30, CRL-T133, in the Claude conversation, "Keep asking (Recommended)"): a partition named after the issuer does not end the round
+- **Pins:** acceptance
 - **Sources:**
   - OpenSSL crypto/x509/x509_vfy.c:2206-2254 (get_crl_delta; lookup_crls at :2228) called from :1444-1537 (check_cert_crl): CRLs are looked up for the certificate being checked, by its issuer name, and only when the context holds none for it. The verifier keeps no record of earlier lookups: it calls the lookup for each certificate. Any reuse is the store's (CRLs a lookup method such as `by_dir` loaded stay in the `X509_STORE` the application owns) or the lookup callback's.
   - Bouncy Castle prov/src/main/java/org/bouncycastle/jce/provider/RFC3280CertPathUtilities.java:1754-1880 (checkCRLs): CRLs are looked up per certificate, per distribution point.
-- **Unit tests:** `a_source_is_asked_about_each_certificate_at_most_once_in_a_verification` and `every_certificate_is_asked_whatever_its_issuer_role_or_authority_key` in `engine/src/retrieval.rs`.
-- **Note:** Asking about more certificates cannot weaken a result: a CRL a source returns counts only when verification authenticates it (CRL-048). A source without a cache gets one more call per certificate of an issuer already asked about, bounded by the certificates of the paths the 64 reports admit (LIMIT-003); the built-in source does not count a call that fetches nothing (CRL-039).
+- **Unit tests:** `a_source_is_asked_about_each_certificate_at_most_once_in_a_verification` and `every_certificate_is_asked_whatever_its_issuer_role_or_authority_key` in `engine/src/retrieval.rs`; `a_partition_named_after_the_issuer_leaves_its_other_certificates_to_ask_about` in `engine/src/tests/crl_signer_retrieval.rs`.
+- **Note:** Asking about more certificates brings no unauthenticated evidence (CRL-048), but can change a result either way: the newest CRL of the issuer decides for each of its certificates (CRL-016). A source without a cache gets one more call per certificate of an issuer already asked about, bounded by the certificates of the paths the 64 reports admit (LIMIT-003); the built-in source does not count a call that fetches nothing (CRL-039).
 
 ### CRL-034: A source answering by certificate leaves no per-point failures
 
@@ -772,7 +772,7 @@ A source is never trusted: where a CRL came from adds nothing to it. Whatever a 
   - [crl-retrieval.md](crl-retrieval.md): "A source never returns a trust verdict."
 - **Unit tests:** the named test `crl_fetch_by_certificate_a_body_that_is_not_a_crl_is_recorded_for_the_point_it_left` in `tests/cli/crl_fetch.rs`. A source's CRLs join the supplied ones before verification, so no branch trusts them apart and no unit test isolates one.
 - **Note:** This entry overlaps CRL-001 and CRL-003 by design, as the owner decided in PR #84: it pins that a source adds no standing, and they keep deciding what a CRL must satisfy.
-- **Note:** Whether a returned body counts as the source's answer by certificate (CRL-034) only decides what is asked and reported next. Removing that rule changes no verification result (checked by changing the engine: every case and named test still passed, and only CRL-034's unit test `only_a_real_crl_without_a_url_answers_by_certificate` failed), because the entries this one defers to decide acceptance.
+- **Note:** Whether a returned body counts as the source's answer by certificate (CRL-034) gives it no standing: it decides what is asked and reported next, and so which CRLs there are to decide (CRL-033).
 
 ### CRL-049: Retrieval failures are reported in a fixed order
 
