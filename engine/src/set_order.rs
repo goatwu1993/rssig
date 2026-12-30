@@ -25,10 +25,8 @@
 //! RDN that `der` never comes to may be put in order too, which nothing sees.
 //!
 //! The octets rssig hashes, verifies, compares and reports are the file's, not
-//! this copy's: only the names' decoders (`crate::universal_string`),
-//! `extension_value`, through which `certificate_extension_value` reads,
-//! `crl_authority_key_identifier`, and `judge`, which keeps none of a
-//! certificate extension's names, call this.
+//! this copy's: only the names' decoders (`crate::universal_string`) and this
+//! module's readers of an extension's value read it.
 #[cfg(feature = "verify-core")]
 use alloc::borrow::Cow;
 use alloc::vec::Vec;
@@ -250,26 +248,15 @@ holds_names! {
 
 /// The value of an extension that holds names, decoded as x509-cert does, which
 /// fails too for a name that is no Unicode text (PATH-013, CRL-013). With
-/// [`certificate_extension_value`], which calls it,
-/// [`crl_authority_key_identifier`] and [`judge`], which keeps none of its
-/// names, the only way to decode one in the engine, as
+/// [`certificate_extension_value`], which calls it, [`judge`], which keeps
+/// none of its names, and [`issuing_point`] and [`authority_key`], which give
+/// them one at a time, the only way to decode one in the engine, as
 /// `crate::universal_string` is for a name; `make lint-decoders` pins both.
 #[cfg(feature = "verify-core")]
 pub(crate) fn extension_value<T: HoldsNames>(value: &[u8]) -> Result<T, ::der::Error> {
     let read = T::from_der(&in_order(value, T::SHAPE))?;
     names_are_text(value, T::SHAPE)?;
     Ok(read)
-}
-
-/// A CRL's authorityKeyIdentifier, decoded as x509-cert does: one with a name
-/// that is no Unicode text is read, and the name matches its own bytes only,
-/// since the CRL's signature decides whose it is (CRL-044).
-#[cfg(feature = "verify-core")]
-pub(crate) fn crl_authority_key_identifier(
-    value: &[u8],
-) -> Result<x509_cert::ext::pkix::AuthorityKeyIdentifier, ::der::Error> {
-    use ::der::Decode;
-    x509_cert::ext::pkix::AuthorityKeyIdentifier::from_der(&in_order(value, Shape::AuthorityKey))
 }
 
 /// Fails at the first attribute value in the names of `value`, which decodes
@@ -312,8 +299,8 @@ pub(crate) fn certificate_extension_value<T: HoldsNames>(value: &[u8]) -> Result
 }
 
 /// An extension [`judge`] reads without its names. This and the types it is read
-/// as are this module's own: `der` reads each from any octets, and only `judge`
-/// gives it a value put in order.
+/// as are this module's own: `der` reads each from any octets, and only this
+/// module's readers give it a value put in order.
 #[cfg(feature = "verify-core")]
 trait Judged: HoldsNames {
     /// What it is read as, by the calls `der` and x509-cert's derived decoders
@@ -383,6 +370,86 @@ fn judged_as<R: for<'a> ::der::Decode<'a>>(value: &[u8], shape: Shape) -> Result
     Ok(read)
 }
 
+/// A CRL's issuingDistributionPoint as [`extension_value`] decodes it, but for
+/// its distributionPoint, which is left out, and what `name` makes of each name
+/// of that, or `relative` of the RDN it is. Each name is dropped as the next is
+/// decoded: a CRL may be filled by names of two octets each, and a list of them
+/// holds many times that (LIMIT-T054).
+#[cfg(feature = "verify-core")]
+pub(crate) fn issuing_point<T, N: FromIterator<T>>(
+    value: &[u8],
+    name: impl FnMut(&x509_cert::ext::pkix::name::GeneralName) -> Option<T>,
+    relative: impl FnOnce(x509_cert::name::RelativeDistinguishedName) -> N,
+) -> Result<
+    (
+        x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint,
+        Option<N>,
+    ),
+    ::der::Error,
+> {
+    use ::der::{Decode, asn1::ContextSpecific};
+    let ordered = in_order(value, Shape::IssuingPoint);
+    let IssuingPoint(point) = IssuingPoint::from_der(&ordered)?;
+    names_are_text(value, Shape::IssuingPoint)?;
+    let named = field(&ordered, 0);
+    let names = match named.and_then(|named| elements(named.body).next()) {
+        None => None,
+        Some(full) if full.tag == 0xa0 => Some(each_name(full, name)?),
+        Some(rdn) => {
+            let mut reader = ::der::SliceReader::new(rdn.full)?;
+            let rdn = ContextSpecific::decode_implicit(&mut reader, ::der::TagNumber::N1)?;
+            rdn.map(|rdn| relative(rdn.value))
+        }
+    };
+    Ok((point, names))
+}
+
+/// A CRL's authorityKeyIdentifier as x509-cert decodes it, but for its
+/// authorityCertIssuer, which is left out, and what `name` makes of each name of
+/// that, as [`issuing_point`] reads them. One with a name that is no Unicode
+/// text is read, and the name matches its own bytes only, since the CRL's
+/// signature decides whose it is (CRL-044).
+#[cfg(feature = "verify-core")]
+pub(crate) fn authority_key<T, N: FromIterator<T>>(
+    value: &[u8],
+    name: impl FnMut(&x509_cert::ext::pkix::name::GeneralName) -> Option<T>,
+) -> Result<(x509_cert::ext::pkix::AuthorityKeyIdentifier, Option<N>), ::der::Error> {
+    use ::der::Decode;
+    let value = in_order(value, Shape::AuthorityKey);
+    let KeyIdentifier(key) = KeyIdentifier::from_der(&value)?;
+    let issuers = field(&value, 1).map(|names| each_name(names, name));
+    Ok((key, issuers.transpose()?))
+}
+
+/// The field `wanted` of `value`, which decodes, as `der` finds it: past those
+/// of a lower number, and none past one of a higher.
+#[cfg(feature = "verify-core")]
+fn field(value: &[u8], wanted: u8) -> Option<Node<'_>> {
+    elements(elements(value).next()?.body)
+        .find(|field| number(field).is_none_or(|number| number >= wanted))
+        .filter(|field| number(field) == Some(wanted))
+}
+
+/// What `name` makes of each name of `names`, a GeneralNames that decodes.
+#[cfg(feature = "verify-core")]
+fn each_name<T, N: FromIterator<T>>(
+    names: Node<'_>,
+    mut name: impl FnMut(&x509_cert::ext::pkix::name::GeneralName) -> Option<T>,
+) -> Result<N, ::der::Error> {
+    use ::der::Decode;
+    let mut read = |der: Node<'_>| {
+        #[cfg(test)]
+        let held = elements::Held::new();
+        let decoded = x509_cert::ext::pkix::name::GeneralName::from_der(der.full)?;
+        #[cfg(test)]
+        let decoded = held.with(decoded);
+        Ok(name(&decoded))
+    };
+    elements(names.body)
+        .filter_map(|der| read(der).transpose())
+        .collect()
+}
+
 /// What [`judge`] gives `der`, for the tests that it is in order.
 #[cfg(all(test, feature = "verify"))]
 pub(crate) fn given_by_judge<R: for<'a> ::der::Decode<'a>>(
@@ -442,9 +509,13 @@ struct Constraints;
 #[cfg(feature = "verify-core")]
 impl Element for Constraints {}
 
-/// An AuthorityKeyIdentifier.
+/// An AuthorityKeyIdentifier, its authorityCertIssuer left out.
 #[cfg(feature = "verify-core")]
-struct KeyIdentifier;
+struct KeyIdentifier(x509_cert::ext::pkix::AuthorityKeyIdentifier);
+
+/// An IssuingDistributionPoint, its distributionPoint left out.
+#[cfg(feature = "verify-core")]
+struct IssuingPoint(x509_cert::ext::pkix::crl::dp::IssuingDistributionPoint);
 
 #[cfg(feature = "verify-core")]
 impl Element for KeyIdentifier {}
@@ -537,11 +608,36 @@ fn read_constraints<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<C
 #[cfg(feature = "verify-core")]
 fn read_key_identifier<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<KeyIdentifier> {
     use ::der::{TagNumber, asn1::ContextSpecific, asn1::OctetString};
-    use x509_cert::serial_number::SerialNumber;
-    ContextSpecific::<OctetString>::decode_implicit(reader, TagNumber::N0)?;
+    use x509_cert::{ext::pkix::AuthorityKeyIdentifier, serial_number::SerialNumber};
+    let key = ContextSpecific::<OctetString>::decode_implicit(reader, TagNumber::N0)?;
     ContextSpecific::<Each<OneName>>::decode_implicit(reader, TagNumber::N1)?;
-    ContextSpecific::<SerialNumber>::decode_implicit(reader, TagNumber::N2)?;
-    Ok(KeyIdentifier)
+    let serial = ContextSpecific::<SerialNumber>::decode_implicit(reader, TagNumber::N2)?;
+    Ok(KeyIdentifier(AuthorityKeyIdentifier {
+        key_identifier: key.map(|field| field.value),
+        authority_cert_issuer: None,
+        authority_cert_serial_number: serial.map(|field| field.value),
+    }))
+}
+
+#[cfg(feature = "verify-core")]
+fn read_issuing_point<'a, R: ::der::Reader<'a>>(reader: &mut R) -> ::der::Result<IssuingPoint> {
+    use ::der::{TagNumber, asn1::ContextSpecific};
+    use x509_cert::ext::pkix::crl::dp::{IssuingDistributionPoint, ReasonFlags};
+    fn flag<'a, R: ::der::Reader<'a>>(reader: &mut R, number: TagNumber) -> ::der::Result<bool> {
+        let field = ContextSpecific::<bool>::decode_implicit(reader, number)?;
+        Ok(field.is_some_and(|field| field.value))
+    }
+    ContextSpecific::<PointName>::decode_explicit(reader, TagNumber::N0)?;
+    // Read in the order they are written here, which is that of their numbers.
+    Ok(IssuingPoint(IssuingDistributionPoint {
+        distribution_point: None,
+        only_contains_user_certs: flag(reader, TagNumber::N1)?,
+        only_contains_ca_certs: flag(reader, TagNumber::N2)?,
+        only_some_reasons: ContextSpecific::<ReasonFlags>::decode_implicit(reader, TagNumber::N3)?
+            .map(|field| field.value),
+        indirect_crl: flag(reader, TagNumber::N4)?,
+        only_contains_attribute_certs: flag(reader, TagNumber::N5)?,
+    }))
 }
 
 #[cfg(feature = "verify-core")]
@@ -617,6 +713,8 @@ read_by!(SEQUENCE Constraints: read_constraints);
 #[cfg(feature = "verify-core")]
 read_by!(SEQUENCE KeyIdentifier: read_key_identifier);
 #[cfg(feature = "verify-core")]
+read_by!(SEQUENCE IssuingPoint: read_issuing_point);
+#[cfg(feature = "verify-core")]
 read_by!(SEQUENCE Point: read_point);
 #[cfg(feature = "verify-core")]
 read_by!(CHOICE OneName: read_name);
@@ -656,7 +754,8 @@ fn fields_ascend(value: &[u8], shape: Shape) -> bool {
         // An ediPartyName, the one SEQUENCE of tagged fields a GeneralNames can
         // hold, does not decode out of order: its last field is not optional.
         Shape::GeneralNames | Shape::GeneralName | Shape::Name => true,
-        // A CRL's, read by `extension_value` (CRL-067), and no extension.
+        // A CRL's, which `der` reads past such a field (CRL-067), and no
+        // extension.
         Shape::IssuingPoint | Shape::Crl | Shape::Certificate => true,
     }
 }
@@ -692,8 +791,8 @@ pub(crate) fn only(
     Ok(first)
 }
 
-/// How many elements of the lists [`judge`] reads are held at once, for the
-/// tests that it keeps none: a count that falls when an element is dropped,
+/// How many elements of the lists [`judge`] and [`each_name`] read are held at
+/// once, for the tests that neither keeps one: a count that falls when an element is dropped,
 /// not when a call returns.
 #[cfg(all(test, feature = "verify-core"))]
 pub(crate) mod elements {
@@ -751,7 +850,9 @@ pub(crate) mod elements {
 /// again whatever this gave it, but in quadratic time. And unless [`judge`]
 /// gives the error decoding the value whole does, and its extension is judged
 /// as one decoded whole is, a Name, a GeneralName and a policyMappings too (`crate::trust::check_judged`,
-/// LIMIT-T061). `None`, unread, for more
+/// LIMIT-T061). And unless [`issuing_point`] and [`authority_key`] give the
+/// fields and names, or the error, decoding the value whole does (LIMIT-T054).
+/// `None`, unread, for more
 /// octets than `der` sorts in a moment, as it is the oracle.
 #[cfg(any(
     all(test, feature = "verify"),
@@ -777,7 +878,34 @@ pub(crate) fn check(der: &[u8]) -> Option<()> {
         });
         read
     }
+    fn by_name(der: &[u8]) {
+        use pkix::name::{DistributionPointName, GeneralName};
+        let of_rdn = |rdn| {
+            alloc::vec![GeneralName::DirectoryName(x509_cert::name::RdnSequence(
+                alloc::vec![rdn]
+            ))]
+        };
+        let whole = extension_value::<pkix::crl::dp::IssuingDistributionPoint>(der);
+        let whole = whole.map(|mut point| {
+            let names = point.distribution_point.take().map(|name| match name {
+                DistributionPointName::FullName(names) => names,
+                DistributionPointName::NameRelativeToCRLIssuer(rdn) => of_rdn(rdn),
+            });
+            (point, names)
+        });
+        let read = issuing_point(der, |name| Some(name.clone()), of_rdn);
+        assert_eq!(read, whole, "issuingDistributionPoint");
+        // Read with a name that is no Unicode text too (CRL-044).
+        let whole = same::<pkix::AuthorityKeyIdentifier>(der, Shape::AuthorityKey);
+        let whole = whole.map(|mut key| {
+            let names = key.authority_cert_issuer.take();
+            (key, names)
+        });
+        let read = authority_key(der, |name| Some(name.clone()));
+        assert_eq!(read, whole, "authorityKeyIdentifier");
+    }
     fn value(der: &[u8]) {
+        by_name(der);
         for id in [17, 30, 31, 33, 35] {
             crate::trust::check_judged(id, der);
         }

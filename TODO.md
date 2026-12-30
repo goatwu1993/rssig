@@ -116,13 +116,6 @@ that.
 - [ ] **CLI-T023** fix: Print one prose member on an error, not `message` and `detail` both.
   `message` always equals `detail`, and a rejected file's result prints one sentence up to seven times
   ([cli-t023.md](docs/tasks/cli-t023.md)).
-- [ ] **LIMIT-T054** fix: Read a CRL's issuingDistributionPoint without holding every name decoded.
-  `IssuingPoint::of` (`engine/src/trust/loaded_crl.rs`) decodes the whole extension and lists its names before it sorts them. A CRL of 8 MB whose
-  fullName is 4,000,000 empty URIs, beside a file of 1 KB, verifies and holds 742 MB, 97 times its octets; three hold
-  803 MB (row of `held_memory_figures`, release build, 2026-12-23). Only the 8 MiB a CRL may take bounds it. An authorityKeyIdentifier of
-  8 MB of empty URIs takes 44.5 times, within the 50 of [verification-budgets.md](docs/verification-budgets.md), and a CRL of 1 MB filled by 550,000 such names 100 times. Read the names one at a time. Found by the independent judge of PR #351.
-  LIMIT-T061's reader of one name (`OneName`, `engine/src/set_order.rs`) and its comparison with the whole decode are there to use; what is left is also what a CRL
-  keeps of its names, an allocation each, to look them up.
 - [ ] **LIMIT-T062** fix: Write long text an error quotes from a file by its length and SHA-256.
   A digest, a timestamp's `tsa_name`, an algorithm's parameters, an OID and other text of the file go into `details` and the message at any length, and
   are held up to 12 times (LIMIT-T053's measurement). Settled with LIMIT-T080 or before it, as both

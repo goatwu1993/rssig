@@ -367,7 +367,9 @@ pub fn fuzz_algorithm_protection(input: &[u8]) {
 /// put in DER order as it was written, one value or one error at one octet, and
 /// is given each RDN in that order; and unless each such extension, and a
 /// policyMappings, is judged one element at a time as it is decoded whole
-/// (LIMIT-T061).
+/// (LIMIT-T061); and unless an issuingDistributionPoint and an
+/// authorityKeyIdentifier read one name at a time are as decoded whole
+/// (LIMIT-T054).
 /// Over 8 KiB nothing is read, as x509-cert's own sort is the oracle and is
 /// quadratic. Exists only with the fuzzing-only `fuzzing` feature, for the
 /// `order_names` fuzz target (LIMIT-T051). Not a supported interface.

@@ -1,6 +1,7 @@
 //! The rules asked of a CRL's fields each time, as before LIMIT-T046:
 //! each finds the extension, decodes it and compares every name, by
 //! rssig's reading of them or by OpenSSL's too (CRL-T147).
+use crate::set_order::extension_value;
 use crate::trust::listed_points::{Coverage, Coverages, Reading};
 use crate::trust::loaded_crl::*;
 use crate::trust::*;
@@ -173,7 +174,7 @@ fn names_issuer(scope: &[Name], cert: &Certificate, reading: Reading) -> Option<
                     .collect(),
             ),
             Err(_) => {
-                let names = written_names::issuer_alt_names(&cert.tbs_certificate)?;
+                let names: Vec<PointName> = written_names::issuer_alt_names(&cert.tbs_certificate)?;
                 let scoped = scope.iter().map(|name| &name.own);
                 let plain = names.iter().chain(scoped).all(PointName::plain);
                 let names = whole(names);
