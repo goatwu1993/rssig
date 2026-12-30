@@ -91,6 +91,10 @@ pub(super) struct CrlSigners<'a> {
     /// found no path after rejecting one for its policy tree (LIMIT-011): what
     /// its signer's CRLs list is not known.
     pub(super) unfinished: RefCell<Option<Box<SearchFailure>>>,
+    /// Whether the search of a signer that no path certifies did not follow one
+    /// for its depth, and failed for another reason (LIMIT-011): the
+    /// verification made last fails for it.
+    pub(super) too_deep: Cell<bool>,
 }
 
 /// The places of the signers a CRL names, by its index and the reading.
@@ -148,6 +152,7 @@ impl<'a> CrlSigners<'a> {
             signature_checks: Counter::new("crl_signature_checks", MAX_CRL_SIGNATURE_CHECKS),
             standings: RefCell::default(),
             unfinished: RefCell::default(),
+            too_deep: Cell::default(),
         }
     }
 
@@ -541,12 +546,17 @@ impl PathEvaluator<'_, '_> {
                 }));
                 unknown
             }
-            (Err(failure), _) => Standing::Refused {
-                revoked: failure.rejections.contains(&PathRejection::Revoked),
-                no_status: failure
-                    .rejections
-                    .contains(&PathRejection::RevocationUnknown),
-            },
+            (Err(failure), _) => {
+                if failure.too_deep {
+                    self.crl_signers.too_deep.set(true);
+                }
+                Standing::Refused {
+                    revoked: failure.rejections.contains(&PathRejection::Revoked),
+                    no_status: failure
+                        .rejections
+                        .contains(&PathRejection::RevocationUnknown),
+                }
+            }
             _ => unknown,
         }
     }

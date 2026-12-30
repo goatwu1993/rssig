@@ -1437,6 +1437,16 @@ caller's code, and nothing is removed or renamed: `trust.chain` stays beside
 [above](#a-verification-returns-a-verification-or-a-rejection-and-the-command-prints-an-answer)
 replaces these types and the two methods.
 
+#### A CRL signer's path at the depth limit is not hidden by another failure
+
+One kind of file that verified now fails
+`ErrorCode::CertificateChainInvalid` with `details.failure` `path_depth_limit`:
+a CRL that may list a certificate is signed by another key of its issuer, no
+path certifies a certificate of that key that was tried, and one path from it
+was not followed for its depth. Another path's
+failure, such as a revoked or expired certificate, hid the limit (LIMIT-011).
+No API changes.
+
 #### An embedded certificate on no path is not blamed
 
 A file for which no path is accepted, and that embeds a certificate the path

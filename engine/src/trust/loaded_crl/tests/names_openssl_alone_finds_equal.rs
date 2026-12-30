@@ -1277,7 +1277,7 @@ fn a_key_above_an_issuer_openssl_alone_finds_equal_signs_as_the_issuer() {
 fn a_limit_met_in_the_last_judgement_ends_the_verification() {
     const SIGNER: u8 = 5;
     let (root, leaf, issuers) = chain_under(&acme(UTF8), 1, &[]);
-    let judged = |decoys: u8| {
+    let judged = |decoys: u8, deep: bool| {
         let mut signer = forge::Cert::ca("X", SIGNER, "P", 7);
         signer.subject = acme(UTF8);
         let above = (0..decoys).map(|number| {
@@ -1285,11 +1285,21 @@ fn a_limit_met_in_the_last_judgement_ends_the_verification() {
             decoy.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(7);
             decoy
         });
-        let last = forge::Cert::ca("P", 7, "R", 3);
+        // Expired where the signer has another path too, one issuer too deep.
+        let mut last = forge::Cert::ca("P", 7, "R", 3);
+        if deep {
+            last.validity = forge::validity(AT - 200, AT - 100);
+        }
+        let deeper = (0..7u8).filter(|_| deep).map(|n| match n {
+            0 => forge::Cert::ca("P", 7, "P1", 11),
+            6 => forge::Cert::ca("P6", 16, "R", 3),
+            _ => forge::Cert::ca(&format!("P{n}"), 10 + n, &format!("P{}", n + 1), 11 + n),
+        });
         let mut certificates = vec![issuers[0].clone()];
         certificates.extend(
             above
                 .chain([signer, last])
+                .chain(deeper)
                 .map(|cert| DecodedCertificate::decode(&cert.der()).unwrap()),
         );
         let crls = [
@@ -1313,11 +1323,14 @@ fn a_limit_met_in_the_last_judgement_ends_the_verification() {
         );
         result.map(|_| ())
     };
-    let revoked = judged(0).unwrap_err();
+    let revoked = judged(0, false).unwrap_err();
     assert_eq!(revoked.code, ErrorCode::CertificateRevoked);
-    let unfinished = judged(110).unwrap_err();
+    let unfinished = judged(110, false).unwrap_err();
     assert_eq!(unfinished.code, ErrorCode::CertificateChainInvalid);
     assert_eq!(unfinished.details["failure"], "signature_check_limit");
+    let too_deep = judged(0, true).unwrap_err();
+    assert_eq!(too_deep.code, ErrorCode::CertificateChainInvalid);
+    assert_eq!(too_deep.details["failure"], "path_depth_limit");
     // Or one more signature than a search checks (LIMIT-012), the root's CRL's
     // and those of 1,023 of the issuer's own made in the first.
     let ended = |own: u64| {
@@ -1341,4 +1354,61 @@ fn a_limit_met_in_the_last_judgement_ends_the_verification() {
     let limited = ended(1_023);
     assert_eq!(limited.code, ErrorCode::ResourceLimitExceeded);
     assert_eq!(limited.details["resource"], "crl_signature_checks");
+}
+
+/// A limit of the whole input's met there is reported over the depth limit of a
+/// signer that the search itself looked for, which is one signature's, or one
+/// usage's of an RDP file: the next would be tried, and the file verify. That
+/// depth limit alone asks for the last judgement and fails nothing before it.
+#[test]
+fn a_crl_signers_depth_limit_does_not_hide_a_limit_of_the_last_judgement() {
+    let (root, leaf, issuers) = chain_under(&acme(UTF8), 1, &[]);
+    let signer = |key: u8, issuer: &str, by: u8| forge::Cert {
+        subject: acme(UTF8),
+        ..forge::Cert::ca("X", key, issuer, by)
+    };
+    // Expired on one path, one issuer too deep on the other.
+    let expired = forge::Cert {
+        validity: forge::validity(AT - 200, AT - 100),
+        ..forge::Cert::ca("P0", 10, "R", 3)
+    };
+    let mut held = vec![signer(5, "P0", 10), expired];
+    held.extend((0..7u8).map(|n| match n {
+        6 => forge::Cert::ca("P6", 16, "R", 3),
+        _ => forge::Cert::ca(&format!("P{n}"), 10 + n, &format!("P{}", n + 1), 11 + n),
+    }));
+    // Nine that a CRL of the name only OpenSSL finds equal names.
+    held.extend((0..9u8).map(|n| {
+        let mut other = signer(100 + n, "R", 3);
+        other.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(6);
+        other
+    }));
+    let mut certificates = vec![issuers[0].clone()];
+    certificates.extend(
+        held.iter()
+            .map(|cert| DecodedCertificate::decode(&cert.der()).unwrap()),
+    );
+    let crls = [
+        crl_under(&forge::name("R"), 3, vec![], |_| {}),
+        crl_under(&acme(UTF8), 2, vec![names_key(2)], |_| {}),
+        crl_under(&acme(UTF8), 5, vec![names_key(5)], |crl| {
+            listing(&leaf, AT - 60, 1)(crl);
+            crl.this_update = at(AT - 10);
+        }),
+        crl_under(
+            &acme(PRINTABLE),
+            6,
+            vec![names_key(6)],
+            listing(&leaf, AT - 60, 1),
+        ),
+    ];
+    let crls: Vec<&[u8]> = crls.iter().map(|crl| &crl[..]).collect();
+    let store = store(&root, &crls);
+    let budget = Budget::default();
+    let first = crls_read_whole_once::searched(&store, &leaf, &certificates, None, &budget);
+    assert!(first.is_ok());
+    assert!(budget.trust.reads_otherwise());
+    let last = searched(&store, &leaf, &certificates, None, &Budget::default()).unwrap_err();
+    assert_eq!(last.code, ErrorCode::ResourceLimitExceeded);
+    assert_eq!(last.details["resource"], "crl_signers");
 }

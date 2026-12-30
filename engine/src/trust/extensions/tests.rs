@@ -405,6 +405,7 @@ fn an_intermediate_with_an_unknown_critical_extension_is_named() {
         )],
         decisive: Decisive::Rejection(0),
         report: VerificationError::new(ErrorCode::UntrustedRoot, Stage::CertificateChain, "x"),
+        too_deep: false,
     };
     let requirements = code_signer(false);
     let error = path_error(

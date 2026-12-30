@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T083` | LIMIT-T082 fix: Keep a file's digests and the store's between the passes of CRL retrieval |
+| `LIMIT` | `LIMIT-T084` | LIMIT-T083 fix: Decide where a CRL signer's depth limit need not fail a file (owner decision) |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T024` | CLI-T023 fix: Print one prose member on an error, not `message` and `detail` both |
 | `INSPECT` | `INSPECT-T008` | INSPECT-T007 feat: Print each part of a signature once from `parse`, and raw bytes only when asked (owner decision) |
@@ -104,9 +104,9 @@ that.
 - [ ] **LIMIT-T075** fix: Settle the error of a CRL signer's search at a limit before a ninth try (owner decision).
   It is `crl_signers`, fatal under `any`, by LIMIT-011's words but by no test. The search's own limit accepts more
   there. Detail in [limit-t075.md](docs/tasks/limit-t075.md).
-- [ ] **LIMIT-T076** fix: Fail a verification whose CRL signer's search met the depth limit, whatever failure it kept.
-  A newer CRL's entry is missed (LIMIT-011): `standing()` (`crl_signer.rs`) asks only for the failure kept, and one on
-  the signer's path that ranks above the depth (61, PATH-025), such as a CA's unknown critical extension, hides it.
+- [ ] **LIMIT-T083** fix: Decide where a CRL signer's depth limit need not fail a file (owner decision).
+  LIMIT-011 fails it also where the path not followed cannot count, or another certificate of the key is good.
+  The six cases are in [limit-t083.md](docs/tasks/limit-t083.md). Found by the reviews of PR #489.
 - [ ] **LIMIT-T080** fix: Name a CRL in an error by four fields, its certificates as objects; make `details` private.
   What the redesigned result left of an error ([limit-t080.md](docs/tasks/limit-t080.md)): each changes a member a
   rejected file's JSON has today.

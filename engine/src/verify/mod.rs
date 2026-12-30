@@ -396,7 +396,8 @@ fn verify_inner(bytes: &[u8], options: &VerifyOptions<'_>, format: Format) -> Re
 
 /// `verified`, the result of an accepted input, or that of verifying it once
 /// more where a CRL on an accepted path has a name that only OpenSSL finds
-/// equal: with those names equal too, a budget of its own, the CRLs of
+/// equal, or the search for a CRL signer's path met the depth limit
+/// (LIMIT-011): with those names equal too, that limit a failure, a budget of its own, the CRLs of
 /// `options` and no source (CRL-010, CRL-041).
 ///
 /// Made only of what is accepted, after everything else, with the CRLs in the
