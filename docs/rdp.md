@@ -176,7 +176,7 @@ the three would do
 ([PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus)).
 The unit test `a_signer_with_no_accepted_usage_reports_its_certificate` in
 `engine/src/rdp.rs` and the cases
-`rdp-003-client-auth` and `rdp-003-no-eku` pin it (RDP-T006).
+`rdp-003-client-auth`, `rdp-003-any-eku-alone` and `rdp-003-no-eku` pin it (RDP-T006).
 
 For direct signatures, changing signed settings or signature bytes returns
 `invalid_signature` at stage `cms`: there is no separate signed digest to compare.

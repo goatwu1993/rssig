@@ -208,10 +208,6 @@ that.
   `path_error` asks whether any candidate's rejection is `LacksCertSign`
   (once a shared flag), so a later unknown-issuer failure is reported as
   `invalid_key_usage`. This changes PATH-035's rule.
-- [ ] **PATH-T035** fix: Decide whether a signer that lists anyExtendedKeyUsage beside the required usage is accepted.
-  PATH-007 requires the usage listed explicitly and says nothing of anyExtendedKeyUsage beside it; rssig and webpki
-  accept. x509-limbo `webpki::eku::ee-anyeku` ([limbo triage](docs/limbo.md#fail-open)). Also pin with a test that a
-  signer listing it alone is refused, for an Authenticode format and for RDP.
 - [ ] **PATH-T083** fix: Follow the references' defaults in PATH-023, PATH-036 and PATH-039 (owner decision).
   Each refuses what OpenSSL's default and Bouncy Castle mostly accept. On PATH-046 the owner said "do what openssl and
   bc do( previous decision can be wrong" (PR #514): list each reference's default per rule, and ask, as it accepts more.

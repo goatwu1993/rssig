@@ -751,6 +751,17 @@ pub(super) fn certificate(
 }
 pub(super) const AUTHORITY_KEY_IDENTIFIER: &str = "2.5.29.35";
 pub(super) const SUBJECT_KEY_IDENTIFIER: &str = "2.5.29.14";
+/// The purposes of the signers that list anyExtendedKeyUsage (PATH-007).
+const CODE_SIGNING: &str = "1.3.6.1.5.5.7.3.3";
+pub(super) const ANY_EKU: &str = "2.5.29.37.0";
+/// An extKeyUsage value that lists `usages`.
+pub(super) fn purposes(usages: &[&str]) -> Vec<u8> {
+    let usages: Vec<_> = usages
+        .iter()
+        .map(|usage| oid(usage.parse::<ObjectIdentifier>().unwrap().as_bytes()))
+        .collect();
+    seq(&usages)
+}
 /// The keyUsage of a fixture's signer (digitalSignature and nonRepudiation)
 /// with keyCertSign added (PATH-046).
 pub(super) const KEY_USAGE_WITH_CERT_SIGN: [u8; 4] = [3, 2, 2, 0xc4];
@@ -2219,9 +2230,21 @@ fn generate(out: &mut Files) {
         "leaf-san-no-subject",
         "leaf-san-underscore",
         "leaf-san-ip-as-dns",
+        "leaf-any-eku",
+        "leaf-code-signing-any-eku",
     ] {
         let mut changed = leaf.clone();
         match label {
+            // PATH-007: anyExtendedKeyUsage alone, and beside codeSigning.
+            "leaf-any-eku" => {
+                extension(&mut changed, "2.5.29.37", false, Some(purposes(&[ANY_EKU])))
+            }
+            "leaf-code-signing-any-eku" => extension(
+                &mut changed,
+                "2.5.29.37",
+                false,
+                Some(purposes(&[CODE_SIGNING, ANY_EKU])),
+            ),
             // PATH-046: a signer that is no CA, whose keyUsage adds
             // keyCertSign.
             "leaf-cert-sign" => extension(
@@ -2294,6 +2317,7 @@ fn generate(out: &mut Files) {
         let good = witness
             || label == "leaf-cert-sign"
             || label == "leaf-serial-zero"
+            || label == "leaf-code-signing-any-eku"
             || label.starts_with("leaf-san-");
         if witness {
             write_cert(out, label, &changed);
@@ -6389,6 +6413,29 @@ fn the_signer_profile_cases_rest_on_one_change() {
         assert_eq!(tbs.subject.is_empty(), !has_subject, "{label}");
         tbs.subject = leaf.tbs_certificate.subject.clone();
         assert_eq!(tbs, leaf.tbs_certificate, "{label}");
+    }
+}
+
+/// PATH-007: each signer is `good-path-basic.exe`'s with the purposes its
+/// name says, and nothing else changed.
+#[test]
+fn the_any_eku_signers_differ_only_by_their_purposes() {
+    let issuer = committed_certificate("path-issuer.der");
+    let leaf = embedded("good-path-basic.exe", &issuer);
+    for (file, value) in [
+        ("bad-path-leaf-any-eku.exe", purposes(&[ANY_EKU])),
+        (
+            "good-path-leaf-code-signing-any-eku.exe",
+            purposes(&[CODE_SIGNING, ANY_EKU]),
+        ),
+    ] {
+        let mut expected = leaf.clone();
+        extension(&mut expected, "2.5.29.37", false, Some(value));
+        assert_eq!(
+            embedded(file, &issuer).tbs_certificate,
+            expected.tbs_certificate,
+            "{file}"
+        );
     }
 }
 

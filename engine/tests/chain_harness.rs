@@ -569,7 +569,8 @@ fn the_source_walk_skips_dot_names() {
 /// other source names the usage: only `engine/src/harness.rs` does, beside
 /// `engine/src/report.rs`, which names the OID in a certificate report, and
 /// `engine/src/domain.rs`, whose `OidName` is the name that report writes
-/// (with `engine/src/tests/vocabularies.rs`, which lists its variants); the
+/// (with `engine/src/tests/vocabularies.rs`, which lists its variants, and
+/// `engine/src/tests/certificate_paths.rs`, which writes it into fixtures); the
 /// constant that holds the OID is read only in the harness and by the one
 /// check in `engine/src/trust/signer.rs`. A format that came to ask for the usage
 /// would have its signer's EKU go unchecked in test builds; this fails
@@ -622,6 +623,7 @@ fn no_format_asks_for_the_usage_that_lifts_the_signer_requirement() {
             "engine/src/domain.rs",
             "engine/src/harness.rs",
             "engine/src/report.rs",
+            "engine/src/tests/certificate_paths.rs",
             "engine/src/tests/vocabularies.rs"
         ]
     );

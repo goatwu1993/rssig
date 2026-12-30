@@ -174,26 +174,24 @@ webpki accepts every case rssig accepts.
 | `rfc5280::san::noncritical-with-empty-subject` | 2 | [PATH-047](path.md#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint): marking it critical is the CA's duty towards verifiers that do not read it; OpenSSL removed its check as a mistake. |
 | `rfc5280::san::underscore-dns` | 2 | [PATH-047](path.md#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint): the text of a dNSName fails no path without a dNSName constraint; OpenSSL and Bouncy Castle accept it. |
 | `rfc5280::leaf-ku-keycertsign` | 2 | [PATH-046](path.md#path-046-a-signer-that-asserts-keycertsign-and-is-not-a-ca-verifies): the signer issues nothing, and OpenSSL's default and Bouncy Castle accept it. |
-| `webpki::eku::ee-anyeku` | 4 | PATH-T035. |
+| `webpki::eku::ee-anyeku` | 2 | [PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus) and [RDP-003](rdp-decisions.md#rdp-003-an-rdp-signer-lists-code-signing-server-authentication-or-rdp-signing): the signer lists the usage, and anyExtendedKeyUsage beside it changes nothing. |
 
 The class-1 cases are correct rejects now: two since the 2026-11-29 run,
 seven of this run's list since PATH-T033, which decided its name
 constraint rows (PATH-023, PATH-036), and three since PATH-T032, which
 decided its key-identifier rows (PATH-039). The other 46 of this run's 56
-remain: 27 in class 2, 18 in class 3 and 1 in class 4; eight in class 2
+remain: 28 in class 2 and 18 in class 3; nine in class 2
 were class 4 until a task decided them: `rfc5280::serial::zero` as PATH-017,
 `rfc5280::leaf-ku-keycertsign` as PATH-046,
 `rfc5280::san::noncritical-with-empty-subject` and
-`rfc5280::san::underscore-dns` as PATH-047 (PATH-T034), `crl::crlnumber-missing`
+`rfc5280::san::underscore-dns` as PATH-047 (PATH-T034),
+`webpki::eku::ee-anyeku` as PATH-007 and RDP-003 (PATH-T035), `crl::crlnumber-missing`
 as CRL-063 (CRL-T090), `crl::structure::crl-duplicate-revoked-serial` as
 CRL-064 (CRL-T091), and `webpki::forbidden-rsa-not-divisible-by-8-in-root`
 and `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` as ALG-006
 (ALG-T004).
 
-The class-4 case is not judged a security-relevant fail-open for code
-signing: it is a certificate that breaks an issuance rule while its
-signatures, path and revocation listing are otherwise sound. No CRL case is
-left in class 4.
+No case is left in class 4.
 
 ### Name-only outside bettertls
 

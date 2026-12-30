@@ -181,7 +181,7 @@ fn timestamped(legacy: bool, bad: bool, noncritical_eku: bool) -> Vec<u8> {
         &[tsa.cert.to_der().unwrap()],
     )
 }
-fn changed_cert(eku: Option<&str>, key_usage: bool) -> Certificate {
+fn changed_cert(eku: Option<&[&str]>, key_usage: bool) -> Certificate {
     let id = identity();
     let mut cert = id.cert.clone();
     let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
@@ -190,10 +190,7 @@ fn changed_cert(eku: Option<&str>, key_usage: bool) -> Certificate {
         extensions.push(x509_cert::ext::Extension {
             extn_id: "2.5.29.37".parse().unwrap(),
             critical: false,
-            extn_value: ::der::asn1::OctetString::new(seq(&[oid(
-                ::der::asn1::ObjectIdentifier::new(eku).unwrap().as_bytes(),
-            )]))
-            .unwrap(),
+            extn_value: ::der::asn1::OctetString::new(certificate_paths::purposes(eku)).unwrap(),
         });
     }
     if !key_usage {
@@ -335,20 +332,38 @@ pub(super) fn write(out: &mut Generated) {
         );
     }
     for (name, eku, ku) in [
-        ("good-rdp-server-auth.rdp", Some("1.3.6.1.5.5.7.3.1"), true),
+        (
+            "good-rdp-server-auth.rdp",
+            Some(&["1.3.6.1.5.5.7.3.1"][..]),
+            true,
+        ),
         (
             "good-rdp-signing-usage.rdp",
-            Some("1.3.6.1.4.1.311.54.1.1"),
+            Some(&["1.3.6.1.4.1.311.54.1.1"][..]),
             true,
         ),
         (
             "bad-rdp-remote-auth.rdp",
-            Some("1.3.6.1.4.1.311.54.1.2"),
+            Some(&["1.3.6.1.4.1.311.54.1.2"][..]),
             true,
         ),
-        ("bad-rdp-eku.rdp", Some("1.3.6.1.5.5.7.3.2"), true),
+        ("bad-rdp-eku.rdp", Some(&["1.3.6.1.5.5.7.3.2"][..]), true),
+        (
+            "good-rdp-server-auth-any-eku.rdp",
+            Some(&["1.3.6.1.5.5.7.3.1", certificate_paths::ANY_EKU][..]),
+            true,
+        ),
+        (
+            "bad-rdp-any-eku.rdp",
+            Some(&[certificate_paths::ANY_EKU][..]),
+            true,
+        ),
         ("bad-rdp-no-eku.rdp", None, true),
-        ("bad-rdp-key-usage.rdp", Some("1.3.6.1.5.5.7.3.3"), false),
+        (
+            "bad-rdp-key-usage.rdp",
+            Some(&["1.3.6.1.5.5.7.3.3"][..]),
+            false,
+        ),
     ] {
         let cert = changed_cert(eku, ku);
         out.put(
@@ -358,7 +373,7 @@ pub(super) fn write(out: &mut Generated) {
     }
     // PATH-039 (PATH-T032): the signer of good-rdp-server-auth.rdp without its
     // authorityKeyIdentifier, re-signed by the root.
-    let mut cert = changed_cert(Some("1.3.6.1.5.5.7.3.1"), true);
+    let mut cert = changed_cert(Some(&["1.3.6.1.5.5.7.3.1"]), true);
     cert.tbs_certificate
         .extensions
         .as_mut()
@@ -703,7 +718,7 @@ pub(super) fn write_eku_retry_fixtures(out: &mut Generated) {
 }
 
 fn write_eku_retry_fixture(out: &mut Generated) {
-    let mut cert = changed_cert(Some("1.3.6.1.5.5.7.3.3"), true);
+    let mut cert = changed_cert(Some(&["1.3.6.1.5.5.7.3.3"]), true);
     let extension = cert
         .tbs_certificate
         .extensions
@@ -1092,6 +1107,43 @@ fn the_rdp_signer_without_an_authority_key_identifier_differs_only_by_it() {
         good.tbs_certificate.subject.to_string(),
         identity().cert.tbs_certificate.subject.to_string()
     );
+}
+
+/// RDP-003: the signers that list any usage are
+/// `good-rdp-server-auth.rdp`'s with other purposes and nothing else changed.
+#[test]
+fn the_rdp_any_eku_signers_differ_only_by_their_purposes() {
+    let signer = |name: &str| {
+        let bytes = std::fs::read(generated_fixtures::fixtures_dir().join(name)).unwrap();
+        let rdp = crate::parse::Rdp::parse(&bytes).unwrap();
+        let sd = cms::DetachedData::parse(rdp.signature()).unwrap();
+        let subject = &identity().cert.tbs_certificate.subject;
+        plain(&sd.certs)
+            .into_iter()
+            .find(|c| c.tbs_certificate.subject == *subject)
+            .unwrap()
+    };
+    let good = signer("good-rdp-server-auth.rdp");
+    for (name, usages) in [
+        ("bad-rdp-any-eku.rdp", &[certificate_paths::ANY_EKU][..]),
+        (
+            "good-rdp-server-auth-any-eku.rdp",
+            &["1.3.6.1.5.5.7.3.1", certificate_paths::ANY_EKU],
+        ),
+    ] {
+        let mut expected = good.clone();
+        certificate_paths::extension(
+            &mut expected,
+            "2.5.29.37",
+            false,
+            Some(certificate_paths::purposes(usages)),
+        );
+        assert_eq!(
+            signer(name).tbs_certificate,
+            expected.tbs_certificate,
+            "{name}"
+        );
+    }
 }
 
 /// Where the object `certificate` is held: the text of its SHA-256 is the

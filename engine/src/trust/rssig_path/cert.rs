@@ -123,7 +123,7 @@ const POLICY_EXTENSIONS: [u8; 4] = [32, 33, 36, 54];
 ///
 /// Each predicted difference is a rule rssig decided against webpki's,
 /// named here with its entry and in the differential's
-/// `PredictedDifference`; a later one (PATH-T035, PATH-T037)
+/// `PredictedDifference`; a later one (PATH-T037)
 /// adds its own and is undone in the same place. PATH-037's
 /// (`IssuerNameSpelling`) is undone in the search, which takes names as one
 /// only by their bytes when it reads as webpki does (`Names::class`).

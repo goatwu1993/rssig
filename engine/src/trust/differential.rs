@@ -29,7 +29,7 @@
 //! candidate it is told apart and predicted the same way; a configured root
 //! that carries one must be refused by webpki as predicted, and webpki
 //! searches under the root without the field (`rssig_path::webpki_roots`).
-//! A later one (PATH-T035, PATH-T037) adds its variant there and its reading in
+//! A later one (PATH-T037) adds its variant there and its reading in
 //! `rssig_path` (`cert::Reading`), and plugs into the same prediction.
 //! Four more are rules of rssig's search, not readings (PATH-022, PATH-023,
 //! PATH-036): a nameConstraints with an empty subtree list or none, a

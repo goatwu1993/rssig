@@ -908,7 +908,7 @@ compared; as an accepted search, they take such a search only if rssig's
 builder accepted in it (`predicted_accepted`), and such a signer, whose
 reading is all the differential can compare, only if rssig's builder
 accepted its search (`predicted_signers_accepted`). A later predicted
-difference (PATH-T035, PATH-T037, where one decides
+difference (PATH-T037, where it decides
 that rssig reads otherwise than webpki) adds its own `PredictedDifference`
 variant and its own `Reading` in `rssig_path/cert.rs`, and is predicted the
 same way (one that is only in a report is predicted from rssig's report, as below).

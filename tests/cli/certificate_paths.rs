@@ -2581,6 +2581,39 @@ fn bad_tsa_and_rdp_signers_without_authority_key_identifier() {
     }
 }
 
+/// PATH-007 and RDP-003: anyExtendedKeyUsage in a signer neither stands for
+/// the usage asked for nor spoils it.
+#[test]
+fn any_extended_key_usage_counts_only_beside_the_usage() {
+    let path = ["path-root.der", "path-root.crl", "path-issuer.crl"];
+    let rdp = ["root.der", "good.crl"];
+    for (input, trust, accepted) in [
+        ("good-path-leaf-code-signing-any-eku.exe", &path[..], true),
+        ("bad-path-leaf-any-eku.exe", &path, false),
+        ("good-rdp-server-auth-any-eku.rdp", &rdp, true),
+        ("bad-rdp-any-eku.rdp", &rdp, false),
+    ] {
+        let files: Vec<_> = trust.iter().map(|f| format!("fixtures/{f}")).collect();
+        let mut arguments = vec!["verify", "--no-system-roots", "--time", "1800000000"];
+        arguments.extend(["--roots", &files[0]]);
+        for crl in &files[1..] {
+            arguments.extend(["--crl", crl]);
+        }
+        let output = run_fixture(input, &arguments);
+        let result = &output.json["results"][0];
+        if accepted {
+            assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
+            assert_eq!(result["policy"]["trust"], "roots", "{input}");
+            assert_eq!(result["policy"]["revocation"], "crl", "{input}");
+            assert_eq!(result["signatures"][0]["verified"], true, "{input}");
+        } else {
+            assert_eq!(output.exit_code, 1, "{input}: {}", output.json);
+            assert_eq!(result["error"]["code"], "invalid_eku", "{input}");
+            assert_eq!(result["error"]["stage"], "certificate", "{input}");
+        }
+    }
+}
+
 /// PATH-017, PATH-046 and PATH-047: rules RFC 5280 gives the issuer of a certificate
 /// and rssig does not judge. Each signer verifies, revocation checked.
 #[test]

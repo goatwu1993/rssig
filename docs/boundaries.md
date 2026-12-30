@@ -28,7 +28,8 @@ anchor's key, or of a key on the path, carries one (Microsoft's Application
 Policies extension is not one), as Microsoft's
 Authenticode specification states; an MSIX/AppX signer must list it (PATH-T063)
 ([PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus));
-an RDP signer must list one of the usages RDP accepts.
+an RDP signer must list one of the usages RDP accepts. anyExtendedKeyUsage
+stands for none of them, and beside one changes nothing.
 A TSA certificate needs an EKU holding only timeStamping; by default it need
 not be critical, a departure from RFC 3161 section 2.3 that matches TSA
 certificates Microsoft issued, and the `--require-critical-tsa-eku` policy

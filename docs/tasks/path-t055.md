@@ -104,7 +104,7 @@ Nothing was built or run.
     `certificate_chain`). That rejects more than both references, and only webpki is
     cited as support.
   - **Leaf:** OpenSSL also rejects a leaf EKU that lists anyExtendedKeyUsage or serverAuth
-    beside codeSigning (`:1208-1209`). PATH-T035 already tracks anyEKU. serverAuth beside
+    beside codeSigning (`:1208-1209`). PATH-007 decides anyEKU. serverAuth beside
     codeSigning is tracked nowhere.
 - **Fix:** Cite OpenSSL's codesign purpose and Bouncy Castle (no check). Record the
   intermediate-EKU rule as a departure that rejects more (decide-and-tell). Record in
