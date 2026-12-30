@@ -492,14 +492,6 @@ that.
   become unknown. That rejects more, but only because of the source's mistake; dropping markers not of the asked issuer
   would accept more than today for such a source, so it is the owner's call. Found in the review of
   PR #256 (CRL-T118).
-- [ ] **CRL-T125** fix: Reconcile CRL-027 with a higher-ranked failure on another path that hides a revocation.
-  Decided CRL-027 says a revocation is reported over another path's failure, with a lifetime-signing validity failure
-  (TIME-011) the one exception. But `path_error` replaces the kept failure with the revocation only when the builder
-  kept a revocation or unknown status (PATH-025), or beside a path that failed only the fractional comparison
-  (TIME-014), so any other failure ranked above 270 wins: `crl-path-cross-expired-first.exe` with both roots,
-  `crl-path-root-revoked-issuer.crl`, `path-issuer.crl` and `path-other-root.crl` reports `certificate_expired` though
-  the issuer path is revoked. No case pins it. Narrow CRL-027's statement to the ranking (with that case), or report the
-  revocation as it says; a diagnostics change of a Decided entry, so the agent decides (AGENTS.md, "Ask the owner first"). Found in the review of PR #268 (PATH-T009).
 - [ ] **CRL-T120** feat: Let a source combine two `fetch_each` responses without losing what they read.
   `fetch_each` keeps what it read of the later over-cap bodies of a request in a `pub(crate)` field of the response it
   returns (CRL-062), and `CrlResponse` has no public way to merge. A source that builds its response from the bodies and

@@ -19908,6 +19908,7 @@
       },
       "cases": [
         "crl-027-cross-expired-path-beside-path-without-crl-names-the-gap",
+        "crl-027-cross-expired-path-beside-revoked-path-is-expired",
         "crl-017-fetch-completes-the-path-beside-an-expired-path"
       ]
     },
