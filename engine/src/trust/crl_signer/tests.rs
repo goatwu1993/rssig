@@ -1118,6 +1118,45 @@ fn a_crl_signers_search_out_of_policy_steps_fails_the_verification() {
     assert!(judged([60, 61], None).is_none());
 }
 
+/// PATH-023 and PATH-039 (PATH-T077): a path either refuses takes no policy
+/// step (PATH-029), so the next path has those of the search. A sound first
+/// path, here a revoked one, takes them and fails the signature.
+#[test]
+fn a_refused_path_leaves_the_policy_steps_to_the_next_path() {
+    let judged = |refuse: &dyn Fn(Cert) -> Cert, costly: bool| {
+        let costly = |cert: Cert| match costly {
+            true => cert.with(policies()),
+            false => cert,
+        };
+        let above = |number| costly(numbered(Cert::ca("P", 7, "R", ROOT), number));
+        let issuer = costly(Cert::ca("X", CA, "P", 7));
+        let crls = [
+            listing("X", CA, AT - 50, None),
+            listing("P", 7, AT - 50, None),
+            listing("R", ROOT, AT - 20, Some(60)),
+        ];
+        let certificates = [&issuer, &refuse(above(60)), &above(61)];
+        let said = verified_among(&certificates, &crls, &Budget::default());
+        said.map(|_| ()).map_err(|error| error.code)
+    };
+    let unnamed = |mut cert: Cert| {
+        let ski = tlv(0x06, &forge::id_ce(14));
+        let extensions = cert.extensions.as_mut().unwrap();
+        let before = extensions.len();
+        extensions.retain(|one| !one[2..].starts_with(&ski));
+        assert_eq!(extensions.len(), before - 1);
+        cert
+    };
+    let constrained = |cert: Cert| cert.with(forge::name_constraints(None, None));
+    assert_eq!(
+        judged(&|cert| cert, true),
+        Err(ErrorCode::CertificateRevoked)
+    );
+    assert_eq!(judged(&|cert| cert, false), Ok(()));
+    assert_eq!(judged(&constrained, true), Ok(()));
+    assert_eq!(judged(&unnamed, true), Ok(()));
+}
+
 /// The policy steps of one search are the most a CRL signer's takes, however
 /// many paths it offers (PATH-029).
 #[test]

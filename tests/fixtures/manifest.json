@@ -11028,7 +11028,9 @@
         "path-013-bad-root-malformed-ski-before-a-clean-copy",
         "path-013-bad-root-malformed-ski-with-a-path-to-another-root",
         "path-013-bad-fetch-reports-a-ca-without-key-cert-sign-under-a-damaged-root",
-        "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root"
+        "path-013-bad-fetch-asks-nothing-for-a-path-to-a-damaged-root",
+        "path-023-good-second-root-beside-a-cross-certificate-with-empty-constraints",
+        "path-039-good-second-root-beside-a-cross-certificate-without-ski"
       ]
     },
     {
@@ -13273,7 +13275,10 @@
         "path-007-good-leaf-no-eku-cross-root-under-other-root-and-root",
         "path-013-bad-fetch-completes-the-path-to-a-damaged-root",
         "path-022-good-rollover-beside-a-root-with-an-email-constraint",
-        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected"
+        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
+        "path-023-good-rollover-beside-a-cross-certificate-with-empty-constraints",
+        "path-023-good-rollover-beside-a-root-with-empty-constraints",
+        "path-039-good-rollover-beside-a-cross-certificate-without-ski"
       ]
     },
     {
@@ -13309,7 +13314,12 @@
         "path-022-good-second-root-beside-an-undecodable-root-with-an-email-constraint",
         "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
         "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for",
-        "path-022-good-second-root-beside-a-constrained-root-with-a-malformed-ski"
+        "path-022-good-second-root-beside-a-constrained-root-with-a-malformed-ski",
+        "path-023-good-rollover-beside-a-cross-certificate-with-empty-constraints",
+        "path-023-good-second-root-beside-a-cross-certificate-with-empty-constraints",
+        "path-023-good-rollover-beside-a-root-with-empty-constraints",
+        "path-039-good-rollover-beside-a-cross-certificate-without-ski",
+        "path-039-good-second-root-beside-a-cross-certificate-without-ski"
       ]
     },
     {
@@ -13364,7 +13374,8 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
-        "path-023-bad-root-empty-permitted"
+        "path-023-bad-root-empty-permitted",
+        "path-023-good-rollover-beside-a-root-with-empty-constraints"
       ]
     },
     {
@@ -13490,7 +13501,42 @@
         "path-022-good-second-root-beside-an-undecodable-root-with-an-email-constraint",
         "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
         "crl-048-a-fetched-crl-lists-a-certificate-it-was-not-asked-for",
-        "path-022-good-second-root-beside-a-constrained-root-with-a-malformed-ski"
+        "path-022-good-second-root-beside-a-constrained-root-with-a-malformed-ski",
+        "path-023-good-rollover-beside-a-root-with-empty-constraints"
+      ]
+    },
+    {
+      "file": "good-path-rollover-empty-subtrees-first.exe",
+      "sha256": "43f959c4e2715b09d04f90e9bd80af7c920f3902747446eb0a53225ab96a8b56",
+      "bytes": 2640,
+      "description": "PATH-T077 signed inert PE; good-path-rollover-email-subject.exe whose first CA certificate (critical nameConstraints) has neither subtree list, which RFC 5280 section 4.2.1.10 forbids. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: verified through the second CA certificate, with CRLs that name no key, and without revocation where the first root's subjectKeyIdentifier does not decode.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-023-good-rollover-beside-a-cross-certificate-with-empty-constraints",
+        "path-023-good-second-root-beside-a-cross-certificate-with-empty-constraints"
+      ]
+    },
+    {
+      "file": "good-path-rollover-no-ski-first.exe",
+      "sha256": "20526ee33f2aa44f15e3964adee8da60aeb758af3d25478df28ba64451024608",
+      "bytes": 2600,
+      "description": "PATH-T077 signed inert PE; good-path-rollover-email-subject.exe whose first CA certificate carries no subjectKeyIdentifier. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: verified through the second CA certificate, with CRLs that name no key, and without revocation where the first root's subjectKeyIdentifier does not decode.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-039-good-rollover-beside-a-cross-certificate-without-ski",
+        "path-039-good-second-root-beside-a-cross-certificate-without-ski"
       ]
     },
     {
@@ -14620,7 +14666,10 @@
         "path-022-good-directory-name-not-excluded",
         "path-022-bad-directory-name-excluded",
         "path-022-good-san-directory-name",
-        "path-022-bad-san-directory-name-excluded"
+        "path-022-bad-san-directory-name-excluded",
+        "path-023-good-rollover-beside-a-cross-certificate-with-empty-constraints",
+        "path-023-good-rollover-beside-a-root-with-empty-constraints",
+        "path-039-good-rollover-beside-a-cross-certificate-without-ski"
       ]
     },
     {
@@ -14871,7 +14920,9 @@
         "path-004-good-self-issued-under-pathlen",
         "path-005-good-self-issued-under-its-excluded-name",
         "path-005-bad-self-issued-signer-under-its-excluded-name",
-        "path-022-good-san-directory-name"
+        "path-022-good-san-directory-name",
+        "path-023-good-rollover-beside-a-cross-certificate-with-empty-constraints",
+        "path-039-good-rollover-beside-a-cross-certificate-without-ski"
       ]
     },
     {
@@ -14989,7 +15040,10 @@
         "path-013-good-rollover-beside-a-misordered-cross-certificate",
         "path-013-bad-root-malformed-aki-and-ambiguous-issuer-keys",
         "path-022-good-rollover-beside-a-root-with-an-email-constraint",
-        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected"
+        "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
+        "path-023-good-rollover-beside-a-cross-certificate-with-empty-constraints",
+        "path-023-good-rollover-beside-a-root-with-empty-constraints",
+        "path-039-good-rollover-beside-a-cross-certificate-without-ski"
       ]
     },
     {

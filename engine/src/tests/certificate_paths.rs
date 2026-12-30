@@ -3520,6 +3520,25 @@ fn generate(out: &mut Files) {
             certificate("root", 171, &rolled_key, "other root", &other_key, true),
         ],
     );
+    // PATH-023 and PATH-039 with PATH-009 (PATH-T077): the same file whose
+    // first CA certificate breaks one of the two rules.
+    for (label, oid, critical, value) in [
+        ("empty-subtrees", "2.5.29.30", true, Some(seq(&[]))),
+        ("no-ski", SUBJECT_KEY_IDENTIFIER, false, None),
+    ] {
+        let mut cross = certificate("root", 170, &rolled_key, "root", &root_key, true);
+        extension(&mut cross, oid, critical, value);
+        sign(&mut cross, &root_key);
+        write_pe(
+            out,
+            &format!("good-path-rollover-{label}-first"),
+            &rolled,
+            &[
+                cross,
+                certificate("root", 171, &rolled_key, "other root", &other_key, true),
+            ],
+        );
+    }
     for (label, value) in [
         (
             "root-email-permitted",
@@ -6260,6 +6279,35 @@ fn the_email_name_cases_rest_on_one_added_name_or_constraint() {
             "2.5.29.37"
         )
     );
+}
+
+/// PATH-023 and PATH-039 (PATH-T077): each rollover with a refused
+/// cross-certificate is `good-path-rollover-email-subject.exe`, which CRL-008
+/// and PATH-013 reject, with one extension of that certificate changed.
+#[test]
+fn a_refused_cross_certificate_differs_in_one_extension() {
+    let certificates = |file: &str| {
+        let signed = committed(file);
+        let pe = pe::Pe::parse(&signed).unwrap();
+        plain(
+            &cms::SignedData::parse(pe.certificate().unwrap())
+                .unwrap()
+                .certs,
+        )
+    };
+    let base = certificates("good-path-rollover-email-subject.exe");
+    for (label, oid, critical, value) in [
+        ("empty-subtrees", "2.5.29.30", true, Some(seq(&[]))),
+        ("no-ski", SUBJECT_KEY_IDENTIFIER, false, None),
+    ] {
+        let changed = certificates(&format!("good-path-rollover-{label}-first.exe"));
+        let mut cross = base[1].clone();
+        extension(&mut cross, oid, critical, value);
+        assert_ne!(cross.tbs_certificate, base[1].tbs_certificate, "{label}");
+        assert_eq!(changed[1].tbs_certificate, cross.tbs_certificate, "{label}");
+        assert_eq!((&changed[0], &changed[2]), (&base[0], &base[2]), "{label}");
+        assert_eq!(changed.len(), base.len(), "{label}");
+    }
 }
 
 /// PATH-039: each key-identifier case rests on one certificate of

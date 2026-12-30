@@ -1827,11 +1827,64 @@ fn a_partition_left_unused_for_a_name_keeps_no_source_from_being_asked() {
     }
 }
 
-/// PATH-013 (PATH-T069): a signature whose signer has a name that is no Unicode
-/// text fails before the work of its path, so a limit only that work reaches
-/// (LIMIT-011) fails no file that another signature passes under `any`.
+/// What refuses a path before its revocation is checked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Flaw {
+    Sound,
+    /// PATH-013: the signer has a name that is no Unicode text.
+    Name,
+    /// PATH-023: its issuer's nameConstraints has neither subtree list.
+    EmptyConstraints,
+    /// PATH-039: the signer has no authorityKeyIdentifier.
+    NoAuthorityKeyIdentifier,
+    /// PATH-039: its issuer has no subjectKeyIdentifier.
+    NoSubjectKeyIdentifier,
+}
+const FLAWS: [Flaw; 4] = [
+    Flaw::Name,
+    Flaw::EmptyConstraints,
+    Flaw::NoAuthorityKeyIdentifier,
+    Flaw::NoSubjectKeyIdentifier,
+];
+
+impl Flaw {
+    fn put(self, leaf: &mut Cert, issuer: &mut Cert) {
+        fn drop(cert: &mut Cert, id: u8) {
+            let id = forge::id_ce(id);
+            let extensions = cert.extensions.as_mut().unwrap();
+            let before = extensions.len();
+            // Each is a SEQUENCE that starts with its OID.
+            extensions.retain(|one| !one[2..].starts_with(&tlv(6, &id)));
+            assert_eq!(extensions.len(), before - 1);
+        }
+        let text = if self == Self::Name {
+            &[b'a', 0xff][..]
+        } else {
+            b"a"
+        };
+        let attribute = seq(&[vec![6, 3, 0x55, 4, 3], tlv(0x0c, text)]);
+        let name = tlv(0xa4, &seq(&[tlv(0x31, &attribute)]));
+        let names = forge::extension(&forge::id_ce(17), false, &seq(&[name]));
+        leaf.extensions.as_mut().unwrap().push(names);
+        match self {
+            Self::Sound | Self::Name => {}
+            Self::EmptyConstraints => issuer
+                .extensions
+                .as_mut()
+                .unwrap()
+                .push(forge::name_constraints(None, None)),
+            Self::NoAuthorityKeyIdentifier => drop(leaf, 35),
+            Self::NoSubjectKeyIdentifier => drop(issuer, 14),
+        }
+    }
+}
+
+/// PATH-013 (PATH-T069), PATH-023 and PATH-039 (PATH-T077): a signature whose
+/// path one of them refuses fails before the work of that path, so a limit only
+/// that work reaches (LIMIT-011) fails no file that another signature passes
+/// under `any`.
 #[test]
-fn under_any_a_signer_refused_for_a_name_reaches_no_work_limit() {
+fn under_any_a_path_refused_before_its_revocation_reaches_no_work_limit() {
     const NAMED: u8 = 99;
     let (signer, issuer, _) = keys(0);
     let numbered = |mut cert: Cert, serial| {
@@ -1841,22 +1894,14 @@ fn under_any_a_signer_refused_for_a_name_reaches_no_work_limit() {
     let limit = Err(ErrorCode::ResourceLimitExceeded);
     let path = Err(ErrorCode::CertificateChainInvalid);
     for (policy, broken) in [(Any, Ok(())), (All, path)] {
-        for (text, expected) in [(&b"a"[..], limit), (&[b'a', 0xff], broken)] {
-            let name = tlv(
-                0xa4,
-                &seq(&[tlv(0x31, &seq(&[vec![6, 3, 0x55, 4, 3], tlv(0x0c, text)]))]),
-            );
+        for (flaw, expected) in
+            core::iter::once((Flaw::Sound, limit)).chain(FLAWS.map(|flaw| (flaw, broken)))
+        {
             let mut leaf = Cert::leaf("signer", signer, "X0", issuer);
-            leaf.extensions.as_mut().unwrap().push(forge::extension(
-                &[0x55, 0x1d, 17],
-                false,
-                &seq(&[name]),
-            ));
+            let mut above = numbered(Cert::ca("X0", issuer, "R", ROOT), issuer);
+            flaw.put(&mut leaf, &mut above);
             let der = leaf.der();
-            let mut certificates = vec![
-                der.clone(),
-                numbered(Cert::ca("X0", issuer, "R", ROOT), issuer).der(),
-            ];
+            let mut certificates = vec![der.clone(), above.der()];
             certificates.extend((110..119).map(|key| {
                 let mut cert = numbered(Cert::ca("X0", key, "R", ROOT), key);
                 cert.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
@@ -1882,16 +1927,64 @@ fn under_any_a_signer_refused_for_a_name_reaches_no_work_limit() {
             };
             let said = crate::verify::verify(&file, &options);
             let said = said.map(|_| ()).map_err(|error| error.error().code);
-            assert_eq!(said, expected, "{policy:?} {text:02x?}");
+            assert_eq!(said, expected, "{policy:?} {flaw:?}");
         }
     }
 }
 
-/// PATH-013, CRL-039 (PATH-T069): a file refused for a name that is no Unicode
-/// text asks no source, so it no longer closes one that keeps its state from file
-/// to file, and a later file can pass.
+/// PATH-023 and PATH-039 (PATH-T077): so does a path of one signature, and the
+/// next path, valid on its own, verifies the file.
 #[test]
-fn a_signer_refused_for_a_name_leaves_the_source_open_for_a_later_file() {
+fn a_path_refused_before_its_revocation_leaves_the_limits_to_the_next_path() {
+    const NAMED: u8 = 99;
+    const BELOW: u8 = 30;
+    let (signer, issuer, _) = keys(0);
+    let numbered = |mut cert: Cert, serial| {
+        cert.serial = tlv(2, &[serial]);
+        cert
+    };
+    for (flaw, expected) in [
+        (Flaw::Sound, Err(ErrorCode::ResourceLimitExceeded)),
+        (Flaw::EmptyConstraints, Ok(())),
+        (Flaw::NoSubjectKeyIdentifier, Ok(())),
+    ] {
+        let mut leaf = Cert::leaf("signer", signer, "I", BELOW);
+        // `I` by `X0`, whose CRL nine keys may have signed, then by the root.
+        let mut first = numbered(Cert::ca("I", BELOW, "X0", issuer), 31);
+        flaw.put(&mut leaf, &mut first);
+        let der = leaf.der();
+        let mut certificates = vec![
+            der.clone(),
+            first.der(),
+            numbered(Cert::ca("I", BELOW, "R", ROOT), 32).der(),
+            numbered(Cert::ca("X0", issuer, "R", ROOT), issuer).der(),
+        ];
+        certificates.extend((110..119).map(|key| {
+            let mut cert = numbered(Cert::ca("X0", key, "R", ROOT), key);
+            cert.extensions.as_mut().unwrap()[1] = forge::subject_key_identifier(NAMED);
+            cert.der()
+        }));
+        let signs = Signs { der, key: signer };
+        let file = pe_of(&authenticode(&signs, &certificates, &[]));
+        let mut store = TrustStore::default();
+        store
+            .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+            .unwrap();
+        store.add_crl(&crl("R", ROOT, None)).unwrap();
+        store.add_crl(&crl("I", BELOW, None)).unwrap();
+        let clean = crl_under(&forge::name("X0"), 118, vec![naming(NAMED)], |_| {});
+        store.add_crl(&clean).unwrap();
+        let said = crate::verify::verify(&file, &opts(Some(&store), true));
+        let said = said.map(|_| ()).map_err(|error| error.error().code);
+        assert_eq!(said, expected, "{flaw:?}");
+    }
+}
+
+/// PATH-013 (PATH-T069), PATH-023 and PATH-039 (PATH-T077) with CRL-039: a file
+/// one of them refuses asks no source, so it no longer closes one that keeps its
+/// state from file to file, and a later file can pass.
+#[test]
+fn a_file_refused_before_its_revocation_leaves_the_source_open_for_a_later_file() {
     struct Closes {
         hangs: bool,
         closed: bool,
@@ -1913,20 +2006,18 @@ fn a_signer_refused_for_a_name_leaves_the_source_open_for_a_later_file() {
     store.add_crl(&crl("R", ROOT, None)).unwrap();
     let aborted = Err(ErrorCode::CrlFetchAborted);
     let refused = Err(ErrorCode::CertificateChainInvalid);
-    for (text, first, later) in [
-        (&b"a"[..], aborted, aborted),
-        (&[b'a', 0xff], refused, Ok(())),
-    ] {
-        let attribute = seq(&[vec![6, 3, 0x55, 4, 3], tlv(0x0c, text)]);
-        let name = tlv(0xa4, &seq(&[tlv(0x31, &attribute)]));
-        let der = Cert::leaf("signer", signer, "X0", issuer)
-            .with(forge::extension(&forge::id_ce(17), false, &seq(&[name])))
-            .der();
+    for (flaw, first, later) in core::iter::once((Flaw::Sound, aborted, aborted))
+        .chain(FLAWS.map(|flaw| (flaw, refused, Ok(()))))
+    {
+        let mut leaf = Cert::leaf("signer", signer, "X0", issuer);
+        let mut above = Cert::ca("X0", issuer, "R", ROOT);
+        flaw.put(&mut leaf, &mut above);
+        let der = leaf.der();
         let signs = Signs {
             der: der.clone(),
             key: signer,
         };
-        let certificates = [der, Cert::ca("X0", issuer, "R", ROOT).der()];
+        let certificates = [der, above.der()];
         let file = pe_of(&authenticode(&signs, &certificates, &[]));
         let options = opts(Some(&store), true);
         let mut source = Closes {
@@ -1939,8 +2030,9 @@ fn a_signer_refused_for_a_name_leaves_the_source_open_for_a_later_file() {
                 .map(|_| ())
                 .map_err(|error| error.error().code)
         };
-        assert_eq!(said(&file, true), first, "{text:02x?}");
-        assert_eq!(said(&pe_of(&signature(1, Whole, &[])), false), later);
+        assert_eq!(said(&file, true), first, "{flaw:?}");
+        let file = pe_of(&signature(1, Whole, &[]));
+        assert_eq!(said(&file, false), later, "{flaw:?}");
     }
 }
 

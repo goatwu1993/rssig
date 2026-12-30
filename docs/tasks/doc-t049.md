@@ -63,7 +63,7 @@ wording chosen makes them more.
   it changes what blocks a release. From the last review round of PR #412, on
   the class rule, now in the coordinate-release skill, section 4:
   - an entry that only asks whether a verdict is wrong (CMS-T018, or an
-    owner-decision task such as PATH-T076 or PATH-T077) gets no class from
+    owner-decision task such as PATH-T076) gets no class from
     "names a file rssig wrongly accepts or rejects": say which it takes. **Ask**;
   - "a new member alone is none" does not say whether "new" means new to the
     schema or to that file's result (POLICY-T008, CRL-T017);
