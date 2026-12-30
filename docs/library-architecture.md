@@ -64,14 +64,14 @@ See [library usage and migration](library.md) for the supported API contracts.
 | CAB and NAVX | Borrowed `as_bytes()`, `signature()`, and fixed-size `authenticode_chunks()` arrays | Digest order is format-specific. CAB permits bounded zero CMS padding; NAVX requires exact DER termination. |
 | CMS and signers across formats | `parse::SignedData`, `SignerInfo`, algorithm/attribute views and bounded recursive inspection | Preserve unfamiliar DER without interpreting parsing as authentication. CMS framing is checked at the format's verification boundary. |
 | PowerShell and WSH | Shared text decoding and comment-block parsing internals; format-specific public views | Canonical signed text and decoded CMS need owned storage. WSF XML and comment-style rules cannot be represented as raw file chunks alone. |
-| MSI/MSP and AppX | Explicit structural adapters and parsed verification entry points | MSI streams through a mutable CFB cursor; AppX has immutable ZIP parts, multiple digest components, block maps, Publisher and bundle binding. |
+| MSI/MSP and AppX | Explicit structural adapters and parsed verification entry points | MSI streams from the sectors of the borrowed file; AppX has immutable ZIP parts, multiple digest components, block maps, Publisher and bundle binding. |
 | Authenticode formats | Private `verify::container::Container`, integrity dispatch and common signer/timestamp/trust pipeline | Keep SIP identities, error stages, digest evidence and failure order format-specific. |
 | RDP | Shared CMS/trust machinery with a separate scoped-settings verifier | Detached CMS over canonical selected settings must retain signed/unsigned-setting evidence; it is not an Authenticode image digest. |
 | Library and CLI | `format::Format`, byte/filename selection, explicit `VerifyOptions`, an owned verification result and owned domain reports | Filesystem access, clocks, argument diagnostics and writer handling belong to the CLI. |
 
 `digest::Update` already provides the useful algorithm-independent sink. Another
 hash trait would duplicate it. CAB and NAVX chunk loops are small and infallible
-after structural parsing; PE range validation and MSI cursor errors have different
+after structural parsing; PE range validation and MSI sector chain errors have different
 contracts. A generic `SignedContainer` trait would need to model one/many
 signatures, borrowed/decoded buffers, mutable streaming, component digests and
 format rules. No current consumer needs that extension point. Keep concrete

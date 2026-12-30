@@ -2159,6 +2159,20 @@
       ]
     },
     {
+      "file": "msi-bad-root-sibling.msi",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "sha256": "16ec8ac639b1dcb8452941eaf40873e61f85ba4db3bcfdfbf1362542910b983a",
+      "bytes": 3584,
+      "description": "A legacy-signed MSI whose root entry has a sibling of the name of the stream it holds. The signature is of the sibling's octets, which a reader opens by the path and does not list.",
+      "paired_good": "msi-good-legacy.msi",
+      "tests": [
+        "msi::bad_root_sibling"
+      ],
+      "cases": [
+        "msi-bad-root-sibling"
+      ]
+    },
+    {
       "file": "msi-bad-total-stream-size.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
       "sha256": "1429fb8686030f775157da9baa4e08bb10090ae38177d1c3ff56854594b0b337",

@@ -1377,6 +1377,19 @@ fn good_shared_chain() {
 }
 
 #[test]
+fn bad_root_sibling() {
+    let output = run_fixture("msi-bad-root-sibling.msi", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "invalid_msi",
+        "Invalid MSI container",
+        Some("msi"),
+        Some("MSI root storage has a sibling"),
+    );
+}
+
+#[test]
 fn bad_shared_chain() {
     let output = run_fixture("msi-bad-shared-chain.msi", INTEGRITY);
     expect_failure(

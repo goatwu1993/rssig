@@ -565,10 +565,7 @@ fn a_rejected_rdp_files_policy_has_no_allowance_whichever_function_judged_it() {
         #[cfg(feature = "msi")]
         (
             "verify_parsed_msi",
-            crate::verify::verify_parsed_msi(
-                &mut crate::parse::Msi::parse(&msi).unwrap(),
-                &options,
-            ),
+            crate::verify::verify_parsed_msi(&crate::parse::Msi::parse(&msi).unwrap(), &options),
         ),
         #[cfg(feature = "appx")]
         (

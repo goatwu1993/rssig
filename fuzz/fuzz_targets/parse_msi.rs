@@ -6,7 +6,7 @@ use rssig_engine::parse::{Msi, SignedData};
 use sha2::{Digest, Sha256};
 
 fuzz_target!(|data: &[u8]| {
-    let Ok(mut msi) = Msi::parse(data) else {
+    let Ok(msi) = Msi::parse(data) else {
         return;
     };
     let _ = SignedData::parse(msi.signature());

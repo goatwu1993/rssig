@@ -121,22 +121,22 @@ fn reusable_package_adapters_recover_after_policy_failure() {
         .unwrap();
     let trusted = VerifyOptions::trusted(&store, 1800000000);
     let integrity = VerifyOptions::integrity_only(1800000000);
-    let mut msi =
+    let msi =
         rssig_engine::parse::Msi::parse(include_bytes!("../../tests/fixtures/msi-good-pe64.msi"))
             .unwrap();
     let msi_signature = msi.signature().to_vec();
-    let first = rssig_engine::verify_parsed_msi(&mut msi, &integrity)
+    let first = rssig_engine::verify_parsed_msi(&msi, &integrity)
         .unwrap()
         .whole();
     assert_eq!(
-        rssig_engine::verify_parsed_msi(&mut msi, &trusted)
+        rssig_engine::verify_parsed_msi(&msi, &trusted)
             .unwrap_err()
             .error()
             .code,
         rssig_engine::domain::ErrorCode::RevocationUnknown
     );
     assert_eq!(
-        rssig_engine::verify_parsed_msi(&mut msi, &integrity)
+        rssig_engine::verify_parsed_msi(&msi, &integrity)
             .unwrap()
             .whole(),
         first

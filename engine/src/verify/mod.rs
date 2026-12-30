@@ -437,7 +437,7 @@ pub(crate) fn verify_inner_budget(
     #[cfg(feature = "appx")]
     let appx;
     #[cfg(feature = "msi")]
-    let mut msi;
+    let msi;
     let container = match format {
         Format::Rdp => {
             return with_crls(
@@ -469,7 +469,7 @@ pub(crate) fn verify_inner_budget(
         #[cfg(feature = "msi")]
         Format::Msi => {
             msi = Msi::parse(bytes).map_err(VerificationError::from)?;
-            Container::Msi(&mut msi)
+            Container::Msi(&msi)
         }
         #[cfg(not(feature = "appx"))]
         Format::Appx => {
@@ -591,11 +591,10 @@ pub fn verify_parsed_navx(
     .map_err(|e| rejected(e, options, false))
 }
 
-/// Verify a reusable parsed MSI/MSP. Only the CFB read cursor changes;
-/// extended metadata, content, CMS, timestamps, trust and CRLs are rechecked.
+/// Verify a reusable parsed MSI/MSP. Extended metadata, content, CMS, timestamps, trust and CRLs are rechecked.
 #[cfg(feature = "msi")]
 pub fn verify_parsed_msi(
-    msi: &mut crate::parse::Msi<'_>,
+    msi: &crate::parse::Msi<'_>,
     options: &VerifyOptions<'_>,
 ) -> core::result::Result<Verification, Rejection> {
     verify_container(msi.as_bytes(), options, Format::Msi, Container::Msi(msi))

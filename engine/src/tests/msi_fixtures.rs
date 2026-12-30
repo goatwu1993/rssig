@@ -336,6 +336,32 @@ fn legacy_container(fill: impl FnOnce(&mut cfb::CompoundFile<Cursor<Vec<u8>>>)) 
         fill(cf);
     })
 }
+/// The root holds a stream `A`, and has a sibling of the same name, which `cfb` opens
+/// by the path and does not list. The content signed is the sibling's.
+fn root_sibling() -> Vec<u8> {
+    let digest = crypto::Hash::Sha256.digest(&[&[b'x'; 64][..], &ROOT].concat());
+    let signature = legacy_signature(&digest);
+    let mut bytes = legacy_container(|cf| {
+        let octets = [[b'x'; 64], [b'y'; 64]].concat();
+        for (name, data) in [("A", &octets), (SIG, &signature)] {
+            cf.create_stream(name).unwrap().write_all(data).unwrap();
+        }
+    });
+    // The root, `A` and the signature are the first three entries of a sector of four.
+    let (root, listed) = (entry_at(&bytes, "Root Entry"), entry_at(&bytes, "A"));
+    let sibling = root + 3 * 128;
+    bytes.copy_within(listed..listed + 128, sibling);
+    bytes[sibling + 67] = 1;
+    bytes[sibling + 68..sibling + 80].fill(0xff);
+    bytes[root + 68..root + 72].copy_from_slice(&3_u32.to_le_bytes());
+    // Each is of 64 octets: the sibling of the first mini sector, `A` of the second.
+    let second = u32_at(&bytes, listed + 116) + 1;
+    bytes[listed + 116..listed + 120].copy_from_slice(&second.to_le_bytes());
+    for at in [listed, sibling] {
+        bytes[at + 120..at + 124].copy_from_slice(&64_u32.to_le_bytes());
+    }
+    bytes
+}
 /// A root storage that lists a stream `first` and, in another branch of its tree, one
 /// named `second`, a name `cfb` finds equal: opened by its path, either is the
 /// second, so the content signed here has the second's octets twice, and none of
@@ -510,7 +536,7 @@ pub(super) enum Entries {
         shuffled: bool,
     },
     /// Of 4,096 octets, over one chain of so many sectors, from its first and
-    /// second in turn: `cfb` keeps the last chain it followed, by its start.
+    /// second in turn, so that no two in a row have one chain.
     Sectors(usize),
     /// With the extended digest, which reads each name and time too.
     Storages,
@@ -662,7 +688,7 @@ pub(super) fn deep(
         hashed.resize(4096 * count + 16 * (depth + 1), 0);
     } else {
         let draft = sign(open(), &[0x30, 0], &[]);
-        let mut draft = crate::parse::Msi::parse(&draft).unwrap();
+        let draft = crate::parse::Msi::parse(&draft).unwrap();
         if entries == Entries::Storages {
             let mut metadata = Vec::new();
             draft.update_metadata(&mut Hashed(&mut metadata)).unwrap();
@@ -922,6 +948,7 @@ pub(super) fn write(out: &mut Generated) {
     out.put("msi-good-storage-depth.msi", storages(32));
     out.put("msi-good-shared-chain.msi", shared_chain(CHAIN));
     out.put("msi-bad-shared-chain.msi", shared_chain(CHAIN + 1));
+    out.put("msi-bad-root-sibling.msi", root_sibling());
     out.put("msi-bad-repeated-name.msi", repeated_name("X", "X"));
     out.put("msi-bad-repeated-name-case.msi", repeated_name("X", "x"));
     out.put(
@@ -1063,12 +1090,12 @@ fn committed_msi_cms_and_trust_faults_have_valid_package_digests() {
     for source in PORTED {
         let name = format!("msi-{source}.msi");
         let bytes = committed(&name);
-        let mut msi = crate::msi::Msi::parse(&bytes).unwrap();
+        let msi = crate::msi::Msi::parse(&bytes).unwrap();
         let sd = cms::SignedData::parse(msi.signature()).unwrap();
         let (hash, expected) = sd.package_digest().unwrap();
         let expected = expected.to_vec();
         assert_eq!(
-            crate::msi::digests(&mut msi, hash).unwrap().0,
+            crate::msi::digests(&msi, hash).unwrap().0,
             expected,
             "{name}: package checks must pass before the intended CMS/trust fault"
         );
@@ -1141,7 +1168,7 @@ fn msi_library_dispatch_and_digest_reports_are_format_specific() {
 #[test]
 fn signtool_fixture_digest_and_sign_padded_serial_are_verified() {
     let bytes = committed("msi-independent-signtool.msi");
-    let mut msi = crate::msi::Msi::parse(&bytes).unwrap();
+    let msi = crate::msi::Msi::parse(&bytes).unwrap();
     let sd = cms::SignedData::parse(msi.signature()).unwrap();
     let (hash, expected) = sd.package_digest().unwrap();
     let expected = expected.to_vec();
@@ -1157,7 +1184,7 @@ fn signtool_fixture_digest_and_sign_padded_serial_are_verified() {
     );
     assert_eq!(error.code, domain::ErrorCode::WeakAlgorithm);
     assert_eq!(error.details()["key_bits"], 1024);
-    assert_eq!(crate::msi::digests(&mut msi, hash).unwrap().0, expected);
+    assert_eq!(crate::msi::digests(&msi, hash).unwrap().0, expected);
 }
 
 #[test]
