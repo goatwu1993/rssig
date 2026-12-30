@@ -61,6 +61,8 @@ pub(crate) fn sign_scope(scope: crate::parse::RdpScope) -> RdpSignScope {
         S::RdgIsKdcProxy => D::RdgIsKdcProxy,
         S::KdcProxyName => D::KdcProxyName,
         S::EventLogUploadAddress => D::EventLogUploadAddress,
+        S::EnableRdsAadAuth => D::EnableRdsAadAuth,
+        S::RedirectWebAuthn => D::RedirectWebAuthn,
     }
 }
 #[cfg(test)]

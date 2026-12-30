@@ -18267,6 +18267,139 @@
       }
     },
     {
+      "id": "rdp-002-aad-and-webauthn-names",
+      "decision": "RDP-002",
+      "input": "good-rdp-newer-scopes.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "rdp": {
+                "full_file_signed": false
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-aad-setting-changed",
+      "decision": "RDP-002",
+      "input": "bad-rdp-newer-scopes-aad-changed.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-webauthn-setting-changed",
+      "decision": "RDP-002",
+      "input": "bad-rdp-newer-scopes-webauthn-changed.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-webauthn-setting-of-another-type",
+      "decision": "RDP-002",
+      "input": "bad-rdp-newer-scopes-webauthn-string.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_rdp",
+                "stage": "rdp",
+                "title": "Invalid RDP file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "cms-010-rdp-cms-trailing",
       "input": "bad-rdp-cms-trailing.rdp",
       "decision": "CMS-010",

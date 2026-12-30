@@ -1107,6 +1107,64 @@ fn rdp_odd_utf16() {
 }
 
 #[test]
+fn rdp_aad_and_webauthn_scopes() {
+    let output = run_fixture("good-rdp-newer-scopes.rdp", TRUSTED);
+    expect_rdp_success(&output);
+    let rdp = &output.json["results"][0]["rdp"];
+    let scope = rdp["signscope"].as_array().unwrap();
+    assert_eq!(scope[3..], ["EnableRdsAadAuth", "RedirectWebAuthn"]);
+    let signed = rdp["signed_settings"].as_array().unwrap();
+    for (setting, name) in signed[3..]
+        .iter()
+        .zip(["enablerdsaadauth", "redirectwebauthn"])
+    {
+        assert_eq!(setting["name"], name);
+        assert_eq!(setting["value_type"], "i");
+        assert_eq!(setting["value"], "1");
+    }
+    assert_eq!(signed.len(), 5);
+}
+
+#[test]
+fn rdp_aad_scope_changed() {
+    let output = run_fixture("bad-rdp-newer-scopes-aad-changed.rdp", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_signature",
+        "Invalid signature",
+        Some("cms"),
+        None,
+    );
+}
+
+#[test]
+fn rdp_webauthn_scope_changed() {
+    let output = run_fixture("bad-rdp-newer-scopes-webauthn-changed.rdp", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_signature",
+        "Invalid signature",
+        Some("cms"),
+        None,
+    );
+}
+
+#[test]
+fn rdp_webauthn_scope_of_another_type() {
+    let output = run_fixture("bad-rdp-newer-scopes-webauthn-string.rdp", TRUSTED);
+    expect_failure(
+        &output,
+        1,
+        "invalid_rdp",
+        "Invalid RDP file",
+        Some("rdp"),
+        None,
+    );
+}
+
+#[test]
 fn rdp_unknown_scope() {
     let output = run_fixture(
         "bad-rdp-unknown-scope.rdp",

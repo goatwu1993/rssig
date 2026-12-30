@@ -1455,6 +1455,10 @@ pub enum RdpSignScope {
     KdcProxyName,
     #[serde(rename = "EventLogUploadAddress")]
     EventLogUploadAddress,
+    #[serde(rename = "EnableRdsAadAuth")]
+    EnableRdsAadAuth,
+    #[serde(rename = "RedirectWebAuthn")]
+    RedirectWebAuthn,
 }
 impl RdpSignScope {
     /// The name the JSON result writes, as `signscope` spells it.
@@ -1505,6 +1509,8 @@ impl RdpSignScope {
             Self::RdgIsKdcProxy => "RDGIsKDCProxy",
             Self::KdcProxyName => "KDCProxyName",
             Self::EventLogUploadAddress => "EventLogUploadAddress",
+            Self::EnableRdsAadAuth => "EnableRdsAadAuth",
+            Self::RedirectWebAuthn => "RedirectWebAuthn",
         }
     }
 }
