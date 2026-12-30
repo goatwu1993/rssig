@@ -18,7 +18,10 @@ Each of these takes one:
   countersignature.
 
 The members of a bundle and the passes of CRL retrieval share the count. The
-CLI gives each input its own. The count is taken before the signer is verified,
+CLI gives each input its own. An accepted file that is verified once more,
+because a CRL has a name only OpenSSL finds equal
+([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)),
+is counted again from none. The count is taken before the signer is verified,
 but for a signature set aside whole or for its container's integrity, which
 takes its one once it has failed and before its outcome is kept.
 
@@ -73,7 +76,9 @@ None of these is a wall-clock deadline or a claim about Windows policy.
 
 ## What is done once
 
-A verification keeps what several signatures ask of the same thing:
+A verification keeps what several signatures ask of the same thing. An accepted
+file that is verified once more (CRL-010) is read, digested and checked again
+whole, as nothing below is kept for it:
 
 - A container, and an RDP file's settings, are digested once for each digest
   algorithm its signatures name (LIMIT-T028). Each pass of CRL retrieval does so
@@ -94,7 +99,8 @@ A verification keeps what several signatures ask of the same thing:
   CRLs of its issuer cover it: 4 KB at most
   (`a_certificate_keeps_at_most_1024_answers`).
 - A CRL keeps the first certificates it names that may have signed it, nine of a
-  key and 18 in all: whichever key is the certificate's own, nine others are
+  key and 18 in all, for each comparison of names asked of it (CRL-041):
+  whichever key is the certificate's own, nine others are
   among them, and the ninth try is refused (LIMIT-011, LIMIT-T077).
 - The attributes of an RDN are put in DER order in n log n before `der`, which
   sorts them by insertion, reads them (LIMIT-T051).

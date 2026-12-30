@@ -21,7 +21,13 @@
 //! The certificate's own key is never such a signer's, nor stands above it on
 //! the path that certifies it, the configured root included. Keys are compared
 //! by value (`key_value`): the same key written another way is the same.
+//!
+//! By OpenSSL's reading of the names ([`Reading::OpenSsl`]) a certificate whose
+//! name only OpenSSL finds equal to the issuer's is one too, and the path that
+//! certifies an embedded one must hold by that reading as well: only what the
+//! path rssig accepts is judged by last (CRL-010, CRL-041).
 use super::issuer_key::{IssuerKey, key_value};
+use super::listed_points::Reading;
 use super::loaded_crl::LoadedCrl;
 use super::names::CanonicalName;
 use super::path::{Decisive, PathBuilder, PathRejection, SearchFailure};
@@ -69,10 +75,10 @@ pub(super) struct CrlSigners<'a> {
     /// Those of `held` that may sign CRLs, in order: read once, when a CRL
     /// first names one.
     may_sign: OnceCell<Vec<MaySign<'a>>>,
-    /// Those each CRL names as its signer that an ask can reach, by CRL index,
-    /// as places in `may_sign` (`named_signers`): compared once in a search,
-    /// however many paths and certificates ask.
-    named: RefCell<BTreeMap<usize, Rc<[u32]>>>,
+    /// Those each CRL names as its signer that an ask can reach, by CRL index
+    /// and reading, as places in `may_sign` (`named_signers`): compared once in
+    /// a search, however many paths and certificates ask.
+    named: RefCell<Named>,
     /// The signers tried, each a unit (LIMIT-011).
     pub(super) tried: Counter,
     /// The pairs of a CRL and a key the search has asked about, whichever
@@ -86,6 +92,9 @@ pub(super) struct CrlSigners<'a> {
     /// its signer's CRLs list is not known.
     pub(super) unfinished: RefCell<Option<Box<SearchFailure>>>,
 }
+
+/// The places of the signers a CRL names, by its index and the reading.
+type Named = BTreeMap<(usize, Reading), Rc<[u32]>>;
 
 /// An embedded certificate that may sign CRLs.
 struct MaySign<'a> {
@@ -115,8 +124,8 @@ type Sought = (usize, usize, Option<Vec<u8>>);
 #[derive(Clone)]
 enum Standing {
     /// It may, with the keys (`key_value`) of the certificates on its path,
-    /// its own included.
-    Certified(Rc<Vec<Vec<u8>>>),
+    /// its own included, and what rejects that path by OpenSSL's reading alone.
+    Certified(Rc<Vec<Vec<u8>>>, Option<PathRejection>),
     /// No path that was looked for certifies it: whether on one of them it, or
     /// a certificate above it, is revoked, and whether one passes every other
     /// check and only lacks a status.
@@ -207,15 +216,19 @@ pub(super) struct PathKeys<'k, 'a, 'b> {
     pub(super) evaluator: &'k PathEvaluator<'a, 'b>,
     pub(super) path: &'k JudgedPath<'k>,
     pub(super) depth: usize,
+    pub(super) reading: Reading,
 }
 
-impl CrlKeys for PathKeys<'_, '_, '_> {
-    fn path_issuer(&mut self, index: usize, crl: &LoadedCrl) -> SignatureCheck {
-        self.evaluator
-            .crl_signature(index, crl, &self.path.issuers[self.depth])
+impl PathKeys<'_, '_, '_> {
+    /// Whether a CRL may wait for a source: not on a CRL signer's own path, nor
+    /// where OpenSSL's reading judges, after which none is asked.
+    fn may_wait(&self) -> bool {
+        self.path.embedded_signers && self.reading == Reading::Own
     }
 
-    fn another(&mut self, index: usize, crl: &LoadedCrl) -> AnotherKey {
+    /// [`CrlKeys::another`], with the signer named so by `names`. Its own path
+    /// holds by the reading of this judgement either way.
+    fn signer_by(&self, names: Reading, index: usize, crl: &LoadedCrl) -> AnotherKey {
         let path = self.path;
         let certificate = &path.certificates[self.depth];
         let name = certificate.scope().issuer(certificate);
@@ -234,51 +247,103 @@ impl CrlKeys for PathKeys<'_, '_, '_> {
         // or of the configured root, is the name of the issuer at `at`.
         for (at, key) in path.issuers.iter().enumerate().skip(self.depth + 1) {
             let named = match path.certificates.get(at + 1) {
-                Some(above) => above.scope().subject(above).matches(name),
-                None => self.evaluator.root_has_name(path.anchor_roots, name),
+                Some(above) => {
+                    let subject = above.scope().subject(above);
+                    self.evaluator.same_name(subject, name, names)
+                }
+                None => self.evaluator.root_has_name(path.anchor_roots, name, names),
             };
             if named
                 && key.crl_sign
                 && !through_own(at)
-                && names_signer(crl, key)
+                && self.evaluator.names_signer(crl, key, names)
                 && self.evaluator.crl_signature(index, crl, key) == Ok(Some(true))
             {
-                return AnotherKey::Certified(Rc::clone(key));
+                return AnotherKey::Certified {
+                    key: Rc::clone(key),
+                    openssl_only: names == Reading::OpenSsl,
+                };
             }
         }
         if path.embedded_signers {
             self.evaluator
-                .embedded_signer(index, crl, own, path.anchor_roots)
-        } else if self.evaluator.names_embedded_signer(index, crl, own) {
+                .embedded_signer(index, crl, own, path.anchor_roots, names, self.reading)
+        } else if self.evaluator.names_embedded_signer(index, crl, own, names) {
             AnotherKey::NotAsked
         } else {
             AnotherKey::Unknown
+        }
+    }
+}
+
+impl CrlKeys for PathKeys<'_, '_, '_> {
+    fn path_issuer(&mut self, index: usize, crl: &LoadedCrl) -> SignatureCheck {
+        self.evaluator
+            .crl_signature(index, crl, &self.path.issuers[self.depth])
+    }
+
+    fn another(&mut self, index: usize, crl: &LoadedCrl) -> AnotherKey {
+        // A signer that rssig's own reading finds first: beside it, it does not
+        // matter which OpenSSL finds too.
+        let signer = self.signer_by(Reading::Own, index, crl);
+        if self.reading == Reading::Own || matches!(signer, AnotherKey::Certified { .. }) {
+            return signer;
+        }
+        let named = matches!(signer, AnotherKey::Refused { revoked: true, .. });
+        match self.signer_by(Reading::OpenSsl, index, crl) {
+            // That one only OpenSSL finds is revoked fails nothing.
+            AnotherKey::Refused { revoked, no_status } => AnotherKey::Refused {
+                revoked: revoked && named,
+                no_status,
+            },
+            signer => signer,
         }
     }
 
     fn set_aside(&self, index: usize, crl: &LoadedCrl) -> bool {
         let named = || {
             let mut above = self.path.issuers.iter().skip(self.depth + 1);
-            above.any(|key| names_signer(crl, key))
-                || !self.evaluator.named_signers(index, crl).is_empty()
+            above.any(|key| self.evaluator.names_signer(crl, key, self.reading))
+                || !self
+                    .evaluator
+                    .named_signers(index, crl, self.reading)
+                    .is_empty()
         };
         let trust = &self.evaluator.budget.trust;
-        self.path.embedded_signers && trust.sets_other_keys_aside(named)
+        self.may_wait() && trust.sets_other_keys_aside(named)
     }
 
     // A source is asked about the certificates of the path alone (CRL-T150).
     fn awaits_own(&self, cert: &DecodedCertificate) -> bool {
-        self.path.embedded_signers && self.evaluator.budget.trust.awaits_own_crl(cert)
+        self.may_wait() && self.evaluator.budget.trust.awaits_own_crl(cert)
+    }
+
+    fn reading(&self) -> Reading {
+        self.reading
     }
 }
 
 impl PathEvaluator<'_, '_> {
+    /// [`names_signer`], and whether OpenSSL's reading alone finds it so.
+    fn names_signer(&self, crl: &LoadedCrl, key: &IssuerKey, reading: Reading) -> bool {
+        names_signer(crl, key, Reading::Own)
+            || names_signer(crl, key, Reading::OpenSsl) && {
+                self.reads_otherwise.set(true);
+                reading == Reading::OpenSsl
+            }
+    }
+
     /// Whether the configured root behind `anchor_roots` has the name `name`.
-    fn root_has_name(&self, anchor_roots: &[usize], name: &CanonicalName) -> bool {
+    fn root_has_name(
+        &self,
+        anchor_roots: &[usize],
+        name: &CanonicalName,
+        reading: Reading,
+    ) -> bool {
         anchor_roots
             .first()
             .and_then(|index| self.anchor_certificates.get(*index))
-            .is_some_and(|root| root.scope().subject(root).matches(name))
+            .is_some_and(|root| self.same_name(root.scope().subject(root), name, reading))
     }
 
     /// The embedded certificates with the name of `crl`'s issuer that it names
@@ -287,11 +352,11 @@ impl PathEvaluator<'_, '_> {
     /// so that whichever key is a certificate's own, the first `REACHED` of
     /// other keys are among them. A store may hold any number of CRLs that name
     /// every certificate, so none keeps them all (LIMIT-T077).
-    fn named_signers(&self, index: usize, crl: &LoadedCrl) -> Rc<[u32]> {
+    fn named_signers(&self, index: usize, crl: &LoadedCrl, reading: Reading) -> Rc<[u32]> {
         let signers = &self.crl_signers;
         let may_sign = signers.may_sign.get_or_init(|| signers.read_may_sign());
         let mut named = signers.named.borrow_mut();
-        let named = named.entry(index).or_insert_with(|| {
+        let named = named.entry((index, reading)).or_insert_with(|| {
             let mut kept: Vec<u32> = Vec::new();
             for (at, signer) in may_sign.iter().enumerate() {
                 if kept.len() == 2 * REACHED {
@@ -299,11 +364,9 @@ impl PathEvaluator<'_, '_> {
                 }
                 let of_its_key = |&&at: &&u32| may_sign[at as usize].number == signer.number;
                 let certificate = signer.certificate;
-                if names_signer(crl, &signer.key)
-                    && certificate
-                        .scope()
-                        .subject(certificate)
-                        .matches(&crl.issuer)
+                let subject = certificate.scope().subject(certificate);
+                if self.names_signer(crl, &signer.key, reading)
+                    && self.same_name(subject, &crl.issuer, reading)
                     && kept.iter().filter(of_its_key).count() < REACHED
                 {
                     kept.push(place(at));
@@ -317,26 +380,35 @@ impl PathEvaluator<'_, '_> {
     /// Whether `crl` names an embedded certificate that may sign CRLs and whose
     /// key is not `own`, which says nothing of its own certificate. Its
     /// signature is not checked: that would cost a check for every key so named.
-    fn names_embedded_signer(&self, index: usize, crl: &LoadedCrl, own: &[u8]) -> bool {
-        let named = self.named_signers(index, crl);
+    fn names_embedded_signer(
+        &self,
+        index: usize,
+        crl: &LoadedCrl,
+        own: &[u8],
+        reading: Reading,
+    ) -> bool {
+        let named = self.named_signers(index, crl, reading);
         self.crl_signers.of_other_keys(&named, own).next().is_some()
     }
 
     /// The embedded certificate that signed `crl`, for a certificate of the
     /// CRL's issuer whose key (`key_value`) is `own`, on a path that ends at `anchor_roots`.
-    /// The first that is certified is taken, in the order the file holds them.
+    /// The first that is certified is taken, in the order the file holds them:
+    /// named so by `names`, its own path judged by `reading`.
     fn embedded_signer(
         &self,
         index: usize,
         crl: &LoadedCrl,
         own: &[u8],
         anchor_roots: &[usize],
+        names: Reading,
+        reading: Reading,
     ) -> AnotherKey {
         let signers = &self.crl_signers;
         let Some(&root) = anchor_roots.first() else {
             return AnotherKey::Unknown;
         };
-        let named = self.named_signers(index, crl);
+        let named = self.named_signers(index, crl, names);
         let (mut any_revoked, mut any_without_status) = (false, false);
         for signer in signers.of_other_keys(&named, own) {
             let key = &signer.key;
@@ -367,8 +439,19 @@ impl PathEvaluator<'_, '_> {
                     standing
                 });
                 match standing {
-                    Standing::Certified(path) if path.iter().any(|on| on == own) => continue,
-                    Standing::Certified(_) => return AnotherKey::Certified(Rc::clone(key)),
+                    Standing::Certified(path, _) if path.iter().any(|on| on == own) => continue,
+                    // Final, as for the path of the file's own signer: no
+                    // other path is looked for.
+                    Standing::Certified(_, Some(rejected)) if reading == Reading::OpenSsl => {
+                        any_revoked |= rejected == PathRejection::Revoked;
+                        any_without_status |= rejected != PathRejection::Revoked;
+                    }
+                    Standing::Certified(..) => {
+                        return AnotherKey::Certified {
+                            key: Rc::clone(key),
+                            openssl_only: names == Reading::OpenSsl,
+                        };
+                    }
                     Standing::Refused { revoked, no_status } => {
                         any_revoked |= revoked;
                         any_without_status |= no_status;
@@ -432,13 +515,14 @@ impl PathEvaluator<'_, '_> {
                 if keys.iter().any(|key| Some(key.as_slice()) == apart_from) {
                     return Err(PathRejection::Unreadable);
                 }
-                self.check_crl_signer(&certificates, anchor_roots, &policy_steps)?;
-                accepted.replace(Some(keys));
+                let otherwise =
+                    self.check_crl_signer(&certificates, anchor_roots, &policy_steps)?;
+                accepted.replace(Some((keys, otherwise)));
                 Ok(())
             },
         );
         match (found, accepted.into_inner()) {
-            (Ok(_), Some(keys)) => Standing::Certified(Rc::new(keys)),
+            (Ok(_), Some((keys, otherwise))) => Standing::Certified(Rc::new(keys), otherwise),
             (Err(failure), _) if failure.decisive == Decisive::SearchLimit => {
                 let mut unfinished = self.crl_signers.unfinished.borrow_mut();
                 unfinished.get_or_insert(failure);
@@ -471,13 +555,14 @@ impl PathEvaluator<'_, '_> {
     /// that is its first, which ends at `anchor_roots`: those of a signer's
     /// path (`check`), with the CRL signer's own extensions judged as an
     /// issuer's are, but none that rests on what the file's signer signs: its
-    /// extKeyUsage and its signing time.
+    /// extKeyUsage and its signing time. Of a path that passes, what rejects it
+    /// by OpenSSL's reading of the names alone.
     fn check_crl_signer(
         &self,
         certificates: &[DecodedCertificate],
         anchor_roots: &[usize],
         policy_steps: &Cell<usize>,
-    ) -> Result<(), PathRejection> {
+    ) -> Result<Option<PathRejection>, PathRejection> {
         self.check_extensions(certificates)?;
         let failure = self.path_check_failure(certificates, None, None, policy_steps)?;
         if let Some(failure) = failure {
@@ -488,16 +573,27 @@ impl PathEvaluator<'_, '_> {
         } else {
             Position::Signer { signed_at: None }
         };
-        let (evidence, chosen) = self.judge_crls(certificates, anchor_roots, position, false)?;
-        if let Some(rejection) = revocation_rejection(&evidence) {
-            return Err(rejection);
-        }
-        // CRL-008 on this path too, where no CRL of another key decided
-        // (`judge_crls`): its status is not known.
-        if ambiguous_issuer_keys(&chosen) {
-            return Err(PathRejection::RevocationUnknown);
-        }
-        Ok(())
+        let judge = |reading: Reading| {
+            let judged = self.judge_crls(certificates, anchor_roots, position, false, reading);
+            let (evidence, chosen) = judged?;
+            if let Some(rejection) = revocation_rejection(&evidence) {
+                return Err(rejection);
+            }
+            // CRL-008 on this path too, where no CRL of another key decided
+            // (`judge_crls`): its status is not known.
+            if ambiguous_issuer_keys(&chosen) {
+                return Err(PathRejection::RevocationUnknown);
+            }
+            Ok(())
+        };
+        judge(Reading::Own)?;
+        Ok(
+            if self.reads_otherwise.get() && self.budget.trust.judges_last() {
+                judge(Reading::OpenSsl).err()
+            } else {
+                None
+            },
+        )
     }
 }
 

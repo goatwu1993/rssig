@@ -43,6 +43,9 @@ std::thread_local! {
     /// Names of a CRL, of its point or its authorityKeyIdentifier, that a
     /// certificate's name was compared with (LIMIT-T046).
     pub(super) static CRL_NAMES_COMPARED: Cell<usize> = const { Cell::new(0) };
+    /// Judgements of whether a CRL covers a certificate, one for each reading
+    /// of their names (CRL-T147).
+    pub(super) static COVERAGES: Cell<usize> = const { Cell::new(0) };
     /// Names of certificates encoded again for rssig's check of a path or
     /// a CRL's issuer (LIMIT-T048).
     pub(super) static CERT_NAMES_ENCODED: Cell<usize> = const { Cell::new(0) };
