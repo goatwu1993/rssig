@@ -51,6 +51,7 @@ engine/src/parse/appx/zip.rs Zip::parse: as Appx::parse
 engine/src/parse/cab.rs Cab::parse: parse_cab_navx
 engine/src/parse/cms.rs AlgorithmIdentifier::parse: parse_cms
 engine/src/parse/cms.rs SignedData::parse: parse_cms
+engine/src/parse/msi.rs Fnv::write: none, hashes what it is given
 engine/src/parse/msi.rs Msi::parse: parse_msi
 engine/src/parse/navx.rs Navx::parse: parse_cab_navx
 engine/src/parse/nested.rs ParsedTime::parse: parse_cms

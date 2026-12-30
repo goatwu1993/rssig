@@ -2159,6 +2159,33 @@
       ]
     },
     {
+      "file": "msi-good-colliding-names.msi",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "sha256": "eff9c3f4c7c6d141695644c91d50a3b7be5a67c294f1b329dc097b9e293f5aeb",
+      "bytes": 11776,
+      "description": "64 empty streams whose names' hashes, by the FNV-1a that cfb keys its map with, fall in one place of eight, as many as are read, in a correctly signed MSI without an extended digest.",
+      "tests": [
+        "msi::good_colliding_names"
+      ],
+      "cases": [
+        "msi-good-colliding-names"
+      ]
+    },
+    {
+      "file": "msi-bad-colliding-names.msi",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "sha256": "d3d281c23329eeedf4926af8e6f1662b6d5189d8f671a74639dc74e12da34e90",
+      "bytes": 11776,
+      "description": "As msi-good-colliding-names.msi, with one more such stream.",
+      "paired_good": "msi-good-colliding-names.msi",
+      "tests": [
+        "msi::bad_colliding_names"
+      ],
+      "cases": [
+        "msi-bad-colliding-names"
+      ]
+    },
+    {
       "file": "msi-bad-root-sibling.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
       "sha256": "16ec8ac639b1dcb8452941eaf40873e61f85ba4db3bcfdfbf1362542910b983a",

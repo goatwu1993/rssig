@@ -159,6 +159,7 @@ Ia5StringRef
 
 # cfb
 MiniChain
+build_name_index
 
 # The projects docs/comparison.md compares rssig with
 AuthenticodeInfo

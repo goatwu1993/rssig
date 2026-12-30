@@ -1377,6 +1377,25 @@ fn good_shared_chain() {
 }
 
 #[test]
+fn good_colliding_names() {
+    let output = run_fixture("msi-good-colliding-names.msi", INTEGRITY);
+    expect_success(&output);
+}
+
+#[test]
+fn bad_colliding_names() {
+    let output = run_fixture("msi-bad-colliding-names.msi", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "invalid_msi",
+        "Invalid MSI container",
+        Some("msi"),
+        Some("MSI entry names collide too often"),
+    );
+}
+
+#[test]
 fn bad_root_sibling() {
     let output = run_fixture("msi-bad-root-sibling.msi", INTEGRITY);
     expect_failure(

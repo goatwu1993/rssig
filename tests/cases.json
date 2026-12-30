@@ -10101,6 +10101,60 @@
       }
     },
     {
+      "id": "msi-good-colliding-names",
+      "input": "msi-good-colliding-names.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "msi_authenticode"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "msi-bad-colliding-names",
+      "input": "msi-bad-colliding-names.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+          "title": "Invalid MSI container",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_msi",
+                "stage": "msi",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+                "title": "Invalid MSI container"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "MSI entry names collide too often"
+        }
+      }
+    },
+    {
       "id": "msi-bad-root-sibling",
       "input": "msi-bad-root-sibling.msi",
       "command": [

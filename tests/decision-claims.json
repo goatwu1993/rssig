@@ -153,6 +153,7 @@
         "msi-bad-sip-version"
       ],
       "structure": [
+        "msi-bad-colliding-names",
         "msi-bad-directory-cycle",
         "msi-bad-encoded-signature",
         "msi-bad-extended-storage",
@@ -174,6 +175,7 @@
         "msi-bad-truncated"
       ],
       "support": [
+        "msi-good-colliding-names",
         "msi-good-legacy",
         "msi-good-sha384",
         "msi-good-sha512",

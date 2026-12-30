@@ -850,6 +850,10 @@ fn filled_with(reader: Reader, xml: Xml, count: usize) -> Input {
 const CHAINS: &str =
     "InvalidMsi \"MSI container: MSI streams share chains that take too many steps to follow\"";
 
+/// What refuses an MSI whose names collide too often.
+#[cfg(feature = "path-differential")]
+const COLLIDING: &str = "InvalidMsi \"MSI container: MSI entry names collide too often\"";
+
 /// (i) An integrity-only MSI of `count` `entries` below `depth` storages, whose names
 /// are of 31 characters of three octets each, so that a path is as long as it can be.
 #[cfg(feature = "path-differential")]
@@ -2238,7 +2242,7 @@ fn held_memory_figures() {
     // (i) The directory of an MSI (docs/parser-bounds.md), to the deepest storage
     // and nearly the most entries allowed.
     use msi_fixtures::{
-        Entries::{Chained, Octets, Sectors, Storages, Streams},
+        Entries::{Chained, Colliding, Octets, Passing, Sectors, Storages, Streams},
         Siblings::{LeftSpine, Shallow},
     };
     let chained = |more| Chained {
@@ -2267,9 +2271,17 @@ fn held_memory_figures() {
         (Sectors(40_000), 5_000, 0, Shallow),
         // The storages are the 32nd.
         (Storages, 99_000, 31, LeftSpine),
+        // Names chosen to collide in the map `cfb` keeps, as many as rssig lets it have, and
+        // over that.
+        (Colliding(64), 99_000, 32, Shallow),
+        (Passing(2_150), 99_000, 32, Shallow),
+        (Colliding(66), 99_000, 32, Shallow),
     ] {
-        let refused =
-            (entries == over || (entries, count) == (Sectors(40_000), 5_000)).then_some(CHAINS);
+        let refused = match entries {
+            Colliding(66) => Some(COLLIDING),
+            _ if entries == over || (entries, count) == (Sectors(40_000), 5_000) => Some(CHAINS),
+            _ => None,
+        };
         inputs.push((
             format!("(i) an MSI of {count} {entries:?} at depth {depth}, {siblings:?}"),
             Box::new(move || deep_entries(refused, entries, count, depth, siblings)),

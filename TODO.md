@@ -120,9 +120,6 @@ that.
   The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
   row since LIMIT-T049, or restate the bound without that part. Detail in
   [verification-budgets.md](docs/verification-budgets.md#what-a-verification-holds-and-takes).
-- [ ] **LIMIT-T085** fix: Bound what an MSI's names cost where their hashes collide.
-  `cfb` 0.15.0 fills a map of the names, hashed by FNV without a key, as it opens the file: 99,000 names chosen to
-  collide take 192 s of 13.2. Count them before it opens the file, or have it key its hash, and add the row to (i).
 - [ ] **LIMIT-T060** test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md.
   LIMIT-T056's bound is of signatures, certificates and CRLs alone. Detail in [limit-t060.md](docs/tasks/limit-t060.md).
 - [ ] **LIMIT-T063** test: Count what an answer asked for certificates and CRLs allocates, which peak memory hides.
