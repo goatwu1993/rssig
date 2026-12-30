@@ -69,7 +69,8 @@ surrogates, NULs, BOM-less UTF-16, UTF-32, and legacy code-page input are reject
 CRLF and LF files are accepted and canonicalized to CRLF; a final newline is
 optional. Empty, padded, malformed, or lone-CR lines are rejected; only a
 `signature` line may end in spaces, as below. Property keys
-must use canonical lowercase ASCII alphanumeric/space names and lowercase types;
+must use canonical lowercase ASCII alphanumeric/space names, but for the three of
+[RDP-004](rdp-decisions.md#rdp-004-each-line-is-one-setting-in-canonical-form-and-no-setting-repeats), and lowercase types;
 duplicate keys, including case variants and signature metadata, are rejected.
 Controls in values and invalid integer/binary values are rejected. Files are
 limited to 16 MiB and 4,096 total properties, including metadata.
@@ -79,7 +80,8 @@ signed files. Scope names must match the pinned display-name/key/type mapping in
 `parse::RdpScope` (`engine/src/parse/rdp.rs`); unknown names return `unsupported_rdp_scope`, rather than being
 omitted from the signature calculation. Every scoped setting must exist once
 with the correct type, and scope must include a nonempty `Full Address`. Duplicate
-scope names and empty scope are rejected. Unknown unscoped property names are
+scope names and empty scope are rejected, as is a signed file with a
+pre-authentication setting outside its scope (RDP-002). Unknown unscoped property names are
 preserved as unsigned settings when their key/type/value syntax is supported.
 
 Canonical content is constructed by concatenating, in `signscope` order, each

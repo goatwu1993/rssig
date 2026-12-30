@@ -11,6 +11,12 @@ use anyhow::{Context, Result, ensure};
 use base64ct::{Base64, Encoding};
 pub(crate) const MAX_FILE: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_SETTINGS: usize = 4096;
+/// The scopes whose settings a signed file must sign (RDP-002). Their keys are
+/// the only ones with a hyphen (RDP-004).
+const SIGNED_IF_PRESENT: [RdpScope; 2] = [
+    RdpScope::RequirePreAuthentication,
+    RdpScope::PreAuthenticationServerAddress,
+];
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RdpValueType {
     String,
@@ -127,13 +133,18 @@ impl<'a> Rdp<'a> {
             ensure!(
                 !name.is_empty()
                     && name.trim() == name
-                    && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b' '),
+                    && (name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b' ')
+                        || SIGNED_IF_PRESENT.iter().any(|s| s.setting_key() == name)),
                 "invalid RDP setting name"
             );
             let key = name.to_ascii_lowercase();
             ensure!(keys.insert(key.clone()), "duplicate RDP setting: {name}");
             ensure!(keys.len() <= MAX_SETTINGS, "too many RDP settings");
-            ensure!(name == key, "noncanonical RDP setting name casing");
+            // Microsoft writes this one name with capitals, type `s` (RDP-004).
+            ensure!(
+                name == key || name == "SmartRawPrinters" && kind == "s",
+                "noncanonical RDP setting name casing"
+            );
             ensure!(
                 !value.chars().any(char::is_control),
                 "control character in RDP setting"
@@ -222,6 +233,13 @@ impl<'a> Rdp<'a> {
                 .any(|s| s.name == "full address" && !s.value.is_empty()),
             "RDP scope must include a nonempty Full Address"
         );
+        for scope in SIGNED_IF_PRESENT {
+            let key = scope.setting_key();
+            ensure!(
+                names.contains(&scope) || !settings.iter().any(|(s, _)| s.name == key),
+                "unsigned RDP pre-authentication setting: {key}"
+            );
+        }
         canonical.push_str("signscope:s:");
         canonical.push_str(scope);
         canonical.push_str("\r\n\0");

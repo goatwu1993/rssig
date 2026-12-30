@@ -62,6 +62,16 @@ pub(super) fn signer(
     signature: impl Fn(&[u8]) -> Vec<u8>,
     rsa: bool,
 ) -> Vec<u8> {
+    signer_of(canonical(), cert, hash, attributes, signature, rsa)
+}
+fn signer_of(
+    mut to_sign: Vec<u8>,
+    cert: &Certificate,
+    hash: crypto::Hash,
+    attributes: bool,
+    signature: impl Fn(&[u8]) -> Vec<u8>,
+    rsa: bool,
+) -> Vec<u8> {
     let mut si = vec![
         vec![2, 1, 1],
         seq(&[
@@ -70,7 +80,6 @@ pub(super) fn signer(
         ]),
         alg(hash),
     ];
-    let mut to_sign = canonical();
     if attributes {
         let mut attrs = [
             attr(&[42, 134, 72, 134, 247, 13, 1, 9, 3], oid(DATA)),
@@ -536,6 +545,46 @@ pub(super) fn write(out: &mut Generated) {
         ("bad-rdp-one-space-at-end.rdp", spaced(64, " ", " ")),
         ("bad-rdp-two-spaces-none-at-end.rdp", spaced(64, "  ", "")),
         ("bad-rdp-spaces-after-60.rdp", spaced(60, "  ", "  ")),
+    ] {
+        out.put(name, text.as_bytes());
+    }
+    // RDP-002: both pre-authentication settings, signed.
+    let lines = "require pre-authentication:i:1\r\npre-authentication server address:s:https://example.invalid/rdweb/\r\n";
+    let scope = "Full Address,Require pre-authentication,Pre-authentication server address";
+    let to_sign = format!("full address:s:example.invalid\r\n{lines}signscope:s:{scope}\r\n\0")
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let si = signer_of(
+        to_sign,
+        &id.cert,
+        hash,
+        false,
+        |b| {
+            let s: Signature = id.key.sign(b);
+            s.to_der().as_bytes().to_vec()
+        },
+        false,
+    );
+    let pre = format!(
+        "{lines}{}",
+        frame(&envelope(&id.cert, hash, &si, &[])).replace(SCOPE, scope)
+    );
+    for (name, text) in [
+        (
+            "bad-rdp-pre-authentication-setting.rdp",
+            pre.replace("invalid/rdweb/", "invalid/other/"),
+        ),
+        ("good-rdp-pre-authentication.rdp", pre),
+        (
+            "bad-rdp-pre-authentication-unsigned.rdp",
+            format!("pre-authentication server address:s:https://other.invalid/\r\n{good}"),
+        ),
+        // RDP-004: the one name with capitals.
+        (
+            "good-rdp-smart-raw-printers.rdp",
+            format!("SmartRawPrinters:s:*\r\n{good}"),
+        ),
     ] {
         out.put(name, text.as_bytes());
     }

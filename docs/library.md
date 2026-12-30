@@ -1790,6 +1790,15 @@ root or CRL (one such root fails a whole system enumeration); and a retrieved
 CRL holding one does not load (`ErrorCode::InvalidCrl` among the retrieval
 failures). Match the codes, never the messages.
 
+#### An RDP file may have the pre-authentication settings and `SmartRawPrinters`
+
+A file with `require pre-authentication`, `pre-authentication server address` or
+`SmartRawPrinters` was `ErrorCode::InvalidRdp` at `Stage::Rdp`. The first two
+now read as settings, and in a signed file must be named by its `signscope`, or
+the error stays ([RDP-002](rdp-decisions.md#rdp-002-signscope-names-known-settings-once-each-and-a-nonempty-full-address)).
+The third, of type `s`, is an unsigned setting whose name a result gives as `smartrawprinters`
+([RDP-004](rdp-decisions.md#rdp-004-each-line-is-one-setting-in-canonical-form-and-no-setting-repeats)).
+
 #### An RDP `signature` value may have spaces in one of two layouts
 
 A value with two spaces after each run of 64 base64 characters, or with one
