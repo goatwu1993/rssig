@@ -99,7 +99,8 @@ to prevent ambiguous interpretations. So is a storage that holds a name twice, i
 any case of its letters: a reader opens one of the two, and the other would be in
 no hash. So is a container whose root entry has a sibling, which `cfb` opens by its
 name and does not list. Containers must be sector aligned. The
-walker allows at most 32 storage levels and 100,000 entries, and [a step of a chain for each
+walker allows at most 32 storage levels and 100,000 entries, [names whose hashes seldom
+collide](parser-bounds.md#names-that-collide), and [a step of a chain for each
 octet of the file](parser-bounds.md#following-the-chains-of-an-msi); extended metadata
 supports stream lengths up to `u32::MAX`. CMS retains its limits of eight nested
 signature levels and 64 reports. MSI SIP versions 1 and 2 with the MSI UUID and

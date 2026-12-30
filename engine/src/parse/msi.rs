@@ -1,9 +1,11 @@
 //! MSI/MSP Authenticode hashing. Ordering and metadata layout follow the read-only
 //! jsign MSIFile/MSIStreamName and relic authenticode/msiverify references.
 use super::{Error, ErrorKind};
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use digest::Update;
 use std::{
+    collections::BTreeMap,
+    hash::{Hash, Hasher},
     io::{Cursor, Read},
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
@@ -17,6 +19,10 @@ const EXTENDED: &str = "\u{5}MsiDigitalSignatureEx";
 /// (`docs/parser-bounds.md`, "What reading a structure holds").
 const MAX_DEPTH: usize = 32;
 const MAX_ENTRIES: usize = 100_000;
+
+/// What `Names::meetings` may come to for each name. Names not chosen to collide
+/// have at most about 15 (`docs/parser-bounds.md`, "Names that collide").
+const MAX_MEETINGS: u64 = 64;
 
 /// Untrusted MSI/MSP structure backed by the optional `msi` (`std`/CFB) adapter.
 ///
@@ -36,8 +42,6 @@ struct Listing<'a> {
     file: cfb::CompoundFile<Cursor<&'a [u8]>>,
     chains: Chains<'a>,
     nodes: Vec<Node>,
-    #[cfg(test)]
-    looked_up: usize,
 }
 /// What hashing reads of an entry. A `cfb::Entry` holds its whole path too, which
 /// for many entries in deep storages is far more than the directory.
@@ -69,7 +73,8 @@ impl Node {
         }
     }
 }
-/// The tables of a container `cfb` opened in strict mode, which has checked them.
+/// The tables of a container. Until `cfb` has opened it in strict mode nothing has
+/// checked them, so what is read before then is held to the file's own size.
 /// `cfb` follows a stream's chain to its end however short the stream is, and
 /// says neither where a stream starts nor how long its chain is.
 struct Chains<'a> {
@@ -112,6 +117,9 @@ impl<'a> Chains<'a> {
         };
         let header = |at: usize| read_u32(data, at).context("truncated header");
         let count = usize::try_from(header(44)?)?;
+        // `cfb` takes a list that names one free sector many times, so the bound is of
+        // what the list has room for: the header, and every sector of the file.
+        ensure!(count <= 109 + data.len() / 4, "too many FAT sectors");
         let mut fat: Vec<u32> = (0..count.min(109))
             .map(|n| header(76 + 4 * n))
             .collect::<Result<_>>()?;
@@ -129,6 +137,10 @@ impl<'a> Chains<'a> {
         let root = chains.place(Self::ROOT)?;
         chains.mini = chains.sectors(root.first).unwrap_or_default();
         Ok(chains)
+    }
+    /// The sectors the file has room for.
+    fn most(&self) -> usize {
+        self.data.len() / self.sector_size
     }
     /// The 32-bit number `index` of a sector.
     fn word(&self, sector: u32, index: usize) -> Option<u32> {
@@ -161,7 +173,13 @@ impl<'a> Chains<'a> {
     }
     /// The sectors of a chain of the FAT.
     fn sectors(&self, first: u32) -> Result<Vec<u32>> {
-        self.chain(&self.fat, first).collect()
+        // One that goes round past its start is never at its end.
+        let sectors: Vec<u32> = self
+            .chain(&self.fat, first)
+            .take(self.most() + 1)
+            .collect::<Result<_>>()?;
+        ensure!(sectors.len() <= self.most(), "sector chain goes round");
+        Ok(sectors)
     }
     /// The table a stream of so many octets has its chain in.
     fn table(&self, length: u64) -> &[u32] {
@@ -170,15 +188,39 @@ impl<'a> Chains<'a> {
             false => &self.fat,
         }
     }
-    /// The entry `id` of the directory.
-    fn place(&self, id: u32) -> Result<Place> {
+    /// The octets of the entry `id` of the directory.
+    fn entry(&self, id: u32) -> Result<&'a [u8]> {
         let id = usize::try_from(id)?;
         let entries = self.sector_size / Self::ENTRY;
         let sector = *self.directory.get(id / entries).context("no such entry")?;
-        let word = |at: usize| {
-            self.word(sector, (id % entries * Self::ENTRY + at) / 4)
-                .context("truncated directory")
-        };
+        let start = usize::try_from(sector)?
+            .checked_add(1)
+            .and_then(|sector| sector.checked_mul(self.sector_size))
+            .and_then(|start| start.checked_add(id % entries * Self::ENTRY));
+        start
+            .and_then(|start| self.data.get(start..start.checked_add(Self::ENTRY)?))
+            .context("truncated directory")
+    }
+    /// The name of the entry `id`, as `cfb` reads it.
+    fn name(&self, id: u32) -> Result<String> {
+        let entry = self.entry(id)?;
+        let length = usize::from(u16::from_le_bytes([entry[64], entry[65]]));
+        ensure!(
+            length <= 64 && length.is_multiple_of(2),
+            "invalid entry name length"
+        );
+        let units: Vec<u16> = entry[..length.saturating_sub(2)]
+            .as_chunks()
+            .0
+            .iter()
+            .map(|&unit| u16::from_le_bytes(unit))
+            .collect();
+        String::from_utf16(&units).context("invalid entry name")
+    }
+    /// The entry `id` of the directory.
+    fn place(&self, id: u32) -> Result<Place> {
+        let entry = self.entry(id)?;
+        let word = |at: usize| read_u32(entry, at).context("truncated directory");
         // The high half of a length has no meaning in version 3.
         let high = if self.sector_size == 512 {
             0
@@ -246,6 +288,121 @@ impl<'a> Chains<'a> {
             left -= taken;
         }
         ensure!(left == 0, "truncated MSI stream");
+        Ok(())
+    }
+}
+/// The hasher of the map `cfb` 0.15.0 fills with the names as it opens a file: FNV-1a,
+/// with no key, so whoever makes the file can choose names that collide.
+#[derive(Clone, Copy)]
+pub(crate) struct Fnv(u64);
+impl Default for Fnv {
+    fn default() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+}
+impl Hasher for Fnv {
+    fn write(&mut self, bytes: &[u8]) {
+        for byte in bytes {
+            self.0 = (self.0 ^ u64::from(*byte)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+/// What `cfb` 0.15.0 makes of a character of a name to compare it, its
+/// `cfb_uppercase_char`: `a_character_has_the_uppercase_cfb_gives_it`.
+fn uppercase(c: char) -> char {
+    let mut upper = c.to_uppercase();
+    match (c, upper.next(), upper.next()) {
+        ('\u{19b}' | '\u{264}' | '\u{1c8a}' | '\u{a7cd}' | '\u{a7db}', ..)
+        | ('\u{10d70}'..='\u{10d85}', ..) => c,
+        ('\u{1f80}'..='\u{1faf}', ..) => char::from_u32(u32::from(c) | 8).unwrap_or(c),
+        ('\u{1fb3}' | '\u{1fc3}' | '\u{1ff3}', ..) => char::from_u32(u32::from(c) + 9).unwrap_or(c),
+        // Newer than its table.
+        ('\u{10000}'.., Some(first), _) | (_, Some(first), None) => first,
+        _ => c,
+    }
+}
+/// The hash of the key of a name in the entry `holder`.
+pub(crate) fn name_hash(holder: u32, name: &str) -> u64 {
+    let mut hasher = Fnv::default();
+    (holder, Names::key(name)).hash(&mut hasher);
+    hasher.finish()
+}
+/// The names of a directory's tree, as `cfb` keys its map by them.
+struct Names<'c, 'a> {
+    chains: &'c Chains<'a>,
+    /// The hash of each entry's key, the entry, and the one that holds it.
+    hashed: Vec<(u64, u32, u32)>,
+}
+impl<'c, 'a> Names<'c, 'a> {
+    /// At most `limit` names: `cfb` fills its map with however many there are.
+    fn new(chains: &'c Chains<'a>, limit: usize) -> Result<Self> {
+        let most = chains.directory.len() * (chains.sector_size / Chains::ENTRY);
+        let (mut hashed, mut found) = (Vec::new(), 0);
+        let mut open = vec![(Chains::ROOT, Chains::ROOT)];
+        while let Some((id, holder)) = open.pop() {
+            found += 1;
+            ensure!(found <= most, "directory tree goes round");
+            let place = chains.place(id)?;
+            if id != Chains::ROOT {
+                hashed.push((name_hash(holder, &chains.name(id)?), id, holder));
+                ensure!(hashed.len() <= limit, "MSI entry limit exceeded");
+            }
+            let below = [
+                (place.left, holder),
+                (place.right, holder),
+                (place.child, id),
+            ];
+            open.extend(below.into_iter().filter(|&(next, _)| next != Chains::NONE));
+        }
+        Ok(Self { chains, hashed })
+    }
+    fn key(name: &str) -> (usize, String) {
+        (
+            name.encode_utf16().count(),
+            name.chars().map(uppercase).collect(),
+        )
+    }
+    /// How many names, itself too, each name finds where its search in a map of them
+    /// all starts, together. A place is of 16, which `hashbrown` compares at once.
+    fn meetings(&self) -> u64 {
+        // The map is at most seven eighths full.
+        let places = (self.hashed.len() * 8)
+            .div_ceil(7)
+            .next_power_of_two()
+            .div_ceil(16);
+        let mut held = vec![0_u64; places];
+        for (hash, ..) in &self.hashed {
+            // The low bits alone choose the place, so the cut loses nothing.
+            held[(*hash as usize / 16) % places] += 1;
+        }
+        held.into_iter().map(|held| held * held).sum()
+    }
+    /// Refuses a name by which a path does not open its entry: `cfb` finds names equal that
+    /// differ in case, and its strict mode compares a name with its parent's in the
+    /// tree alone, so a storage may hold two that are equal, of which a path opens one.
+    /// A name such as `.` opens a storage above.
+    fn check(mut self) -> Result<()> {
+        ensure!(
+            self.meetings() <= MAX_MEETINGS * self.hashed.len() as u64,
+            "MSI entry names collide too often"
+        );
+        self.hashed.sort_unstable();
+        for equal in self.hashed.chunk_by(|one, next| one.0 == next.0) {
+            let mut names = BTreeMap::new();
+            for &(_, id, holder) in equal {
+                let name = self.chains.name(id)?;
+                let opens = !matches!(&name[..], "" | "." | "..")
+                    && (equal.len() == 1
+                        || *names
+                            .entry((holder, Self::key(&name)))
+                            .or_insert_with(|| name.clone())
+                            == name);
+                ensure!(opens, "MSI entry is not the one its path opens");
+            }
+        }
         Ok(())
     }
 }
@@ -332,10 +489,8 @@ impl Listing<'_> {
         );
         Ok(Some(entry))
     }
-    /// Fills `nodes` with the root and all below it, checked, at most `limit` entries
-    /// beside the root. One walk gives every entry its path, and each is then looked
-    /// up by it once.
-    fn list(&mut self, limit: usize) -> Result<()> {
+    /// Fills `nodes` with the root and all below it, checked, in one walk.
+    fn list(&mut self) -> Result<()> {
         // `cfb` lists none of the root's siblings, but opens one by its path in place of
         // what the root holds of the same name: a reader could see octets in no hash.
         let root = self.chains.place(Chains::ROOT)?;
@@ -371,31 +526,14 @@ impl Listing<'_> {
                 entry.is_stream() || depth <= MAX_DEPTH,
                 "MSI storage nesting limit exceeded"
             );
-            if depth > 0 {
-                ensure!(found.len() <= limit, "MSI entry limit exceeded");
-                let name = decoded(entry.name());
-                if name.eq_ignore_ascii_case(SIGNATURE) || name.eq_ignore_ascii_case(EXTENDED) {
-                    ensure!(
-                        depth == 1
-                            && entry.is_stream()
-                            && entry.name() == name
-                            && (name == SIGNATURE || name == EXTENDED),
-                        "ambiguous or misplaced MSI signature stream"
-                    );
-                }
-                // `cfb` finds names equal that differ in case. Its strict mode compares a
-                // name with its parent's in the tree alone, so a storage may hold two that
-                // are equal, of which a path opens one. A name such as `.` opens a storage
-                // above.
-                #[cfg(test)]
-                {
-                    self.looked_up += 1;
-                }
+            let name = decoded(entry.name());
+            if name.eq_ignore_ascii_case(SIGNATURE) || name.eq_ignore_ascii_case(EXTENDED) {
                 ensure!(
-                    self.file
-                        .entry(entry.path())
-                        .is_ok_and(|opened| opened.name() == entry.name()),
-                    "MSI entry is not the one its path opens"
+                    depth == 1
+                        && entry.is_stream()
+                        && entry.name() == name
+                        && (name == SIGNATURE || name == EXTENDED),
+                    "ambiguous or misplaced MSI signature stream"
                 );
             }
             if entry.is_stream() {
@@ -438,23 +576,26 @@ impl<'a> Msi<'a> {
     }
     fn parse_inner(bytes: &'a [u8]) -> Result<Self> {
         ensure!(bytes.starts_with(MAGIC), "invalid MSI magic");
-        let file = cfb::CompoundFile::open_strict(Cursor::new(bytes))?;
-        let sector_size = match file.version() {
-            cfb::Version::V3 => 512,
-            cfb::Version::V4 => 4096,
+        let sector_size = match bytes.get(26..28) {
+            Some([3, 0]) => 512,
+            Some([4, 0]) => 4096,
+            _ => bail!("invalid MSI container version"),
         };
         ensure!(
             bytes.len().is_multiple_of(sector_size),
             "MSI container length is not sector aligned"
         );
+        let chains = Chains::new(bytes, sector_size).context("MSI sector chains")?;
+        // Before `cfb` fills its map of them.
+        Names::new(&chains, MAX_ENTRIES)
+            .context("MSI directory")?
+            .check()?;
         let mut listing = Listing {
-            chains: Chains::new(bytes, sector_size).context("MSI sector chains")?,
+            file: cfb::CompoundFile::open_strict(Cursor::new(bytes))?,
+            chains,
             nodes: vec![],
-            file,
-            #[cfg(test)]
-            looked_up: 0,
         };
-        listing.list(MAX_ENTRIES)?;
+        listing.list()?;
         if listing.reserved(SIGNATURE)?.is_none() {
             return Err(Error::new(
                 ErrorKind::UnsignedMsi,
@@ -572,23 +713,124 @@ mod tests {
             chains: Chains::new(bytes, 1 << bytes[30]).unwrap(),
             nodes: vec![],
             file,
-            looked_up: 0,
         }
     }
-    /// A look-up goes through the whole path, so a deep directory is mostly their cost.
-    #[test]
-    fn an_entry_is_looked_up_once() {
+    /// A file `cfb` writes of what `fill` puts in it.
+    fn written(fill: impl FnOnce(&mut cfb::CompoundFile<Cursor<Vec<u8>>>)) -> Vec<u8> {
         let mut file =
             cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(vec![])).unwrap();
-        for storage in ["A", "A/B", "A/C", "D"] {
-            file.create_storage(storage).unwrap();
+        fill(&mut file);
+        file.into_inner().into_inner()
+    }
+    fn meetings(bytes: &[u8]) -> (u64, usize) {
+        let chains = Chains::new(bytes, 1 << bytes[30]).unwrap();
+        let names = Names::new(&chains, MAX_ENTRIES).unwrap();
+        (names.meetings(), names.hashed.len())
+    }
+    /// One name more in one place: the signature stream is in another.
+    #[test]
+    fn the_names_of_one_place_all_meet() {
+        let good = include_bytes!("../../../tests/fixtures/msi-good-colliding-names.msi");
+        let bad = include_bytes!("../../../tests/fixtures/msi-bad-colliding-names.msi");
+        assert_eq!(meetings(good), (64 * 64 + 1, 65));
+        assert_eq!(meetings(bad), (65 * 65 + 1, 66));
+        cfb::CompoundFile::open_strict(Cursor::new(bad)).unwrap();
+    }
+    /// Names that are numbered, and packed two letters to a character as a table's are.
+    #[test]
+    fn names_that_are_not_chosen_meet_no_more_than_a_map_that_is_full_makes_them() {
+        for count in [100, 900, 7_000, 14_000] {
+            for name in [
+                |n: usize| format!("S{n}"),
+                |n: usize| format!("Binary.file_{n:05}.dll"),
+                |n: usize| "\u{4840}\u{3f3f}".to_owned() + &format!("{n:x}"),
+                |n: usize| {
+                    char::from_u32(0x3800 + (n % 4096) as u32)
+                        .unwrap()
+                        .to_string()
+                        + &char::from_u32(0x3800 + (n / 4096) as u32)
+                            .unwrap()
+                            .to_string()
+                },
+            ] {
+                let bytes = written(|file| {
+                    for n in 0..count {
+                        file.create_stream(name(n)).unwrap();
+                    }
+                });
+                let (meetings, names) = meetings(&bytes);
+                assert_eq!(names, count);
+                assert!(
+                    meetings <= 24 * names as u64,
+                    "{}: {meetings} of {names}",
+                    name(1)
+                );
+            }
         }
-        file.create_stream("A/B/S").unwrap();
-        let bytes = file.into_inner().into_inner();
-        let mut listing = listing(&bytes);
-        listing.list(MAX_ENTRIES).unwrap();
-        assert_eq!(listing.nodes.len(), 6);
-        assert_eq!(listing.looked_up, 5);
+    }
+    /// Every character is looked up among those that some character is the uppercase of,
+    /// and is found just when its own uppercase is one.
+    #[test]
+    fn a_character_has_the_uppercase_cfb_gives_it() {
+        let every = || ('\0'..=char::MAX).filter(|c| !"/\\:!.".contains(*c));
+        let cased: std::collections::BTreeSet<char> = every()
+            .filter(|&c| uppercase(c) != c || c.to_uppercase().next() != Some(c))
+            .map(uppercase)
+            .collect();
+        assert!(cased.len() > 1_000);
+        let mut file =
+            cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(vec![])).unwrap();
+        for c in &cased {
+            // Not one that `cfb` finds equal to another, which this would replace.
+            file.create_new_stream(c.to_string()).unwrap();
+        }
+        let mut path = String::new();
+        for c in every() {
+            path.clear();
+            path.push(c);
+            let upper = uppercase(c);
+            let found = file.exists(&path);
+            // The one newer than the table is of two units, and its uppercase of one.
+            let same = c.len_utf16() == upper.len_utf16();
+            assert_eq!(found, same && cased.contains(&upper), "{c:?}");
+            if found && c != upper {
+                assert_eq!(
+                    file.entry(&path).unwrap().name(),
+                    upper.to_string(),
+                    "{c:?}"
+                );
+            }
+        }
+    }
+    /// What `cfb` has not checked yet may be anything: no table read for the names takes
+    /// more than the file has room for.
+    #[test]
+    fn tables_that_go_round_are_refused_before_cfb_opens_the_file() {
+        let good = include_bytes!("../../../tests/fixtures/msi-good-pe64.msi");
+        let fat = 512 * (read_u32(good, 76).unwrap() as usize + 1);
+        let directory = read_u32(good, 48).unwrap();
+        let second = read_u32(good, fat + 4 * directory as usize).unwrap();
+        let most = Chains::new(good, 512).unwrap().most();
+        assert_eq!(most, good.len() / 512);
+        let root = 512 * (directory as usize + 1);
+        for (at, value, expected) in [
+            (44, u32::MAX, "too many FAT sectors"),
+            // The second sector of the directory is its own next.
+            (fat + 4 * second as usize, second, "sector chain goes round"),
+            // An entry holds itself, or is beside itself, or the root.
+            (root + 76, 0, "directory tree goes round"),
+            (root + 128 + 76, 1, "directory tree goes round"),
+            (root + 128 + 68, 1, "directory tree goes round"),
+            (root + 128 + 72, 0xffff, "no such entry"),
+            (root + 128 + 64, 66, "invalid entry name length"),
+        ] {
+            let mut bytes = good.to_vec();
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            assert!(cfb::CompoundFile::open_strict(Cursor::new(&bytes)).is_err());
+            let error = Msi::parse(&bytes).err().unwrap();
+            let error = format!("{:#}", anyhow::Error::from(error));
+            assert!(error.contains(expected), "{error}");
+        }
     }
     #[derive(Default)]
     struct Kept(Vec<u8>);
@@ -628,7 +870,7 @@ mod tests {
             include_bytes!("../../../tests/fixtures/msi-independent-signtool.msi"),
         ] {
             let mut listing = listing(bytes);
-            listing.list(MAX_ENTRIES).unwrap();
+            listing.list().unwrap();
             let (mut path, mut streams) = (vec![], 0);
             for node in std::mem::take(&mut listing.nodes) {
                 path.truncate(node.depth.saturating_sub(1));
@@ -690,19 +932,77 @@ mod tests {
         }
         assert!(refused > 10, "{refused}");
     }
+    /// Counted before `cfb` opens the file, which takes longer than is stated for many more.
     #[test]
     fn entry_budget_is_enforced() {
         let bytes = include_bytes!("../../../tests/fixtures/msi-good-pe64.msi");
-        let mut listing = listing(bytes);
-        let held = listing.file.walk().count() - 1;
-        listing.list(held).unwrap();
+        let file = cfb::CompoundFile::open_strict(Cursor::new(bytes)).unwrap();
+        let held = file.walk().count() - 1;
+        let chains = Chains::new(bytes, 512).unwrap();
+        assert_eq!(Names::new(&chains, held).unwrap().hashed.len(), held);
+        let error = Names::new(&chains, held - 1).err().unwrap();
+        assert!(error.to_string().contains("MSI entry limit"), "{error}");
+    }
+    #[test]
+    fn a_map_that_is_just_full_has_no_more_places_than_it_needs() {
+        let bytes = include_bytes!("../../../tests/fixtures/msi-good-pe64.msi");
+        let chains = Chains::new(bytes, 512).unwrap();
+        // 112 is seven eighths of 128, of 8 places; one more name has 16.
+        for (count, places) in [(112, 8), (113, 16)] {
+            let hashed = (0..count).map(|n| (16 * n, 0, 0)).collect();
+            let each = Names {
+                chains: &chains,
+                hashed,
+            }
+            .meetings();
+            let held = |place| (0..count).filter(|n| n % places == place).count() as u64;
+            assert_eq!(each, (0..places).map(|at| held(at) * held(at)).sum::<u64>());
+        }
+    }
+    /// Their sum is past 32 bits, which a `usize` may have no more of.
+    #[test]
+    fn names_that_all_meet_are_counted_past_32_bits() {
+        let bytes = include_bytes!("../../../tests/fixtures/msi-good-pe64.msi");
+        let chains = Chains::new(bytes, 512).unwrap();
+        let hashed = vec![(0, 0, 0); 1 << 16];
+        let names = Names {
+            chains: &chains,
+            hashed,
+        };
+        assert_eq!(names.meetings(), 1_u64 << 32);
         assert!(
-            listing
-                .list(held - 1)
+            names
+                .check()
                 .unwrap_err()
                 .to_string()
-                .contains("MSI entry limit")
+                .contains("collide too often")
         );
+    }
+    /// The header may name one FAT sector, all free, in each place it has left.
+    #[test]
+    fn a_free_fat_sector_named_many_times_is_read_as_cfb_reads_it() {
+        let good = include_bytes!("../../../tests/fixtures/msi-good-pe64.msi");
+        let mut bytes = good.to_vec();
+        let sector = (good.len() / 512 - 1) as u32;
+        bytes.extend([0xff; 512]);
+        let fat = 512 * (read_u32(good, 76).unwrap() + 1) + 4 * sector;
+        let fat = fat as usize;
+        bytes[fat..fat + 4].copy_from_slice(&0xffff_fffd_u32.to_le_bytes());
+        for at in (76..512).step_by(4) {
+            if read_u32(good, at) == Some(Chains::NONE) {
+                bytes[at..at + 4].copy_from_slice(&sector.to_le_bytes());
+            }
+        }
+        bytes[44..48].copy_from_slice(&109_u32.to_le_bytes());
+        let fed = |bytes| {
+            let mut kept = Kept::default();
+            Msi::parse(bytes)
+                .unwrap()
+                .update_content(&mut kept)
+                .unwrap();
+            kept.0
+        };
+        assert_eq!(fed(&bytes), fed(good));
     }
     /// In the root `..` opens nothing.
     #[test]

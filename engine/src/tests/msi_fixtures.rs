@@ -362,6 +362,23 @@ fn root_sibling() -> Vec<u8> {
     }
     bytes
 }
+/// So many empty streams whose hashes start a search in one place of the 8 that the map
+/// `cfb` fills has for them.
+fn one_place(count: usize) -> Vec<u8> {
+    let signature = legacy_signature(&crypto::Hash::Sha256.digest(&ROOT));
+    let names = (0..)
+        .map(|n| format!("S{n}"))
+        .filter(|name| (crate::parse::msi::name_hash(0, name) / 16).is_multiple_of(8));
+    legacy_container(|cf| {
+        for name in names.take(count) {
+            cf.create_stream(name).unwrap();
+        }
+        cf.create_stream(SIG)
+            .unwrap()
+            .write_all(&signature)
+            .unwrap();
+    })
+}
 /// A root storage that lists a stream `first` and, in another branch of its tree, one
 /// named `second`, a name `cfb` finds equal: opened by its path, either is the
 /// second, so the content signed here has the second's octets twice, and none of
@@ -505,7 +522,7 @@ fn repeated_name_error(first: &str, second: &str) -> Option<String> {
     Some(format!("{:#}", anyhow::Error::from(error)))
 }
 /// U+1DF95 is `S` to `cfb`, where the standard library's uppercase starts with it:
-/// a pair no comparison of rssig's own is to be trusted with.
+/// rssig's own comparison must find it so too.
 #[test]
 fn names_cfb_finds_equal_are_refused_and_no_others() {
     let mut pairs = vec![("x", "X"), ("S", "\u{17f}"), ("\u{e9}S", "\u{c9}s")];
@@ -540,6 +557,12 @@ pub(super) enum Entries {
     Sectors(usize),
     /// With the extended digest, which reads each name and time too.
     Storages,
+    /// Streams whose names' hashes put so many in each of the first places of the map
+    /// `cfb` fills, all with the tag it compares, so that a search passes over them all.
+    Colliding(usize),
+    /// Streams of which so many start a search in one place, after the others have filled
+    /// the places it goes on to, all with one tag.
+    Passing(usize),
 }
 /// How the names of a storage's entries stand in its tree.
 #[cfg(feature = "path-differential")]
@@ -593,6 +616,109 @@ fn left_spine(bytes: &mut [u8], count: usize, depth: usize) {
         .unwrap();
     bytes[storage + 76..storage + 80].copy_from_slice(&below);
 }
+/// Names of 31 characters for `Entries::Colliding`, in the storage of number `holder`.
+#[cfg(feature = "path-differential")]
+fn colliding(count: usize, each: usize, holder: u32) -> Vec<String> {
+    use std::hash::Hasher;
+    let places = (count * 8).div_ceil(7).next_power_of_two() / 16;
+    let mut held = vec![0; count.div_ceil(each)];
+    let mut names = Vec::with_capacity(count);
+    let start = "\u{4e00}".repeat(26);
+    // The hash of a key up to the name's last five characters, which alone vary.
+    let mut started = crate::parse::msi::Fnv::default();
+    started.write(&holder.to_ne_bytes());
+    started.write(&31_usize.to_ne_bytes());
+    started.write(start.as_bytes());
+    for n in 0_u32.. {
+        if names.len() == count {
+            break;
+        }
+        let mut hasher = started;
+        let digits = [0, 6, 12, 18, 24].map(|at| char::from_u32(0x4e00 + (n >> at & 63)).unwrap());
+        for digit in digits {
+            hasher.write(digit.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+        hasher.write(&[0xff]);
+        let hash = hasher.finish();
+        let place = hash as usize / 16 % places;
+        if hash >> 57 == 0x55 && held.get(place).is_some_and(|&held| held < each) {
+            held[place] += 1;
+            let name = start.clone() + &String::from_iter(digits);
+            assert_eq!(crate::parse::msi::name_hash(holder, &name), hash);
+            names.push(name);
+        }
+    }
+    names
+}
+/// Names of 31 characters for `Entries::Passing`, in the storage of number `holder`. `cfb`
+/// fills its map from the last name to the first, so those of the one place come first.
+#[cfg(feature = "path-differential")]
+fn passing(count: usize, first: usize, holder: u32) -> Vec<String> {
+    use std::hash::Hasher;
+    let places = (count * 8).div_ceil(7).next_power_of_two() / 16;
+    let digit = |n: u32, at: u32| char::from_u32(0x4e00 + (n >> (6 * at) & 63)).unwrap();
+    let fed = |mut hasher: crate::parse::msi::Fnv, text: &str| {
+        hasher.write(text.as_bytes());
+        hasher
+    };
+    let ended = |hasher, last: char| {
+        let mut hasher = fed(hasher, last.encode_utf8(&mut [0; 4]));
+        hasher.write(&[0xff]);
+        let hash = hasher.finish();
+        // A search may start between two places, and would find the gap there.
+        let place = hash
+            .is_multiple_of(16)
+            .then_some(hash as usize / 16 % places);
+        (place, hash >> 57 == 0x55)
+    };
+    // The room each place has: the first, and those a search from it goes on to.
+    let mut room = vec![0; places];
+    for step in 1..=(count - first).div_ceil(16) {
+        room[step * (step + 1) / 2 % places] = 16;
+    }
+    let mut names = Vec::with_capacity(count);
+    for (letter, wanted) in [('\u{4e00}', first), ('\u{4e01}', count)] {
+        // What differs comes late, so that a comparison reads most of a name.
+        let mut start = "\u{4e00}".repeat(24);
+        start.push(letter);
+        let mut started = crate::parse::msi::Fnv::default();
+        started.write(&holder.to_ne_bytes());
+        started.write(&31_usize.to_ne_bytes());
+        let started = fed(started, &start);
+        // The low bits of a hash come of the low bits before alone: for each, the last
+        // characters that end in the first place.
+        let mut ends: std::collections::HashMap<u64, Vec<char>> = Default::default();
+        for n in 0_u32.. {
+            if names.len() >= wanted {
+                break;
+            }
+            let middle: String = (0..5).map(|at| digit(n, at)).collect();
+            let hasher = fed(started, &middle);
+            let lasts = || (0..64).map(|n| digit(n, 0));
+            if letter == '\u{4e00}' {
+                let low = hasher.finish() % (16 * places as u64);
+                let ends = ends.entry(low).or_insert_with(|| {
+                    lasts()
+                        .filter(|&last| ended(hasher, last).0 == Some(0))
+                        .collect()
+                });
+                for &last in ends.iter().filter(|&&last| ended(hasher, last).1) {
+                    names.push(format!("{start}{middle}{last}"));
+                }
+            } else {
+                for last in lasts() {
+                    let (place, tagged) = ended(hasher, last);
+                    if let Some(place) = place.filter(|&at| tagged && room[at] > 0) {
+                        room[place] -= 1;
+                        names.push(format!("{start}{middle}{last}"));
+                    }
+                }
+            }
+        }
+        names.truncate(wanted);
+    }
+    names
+}
 /// An MSI of `count` empty `entries` below `depth` storages, one in another,
 /// signed by what `cms` makes of its SHA-256 content. Every name is of 31
 /// characters of three octets in UTF-8. The digest is rssig's own: a file to
@@ -613,6 +739,11 @@ pub(super) fn deep(
         storage.push_str(&"\u{4e00}".repeat(31));
         cf.create_storage(&storage).unwrap();
     }
+    let chosen = match entries {
+        Entries::Colliding(each) => colliding(count, each, depth as u32),
+        Entries::Passing(first) => passing(count, first, depth as u32),
+        _ => vec![],
+    };
     for n in 0..count {
         // Five digits of characters of three octets, the last varying first
         // so that the tree of names, which the writer does not balance, stays shallow.
@@ -621,7 +752,10 @@ pub(super) fn deep(
             .rev()
             .map(|digit| char::from_u32(0x4e00 + u32::from(digit)).unwrap())
             .collect();
-        let name = digits + &"\u{4e00}".repeat(26);
+        let name = match chosen.get(n) {
+            Some(name) => name.clone(),
+            None => digits + &"\u{4e00}".repeat(26),
+        };
         let path = format!("{storage}/{name}");
         match entries {
             Entries::Storages => cf.create_storage(path).unwrap(),
@@ -653,7 +787,10 @@ pub(super) fn deep(
     };
     let mut unsigned = cf.into_inner().into_inner();
     let mut start = 0;
-    if !matches!(entries, Entries::Streams | Entries::Storages) {
+    if !matches!(
+        entries,
+        Entries::Streams | Entries::Storages | Entries::Colliding(_) | Entries::Passing(_)
+    ) {
         // The first sector and the length of the one written.
         let at = deep_names(&unsigned);
         let length = |at: usize| u32_at(&unsigned, at + 120);
@@ -683,9 +820,14 @@ pub(super) fn deep(
     let open = || cfb::CompoundFile::open(Cursor::new(unsigned.clone())).unwrap();
     let mut prehash = Vec::new();
     let mut hashed = Vec::new();
-    if matches!(entries, Entries::Sectors(_)) {
+    if let Entries::Sectors(_) | Entries::Colliding(_) | Entries::Passing(_) = entries {
         // rssig may refuse the file: the zeros of each stream, and the CLSIDs.
-        hashed.resize(4096 * count + 16 * (depth + 1), 0);
+        let each = if let Entries::Sectors(_) = entries {
+            4096
+        } else {
+            0
+        };
+        hashed.resize(each * count + 16 * (depth + 1), 0);
     } else {
         let draft = sign(open(), &[0x30, 0], &[]);
         let draft = crate::parse::Msi::parse(&draft).unwrap();
@@ -949,6 +1091,8 @@ pub(super) fn write(out: &mut Generated) {
     out.put("msi-good-shared-chain.msi", shared_chain(CHAIN));
     out.put("msi-bad-shared-chain.msi", shared_chain(CHAIN + 1));
     out.put("msi-bad-root-sibling.msi", root_sibling());
+    out.put("msi-good-colliding-names.msi", one_place(64));
+    out.put("msi-bad-colliding-names.msi", one_place(65));
     out.put("msi-bad-repeated-name.msi", repeated_name("X", "X"));
     out.put("msi-bad-repeated-name-case.msi", repeated_name("X", "x"));
     out.put(

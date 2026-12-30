@@ -31,8 +31,23 @@ that verify (rows (g) to (i) of `held_memory_figures`, `engine/src/tests/held_me
 | MSIX/AppX entries | The largest entry but for the signature and XML parts, as it expands, at most 64 MiB: each is read whole and dropped. |
 | MSIX/AppX XML (content types, manifest, bundle manifest, block map) | Up to 40 times as it expands and 24 MiB, whatever namespaces and attributes it has, and each reading takes at most 0.4 s for each MiB and 10 ms in a release build ([the bound](#what-reading-xml-costs)). The most measured of a package with its XML as it expands: 15.9 times in the committed rows of 8 MB (row (g), 16 attributes an element), and 18.7 for one package's XML in the second judgement of LIMIT-T056 (`docs/tasks/limit-t056.md` at commit `019386d`). Short text is held to the 24 MiB more than to the 40 times: 5 MB for 112 KB, of 28 MB allowed ([the figures](#what-reading-xml-costs)). A bundle reads one package at a time; each part is read up to twice ([readings](#what-reading-xml-costs), APPX-T015). |
 | WSF XML | The same, read once, before a signature is read. What the parser reserves for each `<` and `=` is not in either bound, as it is mostly never used: it has [its own](#what-the-parser-reserves). |
-| MSI/MSP directory | Up to 40 times the file and 24 MiB, and reading and hashing the entries takes at most 1 s and 1 s for each MiB of the file, for each digest algorithm the signatures name, in a release build, a measurement no test pins. The directory is listed in one walk, and each entry is looked up by its path once then, which is most of the time (`an_entry_is_looked_up_once`); hashing uses no path. The chains of the streams [are in the time](#following-the-chains-of-an-msi). rssig keeps no entry's path, but `cfb` copies the parent's path for each entry of a left spine, before the 100,000 entries are counted, so the limit of 32 storages one in another is what holds the memory. Most measured in the committed rows (row (i), 2026-12-30): 30.8 times the file, for 10,000 streams in one spine, and 5.3 to 8.0 s of 13.2 (three runs on a 4-core container, 2026-12-30), for 99,000 storages below 31 or streams below 32. Names chosen so that their hashes in `cfb` collide are over the bound, 192 s for 99,000 (LIMIT-T085). |
+| MSI/MSP directory | Up to 40 times the file and 24 MiB, and reading and hashing the entries takes at most 1 s and 1 s for each MiB of the file, for each digest algorithm the signatures name, in a release build, a measurement no test pins. The directory is listed in one walk, and no entry is looked up by its path but the two of the signature. The names are [held to few collisions](#names-that-collide). The chains of the streams [are in the time](#following-the-chains-of-an-msi). rssig keeps no entry's path, but `cfb` copies the parent's path for each entry of a left spine, so the limits of 100,000 entries and of 32 storages one in another are what hold the memory. Most measured in the committed rows (row (i), 2026-12-30): 31.2 times the file, for 10,000 streams in one spine, and 4.8 to 7.4 s of 13.2 (four runs on a 4-core container, 2026-12-30), for 99,000 streams of which 2,150 names each pass over the others (row `Passing`). |
 | CAB, NAVX, RDP, PE, PowerShell, WSH text; a package of many entries or with a code-integrity catalog | Not measured (LIMIT-T060). |
+
+## Names that collide
+
+`cfb` 0.15.0 fills a map of the names as it opens a file (`Directory::build_name_index`), hashed by FNV-1a with no
+key, so whoever makes the file can choose names that all fall in one place: 99,000 took 192 s. osslsigncode
+and jsign keep no such map.
+
+So before `cfb` opens a file, rssig hashes each name as it does and counts, for each, the names that a
+search for it meets where it starts, of the map's places of 16. More than 64 for each name on average is `invalid_msi`, and so are more than 100,000 entries, before `cfb` fills the map with them. Names that are not chosen
+meet at most about 15, as the map is at most seven eighths full (`names_that_are_not_chosen_meet_no_more_than_a_map_that_is_full_makes_them`).
+`cfb` grows the map from a small one by doubling; each on the way has half the places of the next, and half the names. The look-ups of `cfb` would each cost as much
+again for each storage of a path, so rssig finds the names `cfb` holds equal itself (`a_character_has_the_uppercase_cfb_gives_it`).
+
+The count is of the place where a search starts, not of the full ones it goes on to. So the rows (i) of `held_memory_figures` at the limit are `Colliding`, with the names in as few places side by side as it allows, and `Passing`, where 2,150 names of one place each pass over all the others; one row is over it.
+An update of `cfb` can change its hash, which only the rows at the limit show.
 
 ## Following the chains of an MSI
 
