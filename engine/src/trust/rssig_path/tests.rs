@@ -2886,29 +2886,233 @@ fn webpki_is_predicted_to_refuse_only_the_names_rssig_passes() {
     assert_eq!(webpki_refuses_names(&constrained("ca"), &[&itself]), None);
 }
 
+/// PATH-022: how a URI compares with a URI constraint, by its host, as
+/// `an_email_name_must_be_within_the_subtree` reads its rows. What does not
+/// read passes neither: a URI on which OpenSSL and Bouncy Castle take
+/// different hosts, or one of them none, is such a one.
 #[test]
-fn uris_and_other_forms_are_not_processed() {
-    let uri = tlv(0x86, b"https://example.com");
+fn a_uri_must_be_within_the_subtree() {
+    let (root, ca, leaf) = basic();
+    let check = |uri: &[u8], base: &[u8], permits: bool, excludes: bool| {
+        let signer = leaf.clone().with(forge::san(&[tlv(0x86, uri)]));
+        let bases = [tlv(0x86, base)];
+        let row = || {
+            let text = String::from_utf8_lossy;
+            alloc::format!("{:?} {:?}", text(uri), text(base))
+        };
+        for (constraint, passes) in [
+            (forge::name_constraints(Some(&bases), None), permits),
+            (forge::name_constraints(None, Some(&bases)), excludes),
+        ] {
+            // At the root and at an intermediate.
+            for (ca, root) in [
+                (ca.clone(), root.clone().with(constraint.clone())),
+                (ca.clone().with(constraint.clone()), root.clone()),
+            ] {
+                match Chain::new(&signer, &[&ca], &root).run() {
+                    Outcome::Accepted(..) => assert!(passes, "{}", row()),
+                    Outcome::Failed(_, text) => {
+                        assert!(!passes, "{}", row());
+                        assert_eq!(text, message(&PathError::NameConstraintViolation));
+                    }
+                    other => panic!("{}: {other:?}", row()),
+                }
+            }
+        }
+    };
+    // The URI, the constraint, passes permitted, passes excluded.
+    let rows: &[(&str, &str, bool, bool)] = &[
+        // A host, in any case, and nothing below or above it.
+        ("https://example.com", "example.com", true, false),
+        ("https://EXAMPLE.com/", "example.COM", true, false),
+        ("https://sub.example.com/", "example.com", false, true),
+        ("https://example.com/", "sub.example.com", false, true),
+        ("https://badexample.com/", "example.com", false, true),
+        // A domain: one label more, or several, never the domain itself.
+        ("https://sub.example.com/", ".example.com", true, false),
+        ("https://x.y.Example.com/", ".example.com", true, false),
+        ("https://example.com/", ".example.com", false, true),
+        ("https://badexample.com/", ".example.com", false, true),
+        ("https://example.com/", ".com", true, false),
+        // Where the host ends, and what else the URI holds.
+        (
+            "https://example.com?a@example.org",
+            "example.com",
+            true,
+            false,
+        ),
+        (
+            "https://example.com#a@example.org",
+            "example.com",
+            true,
+            false,
+        ),
+        (
+            "https://example.com/@example.org",
+            "example.com",
+            true,
+            false,
+        ),
+        (
+            "https://example.com/\0\u{e9} :[",
+            "example.com",
+            true,
+            false,
+        ),
+        ("https://user@example.com/", "example.com", true, false),
+        (
+            "https://user:pass@example.com:8/",
+            "example.com",
+            true,
+            false,
+        ),
+        ("https://a%2F;=@example.com/", "example.com", true, false),
+        ("https://@example.com/", "example.com", true, false),
+        (
+            "https://example.org@example.com/",
+            "example.org",
+            false,
+            true,
+        ),
+        ("https://example.com:0", "example.com", true, false),
+        ("https://example.com:65535?a", "example.com", true, false),
+        ("https://example.com:00080/", "example.com", true, false),
+        ("a+b-c.1://example.com", "example.com", true, false),
+        // No scheme, or no authority.
+        ("", "example.com", false, false),
+        ("example.com", "example.com", false, false),
+        ("//example.com/", "example.com", false, false),
+        ("://example.com/", "example.com", false, false),
+        ("1a://example.com/", "example.com", false, false),
+        ("a_b://example.com/", "example.com", false, false),
+        ("\u{e9}://example.com/", "example.com", false, false),
+        ("https:example.com", "example.com", false, false),
+        ("https:/example.com", "example.com", false, false),
+        ("https:", "example.com", false, false),
+        ("https://", "example.com", false, false),
+        ("https:///example.com", "example.com", false, false),
+        ("urn:example.com", "example.com", false, false),
+        ("mailto:a@example.com", "example.com", false, false),
+        // A second "@", whose host only one of the two takes, and a userinfo
+        // of other characters.
+        (
+            "https://a@example.org@example.com/",
+            "example.net",
+            false,
+            false,
+        ),
+        (
+            "https://example.com\\@example.org/",
+            "example.net",
+            false,
+            false,
+        ),
+        ("https://[a]@example.org/", "example.net", false, false),
+        ("https://a\0@example.org/", "example.net", false, false),
+        // A port that is empty, no number, or too large.
+        ("https://example.com:", "example.org", false, false),
+        ("https://example.com:/", "example.org", false, false),
+        ("https://example.com:a/", "example.org", false, false),
+        ("https://example.com:+80/", "example.org", false, false),
+        ("https://example.com: 80/", "example.org", false, false),
+        ("https://example.com:80:80/", "example.org", false, false),
+        ("https://example.com:65536/", "example.org", false, false),
+        (
+            "https://example.com:4294967376/",
+            "example.org",
+            false,
+            false,
+        ),
+        (
+            "https://example.com:18446744073709551696/",
+            "example.org",
+            false,
+            false,
+        ),
+        // A host that is no fully qualified domain name.
+        ("https://192.0.2.1/", "example.org", false, false),
+        ("https://[2001:db8::1]/", "example.org", false, false),
+        ("https://[example.com]/", "example.org", false, false),
+        ("https://localhost/", "example.org", false, false),
+        ("https://localhost/", "localhost", false, false),
+        ("https://example.com./", "example.org", false, false),
+        ("https://.example.com/", "example.org", false, false),
+        ("https://example..com/", "example.org", false, false),
+        ("https://*.example.com/", "example.org", false, false),
+        ("https://example%2ecom/", "example.org", false, false),
+        ("https://ex\0ample.com/", "example.org", false, false),
+        ("https://example.com\\/", "example.org", false, false),
+        ("https://\u{e9}.example.com/", "example.org", false, false),
+        (" https://example.com/", "example.org", false, false),
+        // A constraint that does not read.
+        ("https://example.com/", "", false, false),
+        ("https://example.com/", ".", false, false),
+        ("https://example.com/", "..example.org", false, false),
+        ("https://example.com/", "example.org.", false, false),
+        ("https://example.com/", "*.example.org", false, false),
+        ("https://example.com/", "org", false, false),
+        ("https://example.com/", "192.0.2.1", false, false),
+        ("https://example.com/", "https://example.org", false, false),
+        ("https://example.com/", "example.org:80", false, false),
+        ("https://example.com/", "a@example.org", false, false),
+    ];
+    for (uri, base, permits, excludes) in rows {
+        check(uri.as_bytes(), base.as_bytes(), *permits, *excludes);
+    }
+    // Each ASCII octet as a userinfo: RFC 3986's characters read, no other
+    // but those that end the authority, after which there is no host.
+    for octet in 0..=0x7f_u8 {
+        let reads = octet.is_ascii_alphanumeric() || b"-._~%!$&'()*+,;=:".contains(&octet);
+        let uri = [b"https://a", &[octet][..], b"@example.com"].concat();
+        check(&uri, b"example.com", reads, false);
+    }
+    // The longest scheme and authority read, and one octet more; what
+    // follows them is of any length.
+    let long = |length: usize| {
+        let user = "a".repeat(length - "https://@example.com".len());
+        alloc::format!("https://{user}@example.com")
+    };
+    for path in ["", "/", &("/".repeat(2000))] {
+        let uri = |length| long(length) + path;
+        check(uri(512).as_bytes(), b"example.com", true, false);
+        check(uri(513).as_bytes(), b"example.com", false, false);
+    }
+}
+
+/// PATH-022: each URI of a certificate must pass, an intermediate's too,
+/// whatever permitted subtree each matches; an excluded subtree wins over a
+/// permitted one; and a constraint of one form is not compared with a name of
+/// another.
+#[test]
+fn every_uri_must_be_within_a_uri_subtree() {
+    let uri = |text: &str| tlv(0x86, text.as_bytes());
+    let (a, b) = (uri("https://a.example.com/"), uri("https://b.example.org/"));
+    let two = [uri("a.example.com"), uri(".example.org")];
+    let violation = PathError::NameConstraintViolation;
+    constrained(Some(&two), None, &[a.clone(), b.clone()]).accepts(&[0]);
+    constrained(Some(&two[..1]), None, &[a.clone(), b.clone()]).fails(violation.clone());
+    constrained(None, Some(&two[1..]), &[a.clone(), b]).fails(violation.clone());
+    let (domain, host) = ([uri(".example.com")], [uri("a.example.com")]);
+    constrained(Some(&domain), Some(&host), core::slice::from_ref(&a)).fails(violation.clone());
+    // Another form, each way; a URI that does not read passes with no URI
+    // constraint.
+    constrained(Some(&two), None, &[forge::dns("example.net")]).accepts(&[0]);
+    let elsewhere = [forge::dns("example.net"), forge::email("example.net")];
+    constrained(Some(&elsewhere), None, &[a.clone(), uri("urn:a")]).accepts(&[0]);
+    // An intermediate's.
+    let (root, ca, leaf) = basic();
+    let ca = ca.with(forge::san(&[a]));
+    let under = |bases: &[Vec<u8>]| {
+        root.clone()
+            .with(forge::name_constraints(Some(bases), None))
+    };
+    Chain::new(&leaf, &[&ca], &under(&host)).accepts(&[0]);
+    Chain::new(&leaf, &[&ca], &under(&two[1..])).fails(violation);
+}
+
+#[test]
+fn other_forms_are_not_processed() {
     let registered = tlv(0x88, &[0x2a, 3, 4]);
-    // A URI constraint never permits and always excludes a URI.
-    constrained(
-        Some(std::slice::from_ref(&uri)),
-        None,
-        std::slice::from_ref(&uri),
-    )
-    .fails(PathError::NameConstraintViolation);
-    constrained(
-        None,
-        Some(std::slice::from_ref(&uri)),
-        std::slice::from_ref(&uri),
-    )
-    .fails(PathError::NameConstraintViolation);
-    constrained(
-        Some(std::slice::from_ref(&uri)),
-        None,
-        &[forge::dns("example.com")],
-    )
-    .accepts(&[0]);
     // A name of an unsupported form fails a constraint of the same form only.
     constrained(
         Some(std::slice::from_ref(&registered)),

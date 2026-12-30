@@ -46,7 +46,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-019](#path-019-a-distrusted-key-fails-the-path) | A distrusted key fails the path | Observed | acceptance |
 | [PATH-020](#path-020-validity-times-are-read-in-whole-seconds-in-any-year) | Validity times are read in whole seconds, in any year | Decided | acceptance |
 | [PATH-021](#path-021-an-unsupported-signature-algorithm-names-the-algorithm-or-the-key) | An unsupported signature algorithm names the algorithm or the key | Observed | diagnostics |
-| [PATH-022](#path-022-dns-ip-email-and-directory-name-constraints-are-processed) | DNS, IP, email and directory name constraints are processed | Decided | acceptance |
+| [PATH-022](#path-022-dns-ip-email-uri-and-directory-name-constraints-are-processed) | DNS, IP, email, URI and directory name constraints are processed | Decided | acceptance |
 | [PATH-023](#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | A name constraint outside RFC 5280's syntax fails the path | Observed | acceptance |
 | [PATH-024](#path-024-a-path-holds-at-most-six-intermediates) | A path holds at most six intermediates | Observed | acceptance |
 | [PATH-025](#path-025-a-search-reports-its-most-specific-failure) | A search reports its most specific failure | Observed | diagnostics |
@@ -1351,10 +1351,10 @@ Mozilla distrusted in 2024, as webpki 0.103.16 ships them.
 - **Unit tests:** `a_distrusted_key_fails_wherever_it_is`
   (`engine/src/trust/rssig_path/tests.rs`).
 
-### PATH-022: DNS, IP, email and directory name constraints are processed
+### PATH-022: DNS, IP, email, URI and directory name constraints are processed
 
-A name constraint (PATH-005) on the path constrains dNSName, iPAddress, email
-and directory names. An iPAddress is within an address-and-mask subtree of its own
+A name constraint (PATH-005) on the path constrains dNSName, iPAddress, email,
+URI and directory names. An iPAddress is within an address-and-mask subtree of its own
 family (IPv4 or IPv6); a mask that is not a prefix fails the path
 (`InvalidNetworkMaskConstraint`).
 
@@ -1379,8 +1379,15 @@ excluded name is also one only OpenSSL finds equal, such as a PrintableString
 with an underscore; and a name or constraint that does not decode fails the
 path.
 
-The other forms are not processed: a URI constraint never permits and always
-excludes a URI, and a name of any other form fails a constraint of the same
+A URI constraint applies to each URI of the subjectAltName, by its host: `host`
+holds that host, `.domain` those below it, as for an email name. These fail
+under any URI constraint: a URI that is not a scheme, "//", an optional
+userinfo in RFC 3986's characters, a DNS host of two labels or more and an
+optional port up to 65535, in 512 octets, and then the end or a "/", "?" or "#"
+(what follows is not read); and a constraint that is neither form, or a host of
+one label.
+
+The other forms are not processed: a name of one fails a constraint of the same
 form. Each failure is `certificate_chain_invalid` at `certificate_chain`.
 
 - **Status:** Decided
@@ -1419,15 +1426,26 @@ form. Each failure is `certificate_chain_invalid` at `certificate_chain`.
     OpenSSL do not apply a constraint to an empty subject; Bouncy Castle does,
     and a signer with no subject name is inside no such limit.
   - webpki 0.103.16 `subject_name/mod.rs` and `ip_address.rs`, matched but for
-    email names and directoryNames: it fails every rfc822Name and compares no
+    email names, directoryNames and URIs: it fails every rfc822Name and compares no
     other email name (`PredictedDifference::EmailNameConstraint`), and fails
-    every directoryName (`DirectoryNameConstraint`).
-  - Departure to end (owner, PR #375, 2026-12-23): PATH-T082 processes URI
-    constraints.
+    every directoryName (`DirectoryNameConstraint`) and every URI
+    (`UriNameConstraint`).
+  - For a URI, RFC 5280 section 4.2.1.10: "the constraint applies to the host
+    part of the name", a constraint "MUST be specified as a fully qualified
+    domain name", and a URI without such a host, or with an IP address, "MUST"
+    be rejected. OpenSSL (`nc_uri`, `crypto/x509/v3_ncons.c:779`, with
+    `OSSL_parse_url`) and Bouncy Castle (`isURIConstrained`,
+    `extractHostFromURL`) match the two forms so. They differ, or one refuses
+    the URI, at a second "@", a host's trailing period, an IPv6 address, no
+    scheme or "//", and an empty or bad port; the name then fails. Both compare
+    an IPv4 address, a host of one label or of other characters, a userinfo of
+    other characters and a longer authority, which rssig fails.
 - **Unit tests:** `an_ip_address_must_be_within_the_subtree`,
   `a_directory_name_must_begin_with_the_subtrees`,
   `a_roots_directory_constraint_applies_to_every_subject_below_it`,
-  `uris_and_other_forms_are_not_processed`,
+  `other_forms_are_not_processed`,
+  `a_uri_must_be_within_the_subtree`,
+  `every_uri_must_be_within_a_uri_subtree`,
   `an_email_name_must_be_within_the_subtree`,
   `every_email_name_must_be_within_an_email_subtree`,
   `an_unreadable_email_name_fails_under_any_email_constraint`,
@@ -1437,16 +1455,20 @@ form. Each failure is `certificate_chain_invalid` at `certificate_chain`.
   `a_path_failed_for_an_email_name_does_not_stop_the_search`
   (`engine/src/trust/rssig_path/tests.rs`);
   `an_email_name_constraint_webpki_does_not_apply_is_compared_with_the_prediction`
+  and `a_uri_constraint_over_a_uri_is_compared_with_the_prediction`
   (`engine/src/trust/differential/tests.rs`);
-  `a_signer_within_an_email_constraint_is_still_judged` and
+  `a_signer_within_an_email_or_uri_constraint_is_still_judged` and
   `a_name_outside_its_constraint_is_not_predicted`
   (`engine/src/trust/crosscheck/tests.rs`);
   `bad_path_email_name_under_an_email_constraint`,
-  `good_path_email_name_within_an_email_constraint` and
-  `good_path_email_name_without_an_email_constraint`
+  `good_path_email_name_within_an_email_constraint`,
+  `good_path_email_name_without_an_email_constraint`,
+  `good_path_uri_name_within_a_uri_constraint` and
+  `bad_path_uri_name_outside_a_uri_constraint`
   (`tests/cli/certificate_paths.rs`); and
-  `the_email_name_cases_rest_on_one_added_name_or_constraint`
-  (`engine/src/tests/certificate_paths.rs`), which pins what each fixture
+  `the_email_name_cases_rest_on_one_added_name_or_constraint` and
+  `the_uri_name_cases_rest_on_one_added_name_or_constraint`
+  (`engine/src/tests/certificate_paths.rs`), which pin what each fixture
   changes.
 - **Owner decision (2026-12-24, PR #390, "Keep simple rule
   (Recommended)"):** a path that fails for an email name does not stop the
@@ -1584,7 +1606,7 @@ fail.
     `webpki::nc::intermediate-permitted-excluded-subtrees-both-null` and
     `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences`
     expect each to fail ([limbo triage](limbo.md#fail-open)).
-- **Unit tests:** `uris_and_other_forms_are_not_processed`
+- **Unit tests:** `other_forms_are_not_processed`
   (a minimum, a maximum, and an empty permitted or excluded list),
   `an_empty_subtree_list_or_none_fails_the_path`,
   `a_path_failed_for_forbidden_constraints_does_not_stop_the_search` (the

@@ -1420,8 +1420,8 @@ impl Context<'_> {
     }
 
     /// webpki's error for the names of `run`, which ends at the signer, where
-    /// rssig finds them within the constraints above it (an rfc822Name or a
-    /// directoryName, PATH-022) or exempts them (PATH-005).
+    /// rssig finds them within the constraints above it (an rfc822Name, a
+    /// URI or a directoryName, PATH-022) or exempts them (PATH-005).
     fn names_refused(&self, run: &Run) -> Option<webpki::Error> {
         use super::rssig_path::PathError;
         let below: Vec<&[u8]> = self.certificates[..=run.high]

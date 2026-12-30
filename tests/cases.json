@@ -54774,6 +54774,196 @@
       }
     },
     {
+      "id": "path-022-good-uri-name-permitted",
+      "input": "good-path-uri-name.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-uri-domain-permitted.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "path": [
+                    {
+                      "sha256": "450f0257dcef1a74b0132bd986c739db9e9df54e9cd0fabf3cfcbe58cad71008"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "85016a2da554dc0838f1ee54c6053b6ef742c7474060617b1c5150c44f197b27"
+                    }
+                  ],
+                  "time": {
+                    "at": 1800000000
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-uri-name-not-permitted",
+      "input": "good-path-uri-name.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-uri-permitted.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
+      "id": "path-022-good-uri-name-not-excluded",
+      "input": "good-path-uri-name.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-uri-elsewhere-excluded.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "path": [
+                    {
+                      "sha256": "450f0257dcef1a74b0132bd986c739db9e9df54e9cd0fabf3cfcbe58cad71008"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "4ed7e14206eac34702743245de450c71fd9ea1e2a1a7df5266f6dc99641132ee"
+                    }
+                  ],
+                  "time": {
+                    "at": 1800000000
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-uri-name-excluded",
+      "input": "good-path-uri-name.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-uri-excluded.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
       "id": "crl-008-rollover-of-a-signer-with-an-email-name-is-rejected",
       "input": "good-path-rollover-email-subject.exe",
       "decision": "CRL-008",

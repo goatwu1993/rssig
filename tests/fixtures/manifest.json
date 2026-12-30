@@ -13579,6 +13579,89 @@
       ]
     },
     {
+      "file": "good-path-uri-name.exe",
+      "sha256": "647a710c168b067a0c6bdead4cd7a888ff981cacfb43e991a44d8cc0a089a3de",
+      "bytes": 2248,
+      "description": "PATH-T082 signed inert PE; uri-name: the signer of good-path-basic.exe with a subjectAltName of one uniformResourceIdentifier, https://www.mail.invalid/publisher. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation under a root whose URI constraint permits .mail.invalid or excludes elsewhere.invalid; certificate_chain_invalid at certificate_chain, name_constraint_violation, under one that does the reverse.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-uri-name-permitted",
+        "path-022-bad-uri-name-not-permitted",
+        "path-022-good-uri-name-not-excluded",
+        "path-022-bad-uri-name-excluded"
+      ]
+    },
+    {
+      "file": "path-root-uri-domain-permitted.der",
+      "sha256": "85016a2da554dc0838f1ee54c6053b6ef742c7474060617b1c5150c44f197b27",
+      "bytes": 420,
+      "description": "PATH-T082 certificate witness/configured anchor: root-uri-domain-permitted, path-root.der with one critical nameConstraints added: a permitted URI .mail.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer whose URI is at www.mail.invalid: trusted chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-uri-name-permitted"
+      ]
+    },
+    {
+      "file": "path-root-uri-permitted.der",
+      "sha256": "7c94a2fc5a883e5193d4f857c165066cf0f8adb762127435ecdf74d96e30b574",
+      "bytes": 425,
+      "description": "PATH-T082 certificate witness/configured anchor: root-uri-permitted, path-root.der with one critical nameConstraints added: a permitted URI elsewhere.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer whose URI is at www.mail.invalid: certificate_chain_invalid at certificate_chain, name_constraint_violation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-bad-uri-name-not-permitted"
+      ]
+    },
+    {
+      "file": "path-root-uri-elsewhere-excluded.der",
+      "sha256": "4ed7e14206eac34702743245de450c71fd9ea1e2a1a7df5266f6dc99641132ee",
+      "bytes": 425,
+      "description": "PATH-T082 certificate witness/configured anchor: root-uri-elsewhere-excluded, path-root.der with one critical nameConstraints added: an excluded URI elsewhere.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer whose URI is at www.mail.invalid: trusted chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-uri-name-not-excluded"
+      ]
+    },
+    {
+      "file": "path-root-uri-excluded.der",
+      "sha256": "fd5d7a61fdfb98f536e1520cea457e2ee02845f8430bc9cc24e00a0de501d780",
+      "bytes": 420,
+      "description": "PATH-T082 certificate witness/configured anchor: root-uri-excluded, path-root.der with one critical nameConstraints added: an excluded URI .mail.invalid. Variants are re-signed with public deterministic test keys. Expected outcome with a signer whose URI is at www.mail.invalid: certificate_chain_invalid at certificate_chain, name_constraint_violation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-bad-uri-name-excluded"
+      ]
+    },
+    {
       "file": "good-path-self-issued-pathlen.exe",
       "sha256": "10f6d7449a4969f0481d43ec0b41d62a95644d63b6c5bbc34d8d3c23244c333d",
       "bytes": 2592,

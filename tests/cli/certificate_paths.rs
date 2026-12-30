@@ -2237,6 +2237,34 @@ fn good_path_email_name_within_an_email_constraint() {
     }
 }
 
+/// PATH-022: a signer with a URI in its subjectAltName verifies under a root
+/// that permits its host's domain or excludes another host.
+#[test]
+fn good_path_uri_name_within_a_uri_constraint() {
+    for root in ["domain-permitted", "elsewhere-excluded"] {
+        let output = run(
+            "good-path-uri-name.exe",
+            &format!("fixtures/path-root-uri-{root}.der"),
+        );
+        assert_eq!(output.exit_code, 0, "{root}: {}", output.json);
+        expect_success(&output);
+    }
+}
+
+/// PATH-022: the same signer fails under a root that permits another host or
+/// excludes its host's domain.
+#[test]
+fn bad_path_uri_name_outside_a_uri_constraint() {
+    for root in ["permitted", "excluded"] {
+        builder_failure(
+            "good-path-uri-name.exe",
+            &format!("fixtures/path-root-uri-{root}.der"),
+            "a certificate's name violates a name constraint",
+            "name_constraint_violation",
+        );
+    }
+}
+
 /// PATH-022 (PATH-T073): the same signers verify under a root with no name
 /// constraint, or with one of another form, and a signer with no email name
 /// verifies under an rfc822Name constraint.

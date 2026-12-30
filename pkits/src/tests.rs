@@ -1895,6 +1895,8 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
         0,
         "docs/pkits.md counts no policy row among the capability-only ones"
     );
+    // Since PATH-T082 rssig processes every form 4.13 constrains.
+    assert_eq!(capability_only(&["4.13"]), 0, "docs/pkits.md names no row");
     let (open, closed, other) = (
         count(None, Class::FailOpen, false),
         count(None, Class::FailClosed, false),
@@ -1923,7 +1925,6 @@ fn the_documented_counts_follow_from_the_table_and_the_triaged_list() {
             format!("**Judged with the inputs the test sets** ({inputs} rows)"),
             &doc,
         ),
-        (format!("{} of 4.13 (", capability_only(&["4.13"])), &doc),
         (
             format!("The other {} are the suite's core", agree - capability),
             &doc,

@@ -59,9 +59,9 @@
 //! (`PredictedDifference::PathBuildCalls`). It may have accepted, failed
 //! otherwise or stopped at its own limit; the prediction stops at webpki's.
 //! PATH-004's and PATH-005's exemption of a self-issued issuer, and
-//! PATH-022's comparison of a directoryName with a constraint, are rules of
-//! the search too (`rssig_path::self_issued_rules`,
-//! `rssig_path::directory_constraints`).
+//! PATH-022's comparison of a directoryName or a URI with a constraint, are
+//! rules of the search too (`rssig_path::self_issued_rules`,
+//! `rssig_path::directory_and_uri_constraints`).
 //! A search with no predicted difference is compared with
 //! rssig's builder's own result, as before. A second kind is in the
 //! report, not in a certificate (PATH-T044, `MalformedExtKeyUsagePurpose`):
@@ -289,6 +289,10 @@ pub(super) enum PredictedDifference {
     /// subject and directoryName under it and webpki fails each under.
     /// Predicted as above.
     DirectoryNameConstraint,
+    /// PATH-022 (keyed on a search): a candidate's or configured root's URI
+    /// constraint, where the signer or a candidate holds a URI, which rssig's
+    /// search compares with it and webpki fails under any. Predicted as above.
+    UriNameConstraint,
     /// PATH-004, PATH-005 (keyed on a search): a self-issued candidate, which
     /// rssig's search exempts from the path length and the name constraints
     /// above it, and webpki does not, where the search has such a limit or
@@ -503,7 +507,8 @@ impl PredictedDifference {
     /// root's, by reading ([`Self::of`]), by name-constraint rule
     /// ([`Self::of_constraints`]) and by key-identifier rule
     /// ([`Self::of_key_identifiers`]), each with a directoryName constraint
-    /// ([`Self::DirectoryNameConstraint`]), each self-issued candidate that may
+    /// ([`Self::DirectoryNameConstraint`]) or a URI one over a URI
+    /// ([`Self::UriNameConstraint`]), each self-issued candidate that may
     /// be exempt ([`Self::SelfIssuedIssuer`]), each date before 1970
     /// ([`Self::EarlyValidity`]), each candidate that does not read
     /// ([`Self::UnreadCandidate`]), and the search's names when two are spelled
@@ -538,8 +543,13 @@ impl PredictedDifference {
         found.extend(Self::of_key_identifiers(signer, candidates));
         let candidate_ders: Vec<&[u8]> = candidates.iter().map(|c| c.as_ref()).collect();
         let root_ders: Vec<&[u8]> = roots.iter().map(|r| r.as_ref()).collect();
-        for der in super::rssig_path::directory_constraints(&candidate_ders, &root_ders) {
+        let (directory, uri) =
+            super::rssig_path::directory_and_uri_constraints(signer, &candidate_ders, &root_ders);
+        for der in directory {
             found.push((der_summary(der), Self::DirectoryNameConstraint));
+        }
+        for der in uri {
+            found.push((der_summary(der), Self::UriNameConstraint));
         }
         for der in super::rssig_path::self_issued_rules(&candidate_ders, &root_ders) {
             found.push((der_summary(der), Self::SelfIssuedIssuer));

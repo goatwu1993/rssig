@@ -1881,6 +1881,58 @@ fn a_raw_verdict_names_no_certificate_with_a_date_before_1970() {
     }
 }
 
+/// PATH-022: a URI constraint over a URI, inside the subtree or not, is
+/// compared with the prediction, which is webpki's rejection; with no URI, or
+/// with no such constraint, rssig's builder is compared itself.
+#[test]
+fn a_uri_constraint_over_a_uri_is_compared_with_the_prediction() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let uri = |text: &str| forge::tlv(0x86, text.as_bytes());
+    let names = forge::san(&[uri("https://a.example.com/")]);
+    let named = leaf.clone().with(names.clone());
+    let (inside, outside) = ([uri(".example.com")], [uri("example.org")]);
+    let inputs = |signer: &Forged, candidate: &Forged, root: &Forged| Inputs {
+        signer: signer.der(),
+        candidates: vec![candidate.der()],
+        roots: vec![root.der()],
+    };
+    let found = |inputs: &Inputs| {
+        let candidates = [CertificateDer::from(inputs.candidates[0].clone())];
+        let roots = [CertificateDer::from(inputs.roots[0].clone())];
+        PredictedDifference::of_search(&inputs.signer, &candidates, &roots)
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect::<Vec<_>>()
+    };
+    for (constraint, accepted) in [
+        (forge::name_constraints(Some(&inside), None), true),
+        (forge::name_constraints(None, Some(&outside)), true),
+        (forge::name_constraints(Some(&outside), None), false),
+        (forge::name_constraints(None, Some(&inside)), false),
+    ] {
+        let constrained = root.clone().with(constraint.clone());
+        for inputs in [
+            inputs(&named, &ca, &constrained),
+            inputs(&named, &ca.clone().with(constraint.clone()), &root),
+            inputs(&leaf, &ca.clone().with(names.clone()), &constrained),
+        ] {
+            assert_eq!(found(&inputs), [PredictedDifference::UriNameConstraint]);
+            assert_eq!(
+                compared::<Webpki>(&inputs, &|_| Ok(())),
+                (None, Some(Compared::Predicted))
+            );
+            // The prediction is webpki's rejection, not rssig's acceptance.
+            assert_eq!(compare::<Rssig>(&inputs, &|_| Ok(())).is_some(), accepted);
+        }
+        for inputs in [inputs(&leaf, &ca, &constrained), inputs(&named, &ca, &root)] {
+            assert!(found(&inputs).is_empty());
+            assert_eq!(compare::<Webpki>(&inputs, &|_| Ok(())), None);
+        }
+    }
+}
+
 /// PATH-004, PATH-005, PATH-022: a search under a directoryName constraint, or
 /// with a self-issued issuer under a name constraint or a path length it takes
 /// rssig past, is compared with the prediction, which webpki matches, and one
