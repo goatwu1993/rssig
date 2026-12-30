@@ -2344,22 +2344,32 @@ fn a_certificate_a_crl_of_another_key_lists_as_revoked_is_caught() {
 
 /// TIME-015 beside a CRL of another key: a listing in an older CRL of the
 /// issuer's own key counts there, so one that states a compromise makes the
-/// discount wrong; one in an older CRL of the other key does so too, as any
-/// authenticated listing.
+/// discount wrong, also when the chosen CRL lists nothing; one in an older CRL
+/// of the other key does so only beside a listing that counts, as any
+/// authenticated one.
 #[test]
 fn a_discount_in_a_crl_of_another_key_is_proved_alike() {
     let mut case = by_another_key(superseded(), &key(4));
     case.signed_at = Some(NOW - 1_000);
     assert_eq!(case.confirm(false), None);
-    for signing in [2, 4] {
-        let mut beside = by_another_key(superseded(), &key(4));
+    for (chosen, signing, caught) in [
+        (superseded(), 2, true),
+        (superseded(), 4, true),
+        (current(), 2, true),
+        (current(), 4, false),
+    ] {
+        let mut beside = by_another_key(chosen, &key(4));
         beside.signed_at = Some(NOW - 1_000);
         beside.crls.push(crl("CA", &key(signing), older_revoking()));
         let recorded = beside.by_another_key[0].1.clone();
         if signing == 4 {
             beside.by_another_key.push((2, recorded));
         }
-        assert!(beside.confirm(false).is_some(), "{signing}");
+        if caught {
+            not_discounted(&beside, "otherwise than after the signing time");
+        } else {
+            assert_eq!(beside.confirm(false), None);
+        }
     }
     // One of that key that was not recorded is not authenticated.
     case.crls.push(crl("CA", &key(4), older_revoking()));
