@@ -2256,7 +2256,7 @@ fn held_memory_figures() {
         (Streams, 10_000, 32, LeftSpine),
         (Streams, 99_000, 32, Shallow),
         (Streams, 99_000, 32, LeftSpine),
-        // Each is opened by its path, once for each digest algorithm.
+        // Each is read too, once for each digest algorithm.
         (Octets, 99_000, 32, LeftSpine),
         // The chains followed are nearly as long together as the file may have them.
         (chained(127), 99_000, 32, LeftSpine),

@@ -161,6 +161,7 @@
         "msi-bad-oversized-extended",
         "msi-bad-repeated-name",
         "msi-bad-repeated-name-case",
+        "msi-bad-root-sibling",
         "msi-bad-sector-size",
         "msi-bad-shared-chain",
         "msi-bad-signature-name-case",

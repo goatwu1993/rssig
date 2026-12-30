@@ -9,7 +9,7 @@ mod msi {
     #[test]
     fn metadata_and_content_are_independent_of_the_embedded_extended_digest() {
         let bytes = include_bytes!("../../tests/fixtures/msi-good-pe64.msi");
-        let mut package = Msi::parse(bytes).unwrap();
+        let package = Msi::parse(bytes).unwrap();
         assert_eq!(package.as_bytes().as_ptr(), bytes.as_ptr());
         let mut metadata = Sha256::new();
         package.update_metadata(&mut metadata).unwrap();
@@ -248,7 +248,7 @@ mod verification {
             include_bytes!("../../tests/fixtures/msi-good-sha512.msi").as_slice(),
             include_bytes!("../../tests/fixtures/msp-good.msp").as_slice(),
         ] {
-            let mut package = Msi::parse(bytes).unwrap();
+            let package = Msi::parse(bytes).unwrap();
             let signature = package.signature().to_vec();
             for trust in [None, Some(&roots), None] {
                 let options = VerifyOptions {
@@ -260,7 +260,7 @@ mod verification {
                     now: 1_800_000_000,
                     signatures: rssig_engine::domain::SignaturePolicy::All,
                 };
-                let actual = verify_parsed_msi(&mut package, &options).unwrap();
+                let actual = verify_parsed_msi(&package, &options).unwrap();
                 assert_eq!(
                     actual.whole(),
                     rssig_engine::verify_msi(bytes, &options).unwrap().whole()
@@ -330,10 +330,10 @@ mod verification {
             include_bytes!("../../tests/fixtures/msi-independent-jsign.msi").as_slice(),
             include_bytes!("../../tests/fixtures/msp-independent-jsign.msp").as_slice(),
         ] {
-            let mut parsed = Msi::parse(bytes).unwrap();
+            let parsed = Msi::parse(bytes).unwrap();
             let expected = rssig_engine::verify_msi(bytes, &options).unwrap().whole();
             for _ in 0..2 {
-                let result = verify_parsed_msi(&mut parsed, &options).unwrap();
+                let result = verify_parsed_msi(&parsed, &options).unwrap();
                 assert_eq!(result.policy().trust, PolicyTrust::None);
                 assert!(result.signatures()[0].result().unwrap().path().is_none());
                 assert_eq!(result.whole(), expected);
@@ -357,15 +357,13 @@ mod verification {
             include_bytes!("../../tests/fixtures/msi-bad-extended-digest.msi").as_slice(),
             include_bytes!("../../tests/fixtures/msi-bad-legacy-stream.msi").as_slice(),
         ] {
-            let mut package = Msi::parse(bytes).unwrap();
+            let package = Msi::parse(bytes).unwrap();
             let expected = rssig_engine::verify_msi(bytes, &options)
                 .unwrap_err()
                 .whole();
             for _ in 0..2 {
                 assert_eq!(
-                    verify_parsed_msi(&mut package, &options)
-                        .unwrap_err()
-                        .whole(),
+                    verify_parsed_msi(&package, &options).unwrap_err().whole(),
                     expected
                 );
             }

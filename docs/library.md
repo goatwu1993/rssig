@@ -61,8 +61,8 @@ an empty present stream. `update_metadata()` and `update_content()` stream the
 canonical bytes into any RustCrypto `digest::Update` sink, in the existing MSI
 name order, omitting both signature streams. The caller computes and compares
 the extended digest and, for extended signing, prefixes that computed digest to
-the content hash. These methods require `&mut Msi` only for the CFB read cursor;
-they store no computed digests or verification claims. An error can leave the
+the content hash. These methods
+store no computed digests or verification claims. An error can leave the
 caller's sink partially updated; discard it before retrying. MSP uses this same
 parser and does not require an original MSI or perform patch applicability checks.
 
@@ -107,7 +107,7 @@ assert!(verification.verified().all(|signature| signature.path().is_none()));
 # Ok::<(), rssig_engine::VerificationError>(())
 ```
 
-`verify_parsed_msi(&mut msi, options)` and
+`verify_parsed_msi(&msi, options)` and
 `verify_parsed_appx(&appx, options)` recheck integrity, CMS, timestamps, trust,
 and revocation for each call. Byte-oriented verification uses these same
 structures. AppX reports and digest components are per-call results; hashing
@@ -1044,14 +1044,13 @@ result](#the-verification-result) says what it shares). Parsing is not necessari
 | CMS/SignerInfo/attributes/recursive inspection | Original DER, signatures, content, attribute values and opaque choices | Index vectors, decoded X.509 certificates, inspection metadata |
 | PowerShell/WSH | Original stored file | Decoded body and Base64-decoded CMS; canonical byte helpers allocate, digest sinks stream |
 | RDP | Original stored file | Decoded text, settings, decoded CMS and canonical signed input |
-| MSI/MSP | Original CFB file | Extracted signature/extended streams and CFB cursor state |
+| MSI/MSP | Original CFB file | Extracted signature/extended streams, the entries' names and metadata, and where their sectors are |
 | AppX | Original ZIP file and compressed part ranges | Extracted CMS, decoded parts/XML, rewritten directory and component inputs |
 
 `verify_parsed_pe`, `verify_parsed_cab`, and `verify_parsed_navx` consume their
 parsed values. Reparse the same immutable input for another call. They do not
-cache trusted state. `verify_parsed_msi(&mut package, ...)` and
-`verify_parsed_appx(&package, ...)` reuse the parsed adapter. MSI's mutable
-borrow serves its read cursor; repeated hashing restarts stream reads. Neither
+cache trusted state. `verify_parsed_msi(&package, ...)` and
+`verify_parsed_appx(&package, ...)` reuse the parsed adapter. Neither
 adapter caches verification results. A failed verification does not prevent
 subsequent verification under another explicit policy. Every verification call
 checks hashes, CMS, timestamps and the configured trust/revocation policy anew;
@@ -1154,6 +1153,14 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A parsed MSI is hashed and verified by a shared reference
+
+`parse::Msi::update_metadata`, `parse::Msi::update_content` and
+`verify_parsed_msi` take `&Msi` where they took `&mut Msi`: a parsed file no
+longer has a read cursor (LIMIT-T084). A caller that passes `&mut msi` still
+compiles, and may drop the `mut`. A container whose root entry has a sibling is now
+`ErrorCode::InvalidMsi`; no other result changes.
 
 #### An RDP `signscope` may name `EnableRdsAadAuth` and `RedirectWebAuthn`
 
@@ -3302,7 +3309,7 @@ and the result warns `Warning::TrustNotChecked`.
 | Timestamps | Pure DER parsing, digest/signature checks and caller-supplied Unix seconds. No clock or time-zone integration. |
 | Reports/errors | Serde and serde_json use `alloc`; strings, vectors, maps and boxes come from `alloc`, and a result's shared certificates and certificate lists from `alloc::sync::Arc` (LIMIT-T037, LIMIT-T039), which the trust store needs already. File/path report wrappers require `std`. Domain codes, stages and JSON fields are unchanged. |
 | Dispatch | Bytes and optional UTF-8 filename hints require no filesystem. CLI path-extension handling lives in the application's `src/cli/verify.rs`. Disabled MSI/AppX dispatch returns `configuration` at `configuration`, never a successful integrity report. |
-| MSI/AppX | CFB cursor I/O and ZIP/DEFLATE package adapters remain behind `msi`/`appx`, each enabling `std`. |
+| MSI/AppX | CFB and ZIP/DEFLATE package adapters remain behind `msi`/`appx`, each enabling `std`. |
 | Host | CLI filesystem I/O and clocks, path-based command reports, and optional native-root enumeration stay outside the alloc-only feature graph. |
 
 RSA defaults are disabled; only SHA-2 and integer representation support are

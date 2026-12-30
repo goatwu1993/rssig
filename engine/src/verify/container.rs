@@ -21,7 +21,7 @@ pub(super) enum Container<'a, 'p> {
     Powershell(Powershell<'a>),
     Wsh(Wsh<'a>),
     #[cfg(feature = "msi")]
-    Msi(&'p mut Msi<'a>),
+    Msi(&'p Msi<'a>),
 }
 
 impl<'a, 'p> Container<'a, 'p>

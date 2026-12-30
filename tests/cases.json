@@ -10101,6 +10101,38 @@
       }
     },
     {
+      "id": "msi-bad-root-sibling",
+      "input": "msi-bad-root-sibling.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+          "title": "Invalid MSI container",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_msi",
+                "stage": "msi",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+                "title": "Invalid MSI container"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "MSI root storage has a sibling"
+        }
+      }
+    },
+    {
       "id": "msi-bad-total-stream-size",
       "input": "msi-bad-total-stream-size.msi",
       "command": [

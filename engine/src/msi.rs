@@ -5,7 +5,7 @@ pub(crate) use crate::parse::Msi;
 use crate::{crypto::Hash, domain::*};
 use anyhow::Result;
 
-pub(crate) fn digests(msi: &mut Msi<'_>, hash: Hash) -> Result<(Vec<u8>, Option<DigestReport>)> {
+pub(crate) fn digests(msi: &Msi<'_>, hash: Hash) -> Result<(Vec<u8>, Option<DigestReport>)> {
     let mut digest = hash.hasher();
     let extended = if let Some(expected) = msi.extended_digest().map(<[u8]>::to_vec) {
         let mut metadata = hash.hasher();

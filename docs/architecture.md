@@ -96,7 +96,7 @@ live under `parse`; the optional `parse/wsf_xml.rs` adapter validates WSF XML.
 MSI/MSP and AppX structural parsing lives under `parse` through explicit
 `std` adapters. AppX objects hold immutable structural state; hashing returns
 component evidence and integrity validation returns reports, without mutating
-those objects. Parsed MSI/MSP objects change only their CFB read cursor. RDP verification retains its detached-content pipeline, trust checks, and
+those objects, as for parsed MSI/MSP objects. RDP verification retains its detached-content pipeline, trust checks, and
 coverage-report projection; its parser has no hashes or verification state.
 Full verification still requires `std`, including the CFB reader and AppX compression/XML stack. There is no format plugin trait;
 the engine is one package, not a crate per format.

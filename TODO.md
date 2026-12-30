@@ -75,7 +75,7 @@ that.
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
-| `LIMIT` | `LIMIT-T085` | LIMIT-T084 fix: Look up the entries of an MSI's directory inside the stated time |
+| `LIMIT` | `LIMIT-T086` | LIMIT-T085 fix: Bound what an MSI's names cost where their hashes collide |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T024` | CLI-T023 fix: Print one prose member on an error, not `message` and `detail` both |
 | `INSPECT` | `INSPECT-T009` | INSPECT-T008 feat: Name the certificate that signed in each signer `parse` prints |
@@ -120,9 +120,9 @@ that.
   The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
   row since LIMIT-T049, or restate the bound without that part. Detail in
   [verification-budgets.md](docs/verification-budgets.md#what-a-verification-holds-and-takes).
-- [ ] **LIMIT-T084** fix: Look up the entries of an MSI's directory inside the stated time.
-  `cfb` finds each by its whole path, twice: 99,000 below 32 storages take 10.8 to 15.7 s of 13.2 (row (i), `Octets`).
-  Look each up once, or by less than its path ([the bound](docs/parser-bounds.md#what-reading-a-structure-holds)).
+- [ ] **LIMIT-T085** fix: Bound what an MSI's names cost where their hashes collide.
+  `cfb` 0.15.0 fills a map of the names, hashed by FNV without a key, as it opens the file: 99,000 names chosen to
+  collide take 192 s of 13.2. Count them before it opens the file, or have it key its hash, and add the row to (i).
 - [ ] **LIMIT-T060** test: Measure what each format's own structure costs to read and state each bound in parser-bounds.md.
   LIMIT-T056's bound is of signatures, certificates and CRLs alone. Detail in [limit-t060.md](docs/tasks/limit-t060.md).
 - [ ] **LIMIT-T063** test: Count what an answer asked for certificates and CRLs allocates, which peak memory hides.
