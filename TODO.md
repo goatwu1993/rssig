@@ -530,12 +530,6 @@ that.
   `decided_without_next_update` names nothing for the certificates of a CRL signer's own path (CRL-T092),
   where a CRL without nextUpdate may have decided, and what is logged of the accepted path (a listing that did not count or was
   released) is not logged of that one. CRL-002 names the chain only; no verdict depends on it (PR #395 review).
-- [ ] **CRL-T151** test: Hold two guards of the CRLs of another key that no test does.
-  Found in round 11 of PR #395; the code is right, and each break passes today. (1) `CertificateScope::known_apart` reading
-  `*only_ca_certs || *only_user_certs`, the certificate's role left out: another key's CRL then clears a signer that a users-only partition
-  of the issuer's own lists under a name only OpenSSL finds equal. Add to `a_listing_of_the_issuers_own_that_does_not_count_is_not_cleared_by_another_key`
-  that partition with onlyContainsUserCerts. (2) `confirm_discount` of the test-only cross-check without `own(crl) && !own(chosen)`:
-  add to `a_discount_in_a_crl_of_another_key_is_proved_alike` an older revoking CRL of the issuer's own beside another key's.
 - [ ] **CRL-T149** test: Predict what webpki says of a respelled issuer when its anchor has the name of a lower certificate's issuer.
   Found in the review of PR #395, on main too; test builds only. Where a
   certificate's issuer is spelled otherwise than the subject above it, the

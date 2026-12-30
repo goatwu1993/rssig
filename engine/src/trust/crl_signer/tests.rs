@@ -1431,6 +1431,7 @@ fn a_listing_of_the_issuers_own_that_does_not_count_is_not_cleared_by_another_ke
         let names = tlv(0x30, &acme(0x13)[4..]);
         here().with(forge::extension(&forge::id_ce(18), false, &names))
     };
+    let for_users = |name: Vec<u8>| forge::seq(&[name, tlv(0x81, &[0xff])]);
     let for_cas = |name: Vec<u8>| forge::seq(&[name, tlv(0x82, &[0xff])]);
     let unmatched = Err(ErrorCode::RevocationUnknown);
     // A CRL the reader rejects is not trusted to say what it is for.
@@ -1449,6 +1450,8 @@ fn a_listing_of_the_issuers_own_that_does_not_count_is_not_cleared_by_another_ke
         (at_acme(0x0c), forge::seq(&[acme(0x13)]), None, unmatched),
         (at_acme(0x13), forge::seq(&[acme(0x0c)]), None, unmatched),
         (beside_acme(), forge::seq(&[elsewhere()]), None, unmatched),
+        // Nor is one for users alone, since the certificate is a user's.
+        (at_acme(0x0c), for_users(acme(0x13)), None, unmatched),
         // One for CAs alone is, whatever its names.
         (at_acme(0x0c), for_cas(acme(0x13)), None, Ok(())),
     ] {
