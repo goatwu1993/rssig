@@ -63,6 +63,17 @@ pub(crate) fn sign_scope(scope: crate::parse::RdpScope) -> RdpSignScope {
         S::EventLogUploadAddress => D::EventLogUploadAddress,
         S::EnableRdsAadAuth => D::EnableRdsAadAuth,
         S::RedirectWebAuthn => D::RedirectWebAuthn,
+        S::RedirectTextProcessing => D::RedirectTextProcessing,
+        S::AllowedSecurityProtocols => D::AllowedSecurityProtocols,
+        S::RemoteDesktopName => D::RemoteDesktopName,
+        S::ArmPath => D::ArmPath,
+        S::Geo => D::Geo,
+        S::AadTenantId => D::AadTenantId,
+        S::GatewayBrokeringType => D::GatewayBrokeringType,
+        S::DiagnosticServiceUrl => D::DiagnosticServiceUrl,
+        S::ResourceProvider => D::ResourceProvider,
+        S::WvdEndpointPool => D::WvdEndpointPool,
+        S::WorkspaceId => D::WorkspaceId,
     }
 }
 #[cfg(test)]
@@ -248,11 +259,11 @@ fn list_certificates(signatures: &mut [Signature], certificates: Vec<DecodedCert
     }
 }
 /// The usages an RDP signer is tried under, in order: codeSigning,
-/// serverAuth and Remote Desktop Authentication.
+/// serverAuth and RDP signing (RDP-003).
 const USAGES: &[&[u8]] = &[
     crate::trust::CODE_SIGNING,
     &[43, 6, 1, 5, 5, 7, 3, 1],
-    &[43, 6, 1, 4, 1, 130, 55, 54, 1, 2],
+    &[43, 6, 1, 4, 1, 130, 55, 54, 1, 1],
 ];
 fn verify_trust(
     store: &crate::TrustStore,
@@ -356,7 +367,7 @@ fn no_accepted_usage(leaf: &DecodedCertificate) -> Result<VerificationError> {
     crate::trust::signer_eku_failure(
         leaf,
         USAGES[0],
-        "RDP signer requires codeSigning, serverAuth, or Remote Desktop Authentication EKU",
+        "RDP signer requires codeSigning, serverAuth, or RDP signing EKU",
     )
 }
 
@@ -1809,7 +1820,7 @@ mod tests {
         for (name, usage) in [
             ("good.rdp", "1.3.6.1.5.5.7.3.3"),
             ("good-rdp-server-auth.rdp", "1.3.6.1.5.5.7.3.1"),
-            ("good-rdp-remote-auth.rdp", "1.3.6.1.4.1.311.54.1.2"),
+            ("good-rdp-signing-usage.rdp", "1.3.6.1.4.1.311.54.1.1"),
         ] {
             let bytes = fixture(name);
             for report in [

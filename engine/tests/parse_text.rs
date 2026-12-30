@@ -502,18 +502,33 @@ fn each_check_of_the_rdp_parser_rejects_alone() {
         ("username :s:a", "invalid RDP setting name"),
         ("user_name:s:a", "invalid RDP setting name"),
         ("usernamé:s:a", "invalid RDP setting name"),
-        // The two names with a hyphen: a signed file has them in its scope.
+        // A listed setting that signscope does not name, whatever its type.
+        (
+            "gatewayhostname:s:a",
+            "RDP setting outside the signature scope: gatewayhostname",
+        ),
+        (
+            "gatewayhostname:i:0",
+            "RDP setting outside the signature scope: gatewayhostname",
+        ),
+        (
+            "allowed security protocols:s:*",
+            "RDP setting outside the signature scope: allowed security protocols",
+        ),
+        ("eventloguploadaddress:s:a", "accepted"),
+        ("armpath:s:a", "accepted"),
+        // The two names with a hyphen.
         (
             "pre-authentication server address:s:a",
-            "unsigned RDP pre-authentication setting: pre-authentication server address",
+            "RDP setting outside the signature scope: pre-authentication server address",
         ),
         (
             "require pre-authentication:i:0",
-            "unsigned RDP pre-authentication setting: require pre-authentication",
+            "RDP setting outside the signature scope: require pre-authentication",
         ),
         (
             "require pre-authentication:s:a",
-            "unsigned RDP pre-authentication setting: require pre-authentication",
+            "RDP setting outside the signature scope: require pre-authentication",
         ),
         (
             "require pre-authentication:i:0\r\nrequire pre-authentication:i:1",

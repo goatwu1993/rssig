@@ -10770,7 +10770,7 @@
     },
     {
       "id": "cli-absent-values-required-eku-without-a-name",
-      "input": "good-rdp-remote-auth.rdp",
+      "input": "good-rdp-signing-usage.rdp",
       "command": [
         "verify",
         "--no-system-roots",
@@ -16352,9 +16352,9 @@
       }
     },
     {
-      "id": "rdp-003-remote-desktop-authentication",
+      "id": "rdp-003-rdp-signing",
       "decision": "RDP-003",
-      "input": "good-rdp-remote-auth.rdp",
+      "input": "good-rdp-signing-usage.rdp",
       "command": [
         "verify",
         "--no-system-roots",
@@ -16385,6 +16385,40 @@
               "policy": {
                 "trust": "roots",
                 "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-003-remote-desktop-authentication",
+      "decision": "RDP-003",
+      "input": "bad-rdp-remote-auth.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_eku",
+                "stage": "certificate",
+                "title": "Invalid extended key usage",
+                "details": {
+                  "required_eku": "1.3.6.1.5.5.7.3.3"
+                }
               }
             }
           ]
@@ -18043,6 +18077,8 @@
                 "full_file_signed": false,
                 "signscope": [
                   "Full Address",
+                  "Server Port",
+                  "RedirectClipboard",
                   "Require pre-authentication",
                   "Pre-authentication server address"
                 ],
@@ -18051,6 +18087,16 @@
                     "name": "full address",
                     "value_type": "s",
                     "value": "example.invalid"
+                  },
+                  {
+                    "name": "server port",
+                    "value_type": "i",
+                    "value": "3389"
+                  },
+                  {
+                    "name": "redirectclipboard",
+                    "value_type": "i",
+                    "value": "0"
                   },
                   {
                     "name": "require pre-authentication",
@@ -18068,16 +18114,6 @@
                     "name": "desktopwidth",
                     "value_type": "i",
                     "value": "1024"
-                  },
-                  {
-                    "name": "redirectclipboard",
-                    "value_type": "i",
-                    "value": "0"
-                  },
-                  {
-                    "name": "server port",
-                    "value_type": "i",
-                    "value": "3389"
                   }
                 ]
               },
@@ -18152,6 +18188,142 @@
                 "code": "invalid_rdp",
                 "stage": "rdp",
                 "title": "Invalid RDP file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-unsigned-gateway",
+      "decision": "RDP-002",
+      "input": "bad-rdp-unsigned-gateway.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_rdp",
+                "stage": "rdp",
+                "title": "Invalid RDP file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-unsigned-alternate-address",
+      "decision": "RDP-002",
+      "input": "bad-rdp-unsigned-alternate-address.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_rdp",
+                "stage": "rdp",
+                "title": "Invalid RDP file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-unsigned-event-log-address",
+      "decision": "RDP-002",
+      "input": "good-rdp-unsigned-event-log-address.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "rdp": {
+                "full_file_signed": false,
+                "signscope": [
+                  "Full Address",
+                  "Server Port",
+                  "RedirectClipboard"
+                ],
+                "signed_settings": [
+                  {
+                    "name": "full address",
+                    "value_type": "s",
+                    "value": "example.invalid"
+                  },
+                  {
+                    "name": "server port",
+                    "value_type": "i",
+                    "value": "3389"
+                  },
+                  {
+                    "name": "redirectclipboard",
+                    "value_type": "i",
+                    "value": "0"
+                  }
+                ],
+                "unsigned_settings": [
+                  {
+                    "name": "eventloguploadaddress",
+                    "value_type": "s",
+                    "value": "other.invalid"
+                  },
+                  {
+                    "name": "desktopwidth",
+                    "value_type": "i",
+                    "value": "1024"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
               }
             }
           ]
@@ -18479,6 +18651,244 @@
                 "code": "invalid_rdp",
                 "stage": "rdp",
                 "title": "Invalid RDP file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-azure-virtual-desktop",
+      "decision": "RDP-002",
+      "input": "rdp-independent-azure-virtual-desktop.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "rdp": {
+                "full_file_signed": false,
+                "signscope": [
+                  "Full Address",
+                  "Alternate Full Address",
+                  "EnableCredSspSupport",
+                  "GatewayHostname",
+                  "GatewayUsageMethod",
+                  "GatewayProfileUsageMethod",
+                  "GatewayCredentialsSource",
+                  "PromptCredentialOnce",
+                  "RemoteApplicationProgram",
+                  "RemoteApplicationMode",
+                  "RemoteDesktopName",
+                  "Authentication Level",
+                  "AudioMode",
+                  "RedirectPrinters",
+                  "RedirectCOMPorts",
+                  "RedirectSmartCards",
+                  "RedirectClipboard",
+                  "DevicesToRedirect",
+                  "DrivesToRedirect",
+                  "LoadBalanceInfo",
+                  "ArmPath",
+                  "Geo",
+                  "EnableRdsAadAuth",
+                  "RedirectWebAuthn",
+                  "AADTenantId",
+                  "GatewayBrokeringtype",
+                  "DiagnosticServiceUrl",
+                  "ResourceProvider",
+                  "Wvd Endpoint Pool",
+                  "Workspace Id"
+                ]
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-azure-virtual-desktop-changed",
+      "decision": "RDP-002",
+      "input": "bad-rdp-azure-virtual-desktop-setting.rdp",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-text-processing-and-protocols-names",
+      "decision": "RDP-002",
+      "input": "good-rdp-ironrdp-scopes.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "rdp": {
+                "full_file_signed": false,
+                "signscope": [
+                  "Full Address",
+                  "Server Port",
+                  "RedirectClipboard",
+                  "RedirectTextProcessing",
+                  "allowed security protocols"
+                ],
+                "signed_settings": [
+                  {
+                    "name": "full address",
+                    "value_type": "s",
+                    "value": "example.invalid"
+                  },
+                  {
+                    "name": "server port",
+                    "value_type": "i",
+                    "value": "3389"
+                  },
+                  {
+                    "name": "redirectclipboard",
+                    "value_type": "i",
+                    "value": "0"
+                  },
+                  {
+                    "name": "redirecttextprocessing",
+                    "value_type": "i",
+                    "value": "1"
+                  },
+                  {
+                    "name": "allowed security protocols",
+                    "value_type": "s",
+                    "value": "TLS"
+                  }
+                ],
+                "unsigned_settings": [
+                  {
+                    "name": "desktopwidth",
+                    "value_type": "i",
+                    "value": "1024"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-text-processing-setting-changed",
+      "decision": "RDP-002",
+      "input": "bad-rdp-ironrdp-scopes-text-changed.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-protocols-setting-changed",
+      "decision": "RDP-002",
+      "input": "bad-rdp-ironrdp-scopes-protocols-changed.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "title": "Invalid signature"
               }
             }
           ]

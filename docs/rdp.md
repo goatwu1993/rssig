@@ -80,8 +80,8 @@ signed files. Scope names must match the pinned display-name/key/type mapping in
 `parse::RdpScope` (`engine/src/parse/rdp.rs`); unknown names return `unsupported_rdp_scope`, rather than being
 omitted from the signature calculation. Every scoped setting must exist once
 with the correct type, and scope must include a nonempty `Full Address`. Duplicate
-scope names and empty scope are rejected, as is a signed file with a
-pre-authentication setting outside its scope (RDP-002). Unknown unscoped property names are
+scope names and empty scope are rejected, as is a signed file with one of the 48
+settings that must be signed outside its scope (RDP-002). Unknown unscoped property names are
 preserved as unsigned settings when their key/type/value syntax is supported.
 
 Canonical content is constructed by concatenating, in `signscope` order, each
@@ -124,8 +124,8 @@ use shared binding/EKU/trust checks; this does not claim that `rdpsign.exe`
 produces timestamps or that Windows honors these extensions.
 
 For trusted RDP verification, the signer must explicitly contain at least one of
-codeSigning (`1.3.6.1.5.5.7.3.3`), serverAuth (`1.3.6.1.5.5.7.3.1`), or Remote
-Desktop Authentication (`1.3.6.1.4.1.311.54.1.2`). The verifier tries applicable
+codeSigning (`1.3.6.1.5.5.7.3.3`), serverAuth (`1.3.6.1.5.5.7.3.1`), or RDP
+signing (`1.3.6.1.4.1.311.54.1.1`). The verifier tries applicable
 purposes in that order, validates the whole selected path for that purpose, and
 keeps it with the path: `CertificatePath::required_eku` gives it in the
 library, and the command's result does not print it. It stops after a failure no other purpose can
@@ -161,8 +161,8 @@ extends an expired certificate's validity.
 
 ## Errors
 
-`invalid_rdp` at stage `rdp` identifies malformed text, framing, or missing/duplicate
-scoped settings. `unsupported_rdp_scope` at that stage includes `details.scope`.
+`invalid_rdp` at stage `rdp` identifies malformed text, framing, missing/duplicate
+scoped settings, or a setting that must be signed outside the scope. `unsupported_rdp_scope` at that stage includes `details.scope`.
 Unsigned files return `unsigned` at stage `rdp`. Malformed, attached, trailing,
 or unsupported nested CMS returns `malformed_cms` at stage `cms`.
 In trusted verification with a configured root, a signer that passes its own
@@ -208,6 +208,12 @@ provenance pin all bytes and outcomes.
 [RAWeb](https://github.com/kimmknight/raweb) (MIT, see `NOTICE`), with two spaces
 after each run of its `signature`. It names its publisher's demo host and is
 tested in integrity-only mode, as its certificate is RAWeb's own.
+
+`rdp-independent-azure-virtual-desktop.rdp` is a file Azure Virtual Desktop
+signed, put together from the text and signature in the tests of
+[IronRDP](https://github.com/Devolutions/IronRDP) (MIT or Apache-2.0, see
+`NOTICE`). It names Microsoft's hosts and is tested in integrity-only mode, with
+one counterpart changing only the signed `geo`.
 
 The nfedera tool invokes OpenSSL externally during fixture maintenance only.
 No OpenSSL code, tool invocation, or runtime/build dependency is added to rssig.

@@ -187,9 +187,9 @@ fn rdp_server_auth() {
 }
 
 #[test]
-fn rdp_remote_auth() {
+fn rdp_signing_usage() {
     let output = run_fixture(
-        "good-rdp-remote-auth.rdp",
+        "good-rdp-signing-usage.rdp",
         &[
             "verify",
             "--no-system-roots",

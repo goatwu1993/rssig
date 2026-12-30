@@ -85,7 +85,7 @@ that.
 | `NAVX` | `NAVX-T005` | NAVX-T004 test: Read the SIP identity of a NAVX file signed outside Microsoft's build |
 | `PS` | `PS-T005` | PS-T004 docs: Correct what PS-006 says jsign reads without a byte order mark |
 | `WSH` | `WSH-T004` | WSH-T003 fix: Decide whether to accept scripts a source writes or signs and rssig refuses (owner decision) |
-| `RDP` | `RDP-T015` | RDP-T014 fix: Settle where RDP-001, RDP-002 and RDP-003 differ from IronRDP's reading of `mstscax.dll` |
+| `RDP` | `RDP-T016` | RDP-T015 fix: Decide whether an unsigned setting of Azure Virtual Desktop is refused |
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
@@ -1561,15 +1561,12 @@ that.
 - [ ] **RDP-T009** test: Pin in `tests/cases.json` the RDP checks that only Rust tests hold.
   Each needs a narrowly changed fixture and a case: list them by removing or loosening each check of the `RDP-` entries
   and of CMS-021 (token signer, countersigner) in turn and running `cargo test --locked --test spec`.
-- [ ] **RDP-T010** fix: Decide whether an unsigned `alternate full address` beside a signed `Full Address` is refused.
-  rssig lists it as unsigned (RDP-001), though it may name the host connected to; nfedera/rdpsign adds a signed one to
-  "prevent hacks via alternate full address". Look first for what Microsoft's client does with it.
 - [ ] **RDP-T011** docs: Read two Microsoft pages on RDP signing and check RDP-001, RDP-002 and RDP-003 against them.
   Not reachable on 2026-12-24: TechNet's ee216791 and the Ask the Performance Team post "Unknown publisher", part two
   (373416). They may give the OID of the RDP Signing certificate, or say what `signscope` covers.
-- [ ] **RDP-T014** fix: Settle where RDP-001, RDP-002 and RDP-003 differ from IronRDP's reading of `mstscax.dll`.
-  `rdp_signature.rs:297-347` (b0e9b19e): refuses a listed setting left out, or 2,048 units; takes two more names
-  (`:82-83`), other `s` or `i` settings, any case, repeats, an empty host. Usage 1.3.6.1.4.1.311.54.1.1, not 54.1.2.
+- [ ] **RDP-T015** fix: Decide whether an unsigned setting of Azure Virtual Desktop is refused (owner decision).
+  RDP-002 accepts `armpath`, `aadtenantid`, `gatewaybrokeringtype`, `wvd endpoint pool` and `workspace id` unsigned;
+  IronRDP's own client (`ironrdp-client/src/cloud.rs:1143-1174`, b0e9b19e) refuses them, `kdcproxyurl` and others.
 
 ### APPX
 

@@ -11,12 +11,6 @@ use anyhow::{Context, Result, ensure};
 use base64ct::{Base64, Encoding};
 pub(crate) const MAX_FILE: usize = 16 * 1024 * 1024;
 pub(crate) const MAX_SETTINGS: usize = 4096;
-/// The scopes whose settings a signed file must sign (RDP-002). Their keys are
-/// the only ones with a hyphen (RDP-004).
-const SIGNED_IF_PRESENT: [RdpScope; 2] = [
-    RdpScope::RequirePreAuthentication,
-    RdpScope::PreAuthenticationServerAddress,
-];
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RdpValueType {
     String,
@@ -134,7 +128,8 @@ impl<'a> Rdp<'a> {
                 !name.is_empty()
                     && name.trim() == name
                     && (name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b' ')
-                        || SIGNED_IF_PRESENT.iter().any(|s| s.setting_key() == name)),
+                        // The two scoped keys with a hyphen (RDP-004).
+                        || RdpScope::ALL.iter().any(|s| s.setting_key() == name)),
                 "invalid RDP setting name"
             );
             let key = name.to_ascii_lowercase();
@@ -233,11 +228,11 @@ impl<'a> Rdp<'a> {
                 .any(|s| s.name == "full address" && !s.value.is_empty()),
             "RDP scope must include a nonempty Full Address"
         );
-        for scope in SIGNED_IF_PRESENT {
+        for scope in RdpScope::ALL.iter().filter(|s| s.signed_if_present()) {
             let key = scope.setting_key();
             ensure!(
-                names.contains(&scope) || !settings.iter().any(|(s, _)| s.name == key),
-                "unsigned RDP pre-authentication setting: {key}"
+                names.contains(scope) || !keys.contains(key),
+                "RDP setting outside the signature scope: {key}"
             );
         }
         canonical.push_str("signscope:s:");
@@ -305,7 +300,7 @@ impl<'a> Rdp<'a> {
 }
 /// One name `signscope` may list (LIB-T027): the display name a scope line
 /// writes, the setting it covers and that setting's type letter, pinned to
-/// two independent signers, nfedera and RAWeb. A name outside this list is
+/// the sources of RDP-002. A name outside this list is
 /// `ErrorKind::UnsupportedRdpScope`, so a parsed scope holds these alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RdpScope {
@@ -356,9 +351,21 @@ pub enum RdpScope {
     EventLogUploadAddress,
     EnableRdsAadAuth,
     RedirectWebAuthn,
+    RedirectTextProcessing,
+    AllowedSecurityProtocols,
+    RemoteDesktopName,
+    ArmPath,
+    Geo,
+    AadTenantId,
+    GatewayBrokeringType,
+    DiagnosticServiceUrl,
+    ResourceProvider,
+    WvdEndpointPool,
+    WorkspaceId,
 }
 impl RdpScope {
-    /// Every scope, in the order of RAWeb's list.
+    /// Every scope: RAWeb's list in its order, IronRDP's two more, then the
+    /// names of Azure Virtual Desktop.
     pub const ALL: &'static [Self] = &[
         Self::FullAddress,
         Self::AlternateFullAddress,
@@ -407,6 +414,17 @@ impl RdpScope {
         Self::EventLogUploadAddress,
         Self::EnableRdsAadAuth,
         Self::RedirectWebAuthn,
+        Self::RedirectTextProcessing,
+        Self::AllowedSecurityProtocols,
+        Self::RemoteDesktopName,
+        Self::ArmPath,
+        Self::Geo,
+        Self::AadTenantId,
+        Self::GatewayBrokeringType,
+        Self::DiagnosticServiceUrl,
+        Self::ResourceProvider,
+        Self::WvdEndpointPool,
+        Self::WorkspaceId,
     ];
     /// The name as written in `signscope`.
     pub const fn name(self) -> &'static str {
@@ -458,6 +476,17 @@ impl RdpScope {
             Self::EventLogUploadAddress => "EventLogUploadAddress",
             Self::EnableRdsAadAuth => "EnableRdsAadAuth",
             Self::RedirectWebAuthn => "RedirectWebAuthn",
+            Self::RedirectTextProcessing => "RedirectTextProcessing",
+            Self::AllowedSecurityProtocols => "allowed security protocols",
+            Self::RemoteDesktopName => "RemoteDesktopName",
+            Self::ArmPath => "ArmPath",
+            Self::Geo => "Geo",
+            Self::AadTenantId => "AADTenantId",
+            Self::GatewayBrokeringType => "GatewayBrokeringtype",
+            Self::DiagnosticServiceUrl => "DiagnosticServiceUrl",
+            Self::ResourceProvider => "ResourceProvider",
+            Self::WvdEndpointPool => "Wvd Endpoint Pool",
+            Self::WorkspaceId => "Workspace Id",
         }
     }
     /// The lowercase key of the setting this scope covers.
@@ -510,6 +539,17 @@ impl RdpScope {
             Self::EventLogUploadAddress => "eventloguploadaddress",
             Self::EnableRdsAadAuth => "enablerdsaadauth",
             Self::RedirectWebAuthn => "redirectwebauthn",
+            Self::RedirectTextProcessing => "redirecttextprocessing",
+            Self::AllowedSecurityProtocols => "allowed security protocols",
+            Self::RemoteDesktopName => "remotedesktopname",
+            Self::ArmPath => "armpath",
+            Self::Geo => "geo",
+            Self::AadTenantId => "aadtenantid",
+            Self::GatewayBrokeringType => "gatewaybrokeringtype",
+            Self::DiagnosticServiceUrl => "diagnosticserviceurl",
+            Self::ResourceProvider => "resourceprovider",
+            Self::WvdEndpointPool => "wvd endpoint pool",
+            Self::WorkspaceId => "workspace id",
         }
     }
     /// The type letter of that setting (`s`, `i`).
@@ -562,7 +602,34 @@ impl RdpScope {
             Self::EventLogUploadAddress => "s",
             Self::EnableRdsAadAuth => "i",
             Self::RedirectWebAuthn => "i",
+            Self::RedirectTextProcessing => "i",
+            Self::AllowedSecurityProtocols => "s",
+            Self::RemoteDesktopName => "s",
+            Self::ArmPath => "s",
+            Self::Geo => "s",
+            Self::AadTenantId => "s",
+            Self::GatewayBrokeringType => "i",
+            Self::DiagnosticServiceUrl => "s",
+            Self::ResourceProvider => "s",
+            Self::WvdEndpointPool => "s",
+            Self::WorkspaceId => "s",
         }
+    }
+    /// Whether a signed file that has the setting must sign it (RDP-002).
+    const fn signed_if_present(self) -> bool {
+        !matches!(
+            self,
+            Self::EventLogUploadAddress
+                | Self::RemoteDesktopName
+                | Self::ArmPath
+                | Self::Geo
+                | Self::AadTenantId
+                | Self::GatewayBrokeringType
+                | Self::DiagnosticServiceUrl
+                | Self::ResourceProvider
+                | Self::WvdEndpointPool
+                | Self::WorkspaceId
+        )
     }
     /// The scope written exactly as `name`, if there is one.
     pub fn from_name(name: &str) -> Option<Self> {
@@ -576,8 +643,10 @@ mod scope_tests {
     use alloc::vec::Vec;
 
     /// RDP-002: the rows are nfedera's `securesettings` (`rdpsign.py:29-75`),
-    /// then the last two of RAWeb's `RdpSignableProperties.cs:59-60`,
-    /// written out so that a wrong row of the tables above fails.
+    /// then the last two of RAWeb's `RdpSignableProperties.cs:59-60`, the last
+    /// two of IronRDP's `rdp_signature.rs:82-83` and nine of a file Azure
+    /// Virtual Desktop signed, written out so that a wrong row of the tables
+    /// above fails.
     #[test]
     fn each_scope_name_stands_for_one_key_and_type() {
         let table = [
@@ -656,11 +725,53 @@ mod scope_tests {
             ("EventLogUploadAddress", "eventloguploadaddress", "s"),
             ("EnableRdsAadAuth", "enablerdsaadauth", "i"),
             ("RedirectWebAuthn", "redirectwebauthn", "i"),
+            ("RedirectTextProcessing", "redirecttextprocessing", "i"),
+            (
+                "allowed security protocols",
+                "allowed security protocols",
+                "s",
+            ),
+            ("RemoteDesktopName", "remotedesktopname", "s"),
+            ("ArmPath", "armpath", "s"),
+            ("Geo", "geo", "s"),
+            ("AADTenantId", "aadtenantid", "s"),
+            ("GatewayBrokeringtype", "gatewaybrokeringtype", "i"),
+            ("DiagnosticServiceUrl", "diagnosticserviceurl", "s"),
+            ("ResourceProvider", "resourceprovider", "s"),
+            ("Wvd Endpoint Pool", "wvd endpoint pool", "s"),
+            ("Workspace Id", "workspace id", "s"),
         ];
         let ours: Vec<_> = RdpScope::ALL
             .iter()
             .map(|scope| (scope.name(), scope.setting_key(), scope.value_kind()))
             .collect();
         assert_eq!(ours, table);
+    }
+
+    /// RDP-002: IronRDP's list (`rdp_signature.rs:35-84`) has 48 of the names,
+    /// all but these.
+    #[test]
+    fn a_setting_of_ten_scopes_alone_may_stay_unsigned() {
+        let free: Vec<_> = RdpScope::ALL
+            .iter()
+            .filter(|scope| !scope.signed_if_present())
+            .map(|scope| scope.name())
+            .collect();
+        assert_eq!(
+            free,
+            [
+                "EventLogUploadAddress",
+                "RemoteDesktopName",
+                "ArmPath",
+                "Geo",
+                "AADTenantId",
+                "GatewayBrokeringtype",
+                "DiagnosticServiceUrl",
+                "ResourceProvider",
+                "Wvd Endpoint Pool",
+                "Workspace Id",
+            ]
+        );
+        assert_eq!(RdpScope::ALL.len() - free.len(), 48);
     }
 }

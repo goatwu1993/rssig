@@ -1235,6 +1235,8 @@
     "ps-008-independent-jsign-utf16be",
     "ps-001-independent-changed-text",
     "rdp-009-independent-nfedera",
+    "rdp-002-azure-virtual-desktop",
+    "rdp-002-azure-virtual-desktop-changed",
     "rdp-011-independent-raweb",
     "rdp-001-independent-signed-setting",
     "rdp-001-independent-unsigned-setting",

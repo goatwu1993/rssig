@@ -2856,7 +2856,7 @@ fn crl_065_every_format_lists_the_crls_once_by_digest_and_header() {
         "good-powershell.ps1",
         "good-psxml.ps1xml",
         "good-wsh-countersignature.js",
-        "good-rdp-remote-auth.rdp",
+        "good-rdp-signing-usage.rdp",
         "good.appx",
         "good.appxbundle",
     ] {
