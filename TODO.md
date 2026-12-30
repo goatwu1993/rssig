@@ -1577,9 +1577,6 @@ that.
   entries continue to fail; unscoped properties remain explicitly unsigned.
   More settings/encodings or nested signatures need isolated fixtures and a
   documented rules; never open fixtures in an RDP client.
-- [ ] **RDP-T008** fix: Decide whether to accept RDP settings that a source writes and rssig refuses (owner decision).
-  Names with a hyphen, two of which `signscope` may name (RDP-002), and with a capital: `SmartRawPrinters:s:<value>`
-  (RDP-004). Type `i` for the two scoped RemoteApp settings that RDP-002 names, as Microsoft writes them.
 - [ ] **RDP-T009** test: Pin in `tests/cases.json` the RDP checks that only Rust tests hold.
   Each needs a narrowly changed fixture and a case: list them by removing or loosening each check of the `RDP-` entries
   and of CMS-021 (token signer, countersigner) in turn and running `cargo test --locked --test spec`.

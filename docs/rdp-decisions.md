@@ -62,10 +62,10 @@ Observed ones. A new entry takes the next free number.
 
 | ID | Decision | Status | Pins |
 |---|---|---|---|
+| [RDP-002](#rdp-002-signscope-names-known-settings-once-each-and-a-nonempty-full-address) | signscope names known settings, once each, and a nonempty Full Address | Decided | acceptance |
+| [RDP-004](#rdp-004-each-line-is-one-setting-in-canonical-form-and-no-setting-repeats) | Each line is one setting in canonical form, and no setting repeats | Decided | acceptance |
 | [RDP-001](#rdp-001-the-signature-covers-the-settings-signscope-names-in-its-order-and-the-signscope-line) | The signature covers the settings signscope names, in its order, and the signscope line | Observed | acceptance |
-| [RDP-002](#rdp-002-signscope-names-known-settings-once-each-and-a-nonempty-full-address) | signscope names known settings, once each, and a nonempty Full Address | Observed | acceptance |
 | [RDP-003](#rdp-003-an-rdp-signer-lists-code-signing-server-authentication-or-remote-desktop-authentication) | An RDP signer lists code signing, server authentication or Remote Desktop Authentication | Observed | acceptance |
-| [RDP-004](#rdp-004-each-line-is-one-setting-in-canonical-form-and-no-setting-repeats) | Each line is one setting in canonical form, and no setting repeats | Observed | acceptance |
 | [RDP-005](#rdp-005-the-signature-value-is-base64-of-a-fixed-12-byte-header-and-exactly-one-cms-blob) | The signature value is base64 of a fixed 12-byte header and exactly one CMS blob | Observed | acceptance |
 | [RDP-006](#rdp-006-the-cms-is-detached-id-data-with-signed-attributes-or-without) | The CMS is detached id-data, with signed attributes or without | Observed | acceptance |
 | [RDP-007](#rdp-007-a-nested-signature-in-an-rdp-signature-is-refused) | A nested signature in an RDP signature is refused | Observed | acceptance |
@@ -75,6 +75,78 @@ Observed ones. A new entry takes the next free number.
 | [RDP-010](#rdp-010-a-file-with-neither-signature-nor-signscope-is-unsigned) | A file with neither signature nor signscope is unsigned | Observed | diagnostics |
 
 ## Tier 1: fail-open
+
+### RDP-002: signscope names known settings, once each, and a nonempty Full Address
+
+`signscope` is a comma-separated list. Each entry is one of the 45 names of
+`parse::RdpScope`, written exactly so, and stands for one setting key and type.
+
+- A name outside that list is `unsupported_rdp_scope` at `rdp`, with the name in
+  `details.scope`: leaving it out of the signed bytes would hide what was
+  signed.
+- These are `invalid_rdp` at `rdp`: a `signature` with no `signscope`, an empty
+  `signscope`, a repeated name, a named setting that the file lacks or gives
+  another type, and a scope without `Full Address` or with an empty one.
+- So is a signed file with `require pre-authentication` or
+  `pre-authentication server address` that `signscope` does not name: they
+  say which server's cookies are passed, and nfedera and RAWeb sign them.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #507: "Accept if signed" and "Keep s only"
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft publishes no list of the names.
+  - nfedera `rdpsign.py:29-75` (`securesettings`): the same 45 names, keys and
+    types.
+  - Departure: the properties page writes
+    `remoteapplicationexpandcmdline` and `remoteapplicationexpandworkingdir`
+    with type `i`. rssig requires `s` of a scoped one, as nfedera and RAWeb
+    (82d30f15) sign them; what `rdpsign.exe` signs is not known.
+  - Microsoft's
+    [Web Application Proxy page](https://learn.microsoft.com/en-us/windows-server/remote/remote-access/web-application-proxy/publishing-applications-with-sharepoint,-exchange-and-rdg)
+    (read 2026-12-30) sets both, "to pass the cookies for the
+    pre-authentication server address".
+  - Written argument: a signature that does not cover the host says nothing
+    about where the connection goes, so `Full Address` must be signed.
+- **Unit tests:** `each_scope_name_stands_for_one_key_and_type` in
+  `engine/src/parse/rdp.rs`; `each_check_of_the_rdp_parser_rejects_alone` and
+  `text_parser_errors_and_unsupported_scope_details_are_typed` in
+  `engine/tests/parse_text.rs`.
+
+### RDP-004: Each line is one setting in canonical form, and no setting repeats
+
+After decoding (RDP-008), every line is `name:type:value`:
+
+- the name is lowercase ASCII letters, digits and spaces, not padded, and
+  occurs once, in any letter case, `signscope` and `signature` included. Three
+  other names pass: RDP-002's two with a hyphen, and `SmartRawPrinters` in this
+  spelling with type `s`, which a result gives in lowercase;
+- the type is `s`, `i` (a 32-bit decimal integer, its sign optional) or `b` (pairs of
+  hexadecimal digits); `signscope` and `signature` are `s`;
+- the value has no control character.
+
+A blank or padded line (but for RDP-011's spaces), a lone CR, a NUL, text that does not decode, a file over
+16 MiB or with more than 4,096 settings is refused too. All are `invalid_rdp` at
+`rdp`, signed file or not, and whether or not the setting is in the scope.
+
+- **Status:** Decided
+- **Decided by:** owner, PR #507: "Accept if signed" (the hyphen) and "Accept
+  this name"
+- **Pins:** acceptance
+- **Sources:**
+  - Microsoft's properties page writes each property as `name:type:value`, for
+    example `alternate shell:s:<value>` and `authentication level:i:<value>`. It
+    states no rule on case, repeats, encoding or `b`.
+    One name has capitals: `SmartRawPrinters:s:<value>`.
+  - nfedera `rdpsign.py:91-121` strips each line and would sign every line that
+    starts with a scoped key, repeats included.
+  - Written argument: a client may take the first or the last of a repeated
+    setting, or read a name in any case, so a file that leaves it open could
+    connect elsewhere than to the signed host. rssig refuses what it cannot
+    read one way.
+- **Unit tests:** `each_check_of_the_rdp_parser_rejects_alone` in
+  `engine/tests/parse_text.rs`; `truncation_and_parser_budgets_fail_closed` in
+  `engine/src/rdp.rs`.
 
 ### RDP-001: The signature covers the settings signscope names, in its order, and the signscope line
 
@@ -109,40 +181,6 @@ still verifies; the result lists it in `rdp.unsigned_settings`, never in
   none, to "prevent hacks via alternate full address" (`:112-115`). rssig accepts a file with an unsigned one
   and lists it as unsigned; RDP-T010 decides whether to refuse it.
 
-### RDP-002: signscope names known settings, once each, and a nonempty Full Address
-
-`signscope` is a comma-separated list. Each entry is one of the 45 names of
-`parse::RdpScope`, written exactly so, and stands for one setting key and type.
-
-- A name outside that list is `unsupported_rdp_scope` at `rdp`, with the name in
-  `details.scope`: leaving it out of the signed bytes would hide what was
-  signed.
-- These are `invalid_rdp` at `rdp`: a `signature` with no `signscope`, an empty
-  `signscope`, a repeated name, a named setting that the file lacks or gives
-  another type, and a scope without `Full Address` or with an empty one.
-
-- **Status:** Observed
-- **Decided by:** —
-- **Pins:** acceptance
-- **Sources:**
-  - Microsoft publishes no list of the names.
-  - nfedera `rdpsign.py:29-75` (`securesettings`): the same 45 names, keys and
-    types. It names a setting only when the file has it, and leaves an empty
-    scope open ("FIXME: check if signscope is not empty").
-  - Departure: Microsoft's properties page writes
-    `remoteapplicationexpandcmdline` and `remoteapplicationexpandworkingdir`
-    with type `i`. rssig requires `s` of a scoped one, as nfedera does.
-    Accepting `i` is the owner's call: RDP-T008.
-  - Written argument: a signature that does not cover the host says nothing
-    about where the connection goes, so `Full Address` must be signed.
-- **Unit tests:** `each_scope_name_stands_for_one_key_and_type` in
-  `engine/src/parse/rdp.rs`; `each_check_of_the_rdp_parser_rejects_alone` and
-  `text_parser_errors_and_unsupported_scope_details_are_typed` in
-  `engine/tests/parse_text.rs`.
-- **Note:** two of the 45, `Require pre-authentication` and
-  `Pre-authentication server address`, can never be satisfied, since RDP-004
-  refuses the hyphen in their keys: RDP-T008.
-
 ### RDP-003: An RDP signer lists code signing, server authentication or Remote Desktop Authentication
 
 In trusted verification with a configured root, the signer's extKeyUsage must
@@ -174,40 +212,6 @@ must allow the one that verifies, which the library gives as
 - **Note:** with no configured root the result is `untrusted_root` before any
   usage is read (PATH-001). A failure that no other usage can change ends the
   search (LIMIT-010), and CRL-027 ranks the failures.
-
-### RDP-004: Each line is one setting in canonical form, and no setting repeats
-
-After decoding (RDP-008), every line is `name:type:value`:
-
-- the name is lowercase ASCII letters, digits and spaces, not padded, and
-  occurs once, in any letter case, `signscope` and `signature` included;
-- the type is `s`, `i` (a 32-bit decimal integer, its sign optional) or `b` (pairs of
-  hexadecimal digits); `signscope` and `signature` are `s`;
-- the value has no control character.
-
-A blank or padded line (but for RDP-011's spaces), a lone CR, a NUL, text that does not decode, a file over
-16 MiB or with more than 4,096 settings is refused too. All are `invalid_rdp` at
-`rdp`, signed file or not, and whether or not the setting is in the scope.
-
-- **Status:** Observed
-- **Decided by:** —
-- **Pins:** acceptance
-- **Sources:**
-  - Microsoft's properties page writes each property as `name:type:value`, for
-    example `alternate shell:s:<value>` and `authentication level:i:<value>`. It
-    states no rule on case, repeats, encoding or `b`.
-  - Departure: the page writes one name with capitals,
-    `SmartRawPrinters:s:<value>`, which rssig refuses. Accepting it, or the
-    hyphen of two scoped settings, is the owner's call: RDP-T008.
-  - nfedera `rdpsign.py:91-121` strips each line and would sign every line that
-    starts with a scoped key, repeats included.
-  - Written argument: a client may take the first or the last of a repeated
-    setting, or read a name in any case, so a file that leaves it open could
-    connect elsewhere than to the signed host. rssig refuses what it cannot
-    read one way.
-- **Unit tests:** `each_check_of_the_rdp_parser_rejects_alone` in
-  `engine/tests/parse_text.rs`; `truncation_and_parser_budgets_fail_closed` in
-  `engine/src/rdp.rs`.
 
 ### RDP-005: The signature value is base64 of a fixed 12-byte header and exactly one CMS blob
 

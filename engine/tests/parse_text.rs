@@ -502,12 +502,42 @@ fn each_check_of_the_rdp_parser_rejects_alone() {
         ("username :s:a", "invalid RDP setting name"),
         ("user_name:s:a", "invalid RDP setting name"),
         ("usernamé:s:a", "invalid RDP setting name"),
-        // Two keys that a scope may name have a hyphen (RDP-T008).
+        // The two names with a hyphen: a signed file has them in its scope.
         (
             "pre-authentication server address:s:a",
-            "invalid RDP setting name",
+            "unsigned RDP pre-authentication setting: pre-authentication server address",
         ),
+        (
+            "require pre-authentication:i:0",
+            "unsigned RDP pre-authentication setting: require pre-authentication",
+        ),
+        (
+            "require pre-authentication:s:a",
+            "unsigned RDP pre-authentication setting: require pre-authentication",
+        ),
+        (
+            "require pre-authentication:i:0\r\nrequire pre-authentication:i:1",
+            "duplicate RDP setting: require pre-authentication",
+        ),
+        ("Require pre-authentication:i:0", "invalid RDP setting name"),
+        ("pre-authentication:s:a", "invalid RDP setting name"),
+        ("user-name:s:a", "invalid RDP setting name"),
         ("Username:s:a", "noncanonical RDP setting name casing"),
+        // The one name with capitals, in this spelling alone.
+        ("SmartRawPrinters:s:*", "accepted"),
+        ("smartrawprinters:s:*", "accepted"),
+        (
+            "SmartRawPrinters:i:1",
+            "noncanonical RDP setting name casing",
+        ),
+        (
+            "Smartrawprinters:s:*",
+            "noncanonical RDP setting name casing",
+        ),
+        (
+            "SmartRawPrinters:s:*\r\nsmartrawprinters:s:a",
+            "duplicate RDP setting: smartrawprinters",
+        ),
         ("server port:i:3389", "duplicate RDP setting: server port"),
         (
             "signscope:s:Full Address",
@@ -649,6 +679,16 @@ fn each_check_of_the_rdp_parser_rejects_alone() {
             "server port:s:3389\r\n",
             "incorrect type: Server Port",
         ),
+        (
+            "signscope",
+            "remoteapplicationexpandcmdline:i:1\r\nsignscope:s:Full Address,RemoteApplicationExpandCmdLine\r\n",
+            "incorrect type: RemoteApplicationExpandCmdLine",
+        ),
+        (
+            "signscope",
+            "remoteapplicationexpandworkingdir:i:1\r\nsignscope:s:Full Address,RemoteApplicationExpandWorkingdir\r\n",
+            "incorrect type: RemoteApplicationExpandWorkingdir",
+        ),
     ] {
         let text = good.replace(line(name), new);
         check(&format!("{name} as {new:?}"), text.as_bytes(), expected);
@@ -666,6 +706,11 @@ fn each_check_of_the_rdp_parser_rejects_alone() {
         .replace(line("signscope"), "")
         .replace(line("signature"), "");
     check("neither property", bare.as_bytes(), "UnsignedRdp: ");
+    check(
+        "neither property, with a pre-authentication setting",
+        format!("require pre-authentication:i:1\r\n{bare}").as_bytes(),
+        "UnsignedRdp: ",
+    );
     check(
         "neither property, and a line that is refused",
         format!("Username:s:a\r\n{bare}").as_bytes(),

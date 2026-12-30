@@ -17932,6 +17932,221 @@
       }
     },
     {
+      "id": "rdp-002-pre-authentication",
+      "decision": "RDP-002",
+      "input": "good-rdp-pre-authentication.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "rdp": {
+                "full_file_signed": false,
+                "signscope": [
+                  "Full Address",
+                  "Require pre-authentication",
+                  "Pre-authentication server address"
+                ],
+                "signed_settings": [
+                  {
+                    "name": "full address",
+                    "value_type": "s",
+                    "value": "example.invalid"
+                  },
+                  {
+                    "name": "require pre-authentication",
+                    "value_type": "i",
+                    "value": "1"
+                  },
+                  {
+                    "name": "pre-authentication server address",
+                    "value_type": "s",
+                    "value": "https://example.invalid/rdweb/"
+                  }
+                ],
+                "unsigned_settings": [
+                  {
+                    "name": "desktopwidth",
+                    "value_type": "i",
+                    "value": "1024"
+                  },
+                  {
+                    "name": "redirectclipboard",
+                    "value_type": "i",
+                    "value": "0"
+                  },
+                  {
+                    "name": "server port",
+                    "value_type": "i",
+                    "value": "3389"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-pre-authentication-changed",
+      "decision": "RDP-002",
+      "input": "bad-rdp-pre-authentication-setting.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_signature",
+                "stage": "cms",
+                "title": "Invalid signature"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-002-pre-authentication-unsigned",
+      "decision": "RDP-002",
+      "input": "bad-rdp-pre-authentication-unsigned.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_rdp",
+                "stage": "rdp",
+                "title": "Invalid RDP file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rdp-004-smart-raw-printers",
+      "decision": "RDP-004",
+      "input": "good-rdp-smart-raw-printers.rdp",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "rdp_signed_settings",
+              "rdp": {
+                "full_file_signed": false,
+                "signscope": [
+                  "Full Address",
+                  "Server Port",
+                  "RedirectClipboard"
+                ],
+                "signed_settings": [
+                  {
+                    "name": "full address",
+                    "value_type": "s",
+                    "value": "example.invalid"
+                  },
+                  {
+                    "name": "server port",
+                    "value_type": "i",
+                    "value": "3389"
+                  },
+                  {
+                    "name": "redirectclipboard",
+                    "value_type": "i",
+                    "value": "0"
+                  }
+                ],
+                "unsigned_settings": [
+                  {
+                    "name": "smartrawprinters",
+                    "value_type": "s",
+                    "value": "*"
+                  },
+                  {
+                    "name": "desktopwidth",
+                    "value_type": "i",
+                    "value": "1024"
+                  }
+                ]
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "digest_algorithm": "sha256"
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "rdp-004-invalid-utf8",
       "decision": "RDP-004",
       "input": "bad-rdp-utf8.rdp",
