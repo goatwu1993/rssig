@@ -61,9 +61,7 @@ free. 0.4.0 adds no format, algorithm or network capability, and no option but
 3. The limbo triage has no class-4 row: each is fixed (class 1), allowed by a
    decision entry (class 2) or shown not to apply to code signing (class 3).
    Every PKITS fail-closed row names an entry or an owner's answer; none says
-   "a new finding". CRL-T035 and POLICY-T007 are finished, and CRL-T034 is
-   finished or, when its decision accepts more, answered like the owner's
-   calls of workstream B.
+   "a new finding". CRL-T035, POLICY-T007 and CRL-T034 are finished.
 4. Every task of [Workstream C](#c-contract-changes-before-the-10-freeze) is
    finished, and [compatibility.md](../compatibility.md#from-one-version-to-the-next)
    has a section "From 0.3 to 0.4".
@@ -201,10 +199,9 @@ Bouncy Castle. A task with triage rows runs
   exit criterion 7 the answer of each asked-first task is what counts, as
   for the owner's calls below.
 - **Issuer names on the CRL side**, beside PATH-T040: CRL-T035 above, and
-  CRL-T034 (how a fetched CRL is credited to a certificate whose issuer name
+  CRL-T034 (done, accepting no more: how a fetched CRL is credited to a certificate whose issuer name
   matches only by CRL-041's comparison, which since CRL-T127 (PR #293) folds
-  US-ASCII case and white space only, as OpenSSL's does). The session that
-  takes CRL-T034 asks first if its answer accepts more.
+  US-ASCII case and white space only, as OpenSSL's does).
 - **The owner's calls** (accepting more), all answered, those but
   PATH-T040 in PR #375 and each with a "yes": PATH-T036 (done, a self-issued intermediate and RFC 5280's
   exemptions), PATH-T040 (finding an issuer by name comparison; answered in

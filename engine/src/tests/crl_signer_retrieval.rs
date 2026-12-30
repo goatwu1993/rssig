@@ -2023,3 +2023,67 @@ fn a_partition_named_after_the_issuer_leaves_its_other_certificates_to_ask_about
         assert_eq!(result, expected, "{lists:?}");
     }
 }
+
+/// CRL-033: only a new full CRL that names the issuer byte for byte ends the
+/// round. After one that matches by CRL-041's comparison alone the issuer's
+/// other certificate is still asked about, and its newer CRL revokes: ending
+/// the round there would accept the file.
+#[test]
+fn a_full_crl_of_the_compared_name_leaves_the_issuers_other_certificates_to_ask_about() {
+    const SIGNER: u8 = 10;
+    /// Two certificates of one name and key, both of the root.
+    const ISSUERS: [u8; 2] = [60, 61];
+    /// Answers for the first of the root's certificates it is asked about with
+    /// a clean CRL that spells the root's name so, for the next with a newer
+    /// one that lists both.
+    struct Full(&'static str, Vec<u8>);
+    impl CrlSource for Full {
+        fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            let cert = crate::oid::certificate_from_der(request.certificate).unwrap();
+            let serial = cert.tbs_certificate.serial_number.as_bytes()[0];
+            self.1.push(serial);
+            let own = match self.1.len() {
+                1 => crl("X", ISSUERS[0], None),
+                2 => crl_under(&forge::name(self.0), ROOT, vec![naming(ROOT)], |tbs| {
+                    tbs.this_update = tm(NOW - 50);
+                }),
+                _ => crl_under(&forge::name("R"), ROOT, vec![naming(ROOT)], |tbs| {
+                    tbs.this_update = tm(NOW - 40);
+                    let listed = ISSUERS.map(|serial| x509_cert::crl::RevokedCert {
+                        serial_number: SerialNumber::from(serial),
+                        revocation_date: tm(NOW - 100),
+                        crl_entry_extensions: None,
+                    });
+                    tbs.revoked_certificates = Some(listed.to_vec());
+                }),
+            };
+            Ok(CrlResponse::new().with_crl(SourcedCrl::new(own)))
+        }
+    }
+    let der = numbered(Cert::leaf("signer", SIGNER, "X", ISSUERS[0]), SIGNER);
+    let [one, other] = ISSUERS.map(|n| numbered(Cert::ca("X", ISSUERS[0], "R", ROOT), n));
+    let signs = Signs {
+        der: der.clone(),
+        key: SIGNER,
+    };
+    let file = pe_of(&authenticode(&signs, &[der, one, other], &[]));
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    let all: &[u8] = &[SIGNER, ISSUERS[0], ISSUERS[1]];
+    for (spelled, asked, expected) in [("R", &all[..2], Ok(())), ("r", all, revoked)] {
+        let mut store = TrustStore::default();
+        store
+            .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+            .unwrap();
+        let mut source = Full(spelled, vec![]);
+        let result = retrieve(
+            &file,
+            crate::format::detect(&file, None),
+            &opts(Some(&store), true),
+            &mut source,
+            &Budget::default(),
+        );
+        let result = result.map(|_| ()).map_err(|error| error.code);
+        assert_eq!(source.1, asked, "{spelled}");
+        assert_eq!(result, expected, "{spelled}");
+    }
+}

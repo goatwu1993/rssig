@@ -79712,6 +79712,93 @@
       }
     },
     {
+      "id": "crl-034-fetch-by-certificate-answer-of-the-compared-name-leaves-no-failure",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-034",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19": "crl-root-issuer-case-space.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "crl_requests": [],
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "revocation": "crl"
+              }
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/crl_retrieval/failures"
+        ]
+      }
+    },
+    {
+      "id": "crl-034-fetch-by-certificate-set-aside-answer-of-the-compared-name-records-unused-points",
+      "input": "good-crl-discovery.exe",
+      "decision": "CRL-034",
+      "crl_responses": {},
+      "crl_certificate_responses": {
+        "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19": "crl-root-forged-issuer-case.crl"
+      },
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--time",
+        "1800000000",
+        "--fetch-crls"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "crl_requests": [],
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "revocation_unknown",
+                "stage": "revocation",
+                "details": {
+                  "crl_retrieval": {
+                    "failures": [
+                      {
+                        "certificate_sha256": "56b97d82c4c9355b70a45a3d04e96a1c8b100bffccaf701305574c397f573f19",
+                        "url": "http://crl.example.invalid/test.crl",
+                        "code": "crl_fetch_failed",
+                        "message": "not used: the CRL source answered for the certificate without using this point, and its answer did not settle the status"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "crl-027-fetch-path-failing-key-usage-asks-nothing",
       "input": "bad-path-ca-ku.exe",
       "decision": "CRL-027",
