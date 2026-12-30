@@ -769,3 +769,42 @@ fn a_sha1_digest_a_timestamp_token_only_lists_needs_no_opt_in() {
     assert_eq!(timestamp["kind"], "rfc3161");
     assert_eq!(timestamp["signing_time"], 1800000000u64);
 }
+
+/// TSA-011: a token's signer signs a signing certificate that names it first,
+/// in an Authenticode and an RDP signature, trusted or not.
+#[test]
+fn a_token_names_its_signer_in_a_signing_certificate() {
+    for file in [
+        "good-rfc3161-signing-certificate.exe",
+        "good-rfc3161-signing-certificate-both.exe",
+        "good-rfc3161-signing-certificate-later-id.exe",
+    ] {
+        expect_success(&run_fixture(file, TRUSTED));
+    }
+    let missing = "has no signingCertificate or signingCertificateV2";
+    let other = "does not name the TSA certificate first";
+    let integrity_only = ["verify", "--integrity-only", "--time", "1800000000"];
+    for (file, detail) in [
+        ("bad-rfc3161-signing-certificate-missing.exe", missing),
+        ("bad-rdp-rfc3161-signing-certificate-missing.rdp", missing),
+        ("bad-rfc3161-signing-certificate-hash.exe", other),
+        ("bad-rfc3161-signing-certificate-v2-hash.exe", other),
+        ("bad-rfc3161-signing-certificate-second.exe", other),
+        ("bad-rfc3161-signing-certificate-serial.exe", other),
+        ("bad-rfc3161-signing-certificate-both-disagree.exe", other),
+        (
+            "bad-rfc3161-signing-certificate-malformed-later-id.exe",
+            "signingCertificateV2 is malformed",
+        ),
+    ] {
+        for args in [TRUSTED, &integrity_only[..]] {
+            let output = run_fixture(file, args);
+            assert_eq!(output.exit_code, 1, "{file}");
+            let error = &output.json["results"][0]["error"];
+            assert_eq!(error["code"], "invalid_timestamp", "{file}");
+            assert_eq!(error["stage"], "timestamp", "{file}");
+            let text = error["detail"].as_str().unwrap();
+            assert!(text.contains(detail), "{file}: {text}");
+        }
+    }
+}

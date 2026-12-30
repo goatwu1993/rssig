@@ -20,6 +20,8 @@ pub(crate) const NESTED: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 2, 4, 1];
 pub(crate) const RFC3161: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 3, 3, 1];
 pub(crate) const CMS_TIMESTAMP: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 14];
 pub(crate) const COUNTERSIGN: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 6];
+pub(crate) const SIGNING_CERTIFICATE: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 12];
+pub(crate) const SIGNING_CERTIFICATE_V2: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 47];
 pub(crate) const TST_INFO: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 1, 4];
 
 pub(crate) struct SignedData<'a> {
@@ -505,14 +507,8 @@ fn check_guarded(
 ) -> Result<()> {
     const ALGORITHM_PROTECT: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 52];
     const GUARDED: [(&[u8], &str); 4] = [
-        (
-            &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 12],
-            "signingCertificate",
-        ),
-        (
-            &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 47],
-            "signingCertificateV2",
-        ),
+        (SIGNING_CERTIFICATE, "signingCertificate"),
+        (SIGNING_CERTIFICATE_V2, "signingCertificateV2"),
         (
             &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 1],
             "receiptRequest",

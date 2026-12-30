@@ -22,13 +22,14 @@ use crate::tasks::{read, root};
 /// The types `der` may decode anywhere, as they hold no RDN and no name, by the
 /// last segment of their path. A decoder of any other type, a type parameter
 /// included, is reported.
-const NO_NAME: [&str; 16] = [
+const NO_NAME: [&str; 17] = [
     "AttributeTypeAndValue",
     "BasicConstraints",
     "BitStringRef",
     "ExtendedKeyUsage",
     "GeneralizedTime",
     "Header",
+    "IntRef",
     "KeyUsage",
     "ObjectIdentifier",
     "OctetString",

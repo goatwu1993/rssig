@@ -108,7 +108,7 @@ fn cms_signer_selection_shared_timestamp_and_detached() {
             .iter()
             .flat_map(|c| c.to_der().unwrap())
             .collect::<Vec<_>>();
-        let ts_signer = signer_info(id, &content, Some(cms::TST_INFO), vec![], vec![]);
+        let ts_signer = token_signer_info(id, &content, vec![], vec![]);
         let token_bytes = seq(&[
             oid(cms::SIGNED_DATA),
             tlv(

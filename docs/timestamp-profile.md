@@ -93,9 +93,10 @@ The verifier uses the same borrowed TSTInfo structural parser as inspection:
 The field layout and accuracy bounds follow
 [RFC 3161 section 2.4.2](https://www.rfc-editor.org/rfc/rfc3161.html#section-2.4.2).
 This is an embedded-signature profile, not a complete RFC 3161 request/response
-client: TSA policy semantics are not validated, nor which certificate an ESS
-signing-certificate attribute names; where one may sit and that it does not
-repeat are ([CMS-023](cms.md#cms-023-an-ess-or-cmsalgorithmprotect-attribute-is-signed-occurs-once-and-names-the-signers-algorithms)). It does not establish Windows policy equivalence.
+client: TSA policy semantics are not validated. The token's signer must sign an
+ESS signing-certificate attribute whose first ID names the TSA certificate
+([TSA-011](tsa.md#tsa-011-an-rfc-3161-tokens-signer-signs-a-signing-certificate-that-names-it-first)); where one may sit and that it does not repeat is a rule of every signer
+([CMS-023](cms.md#cms-023-an-ess-or-cmsalgorithmprotect-attribute-is-signed-occurs-once-and-names-the-signers-algorithms)). It does not establish Windows policy equivalence.
 
 ## TSA and trust
 

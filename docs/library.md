@@ -1814,6 +1814,19 @@ before only because that request closed the source
 (`ErrorCode::CrlFetchAborted`, or another CRL error with
 `details.retrieval_aborted`), can now pass.
 
+#### An RFC 3161 token must name its signer in a signing certificate attribute
+
+A signature verified whose RFC 3161 token's signer has neither a signed
+signingCertificate nor a signed signingCertificateV2, or one that is malformed or
+whose first ID names another certificate. It is now
+`ErrorCode::InvalidTimestamp` at `Stage::Timestamp`, or
+`ErrorCode::UnsupportedAlgorithm` where that ID names a digest algorithm rssig
+does not have
+([TSA-011](tsa.md#tsa-011-an-rfc-3161-tokens-signer-signs-a-signing-certificate-that-names-it-first)).
+What the section above says of a refused signature holds for it too: the errors
+it replaces, and the room and the open CRL source it leaves. Timestamp such a
+file again, with an authority that follows RFC 3161.
+
 #### A second signingTime value is refused in every signer
 
 A signature whose signer holds two values in its signed signingTime attribute

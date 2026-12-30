@@ -232,7 +232,7 @@ fn token_by(id: &Identity, certificates: &[u8], value: &[u8], field: Vec<u8>) ->
         forge::generalized(NOW),
         field,
     ]);
-    let signed = signer_info(id, &info, Some(cms::TST_INFO), vec![], vec![]);
+    let signed = token_signer_info(id, &info, vec![], vec![]);
     let carried = match certificates {
         [] => vec![],
         certificates => tlv(0xa0, certificates),

@@ -69,7 +69,10 @@ fn token_listing(listed: &[Hash], imprint: Hash, signer: Hash) -> Vec<u8> {
             vec![2, 1, 1],
             tm(NOW).to_der().unwrap(),
         ]);
-        let signed = vec![attr(CONTENT_TYPE, oid(cms::TST_INFO))];
+        let signed = vec![
+            attr(CONTENT_TYPE, oid(cms::TST_INFO)),
+            signing_certificate_v2(tsa()),
+        ];
         attr(
             cms::RFC3161,
             signed_data_parts(

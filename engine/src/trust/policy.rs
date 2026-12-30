@@ -880,6 +880,12 @@ fn read_policies(value: &[u8]) -> Decoded<Policies<'_>> {
     }
 }
 
+/// Whether `value` is a list of one or more PolicyInformation, a policy named
+/// twice or not.
+pub(crate) fn policies_decode(value: &[u8]) -> bool {
+    read_policy_list(value).is_ok()
+}
+
 /// [`read_policies`], reading a policy named twice as one, and saying
 /// whether one was ([`defect`]).
 fn read_policy_list(value: &[u8]) -> Decoded<(Policies<'_>, bool)> {

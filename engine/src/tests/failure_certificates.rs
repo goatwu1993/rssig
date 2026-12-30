@@ -910,10 +910,7 @@ pub(super) fn token(tsa: &Party, value: &[u8], time: Vec<u8>) -> Vec<u8> {
                 tlv(0x31, &sha256_alg()),
                 seq(&[oid(cms::TST_INFO), tlv(0xa0, &tlv(4, &info))]),
                 tlv(0xa0, &tsa.held.concat()),
-                tlv(
-                    0x31,
-                    &signer_info(&tsa.id, &info, Some(cms::TST_INFO), vec![], vec![]),
-                ),
+                tlv(0x31, &token_signer_info(&tsa.id, &info, vec![], vec![])),
             ]),
         ),
     ]);

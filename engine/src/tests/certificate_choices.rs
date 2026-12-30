@@ -113,7 +113,7 @@ pub(super) fn write(out: &mut Generated) {
                     token[2] = seq(&ci);
                     token[4] = tlv(
                         0x31,
-                        &signer_info(&tsa_identity(), &info, Some(cms::TST_INFO), vec![], vec![]),
+                        &token_signer_info(&tsa_identity(), &info, vec![], vec![]),
                     );
                 }
                 if fault == "signature" {

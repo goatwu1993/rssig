@@ -158,7 +158,7 @@ fn timestamped(legacy: bool, bad: bool, noncritical_eku: bool) -> Vec<u8> {
             vec![2, 1, 1],
             tm(NOW).to_der().unwrap(),
         ]);
-        let ts = signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], vec![]);
+        let ts = token_signer_info(&tsa, &info, vec![], vec![]);
         attr(
             cms::RFC3161,
             signed_data(&tsa, tlv(4, &info), cms::TST_INFO, ts),
@@ -1350,7 +1350,7 @@ fn rdp_signers_hold_one_object_of_a_shared_issuer_and_authority() {
             &[sha256_alg()],
             seq(&[oid(cms::TST_INFO), tlv(0xa0, &tlv(4, &info))]),
             id.root.to_der().unwrap(),
-            signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], vec![]),
+            token_signer_info(&tsa, &info, vec![], vec![]),
         ),
     );
     let signers = [&countersignature, &token, &countersignature, &token].map(|timestamp| {

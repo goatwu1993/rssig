@@ -37,8 +37,8 @@
     },
     {
       "file": "bad-future-timestamp.exe",
-      "sha256": "572371bc582af56c3b88694834001ca704ab6196aa1896f11a4634c27e194682",
-      "bytes": 3760,
+      "sha256": "0fa38ac433004bdf9404420ae17311c82abd4a6edce5eaa4ebc0703eed78ad49",
+      "bytes": 3824,
       "description": "Timestamp after the pinned validation time.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures"
     },
@@ -62,8 +62,8 @@
     },
     {
       "file": "bad-timestamp-eku.exe",
-      "sha256": "a0f1327264f2bf6eeb96bfb97bcee11497a012ff349a8ea7e22e68286ff14e63",
-      "bytes": 3776,
+      "sha256": "a5e0389d081b298879a0c6ed3bed253890aa453ea734ac6eebcf57c6850f2d90",
+      "bytes": 3832,
       "description": "Timestamp token signed by a code-signing certificate instead of a TSA certificate.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
@@ -74,8 +74,8 @@
     },
     {
       "file": "bad-timestamp-imprint.exe",
-      "sha256": "04eb8c3cee22438332ca8ebe422af05ac95975d40decf021347063b962175fdc",
-      "bytes": 3760,
+      "sha256": "f4b3462db99a285b6b6d92fc75ef5754071e8bd65db5e8f83eba93d74e284c1c",
+      "bytes": 3824,
       "description": "Signed RFC 3161 token with a mismatched parent-signature imprint.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures"
     },
@@ -457,8 +457,8 @@
     },
     {
       "file": "good-rfc3161.exe",
-      "sha256": "5e7a2e5696619a50e2262033879dfe7e6e0bf17bf3753d8ac4501200fc639276",
-      "bytes": 3760,
+      "sha256": "c22f7d7be3991cdd71227460d30688ff7ae00e6364443e03a5da048c2831e67d",
+      "bytes": 3824,
       "description": "RFC 3161 timestamp with valid binding to the publisher signature and dedicated TSA EKU.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "cases": [
@@ -967,8 +967,8 @@
     },
     {
       "file": "bad-timestamp-signature.exe",
-      "sha256": "f5a4e9a51955128d31a9234561f1e6d052943287b862c57d2bbf860f882b5cba",
-      "bytes": 3760,
+      "sha256": "a09f81888a43cf7d4e2b807693b7e77fe059ee55a25b69fca906e6eb9a56ed4e",
+      "bytes": 3824,
       "description": "Only the RFC3161 token signer signature is corrupted; parent CMS signature and timestamp imprint remain valid.",
       "generator": "engine/src/tests/fixture_faults.rs::regenerate_fault_fixtures",
       "paired_good": "good-rfc3161.exe"
@@ -1317,7 +1317,7 @@
     },
     {
       "file": "msi-bad-future-timestamp.msi",
-      "sha256": "a387f239f087d09afb54c92a34591cf22fa383c7753f9af6f09bca88393eddce",
+      "sha256": "d1792062ba708c23d9b4ba66af05d2fd73a654f2a586f4f61b711897e60a9b5d",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 1: timestamp_in_future. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1737,7 +1737,7 @@
     },
     {
       "file": "msi-bad-timestamp-eku.msi",
-      "sha256": "0917202f306a72fb9f6de9c63ea962e6b6342cda7e655fb0ed7b40cb721c5e36",
+      "sha256": "d75a0d2e419e65c6e4b9a054fe0ea41c8befeba3376fa561343e4438501bd277",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 1: invalid_eku. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1752,7 +1752,7 @@
     },
     {
       "file": "msi-bad-timestamp-imprint.msi",
-      "sha256": "82089cb679a05dae2f48a1ef0113f5f9c2c8b67344fde319031677f4a137f484",
+      "sha256": "928cd7734784e23503383564421ed9c90967575f44203984acd019d9e6d2b275",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 1: timestamp_imprint_mismatch. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1766,7 +1766,7 @@
     },
     {
       "file": "msi-bad-timestamp-signature.msi",
-      "sha256": "b18f23d1a6eb1d87beb621fcea800ac3ce59d199ce0ae433d787711016a4738d",
+      "sha256": "c95e3e55778af533536a69e1eea9fba632c688d7cb13de5d5dad3a37d74dc891",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 1: invalid_timestamp. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -1883,7 +1883,7 @@
     },
     {
       "file": "msi-good-rfc3161.msi",
-      "sha256": "d4575d5aef8011327dd24f8d17c8d5b3293d95293f10a66905e065d5b93950f6",
+      "sha256": "71557ff74bc724dc6d88ac3604fa30b436908a3f7b93ffb69ee73c627e10b08c",
       "bytes": 12800,
       "description": "Deterministic MSI fixture for 0: success. Signature/content/trust faults are isolated and asserted in the listed specification cases.",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
@@ -2278,8 +2278,8 @@
     },
     {
       "file": "bad-cab-timestamp-imprint.cab",
-      "sha256": "1b6fef5b9f582305964006d86145e82522c97fb4004ea94380c0851cf3dc1061",
-      "bytes": 2818,
+      "sha256": "ff4e3fe365c88eb1e9547908932fb427b410db8033f8440c9442a00858599fff",
+      "bytes": 2882,
       "description": "CAB regression fixture: bad cab timestamp imprint. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
@@ -2346,8 +2346,8 @@
     },
     {
       "file": "good-cab-rfc3161.cab",
-      "sha256": "5cfed1e64322664355d67b28952d6d7f50bf663eb138b2ad2fc28825dd9f1263",
-      "bytes": 2818,
+      "sha256": "84eb12f5224a8e658975e3273f56655a01cb598441907190d6b912245fdf0b5a",
+      "bytes": 2874,
       "description": "CAB regression fixture: good cab rfc3161. Expected outcomes are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/cab_fixtures.rs::regenerate_cab_fixtures",
       "cases": [
@@ -2858,8 +2858,8 @@
     },
     {
       "file": "bad-powershell-timestamp-imprint.ps1",
-      "sha256": "df6bf541e12699783b3f712a85cfdedb047564a42df8d9113a08c95a710da127",
-      "bytes": 4003,
+      "sha256": "8fd338a4fe8f93f10901db4d28cb3d7e756d313218705573716e3be709bac457",
+      "bytes": 4087,
       "description": "Inert comment-only PowerShell fixture generated by engine/src/tests/powershell_fixtures.rs; bad-powershell-timestamp-imprint.ps1. Exact intended results are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/powershell_fixtures.rs::regenerate_powershell_fixtures",
       "cases": [
@@ -2940,8 +2940,8 @@
     },
     {
       "file": "good-powershell-rfc3161.ps1",
-      "sha256": "d229a77382f2d9677e46930af49f29adc98397591ff976f9378dc921cfbbdf7b",
-      "bytes": 4003,
+      "sha256": "88af3c2cbf2e52a0a4837874c0488e64734f27d32d8eeb6268646fb4e3a9063d",
+      "bytes": 4087,
       "description": "Inert comment-only PowerShell fixture generated by engine/src/tests/powershell_fixtures.rs; good-powershell-rfc3161.ps1. Exact intended results are pinned by the listed declarative cases.",
       "generator": "engine/src/tests/powershell_fixtures.rs::regenerate_powershell_fixtures",
       "cases": [
@@ -3495,8 +3495,8 @@
     },
     {
       "file": "bad-rdp-timestamp-imprint.rdp",
-      "sha256": "db0cbdbf64d393c70d6f0916b6e9907494892a72dab55ed07cf01581c8832f4b",
-      "bytes": 3610,
+      "sha256": "ee3a0ba72dceb03ecfa7f3e3f32d0caf32cd00357dbb25c3e7210f52aedb2f62",
+      "bytes": 3686,
       "description": "Deterministic test-only RDP fixture generated by engine/src/tests/rdp_fixtures.rs: bad-rdp-timestamp-imprint.rdp. Intended outcomes are pinned by the listed cases; no connections or client execution.",
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
@@ -3568,8 +3568,8 @@
     },
     {
       "file": "good-rdp-rfc3161-tsa-eku-noncritical.rdp",
-      "sha256": "0e7a9e987bdc85a87235db9c1f92a9b8ff4867a0627074d5f775e41bf24980ce",
-      "bytes": 3598,
+      "sha256": "5adcc163a29382058e6474ae1686d59e18e298f220250ba67360e23fff3d0972",
+      "bytes": 3678,
       "description": "Deterministic test-only RDP fixture generated by engine/src/tests/rdp_fixtures.rs: good-rdp-rfc3161.rdp with the timestamping TSA certificate's extKeyUsage (timeStamping only) not critical. Expected to verify by default and invalid_eku at timestamp under --require-critical-tsa-eku (TSA-003); no connections or client execution.",
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
@@ -3641,8 +3641,8 @@
     },
     {
       "file": "good-rdp-rfc3161.rdp",
-      "sha256": "f867cbea61ee17643af7c4d3c9988f9e8beb6867e7dfdfb342729bf7876edd7d",
-      "bytes": 3606,
+      "sha256": "f0997dbf116a3e2bd58c5825fa5649fb02dab69f407ed71539952b6b5bd94255",
+      "bytes": 3686,
       "description": "Deterministic test-only RDP fixture generated by engine/src/tests/rdp_fixtures.rs: good-rdp-rfc3161.rdp. Intended outcomes are pinned by the listed cases; no connections or client execution.",
       "generator": "engine/src/tests/rdp_fixtures.rs::regenerate_rdp_fixtures",
       "cases": [
@@ -4059,8 +4059,8 @@
     },
     {
       "file": "bad-psxml-timestamp-imprint.ps1xml",
-      "sha256": "0f60919effd336e9960ffdc2cb6139b2788e38012036500fce1657513de3bbcc",
-      "bytes": 4397,
+      "sha256": "f1f40d2f2040568b530cb3eba8779d8710f8b695b52099ed3bb9837e5eba6b96",
+      "bytes": 4488,
       "description": "Deterministic inert PowerShell XML fixture from engine/src/tests/psxml_fixtures.rs: bad-psxml-timestamp-imprint.ps1xml. Exact intended outcomes are pinned in the listed declarative cases.",
       "generator": "engine/src/tests/psxml_fixtures.rs::regenerate_psxml_fixtures",
       "cases": [
@@ -4120,8 +4120,8 @@
     },
     {
       "file": "good-psxml-rfc3161.ps1xml",
-      "sha256": "e4d676845264cf8a553fff9d76fe793d69145c9e7bbef1a12c8186bc6489f465",
-      "bytes": 4397,
+      "sha256": "c77a3b2dd68e159165c759dd2d94c4688bb8b4f4ddb0410f6d08f3a3b4093c6a",
+      "bytes": 4488,
       "description": "Deterministic inert PowerShell XML fixture from engine/src/tests/psxml_fixtures.rs: good-psxml-rfc3161.ps1xml. Exact intended outcomes are pinned in the listed declarative cases.",
       "generator": "engine/src/tests/psxml_fixtures.rs::regenerate_psxml_fixtures",
       "cases": [
@@ -4792,8 +4792,8 @@
     },
     {
       "file": "bad-appx-timestamp-imprint.msix",
-      "sha256": "890009c0af5f52598d87f0a68cff77c76fd3edb0a5c50e87cc0498aca4aa3d93",
-      "bytes": 4512,
+      "sha256": "13acdb4e95548eb9d6ab2d0b84a3c081b49f4d06dfac9ea73b4c6fe4f28919ed",
+      "bytes": 4572,
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: bad-appx-timestamp-imprint.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
@@ -4893,8 +4893,8 @@
     },
     {
       "file": "good-appx-rfc3161.msix",
-      "sha256": "504cff2e7fc8e9508b7278e03bcf110d49e40ab97b0e7ccd4cb756b23ed9ab8f",
-      "bytes": 4512,
+      "sha256": "998c8ae8c03fc54f8a95f8aed6e12c4d86b7d892f3cf73330a52e1f37ee0df3b",
+      "bytes": 4573,
       "description": "Synthetic MSIX/AppX fixture from engine/src/tests/appx_fixtures.rs: good-appx-rfc3161.msix. Exact intended outcomes are pinned by the listed cases. Public deterministic test-only keys; never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
@@ -5449,8 +5449,8 @@
     },
     {
       "file": "good-appxbundle-rfc3161.msixbundle",
-      "bytes": 9165,
-      "sha256": "25d91f7dc3fced8f78196d4c11897e5aedc9506b04d9efe8e9e8cb6b21a5f3b8",
+      "bytes": 9285,
+      "sha256": "ef7e34898fad410990fa0da91f4cc317de7e3a9552aba7aefbabb28f52c1fc32",
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Exercises package hashing or timestamp verification in both the bundle and its embedded package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
@@ -5469,8 +5469,8 @@
     },
     {
       "file": "bad-appxbundle-child-timestamp.msixbundle",
-      "bytes": 7580,
-      "sha256": "0a051bade69660c7d8bbe418f4ead34be8a5278daf4e1d791dd0d2e1cc5599d3",
+      "bytes": 7641,
+      "sha256": "45b454b519c5ce89314208a58c3a9d3ded2679b5163064091ce65be9331e7d1d",
       "description": "Synthetic bundle from engine/src/tests/appx_fixtures.rs using public deterministic test-only keys. Exercises package hashing or timestamp verification in both the bundle and its embedded package. Never install or execute.",
       "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
       "cases": [
@@ -6645,8 +6645,8 @@
     },
     {
       "file": "bad-wsh-timestamp-imprint.js",
-      "sha256": "d06623facaad8cecf636fe2d4d86fa6cae5086c08375757621ddf54db04f9dbc",
-      "bytes": 4454,
+      "sha256": "7b9f486a755a136224ab7b1302813258a4ddb725ca8097353cced7bd03de7727",
+      "bytes": 4546,
       "description": "Inert WSH fixture generated by engine/src/tests/wsh_fixtures.rs using public deterministic test-only keys. Exact outcome is specified by its linked cases; never execute.",
       "cases": [
         "tsa-001-wsh-bad-timestamp-imprint-js"
@@ -6659,8 +6659,8 @@
     },
     {
       "file": "bad-wsh-timestamp-imprint.vbs",
-      "sha256": "c437bb41cfb8eeb204f076ab223cb5b5681955f590efdee496456964aec86178",
-      "bytes": 4453,
+      "sha256": "4b858112cb4b3ce14e1db15e804147726e6ecad3e2ae468077e6654ff01e62c5",
+      "bytes": 4545,
       "description": "Inert WSH fixture generated by engine/src/tests/wsh_fixtures.rs using public deterministic test-only keys. Exact outcome is specified by its linked cases; never execute.",
       "cases": [
         "tsa-001-wsh-bad-timestamp-imprint-vbs"
@@ -6673,8 +6673,8 @@
     },
     {
       "file": "bad-wsh-timestamp-imprint.wsf",
-      "sha256": "ca9748c72eaba9c7072255404f734f284d6934480685f07a158f03f200243bc1",
-      "bytes": 4445,
+      "sha256": "efa62e69fd2a9af9aed4f9b0c25e07af97c7787d8ae3540fa4686969c7c67055",
+      "bytes": 4537,
       "description": "Inert WSH fixture generated by engine/src/tests/wsh_fixtures.rs using public deterministic test-only keys. Exact outcome is specified by its linked cases; never execute.",
       "cases": [
         "tsa-001-wsh-bad-timestamp-imprint-wsf"
@@ -6855,8 +6855,8 @@
     },
     {
       "file": "good-wsh-rfc3161.js",
-      "sha256": "14fb73c29f68ba021dae9ea893d415b720bfc831d0f5a4a570406bda511b0aa8",
-      "bytes": 4454,
+      "sha256": "ab32fb6520ad8f299eadabca6f8ab3ddf00e6fe96da1b3da15df79b3991418d3",
+      "bytes": 4546,
       "description": "Inert WSH fixture generated by engine/src/tests/wsh_fixtures.rs using public deterministic test-only keys. Exact outcome is specified by its linked cases; never execute.",
       "cases": [
         "tsa-007-wsh-rfc3161-js"
@@ -6869,8 +6869,8 @@
     },
     {
       "file": "good-wsh-rfc3161.vbs",
-      "sha256": "11868ac011f7a1fc64264b41a60b483cddfb3d9c0db8942349a5c1b6492d9717",
-      "bytes": 4453,
+      "sha256": "54e0c7f2e047ac142dcb417f228107ed05365bb93913dfdfb92b7e69c077c99b",
+      "bytes": 4549,
       "description": "Inert WSH fixture generated by engine/src/tests/wsh_fixtures.rs using public deterministic test-only keys. Exact outcome is specified by its linked cases; never execute.",
       "cases": [
         "tsa-007-wsh-rfc3161-vbs"
@@ -6883,8 +6883,8 @@
     },
     {
       "file": "good-wsh-rfc3161.wsf",
-      "sha256": "cf657e50c51e8730e36f54bf317e62f0a9f62378df000f7ff4ab18071026d1aa",
-      "bytes": 4445,
+      "sha256": "1aa012b4977e1e2fc3cc434827ac809c1de781d4d944dc30dfb24bbfc45e454f",
+      "bytes": 4537,
       "description": "Inert WSH fixture generated by engine/src/tests/wsh_fixtures.rs using public deterministic test-only keys. Exact outcome is specified by its linked cases; never execute.",
       "cases": [
         "tsa-007-wsh-rfc3161-wsf"
@@ -7692,8 +7692,8 @@
     },
     {
       "file": "bad-navx-timestamp-imprint.navx",
-      "bytes": 2809,
-      "sha256": "d7094fa1625a7eeb40d3010803d1113e7510bbe7e1120003803335e7d20f81a7",
+      "bytes": 2869,
+      "sha256": "70ab330d244eb089877767ad4377e9e2bfb11653b4e461ef71b956db980f404c",
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
@@ -7773,8 +7773,8 @@
     },
     {
       "file": "good-navx-rfc3161.navx",
-      "bytes": 2809,
-      "sha256": "b2a0d40a7f5bcca86bba9887784cb066e8ee049859b637a3e0b9c180241dfb83",
+      "bytes": 2868,
+      "sha256": "e62a6e1dcb3807c1a88af16b2d9482099eeaf51bedc65a1cccf1e277ccb43c3b",
       "description": "Deterministic test-only NAVX container. Expected outcomes pinned by NAVX cases in tests/cases.json.",
       "generator": "engine/src/tests/navx_fixtures.rs::regenerate_navx_fixtures",
       "cases": [
@@ -7912,7 +7912,7 @@
     },
     {
       "file": "msp-good-rfc3161.msp",
-      "sha256": "9279115863065c7aa3cd2eb446323eaba742ed67c91098cd05682f9cd1315ad4",
+      "sha256": "3a916951d57678369c87ff6c340f2df90f4b48a306e36f05108a9d566c71e074",
       "bytes": 6656,
       "description": "Extended SHA-256 MSP with a valid RFC3161 timestamp at 1800000000. Synthetic structure only: not an installable patch and not Windows policy validation.",
       "generator": "engine/src/tests/msp_fixtures.rs::regenerate_msp_fixtures",
@@ -8085,64 +8085,64 @@
     },
     {
       "file": "good-rfc3161-certificate-choice.exe",
-      "sha256": "6dd13db52c8f3f79659d312e74cd37101ba630da19d0c93977ab94e27fb7f7c8",
-      "bytes": 4008,
+      "sha256": "13eb16f95cb64e7eb8c6bffc69b240c84f6f6387ceb5e17649b5d0195c9a9963",
+      "bytes": 4072,
       "description": "Synthetic RFC 5652 v1 attribute CertificateChoice; reproduced from public test keys by engine/src/tests/certificate_choices.rs. Extra unsigned certificate choice in TSA token; trusted timestamp verification succeeds and reports opaque DER.",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures"
     },
     {
       "file": "bad-rfc3161-certificate-choice-der.exe",
-      "sha256": "9b5f2a64ef700165e0661963d1a830b53faec235def810a17742e1f3d2a10a15",
-      "bytes": 4008,
+      "sha256": "0cdfcd0f496455333ed6a22993613035863967d7fa2936ef6c79dea8b0310d62",
+      "bytes": 4072,
       "description": "Synthetic RFC 5652 v1 attribute CertificateChoice; reproduced from public test keys by engine/src/tests/certificate_choices.rs. Paired good timestamp with corrupt choice length; invalid_timestamp (truncated DER value).",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures"
     },
     {
       "file": "bad-rfc3161-certificate-choice-tag.exe",
-      "sha256": "a309e475922cce5c0283a098b6b954c973359c9a1b4f723033342272adb3ac30",
-      "bytes": 4008,
+      "sha256": "9e9f9adc67593d8fad03886c290e6305700d61a5853b9e6c48467ae0868481d3",
+      "bytes": 4072,
       "description": "Synthetic RFC 5652 v1 attribute CertificateChoice; reproduced from public test keys by engine/src/tests/certificate_choices.rs. Paired good timestamp with unknown [4] choice tag; invalid_timestamp.",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures"
     },
     {
       "file": "bad-rfc3161-certificate-choice-signature.exe",
-      "sha256": "da287af6250f721add69e6c67caee07374ee9f5097773ba45dc44ec7a4c45233",
-      "bytes": 4008,
+      "sha256": "5031364b89a45b4021891243e8b376fc1ebfe8d86f5f08b8a18b790b052e3ca9",
+      "bytes": 4072,
       "description": "Synthetic RFC 5652 v1 attribute CertificateChoice; reproduced from public test keys by engine/src/tests/certificate_choices.rs. Paired good timestamp with one TSA signature byte flipped; invalid_timestamp (signature error).",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures"
     },
     {
       "file": "bad-rfc3161-certificate-choice-no-signer.exe",
-      "sha256": "d82fd1c262fe92242785b19b7e83a53d1e1f33728903abfb2c1bf2225e7f90d6",
-      "bytes": 3184,
+      "sha256": "0066bbc6393e8f806e9c882aaaf712188e648e6d35d0241f4650718ea21555c5",
+      "bytes": 3240,
       "description": "Synthetic RFC 5652 v1 attribute CertificateChoice; reproduced from public test keys by engine/src/tests/certificate_choices.rs. Paired good timestamp with TSA X.509 cert removed from token and outer CMS; attribute certificate cannot replace the signer.",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures"
     },
     {
       "file": "good-rfc3161-fractional.exe",
-      "sha256": "9ec96204f9aaf2854f5e04a273b69e8feea1bd7bb2b7242684e2909671724751",
-      "bytes": 4016,
+      "sha256": "0506d1247a75551bb7a4920d201653a163887660192399df7234b4688cb1d7a0",
+      "bytes": 4072,
       "description": "Generated by engine/src/tests/certificate_choices.rs with deterministic public test keys. Validly signed RFC 3161 token with attribute certificate and canonical .5 fractional seconds before pinned now; trusted verification succeeds, reporting exact fraction.",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures"
     },
     {
       "file": "bad-rfc3161-fractional-future.exe",
-      "sha256": "e3377e8be33c2919bebb33662b9497045461e331d82fef344246dd15720f9dd7",
-      "bytes": 4016,
+      "sha256": "930334acdf6363339fbec513b864cf8aa57b6601aa1bb80c6c87794a961e2f39",
+      "bytes": 4072,
       "description": "Generated by engine/src/tests/certificate_choices.rs with deterministic public test keys. Validly signed RFC 3161 token with attribute certificate and time half a second after pinned now; timestamp_in_future.",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures"
     },
     {
       "file": "bad-rfc3161-fractional-expired.exe",
-      "sha256": "9884600035a90677f0d094cfb0408e0d2f6f3675655205cb858c979b005a8e83",
-      "bytes": 4016,
+      "sha256": "ee507b41849107571fe22c86265755baa3b54400e9be3f15679959ab57f504ff",
+      "bytes": 4072,
       "description": "Generated by engine/src/tests/certificate_choices.rs with deterministic public test keys. Validly signed RFC 3161 token with attribute certificate and time half a second after TSA certificate expiry; certificate_expired at time 1800010001 (revocation explicitly disabled).",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures"
     },
     {
       "file": "bad-rfc3161-fractional-noncanonical.exe",
-      "sha256": "d40f2a46fc124858f850e0e9bd5a44dcf6e7d5c11cdb4a53b3ea72933418ff3a",
-      "bytes": 4016,
+      "sha256": "0a1136c33529f54b8a53f8695feeaa95356c7de99cf6d634ef9beaf4565e4f03",
+      "bytes": 4072,
       "description": "Generated by engine/src/tests/certificate_choices.rs with deterministic public test keys. Validly signed RFC 3161 token with attribute certificate and noncanonical .50 fractional seconds (trailing zero); invalid_timestamp.",
       "generator": "engine/src/tests/certificate_choices.rs::regenerate_certificate_choice_fixtures"
     },
@@ -8292,8 +8292,8 @@
     },
     {
       "file": "parse-rfc3161.der",
-      "sha256": "7ecbfdaf60e9e5c4aee7656f9f0d5467f17ad61b07eb0c2ca30265f1e446f1b2",
-      "bytes": 2726,
+      "sha256": "5d82dd4728e0a7f09df5d426e6a89dd02a2894aabaecea53b938fcccc66470ea",
+      "bytes": 2785,
       "description": "Exact CMS extracted from committed good-rfc3161.exe; untrusted recursive inspection.",
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "source": "good-rfc3161.exe",
@@ -8325,8 +8325,8 @@
     },
     {
       "file": "parse-rfc3161-bad-time.der",
-      "sha256": "b9f6d8da2a2e4da11ac94b14235b8a0fafb3b7c11790a0128ed5ce02a33145fb",
-      "bytes": 2726,
+      "sha256": "d42e379cc9180d516e87beced65dd87939416687c70271050fb877ba771c5d80",
+      "bytes": 2785,
       "description": "Paired RFC3161 CMS: only genTime Z changed to X. Signature intentionally stale; malformed time must fail inspection.",
       "generator": "engine/src/tests/signer_views.rs::regenerate_signer_view_fixtures",
       "paired_good": "parse-rfc3161.der",
@@ -8864,8 +8864,8 @@
     },
     {
       "file": "good-rfc3161-token-attribute-order.exe",
-      "sha256": "78cd61acf4a94a8dab4ad6dd2c5ceef0dbb5dcc23fa78c81ea71d43db05ea43e",
-      "bytes": 3760,
+      "sha256": "81bc383b90978c31b2566aa23cb213ebf40fcc99d069ae02e474616323571255",
+      "bytes": 3824,
       "description": "CMS-008: the RFC 3161 token signer's signed attributes are in the reverse of DER order and signed as written; otherwise good-rfc3161.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
       "paired_good": "good-rfc3161.exe",
@@ -8876,8 +8876,8 @@
     },
     {
       "file": "bad-rfc3161-token-attribute-order-changed.exe",
-      "sha256": "8755ec7b5947559a7004f25ad1744f4244e7fca0711448b584bdb50eca9e56a7",
-      "bytes": 3760,
+      "sha256": "039f128e2ae41b2878b47489386a6cee2caa8993416a6ce029d1c7e4bfc8dcfb",
+      "bytes": 3824,
       "description": "CMS-008: good-rfc3161.exe with the token signer's signed attributes put in the reverse order after signing, so its signature does not verify over them as written. Exact attribute bytes signed with deterministic test-only RustCrypto keys; never execute or open in a client. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_order_fixtures",
       "paired_good": "good-rfc3161.exe",
@@ -9132,8 +9132,8 @@
     },
     {
       "file": "cms-010-timestamp-token-v3.exe",
-      "sha256": "b765277ab20126a4badf0681214c05d7f78130f7c6b03a2dd091390f21dd9983",
-      "bytes": 3760,
+      "sha256": "7344bdfbc393b0b4c31ae328e57b26b6201a376749c8db13fd393693ce8555ed",
+      "bytes": 3824,
       "description": "CMS-010 fixture: good-rfc3161.exe with its RFC 3161 timestamp token's SignedData at version 3, the version RFC 5652 derives for TSTInfo and the one real TSAs issue; at version 1 it is good-rfc3161.exe, byte for byte. The Authenticode SignedData carrying the token is version 1. A token keeps the derived version though an Authenticode SignedData may not, so it verifies with its timestamp. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
       "license": "Apache-2.0",
@@ -9144,8 +9144,8 @@
     },
     {
       "file": "cms-010-timestamp-token-v9.exe",
-      "sha256": "129b170008282260471b04b2326b13bde1503ecf17e345804dcd3624a9357b42",
-      "bytes": 3760,
+      "sha256": "1ecbd04575bc2e1216f5a6bad4ac1c094480eaae6f53cceb7bf89012f79e52c9",
+      "bytes": 3824,
       "description": "CMS-010 fixture: good-rfc3161.exe with its RFC 3161 timestamp token's SignedData at version 9, neither 1 nor a version RFC 5652 derives; at version 1 it is good-rfc3161.exe, byte for byte. The Authenticode SignedData carrying the token is version 1, so the token's version is what fails (invalid_timestamp at timestamp). Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests/signed_data_version.rs::regenerate_signed_data_version_fixtures",
       "license": "Apache-2.0",
@@ -9295,8 +9295,8 @@
     },
     {
       "file": "bad-rfc3161-token-content-type-data.exe",
-      "sha256": "84b7cc055bc3624c4044f48c5da3d1e3a7e678f108f1915762079adaa7d76ba3",
-      "bytes": 3760,
+      "sha256": "3dfff8a71b13e5dc2a43788f03268e8aa50128b822d987c40366085724b05c3c",
+      "bytes": 3816,
       "description": "An RFC 3161 token whose signer's signed contentType is id-data, not the token's eContentType TSTInfo; otherwise good-rfc3161.exe. The legacy countersignature's id-data exception does not reach it. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_content_type_fixtures",
       "paired_good": "good-rfc3161.exe",
@@ -9418,8 +9418,8 @@
     },
     {
       "file": "good-rfc3161-token-signing-time-generalizedtime-fraction.exe",
-      "sha256": "59de7a49212375d2073ec3e991e00485a1b872c36b0e038539f12d2541d6c894",
-      "bytes": 3792,
+      "sha256": "334172771fd0ef156b9d7d66b6961d6ac3726d1c6abe982dd30f113c76139758",
+      "bytes": 3856,
       "description": "good-rfc3161.exe whose token signer signs a signingTime too, a GeneralizedTime of 2027 with a fraction, which a countersignature may not write and rssig does not read here. Correctly signed. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
       "cases": [
@@ -9452,8 +9452,8 @@
     },
     {
       "file": "bad-rfc3161-token-signing-time-two-values.exe",
-      "sha256": "c594eb15a8d8ea9d30bf2b83df4660203035e0e593ab4a1b09820cdab67f70c9",
-      "bytes": 3808,
+      "sha256": "4b8c3b5bdec188440e6cdd3aed6822a22b189591263535c8b2477353f4eadc69",
+      "bytes": 3864,
       "description": "CMS-009: good-rfc3161.exe whose token signer carries a signed signingTime attribute with two values, in DER order (RFC 5652 11.3). Correctly signed. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_countersignature_signing_time_fixtures",
       "paired_good": "good-rfc3161.exe",
@@ -9586,8 +9586,8 @@
     },
     {
       "file": "bad-rfc3161-token-signed-countersignature.exe",
-      "sha256": "84870d24d100c3de8358cf16fef4cbc5aa4a50b090b973989df028308b550da8",
-      "bytes": 4000,
+      "sha256": "b991921de73b91a5f28dfe7745beba4ea8612b4b7d2c69d11125e85bb5e26183",
+      "bytes": 4064,
       "description": "CMS-019 attribute placement: an RFC 3161 token's SignerInfo carries a well-formed countersignature attribute among its signed attributes (RFC 5652 11.4). Correctly signed, so only that attribute differs from good-rfc3161.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
       "paired_good": "good-rfc3161.exe",
@@ -9597,8 +9597,8 @@
     },
     {
       "file": "bad-rfc3161-token-unsigned-signing-time.exe",
-      "sha256": "a5e959f8660df8982329c058d347d66268c58327b67a932c4d9e3bf2451367f6",
-      "bytes": 3792,
+      "sha256": "93a74a38271f9284533fa336b12cdec252c8a52a74e93da51c4ac6d3beb4424d",
+      "bytes": 3856,
       "description": "CMS-019 attribute placement: an RFC 3161 token's SignerInfo carries a signingTime attribute among its unsigned attributes (RFC 5652 11.3). Correctly signed, so only that attribute differs from good-rfc3161.exe. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_attribute_placement_fixtures",
       "paired_good": "good-rfc3161.exe",
@@ -9733,8 +9733,8 @@
     },
     {
       "file": "bad-rfc3161-token-algorithm-protect-digest.exe",
-      "sha256": "f7ec19deae2733b686b3dcd392a06666f5da663fcbe517dcad2ca650ab9fb09e",
-      "bytes": 3808,
+      "sha256": "d94fe5cdef4bdb1233959cf890ab7ccc331ec6e049695bcabcc79e8b08a22740",
+      "bytes": 3864,
       "description": "CMS-023: an RFC 3161 token whose signer has a signed cmsAlgorithmProtect that names SHA-384 where it uses SHA-256. Correctly signed, exact attribute bytes, with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_guarded_attribute_fixtures",
       "paired_good": "good-rfc3161.exe",
@@ -9823,8 +9823,8 @@
     },
     {
       "file": "good-cms-signed-timestamps.exe",
-      "sha256": "eae14669fce1431c08830af7710df60e41646b88ab9329ed4a6fc8ab511770f0",
-      "bytes": 6832,
+      "sha256": "58399e24d6210d8599600595d5fbfd02c3601aabe46617424cb37da2c919bd40",
+      "bytes": 7072,
       "description": "CMS-020: both RFC 3161 timestamp attribute OIDs, each twice, among the signed attributes, their token timestamping another signature. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
       "paired_good": "good-pe64.exe",
@@ -9834,8 +9834,8 @@
     },
     {
       "file": "good-rfc3161-signed-timestamp.exe",
-      "sha256": "d659a9056e595061d60f8981dbdfc0590b30117ba7eacff7a6af3c6ec817c599",
-      "bytes": 4928,
+      "sha256": "6e222f18bb4301f7ca0c2e3ee0f335bb3ce5bc820b018013fcfeea8b0f286f1b",
+      "bytes": 5048,
       "description": "CMS-020: an RFC 3161 timestamp attribute among the signed attributes, its token timestamping another signature, beside the good unsigned token. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
       "paired_good": "good-rfc3161.exe",
@@ -9845,8 +9845,8 @@
     },
     {
       "file": "good-countersignature-signed-attributes.exe",
-      "sha256": "30dbef1615d386421455e04a52d222f78e070755043810d4c91e907c26795eed",
-      "bytes": 6328,
+      "sha256": "19d5d43b35eaee378fe59e8fe9dbd897fcc1f7b4b9f5bc1d41105a5afee9b559",
+      "bytes": 6448,
       "description": "CMS-020: a nested-signature and both RFC 3161 timestamp attributes among a legacy countersignature's signed attributes. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
       "paired_good": "good-countersignature.exe",
@@ -9856,8 +9856,8 @@
     },
     {
       "file": "good-rfc3161-token-signed-attributes.exe",
-      "sha256": "80f508e402cd5be487d2cffbde0333c1c1e55c6842728bf0c88670170e7bae83",
-      "bytes": 7256,
+      "sha256": "e8cb57a109b1b83f4205af2d542076e16d7cff942f1076d05d128d948dad8f17",
+      "bytes": 7432,
       "description": "CMS-020: a nested-signature and both RFC 3161 timestamp attributes among an RFC 3161 token signer's signed attributes. Exact attribute bytes signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/cms_audit.rs; Apache-2.0.",
       "generator": "engine/src/tests/cms_audit.rs::regenerate_signed_set_fixtures",
       "paired_good": "good-rfc3161.exe",
@@ -13528,8 +13528,8 @@
     },
     {
       "file": "tsa-no-aki.exe",
-      "sha256": "e1083f487ef9194048bd12d1dc36824eb98e67dba3560aaa310a6eff9bd42155",
-      "bytes": 3696,
+      "sha256": "2b3c4aebcfaf188ed3b9f2c7a36f10a57f2b9f206130898a781543baeaf303a1",
+      "bytes": 3752,
       "description": "PATH-039 (PATH-T032): no-aki. The TSA certificate has its authorityKeyIdentifier removed; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (missing_authority_key_identifier).",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -15888,8 +15888,8 @@
     },
     {
       "file": "tsa-version.exe",
-      "sha256": "f89cefb94c6f7571edf86cde7e983c447e97b7911aee7863d7f67a196b6fbcc8",
-      "bytes": 3760,
+      "sha256": "6f8d97786cc993a7f7137ee0cfc0bcd4ef4a3a29250418a4a0832413e2336b85",
+      "bytes": 3824,
       "description": "TSA-T001: version. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -15901,8 +15901,8 @@
     },
     {
       "file": "tsa-policy.exe",
-      "sha256": "819e52e83e58f31b3bf14f5e145f646a46551d6ce58827a0d774f848b8c80fc3",
-      "bytes": 3760,
+      "sha256": "098f32e73a245cad7901f764a8c4d154927feedb06639ffad0ba858083fa7b38",
+      "bytes": 3824,
       "description": "TSA-T001: policy. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -15913,8 +15913,8 @@
     },
     {
       "file": "tsa-policy-nonminimal.exe",
-      "sha256": "ba15524dac135d35aa68a3d3a851ae965055b75e38d0178710e39759921595c4",
-      "bytes": 3760,
+      "sha256": "f63649d6aed643c57812f551683cd9ccecfc2effee0bc505eb6aac5e5d529f61",
+      "bytes": 3824,
       "description": "TSA-T011: policy-nonminimal. The TSTInfo policy is `06 03 2a 80 01`, the arc 1 with a leading 0x80 octet, which is not DER (X.690 8.19.2); const-oid reads it as 1.2.1. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -15926,8 +15926,8 @@
     },
     {
       "file": "tsa-good-policy-short.exe",
-      "sha256": "dae17197d47f04f2146642a6fc05338d4f90b70e49143f2f7731c940a5265774",
-      "bytes": 3760,
+      "sha256": "e1c71a9a5d3279db6a2ee6db2a5c7ef5bd8de7adcda7bd37785e960b854e5bbe",
+      "bytes": 3824,
       "description": "TSA-T011: good-policy-short. The TSTInfo policy is `06 02 2a 03`, the DER OID 1.2.3, which const-oid refuses for having fewer than three content octets. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -15938,8 +15938,8 @@
     },
     {
       "file": "tsa-policy-arc-too-wide.exe",
-      "sha256": "671d9f31a372a00d5c3f212f4bec43eef1d90d2d8eae6e76eb8f655065970c7e",
-      "bytes": 3776,
+      "sha256": "939cea32c375d7673b853d680d88dccd8b558231be691f2085f06c2a77a893e3",
+      "bytes": 3840,
       "description": "TSA-T011: policy-arc-too-wide. The TSTInfo policy is a valid DER OID, `06 14 2a 84 80...80 00`, whose arc after 1.2 is exactly 2^128, which rssig cannot write as a dotted OID and rejects (const-oid refused it too; OpenSSL and Bouncy Castle read it). Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -15950,8 +15950,8 @@
     },
     {
       "file": "tsa-imprint-oid-non-minimal.exe",
-      "sha256": "0cc415f20f769acba0175cb48fa33bc9ac82a15c2a7cdc912b9ecac96e03880a",
-      "bytes": 3752,
+      "sha256": "095a6ba0f9acd24436e34f7a07186c7c05ecf8163b680d9ed2981e120beab26d",
+      "bytes": 3816,
       "description": "INSPECT-T004: imprint-oid-non-minimal. The TSTInfo messageImprint hashAlgorithm OID is `2a 80 01`, an arc with a leading 0x80 octet, which is not DER (X.690 8.19.2) though const-oid reads it as 1.2.1. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -15963,8 +15963,8 @@
     },
     {
       "file": "tsa-imprint-oid-short.exe",
-      "sha256": "ffe1d34c733b76a5401032bf17eb0debffd8fbfb8cab11effec9765543b29570",
-      "bytes": 3752,
+      "sha256": "27040f60aef66b251fcb60b59f0c2b32465ec150a9221551e8764e44833f32a7",
+      "bytes": 3816,
       "description": "INSPECT-T004: imprint-oid-short. The TSTInfo messageImprint hashAlgorithm OID is `2a 03`, the valid DER OID 1.2.3 that const-oid refuses for having fewer than three content octets. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -15976,8 +15976,8 @@
     },
     {
       "file": "tsa-good-policy-long.exe",
-      "sha256": "626ce24ff3705742261e7afdc9d4df43615f5aadd3193e35ac0b859ffc4c06d4",
-      "bytes": 3800,
+      "sha256": "8e63c78fadcfe0c0b3cb059f1f27a7db4591b7df6494fb823cd5ca4f7bc68583",
+      "bytes": 3856,
       "description": "TSA-T011: good-policy-long. The TSTInfo policy is a DER OID of 41 content octets (1.2 and 40 arcs of 1), which const-oid refuses for being over 39. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -15988,8 +15988,8 @@
     },
     {
       "file": "tsa-good-policy-wide-arc.exe",
-      "sha256": "f9875edd81376587786e7b227f704c2eec58c95dcbebcdd9447d397659e51960",
-      "bytes": 3768,
+      "sha256": "cdf8c2167cf81d6369cf191084251020f97f70c15e759c23c218fbf853fc7250",
+      "bytes": 3824,
       "description": "TSA-T011: good-policy-wide-arc. The TSTInfo policy is the DER OID 1.2.4294967312.1, `06 07 2a 90 80 80 80 10 01`, an arc past u32::MAX, which const-oid refuses. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16000,8 +16000,8 @@
     },
     {
       "file": "tsa-good-policy-root-2.exe",
-      "sha256": "117a70ddc4b5390faff060214dbbe238bf8fa902ef3778ab62a4fe5403ece084",
-      "bytes": 3760,
+      "sha256": "5156ea53b05088ed272e9abece352c32ce0f2a7645e8a215ed692326668a82c0",
+      "bytes": 3824,
       "description": "TSA-T011: good-policy-root-2. The TSTInfo policy is the DER OID 2.999.1, `06 03 88 37 01`, whose first sub-identifier takes two octets, which const-oid refuses for any first sub-identifier of 120 or more. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16012,8 +16012,8 @@
     },
     {
       "file": "tsa-serial-negative.exe",
-      "sha256": "952b11f07d14792ec212071a188d75a5b17a8b63c6724a15ff77fc680ac24fd1",
-      "bytes": 3760,
+      "sha256": "4d70d32be1305646a7a46f8ecf2425db872b6885cedb5a3ca5fa77aaa3c4fd02",
+      "bytes": 3824,
       "description": "TSA-T001: serial-negative. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16024,8 +16024,8 @@
     },
     {
       "file": "tsa-serial-nonminimal.exe",
-      "sha256": "9ebfc2df14a1a09cdace8b2ed6a324e55b996347e11ebb2ec2c813e25b2e3230",
-      "bytes": 3760,
+      "sha256": "754b0dc921d607e784f8329a2e8b99a4d29190d30e7d9e68dcac2b9b91699102",
+      "bytes": 3824,
       "description": "TSA-T001: serial-nonminimal. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16036,8 +16036,8 @@
     },
     {
       "file": "tsa-time-tag.exe",
-      "sha256": "ebf75bcb52dd64ec3d1f5675d6f89ad7b0e04b44a8ead263a7d91564b40dea70",
-      "bytes": 3760,
+      "sha256": "d4315430afbff01dd2e4752477abdb3b972fb50bac806a093be2ed3511561d0d",
+      "bytes": 3816,
       "description": "TSA-T001: time-tag. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16048,8 +16048,8 @@
     },
     {
       "file": "tsa-unknown.exe",
-      "sha256": "8a7ff04984e19eddfd7642e6bbcd33e952a99677951020220fcff31f392dee3e",
-      "bytes": 3760,
+      "sha256": "05e005cf8fbcdec04924307ee2a5fcb239cac2fb1bcd449a4415b9099342a2e7",
+      "bytes": 3824,
       "description": "TSA-T001: unknown. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16060,8 +16060,8 @@
     },
     {
       "file": "tsa-order.exe",
-      "sha256": "3c7657782b92653da17ee2d5d2ccbe909990837d2cac5ccdb63d4b3f3ead2d31",
-      "bytes": 3768,
+      "sha256": "81278807c96d2ff5810c69a4350f8ce0afd4efee1a6404b35fdf3cec3913a42b",
+      "bytes": 3824,
       "description": "TSA-T001: order. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16072,8 +16072,8 @@
     },
     {
       "file": "tsa-duplicate-optional.exe",
-      "sha256": "fb509ca5eb08352a6a3b43294858ac9f9bfa6f3a7126c0f67cefe43d6e54fcb7",
-      "bytes": 3768,
+      "sha256": "ed22fc8cae70b727e6185e37a17ae15e68f48f9e8e980f32e0cbfb11317669c3",
+      "bytes": 3824,
       "description": "TSA-T001: duplicate-optional. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16084,8 +16084,8 @@
     },
     {
       "file": "tsa-ordering-false.exe",
-      "sha256": "0e531e8a2363e259a39b46893943c8ba4a2a6ad870c6fbba77dc84a4d3f90777",
-      "bytes": 3760,
+      "sha256": "1985e2bd5cc06e3e0c8ebfbb0fd20159153e5fb8184403da94a1f591912f9e8d",
+      "bytes": 3824,
       "description": "TSA-T001: ordering-false. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16096,8 +16096,8 @@
     },
     {
       "file": "tsa-nonce-negative.exe",
-      "sha256": "3da542ea38a4dd2580c626a5ea01df3f4e42afa69fca4e7022ca8c1042f9d292",
-      "bytes": 3768,
+      "sha256": "1e4d604bf832d5708417aeeca010fd29e4a013c6a6c1768b359fb2a05db470c9",
+      "bytes": 3824,
       "description": "TSA-T001: nonce-negative. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16108,8 +16108,8 @@
     },
     {
       "file": "tsa-accuracy-range.exe",
-      "sha256": "053742983f27b0a52049ecd31781e50c46f36169d52108f19920bc2a262dccc8",
-      "bytes": 3768,
+      "sha256": "e4c66cd976b6bb58cb4367bf0854ba36327188dbc4fe1f3b76e0f2cdd666cd8a",
+      "bytes": 3824,
       "description": "TSA-T001: accuracy-range. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16120,8 +16120,8 @@
     },
     {
       "file": "tsa-accuracy-order.exe",
-      "sha256": "27f05a0ff0f112d302031293eb11b682ceafee03b7da5462b7b9df578d7cb017",
-      "bytes": 3768,
+      "sha256": "ff33baf96b88ea78db6dbbabb7699fef564bd3bc8e57890dd81d1aba663dcbff",
+      "bytes": 3832,
       "description": "TSA-T001: accuracy-order. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16132,8 +16132,8 @@
     },
     {
       "file": "tsa-accuracy-unknown.exe",
-      "sha256": "5ac3994cd2183a4e4fb931e70760a1373df23d7b972b0793db6a7c238157d60f",
-      "bytes": 3768,
+      "sha256": "82a82a4e41e6ca39127a938865b5bc912a07fe345f0feadc25fa4c86ade80290",
+      "bytes": 3824,
       "description": "TSA-T001: accuracy-unknown. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16144,8 +16144,8 @@
     },
     {
       "file": "tsa-tsa.exe",
-      "sha256": "25a0ee1d7b470457acb1dd1b21e3e5b7dd65bd4a1776ca79e2c59d6476d7113c",
-      "bytes": 3784,
+      "sha256": "0c830fbde4719130efb48c6a495123597e6489305cc54c5b472dca782666d21e",
+      "bytes": 3840,
       "description": "TSA-T001: tsa; since TSA-T004, a TSTInfo tsa dNSName with no subjectAltName in the TSA certificate to match it. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16157,8 +16157,8 @@
     },
     {
       "file": "tsa-extensions.exe",
-      "sha256": "1e8d19b5503901051f415a4d0f19f9173e4a67ecbba1136993bd55893badb1a0",
-      "bytes": 3776,
+      "sha256": "a0bf8d8fa018c260aa1d9e05f30f100384cc0408b102ab150728cc443a990af3",
+      "bytes": 3832,
       "description": "TSA-T001: extensions. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16170,8 +16170,8 @@
     },
     {
       "file": "tsa-good-name.exe",
-      "sha256": "3929c01f130ebca04c451f978c590d392532c1831319c5f872592abbab5172d6",
-      "bytes": 3792,
+      "sha256": "3e6c3921fde26aa1587ec484d33e8675f78fe48a05666dddefeb71b0a9cecdc3",
+      "bytes": 3856,
       "description": "TSA-T004: the TSTInfo tsa field is a directoryName whose Name DER is the TSA certificate's subject. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16181,8 +16181,8 @@
     },
     {
       "file": "tsa-good-name-case.exe",
-      "sha256": "4f4cd597caeb890b45105b63fadcefe8d043517242284195d5013f746223c419",
-      "bytes": 3792,
+      "sha256": "66a7bba9f4b8ee48077a1559c601afa01e32e69b8047822f015be59cb681b91e",
+      "bytes": 3856,
       "description": "TSA-T004: the TSTInfo tsa field is a directoryName with the TSA certificate's subject CN in upper case and as a PrintableString (the certificate has a UTF8String): equal by CRL-041's name comparison only. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16192,8 +16192,8 @@
     },
     {
       "file": "tsa-good-san.exe",
-      "sha256": "27f02a85e7d4f62c39ea2417e850af5ae05202a2505d987742cc22b2b27d5f96",
-      "bytes": 3856,
+      "sha256": "12892e3e7df91384957cd8cd1be678dcb06f363a7e1c814240f8fc2f3e52014e",
+      "bytes": 3912,
       "description": "TSA-T004: the TSTInfo tsa field is the dNSName tsa.example.invalid, and the TSA certificate carries a subjectAltName with that dNSName. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16203,8 +16203,8 @@
     },
     {
       "file": "tsa-name-mismatch.exe",
-      "sha256": "8a32965696f0407612c66258aea8ec3e553fe1e9e602ef16f61e2d2a7eeda7a2",
-      "bytes": 3792,
+      "sha256": "569293323d17f873e7e82ab348c94222716df6ff1dba20fc2f29a266f5e07f22",
+      "bytes": 3856,
       "description": "TSA-T004: tsa-good-name.exe with the tsa directoryName CN=rssig other TSA, which is not the TSA certificate's subject. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16218,8 +16218,8 @@
     },
     {
       "file": "tsa-name-mismatch-oversized.exe",
-      "sha256": "34a0380909083e918b94e0bf5d0a989ea5f7e32b3d156b0dc7861b10e7fbda7d",
-      "bytes": 36568,
+      "sha256": "64465ceef1d925521bc3b717568e40977f9d7cc216da3e149588be3f5a124eee",
+      "bytes": 36624,
       "description": "LIMIT-T020: tsa-name-mismatch.exe with a tsa directoryName whose one commonName is 32,768 bytes of 'x', which is not the TSA certificate's subject. Parent and TSA signatures generated with deterministic public test keys; image unchanged. The tsa_name_mismatch failure (TSA-006, TSA-008) carries that name in hex, over 64 KiB, so the CLI replaces it with resource_limit_exceeded, resource failure_report_bytes, keeping original_code invalid_timestamp and original_stage timestamp (LIMIT-007). Expected exit 1.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16230,8 +16230,8 @@
     },
     {
       "file": "tsa-san-mismatch.exe",
-      "sha256": "830e9ed1e44780ca2cad5087c4f6047283f66c1b9db55ee529392ee30eece8d2",
-      "bytes": 3856,
+      "sha256": "56eed1c9e67538cda9dece8748ab9655c53d67f793f82c6dfd664f53044af25f",
+      "bytes": 3920,
       "description": "TSA-T004: tsa-good-san.exe with the tsa dNSName other.example.invalid, which is not in the TSA certificate's subjectAltName. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16243,8 +16243,8 @@
     },
     {
       "file": "tsa-name-mismatch-bad-signature.exe",
-      "sha256": "49191c0fd2b21db2420a3d1366744051d83f99490d4700b768fe1bcb3b7a3cd1",
-      "bytes": 3792,
+      "sha256": "671c5bcc936e9de9cf96cf7e7c79a6b72e0e66854d2b11a9d6b0e6ce93b2cd25",
+      "bytes": 3856,
       "description": "TSA-T004: tsa-name-mismatch.exe whose TSA signature covers the TSTInfo without its tsa field, so the token fails its own verification before its name is matched. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected content_digest_mismatch at cms, without the tsa_name_mismatch reason.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16255,8 +16255,8 @@
     },
     {
       "file": "tsa-duplicate-rfc.exe",
-      "sha256": "4a9c37103e7734ce126d402f6afe545f167ff902c4538103a4e21aaf84c3a99e",
-      "bytes": 4928,
+      "sha256": "be6367f60740fb16ef9865af1495ff3db77f5ddcc469b432104a96a115f039e2",
+      "bytes": 5040,
       "description": "TSA-T001: duplicate-rfc. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16280,8 +16280,8 @@
     },
     {
       "file": "tsa-duplicate-eku-rfc.exe",
-      "sha256": "e4a6cb7ab8ac0afc1666a8aefcde4666c34d5e713fb36cc67101924f004176e4",
-      "bytes": 4856,
+      "sha256": "5b15a8e6a9bd32a9a4457595586bead7dce843ae4c868c2b9503576f5da220d8",
+      "bytes": 4976,
       "description": "CMS-T003: two RFC 3161 timestamps on one signer whose TSA certificate has no EKU, so a verifier that judges the first token before counting reports invalid_eku. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16304,8 +16304,8 @@
     },
     {
       "file": "tsa-mixed.exe",
-      "sha256": "fd5c9cfa6d1740e88cf1d131f2c76b805b33fac5b2e738135bc5d469d0cc429e",
-      "bytes": 4000,
+      "sha256": "438f3561509f604853129943330f4b6a608bd4ed81b502e5abe400223d0cf8e4",
+      "bytes": 4056,
       "description": "TSA-T001: mixed. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16317,8 +16317,8 @@
     },
     {
       "file": "tsa-mixed-reverse.exe",
-      "sha256": "bc62cdcab2ee5476684337d08c2dd0a6572bf5811d49e401784736858b661d53",
-      "bytes": 4000,
+      "sha256": "a00edd3e21e2c6b145904cc318719235a73198ee07790acefe0abddaac6195a3",
+      "bytes": 4056,
       "description": "TSA-T001: mixed-reverse. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16329,8 +16329,8 @@
     },
     {
       "file": "tsa-aliases.exe",
-      "sha256": "941193824fac96604752ec3fe6783cd144cd756b48cef9d44541b9b3c66ea4d7",
-      "bytes": 4928,
+      "sha256": "826f2554511f3677e4cb739a348608398a82878818f57713f7c90784157cbb2a",
+      "bytes": 5048,
       "description": "TSA-T001: aliases. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16342,8 +16342,8 @@
     },
     {
       "file": "tsa-multi-value.exe",
-      "sha256": "40102d38f68ee87a25673112a69c23b766957cb7b90332d1f461c0a83eec72e3",
-      "bytes": 4904,
+      "sha256": "b2f88e7eaa21d5ea988803fc9f746bdcc807b21d3a613bdc7ed24c974c1607af",
+      "bytes": 5024,
       "description": "TSA-T001: multi-value. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_timestamp at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16354,8 +16354,8 @@
     },
     {
       "file": "tsa-eku-noncritical.exe",
-      "sha256": "956a3028782771a3e7a56c0702da9705d37b5545f01d2c56c638bf5ce777b154",
-      "bytes": 3752,
+      "sha256": "72e3cb7970c693b70a9a59f8b3f8221af7acb85c651454c3c59070a6e38b824d",
+      "bytes": 3816,
       "description": "TSA-T001: eku-noncritical. The TSA certificate's extKeyUsage holds only timeStamping and is not critical; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected to verify by default and invalid_eku at timestamp under --require-critical-tsa-eku (TSA-003).",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16368,8 +16368,8 @@
     },
     {
       "file": "tsa-malformed-ski.exe",
-      "sha256": "b9bbf77ca92cb03e7b72519e0887c99d178d290a9cc68c1acbe50fcc75b071e6",
-      "bytes": 3720,
+      "sha256": "4c35593dda9eccccaf71d57068218a44187588803585ebb57bb169881d08c80b",
+      "bytes": 3784,
       "description": "PATH-013: malformed-ski. The TSA certificate carries a noncritical subjectKeyIdentifier whose value is SEQUENCE { NULL }; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, where the report decodes no subjectKeyIdentifier and marks nothing undecoded.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16381,8 +16381,8 @@
     },
     {
       "file": "tsa-malformed-eku.exe",
-      "sha256": "7ad29d3eb1388283ebf54bfaeacd6997c36fc62602e3e44793f7c26fc11e77e1",
-      "bytes": 3744,
+      "sha256": "bf257c45475e1a57a806364c831722eed7908aa2cadb651235a8965d0b93fa40",
+      "bytes": 3808,
       "description": "PATH-013: malformed-eku. The TSA certificate's critical extKeyUsage keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in the certificate report.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16394,8 +16394,8 @@
     },
     {
       "file": "tsa-malformed-bc.exe",
-      "sha256": "95266744cafb05b001dd50c633708c5b7159bb73d63979517dc3de2258577b57",
-      "bytes": 3768,
+      "sha256": "9f96aba4cad003a93f68d7572ad3566ee19f3e678e7628444e1729518e292f67",
+      "bytes": 3824,
       "description": "PATH-013: malformed-bc. The TSA certificate's critical basicConstraints keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in the certificate report.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16407,8 +16407,8 @@
     },
     {
       "file": "tsa-malformed-ku.exe",
-      "sha256": "0ce3996a8f82bf769702cb7b8a626eeb9fd0cabccd1bf0b5625ebb909dd26a38",
-      "bytes": 3760,
+      "sha256": "85119779dc0013e5398d9b7146e70e50cc75224b7d3c4772bfdfe9e00d5ffbf5",
+      "bytes": 3816,
       "description": "PATH-013: malformed-ku. The TSA certificate's critical keyUsage keeps its place and flag but its value is SEQUENCE { NULL }, which does not decode as that extension; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (malformed_extension); verified under --integrity-only, with the extension marked undecoded in the certificate report.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16433,8 +16433,8 @@
     },
     {
       "file": "tsa-repeated-ski.exe",
-      "sha256": "0c51d0891412840b72b373f8c6e4f5d736397cfe181184d5f278f31a3fd52710",
-      "bytes": 3832,
+      "sha256": "7a9fa7ff1621b5da08a9ad96b283c4d1c55f47df1f54df9a1bfb5de0986afac4",
+      "bytes": 3888,
       "description": "PATH-014: repeated-ski. The TSA certificate carries its subjectKeyIdentifier extension twice, each instance well formed; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (repeated_extension).",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16445,8 +16445,8 @@
     },
     {
       "file": "tsa-critical-sct.exe",
-      "sha256": "8c28fb94ab014fe7a75c08802ad86d9e2f5af176f9c8b2f97aedae57b49bcc2b",
-      "bytes": 3912,
+      "sha256": "3413c4ee857e68f603a58f03f904fadfb5606e5d118b28ac7953ad419f77d690",
+      "bytes": 3968,
       "description": "PATH-006: critical-sct. The TSA certificate carries a critical signedCertificateTimestampList (1.3.6.1.4.1.11129.2.4.2) holding one well-formed SCT, which rssig does not process; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (unknown_critical_extension); verified under --integrity-only, which builds no path.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16471,8 +16471,8 @@
     },
     {
       "file": "tsa-critical-sct-eku-missing.exe",
-      "sha256": "ed828148f89447463aa57264e633e4eab4284a03fd26482911b43a890538515b",
-      "bytes": 3864,
+      "sha256": "753981eca3f767bdb90f18017bd8c96d31721d0f0efefb3122d10c40117b3665",
+      "bytes": 3920,
       "description": "PATH-006: critical-sct-eku-missing. The TSA certificate carries a critical signedCertificateTimestampList (1.3.6.1.4.1.11129.2.4.2) holding one well-formed SCT and no extKeyUsage; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (unknown_critical_extension), judged before TSA-003's invalid_eku.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16483,8 +16483,8 @@
     },
     {
       "file": "tsa-eku-mixed.exe",
-      "sha256": "0302def880b576794559181d8fe9f98028330c21ce24ded1f3a414408e3f036f",
-      "bytes": 3784,
+      "sha256": "4736aa3e16a10ff3535dd2a4a82418752186ae7df187db6fb98ae6e4bd74b9c9",
+      "bytes": 3848,
       "description": "TSA-T001: eku-mixed. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_eku at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16496,8 +16496,8 @@
     },
     {
       "file": "tsa-eku-mixed-noncritical.exe",
-      "sha256": "788787dd97a45708bd494678b349958bf284177d1ceac6a752d3308113ff00d8",
-      "bytes": 3776,
+      "sha256": "d00304b748a304a946fff95b1fdbd7c89e64ab5e42cd1f431b7bea15ec5ea57e",
+      "bytes": 3832,
       "description": "TSA-T008: eku-mixed-noncritical. The TSA certificate's extKeyUsage holds timeStamping and codeSigning and is not critical; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_eku at timestamp by default and under --require-critical-tsa-eku (TSA-003).",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16510,8 +16510,8 @@
     },
     {
       "file": "tsa-eku-missing.exe",
-      "sha256": "18c94a5ca47b74a58e7e8fb8a2d72b1ac2c799056a6ef9435d8362223553e0ca",
-      "bytes": 3712,
+      "sha256": "031d60b3b7fe9c1e8dde7d3514e60d61b0247f309850e830229bbb26cea65c82",
+      "bytes": 3776,
       "description": "TSA-T001: eku-missing. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_eku at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16523,8 +16523,8 @@
     },
     {
       "file": "tsa-key-usage.exe",
-      "sha256": "173d233ae423dd248d9fd63c9ce82d2fbf8baa82d14b38c6825160d1619f2193",
-      "bytes": 3760,
+      "sha256": "5ff76fdcaacbd48324f00323fa189507deafab4d04e2821cbb5bec47eb24448d",
+      "bytes": 3824,
       "description": "TSA-T001: key-usage. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected invalid_key_usage at certificate.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16536,8 +16536,8 @@
     },
     {
       "file": "tsa-substitution.exe",
-      "sha256": "93bd1aa355e145a2682847b41d5899fc06096f272a08b275c9167250ec5b4c8b",
-      "bytes": 3760,
+      "sha256": "ee3929f251d4061598abfdd3d84e6a067b4604eb83416b1a490545291503e90d",
+      "bytes": 3824,
       "description": "TSA-T001: substitution. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected timestamp_imprint_mismatch at timestamp.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16638,8 +16638,8 @@
     },
     {
       "file": "tsa-good.exe",
-      "sha256": "5e7a2e5696619a50e2262033879dfe7e6e0bf17bf3753d8ac4501200fc639276",
-      "bytes": 3760,
+      "sha256": "c22f7d7be3991cdd71227460d30688ff7ae00e6364443e03a5da048c2831e67d",
+      "bytes": 3824,
       "description": "TSA-T001: good. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16655,8 +16655,8 @@
     },
     {
       "file": "tsa-good-optional.exe",
-      "sha256": "18029100cbab367201d39a36a99e0f5119877b07ea93e8a1d6147a107b3a5a9f",
-      "bytes": 3776,
+      "sha256": "7eab5d184667b033e74121ce059d5a41e8dbcda24652c0f78159cc6ae9c20125",
+      "bytes": 3840,
       "description": "TSA-T001: good-optional. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -16678,8 +16678,8 @@
     },
     {
       "file": "time-expired-timestamped.exe",
-      "sha256": "677b59d145c14375aa9913417b98b66b90b7da41d637723f86d7d7cb6013891a",
-      "bytes": 3768,
+      "sha256": "992d3d52f8c9ed0b412a9eaf535b44c1d4ee556fe9c436b07f2b3b280af4e7b4",
+      "bytes": 3832,
       "description": "TIME-T001: Signer expired before validation time; RFC 3161 timestamp inside its validity. Deterministic public test keys; image unchanged. Expected trusted success validated at the timestamp time.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16692,8 +16692,8 @@
     },
     {
       "file": "time-lifetime-expired.exe",
-      "sha256": "ed50dfad8b31980592eb02e960359ad5b17e3f071747c756512e16c2ffaf6dc3",
-      "bytes": 3784,
+      "sha256": "9d05ab28eaa8a119e532fffd5adc1b6329153678bc47685c5c14b5667c047a4d",
+      "bytes": 3840,
       "description": "TIME-T001: Same expired signer and RFC 3161 timestamp, plus lifetime-signing EKU. Deterministic public test keys; image unchanged. Expected certificate_expired at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16742,8 +16742,8 @@
     },
     {
       "file": "time-lifetime-valid.exe",
-      "sha256": "d2bed667a3d6a364368f018d09353c60a8b7f7c39acf3b41a74b379a828fcb74",
-      "bytes": 3776,
+      "sha256": "271ac63d07362d5222fc1afbb08cfadefcaa3186bb6b4ccc7a771802988e29d3",
+      "bytes": 3840,
       "description": "TIME-T001: Lifetime-signing signer whose notAfter equals the pinned validation time; RFC 3161 timestamp. Deterministic public test keys; image unchanged. Expected trusted success validated at the validation time; certificate_expired one second later.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16754,8 +16754,8 @@
     },
     {
       "file": "time-lifetime-before-not-before.exe",
-      "sha256": "37eba1f7e6ace64919cce582c47dd89f2ad3d7f2bda34830755b66a45cfc50ec",
-      "bytes": 3792,
+      "sha256": "c96cf1337c6ad79691d807ec8fa502ab9dcb815b068bf86efb8b7a90bbd0248d",
+      "bytes": 3848,
       "description": "TIME-T001: Lifetime-signing signer whose notBefore follows the RFC 3161 timestamp; time-timestamp-before-not-before.exe is the same without the EKU. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16768,8 +16768,8 @@
     },
     {
       "file": "time-lifetime-before-not-before-critical-extension.exe",
-      "sha256": "c64dba670a0c64d9c522f28f9bc4d6550ed048d383b3e458907f3ab641ac2c42",
-      "bytes": 3824,
+      "sha256": "ccf1b80e1b777d06049521033bf36c8b69257d4b6eab16846bc193a179b647cf",
+      "bytes": 3888,
       "description": "PATH-006: the lifetime-signing signer of time-lifetime-before-not-before.exe, whose notBefore follows the RFC 3161 timestamp, with the critical unfamiliar extension 1.2.3.4.5 added. Deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (unknown_critical_extension), judged before the lifetime signing-time check.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16779,8 +16779,8 @@
     },
     {
       "file": "time-timestamp-before-not-before.exe",
-      "sha256": "09d505494db30a4abad0d860bb1d6315af8c1e57e1120b1892bdbbe6965309ff",
-      "bytes": 3776,
+      "sha256": "52d8bca1a4a666c36c06c9f9cfcbb8444f64a1144c1d9a73160d41f7f4142d06",
+      "bytes": 3840,
       "description": "TIME-T001: Signer whose notBefore follows the RFC 3161 timestamp, without lifetime signing. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16805,8 +16805,8 @@
     },
     {
       "file": "time-lifetime-intermediate-rollover.exe",
-      "sha256": "8ea17e333062109ec9ee850364314ca5daf8a6cce91c9094d6a7b771b7dc8bf6",
-      "bytes": 4600,
+      "sha256": "567fd01f43ca74239cf2ce61dd62357c85f80aeb1fc9937b70f0a0ab08ff4fe0",
+      "bytes": 4656,
       "description": "TIME-T001: Lifetime-signing signer with two same-subject/key intermediates; the first embedded is issued after the RFC 3161 time. Deterministic public test keys; image unchanged. Expected success through the second intermediate with revocation disabled.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16820,8 +16820,8 @@
     },
     {
       "file": "time-lifetime-intermediate-late.exe",
-      "sha256": "37cb5c382ec2c0c588a1f4706306c6894e6da536f0fe02e87f1107d23b15dfe8",
-      "bytes": 4200,
+      "sha256": "2845a3036469155448532ba1cdec43ac1b0d807af4b9553340d064864c93bcf6",
+      "bytes": 4256,
       "description": "TIME-T001: Same signer with only the intermediate issued after the RFC 3161 time. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16836,8 +16836,8 @@
     },
     {
       "file": "time-leaf-not-after-exact.exe",
-      "sha256": "cb4d85b10f26140fa94e538640129107f3162f23ed860574ecb5cb6e04aaea4c",
-      "bytes": 3768,
+      "sha256": "29e67cf9c6513985eb95c7a2c7dfd8232bdff4acb40935fafdc500000b8b72b6",
+      "bytes": 3832,
       "description": "TIME-T001: RFC 3161 time equals signer notAfter at whole seconds. Deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16847,8 +16847,8 @@
     },
     {
       "file": "time-leaf-not-after-fraction.exe",
-      "sha256": "3b0e0eb7a5c66b53bbb504a9348fc8a590d0df93ddab8b1b01d147b0d574b950",
-      "bytes": 3776,
+      "sha256": "84f9b97f78d5f9b1139dc274663d8fcd93bf6fecf3b60fc79b38dfb0489a9063",
+      "bytes": 3840,
       "description": "TIME-T001: RFC 3161 time is signer notAfter plus .5 seconds. Deterministic public test keys; image unchanged. Expected certificate_expired at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16859,8 +16859,8 @@
     },
     {
       "file": "time-leaf-not-before-fraction-inside.exe",
-      "sha256": "97baed290ce47382a0e14ba4d3bbc7b9b2f18586edab7d4eec0abc0773e844f0",
-      "bytes": 3784,
+      "sha256": "0f464a280418eb18ec2c46252ceef497f82c7e085459ca13e424a6e82f101e9d",
+      "bytes": 3848,
       "description": "TIME-T001: RFC 3161 time is signer notBefore plus .5 seconds. Deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16870,8 +16870,8 @@
     },
     {
       "file": "time-leaf-not-before-fraction-early.exe",
-      "sha256": "818e0fc0e457774775d20c0fed9c3be7f0ab5f3e546a1aee948ae29e005fd745",
-      "bytes": 3784,
+      "sha256": "c8053e1196513da454686a611ce00fdba5e03b5be6681b71fb96de5a35a81e47",
+      "bytes": 3848,
       "description": "TIME-T001: RFC 3161 time is .5 seconds before signer notBefore. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16882,8 +16882,8 @@
     },
     {
       "file": "time-intermediate-not-after-exact.exe",
-      "sha256": "41feb341cd89d93c620e502a6ad4c8b76d829ee26a934681156fe6697d8a567e",
-      "bytes": 4192,
+      "sha256": "7c6191f0e7bde633cdf341af364586a2c06a35f87cfb04f13bc7dc2b5e891541",
+      "bytes": 4248,
       "description": "TIME-T001: Root-issued intermediate; RFC 3161 time equals intermediate notAfter. Deterministic public test keys; image unchanged. Expected success with revocation disabled.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16893,8 +16893,8 @@
     },
     {
       "file": "time-intermediate-not-after-fraction.exe",
-      "sha256": "4fa93658b3090843b468de5ccba385a2dcda6ab5c07b13674f7b90081bdec985",
-      "bytes": 4192,
+      "sha256": "130f8b0a75b4244e7dd5816731b8479e692aaaa24d4240a7598666cc69fd5add",
+      "bytes": 4256,
       "description": "TIME-T001: RFC 3161 time is intermediate notAfter plus .5 seconds. Deterministic public test keys; image unchanged. Expected certificate_expired at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16907,8 +16907,8 @@
     },
     {
       "file": "time-intermediate-expired.exe",
-      "sha256": "23a86a6e969bfa821ac13c1547a9e808bc485e3678dd361890142ca01020c386",
-      "bytes": 4176,
+      "sha256": "87dd03cf73ebf7075dd4b340aca9ef7d12310a7cb5bf542b4f2d2ad831bb884f",
+      "bytes": 4240,
       "description": "TIME-T001: RFC 3161 time is one second after intermediate notAfter. Deterministic public test keys; image unchanged. Expected certificate_expired at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16919,8 +16919,8 @@
     },
     {
       "file": "time-intermediate-not-before-fraction-inside.exe",
-      "sha256": "237653f975567e122649d975acb75a43edf3a94150ed8a8d7dec0279d73a9df1",
-      "bytes": 4200,
+      "sha256": "75043a670d34f577af17b73da65cdf8c7d4f3fe054d4e699218f690cc94951ed",
+      "bytes": 4256,
       "description": "TIME-T001: RFC 3161 time is intermediate notBefore plus .5 seconds. Deterministic public test keys; image unchanged. Expected success with revocation disabled.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16930,8 +16930,8 @@
     },
     {
       "file": "time-intermediate-not-before-fraction-early.exe",
-      "sha256": "408dd3b3d2f85cebbfc274caa68a258529342e463b8a54d7da4fe16b548984ef",
-      "bytes": 4200,
+      "sha256": "e2f6c232c49b91b31bafb48e06a30f5d25d990908b5e7db692741a66ce38b3c0",
+      "bytes": 4256,
       "description": "TIME-T001: RFC 3161 time is .5 seconds before intermediate notBefore. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16942,8 +16942,8 @@
     },
     {
       "file": "time-intermediate-not-after-fraction-rollover.exe",
-      "sha256": "1bf345d643549df89bb278b09fee0d2f8f6b48f4e9c3a727459441f83427b30a",
-      "bytes": 4600,
+      "sha256": "1751cf1f79883f9497a4a68008d4a6df4ac2a02ad255ad76be019c424db08583",
+      "bytes": 4664,
       "description": "TIME-T005: RFC 3161 time is the first embedded intermediate's notAfter plus .5 seconds; a second intermediate with the same subject and key is valid then. Deterministic public test keys; image unchanged. Expected valid through the second intermediate.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16955,8 +16955,8 @@
     },
     {
       "file": "time-intermediate-rollover-not-after-fraction.exe",
-      "sha256": "d28e67d57508687a16dba754a6788002e9d670d095e0a491b23642ec4185b0a3",
-      "bytes": 4600,
+      "sha256": "2a5192403fa58cc282ca9f3a5694aa9e318f404a23fda2eec597eb9f458f1aa8",
+      "bytes": 4664,
       "description": "TIME-T005: as time-intermediate-not-after-fraction-rollover.exe with the valid intermediate embedded first. Deterministic public test keys; image unchanged. Expected valid.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16966,8 +16966,8 @@
     },
     {
       "file": "time-rdp-intermediate-not-after-fraction.rdp",
-      "sha256": "72dd60d0e0bd3175b9db5e906f808f004c9fa9fd93f28e243de6df4e77261f0c",
-      "bytes": 4186,
+      "sha256": "b338d61117b8d1536a81ebf4bead37932ffff5dd556698032252953bb9d44701",
+      "bytes": 4266,
       "description": "TIME-T005: RDP signed settings whose RFC 3161 time is the only intermediate's notAfter plus .5 seconds. Deterministic public test keys. Expected certificate_expired at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16978,8 +16978,8 @@
     },
     {
       "file": "time-rdp-intermediate-not-after-fraction-rollover.rdp",
-      "sha256": "7de919ceb8a3aa07773b1798cb56842f307ff8be9a9a2cf227325bd77ea54f00",
-      "bytes": 4730,
+      "sha256": "af930f4be49aec75f4073b5b99c49558b362a33d0ba6f67538f37ba0999fc048",
+      "bytes": 4810,
       "description": "TIME-T005: RDP signed settings whose RFC 3161 time is the first embedded intermediate's notAfter plus .5 seconds; a second same-key intermediate is valid then. Deterministic public test keys. Expected valid through the second intermediate.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -16989,8 +16989,8 @@
     },
     {
       "file": "time-tsa-intermediate-not-after-fraction.exe",
-      "sha256": "a60a76120dcdaf93f54936f795d3656dd4fa824c3ca95ce4863744e55be46578",
-      "bytes": 4608,
+      "sha256": "6dbd342e674accb1e338be5f6d3a780402b295d7c47fda86e60edb929650b179",
+      "bytes": 4672,
       "description": "TIME-T005: RFC 3161 time is the TSA's only intermediate's notAfter plus .5 seconds. Deterministic public test keys; image unchanged. Expected certificate_expired at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17001,8 +17001,8 @@
     },
     {
       "file": "time-tsa-intermediate-not-after-fraction-rollover.exe",
-      "sha256": "54b0bd45970221f1efb5048be75a1e1c07bc4a95e5624b5dd57a80f01295638e",
-      "bytes": 5424,
+      "sha256": "6b4f3d07d068af940f75ed04c655d5a66c4ebb3b3b39fd83e3ea4edd418b70b7",
+      "bytes": 5480,
       "description": "TIME-T005: RFC 3161 time is the TSA's first embedded intermediate's notAfter plus .5 seconds; a second same-key TSA intermediate is valid then. Deterministic public test keys; image unchanged. Expected valid through the second intermediate.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17012,8 +17012,8 @@
     },
     {
       "file": "time-root-not-after-fraction.exe",
-      "sha256": "bff6c0c6d417011d509e12f505c0f506d99a15af128e428cb32064b0f030e1f9",
-      "bytes": 4600,
+      "sha256": "27d24b8e486af0208dcdcebd15fbb2725ba7fd3ce269e5678ef2755a945b5d8f",
+      "bytes": 4664,
       "description": "TIME-T005: RFC 3161 time is the configured root's notAfter plus .5 seconds; the signer, the TSA and the TSA's intermediate outlive the root. Deterministic public test keys; image unchanged. Expected valid at validation time 1800010001: a configured anchor is not checked against the fraction.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17023,8 +17023,8 @@
     },
     {
       "file": "time-chain-ca-usage-not-after-fraction.exe",
-      "sha256": "db373f64b8ba35b6af2c6858cceaf7a0287ba605e5712133f40d3a7ccd35bc7d",
-      "bytes": 4608,
+      "sha256": "b97f47366f58a113e6f089c687b526e2a7aeb09f6f624b59a6cf0de3c05af5d8",
+      "bytes": 4664,
       "description": "TIME-T005: one path of two intermediates; the leaf's issuer lacks keyCertSign and that issuer's own issuer has notAfter equal to the RFC 3161 time's whole second (fraction .5). Deterministic public test keys; image unchanged. Expected invalid_key_usage at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17034,8 +17034,8 @@
     },
     {
       "file": "time-chain-not-after-fraction-ca-usage.exe",
-      "sha256": "42f75b8dc15bdc06877ee82356c9c113159af3915f598887d28aa1ffd5ad0a5d",
-      "bytes": 4608,
+      "sha256": "ce57507c979ce6922cc65bd27bb23affec4c982c8812a2e479b07177d7617eb2",
+      "bytes": 4664,
       "description": "TIME-T005: one path of two intermediates; the leaf's issuer has notAfter equal to the RFC 3161 time's whole second (fraction .5) and that issuer's own issuer lacks keyCertSign. Deterministic public test keys; image unchanged. Expected invalid_key_usage at certificate_chain.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17045,8 +17045,8 @@
     },
     {
       "file": "time-intermediate-expired-then-not-after-fraction.exe",
-      "sha256": "904f5270b20d95eeb1b6ac45738a393948e62f7b51a033136c384e40f7257b53",
-      "bytes": 4600,
+      "sha256": "8a82b05df14d33e8329329462c3d28e622e5c9b5fa29d3cbc2dcee736561d5a1",
+      "bytes": 4664,
       "description": "TIME-T005: two intermediates with one subject and key; the first embedded expired before the RFC 3161 time's whole second, the second has notAfter equal to that second (fraction .5). Deterministic public test keys; image unchanged. Expected certificate_expired at certificate_chain naming the second.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17070,8 +17070,8 @@
     },
     {
       "file": "time-lifetime-intermediate-late-ca-usage.exe",
-      "sha256": "2fe4740ce7bf4639d258e9b343d726f4e7f71f524eb09f4de72b54984cc8067f",
-      "bytes": 4600,
+      "sha256": "0bea6ac2f9c7f9e0da1bf431e1ea2dcd83486ddb45324da5a2345aaac7cf461c",
+      "bytes": 4664,
       "description": "TIME-T001: Lifetime-signing signer with two same-subject/key intermediates: first issued after the RFC 3161 time, second valid at signing but lacking keyCertSign. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the late intermediate.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17082,8 +17082,8 @@
     },
     {
       "file": "time-lifetime-intermediate-ca-usage-late.exe",
-      "sha256": "f762f74f73b3485c3e044bbaf36248decd675b859735036c8f3cc67b58d2c4d8",
-      "bytes": 4608,
+      "sha256": "11d357477877f3e4ce3372f49aebf0ecf464bd0d3e54798dc800d2f8b7e73eca",
+      "bytes": 4664,
       "description": "TIME-T001: Same as time-009-lifetime-intermediate-late-ca-usage with the intermediates embedded in reverse order. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the late intermediate.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17094,8 +17094,8 @@
     },
     {
       "file": "time-lifetime-chain-ca-usage-late.exe",
-      "sha256": "75a41d3634aad0115bacaddf965bdf97b113639cd8cfccce8d530d3ffab275f1",
-      "bytes": 4616,
+      "sha256": "a1c78a1d1240ad32cc5d72fa7b01b4e9eef2c8eddd28ac298d7bd99472f72596",
+      "bytes": 4672,
       "description": "TIME-T001: Lifetime-signing signer on one path leaf <- intermediate 0 (lacks keyCertSign) <- intermediate 1 (issued after the RFC 3161 time) <- root. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the late intermediate.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17105,8 +17105,8 @@
     },
     {
       "file": "time-lifetime-chain-late-ca-usage.exe",
-      "sha256": "718aa31ca41474588eb813d4ad00080431ddae8a3ca71386b6c6f337302297ff",
-      "bytes": 4608,
+      "sha256": "88c2fd415aa6307a5bc1803c306811ed5062009597ce69c7d9a332f8014ca4d0",
+      "bytes": 4672,
       "description": "TIME-T001: Same defects on one path with their positions swapped: intermediate 0 issued after the RFC 3161 time, intermediate 1 lacking keyCertSign. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the late intermediate.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17116,8 +17116,8 @@
     },
     {
       "file": "time-nested-expired-timestamped.exe",
-      "sha256": "dd3d7be736e79dc6fc4fe85af3220cd9be768001599a65300649e935c4805bf5",
-      "bytes": 4944,
+      "sha256": "faefa8473423d8ee707098dbae587b0c8274c52100091b479ae22b3f722d0a26",
+      "bytes": 5008,
       "description": "TIME-T001: Ordinary publisher primary signature with a nested signature by a signer expired before validation time; RFC 3161 timestamp inside its validity. Expected trusted success, nested signer validated at the timestamp time. Deterministic public test keys.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17127,8 +17127,8 @@
     },
     {
       "file": "time-lifetime-nested-expired.exe",
-      "sha256": "d42fa6da72528cda923f7083911c5e84c3ad4cc74034e01f915e24bcbb1e509b",
-      "bytes": 4960,
+      "sha256": "f94d0801b19cea5e4211914f8159de71f2a80ae4ac362df8b438bfb24fdeebc0",
+      "bytes": 5016,
       "description": "TIME-T001: Same nested expired signer and RFC 3161 timestamp, plus lifetime-signing EKU. Expected certificate_expired at certificate_chain. Deterministic public test keys.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17139,8 +17139,8 @@
     },
     {
       "file": "time-rdp-expired-timestamped.rdp",
-      "sha256": "dc6eb9b35cc50a656a0a4ca6c5094f6294ad08b0a3006a42025ae3aac2f8ff84",
-      "bytes": 3622,
+      "sha256": "6149fd30c8e51d93940bdebcc6c54c5fe8d27e444fcf57531700152c87708f05",
+      "bytes": 3706,
       "description": "TIME-T001: Inert RDP settings with a direct signature by a signer expired before validation time; RFC 3161 timestamp inside its validity. Never open in an RDP client. Expected trusted success validated at the timestamp time. Deterministic public test keys.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17150,8 +17150,8 @@
     },
     {
       "file": "time-lifetime-rdp-expired.rdp",
-      "sha256": "0b58cb9aab6342ecb3822f2e2be352f82bfae2c70ef1ea49d74ad5ee0f6d91f5",
-      "bytes": 3638,
+      "sha256": "77a9270163804e89e1a0638f72ba8b268a3a36654f3a81c0a333ead5e9d9883a",
+      "bytes": 3722,
       "description": "TIME-T001: Same RDP settings, expired signer and RFC 3161 timestamp, plus lifetime-signing EKU. Never open in an RDP client. Expected certificate_expired at certificate_chain. Deterministic public test keys.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17606,8 +17606,8 @@
     },
     {
       "file": "time-lifetime-leaf-not-before-exact.exe",
-      "sha256": "efd6cf784b4781a0221ae8d9f14529707df08108d997fa0fcc4db7beea57f536",
-      "bytes": 3792,
+      "sha256": "c58dffbf71d8b4d1df1a4796cee4fe669df0afad79dc861614423e6ea346cf1e",
+      "bytes": 3856,
       "description": "TIME-T001: Lifetime-signing signer whose notBefore equals the RFC 3161 time. Expected trusted success validated at the validation time. Deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17617,8 +17617,8 @@
     },
     {
       "file": "time-lifetime-leaf-not-before-early.exe",
-      "sha256": "2a3680de82a5977b78aaf1d4342b9b7979b171725ea37313d6cc284a83aff729",
-      "bytes": 3792,
+      "sha256": "f14af38249991935f59614a7ac3027cfc971eedab59efe0cf904d75879c9458a",
+      "bytes": 3856,
       "description": "TIME-T001: Lifetime-signing signer whose notBefore is one second after the RFC 3161 time. Expected certificate_not_yet_valid at certificate_chain. Deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17629,8 +17629,8 @@
     },
     {
       "file": "time-lifetime-intermediate-not-before-exact.exe",
-      "sha256": "8207dc34e5ac2413d0c521e647372ba3d16cc36a8375958aa19225368bf53301",
-      "bytes": 4208,
+      "sha256": "edf039896056c6219bc9d2edcf6e73c408ccece32899a8884fa16648e9065472",
+      "bytes": 4272,
       "description": "TIME-T001: Lifetime-signing signer whose intermediate notBefore equals the RFC 3161 time. Expected trusted success with CRLs from the root and the intermediate. Deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17640,8 +17640,8 @@
     },
     {
       "file": "time-lifetime-intermediate-not-before-early.exe",
-      "sha256": "46fd4b0489ec021ce05deb09261a2eca4259c719c3040d9fd09e8e986d00b311",
-      "bytes": 4208,
+      "sha256": "c33c423afd6aa2362de633d19969b903d9fd48698366b28f47c4f68f00b7ee59",
+      "bytes": 4272,
       "description": "TIME-T001: Lifetime-signing signer whose intermediate notBefore is one second after the RFC 3161 time. Expected certificate_not_yet_valid at certificate_chain naming the intermediate. Deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17652,8 +17652,8 @@
     },
     {
       "file": "time-lifetime-leaf-late-intermediate.exe",
-      "sha256": "d3b1b71fd215dc6500d2c38ab9c64055f7b427044c52e628520dc143705f921e",
-      "bytes": 4200,
+      "sha256": "fddb8365be042c100fe9fbb8dc0e05f3895d084de5a8e2162ebf266fdbcae50a",
+      "bytes": 4264,
       "description": "TIME-T008: Lifetime-signing signer whose notBefore follows the RFC 3161 timestamp, issued by an embedded intermediate valid at both times. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the leaf, before the path's revocation status.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17664,8 +17664,8 @@
     },
     {
       "file": "time-lifetime-leaf-late-unknown-issuer.exe",
-      "sha256": "6c2102f98557168f5e1499e49b6a5fb9e43f5fb3bfeff4bce3d94eb7ba5a31c6",
-      "bytes": 3808,
+      "sha256": "87b4a4fe408179992a113fe30204346fe6073a0e658ef4b22fa72764d6ffb0c4",
+      "bytes": 3864,
       "description": "TIME-T008: The same signer with its intermediate left out of the file, so its issuer is unknown. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the leaf, not untrusted_root.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17675,8 +17675,8 @@
     },
     {
       "file": "time-lifetime-wrongly-signed-intermediate-late.exe",
-      "sha256": "07fe1edc8a77c4e9a4f2356c421aefcf53d9f2b7ea8b48de5a09815f5237af96",
-      "bytes": 4608,
+      "sha256": "4029cdd12753c80005a238884cd72723e2f207ac12b6c50848919725044bec1c",
+      "bytes": 4672,
       "description": "TIME-T008: Lifetime-signing signer with two same-subject/key intermediates: first valid at signing but signed by a key that is not the root's, second issued after the RFC 3161 time. Deterministic public test keys; image unchanged. Expected certificate_not_yet_valid at certificate_chain naming the late intermediate.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -17687,8 +17687,8 @@
     },
     {
       "file": "time-lifetime-self-issued-rollover.exe",
-      "sha256": "579eabf930c0b90ec0ce536414dae8a1be2a52dcedcf197dee6a757927fc8087",
-      "bytes": 4192,
+      "sha256": "d4926eada05fde2cce701d91629ebe6ed69c11660e307674dcf1408343524374",
+      "bytes": 4248,
       "description": "TIME-T014: Lifetime-signing signer under a self-issued rollover certificate (the root's name, another key, issued by the root), RFC 3161 timestamp. Deterministic public test keys; image unchanged. Verifies without revocation; with time-root.crl and time-self-issued-rollover.crl, which name no key, certificate_chain_invalid (ambiguous_issuer_keys, CRL-008) with lifetime_signing and signing_time.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -20553,8 +20553,8 @@
     },
     {
       "file": "time-tsa-ca-critical-policies-cps.exe",
-      "sha256": "e270ce2cbbdf9af746f923b44c6593583eb5077c7332bf26519093c4ca45cf57",
-      "bytes": 4776,
+      "sha256": "41c11f257ea1a2dea76a84413eead9251ac42dde6be09b8d2686f59e6c29cbe3",
+      "bytes": 4840,
       "description": "PATH-T039: RFC 3161 timestamped inert PE; the TSA's issuing intermediate, shaped like Microsoft Time-Stamp PCA 2010, has a critical certificatePolicies holding 1.3.6.1.4.1.311.46.3 with a CPS qualifier. Deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -20612,8 +20612,8 @@
     },
     {
       "file": "time-tsa-ca-critical-policies-malformed.exe",
-      "sha256": "26deadfad1ccfc56b5514407c8898492ef5a0809c6bd1774d25a13d9738529b8",
-      "bytes": 4640,
+      "sha256": "99c9934103ccb61ecb926c054a2d3f8846f4bbde754b89ef07bff4d159af987f",
+      "bytes": 4704,
       "description": "PATH-T039: RFC 3161 timestamped inert PE; as time-tsa-ca-critical-policies-cps, the certificatePolicies SEQUENCE { NULL }. Deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -20623,8 +20623,8 @@
     },
     {
       "file": "time-tsa-ca-critical-policies-bad-qualifier.exe",
-      "sha256": "d197f076e79802e7e56f990cf83de2ae2291a402baa71903ec3434344885f406",
-      "bytes": 4680,
+      "sha256": "53739818967d3d1df3f77e72b7376be4d758ad6b574eef179d2ba8c3e0a45248",
+      "bytes": 4744,
       "description": "PATH-T039: RFC 3161 timestamped inert PE; as time-tsa-ca-critical-policies-cps, the qualifier an INTEGER. Deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -20634,8 +20634,8 @@
     },
     {
       "file": "time-tsa-ca-critical-policies-repeated.exe",
-      "sha256": "e6ee90b623a510ad9e8fd0b1bf27fa49c8091bd1b34a710f2f55a3ec85dbb6e2",
-      "bytes": 4928,
+      "sha256": "aadad567c859f01573e76163152d457b5e0de346ad62977e5c05acb7f72bd453",
+      "bytes": 4984,
       "description": "PATH-T042: RFC 3161 timestamped inert PE; as time-tsa-ca-critical-policies-cps, the certificatePolicies names its policy, with its CPS qualifier, twice. Deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/validation_time.rs::regenerate_time_fixtures",
       "license": "Apache-2.0",
@@ -21647,8 +21647,8 @@
     },
     {
       "file": "tsa-good-name-universal.exe",
-      "sha256": "850d969d12592ca9ef784d002d780c4231351576b766891b83c39df30fdf9cd3",
-      "bytes": 3840,
+      "sha256": "528a76ee45a0219b4b66afcba730b3b6f26645de256b9b1c1463b9c6336db846",
+      "bytes": 3896,
       "description": "PATH-034, TSA-006: the TSTInfo tsa field is a directoryName with the TSA certificate's subject CN as a UCS-4 UniversalString (the certificate has a UTF8String): equal by name comparison only. Parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected trusted success.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -21658,8 +21658,8 @@
     },
     {
       "file": "tsa-name-universal-mismatch.exe",
-      "sha256": "5db172dc80124b399d8d40a126922ff81fb531a9b6dc25769fb6f6bde9ad6f5d",
-      "bytes": 3840,
+      "sha256": "81779e4ca6fc060bc64f5382aa03bde7562f2385a2db67063c10559b6513a3f4",
+      "bytes": 3904,
       "description": "PATH-034, TSA-006: the TSTInfo tsa field is a directoryName with another CN written as a UCS-4 UniversalString: no match, so the token is rejected with details.reason tsa_name_mismatch. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -21923,8 +21923,8 @@
     },
     {
       "file": "limit-cms-objects-64.exe",
-      "sha256": "d208481cb39eec222fbbfc7564edadc441baf239d66737cfe3fbf068ccf7cef3",
-      "bytes": 63328,
+      "sha256": "479363007458589984a4db1dacf86a9c4734f3813c24290291b22f767e888258",
+      "bytes": 65216,
       "description": "Fixture of `reports` (LIMIT-003): a PE whose primary signature carries 31 nested signatures, all 32 the test publisher's over the same image, each with an RFC 3161 token by the test TSA that holds no certificates of its own: 64 reports, so the file verifies. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "license": "Apache-2.0",
@@ -21934,8 +21934,8 @@
     },
     {
       "file": "limit-cms-objects-65.exe",
-      "sha256": "b4295522e1b956e0ee742610b4402566af8641da2054edc2c0575800ce41c926",
-      "bytes": 65272,
+      "sha256": "1c70b5b9292ca4da16f52f9662d007eb64f0986f37eec7caa7f04723f306b9a3",
+      "bytes": 67224,
       "description": "Fixture of `reports` (LIMIT-003): limit-cms-objects-64.exe with one more nested signature, a PE whose primary signature carries 32 nested signatures, all 33 the test publisher's over the same image, each with an RFC 3161 token by the test TSA that holds no certificates of its own: a signature and its token are two reports, so 32 signatures are 64 and the 33rd signature's own is the 65th, refused. Deterministic public test-only keys; never execute, open in a client or install.",
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "paired_good": "limit-cms-objects-64.exe",
@@ -22776,8 +22776,8 @@
     },
     {
       "file": "tsa-name-non-ascii-space.exe",
-      "sha256": "f2d60ce2edc1fd6c21de82cc52e037e1e6351cab0e3edde50d314459f78302c5",
-      "bytes": 3792,
+      "sha256": "28fb09c5e49b60c91797cf3f03f64fb9a640a51d42bfaa5015334529cb2005c7",
+      "bytes": 3856,
       "description": "TSA-006 (CRL-T127): the TSTInfo tsa field is a directoryName whose CN is the TSA subject's text \"rssig test TSA\" with a no-break space (U+00A0) for its first space, as a UTF8String; rssig, like OpenSSL's X509_NAME_cmp, keeps it apart from the subject, so the token is rejected with details.reason tsa_name_mismatch. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -22787,8 +22787,8 @@
     },
     {
       "file": "tsa-name-utf8-not-utf8.exe",
-      "sha256": "fbc2af33faf107a514274e2ffbeba99da74b11d1e607735c1580a1d29ca8ba39",
-      "bytes": 3792,
+      "sha256": "0126174eb02f62332bf8da4ff3e30dac027f413382d67454d0a4178b17a6427f",
+      "bytes": 3856,
       "description": "PATH-040 (PATH-T057): the TSTInfo tsa field is a directoryName whose CN is the UTF8String \"rssig test TSA\" followed by byte FF, which is not UTF-8. OpenSSL refuses to read the name, and with it the TSTInfo; rssig refuses the token as invalid_timestamp. Parent and TSA signatures generated with deterministic public test keys; image unchanged.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
@@ -22958,8 +22958,8 @@
     },
     {
       "file": "bad-name-tsa-certificate-utf8-not-utf8.exe",
-      "sha256": "221604edca09f2df08b64e7d10759fd680d6917b1272944b3c5f7f5d600b85b6",
-      "bytes": 3760,
+      "sha256": "39e5544e86bcd40b370d31bca6487f093bd64f701e18d714278afd96d5565479",
+      "bytes": 3824,
       "description": "PATH-040 (PATH-T057): tsa-good.exe with the last byte of its TSA certificate's subject (the commonName \"rssig test TSA\", a UTF8String) written FF, which is not UTF-8, in the copy the timestamp token's own set holds only; the signature's set keeps its copy as it was. Same length, nothing else changed (the copy is outside the Authenticode digest and the token's signature). OpenSSL refuses to read the name, and with it the token; rssig refuses the token as invalid_timestamp when it verifies it, and parse, which reads every token's certificates, refuses the file as malformed_cms. Not re-signed: the certificate is refused before its signature is read.",
       "generator": "engine/src/tests/issuer_names.rs::regenerate_issuer_names_fixtures",
       "license": "Apache-2.0",
@@ -23087,8 +23087,8 @@
     },
     {
       "file": "alg-sha1-timestamp-imprint.exe",
-      "sha256": "b86c30c1a8f90d54107b21cf79284acaa44669689ac0bcb40328405c1d6f2969",
-      "bytes": 3992,
+      "sha256": "a6403a615e37a433620d49a7930966eadf4183fe464664076f0c7c316631a819",
+      "bytes": 4048,
       "description": "ALG-001 fixture: a SHA-256 PE signature whose RFC 3161 token's messageImprint is the SHA-1 digest of the signature value; its signer, the RSA test TSA (issued by the test root), digests with SHA-256. Verifies only with --allow-sha1. Every other check passes. Deterministic public test-only keys; never execute.",
       "generator": "engine/src/tests/sha1_digests.rs::regenerate_sha1_digest_fixtures",
       "license": "Apache-2.0",
@@ -23099,8 +23099,8 @@
     },
     {
       "file": "alg-sha1-timestamp-token-signer.exe",
-      "sha256": "c89f93d44d0a42ff69c7dba28ab7c295e1a2c1fe827936b9172d25dd84bb794b",
-      "bytes": 3984,
+      "sha256": "c4bc7f938f882e08420f021808657fd740cc0efadc934aab557c0fe143b6940d",
+      "bytes": 4040,
       "description": "ALG-001 fixture: a SHA-256 PE signature whose RFC 3161 token has a SHA-256 messageImprint and a signer, the RSA test TSA (issued by the test root), that digests with SHA-1, the algorithm the token's digestAlgorithms lists alone. Verifies only with --allow-sha1. Every other check passes. Deterministic public test-only keys; never execute.",
       "generator": "engine/src/tests/sha1_digests.rs::regenerate_sha1_digest_fixtures",
       "license": "Apache-2.0",
@@ -23135,8 +23135,8 @@
     },
     {
       "file": "alg-sha1-listed-by-timestamp-token.exe",
-      "sha256": "86d5895051c3e187bd62618c77c853129c2fb5b48ff02443c5a3163a743c928a",
-      "bytes": 4016,
+      "sha256": "6f93434916c365287d2ed86893dbf596a6c554d7287f20f66e33bb3193c4b741",
+      "bytes": 4072,
       "description": "ALG-001 fixture: a SHA-256 PE signature whose RFC 3161 token's digestAlgorithms lists SHA-1 beside SHA-256, which its messageImprint and its signer, the RSA test TSA (issued by the test root), both use. Verifies without --allow-sha1. Deterministic public test-only keys; never execute.",
       "generator": "engine/src/tests/sha1_digests.rs::regenerate_sha1_digest_fixtures",
       "license": "Apache-2.0",
@@ -23714,8 +23714,8 @@
     },
     {
       "file": "limit-certificate-name-in-token.msix",
-      "sha256": "417bdf5c8a99d1a2dd9ec9550c304ae6bda28b7efd266faf7428c8cc51724238",
-      "bytes": 4692,
+      "sha256": "47896cc62989bc0e30c7c03388f09c7e0e5b08b3129cc8a0c06d2de7a7593359",
+      "bytes": 4735,
       "description": "PATH-041 fixture. Signed MSIX package whose RFC 3161 token holds, beside the test TSA's, the certificate of limit-certificate-name-1048577.msix: resource_limit_exceeded, certificate_name_bytes, at cms. Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/certificate_limits.rs::regenerate_certificate_limit_fixtures",
       "paired_good": "limit-certificate-name-1048576.msix",
@@ -23726,8 +23726,8 @@
     },
     {
       "file": "good-rfc3161-token-unused-certificate.msix",
-      "sha256": "7b120b1bbf03bb3024deff10f97a2adbbfd12d779414c88944bf5a510cfa33a6",
-      "bytes": 3096,
+      "sha256": "bf36560bea035ddb65e93e3b93eff91c80dd0c24b02ce791a1b3267cb5c8412f",
+      "bytes": 3146,
       "description": "CLI-T021 fixture. Signed MSIX package whose RFC 3161 token holds, beside the test TSA's certificate, a certificate that no path goes through (CN=another, issued by CN=another): it verifies, and `--include certificates` lists that certificate after those of the paths. Deterministic public test-only keys; never execute or install.",
       "generator": "engine/src/tests/certificate_limits.rs::regenerate_certificate_limit_fixtures",
       "license": "Apache-2.0",
@@ -24454,6 +24454,141 @@
       },
       "cases": [
         "crl-041-revoking-crl-whose-issuer-only-openssl-finds-equal-revokes"
+      ]
+    },
+    {
+      "file": "good-rfc3161-signing-certificate.exe",
+      "sha256": "650eb70175b95b829da7222aef0d0e03bdcfe36c2d9a99c6ebd0737bd93e89d3",
+      "bytes": 3848,
+      "description": "TSA-011: good-rfc3161.exe whose token's signer signs, in place of its signingCertificateV2, a signingCertificate that names the TSA certificate by SHA-1, issuer and serial number. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "tsa-011-good-signing-certificate-alone"
+      ]
+    },
+    {
+      "file": "good-rfc3161-signing-certificate-both.exe",
+      "sha256": "5ead53b768423a03ed6f79cb3bed73064470e39a5b38521d463ebaa956ce61ff",
+      "bytes": 3904,
+      "description": "TSA-011: good-rfc3161.exe whose token's signer signs a signingCertificate that names the TSA certificate by SHA-1 and a signingCertificateV2 that names it by SHA-256, issuer and serial number. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "tsa-011-good-both-name-the-tsa"
+      ]
+    },
+    {
+      "file": "good-rfc3161-signing-certificate-later-id.exe",
+      "sha256": "f5d6e77ca253ab1548a528ca83e82ef54553c2eac94fc5baf06921a87a4aac8c",
+      "bytes": 3856,
+      "description": "TSA-011: good-rfc3161.exe whose token's signingCertificateV2 has a second ID, which names no certificate. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "tsa-011-good-a-later-id-of-no-certificate"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-signing-certificate-missing.exe",
+      "sha256": "5e7a2e5696619a50e2262033879dfe7e6e0bf17bf3753d8ac4501200fc639276",
+      "bytes": 3760,
+      "description": "TSA-011: good-rfc3161.exe whose token's signer signs neither a signingCertificate nor a signingCertificateV2. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "tsa-011-neither-attribute",
+        "tsa-011-neither-attribute-integrity-only",
+        "tsa-011-a-refused-file-leaves-the-commands-room-to-a-later-one"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-signing-certificate-hash.exe",
+      "sha256": "9111097edcf971bd0440581997e47b5cea500aebc6c56b94d72496e5b7e5619c",
+      "bytes": 3808,
+      "description": "TSA-011: good-rfc3161-signing-certificate.exe whose one ID holds the digest of no certificate. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161-signing-certificate.exe",
+      "cases": [
+        "tsa-011-signing-certificate-of-another-hash"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-signing-certificate-v2-hash.exe",
+      "sha256": "0d2e4b9075427cd7acf13f66acc1d1c34170741693ba5adbeef4ef2082688744",
+      "bytes": 3824,
+      "description": "TSA-011: good-rfc3161.exe whose token's signingCertificateV2 holds the digest of no certificate. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "tsa-011-signing-certificate-v2-of-another-hash"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-signing-certificate-second.exe",
+      "sha256": "e40b561b1c2f3c2e35cee23b267f74b5ea6f7e1279eee5e615c6acd3fd5fa73e",
+      "bytes": 3856,
+      "description": "TSA-011: good-rfc3161-signing-certificate-later-id.exe with its two IDs in the other order, so that the second names the TSA certificate. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161-signing-certificate-later-id.exe",
+      "cases": [
+        "tsa-011-the-tsa-named-second"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-signing-certificate-serial.exe",
+      "sha256": "4188c0290a7fe9f77194bec312a88d0b2f5f8225366852bbc05c6ee270e326d6",
+      "bytes": 3856,
+      "description": "TSA-011: good-rfc3161.exe whose token's signingCertificateV2 has the TSA certificate's digest and issuer beside the serial number 99. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "tsa-011-another-serial-number"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-signing-certificate-both-disagree.exe",
+      "sha256": "6b77ac51cefb810f6d7cdb59d8c1694e9ce5e8344dd4bd10ee332d5994f754e2",
+      "bytes": 3864,
+      "description": "TSA-011: good-rfc3161-signing-certificate-both.exe whose signingCertificateV2 holds the digest of no certificate. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161-signing-certificate-both.exe",
+      "cases": [
+        "tsa-011-one-of-two-names-another"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-signing-certificate-malformed-later-id.exe",
+      "sha256": "cd703e713bbfc473445b479c187535ccb0035c893f2731066ad81e096ce57fd6",
+      "bytes": 3856,
+      "description": "TSA-011: good-rfc3161-signing-certificate-later-id.exe whose second ID is an OCTET STRING. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161-signing-certificate-later-id.exe",
+      "cases": [
+        "tsa-011-a-malformed-later-id"
+      ]
+    },
+    {
+      "file": "bad-rfc3161-signing-certificate-missing-beside-nested.exe",
+      "sha256": "041a16666869c4effaf3216d08114099053e92b19766396368fbad95de9f0567",
+      "bytes": 4920,
+      "description": "TSA-011: a primary signature whose token's signer signs neither a signingCertificate nor a signingCertificateV2, beside a valid nested signature. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rfc3161.exe",
+      "cases": [
+        "tsa-011-a-result-shortened-by-the-refused-token-fits-the-limit",
+        "tsa-011-a-shortened-result-leaves-the-commands-room-to-a-later-one"
+      ]
+    },
+    {
+      "file": "bad-rdp-rfc3161-signing-certificate-missing.rdp",
+      "sha256": "f867cbea61ee17643af7c4d3c9988f9e8beb6867e7dfdfb342729bf7876edd7d",
+      "bytes": 3606,
+      "description": "TSA-011: good-rdp-rfc3161.rdp whose token's signer signs neither a signingCertificate nor a signingCertificateV2. Correctly signed with deterministic test-only RustCrypto keys. Generator engine/src/tests/signing_certificates.rs; Apache-2.0.",
+      "generator": "engine/src/tests/signing_certificates.rs::regenerate_signing_certificate_fixtures",
+      "paired_good": "good-rdp-rfc3161.rdp",
+      "cases": [
+        "tsa-011-neither-attribute-rdp"
       ]
     }
   ]

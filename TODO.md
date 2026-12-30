@@ -299,9 +299,6 @@ that.
 
 ### TSA
 
-- [ ] **TSA-T014** fix: Reject an RFC 3161 token whose signed signingCertificate or signingCertificateV2 is missing or does not name its signer first.
-  Owner decision (PR #375): "Require and match (Recommended)" (2026-12-23); it changes CMS-011 (Decided).
-  Detail in [tsa-t014.md](docs/tasks/tsa-t014.md).
 - [ ] **TSA-T015** docs: Correct the count of signed files under `tools/wv2winrt/` in docs/tsa.md.
   TSA-003's count of signed files is stale: count again and give the command. Detail in [tsa-t015.md](docs/tasks/tsa-t015.md).
 - [ ] **TSA-T018** test: Assert the timestamp kind in every TSA-007 success control.

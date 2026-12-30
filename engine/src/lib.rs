@@ -361,6 +361,18 @@ pub fn fuzz_algorithm_protection(input: &[u8]) {
     let _ = cms::fuzz_algorithm_protection(input);
 }
 
+/// TSA-011's reader of a signingCertificate or signingCertificateV2 value, on a
+/// Name and then the value: panics unless the value that RFC 5035 makes of a
+/// certificate of that subject and issuer names it. Exists only with the
+/// fuzzing-only `fuzzing` feature, for the `match_signing_certificate` fuzz
+/// target, which reaches the reader without a signature. Not a supported
+/// interface.
+#[cfg(all(feature = "fuzzing", feature = "verify-core"))]
+#[doc(hidden)]
+pub fn fuzz_signing_certificate(input: &[u8]) {
+    let _ = verify::timestamp::fuzz_signing_certificate(input);
+}
+
 /// Panics unless x509-cert reads `der`, taken for each kind of encoding that
 /// holds a distinguished name (a certificate, a CRL, a Name, a GeneralName and
 /// the extensions that hold names), the same with the attributes of each RDN

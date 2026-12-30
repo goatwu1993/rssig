@@ -1,5 +1,5 @@
 use super::*;
-use crate::cms::CONTENT_TYPE;
+use crate::cms::{CONTENT_TYPE, SIGNING_CERTIFICATE, SIGNING_CERTIFICATE_V2};
 
 pub(super) fn write(out: &mut Generated) {
     let id = identity();
@@ -53,6 +53,12 @@ pub(super) fn write(out: &mut Generated) {
         let cms = seq(&[outer[0].full.to_vec(), tlv(0xa0, &seq(&fields))]);
         out.put(name, attach(base, &cms, true));
     }
+}
+/// A token of `signature` whose signer signs no signing certificate (TSA-011).
+pub(super) fn token_without_a_signing_certificate(signature: &[u8]) -> Vec<u8> {
+    rfc3161_token_signer(signature, |tsa, info| {
+        signer_info(tsa, info, Some(cms::TST_INFO), vec![], vec![])
+    })
 }
 const SIGNING_TIME: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 5];
 const MESSAGE_DIGEST: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 4];
@@ -291,8 +297,6 @@ fn regenerate_attribute_placement_fixtures() {
     regenerate("cms_audit::write_attribute_placement");
 }
 
-const SIGNING_CERTIFICATE: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 12];
-const SIGNING_CERTIFICATE_V2: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 47];
 const RECEIPT_REQUEST: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 16, 2, 1];
 const ALGORITHM_PROTECT: &[u8] = &[42, 134, 72, 134, 247, 13, 1, 9, 52];
 /// ecdsa-with-SHA256 and ecdsa-with-SHA384.
@@ -658,6 +662,16 @@ fn a_guarded_attribute_spares_none_of_a_signatures_work() {
             vec![attr(cms::COUNTERSIGN, counter)]
         })
     };
+    // TSA-011 is judged there too.
+    let refused = primary_beside_a_nested_signature(&tsa, vec![], |signature| {
+        let token = token_without_a_signing_certificate(signature);
+        vec![attr(cms::RFC3161, token)]
+    });
+    let signatures = run(&refused, &Budget::default()).unwrap().signatures;
+    let error = signatures[0].result().unwrap_err();
+    assert_eq!(error.code, crate::domain::ErrorCode::InvalidTimestamp);
+    assert!(signatures[1].is_verified());
+    assert_eq!(work(&refused), (3, 3));
     for (kind, file) in [
         ("token", &token as &dyn Fn(Vec<u8>, Vec<u8>) -> Vec<u8>),
         ("countersignature", &counter),
@@ -710,6 +724,11 @@ fn a_guarded_attribute_hides_no_other_error() {
         (signed_pe(vec![wrong()], vec![]), signed_pe(vec![], vec![])),
         (
             rfc3161_pe_signed(cms::TST_INFO, vec![wrong()]),
+            rfc3161_pe_signed(cms::TST_INFO, vec![]),
+        ),
+        // TSA-011 is judged there too.
+        (
+            rfc3161_pe_token(vec![], token_without_a_signing_certificate),
             rfc3161_pe_signed(cms::TST_INFO, vec![]),
         ),
         (
@@ -768,6 +787,12 @@ fn a_guarded_attribute_leaves_the_crl_source_open_for_a_later_file() {
             (
                 rfc3161_pe_signed(cms::TST_INFO, vec![]),
                 rfc3161_pe_signed(cms::TST_INFO, vec![value(), value()]),
+                ErrorCode::InvalidTimestamp,
+            ),
+            // TSA-011.
+            (
+                rfc3161_pe_signed(cms::TST_INFO, vec![]),
+                rfc3161_pe_token(vec![], token_without_a_signing_certificate),
                 ErrorCode::InvalidTimestamp,
             ),
             (
@@ -1081,12 +1106,13 @@ fn rfc3161_token(
     unsigned: Vec<Vec<u8>>,
 ) -> Vec<u8> {
     rfc3161_token_signer(signature, |tsa, info| {
-        signer_info(tsa, info, Some(content_type), extra, unsigned)
+        let signed = [extra, vec![signing_certificate_v2(&tsa.cert)]].concat();
+        signer_info(tsa, info, Some(content_type), signed, unsigned)
     })
 }
 
 /// `rfc3161_token` whose SignerInfo `signer` makes of the TSA and the TSTInfo.
-fn rfc3161_token_signer(
+pub(super) fn rfc3161_token_signer(
     signature: &[u8],
     signer: impl FnOnce(&Identity, &[u8]) -> Vec<u8>,
 ) -> Vec<u8> {
@@ -1120,7 +1146,10 @@ fn rfc3161_pe_with_parent(
 
 /// A PE whose publisher signer carries the given extra signed attributes and
 /// the RFC 3161 token `token` makes of its signature.
-fn rfc3161_pe_token(parent_extra: Vec<Vec<u8>>, token: impl FnOnce(&[u8]) -> Vec<u8>) -> Vec<u8> {
+pub(super) fn rfc3161_pe_token(
+    parent_extra: Vec<Vec<u8>>,
+    token: impl FnOnce(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
     let id = identity();
     let tsa = tsa_identity();
     let base = base_pe(true);
@@ -1498,7 +1527,8 @@ fn only_a_countersignature_may_carry_content_type_id_data() {
     }
     let info = b"\x30\x00";
     let token = |content_type: &[u8]| {
-        let si = signer_info(id, info, Some(content_type), vec![], vec![]);
+        let signed = vec![signing_certificate_v2(&id.cert)];
+        let si = signer_info(id, info, Some(content_type), signed, vec![]);
         signed_data(id, tlv(4, info), cms::TST_INFO, si)
     };
     for (content_type, ok) in [(cms::TST_INFO, true), (cms::DATA, false)] {
@@ -1618,7 +1648,7 @@ fn signed_attributes_without_content_type_or_message_digest_are_refused() {
         };
         let token = |oid: Option<&[u8]>| {
             rfc3161_pe_signer(|tsa, info| {
-                let signer = signer_info(tsa, info, Some(cms::TST_INFO), vec![], vec![]);
+                let signer = token_signer_info(tsa, info, vec![], vec![]);
                 match oid {
                     Some(oid) => without(&signer, oid, &tsa.key),
                     None => signer,
@@ -1675,7 +1705,7 @@ fn publisher_order(change: Change) -> Vec<u8> {
 }
 fn token_order(change: Change) -> Vec<u8> {
     rfc3161_pe_signer(|tsa, info| {
-        let signer = signer_info(tsa, info, Some(cms::TST_INFO), vec![], vec![]);
+        let signer = token_signer_info(tsa, info, vec![], vec![]);
         change(&signer, &tsa.key)
     })
 }
@@ -1965,7 +1995,7 @@ fn a_token_holds_one_signer_and_an_rdp_file_at_least_one() {
     let options = opts(None, false);
     let token = |signers: usize| {
         let file = rfc3161_pe_signer(|tsa, info| {
-            signer_info(tsa, info, Some(cms::TST_INFO), vec![], vec![]).repeat(signers)
+            token_signer_info(tsa, info, vec![], vec![]).repeat(signers)
         });
         crate::verify::verify_pe(&file, &options).map(|_| ())
     };
@@ -1995,7 +2025,7 @@ fn an_empty_attribute_of_a_timestamp_signer_fails_the_timestamp() {
     use crate::domain::{ErrorCode, Stage};
     let empty = || vec![seq(&[oid(&[42, 3, 4]), tlv(0x31, &[])])];
     for file in [
-        rfc3161_pe_signer(|tsa, info| signer_info(tsa, info, Some(cms::TST_INFO), empty(), vec![])),
+        rfc3161_pe_signer(|tsa, info| token_signer_info(tsa, info, empty(), vec![])),
         countersigned_pe_signer(|tsa, parent| signer_info(tsa, parent, None, empty(), vec![])),
     ] {
         let rejection = crate::verify::verify_pe(&file, &opts(None, false)).unwrap_err();
@@ -2095,7 +2125,7 @@ fn timestamped_primary_beside_a_nested_signature(misplaced: Misplaced) -> Vec<u8
     } else {
         vec![]
     };
-    let ts = signer_info(&tsa, &info, Some(cms::TST_INFO), vec![], token_unsigned);
+    let ts = token_signer_info(&tsa, &info, vec![], token_unsigned);
     let token = attr(
         cms::RFC3161,
         signed_data(&tsa, tlv(4, &info), cms::TST_INFO, ts),
@@ -2214,7 +2244,7 @@ fn countersigned_by_beside_a_nested_signature(tsa: &Identity, time: Option<Vec<u
 /// A PE whose primary carries the given extra signed attributes, the
 /// timestamp of `tsa` that `timestamp` makes of its signature, and a valid
 /// nested signature.
-fn primary_beside_a_nested_signature(
+pub(super) fn primary_beside_a_nested_signature(
     tsa: &Identity,
     extra: Vec<Vec<u8>>,
     timestamp: impl FnOnce(&[u8]) -> Vec<Vec<u8>>,
