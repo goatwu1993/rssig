@@ -1380,7 +1380,8 @@ const OWNED_PREFIXES: &[(&str, &[&str])] = &[
 ];
 
 /// The committed fixtures signed outside the repository, by jsign, signtool,
-/// nfedera/rdpsign or RAWeb, whose bytes no generator can build.
+/// nfedera/rdpsign, RAWeb or Azure Virtual Desktop, whose bytes no generator
+/// can build.
 const SIGNED_OUTSIDE: &[&str] = &[
     "appx-independent-jsign.msix",
     "appx-independent-signtool.msix",
@@ -1398,6 +1399,7 @@ const SIGNED_OUTSIDE: &[&str] = &[
     "psxml-independent-jsign-utf16le.ps1xml",
     "psxml-independent-jsign-utf8-bom.ps1xml",
     "psxml-independent-jsign-windows1252.ps1xml",
+    "rdp-independent-azure-virtual-desktop.rdp",
     "rdp-independent-nfedera.rdp",
     "rdp-independent-raweb.rdp",
     "wsh-independent-jsign-utf8-bom.js",
@@ -1426,6 +1428,7 @@ const HAND_DERIVED: &[&str] = &[
     "bad-pe-header-offset.exe",
     "bad-powershell-independent-digest.ps1",
     "bad-psxml-independent-digest.ps1xml",
+    "bad-rdp-azure-virtual-desktop-setting.rdp",
     "bad-rdp-independent-setting.rdp",
     "bad-wsh-independent-digest-utf8-bom.js",
     "bad-wsh-independent-digest-utf8-bom.vbs",

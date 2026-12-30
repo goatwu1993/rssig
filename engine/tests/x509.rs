@@ -234,7 +234,7 @@ fn a_certificate_object_reads_as_the_report_a_verification_gives() {
         ),
         rssig_engine::verify(include_bytes!("../../tests/fixtures/good.msix"), &integrity),
         rssig_engine::verify(
-            include_bytes!("../../tests/fixtures/good-rdp-remote-auth.rdp"),
+            include_bytes!("../../tests/fixtures/good-rdp-signing-usage.rdp"),
             &integrity,
         ),
     ];

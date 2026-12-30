@@ -337,7 +337,12 @@ pub(super) fn write(out: &mut Generated) {
     for (name, eku, ku) in [
         ("good-rdp-server-auth.rdp", Some("1.3.6.1.5.5.7.3.1"), true),
         (
-            "good-rdp-remote-auth.rdp",
+            "good-rdp-signing-usage.rdp",
+            Some("1.3.6.1.4.1.311.54.1.1"),
+            true,
+        ),
+        (
+            "bad-rdp-remote-auth.rdp",
             Some("1.3.6.1.4.1.311.54.1.2"),
             true,
         ),
@@ -512,18 +517,62 @@ pub(super) fn write(out: &mut Generated) {
     ] {
         out.put(name, text.as_bytes());
     }
-    // RDP-002: the two names RAWeb signs and nfedera does not.
-    let newer = "enablerdsaadauth:i:1\r\nredirectwebauthn:i:1\r\n";
-    let newer_scope = format!("{SCOPE},EnableRdsAadAuth,RedirectWebAuthn");
-    let content: Vec<_> = format!("full address:s:example.invalid\r\nserver port:i:3389\r\nredirectclipboard:i:0\r\n{newer}signscope:s:{newer_scope}\r\n\0")
-        .encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let sign = |_: &[u8]| {
-        let s: Signature = id.key.sign(&content);
-        s.to_der().as_bytes().to_vec()
+    // RDP-002: good.rdp with more settings, each signed.
+    let with_signed = |lines: &str, names: &str| {
+        let scope = format!("{SCOPE},{names}");
+        let to_sign = format!("full address:s:example.invalid\r\nserver port:i:3389\r\nredirectclipboard:i:0\r\n{lines}signscope:s:{scope}\r\n\0")
+            .encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let sign = |b: &[u8]| {
+            let s: Signature = id.key.sign(b);
+            s.to_der().as_bytes().to_vec()
+        };
+        let si = signer_of(to_sign, &id.cert, hash, false, sign, false);
+        let text = frame(&envelope(&id.cert, hash, &si, &[])).replace(SCOPE, &scope);
+        format!("{lines}{text}")
     };
-    let si = signer(&id.cert, hash, false, sign, false);
-    let text = frame(&envelope(&id.cert, hash, &si, &[])).replace(SCOPE, &newer_scope);
-    let text = format!("{newer}{text}");
+    // The two names of IronRDP's list that nfedera and RAWeb lack.
+    let text = with_signed(
+        "redirecttextprocessing:i:1\r\nallowed security protocols:s:TLS\r\n",
+        "RedirectTextProcessing,allowed security protocols",
+    );
+    for (name, from, to) in [
+        ("good-rdp-ironrdp-scopes.rdp", "", ""),
+        (
+            "bad-rdp-ironrdp-scopes-text-changed.rdp",
+            "redirecttextprocessing:i:1",
+            "redirecttextprocessing:i:0",
+        ),
+        (
+            "bad-rdp-ironrdp-scopes-protocols-changed.rdp",
+            "protocols:s:TLS",
+            "protocols:s:*",
+        ),
+    ] {
+        out.put(name, text.replacen(from, to, 1).as_bytes());
+    }
+    // A setting signscope does not name: of the settings that must be signed,
+    // but for the last.
+    for (name, line) in [
+        (
+            "bad-rdp-unsigned-gateway.rdp",
+            "gatewayhostname:s:other.invalid",
+        ),
+        (
+            "bad-rdp-unsigned-alternate-address.rdp",
+            "alternate full address:s:other.invalid",
+        ),
+        (
+            "good-rdp-unsigned-event-log-address.rdp",
+            "eventloguploadaddress:s:other.invalid",
+        ),
+    ] {
+        out.put(name, format!("{line}\r\n{good}").as_bytes());
+    }
+    // The two names RAWeb signs and nfedera does not.
+    let text = with_signed(
+        "enablerdsaadauth:i:1\r\nredirectwebauthn:i:1\r\n",
+        "EnableRdsAadAuth,RedirectWebAuthn",
+    );
     for (name, from, to) in [
         ("good-rdp-newer-scopes.rdp", "", ""),
         (
@@ -581,26 +630,9 @@ pub(super) fn write(out: &mut Generated) {
         out.put(name, text.as_bytes());
     }
     // RDP-002: both pre-authentication settings, signed.
-    let lines = "require pre-authentication:i:1\r\npre-authentication server address:s:https://example.invalid/rdweb/\r\n";
-    let scope = "Full Address,Require pre-authentication,Pre-authentication server address";
-    let to_sign = format!("full address:s:example.invalid\r\n{lines}signscope:s:{scope}\r\n\0")
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
-    let si = signer_of(
-        to_sign,
-        &id.cert,
-        hash,
-        false,
-        |b| {
-            let s: Signature = id.key.sign(b);
-            s.to_der().as_bytes().to_vec()
-        },
-        false,
-    );
-    let pre = format!(
-        "{lines}{}",
-        frame(&envelope(&id.cert, hash, &si, &[])).replace(SCOPE, scope)
+    let pre = with_signed(
+        "require pre-authentication:i:1\r\npre-authentication server address:s:https://example.invalid/rdweb/\r\n",
+        "Require pre-authentication,Pre-authentication server address",
     );
     for (name, text) in [
         (

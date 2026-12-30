@@ -496,7 +496,7 @@ fn every_entry_point_lists_the_stores_crls_once() {
     use rssig_engine::{Rejection, Verification};
     const TIME: u64 = 1_800_000_000;
     const OTHER: &[u8] = include_bytes!("../../tests/fixtures/crl-unrelated-1500-entries.crl");
-    const RDP: &[u8] = include_bytes!("../../tests/fixtures/good-rdp-remote-auth.rdp");
+    const RDP: &[u8] = include_bytes!("../../tests/fixtures/good-rdp-signing-usage.rdp");
     let mut store = TrustStore::default();
     store.add_roots(ROOT).unwrap();
     // Loaded in the order that is not the order of their digests, so a list

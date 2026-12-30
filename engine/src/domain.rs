@@ -1459,6 +1459,28 @@ pub enum RdpSignScope {
     EnableRdsAadAuth,
     #[serde(rename = "RedirectWebAuthn")]
     RedirectWebAuthn,
+    #[serde(rename = "RedirectTextProcessing")]
+    RedirectTextProcessing,
+    #[serde(rename = "allowed security protocols")]
+    AllowedSecurityProtocols,
+    #[serde(rename = "RemoteDesktopName")]
+    RemoteDesktopName,
+    #[serde(rename = "ArmPath")]
+    ArmPath,
+    #[serde(rename = "Geo")]
+    Geo,
+    #[serde(rename = "AADTenantId")]
+    AadTenantId,
+    #[serde(rename = "GatewayBrokeringtype")]
+    GatewayBrokeringType,
+    #[serde(rename = "DiagnosticServiceUrl")]
+    DiagnosticServiceUrl,
+    #[serde(rename = "ResourceProvider")]
+    ResourceProvider,
+    #[serde(rename = "Wvd Endpoint Pool")]
+    WvdEndpointPool,
+    #[serde(rename = "Workspace Id")]
+    WorkspaceId,
 }
 impl RdpSignScope {
     /// The name the JSON result writes, as `signscope` spells it.
@@ -1511,6 +1533,17 @@ impl RdpSignScope {
             Self::EventLogUploadAddress => "EventLogUploadAddress",
             Self::EnableRdsAadAuth => "EnableRdsAadAuth",
             Self::RedirectWebAuthn => "RedirectWebAuthn",
+            Self::RedirectTextProcessing => "RedirectTextProcessing",
+            Self::AllowedSecurityProtocols => "allowed security protocols",
+            Self::RemoteDesktopName => "RemoteDesktopName",
+            Self::ArmPath => "ArmPath",
+            Self::Geo => "Geo",
+            Self::AadTenantId => "AADTenantId",
+            Self::GatewayBrokeringType => "GatewayBrokeringtype",
+            Self::DiagnosticServiceUrl => "DiagnosticServiceUrl",
+            Self::ResourceProvider => "ResourceProvider",
+            Self::WvdEndpointPool => "Wvd Endpoint Pool",
+            Self::WorkspaceId => "Workspace Id",
         }
     }
 }

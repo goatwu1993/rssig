@@ -1162,6 +1162,23 @@ longer has a read cursor (LIMIT-T084). A caller that passes `&mut msi` still
 compiles, and may drop the `mut`. A container whose root entry has a sibling is now
 `ErrorCode::InvalidMsi`; no other result changes.
 
+#### A signed RDP file must sign 48 settings, and its signer may be one for RDP signing
+
+- A signed file with a setting of
+  [RDP-002](rdp-decisions.md#rdp-002-signscope-names-known-settings-once-each-and-a-nonempty-full-address)'s
+  48 that its `signscope` does not name, such as `gatewayhostname`, is now
+  `ErrorCode::InvalidRdp` at `Stage::Rdp`. But for the two pre-authentication
+  settings, it verified and listed it in `rdp.unsigned_settings`.
+- `signscope` may hold eleven more names, which were
+  `ErrorCode::UnsupportedRdpScope`. `parse::RdpScope` and
+  `domain::RdpSignScope` each have eleven new variants; a `match` on the first,
+  which is not `non_exhaustive`, needs them.
+- A signer whose only usage of the three is RDP signing
+  (`1.3.6.1.4.1.311.54.1.1`) now verifies. One with Remote Desktop
+  Authentication (`1.3.6.1.4.1.311.54.1.2`) in its place is now
+  `ErrorCode::InvalidEku` at `Stage::Certificate`
+  ([RDP-003](rdp-decisions.md#rdp-003-an-rdp-signer-lists-code-signing-server-authentication-or-rdp-signing)).
+
 #### An RDP `signscope` may name `EnableRdsAadAuth` and `RedirectWebAuthn`
 
 A file whose `signscope` names either was `ErrorCode::UnsupportedRdpScope`. It
@@ -1555,8 +1572,8 @@ which names the signer
 `InvalidEku` at `Stage::CertificateChain` does (PATH-007, PATH-T066). An
 MSIX/AppX signer without an extKeyUsage gains both, where its `details` were
 empty. An Authenticode signer whose extKeyUsage omits code signing, and an RDP
-signer that lists none of codeSigning, serverAuth and Remote Desktop
-Authentication or has no extKeyUsage, gain `required_eku` beside the
+signer that lists none of RDP-003's three usages
+or has no extKeyUsage, gain `required_eku` beside the
 `certificate` they had; for that RDP signer it is code signing
 (`1.3.6.1.5.5.7.3.3`), the first of the three RDP tries, though any of them
 would do. A `chain_carries_eku` failure had both already. Both members are

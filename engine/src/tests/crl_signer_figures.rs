@@ -462,7 +462,7 @@ fn own_keys(paths: u16, signers: u16, naming: u16, keys: Keys) -> (Vec<u8>, Vec<
     let usages: [&[u8]; 3] = [
         &[43, 6, 1, 5, 5, 7, 3, 3],
         &[43, 6, 1, 5, 5, 7, 3, 1],
-        &[43, 6, 1, 4, 1, 130, 55, 54, 1, 2],
+        &[43, 6, 1, 4, 1, 130, 55, 54, 1, 1],
     ];
     let leaf = |n| {
         let mut leaf = numbered(Cert::leaf("signer", OWN, "X", X), n);
@@ -842,7 +842,7 @@ impl Judged {
         let usages: [&[u8]; 3] = [
             &[43, 6, 1, 5, 5, 7, 3, 3],
             &[43, 6, 1, 5, 5, 7, 3, 1],
-            &[43, 6, 1, 4, 1, 130, 55, 54, 1, 2],
+            &[43, 6, 1, 4, 1, 130, 55, 54, 1, 1],
         ];
         let leaf = |issuer: &str, key: u8| {
             let mut leaf = Cert::leaf("signer", OWN, issuer, key);

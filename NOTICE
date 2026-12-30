@@ -68,6 +68,15 @@ Licensed under the MIT licence:
     frontend/demo-mock-api/webfeed/resources/excel.rdp at revision
     82d30f15a51ea97308d15add854d4c33035181c6.
 
+IronRDP (https://github.com/Devolutions/IronRDP)
+Licensed under Apache License 2.0 or the MIT licence, at your option; used here
+under Apache License 2.0.
+
+  - tests/fixtures/rdp-independent-azure-virtual-desktop.rdp, and the fixture
+    derived from it, hold the RDP text and signature of
+    crates/ironrdp-testsuite-extra/tests/client/cloud.rs and
+    avd_rdp_signature.bin at revision b0e9b19e5be536362f8a7553f8f5b9c09689c4f6.
+
 rustls-webpki (https://github.com/rustls/webpki)
 Copyright 2015 Brian Smith and the rustls-webpki contributors
 Licensed under the ISC licence:

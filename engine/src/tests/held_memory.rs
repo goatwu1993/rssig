@@ -263,7 +263,7 @@ fn rdp_signers_below(
     let usages: [&[u8]; 3] = [
         &[43, 6, 1, 5, 5, 7, 3, 3],
         &[43, 6, 1, 5, 5, 7, 3, 1],
-        &[43, 6, 1, 4, 1, 130, 55, 54, 1, 2],
+        &[43, 6, 1, 4, 1, 130, 55, 54, 1, 1],
     ];
     let mut ca = Cert::ca("X", 2, "R", 3).with(forge::eku(&usages[2..]));
     ca.subject = long.clone();
