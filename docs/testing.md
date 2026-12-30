@@ -486,7 +486,7 @@ assert!(String::from_utf8(stdout).unwrap().contains("Usage:"));
 
 `tests/cli_interface.rs` tests help/version, invalid arguments, conflicting verification options,
 configuration errors, multiple inputs, and writer failures. Fixture tests use
-absolute paths and pinned validation times without changing process-global cwd
+pinned validation times without changing process-global cwd
 or environment. The committed PE/MSI artifacts are data, never executed. The
 public domain types must deserialize captured verification reports.
 
@@ -506,7 +506,7 @@ cargo test --locked --test cli_interface
 `cargo test --locked` is the single entry point for every test; the
 workspace's default members run both packages. CLI tests call
 `rssig::cli::run` or `run_with_writers` in-process with an argument array and
-captured writers, never a child process, with absolute fixture paths; engine
+captured writers, never a child process; engine
 tests call the `rssig_engine` API directly. Fixtures, cases and the manifest
 under `tests/` are shared by both packages: there is one fixture directory,
 and the engine's tests read it as `../tests/fixtures`. Tests are not packaged;
@@ -1448,16 +1448,15 @@ input a case accepts with revocation needs such a case.
 
 Inputs are relative to the suite's fixtures directory. Root/CRL argument paths
 are relative to the suite file, as are explicit `fixtures/...` argv paths. The
-Rust adapter resolves them to absolute paths without changing global cwd. Each
+Rust adapter resolves them without changing global cwd. Each
 verification invocation returns exactly one JSON document on stdout. Command
 errors are plain text on stderr; help/version are plain text on stdout. Keep validation times, explicit
 roots, and local CRLs pinned so expected results are portable and offline.
 
-A result names its file by the path the command was given, so the size of a
-result grows with the path of the checkout. A case that a report limit
-decides (LIMIT-007) takes a limit with room for a fixtures directory of 160
-octets of path, and the runner fails at once, saying so, in a checkout that
-is deeper (`FIXTURES_PATH` in `tests/spec.rs`).
+A result names its file by the path the command was given, so a case that a
+report limit decides (LIMIT-007) would depend on where the checkout is:
+`cli_conforms_to_committed_json_specification` gives each path from the
+package's root, and fails when one names the checkout.
 
 The manifest pins the bytes, SHA-256, provenance, and intended outcomes of the
 fixtures. `cases` links identify declarative cases; optional `tests` links point

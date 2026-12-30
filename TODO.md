@@ -72,7 +72,7 @@ that.
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T083` | PATH-T082 fix: Process URI name constraints |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
-| `CMS` | `CMS-T025` | CMS-T024 fix: Reject a second signingTime value in a publisher's, a token's or an RDP signer |
+| `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
 | `LIMIT` | `LIMIT-T083` | LIMIT-T082 fix: Keep a file's digests and the store's between the passes of CRL retrieval |
