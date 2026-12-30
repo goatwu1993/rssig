@@ -367,7 +367,7 @@ what the parser accepts, because it rejects the rest (`architecture_tests` in
 
 `details.failure` and `details.structure` of a path or CRL error are snake-case
 names, `details.signature_algorithm` and `details.public_key_algorithm` are
-`{oid, hex}`, `details.present_ekus` lists the first 16 purposes, each as `{oid, hex}` (`oid` only when its octets are an OID) or, over 64 octets, `{length, sha256}`, with `details.present_ekus_omitted` the number of the others, and no message carries
+`{oid, hex}`, a long value of the kinds [LIMIT-013](limit.md#limit-013-an-error-gives-a-long-value-of-the-file-by-its-length-and-sha-256) lists is `{length, sha256}`, `details.present_ekus` lists the first 16 purposes, each as `{oid, hex}` (`oid` only when its octets are an OID) or, over 64 octets, `{length, sha256}`, with `details.present_ekus_omitted` the number of the others, and no message carries
 Rust `Debug` text (LIB-T021; PATH-026 and CRL-057 list the values).
 
 A `DigestAlgorithm` is written as the digest's lowercase OpenSSL name

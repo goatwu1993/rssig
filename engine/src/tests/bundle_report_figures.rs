@@ -644,9 +644,20 @@ pub(super) fn filled_bundle_of(
     resources: &str,
     sign: &dyn Fn(Vec<u8>) -> Vec<u8>,
 ) -> (Vec<u8>, usize) {
+    let names = (0..members).map(|index| format!("p{index:02}.appx"));
+    named_bundle_of(child, names, declared, resources, sign)
+}
+
+/// [`filled_bundle_of`] whose members have `names`.
+pub(super) fn named_bundle_of(
+    child: &[u8],
+    names: impl Iterator<Item = String>,
+    declared: &str,
+    resources: &str,
+    sign: &dyn Fn(Vec<u8>) -> Vec<u8>,
+) -> (Vec<u8>, usize) {
     let (mut p, mut entries, mut end) = (Vec::new(), String::new(), 0);
-    for index in 0..members {
-        let name = format!("p{index:02}.appx");
+    for name in names {
         let offset = end + 30 + name.len();
         entries.push_str(&format!("<Package Type=\"application\" Version=\"1.0.0.0\" Architecture=\"neutral\" FileName=\"{name}\" Offset=\"{offset}\" Size=\"{}\"/>", child.len()));
         p.push(part(&name, child, false));

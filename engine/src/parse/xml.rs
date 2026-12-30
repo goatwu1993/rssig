@@ -74,8 +74,9 @@
 //! A reference only shortens a value, and entities need a DTD, which is
 //! refused. Markup is found by the rules of the parser's tokenizer; any text on
 //! which the two could part is one the parser has refused by then.
+use crate::quoted::in_words;
 use alloc::collections::{BTreeMap, BTreeSet, btree_map::Entry};
-use alloc::vec::Vec;
+use alloc::{string::String, vec::Vec};
 use anyhow::{Result, ensure};
 use roxmltree::{Document, ParsingOptions};
 
@@ -107,7 +108,7 @@ pub(crate) fn parse(text: &str) -> Result<Document<'_>> {
         nodes_limit: NODES,
         ..Default::default()
     };
-    Ok(Document::parse_with_options(text, options).map_err(XmlError)?)
+    Ok(Document::parse_with_options(text, options).map_err(|error| XmlError(named(error)))?)
 }
 
 /// Refuses `text` when it has more than [`SLOTS`] `<` and `=` together.
@@ -452,6 +453,23 @@ fn pairs(count: u64) -> u64 {
 /// The steps of one comparison of names of at most `octets`.
 fn comparison(octets: usize) -> u64 {
     1 + octets as u64 / 32
+}
+
+/// `error` with each name it holds of the document as a message writes it (LIMIT-013).
+fn named(error: roxmltree::Error) -> roxmltree::Error {
+    use roxmltree::Error::*;
+    let words = |name: String| in_words(&name).into_owned();
+    match error {
+        DuplicatedNamespace(name, at) => DuplicatedNamespace(words(name), at),
+        UnknownNamespace(name, at) => UnknownNamespace(words(name), at),
+        UnexpectedCloseTag(expected, actual, at) => {
+            UnexpectedCloseTag(words(expected), words(actual), at)
+        }
+        UnknownEntityReference(name, at) => UnknownEntityReference(words(name), at),
+        DuplicatedAttribute(name, at) => DuplicatedAttribute(words(name), at),
+        // The rest hold a place, a character or the parser's own words.
+        other => other,
+    }
 }
 
 /// What the parser says of a document it refuses, an error in `core` alone too.

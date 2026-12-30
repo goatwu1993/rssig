@@ -21498,7 +21498,8 @@
                 "block_map": {
                   "algorithm": "sha256",
                   "files_verified": 2,
-                  "blocks_verified": 2
+                  "blocks_verified": 2,
+                  "uncompressed_bytes": 210
                 },
                 "components": [
                   {
@@ -38818,16 +38819,18 @@
     {
       "id": "limit-007-failure-over-the-reserve",
       "decision": "LIMIT-007",
-      "input": "tsa-name-mismatch-oversized.exe",
+      "input": "limit-cms-objects-64.exe",
       "command": [
         "verify",
         "--no-system-roots",
         "--roots",
         "fixtures/root.der",
         "--crl",
-        "fixtures/good.crl",
+        "fixtures/crl-root-two-signers-listed-16-times.crl",
         "--time",
-        "1800000000"
+        "1800000000",
+        "--signatures",
+        "any"
       ],
       "expect": {
         "exit_code": 1,
@@ -38842,8 +38845,8 @@
                 "details": {
                   "resource": "failure_report_bytes",
                   "limit": 65536,
-                  "original_code": "invalid_timestamp",
-                  "original_stage": "timestamp"
+                  "original_code": "certificate_revoked",
+                  "original_stage": "revocation"
                 }
               }
             }
@@ -96437,6 +96440,145 @@
                 },
                 {
                   "verified": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-013-a-long-tsa-name-is-given-by-its-length-and-digest",
+      "decision": "LIMIT-013",
+      "input": "tsa-name-mismatch-oversized.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_timestamp",
+                "stage": "timestamp",
+                "details": {
+                  "reason": "tsa_name_mismatch",
+                  "tsa_name": {
+                    "length": 32793,
+                    "sha256": "41ca3222c6574d60392aa26f94bfe315415da4232d2c87a96615707f52bb16f7"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-007-a-set-aside-failure-that-quotes-a-long-digest-fits-the-result",
+      "decision": "LIMIT-007",
+      "input": "policy-good-primary-long-digest-nested.exe",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--max-report-bytes",
+        "2500"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                },
+                {
+                  "verified": false,
+                  "error": {
+                    "code": "content_digest_mismatch",
+                    "stage": "cms"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-007-a-set-aside-failure-that-quotes-a-long-digest-leaves-room-to-a-later-file",
+      "decision": "LIMIT-007",
+      "inputs": [
+        "policy-good-primary-long-digest-nested.exe",
+        "policy-good-primary-long-digest-nested.exe"
+      ],
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--max-total-report-bytes",
+        "5000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                },
+                {
+                  "verified": false,
+                  "error": {
+                    "code": "content_digest_mismatch",
+                    "stage": "cms"
+                  }
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                },
+                {
+                  "verified": false,
+                  "error": {
+                    "code": "content_digest_mismatch",
+                    "stage": "cms"
+                  }
                 }
               ]
             }

@@ -17099,11 +17099,11 @@
       "file": "tsa-name-mismatch-oversized.exe",
       "sha256": "64465ceef1d925521bc3b717568e40977f9d7cc216da3e149588be3f5a124eee",
       "bytes": 36624,
-      "description": "LIMIT-T020: tsa-name-mismatch.exe with a tsa directoryName whose one commonName is 32,768 bytes of 'x', which is not the TSA certificate's subject. Parent and TSA signatures generated with deterministic public test keys; image unchanged. The tsa_name_mismatch failure (TSA-006, TSA-008) carries that name in hex, over 64 KiB, so the CLI replaces it with resource_limit_exceeded, resource failure_report_bytes, keeping original_code invalid_timestamp and original_stage timestamp (LIMIT-007). Expected exit 1.",
+      "description": "LIMIT-T020: tsa-name-mismatch.exe with a tsa directoryName whose one commonName is 32,768 bytes of 'x', which is not the TSA certificate's subject. Parent and TSA signatures generated with deterministic public test keys; image unchanged. The tsa_name_mismatch failure (TSA-006, TSA-008) gives that name, over 1,024 octets, by its length and SHA-256 (LIMIT-013). Expected exit 1.",
       "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "limit-007-failure-over-the-reserve"
+        "limit-013-a-long-tsa-name-is-given-by-its-length-and-digest"
       ],
       "paired_good": "tsa-good-name.exe"
     },
@@ -18891,7 +18891,8 @@
       "license": "Apache-2.0",
       "cases": [
         "crl-065-a-failure-of-one-signature-fits-the-reserve-with-a-full-crl-part",
-        "crl-065-a-failure-of-two-signatures-fits-the-reserve"
+        "crl-065-a-failure-of-two-signatures-fits-the-reserve",
+        "limit-007-failure-over-the-reserve"
       ]
     },
     {
@@ -20860,6 +20861,18 @@
         "policy-001-any-counts-a-malformed-nested-signature-as-failed"
       ],
       "paired_good": "good-nested.exe"
+    },
+    {
+      "file": "policy-good-primary-long-digest-nested.exe",
+      "sha256": "122a4135d22acdced886c696259b44f85aac31d73e816eef5f243c8ddb1a6f59",
+      "bytes": 4344,
+      "description": "LIMIT-007/LIMIT-013 signature-policy fixture. Valid primary signature; its nested signature has a messageDigest of 1,024 octets, which no digest has (content_digest_mismatch at cms). Deterministic public test-only keys; never execute or install.",
+      "generator": "engine/src/tests/signature_policy.rs::regenerate_policy_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "limit-007-a-set-aside-failure-that-quotes-a-long-digest-fits-the-result",
+        "limit-007-a-set-aside-failure-that-quotes-a-long-digest-leaves-room-to-a-later-file"
+      ]
     },
     {
       "file": "policy-sha1-primary-sha256-nested.exe",
@@ -22853,7 +22866,8 @@
       "generator": "engine/src/tests.rs::regenerate_core_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "limit-003-64-reports-with-rfc-3161-tokens-verify"
+        "limit-003-64-reports-with-rfc-3161-tokens-verify",
+        "limit-007-failure-over-the-reserve"
       ]
     },
     {

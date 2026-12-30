@@ -244,7 +244,8 @@ and ALG-003): SHA-1 (only with the opt-in, ALG-001), SHA-256,
 SHA-384 and SHA-512. A digest outside it, whether an unassigned OID or a
 real algorithm such as SHA-224, SHA-3 or MD5, is `unsupported_algorithm` at
 `cms`, with `details.oid` (when the octets are a DER OID that writes back to
-exactly them) and `details.oid_value_hex`. One exception to SHA-1's opt-in: an
+exactly them) and `details.oid_value_hex`
+(a long one as [LIMIT-013](limit.md#limit-013-an-error-gives-a-long-value-of-the-file-by-its-length-and-sha-256) says). One exception to SHA-1's opt-in: an
 MSIX/AppX package's SpcIndirectData digest is SHA-256, SHA-384 or SHA-512
 only, and SHA-1 there is `unsupported_algorithm` at `package_digest` whether
 or not `--allow-sha1` is given.

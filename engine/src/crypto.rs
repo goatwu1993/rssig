@@ -1,6 +1,7 @@
 //! RustCrypto implementations used by CMS, rssig's path builder and rssig's
 //! CRL signature checks (`signed_by` in `trust/loaded_crl.rs`).
-use crate::domain::{ErrorCode, Stage, VerificationError, hex};
+use crate::domain::{ErrorCode, Stage, VerificationError};
+use crate::quoted::{SHORT, octets};
 use alloc::{boxed::Box, vec::Vec};
 use anyhow::Result;
 use rsa::pkcs8::DecodePublicKey;
@@ -196,11 +197,13 @@ fn unsupported_algorithm(oid: &[u8], message: &str) -> VerificationError {
     // The dotted form is written only when the octets are an OID that
     // re-encodes to exactly these bytes (`exact_oid`, the rule an extKeyUsage
     // purpose follows too: ALG-T007, PATH-T044). Otherwise `oid` is left out
-    // instead of written as `null` (ALG-T006); `oid_value_hex` always gives
-    // the bytes.
+    // instead of written as `null` (ALG-T006); `oid_value_hex` gives the
+    // bytes. Of a long OID it gives the length and SHA-256, and `oid` is left out
+    // (LIMIT-013).
+    let dotted = (oid.len() <= SHORT).then(|| crate::oid::exact_oid(oid));
     error
-        .detail_if_some("oid", crate::oid::exact_oid(oid))
-        .detail("oid_value_hex", hex(oid))
+        .detail_if_some("oid", dotted.flatten())
+        .detail("oid_value_hex", octets(oid, SHORT))
 }
 
 #[derive(Debug)]

@@ -133,7 +133,11 @@ impl<'a> Rdp<'a> {
                 "invalid RDP setting name"
             );
             let key = name.to_ascii_lowercase();
-            ensure!(keys.insert(key.clone()), "duplicate RDP setting: {name}");
+            ensure!(
+                keys.insert(key.clone()),
+                "duplicate RDP setting: {}",
+                crate::quoted::in_words(name)
+            );
             ensure!(keys.len() <= MAX_SETTINGS, "too many RDP settings");
             // Microsoft writes this one name with capitals, type `s` (RDP-004).
             ensure!(

@@ -74,6 +74,7 @@ pub mod parse;
 mod pe;
 #[cfg(feature = "verify-core")]
 mod powershell;
+mod quoted;
 #[cfg(feature = "verify-core")]
 mod rdp;
 #[cfg(feature = "verify-core")]

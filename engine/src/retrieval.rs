@@ -1874,7 +1874,7 @@ fn first_set_aside(mut verification: Verification) -> Option<VerificationError> 
     let members = verification.members.iter_mut().zip(packages);
     members.into_iter().find_map(|(member, package)| {
         failed(&mut member.signatures)
-            .map(|e| e.detail("bundle_package", package.file_name.as_str()))
+            .map(|e| e.detail("bundle_package", crate::quoted::text(&package.file_name)))
     })
 }
 
@@ -1916,6 +1916,26 @@ mod tests {
             r#"from "http://a/\"b\".crl""#
         );
         assert_eq!(BodyUrl(None).to_string(), "naming no URL");
+    }
+    /// LIMIT-013: the failure `any` sets aside in a bundle's member gives the
+    /// member's name in full up to its length, then measured.
+    #[test]
+    fn a_member_set_aside_is_named_up_to_a_length() {
+        let file =
+            include_bytes!("../../tests/fixtures/policy-appxbundle-child-bad-primary.msixbundle");
+        let options = VerifyOptions {
+            signatures: crate::domain::SignaturePolicy::Any,
+            ..VerifyOptions::integrity_only(1_800_000_000)
+        };
+        let named = |octets: usize| {
+            let mut verification = crate::verify::verify_appx(file, &options).unwrap();
+            let appx = verification.appx.as_mut().unwrap();
+            appx.bundle_packages.as_mut().unwrap()[0].file_name = "x".repeat(octets);
+            let error = first_set_aside(verification).unwrap();
+            error.details()["bundle_package"].clone()
+        };
+        assert_eq!(named(1024), "x".repeat(1024));
+        assert_eq!(named(1025)["length"], 1025);
     }
     struct Never;
     impl CrlSource for Never {

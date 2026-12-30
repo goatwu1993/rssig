@@ -2745,7 +2745,8 @@ and ends `and N more`; a purpose over 64 octets is `{length, sha256}`, of its oc
 `hex`, and `a purpose of N octets` in the message; `signature_algorithm` (and `public_key_algorithm`
 for `signature_algorithm_key_mismatch`), each `{oid, hex}` with the dotted
 `oid` of an AlgorithmIdentifier that opens with one and always its content
-octets as `hex`. `details.reason` is not used: it names what rssig's own check
+octets as `hex` (long ones as [LIMIT-013](limit.md#limit-013-an-error-gives-a-long-value-of-the-file-by-its-length-and-sha-256)
+says). `details.reason` is not used: it names what rssig's own check
 rejected (PATH-006, PATH-013). An OID is written as its value (its arcs, seven
 bits to an octet), up to arcs of 128 bits. An intermediate's extensions
 (PATH-025's trailing-data rejection) are reported as an unknown issuer when

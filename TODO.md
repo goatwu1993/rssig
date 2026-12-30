@@ -113,9 +113,6 @@ that.
 - [ ] **CLI-T023** fix: Print one prose member on an error, not `message` and `detail` both.
   `message` always equals `detail`, and a rejected file's result prints one sentence up to seven times
   ([cli-t023.md](docs/tasks/cli-t023.md)).
-- [ ] **LIMIT-T062** fix: Write long text an error quotes from a file by its length and SHA-256.
-  A digest, a `tsa_name`, an OID and other text go into `details` and the message at any length, up to 12 times. The
-  owner approved what LIMIT-007 then accepts (2026-12-23). Detail in [limit-t062.md](docs/tasks/limit-t062.md).
 - [ ] **LIMIT-T057** fix: Restate the time bound of LIMIT-T049's rows (a) on what a product build does.
   The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
   row since LIMIT-T049, or restate the bound without that part. Detail in

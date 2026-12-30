@@ -774,7 +774,10 @@ fn verify_signer_inner<'a, 'c>(
                 Stage::Cms,
                 "CMS content digest mismatch",
             )
-            .detail("expected", crate::domain::hex(md.body))
+            .detail(
+                "expected",
+                crate::quoted::octets(md.body, crate::quoted::SHORT),
+            )
             .detail("computed", crate::domain::hex(&computed))
             .into());
         }

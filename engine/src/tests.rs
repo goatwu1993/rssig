@@ -29,6 +29,7 @@ mod parser_boundaries;
 mod path_limit_certificates;
 mod powershell_fixtures;
 mod psxml_fixtures;
+mod quoted_values;
 mod rdp_fixtures;
 mod rsa_key_sizes;
 mod set_aside_figures;
@@ -188,14 +189,22 @@ fn signer_info(
     extra_attrs: Vec<Vec<u8>>,
     unsigned: Vec<Vec<u8>>,
 ) -> Vec<u8> {
+    let digest = crypto::Hash::Sha256.digest(content);
+    signer_info_of(id, &digest, content_type, extra_attrs, unsigned)
+}
+/// [`signer_info`] whose messageDigest is `digest`.
+fn signer_info_of(
+    id: &Identity,
+    digest: &[u8],
+    content_type: Option<&[u8]>,
+    extra_attrs: Vec<Vec<u8>>,
+    unsigned: Vec<Vec<u8>>,
+) -> Vec<u8> {
     let mut attrs = extra_attrs;
     if let Some(ct) = content_type {
         attrs.push(attr(&[42, 134, 72, 134, 247, 13, 1, 9, 3], oid(ct)));
     }
-    attrs.push(attr(
-        &[42, 134, 72, 134, 247, 13, 1, 9, 4],
-        tlv(4, &crypto::Hash::Sha256.digest(content)),
-    ));
+    attrs.push(attr(&[42, 134, 72, 134, 247, 13, 1, 9, 4], tlv(4, digest)));
     attrs.sort();
     let encoded = tlv(0x31, &attrs.concat());
     let signature: Signature = id.key.sign(&encoded);
@@ -567,6 +576,29 @@ fn validates_page_hashes_and_image_integrity() {
             .to_string()
             .contains("image digest mismatch")
     );
+}
+/// SHA-1 page hashes beside a SHA-256 image digest need `allow_sha1` too
+/// (ALG-001).
+#[test]
+fn sha1_page_hashes_are_refused_unless_allowed() {
+    let id = identity();
+    let base = base_pe(true);
+    let pages = pe::Pe::parse(&attach(base.clone(), &[0x30, 0], true))
+        .unwrap()
+        .page_hashes(crypto::Hash::Sha1)
+        .unwrap();
+    let mut content = image_content(&base, true, Some(pages));
+    let sha256 = oid(&[43, 6, 1, 4, 1, 130, 55, 2, 3, 2]);
+    let at = content.windows(sha256.len()).position(|one| one == sha256);
+    content[at.unwrap() + sha256.len() - 1] = 1;
+    let held = [id.cert.to_der().unwrap()];
+    let signature = failure_certificates::signed_over(id, content, &held, vec![]);
+    let file = attach(base, &signature, true);
+    let mut options = opts(None, false);
+    let error = verify_pe(&file, &options).unwrap_err().to_string();
+    assert!(error.contains("SHA-1 page hashes"), "{error}");
+    options.allow_sha1 = true;
+    verify_pe(&file, &options).unwrap();
 }
 #[test]
 fn checksum_is_excluded_but_section_data_is_not() {

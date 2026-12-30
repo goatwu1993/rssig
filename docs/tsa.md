@@ -543,7 +543,8 @@ identifiers; no policy allowlist is applied.
 A `tsa` name that names nothing in the TSA certificate
 ([TSA-006](#tsa-006-a-tstinfo-tsa-name-must-name-the-tsa-certificate-and-extensions-are-rejected))
 is `invalid_timestamp` at `timestamp` with `details.reason`
-`tsa_name_mismatch`, `details.tsa_name` the GeneralName's DER in hex and
+`tsa_name_mismatch`, `details.tsa_name` the GeneralName's DER in hex (a long one as
+[LIMIT-013](limit.md#limit-013-an-error-gives-a-long-value-of-the-file-by-its-length-and-sha-256) says) and
 `details.certificate` the TSA certificate, by its subject and SHA-256
 ([PATH-042](path.md#path-042-an-error-names-a-certificate-by-its-subject-and-sha-256)).
 A malformed `tsa`
