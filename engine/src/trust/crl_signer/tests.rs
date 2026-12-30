@@ -2152,8 +2152,8 @@ fn one_crl_of_a_key_written_two_ways_is_not_ambiguous() {
 }
 
 /// The revocation cross-check (PATH-022): of a path through a CA that permits
-/// the signer's rfc822Name, webpki can find another without that CA, by the
-/// same issuer's other certificate and the same CRL, and accept.
+/// the signer's rfc822Name, webpki could find another without that CA, by the
+/// same issuer's other certificate and the same CRL, so judges each alone.
 #[test]
 fn an_email_constraint_webpki_finds_a_path_around_is_no_disagreement() {
     let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();
@@ -2181,9 +2181,8 @@ fn an_email_constraint_webpki_finds_a_path_around_is_no_disagreement() {
     }
 }
 
-/// Where webpki, past the path whose email name it refuses, reaches its limit
-/// of name comparisons on another path through the same certificates, that
-/// fatal limit is no disagreement.
+/// The same where another path through the same certificates has comparisons
+/// past webpki's fatal limit.
 #[test]
 fn an_email_constraint_webpki_reaches_its_comparison_limit_under_is_no_disagreement() {
     let decoded = |cert: &Cert| DecodedCertificate::decode(&cert.der()).unwrap();

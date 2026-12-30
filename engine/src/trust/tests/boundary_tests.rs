@@ -2236,10 +2236,12 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
         &[
             "rssig_crl::named_in_full",
             "rssig_crl::webpki_reading",
+            // PATH-T036: webpki's error for the names of a path rssig accepts.
+            "rssig_path::PathError",
             "rssig_path::has_predicted_difference",
             // PATH-T052: the roots without the fields webpki refuses.
             "rssig_path::webpki_roots",
-            // PATH-T074: whether webpki fails the names of a path rssig
+            // PATH-T074: how webpki fails the names of a path rssig
             // accepts, which its revocation check then reports.
             "rssig_path::webpki_refuses_names",
         ],
@@ -2255,6 +2257,9 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             "rssig_path::constraint_rules",
             // PATH-020: which of them have a date before 1970.
             "rssig_path::has_early_validity",
+            // PATH-T036: which certificates carry a directoryName constraint,
+            // and which self-issued ones rssig's search may exempt.
+            "rssig_path::directory_constraints",
             // PATH-T032: which signer and candidates meet the
             // key-identifier rule of rssig's search, which webpki lacks.
             "rssig_path::key_identifier_rules",
@@ -2262,6 +2267,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
             "rssig_path::purpose_text",
             "rssig_path::readings",
             "rssig_path::root_reads_otherwise",
+            "rssig_path::self_issued_rules",
             "rssig_path::spells_a_name_otherwise",
             "rssig_path::webpki_roots",
         ],
@@ -2283,7 +2289,7 @@ const DIFFERENTIAL_REACH: [(&str, &[&str]); 5] = [
 /// test-only module needs is declared behind a cfg that only tests and
 /// the test-only features meet, so a product build cannot name it.
 #[cfg(feature = "std")]
-const REACHED: [(&str, &str, bool); 22] = [
+const REACHED: [(&str, &str, bool); 24] = [
     // The builder and the reader themselves.
     ("rssig_path::PathError", "rssig_path/mod.rs", true),
     ("rssig_path::Rssig", "rssig_path/mod.rs", true),
@@ -2302,6 +2308,12 @@ const REACHED: [(&str, &str, bool); 22] = [
     ),
     ("rssig_path::algorithm_oid", "rssig_path/mod.rs", false),
     ("rssig_path::constraint_rules", "rssig_path/mod.rs", false),
+    (
+        "rssig_path::directory_constraints",
+        "rssig_path/mod.rs",
+        false,
+    ),
+    ("rssig_path::self_issued_rules", "rssig_path/mod.rs", false),
     (
         "rssig_path::key_identifier_rules",
         "rssig_path/mod.rs",

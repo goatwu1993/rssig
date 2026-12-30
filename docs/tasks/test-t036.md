@@ -7,9 +7,10 @@ The [PKITS harness](../pkits.md) counts a row as agreeing when rssig's
 rejection is the reason PKITS names. rssig gives one rejection for a rule it
 evaluated and for a form it never evaluates:
 
-- `PathLenConstraintViolated` for a path that is too long, and for any
-  self-issued CA under a pathLenConstraint: 4.6.16, beside the valid 4.6.15
-  and 4.6.17.
+- `PathLenConstraintViolated` was one, for a path that is too long and for any
+  self-issued CA under a pathLenConstraint (4.6.16), until PATH-004 exempted
+  the latter: the valid rows beside it, 4.6.15 and 4.6.17, are now accepted.
+  Nothing looks for another such row.
 
 Rows that PKITS's own capability rules decide (a name form, distribution
 point or CRL form rssig does not process) are not among them: PKITS says what such an

@@ -136,7 +136,7 @@ every test fails.
 
 PKITS makes some results depend on what the application can process. rssig
 processes certificate policies (PATH-027, since PATH-T039), but no name
-constraint of the directoryName or uniformResourceIdentifier form, no delta CRL,
+constraint of the uniformResourceIdentifier form, no delta CRL,
 and no reason-partitioned,
 indirect, role-only (standing alone) or attribute certificate CRL. It matches
 every distribution point name RFC 5280 matches (CRL-T126, and CRL-T132 for an
@@ -163,10 +163,9 @@ harness's own reading:
   which the application can not process name constraints, and a name of that
   name form appears in the subject field or subjectAltName extension or a
   subsequent certificate, then the application must reject the path." Every
-  path constrained by a directoryName or URI subtree has a name
-  of that form below the constraint (checked on the certificates), so each is
-  invalid for rssig; the DNS rows keep their result, and since PATH-T074 the
-  rfc822Name ones (4.13.21 to 4.13.26).
+  path constrained by a URI subtree has a name of that form below the
+  constraint (checked on the certificates), so each is invalid for rssig; the
+  other rows keep their result.
 - **Distribution points (4.14).** "If an application is unable to determine
   the status of a certificate in one or more of the tests below as a result
   of being unable to process all aspects of the cRLDistributionPoints
@@ -306,8 +305,11 @@ gave 4.9.7, 4.9.8, 4.11.8 to 4.11.11 and 4.12.8 another rejection, of the
 run of 2026-12-25 on PR #483's head (PATH-045's unique identifiers), which moved
 4.3.6 to agree and no other row, and of that on PR #478's head (PATH-T074), which
 accepts 4.13.21, 4.13.23 and 4.13.25, rejections that agreed only for want of the
-capability, and of the run of 2026-12-30 on PR #516's head (PATH-020's dates
-before 1970), which moved 4.2.3 to agree and no other row. (The
+capability, and of the run of 2026-12-30 on PR #503's head (PATH-T036), which
+moved 4.6.15, 4.6.17 and 4.13.19 to agree, gave seven more rows of 4.13 the
+result of an application that processes directoryName constraints, which rssig
+shares, and moved 4.13.14 to fail-closed, beside PR #516 (PATH-020's dates
+before 1970), which moved 4.2.3 to agree. (The
 triage of 2026-12-03 judged every row against PKITS's result for an
 application that processes policies, delta CRLs, every name form and every
 distribution point and CRL form, which is not rssig: it counted four
@@ -322,11 +324,11 @@ reason.)
 | --- | ---: |
 | Rows of the table | 249 |
 | Judged for rssig against PKITS's results | 206 |
-| rssig agrees with PKITS | 180 |
-| of them, only because rssig lacks a capability | 34 |
+| rssig agrees with PKITS | 182 |
+| of them, only because rssig lacks a capability | 26 |
 | rssig fail-open | 0 |
-| rssig fail-closed | 7 |
-| rssig rejects for another reason than PKITS names | 19 |
+| rssig fail-closed | 6 |
+| rssig rejects for another reason than PKITS names | 18 |
 | Judged against this harness's own reading, not PKITS's | 9 |
 | of them: agree, fail-open, fail-closed, other reason | 6, 0, 2, 1 |
 | Not judged: applies only with a capability rssig lacks | 0 |
@@ -343,30 +345,33 @@ reason.)
 | 4.3 Verifying name chaining | 11 | 11 | 11 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 4.4 Basic certificate revocation tests | 21 | 21 | 21 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 4.5 Verifying paths with self-issued certificates | 8 | 8 | 7 | 0 | 0 | 1 | 0 | 0 | 0 |
-| 4.6 Verifying basic constraints | 17 | 17 | 10 | 0 | 4 | 3 | 0 | 0 | 0 |
+| 4.6 Verifying basic constraints | 17 | 17 | 12 | 0 | 2 | 3 | 0 | 0 | 0 |
 | 4.7 Key usage | 5 | 5 | 5 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 4.8 Certificate policies | 35 | 16 | 13 | 0 | 1 | 2 | 0 | 19 | 0 |
 | 4.9 Require explicit policy | 8 | 8 | 6 | 0 | 0 | 2 | 0 | 0 | 0 |
 | 4.10 Policy mappings | 23 | 9 | 9 | 0 | 0 | 0 | 0 | 14 | 0 |
 | 4.11 Inhibit policy mapping | 11 | 11 | 7 | 0 | 0 | 4 | 0 | 0 | 0 |
 | 4.12 Inhibit any policy | 11 | 10 | 8 | 0 | 0 | 2 | 0 | 1 | 0 |
-| 4.13 Name constraints | 38 | 38 | 37 | 0 | 0 | 1 | 0 | 0 | 0 |
+| 4.13 Name constraints | 38 | 38 | 37 | 0 | 1 | 0 | 0 | 0 | 0 |
 | 4.14 Distribution points | 35 | 35 | 33 | 0 | 0 | 2 | 0 | 0 | 0 |
 | 4.15 Delta-CRLs | 10 | 1 | 1 | 0 | 0 | 0 | 9 | 0 | 0 |
 | 4.16 Private certificate extensions | 2 | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Total | 249 | 206 | 180 | 0 | 7 | 19 | 9 | 34 | 0 |
+| Total | 249 | 206 | 182 | 0 | 6 | 18 | 9 | 34 | 0 |
 
 **The two builders never differ but where they must.** The path
-differential compared 276 accepted and 255 rejected searches and 745 signer
-readings over the 249 rows (the run of 2026-12-30, PATH-T041), judged or not, and skipped none. The 3 readings
-of the signer of 4.3.6, which webpki refuses for its unique identifiers (PATH-045), were predicted and have no search to compare. 207 searches
+differential compared 276 accepted and 186 rejected searches and 745 signer
+readings over the 249 rows (the run of 2026-12-30, PATH-T036), judged or not, and skipped none. The 3 readings
+of the signer of 4.3.6, which webpki refuses for its unique identifiers (PATH-045), were predicted and have no search to compare. 276 searches
 were compared with a prediction (a predicted difference): those that read a
 certificate with a critical policy extension, which rssig processes
 (PATH-027) and webpki 0.103.16 rejects; since PATH-037 (2026-12-15) the
 15 of 4.3.3, 4.3.4, 4.3.5, 4.3.10 and 4.3.11, whose names are the same as
 OpenSSL compares names and not the same bytes, which webpki tells apart; since
-PATH-044 the 3 of 4.1.2, whose CA certificate does not read;
-since PATH-T074 the 27 of 4.13.21 to 4.13.29, whose signer has an email name
+PATH-044 the 3 of 4.1.2, whose CA certificate does not read; since
+PATH-T036 the 60 of 4.13.1 to 4.13.20, under a directoryName constraint, which
+webpki does not process (PATH-022), and the 9 of 4.6.15 to 4.6.17, with a
+self-issued CA under a path length, which webpki counts (PATH-004); since
+PATH-T074 the 27 of 4.13.21 to 4.13.29, whose signer has an email name
 under an rfc822Name constraint, which webpki does not compare with it
 (PATH-022); and since PATH-T041 the 3 of 4.2.3, whose signer begins in 1950
 (PATH-020); in each, webpki did exactly what rssig's builder with that reading or rule
@@ -387,30 +392,23 @@ adds a second item to 4.8.15 that the table does not have). rssig's verdict
 differs from Bouncy Castle's on 4.8.6.1, 4.8.6.2 (the end entity is a CA,
 PATH-003), both of them rejections of valid paths, listed below; on every other row of those sections the two agree.
 
-**What the agreement is worth.** 34 of the 180 agreeing rows agree only
+**What the agreement is worth.** 26 of the 182 agreeing rows agree only
 because rssig lacks a capability and rejects or ignores what it cannot
 process, as PKITS requires of such an application: 23 of 4.14 (a
 reason-partitioned, indirect, role-only or attribute certificate CRL, each
-accepting only the rejections that form's absence produces), 10 of 4.13 (a name form; the 16 invalid rows there
-under such a form it would reject either way) and 4.15.1 (a delta CRL as an
-unprocessed critical extension). They are no evidence for directoryName or
-URI constraints, or for reason partitions, indirect CRLs or delta CRLs. The
-other 146 are the suite's core: signatures, validity, name chaining (by
-OpenSSL's name comparison since PATH-037), basicConstraints and path length, keyCertSign and cRLSign, DNS and email name
-constraints, unknown critical extensions, certificate policies (4.8 to 4.12,
+accepting only the rejections that form's absence produces), 2 of 4.13 (a URI constraint; the 2 invalid rows there it would reject either
+way) and 4.15.1 (a delta CRL as an
+unprocessed critical extension). They are no evidence for URI
+constraints, or for reason partitions, indirect CRLs or delta CRLs. The
+other 156 are the suite's core: signatures, validity, name chaining (by
+OpenSSL's name comparison since PATH-037), basicConstraints and path length, keyCertSign and cRLSign, DNS, email and
+directory name constraints, unknown critical extensions, certificate policies (4.8 to 4.12,
 with rssig's fixed inputs; 32 more rows agree with the inputs their tests
 set), revocation by a complete CRL of the path's issuer key (revoked,
 missing, stale, bad signature, unknown critical extension, wrong issuer) or
 of another certified key of the issuer (CRL-007, since CRL-T092),
 and partitions matched by a distribution point name (4.5.3, 4.14.1 to
 4.14.9, since CRL-T126 and CRL-T132).
-
-One of those is weaker than its count: 4.6.16 exceeds its path length with a
-self-issued CA on the path, which both builders count against
-pathLenConstraint, so the valid rows beside it (4.6.15, 4.6.17) fail closed
-for that count, and 4.6.16 would be rejected without its real violation. The
-harness cannot tell it from a rule that was evaluated: rssig reports the same
-rejection either way. TEST-T036 tracks that.
 
 The rows of 4.8, 4.10 and 4.12 judged with their inputs are listed below with
 the others; 4.8.6.2 (fail-closed) and 4.8.6.3 (other reason) are the two that
@@ -436,7 +434,7 @@ each row that the path decides.
 | --- | --- | --- | --- |
 | `4.1.4`, `4.1.5` | `certificate_chain_invalid:unsupported_signature_algorithm` | PATH-021, ALG-005 | The CA and the end entity have DSA keys and DSA with SHA-1 signatures, which rssig does not verify ([boundaries](boundaries.md)). Deliberate; PATH-021 says how the builder reports it, and [ALG-005](alg.md#alg-005-a-signature-is-rsa-pkcs1-v15-or-ecdsa-with-the-signers-own-digest-and-any-other-is-unsupported) which signature algorithms are supported. |
 | `4.6.8`, `4.6.14`, `4.8.6.1`, `4.8.6.2` | `certificate_chain_invalid:ca_used_as_end_entity` | PATH-003 | The end entity is a CA certificate, and a CA certificate cannot sign (PATH-003). Deliberate: every PKITS path ends at the certificate rssig would take as the signer. (4.8.6.2 is judged with its initial policy set.) |
-| `4.6.15`, `4.6.17` | `certificate_chain_invalid:invalid_signature` | PATH-T036 | A self-issued intermediate: rssig's builder, as webpki, counts it against pathLenConstraint, where RFC 5280 section 6.1.4 (l) exempts it. The search then reports the signature failure of the path without that certificate, which ranks higher. |
+| `4.13.14` | `certificate_chain_invalid:name_constraint_violation` | PATH-022 | The end entity's subject is empty, under a permitted directoryName subtree. RFC 5280 section 4.2.1.10 applies the constraint to a non-empty subject only; rssig takes a signer with no subject name to be inside no such limit. Deliberate. |
 
 ### Rejected for another reason
 
@@ -450,7 +448,6 @@ names (for rssig), so the row is no evidence for the rule it tests.
 | `4.5.8` | `certificate_chain_invalid:invalid_signature` | PATH-003, PATH-025 | PKITS: the end entity is signed by the CA's CRL-signing certificate, whose keyUsage has no keyCertSign. Both builders reject that certificate as an issuer because it is no CA (PATH-003), and the path through the CA's other certificate fails its signature; the search reports the signature failure, which ranks higher (PATH-025). |
 | `4.6.6`, `4.6.10`, `4.6.12`, `4.8.6.3`, `4.8.7`, `4.8.8`, `4.12.10`, `4.14.11`, `4.14.13` | `certificate_chain_invalid:ca_used_as_end_entity` | PATH-003 | PKITS: a path length, a policy the path does not keep (4.8.6.3 with its initial policy set, 4.8.7, 4.8.8, 4.12.10), or for rssig a role-only CRL (4.14.11, 4.14.13) it does not process, that the path breaks. The end entity is a CA certificate, which cannot sign (PATH-003), and that ranks first, so the rule PKITS tests is never reached. |
 | `4.9.7`, `4.9.8`, `4.11.8`, `4.11.9`, `4.11.10`, `4.11.11`, `4.12.8` | `certificate_chain_invalid:invalid_signature` | PATH-025 | PKITS: the policies of a path with a self-issued certificate leave no valid policy. rssig rejects that path for its policies too (PATH-027), but the search also tries the CA's certificate of the other key, whose path fails its signature, and reports that failure, which ranks higher (PATH-025), with the CRLs and without them. |
-| `4.13.19` | `certificate_chain_invalid:invalid_signature` | PATH-T036 | PKITS, for rssig: a name under a directoryName constraint, which an application that cannot process that form must reject. Both builders also apply the constraint to the self-issued intermediate, which RFC 5280 section 6.1.3 (b) exempts, and the search reports the signature failure of the path without that certificate, which ranks higher. |
 
 ### Against this harness's own reading
 

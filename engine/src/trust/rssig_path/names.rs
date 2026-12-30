@@ -1,20 +1,29 @@
 //! Name constraints as rssig's path builder applies them: which names of
 //! which certificates are checked against which subtrees, and how a name
 //! matches a subtree. Each rule is webpki 0.103.16's
-//! (`subject_name/mod.rs`, `dns_name.rs`, `ip_address.rs`), including where
-//! RFC 5280 says otherwise (PATH-T036 decides those departures), but for
-//! the constraints RFC 5280 forbids, which rssig refuses and webpki reads
-//! (PATH-023, PATH-036, PATH-T033): an empty subtree list or none, a dNSName
-//! constraint with a leading period, and a signer's constraints; and for email
-//! names (PATH-022), which rssig compares with an rfc822Name constraint, an
-//! emailAddress in the subject and a SmtpUTF8Mailbox among them, where webpki
-//! fails every rfc822Name and compares neither of the others. Those are
-//! taken under `Reading::Rssig` only; `Reading::Webpki` reads them as
-//! webpki does, for the path differential's prediction.
+//! (`subject_name/mod.rs`, `dns_name.rs`, `ip_address.rs`), but for these,
+//! taken under `Reading::Rssig` only (`Reading::Webpki` does as webpki does,
+//! for the path differential's prediction):
+//!
+//! - the constraints RFC 5280 forbids, which rssig refuses and webpki reads
+//!   (PATH-023, PATH-036, PATH-T033): an empty subtree list or none, a dNSName
+//!   constraint with a leading period, and a signer's constraints;
+//! - email names (PATH-022), which rssig compares with an rfc822Name
+//!   constraint, an emailAddress in the subject and a SmtpUTF8Mailbox among
+//!   them, where webpki fails every rfc822Name and compares neither of the
+//!   others;
+//! - directoryNames (PATH-022), the subject among them, which rssig compares
+//!   with a directoryName constraint and webpki fails under any;
+//! - a self-issued intermediate, which rssig exempts from the constraints
+//!   above it (PATH-005) and webpki does not.
+use super::super::names::{CanonicalName, NamePrefix};
 use super::Limits;
 use super::cert::{Cert, Reading, Remembered};
 use super::error::{PathError, Structure};
+use super::name_der;
 use super::reader::{CONTEXT_0, CONTEXT_1, OID, Reader, SEQUENCE, read_all, read_all_optional};
+use alloc::collections::BTreeMap;
+use core::marker::PhantomData;
 
 /// `SET OF`, as a RelativeDistinguishedName is.
 const SET: u8 = 0x31;
@@ -39,9 +48,11 @@ const MAX_EMAIL: usize = 255;
 #[derive(Clone, Copy)]
 enum Name<'a> {
     Dns(&'a [u8]),
-    /// A directoryName. Its value is never compared: the subject is always
-    /// checked as one, and any directoryName constraint fails it.
-    Directory,
+    /// A directoryName, as it is written: the DER of a Name.
+    Directory(&'a [u8]),
+    /// A certificate's subject, a Name's content octets, which is checked as
+    /// a directoryName.
+    Subject(&'a [u8]),
     Ip(&'a [u8]),
     /// An rfc822Name as it is written: a constraint, or a certificate's name
     /// under `Reading::Webpki`, which any rfc822Name constraint fails.
@@ -140,7 +151,7 @@ fn general_name<'a>(reader: &mut Reader<'a>) -> Result<Name<'a>, PathError> {
     let (tag, value) = reader.tlv()?;
     Ok(match tag {
         0x82 => Name::Dns(value),
-        0xa4 => Name::Directory,
+        0xa4 => Name::Directory(value),
         0x87 => Name::Ip(value),
         0x86 => Name::Uri,
         0xa0 => Name::Other(value),
@@ -204,6 +215,58 @@ pub(super) fn holds_email_address(subject: &[u8]) -> bool {
     each_email_address(subject, |_| Err(PathError::NameConstraintViolation)).is_err()
 }
 
+/// The directoryNames a search compared, constraints and certificates' names,
+/// each prepared once however many subtrees, paths and constraints it meets
+/// (`each_directory_name_is_prepared_once_for_a_search`). A name is told by
+/// where its octets stand, so finding it reads none of them. It holds at most
+/// two for each comparison made, which `Limits` bounds.
+#[derive(Default)]
+pub(super) struct Directories<'a> {
+    prepared: BTreeMap<(usize, usize), Option<NamePrefix>>,
+    /// The octets, which stand where they are while this lives.
+    octets: PhantomData<&'a [u8]>,
+}
+
+impl<'a> Directories<'a> {
+    /// Whether a certificate's `name`, a subject or a directoryName, is within
+    /// the directoryName subtree `base` (PATH-022; RFC 5280 section 7.1): its
+    /// leading RDNs are those of `base`, compared as an issuer's name is
+    /// (PATH-037). On two points the stricter reference decides: a `base` of no
+    /// RDN permits none and excludes every one, and one only OpenSSL finds
+    /// within an excluded subtree is excluded. One that does not decode fails
+    /// the path.
+    fn within(&mut self, name: Name<'a>, base: &'a [u8], kind: Kind) -> Result<bool, PathError> {
+        let (place, subject) = match name {
+            Name::Subject(name) => (name, true),
+            Name::Directory(name) => (name, false),
+            _ => return Err(PathError::NameConstraintViolation),
+        };
+        let place_of = |octets: &[u8]| (octets.as_ptr() as usize, octets.len());
+        for (octets, content) in [(place, subject), (base, false)] {
+            self.prepared.entry(place_of(octets)).or_insert_with(|| {
+                let der = if content {
+                    name_der(octets)
+                } else {
+                    octets.to_vec()
+                };
+                CanonicalName::new(der).prefix()
+            });
+        }
+        let read = |octets| {
+            self.prepared
+                .get(&place_of(octets))
+                .and_then(Option::as_ref)
+        };
+        let (Some(name), Some(base)) = (read(place), read(base)) else {
+            return Err(PathError::NameConstraintViolation);
+        };
+        Ok(match kind {
+            Kind::Permitted => !base.is_empty() && name.begins_with(base),
+            Kind::Excluded => name.openssl_begins_with(base),
+        })
+    }
+}
+
 /// Whether a subtree permits or excludes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -213,23 +276,31 @@ enum Kind {
 
 /// Apply every name constraint on a path: the anchor's to every certificate
 /// on it, and each issuer's to the certificates it issued, down to the
-/// signer. `path` runs from the certificate the anchor issued down to the
-/// signer. The signer's own constraints apply to nothing: rssig refuses a
+/// signer, but for those `exempt` says are self-issued intermediates
+/// (PATH-005; RFC 5280 section 6.1.3 (b) and (c)), whose own constraints apply
+/// below them all the same. `path` runs from the certificate the anchor
+/// issued down to the signer, and `exempt` beside it. The signer's own
+/// constraints apply to nothing: rssig refuses a
 /// signer that carries any before a path is built (`signer_constraints`,
 /// PATH-036).
-pub(super) fn check_path(
-    path: &[&Cert<'_>],
-    anchor_constraints: Option<&[u8]>,
+pub(super) fn check_path<'a>(
+    path: &[&Cert<'a>],
+    exempt: &[bool],
+    anchor_constraints: Option<&'a [u8]>,
+    directories: &mut Directories<'a>,
     limits: &mut Limits,
     reading: Reading,
 ) -> Result<(), PathError> {
     let mut constraints = anchor_constraints;
     for (at, cert) in path.iter().enumerate() {
         // The constraints of the certificate above apply to this one and to
-        // every one below it, the issuer included where it is self-issued
-        // (PATH-T036 decides RFC 5280's exemption of it).
+        // every one below it.
+        let judged = path[at..].iter().zip(&exempt[at..]);
+        let judged = judged
+            .filter(|(_, exempt)| !**exempt)
+            .map(|(cert, _)| *cert);
         read_all_optional(constraints, PathError::BadDer, |value| {
-            check_certificates(value, &path[at..], limits, reading)
+            check_certificates(value, judged, directories, limits, reading)
         })?;
         constraints = cert.extension(Remembered::NameConstraints);
     }
@@ -257,9 +328,10 @@ pub(super) fn signer_constraints(signer: &Cert<'_>, reading: Reading) -> Result<
 /// otherwise read whole but has neither subtree list, or a list with no
 /// subtree, fails before any name is compared (PATH-023); webpki 0.103.16
 /// reads an absent or empty list as no constraint.
-fn check_certificates<'v>(
+fn check_certificates<'p, 'v: 'p>(
     value: Option<&mut Reader<'v>>,
-    certificates: &[&Cert<'_>],
+    certificates: impl Iterator<Item = &'p Cert<'v>>,
+    directories: &mut Directories<'v>,
     limits: &mut Limits,
     reading: Reading,
 ) -> Result<(), PathError> {
@@ -279,15 +351,17 @@ fn check_certificates<'v>(
                 if reading == Reading::Rssig {
                     name = name.with_email();
                 }
-                conforms(name, permitted, excluded, limits, reading)?;
+                conforms(name, permitted, excluded, directories, limits, reading)?;
             }
         }
-        // The subject, whatever it holds, is checked as a directoryName:
-        // PATH-T036 decides processing a directoryName constraint.
-        let constrains_email = conforms(Name::Directory, permitted, excluded, limits, reading)?;
+        // The subject, an empty one too, is checked as a directoryName.
+        let subject = Name::Subject(cert.subject);
+        let constrains_email =
+            conforms(subject, permitted, excluded, directories, limits, reading)?;
         if constrains_email && reading == Reading::Rssig && cert.subject_holds_email() {
             each_email_address(cert.subject, |address| {
-                conforms(Name::Email(address), permitted, excluded, limits, reading).map(|_| ())
+                let name = Name::Email(address);
+                conforms(name, permitted, excluded, directories, limits, reading).map(|_| ())
             })?;
         }
     }
@@ -334,24 +408,27 @@ pub(super) fn constraints_rule(value: &[u8]) -> Option<PathError> {
 }
 
 /// Test-only: whether a NameConstraints value (its content octets) has an
-/// rfc822Name subtree, as far as it reads. The path differential's
-/// prediction (`differential.rs`, `PredictedDifference::of_constraints`).
+/// rfc822Name subtree, and whether a directoryName one, as far as it reads. The
+/// path differential's prediction (`differential.rs`,
+/// `PredictedDifference::of_constraints`).
 #[cfg(feature = "path-differential")]
-pub(super) fn constrains_email(value: &[u8]) -> bool {
-    fn search(value: &[u8]) -> Result<bool, PathError> {
+pub(super) fn constrained_forms(value: &[u8]) -> (bool, bool) {
+    fn search(value: &[u8], (email, directory): (&mut bool, &mut bool)) -> Result<(), PathError> {
         let mut value = Reader::new(value);
         for tag in [CONTEXT_0, CONTEXT_1] {
             let mut list = Reader::new(subtrees(&mut value, tag)?.unwrap_or_default());
             while !list.at_end() {
                 let base = general_name(&mut Reader::new(list.expect(SEQUENCE)?))?;
-                if matches!(base, Name::Rfc822(_)) {
-                    return Ok(true);
-                }
+                *email |= matches!(base, Name::Rfc822(_));
+                *directory |= matches!(base, Name::Directory(_));
             }
         }
-        Ok(false)
+        Ok(())
     }
-    search(value).unwrap_or(false)
+    let (mut email, mut directory) = (false, false);
+    // What stands before the octets that do not read counts.
+    let _ = search(value, (&mut email, &mut directory));
+    (email, directory)
 }
 
 /// Test-only: whether `der`, read as a signer or candidate is, has an email
@@ -419,10 +496,11 @@ fn subtrees<'v>(value: &mut Reader<'v>, tag: u8) -> Result<Option<&'v [u8]>, Pat
 /// it and none does; any excluded subtree of its form that matches it fails
 /// it. Every subtree read counts against the comparison limit. Returns whether
 /// some subtree is an rfc822Name.
-fn conforms(
-    name: Name<'_>,
-    permitted: Option<&[u8]>,
-    excluded: Option<&[u8]>,
+fn conforms<'a>(
+    name: Name<'a>,
+    permitted: Option<&'a [u8]>,
+    excluded: Option<&'a [u8]>,
+    directories: &mut Directories<'a>,
     limits: &mut Limits,
     reading: Reading,
 ) -> Result<bool, PathError> {
@@ -447,12 +525,16 @@ fn conforms(
             let matches = match (name, base) {
                 (Name::Dns(name), Name::Dns(base)) => dns_matches(name, base, kind, reading)?,
                 (Name::Ip(name), Name::Ip(base)) => ip_matches(name, base)?,
-                // A directoryName or URI constraint is not processed (PATH-T036,
-                // PATH-T082): it never permits, and always excludes, a name of
-                // its form.
-                (Name::Directory, Name::Directory) | (Name::Uri, Name::Uri) => {
-                    kind == Kind::Excluded
+                (Name::Directory(_) | Name::Subject(_), Name::Directory(base))
+                    if reading == Reading::Rssig =>
+                {
+                    directories.within(name, base, kind)?
                 }
+                // A URI constraint is not processed (PATH-T082), nor by webpki
+                // a directoryName one: it never permits, and always excludes, a
+                // name of its form.
+                (Name::Directory(_) | Name::Subject(_), Name::Directory(_))
+                | (Name::Uri, Name::Uri) => kind == Kind::Excluded,
                 (Name::Unsupported(name), Name::Unsupported(base)) if name == base => {
                     return Err(PathError::NameConstraintViolation);
                 }

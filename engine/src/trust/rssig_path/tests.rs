@@ -1182,9 +1182,9 @@ fn a_signer_is_not_a_ca_and_an_issuer_is_one() {
 }
 
 #[test]
-fn the_path_length_counts_the_issuers_below_but_the_signers_own() {
+fn the_path_length_counts_the_issuers_below() {
     // root -> upper (pathLen n) -> issuer -> leaf: one issuer below upper,
-    // the signer's own not counted, so pathLen 0 is violated and 1 is not.
+    // so pathLen 0 is violated and 1 is not.
     let root = Forged::ca("root", 1, "root", 1);
     let leaf = Forged::leaf("publisher", 3, "issuer", 2);
     let ca = Forged::ca("issuer", 2, "upper", 4);
@@ -1211,6 +1211,70 @@ fn the_path_length_counts_the_issuers_below_but_the_signers_own() {
         ])
     })
     .accepts(&[0]);
+}
+
+/// A CA `subject` with key `key` and the pathLenConstraint `path_len`, issued
+/// by `issuer` with key `issuer_key`.
+fn limited(subject: &str, key: u8, issuer: &str, issuer_key: u8, path_len: u8) -> Forged {
+    let mut ca = Forged::ca(subject, key, issuer, issuer_key);
+    ca.extensions.as_mut().unwrap()[0] = forge::basic_constraints(true, Some(path_len));
+    ca
+}
+
+/// PATH-004: a self-issued issuer, a CA's new key certified by its old one,
+/// takes no place under a pathLenConstraint above it, however its two names
+/// are spelled (PATH-037). Its own pathLenConstraint applies, any other issuer
+/// counts, and it takes one of the six places PATH-024 gives.
+#[test]
+fn a_self_issued_issuer_does_not_count_against_the_path_length() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let new_key = Forged::ca("ca", 5, "ca", 4);
+    let leaf = Forged::leaf("publisher", 3, "ca", 5);
+    for new_key in [&new_key, &Forged::ca("ca", 5, " CA", 4)] {
+        Chain::new(&leaf, &[new_key, &limited("ca", 4, "root", 1, 0)], &root).accepts(&[0, 1]);
+    }
+    // The same with an issuer of another name.
+    Chain::new(
+        &Forged::leaf("publisher", 3, "sub", 5),
+        &[
+            &Forged::ca("sub", 5, "ca", 4),
+            &limited("ca", 4, "root", 1, 0),
+        ],
+        &root,
+    )
+    .fails(PathError::PathLenConstraintViolated);
+    // Below both of the CA's certificates.
+    let sub = Forged::ca("sub", 6, "ca", 5);
+    let below = Forged::leaf("publisher", 3, "sub", 6);
+    Chain::new(
+        &below,
+        &[&sub, &new_key, &limited("ca", 4, "root", 1, 1)],
+        &root,
+    )
+    .accepts(&[0, 1, 2]);
+    for (new_key, old_key) in [
+        (new_key.clone(), limited("ca", 4, "root", 1, 0)),
+        (limited("ca", 5, "ca", 4, 0), Forged::ca("ca", 4, "root", 1)),
+    ] {
+        assert!(matches!(
+            Chain::new(&below, &[&sub, &new_key, &old_key], &root).run(),
+            Outcome::Failed(..)
+        ));
+    }
+    // The old key first, then each new key under the one before it.
+    let keys = |count: u8| {
+        let mut held = vec![limited("ca", 20, "root", 1, 0)];
+        held.extend((1..count).map(|k| Forged::ca("ca", 20 + k, "ca", 19 + k)));
+        let refs: Vec<&Forged> = held.iter().rev().collect();
+        Chain::new(
+            &Forged::leaf("publisher", 3, "ca", 19 + count),
+            &refs,
+            &root,
+        )
+    };
+    let most = MAX_INTERMEDIATES as u8;
+    keys(most).accepts(&(0..MAX_INTERMEDIATES).collect::<Vec<_>>());
+    assert!(matches!(keys(most + 1).run(), Outcome::Failed(..)));
 }
 
 #[test]
@@ -1687,7 +1751,8 @@ fn counted(
 /// calls. The search reads twelve. Every parse of a certificate while it runs, the
 /// signer's, the root's and the differential's own included, is a few for
 /// each certificate of the chain, wherever in the search it is made: nine
-/// each at most, and one more each with two of the signer for the prediction,
+/// each at most, two more each to tell what is predicted of them (PATH-004,
+/// PATH-022), and one more each with two of the signer for the prediction,
 /// which this search, past webpki's limit, is compared with (LIMIT-001).
 #[test]
 #[cfg(feature = "std")]
@@ -1700,7 +1765,7 @@ fn a_search_reads_each_candidate_once() {
         });
     });
     assert_eq!(read, 12);
-    assert!(parsed <= 10 * 14 + 2, "{parsed} certificates parsed");
+    assert!(parsed <= 12 * 14 + 2, "{parsed} certificates parsed");
 }
 
 /// LIMIT-T036: a search whose signer is issued by a root reads no candidate.
@@ -1782,11 +1847,13 @@ fn candidates_of_one_name_are_tried_in_candidate_order_whatever_their_keys() {
 #[cfg(feature = "std")]
 fn a_candidates_usage_is_read_once() {
     let root = Forged::ca("root", 1, "root", 1);
-    // Twelve issuers of one name: six may stand anywhere, six list another
-    // usage only and fail wherever a call meets them.
+    // Twelve issuers of two names that issue each other: six may stand
+    // anywhere, six list another usage only and fail wherever a call meets
+    // them.
     let issuers: Vec<Forged> = (0..12)
         .map(|k| {
-            let ca = Forged::ca("x", 20 + k, "x", 20 + k);
+            let (subject, issuer) = if k < 6 { ("x", "y") } else { ("y", "x") };
+            let ca = Forged::ca(subject, 20 + k, issuer, 20 + k);
             if k % 2 == 0 {
                 ca
             } else {
@@ -1876,16 +1943,23 @@ fn a_candidates_remembered_checks_keep_their_order() {
 
 /// LIMIT-T036: the checks of a candidate that need no issuer (validity,
 /// basicConstraints and the path length, extKeyUsage) are made once for each
-/// place it may take on a path, not at every path-build call: `hostile()`'s
-/// twelve candidates at up to six places, where the search made 32,473.
+/// place it may take on a path, not at every path-build call: here sixteen
+/// candidates, none self-issued, whose place is how many issuers stand below
+/// (PATH-004).
 #[test]
 #[cfg(feature = "std")]
 fn a_candidate_is_checked_once_for_each_place_on_a_path() {
-    let chain = hostile();
+    let (leaf, issuers) = crossing_decoys(6, 9);
+    let refs: Vec<&Forged> = issuers.iter().collect();
+    let chain = Chain::new(&leaf, &refs, &Forged::ca("root", 1, "root", 1));
     let checked = counted(&super::CHECKED, || {
         chain.fails(PathError::MaximumPathBuildCallsExceeded)
     });
-    assert!(checked <= 12 * MAX_INTERMEDIATES, "{checked} checks");
+    assert!(checked > issuers.len(), "{checked} checks");
+    assert!(
+        checked <= issuers.len() * MAX_INTERMEDIATES,
+        "{checked} checks"
+    );
 }
 
 /// PATH-037: a search prepares (decodes) each distinct name once, however
@@ -1967,8 +2041,8 @@ fn searches_that_share_their_names_find_what_each_finds_alone() {
 }
 
 /// PATH-032, PATH-T049: the search behind the fixture
-/// `good-intermediate-behind-repeated-decoys.exe` (eight decoy issuers of the
-/// real issuer's name, each twice, the real issuer last). With every copy a
+/// `good-intermediate-behind-repeated-decoys.exe` (twelve decoy issuers, each
+/// twice, the real issuer last). With every copy a
 /// candidate it stops at the path-build limit before the real issuer; with
 /// the copies one candidate (`builder_candidates`) it reaches it. This is the
 /// premise the file's CLI test relies on: that test passes only with the
@@ -1976,18 +2050,8 @@ fn searches_that_share_their_names_find_what_each_finds_alone() {
 #[test]
 fn repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate() {
     let root = Forged::ca("root", 1, "root", 1);
-    let decoys: Vec<Forged> = (0..8)
-        .map(|k| Forged::ca("x", 20 + k, "x", 20 + k))
-        .collect();
-    // pathLen 0, as the fixture's intermediate: below a decoy it is refused
-    // before any signature is checked.
-    let mut real = Forged::ca("x", 40, "root", 1);
-    real.extensions = Some(vec![
-        forge::basic_constraints(true, Some(0)),
-        forge::subject_key_identifier(40),
-        forge::authority_key_identifier(1),
-    ]);
-    let leaf = Forged::leaf("publisher", 3, "x", 40);
+    let (leaf, mut decoys) = crossing_decoys(6, 6);
+    let real = decoys.pop().unwrap();
     let once: Vec<&Forged> = decoys.iter().chain([&real]).collect();
     let twice: Vec<&Forged> = decoys.iter().chain(decoys.iter()).chain([&real]).collect();
     let budget = Budget::default();
@@ -1995,7 +2059,7 @@ fn repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate() {
     assert_eq!(budget.tally.issuers.get(), MAX_PATH_BUILD_CALLS);
     let budget = Budget::default();
     match Chain::new(&leaf, &once, &root).run_in(&budget, &|_| Ok(())) {
-        Outcome::Accepted(path, _) => assert_eq!(path, [8]),
+        Outcome::Accepted(path, _) => assert_eq!(path, [12]),
         other => panic!("{other:?}"),
     }
     assert!(budget.tally.issuers.get() < MAX_PATH_BUILD_CALLS);
@@ -2029,7 +2093,7 @@ fn the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate() {
     let chain = held(include_bytes!(
         "../../../../tests/fixtures/good-intermediate-behind-repeated-decoys.exe"
     ));
-    assert_eq!(chain.candidates.len(), 17);
+    assert_eq!(chain.candidates.len(), 25);
     let budget = Budget::default();
     chain.fails_in(&budget, PathError::MaximumPathBuildCallsExceeded);
     assert_eq!(budget.tally.issuers.get(), MAX_PATH_BUILD_CALLS);
@@ -2061,16 +2125,17 @@ fn a_hostile_chain_stops_at_its_path_build_calls() {
     assert_eq!(budget.tally.issuers.get(), MAX_PATH_BUILD_CALLS);
 }
 
-/// A signer whose real issuer, last of the candidates, stands behind nine
-/// decoy issuers of its name, each with a key of its own, the ninth with the
-/// pathLenConstraint `ninth`: the forged form of the fixtures
-/// `good-intermediate-behind-nine-decoys.exe` (2) and
-/// `bad-intermediate-behind-nine-free-decoys.exe` (none).
-pub(in crate::trust) fn nine_decoys(ninth: Option<u8>) -> (Forged, Vec<Forged>) {
-    // pathLen 0, as the fixtures' intermediate: below a decoy it is refused
-    // before any signature is checked.
-    let ca = |key, issuer, issuer_key, path_len| {
-        let mut ca = Forged::ca("x", key, issuer, issuer_key);
+/// A signer whose real issuer, last of the candidates, stands behind decoy
+/// issuers, each with a key of its own: `named` of the real issuer's name,
+/// which a CA `y` issued, and `crossing` of the name `y`, which the real
+/// issuer's name issued. A path climbs from one kind to the other, and none is
+/// self-issued, so the real issuer's pathLenConstraint 0 refuses it above any
+/// (PATH-004) before a signature is checked. The forged form of the fixtures
+/// `good-intermediate-behind-crossing-decoys.exe` (6 and 8) and
+/// `bad-intermediate-behind-more-crossing-decoys.exe` (6 and 9).
+pub(in crate::trust) fn crossing_decoys(named: u8, crossing: u8) -> (Forged, Vec<Forged>) {
+    let ca = |subject, key, issuer, issuer_key, path_len| {
+        let mut ca = Forged::ca(subject, key, issuer, issuer_key);
         ca.extensions = Some(vec![
             forge::basic_constraints(true, path_len),
             forge::subject_key_identifier(key),
@@ -2078,9 +2143,11 @@ pub(in crate::trust) fn nine_decoys(ninth: Option<u8>) -> (Forged, Vec<Forged>) 
         ]);
         ca
     };
-    let mut issuers: Vec<Forged> = (20..28).map(|key| ca(key, "x", key, None)).collect();
-    issuers.push(ca(28, "x", 28, ninth));
-    issuers.push(ca(40, "root", 1, Some(0)));
+    let mut issuers: Vec<Forged> = (0..named)
+        .map(|k| ca("x", 50 + k, "y", 50 + k, None))
+        .chain((0..crossing).map(|k| ca("y", 80 + k, "x", 80 + k, None)))
+        .collect();
+    issuers.push(ca("x", 40, "root", 1, Some(0)));
     (Forged::leaf("publisher", 3, "x", 40), issuers)
 }
 
@@ -2090,28 +2157,28 @@ pub(in crate::trust) fn nine_decoys(ninth: Option<u8>) -> (Forged, Vec<Forged>) 
 #[test]
 fn a_search_past_webpkis_path_build_calls_goes_on_to_its_own() {
     assert_eq!(MAX_PATH_BUILD_CALLS, 262_144);
-    let forged = |ninth| {
-        let (leaf, issuers) = nine_decoys(ninth);
+    let forged = |crossing| {
+        let (leaf, issuers) = crossing_decoys(6, crossing);
         let refs: Vec<&Forged> = issuers.iter().collect();
         Chain::new(&leaf, &refs, &Forged::ca("root", 1, "root", 1))
     };
     for within in [
-        forged(Some(2)),
+        forged(8),
         held(include_bytes!(
-            "../../../../tests/fixtures/good-intermediate-behind-nine-decoys.exe"
+            "../../../../tests/fixtures/good-intermediate-behind-crossing-decoys.exe"
         )),
     ] {
         let budget = Budget::default();
         match within.run_in(&budget, &|_| Ok(())) {
-            Outcome::Accepted(path, _) => assert_eq!(path, [9]),
+            Outcome::Accepted(path, _) => assert_eq!(path, [14]),
             other => panic!("{other:?}"),
         }
-        assert_eq!(budget.tally.issuers.get(), 240_403);
+        assert_eq!(budget.tally.issuers.get(), 212_023);
     }
     for over in [
-        forged(None),
+        forged(9),
         held(include_bytes!(
-            "../../../../tests/fixtures/bad-intermediate-behind-nine-free-decoys.exe"
+            "../../../../tests/fixtures/bad-intermediate-behind-more-crossing-decoys.exe"
         )),
     ] {
         let budget = Budget::default();
@@ -2614,17 +2681,215 @@ fn an_ip_address_must_be_within_the_subtree() {
     constrained(Some(&[net]), None, &[ip(&[10, 1, 2])]).fails(PathError::BadDer);
 }
 
+/// An RDN of one attribute, of the type 2.5.4.`kind` and the string type
+/// `tag`.
+fn rdn(kind: u8, tag: u8, value: &str) -> Vec<u8> {
+    let kind = tlv(0x06, &[0x55, 4, kind]);
+    tlv(0x31, &forge::seq(&[kind, tlv(tag, value.as_bytes())]))
+}
+
+/// PATH-022: a directoryName, the subject among them, is within a subtree
+/// whose RDNs are its leading ones, compared as PATH-037 compares names. A
+/// subtree of no RDN permits none and excludes all.
 #[test]
-fn directory_names_uris_and_other_forms_are_not_processed() {
-    let directory = tlv(0xa4, &forge::name("x"));
+fn a_directory_name_must_begin_with_the_subtrees() {
+    const ORG: u8 = 10;
+    const CN: u8 = 3;
+    const UTF8: u8 = 0x0c;
+    const PRINTABLE: u8 = 0x13;
+    let (root, ca, leaf) = basic();
+    let acme = rdn(ORG, UTF8, "Acme Corp");
+    let publisher = rdn(CN, UTF8, "publisher");
+    let name = [acme.clone(), publisher.clone()];
+    let both = tlv(0x31, &[&acme[2..], &publisher[2..]].concat());
+    // What the subtree permits, and whether it excludes.
+    let within = (true, true);
+    let outside = (false, false);
+    let neither = (false, true);
+    let unread = forge::seq(&[tlv(
+        0x31,
+        &forge::seq(&[tlv(0x06, &[0x55, 4, CN]), tlv(UTF8, &[0xff])]),
+    )]);
+    for (at, (base, name, (permits, excludes))) in [
+        (forge::seq(&name), forge::seq(&name), within),
+        (forge::seq(&name[..1]), forge::seq(&name), within),
+        (
+            forge::seq(&[rdn(ORG, PRINTABLE, " ACME  corp ")]),
+            forge::seq(&name),
+            within,
+        ),
+        // Longer than the name; another name; a later RDN alone; one of an
+        // RDN's two attributes.
+        (forge::seq(&name), forge::seq(&name[..1]), outside),
+        (
+            forge::seq(&[rdn(ORG, UTF8, "Acme")]),
+            forge::seq(&name),
+            outside,
+        ),
+        (forge::seq(&name[1..]), forge::seq(&name), outside),
+        (forge::seq(&name[..1]), forge::seq(&[both]), outside),
+        // No name.
+        (forge::seq(&name[..1]), forge::seq(&[]), outside),
+        (forge::seq(&[]), forge::seq(&name), neither),
+        (forge::seq(&[]), forge::seq(&[]), neither),
+        // Only OpenSSL takes the two for one: a PrintableString has no
+        // underscore.
+        (
+            forge::seq(&[rdn(ORG, PRINTABLE, "Acme_Corp")]),
+            forge::seq(&[rdn(ORG, UTF8, "Acme_Corp")]),
+            neither,
+        ),
+        // One that does not decode.
+        (unread.clone(), forge::seq(&name), neither),
+        (forge::seq(&name), unread.clone(), neither),
+        (unread.clone(), unread, neither),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let base = [tlv(0xa4, &base)];
+        let mut subject = leaf.clone();
+        subject.subject = name.clone();
+        // The same in the subjectAltName of a signer whose subject passes.
+        let mut other = leaf.clone();
+        other.subject = forge::seq(&[rdn(ORG, UTF8, "Other")]);
+        let other = other.with(forge::san(&[tlv(0xa4, &name)]));
+        for (permitted, passes) in [(true, permits), (false, !excludes)] {
+            let constraint = match permitted {
+                true => forge::name_constraints(
+                    Some(&[base[0].clone(), tlv(0xa4, &other.subject)]),
+                    None,
+                ),
+                false => forge::name_constraints(None, Some(&base)),
+            };
+            let chain = |signer: &Forged| {
+                Chain::new(signer, &[&ca.clone().with(constraint.clone())], &root)
+            };
+            let accepted = |chain: Chain| match chain.run() {
+                Outcome::Accepted(..) => true,
+                _ => {
+                    chain.fails(PathError::NameConstraintViolation);
+                    false
+                }
+            };
+            for signer in [&subject, &other] {
+                assert_eq!(accepted(chain(signer)), passes, "{at}, {permitted}");
+            }
+        }
+    }
+}
+
+/// PATH-022: a root's directoryName constraint applies to an intermediate as
+/// to the signer.
+#[test]
+fn a_roots_directory_constraint_applies_to_every_subject_below_it() {
+    let (root, ca, leaf) = basic();
+    let base = |cn: &str| tlv(0xa4, &forge::name(cn));
+    let under = |permitted: &[Vec<u8>]| {
+        let constraint = forge::name_constraints(Some(permitted), None);
+        Chain::new(&leaf, &[&ca], &root.clone().with(constraint))
+    };
+    under(&[base("issuer"), base("publisher")]).accepts(&[0]);
+    under(&[base("publisher")]).fails(PathError::NameConstraintViolation);
+    under(&[base("issuer")]).fails(PathError::NameConstraintViolation);
+}
+
+/// LIMIT-001: a search prepares each directoryName it compares once, whatever
+/// subtrees, names and paths it meets it under: fifty subtrees more prepare
+/// fifty names more.
+#[test]
+#[cfg(feature = "std")]
+fn each_directory_name_is_prepared_once_for_a_search() {
+    let (root, ca, leaf) = basic();
+    let leaf = leaf.with(forge::san(&[tlv(0xa4, &forge::name("another"))]));
+    let mut again = ca.clone();
+    again.serial = tlv(0x02, &[99]);
+    let prepared = |subtrees: usize| {
+        let excluded: Vec<_> = (0..subtrees)
+            .map(|at| tlv(0xa4, &forge::name(&alloc::format!("n{at}"))))
+            .collect();
+        let root = root
+            .clone()
+            .with(forge::name_constraints(None, Some(&excluded)));
+        let chain = Chain::new(&leaf, &[&ca, &again], &root);
+        counted(&crate::trust::names::PREPARED, || {
+            let outcome = chain.run_in(&Budget::default(), &|_| Err(PathRejection::Revoked));
+            assert!(matches!(outcome, Outcome::Failed(..)), "{outcome:?}");
+        })
+    };
+    assert_eq!(prepared(51) - prepared(1), 50);
+}
+
+/// PATH-005: a self-issued intermediate, a CA's new key certified by its old
+/// one, is exempt from the name constraints above it, and its own apply below
+/// it. A self-issued signer is not exempt, nor an intermediate of another name.
+#[test]
+fn a_self_issued_intermediate_is_exempt_from_the_name_constraints_above_it() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let excluded = |cn: &str| forge::name_constraints(None, Some(&[tlv(0xa4, &forge::name(cn))]));
+    let old_key = Forged::ca("ca", 4, "root", 1);
+    let new_key = Forged::ca("ca", 5, "ca", 4);
+    let leaf = Forged::leaf("publisher", 3, "ca", 5);
+    let run = |leaf: &Forged, new_key: &Forged, old_key: &Forged| {
+        Chain::new(leaf, &[new_key, old_key], &root)
+    };
+    let excludes_itself = old_key.clone().with(excluded("ca"));
+    for new_key in [&new_key, &Forged::ca("Ca", 5, "ca ", 4)] {
+        run(&leaf, new_key, &excludes_itself).accepts(&[0, 1]);
+    }
+    for chain in [
+        run(
+            &leaf,
+            &new_key,
+            &old_key.clone().with(excluded("publisher")),
+        ),
+        run(
+            &leaf,
+            &new_key.clone().with(excluded("publisher")),
+            &old_key,
+        ),
+    ] {
+        assert!(matches!(chain.run(), Outcome::Failed(..)));
+    }
+    Chain::new(&Forged::leaf("ca", 3, "ca", 4), &[&excludes_itself], &root)
+        .fails(PathError::NameConstraintViolation);
+    let mut sub = Forged::ca("ca", 5, "ca", 4);
+    sub.subject = forge::seq(&[rdn(3, 0x0c, "ca"), rdn(3, 0x0c, "sub")]);
+    let mut below = leaf;
+    below.issuer = sub.subject.clone();
+    run(&below, &sub, &excludes_itself).fails(PathError::NameConstraintViolation);
+}
+
+/// PATH-005: what the revocation cross-check predicts of webpki is only the
+/// names rssig passes: those of a path whose self-issued intermediate alone is
+/// under the constraint, or none is, not another intermediate's under it nor a
+/// self-issued signer's.
+#[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
+#[test]
+fn webpki_is_predicted_to_refuse_only_the_names_rssig_passes() {
+    let excluded = |cn: &str| forge::name_constraints(None, Some(&[tlv(0xa4, &forge::name(cn))]));
+    let constrained = |cn: &str| Forged::ca("ca", 4, "root", 1).with(excluded(cn)).der();
+    let leaf = Forged::leaf("publisher", 3, "ca", 5).der();
+    let renewed = Forged::ca("ca", 5, "ca", 4).der();
+    let violation = Some(PathError::NameConstraintViolation);
+    let refused = webpki_refuses_names(&constrained("ca"), &[&renewed, &leaf]);
+    assert_eq!(refused, violation);
+    let refused = webpki_refuses_names(&constrained("other"), &[&renewed, &leaf]);
+    assert_eq!(refused, violation);
+    let sub = Forged::ca("sub", 5, "ca", 4).der();
+    let below = Forged::leaf("publisher", 3, "sub", 5).der();
+    assert_eq!(
+        webpki_refuses_names(&constrained("sub"), &[&sub, &below]),
+        None
+    );
+    let itself = Forged::leaf("ca", 3, "ca", 4).der();
+    assert_eq!(webpki_refuses_names(&constrained("ca"), &[&itself]), None);
+}
+
+#[test]
+fn uris_and_other_forms_are_not_processed() {
     let uri = tlv(0x86, b"https://example.com");
     let registered = tlv(0x88, &[0x2a, 3, 4]);
-    // Every subject is a directoryName: any directoryName constraint fails
-    // it, permitted or excluded (PATH-T036).
-    constrained(Some(std::slice::from_ref(&directory)), None, &[])
-        .fails(PathError::NameConstraintViolation);
-    constrained(None, Some(std::slice::from_ref(&directory)), &[])
-        .fails(PathError::NameConstraintViolation);
     // A URI constraint never permits and always excludes a URI.
     constrained(
         Some(std::slice::from_ref(&uri)),
@@ -3027,18 +3292,6 @@ fn an_intermediates_email_name_must_be_within_the_subtree() {
         &root.clone().with(excluded("example.com")),
     )
     .fails(PathError::NameConstraintViolation);
-    // A self-issued intermediate, a CA's new key under its own name, is not
-    // exempt until PATH-T036, though the signer holds no email name. What is
-    // reported is the shorter path's failure, which skips the new key.
-    let mut new_key = Forged::ca("issuer", 5, "issuer", 2);
-    new_key.subject = named_ca.subject.clone();
-    new_key.issuer = named_ca.subject.clone();
-    let mut below = Forged::leaf("publisher", 3, "issuer", 5);
-    below.issuer = named_ca.subject.clone();
-    let above = |host: &str| named_ca.clone().with(excluded(host));
-    Chain::new(&below, &[&new_key, &above("example.org")], &root).accepts(&[0, 1]);
-    Chain::new(&below, &[&new_key, &above("example.com")], &root)
-        .fails(PathError::InvalidSignatureForPublicKey);
 }
 
 /// PATH-022 with LIMIT-001: each emailAddress of a subject counts a

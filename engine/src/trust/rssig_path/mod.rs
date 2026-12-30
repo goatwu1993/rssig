@@ -9,7 +9,7 @@
 //! rssig's rules, and agrees with webpki 0.103.16 exactly, including where
 //! webpki departs from RFC 5280 (every such place names the task that will
 //! decide it), but for the rules rssig decided otherwise on purpose: the
-//! path differential's predicted differences (PATH-020, PATH-022, PATH-023,
+//! path differential's predicted differences (PATH-004, PATH-005, PATH-020, PATH-022, PATH-023,
 //! PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), which
 //! `Reading::Webpki` undoes. Each rule,
 //! with the decision entry that owns it and the webpki source it was matched against, is
@@ -201,7 +201,7 @@ impl PathBuilder for Rssig {
 /// 0.103.16 undone (`Reading::Webpki`): the path differential's prediction
 /// of what webpki does (`differential.rs`). It refuses a root that carries a
 /// unique identifier, as webpki does (PATH-045); its search applies an anchor's name constraints as webpki does
-/// (PATH-022, PATH-023) and stops after webpki's path-build calls (LIMIT-001).
+/// (PATH-022, PATH-023), exempts no self-issued issuer (PATH-004, PATH-005) and stops after webpki's path-build calls (LIMIT-001).
 #[cfg(feature = "path-differential")]
 pub(crate) struct Prediction;
 
@@ -276,31 +276,47 @@ pub(crate) fn has_early_validity(der: &[u8]) -> bool {
         .any(|seconds| seconds < 0)
 }
 
-/// Test-only: whether webpki 0.103.16 fails the names of `certificates`, from
+/// Test-only: the error webpki 0.103.16 fails the names of `certificates` with, from
 /// the one `anchor` issued down to the signer, under the name constraints
 /// among them and the anchor's, though rssig's rules pass them: it fails every
-/// rfc822Name under an rfc822Name constraint (PATH-022). The revocation
+/// rfc822Name under an rfc822Name constraint and every name under a directoryName
+/// one (PATH-022), and exempts no self-issued intermediate (PATH-005), so it
+/// may also find a name or a constraint rssig does not compare malformed. The revocation
 /// cross-check predicts webpki's result by it for a path rssig accepts, so
 /// names rssig's rules fail are not predicted, and webpki's failure of them
 /// panics.
 #[cfg(all(feature = "revocation-crosscheck", debug_assertions))]
-pub(crate) fn webpki_refuses_names(anchor: &[u8], certificates: &[&[u8]]) -> bool {
+pub(crate) fn webpki_refuses_names(anchor: &[u8], certificates: &[&[u8]]) -> Option<PathError> {
     let anchor = Anchor::read(anchor).expect("an accepted path's issuer reads as an anchor");
     let certificates: Vec<Cert<'_>> = certificates
         .iter()
         .map(|der| Cert::read(der).expect("an accepted path's certificate reads"))
         .collect();
     let path: Vec<&Cert<'_>> = certificates.iter().collect();
+    let name = |name| CanonicalName::new(name_der(name));
+    let signer = path.len().saturating_sub(1);
+    let exempt: Vec<bool> = path
+        .iter()
+        .enumerate()
+        .map(|(at, cert)| at != signer && name(cert.subject).matches(&name(cert.issuer)))
+        .collect();
+    let none = alloc::vec![false; path.len()];
     let names = |reading| {
         names::check_path(
             &path,
+            match reading {
+                Reading::Rssig => &exempt,
+                Reading::Webpki => &none,
+            },
             anchor.name_constraints,
+            &mut names::Directories::default(),
             &mut Limits::of(reading),
             reading,
         )
     };
-    names(Reading::Rssig).is_ok()
-        && names(Reading::Webpki) == Err(PathError::NameConstraintViolation)
+    names(Reading::Rssig)
+        .ok()
+        .and_then(|()| names(Reading::Webpki).err())
 }
 
 /// How `der` reads as rssig's builder reads it, and with every predicted
@@ -433,7 +449,7 @@ pub(crate) fn constraint_rules<'a>(
         else {
             continue;
         };
-        if email && names::constrains_email(constraints) {
+        if email && names::constrained_forms(constraints).0 {
             found.push((der, PathError::NameConstraintViolation));
         }
         match names::constraints_rule(constraints) {
@@ -443,6 +459,70 @@ pub(crate) fn constraint_rules<'a>(
         }
     }
     found
+}
+
+/// Test-only: each candidate and configured root with a directoryName
+/// constraint, which rssig's search compares with each subject under it
+/// (PATH-022) and webpki 0.103.16 fails each under: the path differential's
+/// `PredictedDifference::DirectoryNameConstraint`.
+#[cfg(feature = "path-differential")]
+pub(crate) fn directory_constraints<'a>(
+    candidates: &[&'a [u8]],
+    roots: &[&'a [u8]],
+) -> Vec<&'a [u8]> {
+    let constrains = |der: &&[u8]| {
+        let anchor = Anchor::read(der).ok();
+        let constraints = anchor.and_then(|anchor| anchor.name_constraints);
+        constraints.is_some_and(|constraints| names::constrained_forms(constraints).1)
+    };
+    let all = candidates.iter().chain(roots).copied();
+    all.filter(constrains).collect()
+}
+
+/// Test-only: each self-issued candidate rssig's search may exempt where
+/// webpki 0.103.16 does not: from name constraints (PATH-005), where a
+/// candidate or root carries any, or from the path length (PATH-004), where a
+/// candidate limits it and one of the same name and another key could stand
+/// above this one. The path differential's
+/// `PredictedDifference::SelfIssuedIssuer`.
+#[cfg(feature = "path-differential")]
+pub(crate) fn self_issued_rules<'a>(candidates: &[&'a [u8]], roots: &[&'a [u8]]) -> Vec<&'a [u8]> {
+    let read: Vec<Cert<'a>> = candidates
+        .iter()
+        .filter_map(|der| Cert::read(der).ok())
+        .collect();
+    let constrained = read
+        .iter()
+        .any(|cert| cert.extension(Remembered::NameConstraints).is_some())
+        || roots
+            .iter()
+            .filter_map(|root| Anchor::read(root).ok())
+            .any(|root| root.name_constraints.is_some());
+    let limited = read.iter().any(|cert| {
+        cert.extension(Remembered::BasicConstraints)
+            .is_some_and(|value| {
+                let mut value = Reader::new(value);
+                optional_boolean(&mut value).is_err() || !value.at_end()
+            })
+    });
+    if !constrained && !limited {
+        return Vec::new();
+    }
+    // Each distinct name prepared once.
+    let mut keys: BTreeMap<&[u8], NameKey> = BTreeMap::new();
+    for name in read.iter().flat_map(|cert| [cert.issuer, cert.subject]) {
+        keys.entry(name)
+            .or_insert_with(|| CanonicalName::new(name_der(name)).key());
+    }
+    let above = |cert: &Cert<'_>| {
+        read.iter()
+            .any(|other| keys[other.subject] == keys[cert.subject] && other.spki != cert.spki)
+    };
+    read.iter()
+        .filter(|cert| keys[cert.issuer] == keys[cert.subject])
+        .filter(|cert| constrained || above(cert))
+        .map(|cert| cert.der)
+        .collect()
 }
 
 /// Whether a search of `signer` over `candidates` and `roots` holds two
@@ -591,6 +671,7 @@ fn search(
         check,
         rejections: Vec::new(),
         limits: Limits::of(candidates.reading),
+        directories: names::Directories::default(),
         too_deep: false,
         groups: BTreeMap::new(),
         rooted: None,
@@ -774,6 +855,8 @@ struct Search<'s, 'p, 'c> {
     check: &'s dyn Fn(&CandidatePath<'_>) -> core::result::Result<(), PathRejection>,
     rejections: Vec<PathRejection>,
     limits: Limits,
+    /// The directoryNames it compared with a constraint.
+    directories: names::Directories<'p>,
     /// Whether a candidate issuer was refused for the depth (PATH-024), but a
     /// copy of the root (`Search::repeats_the_root`).
     too_deep: bool,
@@ -1010,8 +1093,9 @@ pub(super) fn name_header(length: usize) -> Vec<u8> {
 
 impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
     /// Complete `path` from its head to an anchor: the anchor's index.
-    /// `sub_cas` counts the issuers below the head, the signer's own issuer
-    /// not counted (webpki's `sub_ca_count`), for the path length.
+    /// `sub_cas` counts the issuers below the head, self-issued ones not
+    /// counted (webpki's `sub_ca_count`, which counts them), for the
+    /// path length.
     fn extend(&mut self, path: &mut Path<'p, 'p>, sub_cas: usize) -> Result<usize, Flow> {
         let head = path.head();
         let mark = path.marks[path.issuers.len()];
@@ -1044,9 +1128,11 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
                 Err(Flow::Next(next)) => error = error.most_specific(next),
             }
         }
-        // The signer's issuer starts the count; each issuer above it adds one.
+        // The signer's issuer starts the count; each issuer above it adds one,
+        // but a self-issued one (PATH-004).
         let next_sub_cas = match role {
             Role::Signer | Role::CrlSigner => sub_cas,
+            Role::Issuer if self.exempts(mark) => sub_cas,
             Role::Issuer => sub_cas + 1,
         };
         let issuers = self.issuers(path);
@@ -1089,6 +1175,14 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
             error = error.most_specific(failure.clone());
         }
         Err(Flow::Next(error))
+    }
+
+    /// Whether an issuer with this mark is self-issued, its subject its issuer
+    /// as names are compared (PATH-037), and so exempt from the path length
+    /// (PATH-004) and from the name constraints above it (PATH-005). webpki
+    /// 0.103.16 exempts none.
+    fn exempts(&self, issuer: Mark) -> bool {
+        self.candidates.reading == Reading::Rssig && issuer.subject == issuer.issuer
     }
 
     /// The candidates as read. When the search first has them, the signer of
@@ -1162,9 +1256,17 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
             verify_signature(self.algorithms, issuer_key, &cert.signed)?;
             issuer_key = cert.spki;
         }
+        // The signer, last on the path, is judged self-issued or not.
+        let issuers = path.marks.iter().skip(1).rev();
+        let exempt: Vec<bool> = issuers
+            .map(|issuer| self.exempts(*issuer))
+            .chain([false])
+            .collect();
         names::check_path(
             &top_down,
+            &exempt,
             anchor.name_constraints,
+            &mut self.directories,
             &mut self.limits,
             self.candidates.reading,
         )?;
@@ -1432,10 +1534,9 @@ fn check_validity(
 }
 
 /// A signer must not be a CA; an issuer must be one, with no more issuers
-/// below it (the signer's own not counted) than its pathLenConstraint
+/// below it (self-issued ones not counted) than its pathLenConstraint
 /// allows. An absent basicConstraints is not a CA (webpki
-/// `check_basic_constraints`). PATH-T036 decides RFC 5280's exemption of a
-/// self-issued certificate from the count.
+/// `check_basic_constraints`).
 fn check_basic_constraints(
     value: Option<&mut Reader<'_>>,
     role: Role,

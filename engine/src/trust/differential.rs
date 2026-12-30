@@ -29,7 +29,7 @@
 //! candidate it is told apart and predicted the same way; a configured root
 //! that carries one must be refused by webpki as predicted, and webpki
 //! searches under the root without the field (`rssig_path::webpki_roots`).
-//! A later one (PATH-T035 to PATH-T037) adds its variant there and its reading in
+//! A later one (PATH-T035, PATH-T037) adds its variant there and its reading in
 //! `rssig_path` (`cert::Reading`), and plugs into the same prediction.
 //! Four more are rules of rssig's search, not readings (PATH-022, PATH-023,
 //! PATH-036): a nameConstraints with an empty subtree list or none, a
@@ -58,6 +58,10 @@
 //! than webpki's limit, 200,000, where rssig's is 262,144
 //! (`PredictedDifference::PathBuildCalls`). It may have accepted, failed
 //! otherwise or stopped at its own limit; the prediction stops at webpki's.
+//! PATH-004's and PATH-005's exemption of a self-issued issuer, and
+//! PATH-022's comparison of a directoryName with a constraint, are rules of
+//! the search too (`rssig_path::self_issued_rules`,
+//! `rssig_path::directory_constraints`).
 //! A search with no predicted difference is compared with
 //! rssig's builder's own result, as before. A second kind is in the
 //! report, not in a certificate (PATH-T044, `MalformedExtKeyUsagePurpose`):
@@ -104,7 +108,8 @@ pub struct Counts {
     /// Searches with a predicted difference (`PredictedDifference`): a
     /// candidate read otherwise (PATH-027, PATH-045), or a signer, candidate or root
     /// that meets a name-constraint rule of rssig's search (PATH-022, PATH-023,
-    /// PATH-036) or its key-identifier rule (PATH-039), two names spelled
+    /// PATH-036), a self-issued issuer (PATH-004, PATH-005) or its key-identifier rule (PATH-039), a date before
+    /// 1970 (PATH-020), two names spelled
     /// otherwise (PATH-037), a candidate that does not read (PATH-044), or more
     /// path-build calls than webpki's limit (LIMIT-001), where webpki searched exactly as rssig's builder does with
     /// its predicted differences undone. A signer read otherwise has no
@@ -136,8 +141,8 @@ pub enum Compared {
     Accepted,
     /// Both searches failed alike.
     Rejected,
-    /// A certificate, a root or the search had a predicted difference (PATH-027, PATH-020,
-    /// PATH-022, PATH-023, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), and
+    /// A certificate, a root or the search had a predicted difference (PATH-027, PATH-004,
+    /// PATH-005, PATH-020, PATH-022, PATH-023, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), and
     /// webpki did as predicted.
     Predicted,
 }
@@ -218,7 +223,7 @@ const FIRST: &str = "rssig's builder";
 
 /// The prediction of webpki where a certificate has a predicted difference,
 /// as each message names it.
-const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-020, PATH-022, PATH-023, PATH-027, \
+const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, \
      PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001)";
 
 /// A reading rssig's builder gives a certificate on purpose that webpki
@@ -279,6 +284,16 @@ pub(super) enum PredictedDifference {
     /// under any, and compares an emailAddress in the subject and a
     /// SmtpUTF8Mailbox with none. Predicted as above.
     EmailNameConstraint,
+    /// PATH-022 (keyed on a search): a candidate's or configured root's
+    /// directoryName constraint, which rssig's search compares with each
+    /// subject and directoryName under it and webpki fails each under.
+    /// Predicted as above.
+    DirectoryNameConstraint,
+    /// PATH-004, PATH-005 (keyed on a search): a self-issued candidate, which
+    /// rssig's search exempts from the path length and the name constraints
+    /// above it, and webpki does not, where the search has such a limit or
+    /// constraint. Predicted as above.
+    SelfIssuedIssuer,
     /// PATH-039 (keyed on a search): a signer or candidate that has no
     /// authorityKeyIdentifier, or one that names nothing, which rssig's search fails (`MissingAuthorityKeyIdentifier`)
     /// and webpki does not read. Predicted as above; the certificate reads
@@ -487,7 +502,9 @@ impl PredictedDifference {
     /// that has it: the signer's, each candidate's and each configured
     /// root's, by reading ([`Self::of`]), by name-constraint rule
     /// ([`Self::of_constraints`]) and by key-identifier rule
-    /// ([`Self::of_key_identifiers`]), each date before 1970
+    /// ([`Self::of_key_identifiers`]), each with a directoryName constraint
+    /// ([`Self::DirectoryNameConstraint`]), each self-issued candidate that may
+    /// be exempt ([`Self::SelfIssuedIssuer`]), each date before 1970
     /// ([`Self::EarlyValidity`]), each candidate that does not read
     /// ([`Self::UnreadCandidate`]), and the search's names when two are spelled
     /// otherwise ([`Self::IssuerNameSpelling`]).
@@ -519,6 +536,14 @@ impl PredictedDifference {
         }
         found.extend(Self::of_constraints(signer, candidates, roots));
         found.extend(Self::of_key_identifiers(signer, candidates));
+        let candidate_ders: Vec<&[u8]> = candidates.iter().map(|c| c.as_ref()).collect();
+        let root_ders: Vec<&[u8]> = roots.iter().map(|r| r.as_ref()).collect();
+        for der in super::rssig_path::directory_constraints(&candidate_ders, &root_ders) {
+            found.push((der_summary(der), Self::DirectoryNameConstraint));
+        }
+        for der in super::rssig_path::self_issued_rules(&candidate_ders, &root_ders) {
+            found.push((der_summary(der), Self::SelfIssuedIssuer));
+        }
         if super::rssig_path::spells_a_name_otherwise(signer, candidates, roots) {
             found.push(("the search's names".into(), Self::IssuerNameSpelling));
         }
@@ -944,7 +969,7 @@ pub(super) fn compare_search<B: PathBuilder>(
     compared
 }
 
-/// A predicted difference (PATH-027, PATH-020, PATH-022, PATH-023, PATH-036,
+/// A predicted difference (PATH-027, PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-036,
 /// PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), those of the search being
 /// `differences`: `B` must do exactly what rssig's builder does with its
 /// predicted differences undone. A signer read otherwise (PATH-027, PATH-045) reads in

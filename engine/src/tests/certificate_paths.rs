@@ -426,8 +426,8 @@ fn match_beside_name_not_utf8() -> Vec<u8> {
 
 /// PATH-T069: the extensions of the `bad-path-leaf-*-name-*` signers `issuer`
 /// issued, each with a directoryName that is no Unicode text, as (file, OID,
-/// value). None has a nameConstraints: a signer with one, and every path under
-/// an intermediate's directoryName constraint, fails already. A root has.
+/// value). None has a nameConstraints: a signer with one fails already. A root
+/// has.
 fn extensions_of_no_unicode_text(
     issuer: &Certificate,
 ) -> [(&'static str, &'static str, Vec<u8>); 3] {
@@ -924,6 +924,22 @@ fn smtp_utf8_mailbox() -> Vec<u8> {
         ]
         .concat(),
     )
+}
+/// PATH-T036: a nameConstraints with one list, of tag `list`, of a
+/// directoryName subtree for each name.
+fn directory_constraint(list: u8, names: &[Vec<u8>]) -> Vec<u8> {
+    let subtrees: Vec<Vec<u8>> = names.iter().map(|name| seq(&[tlv(0xa4, name)])).collect();
+    seq(&[tlv(list, &subtrees.concat())])
+}
+/// PATH-T036: `CN=SEC-06 <value>`, as the generator names its certificates.
+fn directory(value: &str) -> Vec<u8> {
+    name(value).to_der().unwrap()
+}
+/// PATH-T036: `CN=sec-06  ISSUER`, a PrintableString: the issuer's name as
+/// PATH-037 compares names, and not in bytes.
+fn issuer_respelled() -> Vec<u8> {
+    let attribute = [tlv(0x06, &[0x55, 4, 3]), tlv(0x13, b"sec-06  ISSUER")];
+    seq(&[tlv(0x31, &seq(&attribute))])
 }
 /// PATH-T073: a nameConstraints with one list, of tag `list`, of one
 /// rfc822Name subtree.
@@ -2987,6 +3003,41 @@ fn generate(out: &mut Files) {
     bc(&mut short, true, Some(0));
     sign(&mut short, &root_key);
     write_pe(out, "bad-path-pathlen", &leaf, &[lower, short]);
+    // PATH-004, PATH-005 (PATH-T036): the issuer's old key, which certified the
+    // key the signer is issued under: a self-issued certificate below one whose
+    // pathLenConstraint is 0, and below one that excludes the issuer's own name.
+    // The second signer has that name itself, and the old key issued it. Each
+    // key's CRL names its key (CRL-008).
+    let old_key = key(45);
+    let old = certificate("issuer", 180, &old_key, "root", &root_key, true);
+    let renewed = certificate("issuer", 181, &ca_key, "issuer", &old_key, true);
+    let mut limited = old.clone();
+    bc(&mut limited, true, Some(0));
+    sign(&mut limited, &root_key);
+    let mut excluding = old.clone();
+    extension(
+        &mut excluding,
+        "2.5.29.30",
+        true,
+        Some(directory_constraint(0xa1, &[directory("issuer")])),
+    );
+    sign(&mut excluding, &root_key);
+    for (label, above) in [("pathlen", limited), ("name-excluded", excluding.clone())] {
+        write_pe(
+            out,
+            &format!("good-path-self-issued-{label}"),
+            &leaf,
+            &[renewed.clone(), above],
+        );
+    }
+    write_pe(
+        out,
+        "bad-path-self-issued-signer-name-excluded",
+        &certificate("issuer", 182, &leaf_key, "issuer", &old_key, false),
+        &[excluding],
+    );
+    write_crl_with(out, &ca, &ca_key, "issuer-akid", true, None);
+    write_crl_with(out, &old, &old_key, "issuer-old-akid", true, None);
     let mut constrained = ca.clone();
     constraints(
         &mut constrained,
@@ -3482,6 +3533,47 @@ fn generate(out: &mut Files) {
             sign(&mut damaged, &root_key);
             write_cert(out, "root-email-excluded-undecodable-ski", &damaged);
         }
+    }
+    // PATH-022 (PATH-T036): roots that permit or exclude directoryNames, for
+    // the signer of good-path-basic.exe, `CN=SEC-06 publisher` under
+    // `CN=SEC-06 issuer`, and one with a directoryName in its subjectAltName.
+    let mut directory_name = leaf.clone();
+    extension(
+        &mut directory_name,
+        "2.5.29.17",
+        false,
+        Some(seq(&[tlv(0xa4, &directory("other"))])),
+    );
+    sign(&mut directory_name, &ca_key);
+    write_pe(
+        out,
+        "good-path-directory-name",
+        &directory_name,
+        &[ca.clone()],
+    );
+    for (label, list, names) in [
+        (
+            "permitted",
+            0xa0,
+            [issuer_respelled(), directory("publisher")].as_slice(),
+        ),
+        (
+            "issuer-permitted",
+            0xa0,
+            &[issuer_respelled(), directory("other")],
+        ),
+        ("excluded", 0xa1, &[directory("publisher")]),
+        ("elsewhere-excluded", 0xa1, &[directory("other")]),
+    ] {
+        let mut constrained = root.clone();
+        extension(
+            &mut constrained,
+            "2.5.29.30",
+            true,
+            Some(directory_constraint(list, names)),
+        );
+        sign(&mut constrained, &root_key);
+        write_cert(out, &format!("root-directory-{label}"), &constrained);
     }
     use ::der::EncodePem;
     let pem = [
@@ -5878,6 +5970,81 @@ fn the_name_constraint_cases_rest_on_one_added_extension() {
             NAME_CONSTRAINTS
         )
     );
+}
+
+/// PATH-004, PATH-005, PATH-022 (PATH-T036): each directoryName case rests on
+/// a committed certificate with one directoryName or one constraint added, and
+/// the two self-issued chains differ in what the old key's certificate limits.
+#[test]
+fn the_directory_name_cases_rest_on_one_added_name_or_constraint() {
+    let split = |cert: &Certificate, oid: &str| {
+        let mut tbs = cert.tbs_certificate.clone();
+        let extensions = tbs.extensions.as_mut().unwrap();
+        extensions.retain(|e| e.extn_id.to_string() != oid);
+        (tbs, extension_value(cert, oid))
+    };
+    let root = committed_certificate("path-root.der").tbs_certificate;
+    for (file, value) in [
+        (
+            "permitted",
+            directory_constraint(0xa0, &[issuer_respelled(), directory("publisher")]),
+        ),
+        (
+            "issuer-permitted",
+            directory_constraint(0xa0, &[issuer_respelled(), directory("other")]),
+        ),
+        (
+            "excluded",
+            directory_constraint(0xa1, &[directory("publisher")]),
+        ),
+        (
+            "elsewhere-excluded",
+            directory_constraint(0xa1, &[directory("other")]),
+        ),
+    ] {
+        let changed = committed_certificate(&format!("path-root-directory-{file}.der"));
+        assert_eq!(
+            split(&changed, "2.5.29.30"),
+            (root.clone(), value),
+            "{file}"
+        );
+    }
+    let issuer = committed_certificate("path-issuer.der");
+    let leaf = committed_certificate("path-leaf.der").tbs_certificate;
+    assert_eq!(
+        split(
+            &embedded("good-path-directory-name.exe", &issuer),
+            "2.5.29.17"
+        ),
+        (leaf.clone(), seq(&[tlv(0xa4, &directory("other"))]))
+    );
+    let held = |file: &str| {
+        let signed = committed(file);
+        let pe = pe::Pe::parse(&signed).unwrap();
+        let held = plain(
+            &cms::SignedData::parse(pe.certificate().unwrap())
+                .unwrap()
+                .certs,
+        );
+        held.into_iter()
+            .map(|held| held.tbs_certificate)
+            .collect::<Vec<_>>()
+    };
+    let (limited, excluding) = (
+        held("good-path-self-issued-pathlen.exe"),
+        held("good-path-self-issued-name-excluded.exe"),
+    );
+    assert_eq!(limited[0], leaf);
+    assert_eq!(limited[..2], excluding[..2]);
+    // The new key's certificate is self-issued, and its key the issuer's.
+    assert_eq!(limited[1].subject, limited[1].issuer);
+    assert_eq!(
+        limited[1].subject_public_key_info,
+        issuer.tbs_certificate.subject_public_key_info
+    );
+    let signer = held("bad-path-self-issued-signer-name-excluded.exe");
+    assert_eq!(signer[0].subject, signer[0].issuer);
+    assert_eq!(signer[1], excluding[2]);
 }
 
 /// PATH-022 (PATH-T073): each email-name case rests on a committed certificate

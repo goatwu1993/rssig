@@ -37943,9 +37943,9 @@
       }
     },
     {
-      "id": "limit-001-a-search-of-240403-issuers-verifies",
+      "id": "limit-001-a-search-of-212023-issuers-verifies",
       "decision": "LIMIT-001",
-      "input": "good-intermediate-behind-nine-decoys.exe",
+      "input": "good-intermediate-behind-crossing-decoys.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -37981,7 +37981,7 @@
     {
       "id": "limit-001-a-search-of-more-than-262144-issuers-is-refused",
       "decision": "LIMIT-001",
-      "input": "bad-intermediate-behind-nine-free-decoys.exe",
+      "input": "bad-intermediate-behind-more-crossing-decoys.exe",
       "command": [
         "verify",
         "--no-system-roots",
@@ -54112,6 +54112,417 @@
               }
             }
           ]
+        }
+      }
+    },
+    {
+      "id": "path-004-good-self-issued-under-pathlen",
+      "input": "good-path-self-issued-pathlen.exe",
+      "decision": "PATH-004",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-issuer-akid.crl",
+        "--crl",
+        "fixtures/path-issuer-old-akid.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "b66d1f5ac9e5cbb3b2d54ae4f37924a39332276e060a4bc203ddbd430b4b18d0"
+                    },
+                    {
+                      "sha256": "ba15e0bd29eae6e2680ab0754f891e74c25aa2d016aff069491d42e6a0fcd727"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ],
+                  "time": {
+                    "at": 1800000000
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-005-good-self-issued-under-its-excluded-name",
+      "input": "good-path-self-issued-name-excluded.exe",
+      "decision": "PATH-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-issuer-akid.crl",
+        "--crl",
+        "fixtures/path-issuer-old-akid.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "b66d1f5ac9e5cbb3b2d54ae4f37924a39332276e060a4bc203ddbd430b4b18d0"
+                    },
+                    {
+                      "sha256": "574d578e715041c4e5e37c9d2a85da204d8c3df7167cf501b5b0139d329e7f2f"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ],
+                  "time": {
+                    "at": 1800000000
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-005-bad-self-issued-signer-under-its-excluded-name",
+      "input": "bad-path-self-issued-signer-name-excluded.exe",
+      "decision": "PATH-005",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-issuer-akid.crl",
+        "--crl",
+        "fixtures/path-issuer-old-akid.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
+      "id": "path-022-good-directory-name-permitted",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-directory-permitted.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "714af423e7219b83d9b40e947021800507cc23103b6d0c8aba653cf555a9363f"
+                    }
+                  ],
+                  "time": {
+                    "at": 1800000000
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-directory-name-not-permitted",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-directory-issuer-permitted.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
+      "id": "path-022-good-directory-name-not-excluded",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-directory-elsewhere-excluded.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "path": [
+                    {
+                      "sha256": "c7af6d8c68640fa0974ba67d0cceb597bd33da0de279922f9da1d2dd235bb3cf"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "8d639c862ed120de76a1d9ca7cd7c819d136358aeeebc5b0c529801b65037deb"
+                    }
+                  ],
+                  "time": {
+                    "at": 1800000000
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-directory-name-excluded",
+      "input": "good-path-basic.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-directory-excluded.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
+        }
+      }
+    },
+    {
+      "id": "path-022-good-san-directory-name",
+      "input": "good-path-directory-name.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "path": [
+                    {
+                      "sha256": "f495d12d04d3ff29f7d82bade8614b6a2fd934c612e97d8ca5dc02e66e011a56"
+                    },
+                    {
+                      "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                    },
+                    {
+                      "sha256": "a8dec5a4c63abcc48f4c0555889cd4f6d26e9bb31e2f0de478a0ab1797703c8c"
+                    }
+                  ],
+                  "time": {
+                    "at": 1800000000
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-022-bad-san-directory-name-excluded",
+      "input": "good-path-directory-name.exe",
+      "decision": "PATH-022",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root-directory-elsewhere-excluded.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "a certificate's name violates a name constraint",
+          "/results/0/error/details/failure": "name_constraint_violation"
         }
       }
     },

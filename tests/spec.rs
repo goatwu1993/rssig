@@ -3588,8 +3588,8 @@ fn cli_conforms_to_committed_json_specification() {
     eprintln!(
         "CRL-T100 revocation cross-check over tests/cases.json: {} paths, {} certificates \
          confirmed, {} predicted (no nextUpdate), {} predicted (relative point), {} predicted (issuer encoding), {} predicted \
-         (removeFromCRL), {} predicted (issuer name spelling), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a \
-         certificate webpki cannot read (PATH-027, PATH-045), {} ambiguous-key rejections webpki cannot show",
+         (removeFromCRL), {} predicted (issuer name spelling), {} predicted (path length), {} predicted (scope name), {} predicted (another key, CRL-007), {} predicted (revoked after signing, TIME-015, TIME-017), {} paths with a \
+         certificate webpki cannot read (PATH-020, PATH-027, PATH-045), {} ambiguous-key rejections webpki cannot show",
         crosscheck(|c| c.paths),
         crosscheck(|c| c.confirmed),
         crosscheck(|c| c.without_next_update),
@@ -3597,6 +3597,7 @@ fn cli_conforms_to_committed_json_specification() {
         crosscheck(|c| c.issuer_encoding),
         crosscheck(|c| c.remove_from_crl),
         crosscheck(|c| c.issuer_name_spelling),
+        crosscheck(|c| c.path_length),
         crosscheck(|c| c.scope_name),
         crosscheck(|c| c.another_key),
         crosscheck(|c| c.revoked_after_signing),
@@ -3612,6 +3613,8 @@ fn cli_conforms_to_committed_json_specification() {
                 && crosscheck(|c| c.remove_from_crl) > 0
                 // PATH-037: `path-037-issuer-name-in-another-case-verifies`.
                 && crosscheck(|c| c.issuer_name_spelling) > 0
+                // PATH-004: `path-004-good-self-issued-under-pathlen`.
+                && crosscheck(|c| c.path_length) > 0
                 && crosscheck(|c| c.scope_name) > 0
                 && crosscheck(|c| c.another_key) > 0
                 // The accepted cases with CRLs of PATH-027 and PATH-045.

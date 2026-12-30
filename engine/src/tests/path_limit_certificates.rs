@@ -2,43 +2,46 @@
 //! real one, so that a search makes many path-build calls (LIMIT-001). One
 //! repeats its decoys (PATH-009, PATH-032, PATH-T049): enough copies that,
 //! were each a candidate of its own, the search would stop at the limit before
-//! it reached the real issuer. Two hold one decoy more, once each: a search of
-//! 240,403 calls, which the limit of 262,144 allows and webpki's 200,000 does
+//! it reached the real issuer. Two hold more decoys, once each: a search of
+//! 212,023 calls, which the limit of 262,144 allows and webpki's 200,000 does
 //! not, and one the limit stops.
 use super::*;
 
-/// Distinct decoy issuers: self-issued CAs of the real intermediate's name,
-/// each with a key of its own. One copy of each, the search makes 98,241
-/// path-build calls (the decoy paths up to the intermediate depth limit, the
-/// real intermediate tried at every node, and the pushes the depth limit
-/// refuses), about three eighths of the 262,144 the limit allows; a ninth
-/// decoy as free as these would pass the limit with no repeated copy.
-const DECOYS: u8 = 8;
+/// Decoys of the real intermediate's name, `CN=rssig intermediate`, each with
+/// a key of its own, issued by `CN=rssig crossing`.
+const NAMED: u8 = 6;
+/// Decoys the other way around: `CN=rssig crossing`, issued by
+/// `CN=rssig intermediate`. With as many as [`NAMED`] the search makes 77,659
+/// path-build calls: the decoy paths up to the intermediate depth limit, the
+/// real intermediate tried at every node of its name, and the pushes the depth
+/// limit refuses.
+const CROSSING: u8 = 6;
 /// Copies of each decoy the file holds. Each is a candidate of its own unless
 /// copies are one: the same search then tries `2^depth` times the paths,
 /// more than 1,000,000 calls.
 const COPIES: usize = 2;
 
-/// The self-issued CA `CN=rssig intermediate` (the real intermediate's name)
+/// A CA `CN=rssig <subject>` that names `CN=rssig <issuer>` as its issuer,
 /// with the key `[200 + index; 32]`, signed by that key. It is never the
 /// signer's issuer in fact (the signer's signature is not under its key), but
-/// it matches the signer's issuer name, so the builder tries it. With a
-/// pathLenConstraint `path_len` it stands on a path above at most so many
-/// issuers.
-fn decoy(index: u8, path_len: Option<u8>) -> Vec<u8> {
+/// the builder tries it wherever a certificate names its subject. It is not
+/// self-issued, so the real intermediate, whose pathLenConstraint is 0,
+/// stands above none (PATH-004), and the builder finds that before it checks
+/// a signature.
+fn decoy(index: u8, subject: &str, issuer: &str) -> Vec<u8> {
     let key = SigningKey::from_bytes((&[200 + index; 32]).into()).unwrap();
-    let name = Name::from_str("CN=rssig intermediate").unwrap();
+    let name = |name| Name::from_str(&format!("CN=rssig {name}")).unwrap();
     CertificateBuilder::new(
         Profile::SubCA {
-            issuer: name.clone(),
-            path_len_constraint: path_len,
+            issuer: name(issuer),
+            path_len_constraint: None,
         },
         SerialNumber::from(300 + u32::from(index)),
         Validity {
             not_before: tm(NOW - 10000),
             not_after: tm(NOW + 10000),
         },
-        name,
+        name(subject),
         SubjectPublicKeyInfoOwned::from_key(*key.verifying_key()).unwrap(),
         &key,
     )
@@ -75,18 +78,24 @@ fn behind_decoys(out: &Generated, decoys: &[Vec<u8>], copies: usize) -> Vec<u8> 
 }
 
 pub(super) fn write(out: &mut Generated) {
-    let free: Vec<Vec<u8>> = (0..DECOYS).map(|index| decoy(index, None)).collect();
-    let bytes = behind_decoys(out, &free, COPIES);
-    out.put("good-intermediate-behind-repeated-decoys.exe", bytes);
-    // The ninth decoy decides how many calls the search asks for: 240,403 with
-    // pathLenConstraint 2, 339,859 with none.
-    for (name, ninth) in [
-        ("good-intermediate-behind-nine-decoys.exe", Some(2)),
-        ("bad-intermediate-behind-nine-free-decoys.exe", None),
+    let decoys = |crossing: u8| -> Vec<Vec<u8>> {
+        (0..NAMED)
+            .map(|index| decoy(index, "intermediate", "crossing"))
+            .chain((NAMED..NAMED + crossing).map(|i| decoy(i, "crossing", "intermediate")))
+            .collect()
+    };
+    // How many cross decides how many calls the search asks for: 212,023 with
+    // eight, more than the limit with nine.
+    for (name, crossing, copies) in [
+        (
+            "good-intermediate-behind-repeated-decoys.exe",
+            CROSSING,
+            COPIES,
+        ),
+        ("good-intermediate-behind-crossing-decoys.exe", 8, 1),
+        ("bad-intermediate-behind-more-crossing-decoys.exe", 9, 1),
     ] {
-        let mut decoys = free.clone();
-        decoys.push(decoy(DECOYS, ninth));
-        let bytes = behind_decoys(out, &decoys, 1);
+        let bytes = behind_decoys(out, &decoys(crossing), copies);
         out.put(name, bytes);
     }
 }

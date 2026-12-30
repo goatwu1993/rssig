@@ -1,9 +1,10 @@
 //! Distinguished-name comparison as OpenSSL's `X509_NAME_cmp` compares
 //! names, used wherever rssig compares two names: to find a certificate's
 //! issuer on a path (PATH-037), to match a CRL's issuer to a certificate's
-//! issuer (CRL-041) and two path issuers' names (CRL-008), and to match a
-//! timestamp's TSTInfo `tsa` directoryName to its TSA certificate's names
-//! (TSA-006).
+//! issuer (CRL-041) and two path issuers' names (CRL-008), to tell whether a
+//! certificate is self-issued (PATH-004, PATH-027) or within a directoryName
+//! constraint (PATH-022), and to match a timestamp's TSTInfo `tsa`
+//! directoryName to its TSA certificate's names (TSA-006).
 //!
 //! Two names match when they have the same RDNs in the same order, an RDN's
 //! attributes match as a multiset, and two attributes match when their types
@@ -35,10 +36,11 @@
 //!
 //! OpenSSL finds more names equal than that: it reads a PrintableString or
 //! IA5String outside its character set as Latin-1 text. A name is read so too
-//! ([`CanonicalName::openssl`]), for the names of a CRL alone and never to
-//! accept: a match that only that reading finds counts what the CRL lists and
-//! keeps the CRL from deciding (CRL-010, CRL-041; CRL-T147, owner,
-//! 2026-12-24).
+//! ([`CanonicalName::openssl`]) for the names of a CRL and under an excluded
+//! directoryName constraint, and never to accept: a match that only that
+//! reading finds counts what the CRL lists and keeps the CRL from deciding
+//! (CRL-010, CRL-041; CRL-T147, owner, 2026-12-24), or excludes the name
+//! (PATH-022).
 use crate::der::{Node, one, take};
 use crate::universal_string::{BMP_STRING, UNIVERSAL_STRING, UTF8_STRING};
 use alloc::{rc::Rc, string::String, vec::Vec};
@@ -160,6 +162,15 @@ impl CanonicalName {
         self.matches(other) || self.openssl_parts() == other.openssl_parts()
     }
 
+    /// What tells whether another name begins with this one, or this one with
+    /// it ([`NamePrefix`]); `None` for a name that does not decode.
+    pub(super) fn prefix(&self) -> Option<NamePrefix> {
+        Some(NamePrefix {
+            own: self.prepared()?.0.clone(),
+            openssl: self.openssl().map(Rc::from),
+        })
+    }
+
     /// Whether each value is text and each RDN has one attribute. OpenSSL
     /// `match`es two such names exactly when they do here. It finds more values
     /// equal that compare here by their bytes, drops an RDN without attributes,
@@ -229,6 +240,35 @@ impl CanonicalName {
     /// The prepared form, of a name that has one.
     pub(super) fn prepared_octets(&self) -> Option<&[u8]> {
         self.prepared().map(|prepared| &*prepared.0)
+    }
+}
+
+/// A name's prepared form, and OpenSSL's where that is another, to compare its
+/// leading RDNs with a directoryName constraint (PATH-022). Each RDN's octets
+/// say how long they are ([`write_rdn`]), so one form begins with another
+/// exactly when the name's leading RDNs are the other's.
+pub(super) struct NamePrefix {
+    own: Rc<[u8]>,
+    openssl: Option<Rc<[u8]>>,
+}
+
+impl NamePrefix {
+    /// Whether the name has no RDN.
+    pub(super) fn is_empty(&self) -> bool {
+        self.own.is_empty()
+    }
+
+    /// Whether the leading RDNs of the name `match` those of `base`, all of
+    /// them.
+    pub(super) fn begins_with(&self, base: &Self) -> bool {
+        self.own.starts_with(&base.own)
+    }
+
+    /// [`Self::begins_with`], or OpenSSL finds it so (`nc_dn`,
+    /// `crypto/x509/v3_ncons.c:609-627`).
+    pub(super) fn openssl_begins_with(&self, base: &Self) -> bool {
+        let form = |name: &Self| name.openssl.clone().unwrap_or_else(|| name.own.clone());
+        self.begins_with(base) || form(self).starts_with(&form(base))
     }
 }
 

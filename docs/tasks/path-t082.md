@@ -1,8 +1,11 @@
 # PATH-T082 fix: Process URI name constraints
 
-Task detail for **PATH-T082**. The owner's answer is whole in
-[path-t036.md](path-t036.md#owner-decision): "Names, emails, URIs
-(Recommended)", 2026-12-23. It accepts more, as answered, and changes PATH-022.
+Task detail for **PATH-T082**. The owner's answer (PR #375, 2026-12-23), to
+which name constraints to process: "Names, emails, URIs (Recommended)". The
+option said: "Accepts more: signers inside a subject-name, email or URI limit.
+Closest to OpenSSL and Bouncy Castle, which check all three; RFC 5280 says names
+MUST and the others SHOULD be supported. Con: the most new security-critical
+matching; the URI part was not sized by the research." It changes PATH-022.
 
 ## Task form
 
@@ -10,7 +13,7 @@ Task detail for **PATH-T082**. The owner's answer is whole in
 goal: A URI in a subjectAltName is compared with a URI name constraint by its host.
 facts:
   - fact: any URI constraint fails any URI, inside the subtree or not
-    source: directory_names_uris_and_other_forms_are_not_processed
+    source: uris_and_other_forms_are_not_processed
     reason: the behaviour that changes
   - fact: >-
       the constraint is a host, or a domain with a leading period, and a URI
