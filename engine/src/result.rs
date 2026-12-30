@@ -326,8 +326,9 @@ impl Rejection {
     }
 
     /// Every signature checked before verification stopped, in file order, or
-    /// those of the bundle member whose failure the error is; empty when the
-    /// error is no signature's (POLICY-004).
+    /// those of the bundle member whose failure the error is, or the bundle's
+    /// own when a member does not bind to it; empty when the error is another
+    /// that is no signature's (POLICY-004).
     pub fn signatures(&self) -> &[Signature] {
         &self.signatures
     }

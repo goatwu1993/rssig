@@ -1702,8 +1702,7 @@ fn retrieve_capped(
     // by the count of reports or a failed check reports what was recorded until
     // then: that error is the result, but where a definite one stays (CRL-029).
     if let Err(failure) = &result {
-        let signatures = failure.signatures.iter().flatten();
-        let others = signatures.filter_map(|signature| signature.result().err());
+        let others = failure.signature_failures();
         let named: Vec<String> = core::iter::once(failure)
             .chain(others)
             .flat_map(VerificationError::asked)
@@ -1792,8 +1791,7 @@ fn uncovered(failure: &VerificationError) -> Uncovered<'_> {
 /// it names itself.
 fn limited(failure: &VerificationError) -> bool {
     let limit = |error: &VerificationError| error.code == ErrorCode::ResourceLimitExceeded;
-    let mut signatures = failure.signatures.iter().flatten();
-    limit(failure) || signatures.any(|signature| signature.result().err().is_some_and(limit))
+    limit(failure) || failure.signature_failures().any(limit)
 }
 
 /// The certificates to ask about that `failure` does not name itself: under
@@ -1805,8 +1803,7 @@ fn waiting(failure: &VerificationError, budget: &Budget) -> Vec<AskedCertificate
     if limited(failure) {
         return waiting;
     }
-    let signatures = failure.signatures.iter().flatten();
-    for error in signatures.filter_map(|signature| signature.result().err()) {
+    for error in failure.signature_failures() {
         for certificate in error.asked().flat_map(|(_, certificates)| certificates) {
             let sha256 = certificate.sha256();
             if budget.trust.waits(sha256) && !waiting.iter().any(|c| c.sha256() == sha256) {
@@ -5967,6 +5964,49 @@ mod tests {
             crate::domain::hex(&crate::crypto::Hash::Sha256.digest(certificate.der()))
         };
         assert_eq!(asked, [sha256(&first), sha256(&second)]);
+    }
+
+    /// POLICY-004: the signatures a bundle lists where a package does not bind
+    /// to it are no reason to ask a source, or to end the run: the error is
+    /// none of theirs.
+    #[cfg(feature = "appx")]
+    #[test]
+    fn a_bundles_signatures_beside_a_binding_mismatch_ask_about_nothing() {
+        let file = include_bytes!("../../tests/fixtures/policy-appxbundle-other-signer.msixbundle");
+        let options = VerifyOptions {
+            signatures: SignaturePolicy::Any,
+            ..VerifyOptions::integrity_only(1_800_000_000)
+        };
+        let budget = Budget::default();
+        let mismatch = verify_inner_budget(file, &options, crate::format::Format::Appx, &budget);
+        let mut mismatch = VerificationError::from_internal(
+            mismatch.unwrap_err(),
+            ErrorCode::InvalidCertificate,
+            Stage::Certificate,
+        );
+        assert_eq!(mismatch.code, ErrorCode::AppxPublisherMismatch);
+        let verified = |s: &Signature| s.result().is_ok();
+        let listed = mismatch.signatures.iter().flatten();
+        assert_eq!(listed.map(verified).collect::<Vec<_>>(), [false, true]);
+
+        // Its failed signature, were it one that waits for the source, or a limit's.
+        let der = include_bytes!("../../tests/fixtures/path-root.der");
+        let certificate = crate::report::DecodedCertificate::decode(der).unwrap();
+        budget.trust.own_crls_first();
+        assert!(budget.trust.awaits_own_crl(&certificate));
+        let mut unknown = error(ErrorCode::RevocationUnknown, "no usable CRL");
+        unknown.ask_about([vec![certificate], vec![], vec![]]);
+        let limit = error(ErrorCode::ResourceLimitExceeded, "a limit");
+        for (failure, asked, ends) in [(unknown, 1, false), (limit, 0, true)] {
+            let listed = vec![Signature::failed(0, None, failure)];
+            let mut own = error(ErrorCode::AppxPublisherMismatch, "a signature's own");
+            own.signatures = Some(listed.clone());
+            assert_eq!(waiting(&own, &budget).len(), asked);
+            assert_eq!(limited(&own), ends);
+            mismatch.signatures = Some(listed);
+            assert!(waiting(&mismatch, &budget).is_empty());
+            assert!(!limited(&mismatch));
+        }
     }
 
     /// CRL-007: a file of one signature is verified once more for a CRL of

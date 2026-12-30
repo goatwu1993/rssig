@@ -20918,7 +20918,8 @@
       "license": "Apache-2.0",
       "cases": [
         "policy-001-all-rejects-a-bundle-signed-by-another-certificate-beside-a-bad-primary",
-        "policy-002-any-rejects-a-bundle-member-whose-shared-certificate-failed-in-the-bundle"
+        "policy-002-any-rejects-a-bundle-member-whose-shared-certificate-failed-in-the-bundle",
+        "policy-004-any-lists-the-bundles-signatures-where-a-package-does-not-bind"
       ],
       "paired_good": "good.msixbundle"
     },
@@ -20959,7 +20960,8 @@
         "policy-002-all-rejects-a-bundle-member-whose-primary-is-only-the-bundles-nested-signer",
         "policy-002-any-binds-a-bundle-member-through-the-bundles-nested-signer",
         "crl-065-a-revocation-set-aside-under-any-keeps-its-crl-and-entries",
-        "policy-002-all-rejects-a-bundle-member-whose-primary-is-only-the-bundles-nested-signer-integrity-only"
+        "policy-002-all-rejects-a-bundle-member-whose-primary-is-only-the-bundles-nested-signer-integrity-only",
+        "policy-004-all-lists-the-bundles-signatures-where-a-package-does-not-bind"
       ],
       "paired_good": "good.msixbundle"
     },

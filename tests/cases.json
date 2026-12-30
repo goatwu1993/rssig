@@ -90482,6 +90482,114 @@
       }
     },
     {
+      "id": "policy-004-any-lists-the-bundles-signatures-where-a-package-does-not-bind",
+      "decision": "POLICY-004",
+      "input": "policy-appxbundle-other-signer.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "appx_publisher_mismatch",
+                "stage": "appx",
+                "details": {
+                  "file_name": "neutral.appx"
+                }
+              },
+              "policy": {
+                "signatures": "any"
+              },
+              "signatures": [
+                {
+                  "verified": false,
+                  "nested_depth": 0,
+                  "error": {
+                    "code": "invalid_signature",
+                    "stage": "cms"
+                  }
+                },
+                {
+                  "verified": true,
+                  "nested_depth": 1,
+                  "parent": 0
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/bundle_package"
+        ]
+      }
+    },
+    {
+      "id": "policy-004-all-lists-the-bundles-signatures-where-a-package-does-not-bind",
+      "decision": "POLICY-004",
+      "input": "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "all"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "appx_publisher_mismatch",
+                "stage": "appx",
+                "details": {
+                  "file_name": "neutral.appx"
+                }
+              },
+              "policy": {
+                "signatures": "all"
+              },
+              "signatures": [
+                {
+                  "verified": true,
+                  "nested_depth": 0
+                },
+                {
+                  "verified": true,
+                  "nested_depth": 1,
+                  "parent": 0
+                }
+              ]
+            }
+          ]
+        },
+        "json_absent": [
+          "/results/0/error/details/bundle_package"
+        ]
+      }
+    },
+    {
       "id": "policy-004-a-fatal-error-lists-no-outcome",
       "decision": "POLICY-004",
       "input": "limit-reports-65.exe",

@@ -76,7 +76,7 @@ that.
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
 | `TRUST` | `TRUST-T008` | TRUST-T007 docs: Trim the TRUST entries over the word limit |
 | `LIMIT` | `LIMIT-T086` | LIMIT-T085 fix: Bound what an MSI's names cost where their hashes collide |
-| `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
+| `POLICY` | `POLICY-T017` | POLICY-T016 fix: Decide if a CRL source is asked where a bundle's binding lacks just a CRL (owner decision) |
 | `CLI` | `CLI-T024` | CLI-T023 fix: Print one prose member on an error, not `message` and `detail` both |
 | `INSPECT` | `INSPECT-T009` | INSPECT-T008 feat: Name the certificate that signed in each signer `parse` prints |
 | `PE` | `PE-T009` | PE-T008 docs: Trim the PE entries over the word limit |
@@ -531,10 +531,9 @@ that.
   `--signatures any` can set aside (owner decision). It is `invalid_appx` today (an untyped check in `appx::block_map`),
   a container code, so under `any` it fails the file although it is that signature's own defect and another signature
   may verify. A new code moves the `all` result too (found in the review of PR #134).
-- [ ] **POLICY-T008** fix: Report the bundle's signature policy and outcomes on a bundle-binding `appx_publisher_mismatch`.
-  The error is raised after the bundle's walk ended, so it carries neither,
-  and POLICY-004 does not place it; under `any` a consumer cannot see which
-  bundle signatures verified (found in the review of PR #146).
+- [ ] **POLICY-T016** fix: Decide if a CRL source is asked where a bundle's binding lacks just a CRL (owner decision).
+  Under `any` with `--fetch-crls` the signature without one is set aside, so the package does not bind and nothing
+  is asked (POLICY-004). Asking could accept a bundle rejected today. From POLICY-T008.
 
 ### ALG
 

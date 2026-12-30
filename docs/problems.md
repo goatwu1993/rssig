@@ -55,7 +55,8 @@ A fatal error, such as a container error or an exhausted limit, comes with no
 `signatures`, except under `any` when it follows a primary that failed with none of
 its nested signatures verified: then the file's error is that primary's failure, and
 the fatal error, `resource_limit_exceeded` say, appears only as the `error` of
-the signature it stopped. An entry of a `warnings` list has a `code` and is
+the signature it stopped. The `appx_publisher_mismatch` of a package that does
+not bind to its bundle comes with the bundle's `signatures`. An entry of a `warnings` list has a `code` and is
 not an error object: it has no `type`, `title`, `detail`, `message` or
 `stage`, and its codes are not problem types of this registry
 ([warnings](cli.md#warnings)). Consumers must ignore unknown extension members and

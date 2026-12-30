@@ -247,6 +247,7 @@ fn verify_bundle_within(
                 "package_certificate_sha256",
                 package_signers[0].signer.sha256(),
             )
+            .of_binding(core::mem::take(&mut verification.signatures))
             .into());
         }
         package_reports.push(AppxBundlePackageReport {

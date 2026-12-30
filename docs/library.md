@@ -897,7 +897,7 @@ TSA's `CertificatePath`; `None` when the policy required none).
 | Method | Gives |
 | --- | --- |
 | `error()` | Why the file was rejected: the deciding signature's `VerificationError`, or the file's own (POLICY-003). |
-| `signatures()` | Every signature checked before verification stopped, in file order, or those of the bundle member whose failure the error is; empty when the error is no signature's (POLICY-004). A verified signature among them says nothing for the file. |
+| `signatures()` | Every signature checked before verification stopped, in file order, or those of the bundle member whose failure the error is, or the bundle's own when a member does not bind to it; empty when the error is another that is no signature's (POLICY-004). A verified signature among them says nothing for the file. |
 | `policy()` | The mode the verification judged in. |
 | `warnings()` | What the policy left unchecked: `Warning::TrustNotChecked`, `Warning::RevocationNotChecked`, or neither. |
 | `into_error()` | The error alone, without the signatures. |
@@ -1156,6 +1156,16 @@ including partial results, reject the whole load. `TrustLoadError::code()` expos
 Loading still never authenticates roots or CRLs or implies a verification verdict.
 
 ### Migration notes
+
+#### A bundle that a package does not bind to lists its own signatures
+
+The result of a bundle refused with the `appx_publisher_mismatch` that has
+`details.package_certificate_sha256` now has `signatures`, the bundle's own,
+and `Rejection::signatures` gives them, where both had none (POLICY-004). With
+`--fetch-crls` they are judged without revocation where the check before the
+first request found the mismatch, as `policy.revocation` says (CRL-011). They
+count toward the size of a rejected file's result, whose limit is unchanged
+(LIMIT-007). No verdict changes.
 
 #### A CRL that spells its issuer another way is an answer by certificate
 
