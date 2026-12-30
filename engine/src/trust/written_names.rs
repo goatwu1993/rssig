@@ -5,8 +5,9 @@
 //! UniversalString in an extension (PATH-034), and fails the whole value for
 //! one name it does not read. OpenSSL 3a3f1356 reads each of these, so a
 //! partition naming its point or its issuer so is matched there. The reader
-//! here is asked only for a value x509-cert fails to decode: what it does
-//! decode is read as before.
+//! here is asked only for a value `crate::set_order::extension_value` fails to
+//! read: what that reads is read as before. A name that is no Unicode text
+//! (PATH-T069) comes here too, and is refused here as well.
 //!
 //! A name is read when OpenSSL reads it, and then compared as CRL-010 says,
 //! after OpenSSL's `GENERAL_NAME_cmp` (`crypto/x509/v3_genn.c:99-164`): a

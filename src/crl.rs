@@ -15,12 +15,18 @@ use std::{
     time::{Duration, Instant},
 };
 use url::{Host, Url};
+#[cfg(test)]
+std::thread_local! {
+    /// Tests only: every DNS lookup of this thread is a resolver that never
+    /// answers, for a source the command line makes itself.
+    pub(crate) static DNS_HANGS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 /// What a source closed by a DNS timeout reports, on every path.
 const CLOSED_AFTER_DNS_TIMEOUT: &str = "CRL source is closed after a DNS timeout";
 const DEADLINE_EXCEEDED: &str = "CRL retrieval deadline exceeded";
 const DEADLINE: Duration = Duration::from_secs(30);
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
-/// Lookups the source abandons in a run, cut short by a verification's
+/// Lookups the source abandons in its life, cut short by a verification's
 /// deadline, before it closes (CRL-039). Each is a worker thread the OS
 /// resolver may keep for as long as it likes, so the count bounds them.
 const MAX_ABANDONED_RESOLVERS: usize = 4;
@@ -253,9 +259,9 @@ pub struct HttpCrlSource {
     requests: usize,
     bytes: usize,
     started: Option<Instant>,
-    /// Closed by a DNS timeout for the rest of the run; kept by `renew`.
+    /// Closed by a DNS timeout for good; kept by `renew`.
     poisoned: bool,
-    /// Lookups this source abandoned to the deadline in the run, bounded by
+    /// Lookups this source abandoned to the deadline, bounded by
     /// [`MAX_ABANDONED_RESOLVERS`]; kept by `renew`. A count, not the
     /// workers' state, so the source's behavior never depends on whether an
     /// abandoned worker has finished.
@@ -370,7 +376,7 @@ impl HttpCrlSource {
     /// which fails closed). The request
     /// is itself the abort either way. A wait of the whole [`IO_TIMEOUT`]
     /// shows the host's resolver is slow in itself: the source closes for
-    /// the run. A shorter wait was cut by the verification's remaining
+    /// good. A shorter wait was cut by the verification's remaining
     /// deadline, which that verification then has spent: the source goes on
     /// in the next one, until [`MAX_ABANDONED_RESOLVERS`] workers are left
     /// behind.
@@ -390,7 +396,7 @@ impl HttpCrlSource {
             return Lookup::NotStarted(std::io::Error::other("no thread"));
         }
         #[cfg(test)]
-        if self.dns_hangs {
+        if self.dns_hangs || DNS_HANGS.get() {
             return Lookup::TimedOut;
         }
         let (tx, rx) = mpsc::sync_channel(1);
@@ -534,7 +540,7 @@ pub fn check_public_http_url(url: &str) -> Result<(), CrlSourceError> {
 }
 
 /// The request whose DNS lookup timed out is itself the abort, not only the
-/// requests after it (the source closes for the run only in the cases of
+/// requests after it (the source closes for good only in the cases of
 /// [`HttpCrlSource::dns_timed_out`]).
 fn dns_timeout() -> VerificationError {
     error(ErrorCode::CrlFetchFailed, "CRL DNS deadline exceeded").detail("source_spent", true)
@@ -2104,7 +2110,7 @@ mod tests {
         assert_ne!(e.message, CLOSED_AFTER_DNS_TIMEOUT);
     }
     #[test]
-    fn a_dns_timeout_after_a_full_wait_closes_the_source_for_the_run() {
+    fn a_dns_timeout_after_a_full_wait_closes_the_source_for_good() {
         // The lookup was given the whole five seconds and used them: the
         // host's resolver is slow in itself, and the source stops asking it.
         let mut source = hanging_dns(Duration::from_secs(1));
@@ -2141,7 +2147,7 @@ mod tests {
             assert_eq!(source.abandoned_resolvers, abandoned);
             assert!(!source.poisoned, "{abandoned} abandoned");
         }
-        // The count is the run's: a verification does not renew it.
+        // The count is the source's: a verification does not renew it.
         CrlSource::begin_verification(&mut source);
         assert_eq!(source.abandoned_resolvers, MAX_ABANDONED_RESOLVERS - 1);
         // The last abandoned lookup the source allows closes it.

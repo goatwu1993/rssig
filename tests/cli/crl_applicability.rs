@@ -1207,6 +1207,25 @@ fn crl_that_only_openssl_matches_by_name_revokes_and_never_decides() {
     assert_eq!(details["reason"], "certificate_distribution_points");
 }
 
+/// CRL-013, CRL-010 (owner, PATH-T069): a partition that names the signer's
+/// point beside a name that is no Unicode text decides nothing and its listing
+/// does not count; an issuerAltName that holds one matches no partition.
+#[test]
+fn crl_scoped_beside_a_name_that_is_no_unicode_text_is_not_read() {
+    let revoking = "crl-issuer-idp-match-name-not-utf8-revoked.crl";
+    for alone in ["crl-issuer-idp-match-name-not-utf8.crl", revoking] {
+        revocation_failure(&run_crl_dp(&[alone]), "invalid_crl", "Invalid CRL");
+    }
+    for crls in [["path-issuer.crl", revoking], [revoking, "path-issuer.crl"]] {
+        revocation_good(&run_crl_dp(&crls));
+    }
+    let output = run_path_crls(
+        "crl-leaf-issuer-alt-not-utf8.exe",
+        &["crl-issuer-idp-issuer-alt.crl"],
+    );
+    revocation_failure(&output, "invalid_crl", "Invalid CRL");
+}
+
 #[test]
 fn crl_certificate_point_with_reasons_or_crl_issuer_never_decides() {
     // A partition matched only through such a point covers some reasons, or

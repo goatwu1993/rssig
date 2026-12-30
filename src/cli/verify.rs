@@ -192,8 +192,7 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
         Signatures::All => SignaturePolicy::All,
         Signatures::Any => SignaturePolicy::Any,
     };
-    let mut http = crate::crl::HttpCrlSource::new();
-    let source = source.unwrap_or(&mut http);
+    let mut supplied = source;
     batch::execute(
         CommandName::Verify,
         files,
@@ -216,9 +215,11 @@ pub(super) fn execute(args: Args, host: super::Host<'_>) -> Result<(Value, u8)> 
                 }
             }
             let verified = if fetch_crls {
-                // Each verification starts its source's allowances afresh
-                // (`CrlSource::begin_verification`): the built-in source's
-                // limits bound one file, not the batch.
+                // A built-in source for each file, so what one file does to
+                // its source, a DNS timeout included, is nothing to the next
+                // (CRL-039).
+                let mut http = crate::crl::HttpCrlSource::new();
+                let source = supplied.as_deref_mut().unwrap_or(&mut http);
                 verifier.verify_with_crl_source(bytes, hint.as_deref(), source)
             } else {
                 verifier.verify_with_hint(bytes, hint.as_deref())

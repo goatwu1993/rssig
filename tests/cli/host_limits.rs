@@ -582,3 +582,43 @@ fn root_and_crl_files_share_the_read_budget() {
         )
     );
 }
+
+/// PATH-013, LIMIT-007 (PATH-T069): a file refused for a name that is no Unicode
+/// text takes no room of a command's successful results, so a later file fits.
+#[test]
+fn a_file_refused_for_a_name_leaves_its_room_to_a_later_file() {
+    let path = |file: &str| format!("{}/tests/fixtures/{file}", env!("CARGO_MANIFEST_DIR"));
+    let (root, good) = (path("path-root.der"), path("good-path-basic.exe"));
+    let refused = path("bad-path-leaf-san-name-not-utf8.exe");
+    let verify = |room: &str, files: &[&String]| {
+        let mut arguments = vec![
+            "rssig",
+            "verify",
+            "--no-system-roots",
+            "--roots",
+            &root,
+            "--no-revocation",
+            "--time",
+            "1800000000",
+            "--max-total-report-bytes",
+            room,
+        ];
+        arguments.extend(files.iter().map(|file| file.as_str()));
+        let mut output = Vec::new();
+        rssig::cli::run(arguments, &mut output).unwrap();
+        serde_json::from_slice::<serde_json::Value>(&output).unwrap()
+    };
+    let alone = verify("100000", &[&good]);
+    let room = serde_json::to_vec(&alone["results"][0]).unwrap().len();
+    let room = room.to_string();
+    let after = |first: &String| verify(&room, &[first, &good])["results"].clone();
+    let results = after(&good);
+    assert_eq!(results[0]["ok"], true);
+    assert_eq!(
+        results[1]["error"]["details"]["resource"],
+        "total_report_bytes"
+    );
+    let results = after(&refused);
+    assert_eq!(results[0]["error"]["code"], "certificate_chain_invalid");
+    assert_eq!(results[1]["ok"], true);
+}

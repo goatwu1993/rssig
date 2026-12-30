@@ -28,9 +28,10 @@
 //! holding a BMPString or UTF8String that is no Unicode text, which OpenSSL
 //! refuses to read, does not decode (`crate::universal_string`, PATH-040):
 //! a certificate, CRL or TSTInfo `tsa` name holding one is refused before any
-//! comparison, and a name read only to be compared (an extension's
-//! directoryName, a refused CRL's claimed issuer) matches only a name of its
-//! own bytes, as any name that does not decode.
+//! comparison, an extension with one does not decode (`crate::set_order`), and
+//! a name read only to be compared (in a CRL's authorityKeyIdentifier, a refused
+//! CRL's claimed issuer) matches only a name of its own bytes, as any name that
+//! does not decode.
 //!
 //! OpenSSL finds more names equal than that: it reads a PrintableString or
 //! IA5String outside its character set as Latin-1 text. A name is read so too
