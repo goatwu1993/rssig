@@ -1010,7 +1010,7 @@ fn an_unpredicted_difference_beside_a_predicted_one_panics() {
     assert_difference(
         compare::<ChecksMore>(&inputs(&leaf, &[&different, &plain]), &|_| Ok(())),
         "it checks 3 signature(s) over 472 octet(s), rssig's builder with its \
-         predicted differences undone (PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, \
+         predicted differences undone (PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, \
          PATH-039, PATH-044, PATH-045, LIMIT-001) 2 over 472",
     );
 }
@@ -1493,7 +1493,7 @@ fn a_candidate_that_does_not_read_is_compared_with_the_prediction() {
 /// more than predicted, differs.
 #[test]
 fn a_search_past_webpkis_path_build_calls_is_compared_with_the_prediction() {
-    use crate::trust::rssig_path::tests::nine_decoys;
+    use crate::trust::rssig_path::tests::crossing_decoys;
     for (calls, kind) in [
         (200_000, None),
         (200_001, Some(PredictedDifference::PathBuildCalls)),
@@ -1501,8 +1501,8 @@ fn a_search_past_webpkis_path_build_calls_is_compared_with_the_prediction() {
         let found = PredictedDifference::of_build_calls(calls);
         assert_eq!(found.map(|(_, kind)| kind), kind);
     }
-    let search = |ninth, root_key| {
-        let (leaf, issuers) = nine_decoys(ninth);
+    let search = |crossing, root_key| {
+        let (leaf, issuers) = crossing_decoys(6, crossing);
         let issuers: Vec<&Forged> = issuers.iter().collect();
         let mut chain = inputs(&leaf, &issuers);
         chain.roots = vec![Forged::ca("root", root_key, "root", root_key).der()];
@@ -1512,22 +1512,22 @@ fn a_search_past_webpkis_path_build_calls_is_compared_with_the_prediction() {
     let accepts = |chain: &Inputs| compared::<Webpki>(chain, &|_| Ok(()));
     #[cfg(feature = "std")]
     let before = mine();
-    // Accepted after 240,403 calls.
-    let accepted = search(Some(2), 1);
+    // Accepted after 212,023 calls.
+    let accepted = search(8, 1);
     assert_eq!(accepts(&accepted), predicted);
     #[cfg(feature = "std")]
     assert_eq!(mine().predicted_accepted, before.predicted_accepted + 1);
     // Failed after as many, for a root of another key.
-    assert_eq!(accepts(&search(Some(2), 2)), predicted);
+    assert_eq!(accepts(&search(8, 2)), predicted);
     // Stopped after 262,144.
-    assert_eq!(accepts(&search(None, 1)), predicted);
+    assert_eq!(accepts(&search(9, 1)), predicted);
     #[cfg(feature = "std")]
     {
         assert_eq!(mine().predicted, before.predicted + 3);
         assert_eq!(mine().predicted_accepted, before.predicted_accepted + 1);
     }
-    // 164,963 calls: webpki ends as rssig does.
-    let within = search(Some(0), 1);
+    // 133,861 calls: webpki ends as rssig does.
+    let within = search(7, 1);
     assert_eq!(accepts(&within), (None, Some(Compared::Accepted)));
     // Not as predicted: it accepts, where webpki stops.
     assert_difference(
@@ -1546,28 +1546,28 @@ fn a_search_past_webpkis_path_build_calls_is_compared_with_the_prediction() {
 /// not the prediction's.
 #[test]
 fn a_search_that_need_not_pass_webpkis_path_build_calls_differs() {
-    use crate::trust::rssig_path::tests::nine_decoys;
-    let search = |ninth, first: &[&Forged]| {
-        let (leaf, issuers) = nine_decoys(ninth);
+    use crate::trust::rssig_path::tests::crossing_decoys;
+    let search = |crossing, first: &[&Forged]| {
+        let (leaf, issuers) = crossing_decoys(6, crossing);
         let issuers: Vec<&Forged> = first.iter().copied().chain(&issuers).collect();
         inputs(&leaf, &issuers)
     };
-    // 164,963 calls, as many as webpki needs.
-    let within = search(Some(0), &[]);
+    // 133,861 calls, as many as webpki needs.
+    let within = search(7, &[]);
     let wasteful = |_: &mut Recording, checked: &mut Checked| {
-        assert_eq!(checked.build_calls, 164_963);
+        assert_eq!(checked.build_calls, 133_861);
         checked.build_calls = 200_001;
     };
     assert_difference(
         compared_after::<Webpki>(&within, &|_| Ok(()), wasteful).0,
-        "ends after 164963 path-build calls, not at webpki's limit",
+        "ends after 133861 path-build calls, not at webpki's limit",
     );
     // The real issuer again, before the decoys, which both offer first and
     // rssig's check refuses; then both go on to webpki's limit, and rssig's
     // builder past it.
-    let mut refused = nine_decoys(None).1.pop().unwrap();
+    let mut refused = crossing_decoys(6, 9).1.pop().unwrap();
     refused.serial = vec![0x02, 1, 0x55];
-    let past = search(Some(2), &[&refused]);
+    let past = search(8, &[&refused]);
     let refuse_first = |at| match at {
         0 => Err(PathRejection::Revoked),
         _ => Ok(()),
@@ -1877,6 +1877,75 @@ fn a_raw_verdict_names_no_certificate_with_a_date_before_1970() {
             data.extend(other.der());
             data.extend(forge::tlv(0x04, &[0, code]));
             crate::harness::compare_paths_input(&data, &[&ca], &[&root], NOW);
+        }
+    }
+}
+
+/// PATH-004, PATH-005, PATH-022: a search under a directoryName constraint, or
+/// with a self-issued issuer under a name constraint or a path length it takes
+/// rssig past, is compared with the prediction, which webpki matches, and one
+/// with neither is not.
+#[test]
+fn a_directory_constraint_and_a_self_issued_issuer_are_compared_with_the_prediction() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let old_key = Forged::ca("ca", 4, "root", 1);
+    let new_key = Forged::ca("ca", 5, "ca", 4);
+    let leaf = Forged::leaf("publisher", 3, "ca", 5);
+    let direct = Forged::leaf("publisher", 3, "ca", 4);
+    let stray = Forged::ca("stray", 6, "stray", 6);
+    let excluded = |base: Vec<u8>| forge::name_constraints(None, Some(&[base]));
+    let directory = excluded(forge::tlv(0xa4, &forge::name("x")));
+    let mut limited = old_key.clone();
+    limited.extensions.as_mut().unwrap()[0] = forge::basic_constraints(true, Some(0));
+    for (signer, candidates, root, kinds) in [
+        (
+            &direct,
+            vec![&old_key],
+            root.clone().with(directory.clone()),
+            &[PredictedDifference::DirectoryNameConstraint][..],
+        ),
+        (
+            &leaf,
+            vec![&new_key, &old_key],
+            root.clone().with(directory),
+            &[
+                PredictedDifference::DirectoryNameConstraint,
+                PredictedDifference::SelfIssuedIssuer,
+            ],
+        ),
+        (
+            &leaf,
+            vec![&new_key, &limited],
+            root.clone(),
+            &[PredictedDifference::SelfIssuedIssuer],
+        ),
+        (&leaf, vec![&new_key, &old_key], root.clone(), &[]),
+        // Nothing of the self-issued one's name could stand above it.
+        (&direct, vec![&stray, &limited], root.clone(), &[]),
+    ] {
+        let chain = Inputs {
+            signer: signer.der(),
+            candidates: candidates.iter().map(|c| c.der()).collect(),
+            roots: vec![root.der()],
+        };
+        let candidates: Vec<_> = chain
+            .candidates
+            .iter()
+            .map(|c| CertificateDer::from(c.clone()))
+            .collect();
+        let roots = [CertificateDer::from(chain.roots[0].clone())];
+        let found: Vec<_> = PredictedDifference::of_search(&chain.signer, &candidates, &roots)
+            .into_iter()
+            .map(|(_, kind)| kind)
+            .collect();
+        assert_eq!(found, kinds);
+        let compared = compared::<Webpki>(&chain, &|_| Ok(()));
+        if kinds.is_empty() {
+            assert_eq!(compared, (None, Some(Compared::Accepted)));
+        } else {
+            assert_eq!(compared, (None, Some(Compared::Predicted)));
+            // The prediction is webpki's failure, not rssig's acceptance.
+            assert!(compare::<Rssig>(&chain, &|_| Ok(())).is_some());
         }
     }
 }

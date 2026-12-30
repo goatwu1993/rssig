@@ -323,7 +323,7 @@ Bouncy Castle `PKIXCertPathValidatorSpi.java:400-415`, `:461-478`,
 `RFC3280CertPathUtilities.java:2044`, `:2212`, and webpki `cert.rs:290`, `x509.rs:26-31`
 all verified), PATH-010, PATH-012, PATH-015, PATH-017 (both references compare the two
 AlgorithmIdentifiers strictly: `x_algor.c:111-120`, `X509SignatureUtil.java:48-64`),
-PATH-018, PATH-019, PATH-020, PATH-021, PATH-022 (departures tracked in PATH-T036),
+PATH-018, PATH-019, PATH-020, PATH-021, PATH-022 (departure tracked in PATH-T082),
 PATH-025 (webpki ranks verified), PATH-026, PATH-027 (Bouncy Castle `:865`, `:920`,
 `:937`, `:1072`, `:2246`; OpenSSL `pcy_map.c:36-38`, `pcy_cache.c:48-61`,
 `x509_vfy.c:266-303`), PATH-028 (`v3_cpols.c:64-85`, `pcy_cache.c:72`, `:115-117`,

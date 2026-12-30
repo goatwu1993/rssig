@@ -2066,6 +2066,91 @@ fn builder_failure(input: &str, roots: &str, message: &str, failure: &str) {
     no_verified_signature(&output.json["results"][0]);
 }
 
+/// `input` under path-root.der with the CRLs of its chain's three keys, each
+/// naming its own.
+fn run_renewed(input: &str) -> Output {
+    let args = [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root-akid.crl",
+        "--crl",
+        "fixtures/path-issuer-akid.crl",
+        "--crl",
+        "fixtures/path-issuer-old-akid.crl",
+    ];
+    run_fixture(input, &args)
+}
+
+/// PATH-004, PATH-005 (PATH-T036): a self-issued issuer, a CA's new key
+/// certified by its old one, stands below an old key whose pathLenConstraint
+/// is 0, and below one that excludes the CA's own name.
+#[test]
+fn good_path_self_issued_issuer_is_exempt() {
+    for input in [
+        "good-path-self-issued-pathlen.exe",
+        "good-path-self-issued-name-excluded.exe",
+    ] {
+        let output = run_renewed(input);
+        expect_success(&output);
+        let path = &output.json["results"][0]["signatures"][0]["path"];
+        assert_eq!(path.as_array().unwrap().len(), 4, "{input}");
+    }
+}
+
+/// PATH-005 (PATH-T036): the signer is judged self-issued or not.
+#[test]
+fn bad_path_self_issued_signer_is_not_exempt() {
+    let output = run_renewed("bad-path-self-issued-signer-name-excluded.exe");
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "certificate_chain_invalid", "{error}");
+    assert_eq!(
+        error["details"]["failure"], "name_constraint_violation",
+        "{error}"
+    );
+    no_verified_signature(&output.json["results"][0]);
+}
+
+/// PATH-022 (PATH-T036): the signer and its issuer verify under a root that
+/// permits both their names or excludes another, and a signer with that other
+/// name in its subjectAltName under a root with no constraint.
+#[test]
+fn good_path_directory_name_within_its_constraints() {
+    for (input, root) in [
+        ("good-path-basic.exe", "root-directory-permitted"),
+        ("good-path-basic.exe", "root-directory-elsewhere-excluded"),
+        ("good-path-directory-name.exe", "root"),
+    ] {
+        let output = run(input, &format!("fixtures/path-{root}.der"));
+        assert_eq!(output.exit_code, 0, "{input} {root}: {}", output.json);
+        expect_success(&output);
+    }
+}
+
+/// PATH-022 (PATH-T036): a subject that is not permitted, and a subject and a
+/// subjectAltName's directoryName that are excluded, fail.
+#[test]
+fn bad_path_directory_name_outside_its_constraints() {
+    for (input, root) in [
+        ("good-path-basic.exe", "issuer-permitted"),
+        ("good-path-basic.exe", "excluded"),
+        ("good-path-directory-name.exe", "elsewhere-excluded"),
+        ("good-path-directory-name.exe", "permitted"),
+    ] {
+        builder_failure(
+            input,
+            &format!("fixtures/path-root-directory-{root}.der"),
+            "a certificate's name violates a name constraint",
+            "name_constraint_violation",
+        );
+    }
+}
+
 /// PATH-023 (PATH-T033): a root whose nameConstraints has an empty subtree
 /// list, or none, fails every path through it, though its constraints would
 /// otherwise permit the signer (`good_path_root_name`).
@@ -3470,8 +3555,8 @@ fn an_extension_defect_names_the_certificate_by_the_bytes_it_was_given_in() {
 
 /// PATH-032, PATH-T049: byte-identical copies of one embedded certificate are
 /// one candidate, so they do not spend the path-build call limit. The file
-/// holds eight decoy issuers of the intermediate's name, two copies of each,
-/// before the real intermediate: were every copy a candidate the search would
+/// holds twelve decoy issuers, two copies of each, before the real
+/// intermediate: were every copy a candidate the search would
 /// stop at the limit (LIMIT-001) before the intermediate, as it does with
 /// the dedupe of `builder_candidates` removed; as it is, it reaches it and
 /// the chain verifies, through the intermediate `good-intermediate.exe` holds.
@@ -3492,15 +3577,15 @@ fn repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit() {
     let name = "good-intermediate-behind-repeated-decoys.exe";
     let plain = held("good-intermediate.exe");
     let copies = held(name);
-    // The premise: the signer, then sixteen decoy certificates that are eight
-    // distinct ones twice each, then the real intermediate, last.
-    assert_eq!(copies.len(), 1 + 16 + 1);
+    // The premise: the signer, then twenty-four decoy certificates that are
+    // twelve distinct ones twice each, then the real intermediate, last.
+    assert_eq!(copies.len(), 1 + 24 + 1);
     assert_eq!(copies[0], plain[0]);
-    assert_eq!(copies[17], plain[1]);
-    let decoys = &copies[1..17];
-    assert_eq!(decoys[..8], decoys[8..]);
+    assert_eq!(copies[25], plain[1]);
+    let decoys = &copies[1..25];
+    assert_eq!(decoys[..12], decoys[12..]);
     let distinct: std::collections::BTreeSet<_> = decoys.iter().collect();
-    assert_eq!(distinct.len(), 8);
+    assert_eq!(distinct.len(), 12);
     let output = run_fixture(
         name,
         &[
@@ -3524,11 +3609,11 @@ fn repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit() {
     );
 }
 
-/// LIMIT-001: a search that makes 240,403 path-build calls, more than the
+/// LIMIT-001: a search that makes 212,023 path-build calls, more than the
 /// 200,000 of webpki, reaches the intermediate `good-intermediate.exe` holds,
-/// the last of the file's candidates; one that would make 339,859 stops after
-/// 262,144 and fails the file for its limit. The files differ in the ninth
-/// decoy issuer alone.
+/// the last of the file's candidates; one that would make more than 262,144 stops
+/// there and fails the file for its limit. The files differ in one decoy issuer
+/// alone.
 #[test]
 fn a_search_tries_262144_issuers_and_no_more() {
     let verify = |name| {
@@ -3551,10 +3636,10 @@ fn a_search_tries_262144_issuers_and_no_more() {
         output.json["results"][0]["signatures"][0]["path"].clone()
     };
     assert_eq!(
-        path("good-intermediate-behind-nine-decoys.exe"),
+        path("good-intermediate-behind-crossing-decoys.exe"),
         path("good-intermediate.exe")
     );
-    let output = verify("bad-intermediate-behind-nine-free-decoys.exe");
+    let output = verify("bad-intermediate-behind-more-crossing-decoys.exe");
     let error = &output.json["results"][0]["error"];
     assert_eq!(output.exit_code, 1);
     assert_eq!(error["code"], "certificate_chain_invalid");

@@ -220,7 +220,7 @@ full CRL alone still clears it
 ([CRL-010](crl.md#crl-010-a-partitions-scope-matches-every-name-rfc-5280-matches)).
 Paths are built by rssig's own path builder (PATH-T029), which matches
 webpki 0.103.16, its departures from RFC 5280 included, except where rssig
-decided otherwise on purpose (the predicted differences: PATH-020, PATH-022, PATH-023,
+decided otherwise on purpose (the predicted differences: PATH-004, PATH-005, PATH-020, PATH-022, PATH-023,
 PATH-027, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001); its rules, and the entries that own
 them, are in [path builder](path-builder.md). A root's or intermediate's nameConstraints
 with neither subtree list, or a list with no subtree, fails every path it
@@ -283,13 +283,11 @@ algorithms, names or extension ids is no DER OID (a padded arc:
 [PATH-033](path.md#path-033-a-certificate-or-crl-is-read-only-when-every-oid-in-it-is-a-der-oid-and-each-is-written-from-its-octets)),
 nor, until ALG-T009, when it holds a valid OID its decoder refuses (fewer than three or
 more than 39 content octets, a first sub-identifier of 120 or more, an arc of five
-octets whose last is 0x10 or more or of six or more). A name is rejected under any directoryName
-or URI name constraint, inside the subtree or not, and an email name under an
+octets whose last is 0x10 or more or of six or more). A URI is rejected under any URI
+name constraint, inside the subtree or not (PATH-T082), and an email name under an
 rfc822Name one when either does not read, such as one with a quoted local part
 or a U-label host
-([PATH-022](path.md#path-022-dns-ip-and-email-name-constraints-are-processed)), and a
-self-issued intermediate counts against pathLenConstraint (PATH-T036,
-PATH-T082). A CRL
+([PATH-022](path.md#path-022-dns-ip-email-and-directory-name-constraints-are-processed)). A CRL
 signed by another certified key of the certificate's issuer, such as a
 separate CRL-signing certificate, is used when it names that key's
 certificate, which the file must embed unless it stands on the path

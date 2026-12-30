@@ -275,9 +275,9 @@
     },
     {
       "file": "good-intermediate-behind-repeated-decoys.exe",
-      "sha256": "c900d87b55a624c4378e03e07c51994273153450f49b98128c81e39dd4eea9a8",
-      "bytes": 8640,
-      "description": "good-intermediate.exe with eight decoy issuers, each held twice as byte-identical copies, between its signer and its intermediate. A decoy is a self-issued CA of the intermediate's name with a key of its own, so the builder tries it as the signer's issuer and, below it, the other decoys; the real intermediate is last in the file. Were every copy a candidate, the search would try 2^depth times the paths of one copy of each and stop at the path-build limit (262,144 calls, LIMIT-001) before the intermediate; the copies are one candidate (PATH-032), so it reaches the intermediate and the chain verifies. With the copies as candidates again (the dedupe of `builder_candidates` removed) rssig fails it `certificate_chain_invalid` for the limit; `repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate` (`engine/src/trust/rssig_path/tests.rs`), `the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate` pin that for the same search. The fixture stays under the signature-check limit only because the real intermediate's pathLen 0 refuses it below a self-issued decoy (PATH-T036).",
+      "sha256": "b07d5f1d99e27c2a290d42b5598d739e6b88748384cd88800903b61c198d99e1",
+      "bytes": 11752,
+      "description": "good-intermediate.exe with twelve decoy issuers, each held twice as byte-identical copies, between its signer and its intermediate. Six decoys have the intermediate's name and are issued by CN=rssig crossing, and six are CAs of that name issued by the intermediate's, each with a key of its own, so the builder tries them as issuers of the signer and of each other; the real intermediate is last in the file. Were every copy a candidate, the search would try 2^depth times the paths of one copy of each and stop at the path-build limit (262,144 calls, LIMIT-001) before the intermediate; the copies are one candidate (PATH-032), so it reaches the intermediate and the chain verifies. With the copies as candidates again (the dedupe of `builder_candidates` removed) rssig fails it `certificate_chain_invalid` for the limit; `repeated_decoy_issuers_spend_the_limit_only_when_each_copy_is_a_candidate` and `the_repeated_decoy_fixture_spends_the_limit_when_each_copy_is_a_candidate` (`engine/src/trust/rssig_path/tests.rs`) pin that. No decoy is self-issued, so the real intermediate's pathLenConstraint 0 refuses it above any (PATH-004) before a signature is checked, which keeps the search under the signature-check limit.",
       "generator": "engine/src/tests/path_limit_certificates.rs::regenerate_path_limit_certificate_fixtures",
       "paired_good": "good-intermediate.exe",
       "cases": [
@@ -288,26 +288,26 @@
       ]
     },
     {
-      "file": "good-intermediate-behind-nine-decoys.exe",
-      "sha256": "551bf8de3fec239fec28826087a31ac5581774c3a7bb585612b6d89ee589d4f9",
-      "bytes": 5832,
-      "description": "good-intermediate.exe with nine decoy issuers, once each, between its signer and its intermediate: the eight of good-intermediate-behind-repeated-decoys.exe and a ninth of the same kind, a self-issued CA of the intermediate's name with a key of its own, whose pathLenConstraint is 2, so it stands on a path above at most two issuers. The real intermediate is last in the file, and the search reaches it with its 240,403rd path-build call: within the 262,144 of LIMIT-001 and past webpki 0.103.16's 200,000. `a_search_past_webpkis_path_build_calls_goes_on_to_its_own` (`engine/src/trust/rssig_path/tests.rs`) pins the count, on this file's certificates and on forged ones. The fixture stays under the signature-check limit only because the real intermediate's pathLen 0 refuses it below a self-issued decoy, and under the path-build limit only because the ninth decoy's 2 counts self-issued issuers (PATH-T036). The paired bad file is bad-intermediate-behind-nine-free-decoys.exe.",
+      "file": "good-intermediate-behind-crossing-decoys.exe",
+      "sha256": "c62e6606bce24629a31d8aca908b12f0c89c878ffca2395f1a7a654f03978c8e",
+      "bytes": 7784,
+      "description": "good-intermediate.exe with fourteen decoy issuers, once each, between its signer and its intermediate: six of the intermediate's name and eight of the name CN=rssig crossing, each kind issued by the other's name, as in good-intermediate-behind-repeated-decoys.exe. The real intermediate is last in the file, and the search reaches it with its 212,023rd path-build call: within the 262,144 of LIMIT-001 and past webpki 0.103.16's 200,000. `a_search_past_webpkis_path_build_calls_goes_on_to_its_own` (`engine/src/trust/rssig_path/tests.rs`) pins the count, on this file's certificates and on forged ones.",
       "generator": "engine/src/tests/path_limit_certificates.rs::regenerate_path_limit_certificate_fixtures",
       "paired_good": "good-intermediate.exe",
       "cases": [
-        "limit-001-a-search-of-240403-issuers-verifies"
+        "limit-001-a-search-of-212023-issuers-verifies"
       ],
       "tests": [
         "certificate_paths::a_search_tries_262144_issuers_and_no_more"
       ]
     },
     {
-      "file": "bad-intermediate-behind-nine-free-decoys.exe",
-      "sha256": "58df21e1c2dde8f6be8b5a6e0de213ee9fd41931327c0fbfeed62ec9d0f128b4",
-      "bytes": 5832,
-      "description": "good-intermediate-behind-nine-decoys.exe with no pathLenConstraint on the ninth decoy, so it may stand anywhere on a path: the search would make 339,859 path-build calls to reach the real intermediate, last in the file, and stops after 262,144 (LIMIT-001). The image and CMS signatures are valid, and the chain through the intermediate is too, so the limit alone refuses the file: certificate_chain_invalid at certificate_chain with details.failure path_build_limit.",
+      "file": "bad-intermediate-behind-more-crossing-decoys.exe",
+      "sha256": "5d0002dc403039789eb5e2dc3884a6e96dedb8aeab350ffa5ebcf9a6e0b9b88b",
+      "bytes": 8176,
+      "description": "good-intermediate-behind-crossing-decoys.exe with a ninth decoy of the name CN=rssig crossing: the search would make more path-build calls than the limit to reach the real intermediate, last in the file, and stops after 262,144 (LIMIT-001). The image and CMS signatures are valid, and the chain through the intermediate is too, so the limit alone refuses the file: certificate_chain_invalid at certificate_chain with details.failure path_build_limit.",
       "generator": "engine/src/tests/path_limit_certificates.rs::regenerate_path_limit_certificate_fixtures",
-      "paired_good": "good-intermediate-behind-nine-decoys.exe",
+      "paired_good": "good-intermediate-behind-crossing-decoys.exe",
       "cases": [
         "limit-001-a-search-of-more-than-262144-issuers-is-refused"
       ],
@@ -12339,7 +12339,11 @@
         "crl-010-universal-string-issuer-partition-listing-beside-full-crl-revokes",
         "crl-013-malformed-universal-string-partition-listing-does-not-count",
         "path-013-bad-root-san-name-not-utf8-beside-a-clean-copy",
-        "path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy"
+        "path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy",
+        "path-022-good-directory-name-permitted",
+        "path-022-bad-directory-name-not-permitted",
+        "path-022-good-directory-name-not-excluded",
+        "path-022-bad-directory-name-excluded"
       ]
     },
     {
@@ -12961,7 +12965,13 @@
         "path-013-bad-leaf-crldp-name-bmp-surrogate",
         "path-013-bad-root-san-name-not-utf8-beside-a-clean-copy",
         "path-013-bad-root-nc-name-not-utf8-beside-a-clean-copy",
-        "crl-013-partition-with-a-name-not-utf8-listing-does-not-count"
+        "crl-013-partition-with-a-name-not-utf8-listing-does-not-count",
+        "path-022-good-directory-name-permitted",
+        "path-022-bad-directory-name-not-permitted",
+        "path-022-good-directory-name-not-excluded",
+        "path-022-bad-directory-name-excluded",
+        "path-022-good-san-directory-name",
+        "path-022-bad-san-directory-name-excluded"
       ]
     },
     {
@@ -13517,6 +13527,182 @@
         "path-022-bad-smtp-utf8-mailbox-excluded",
         "path-022-good-rollover-beside-a-root-with-an-email-constraint",
         "path-022-bad-email-name-excluded"
+      ]
+    },
+    {
+      "file": "good-path-self-issued-pathlen.exe",
+      "sha256": "10f6d7449a4969f0481d43ec0b41d62a95644d63b6c5bbc34d8d3c23244c333d",
+      "bytes": 2592,
+      "description": "PATH-T036 signed inert PE; self-issued-pathlen: the signer of good-path-basic.exe under its issuer's key, whose certificate here is self-issued, certified by the issuer's old key (serial 181), below the old key's certificate from the root, whose pathLenConstraint is 0 (serial 180). Image, CMS, and certificate signatures are valid. Expected outcome: trusted chain with CRL validation, the self-issued certificate not counted against the path length (PATH-004); webpki 0.103.16 counts it. bad-path-pathlen.exe is the same with an issuer that is not self-issued.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-004-good-self-issued-under-pathlen"
+      ],
+      "tests": [
+        "certificate_paths::good_path_self_issued_issuer_is_exempt"
+      ]
+    },
+    {
+      "file": "good-path-self-issued-name-excluded.exe",
+      "sha256": "236614b3ad92110ae9e60f47fd0027e49ddaf085ff3d94c591e673615a8ea4a3",
+      "bytes": 2640,
+      "description": "PATH-T036 signed inert PE; self-issued-name-excluded: good-path-self-issued-pathlen.exe with a critical nameConstraints on the old key's certificate in place of its pathLenConstraint: an excluded directoryName, CN=SEC-06 issuer, the issuer's own name. Image, CMS, and certificate signatures are valid. Expected outcome: trusted chain with CRL validation, the self-issued certificate below it exempt (PATH-005).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-005-good-self-issued-under-its-excluded-name"
+      ],
+      "tests": [
+        "certificate_paths::good_path_self_issued_issuer_is_exempt"
+      ]
+    },
+    {
+      "file": "bad-path-self-issued-signer-name-excluded.exe",
+      "sha256": "10c2e93c4007556a3c3d5bdb69a5fd580e634bf30ace9c20fe18df08aa6369fa",
+      "bytes": 2248,
+      "description": "PATH-T036 signed inert PE; self-issued-signer-name-excluded: a signer named CN=SEC-06 issuer as its issuer is, issued by the old key of good-path-self-issued-name-excluded.exe, whose certificate excludes that name. Image, CMS, and certificate signatures are valid. Expected outcome: certificate_chain_invalid at certificate_chain, name_constraint_violation: a self-issued signer is not exempt (PATH-005).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-005-bad-self-issued-signer-under-its-excluded-name"
+      ],
+      "paired_good": "good-path-self-issued-name-excluded.exe",
+      "tests": [
+        "certificate_paths::bad_path_self_issued_signer_is_not_exempt"
+      ]
+    },
+    {
+      "file": "good-path-directory-name.exe",
+      "sha256": "7acf6d6f4eaa95b31b4389e402d617bfdfdc41db59ed40f410ba631ea6b0b6d8",
+      "bytes": 2240,
+      "description": "PATH-T036 signed inert PE; directory-name: the signer of good-path-basic.exe with a subjectAltName of one directoryName, CN=SEC-06 other. Image, CMS, and certificate signatures are valid. Expected outcomes under the linked configurations: trusted chain with CRL validation under path-root.der; certificate_chain_invalid at certificate_chain, name_constraint_violation, under a root that excludes that name.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-san-directory-name",
+        "path-022-bad-san-directory-name-excluded"
+      ]
+    },
+    {
+      "file": "path-issuer-akid.crl",
+      "sha256": "c85b51f92ed2151a75ff63c178c89d5f1af658471a5d91740fb10e6aba5a59f4",
+      "bytes": 214,
+      "description": "PATH-T036: empty, correctly signed CRL of the PATH-T001 issuer's key, carrying an authorityKeyIdentifier that names it, valid at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-004-good-self-issued-under-pathlen",
+        "path-005-good-self-issued-under-its-excluded-name",
+        "path-005-bad-self-issued-signer-under-its-excluded-name"
+      ]
+    },
+    {
+      "file": "path-issuer-old-akid.crl",
+      "sha256": "638f10026f2c322932a8452f7e67d81979613eba456db9b8de38a470ba467355",
+      "bytes": 215,
+      "description": "PATH-T036: empty, correctly signed CRL under the PATH-T001 issuer's name, signed by the old key of good-path-self-issued-pathlen.exe and carrying an authorityKeyIdentifier that names it, valid at 1800000000; supporting revocation evidence, not an individual verification claim.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-004-good-self-issued-under-pathlen",
+        "path-005-good-self-issued-under-its-excluded-name",
+        "path-005-bad-self-issued-signer-under-its-excluded-name"
+      ]
+    },
+    {
+      "file": "path-root-directory-permitted.der",
+      "sha256": "714af423e7219b83d9b40e947021800507cc23103b6d0c8aba653cf555a9363f",
+      "bytes": 468,
+      "description": "PATH-T036 certificate witness/configured anchor: root-directory-permitted, path-root.der with one critical nameConstraints added: two permitted directoryNames, the issuer's name in another case, spacing and string type, and CN=SEC-06 publisher. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-basic.exe: trusted chain.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-directory-name-permitted"
+      ]
+    },
+    {
+      "file": "path-root-directory-issuer-permitted.der",
+      "sha256": "415e5846c6f5b296e674b546e3cb83e77f265bc56e89102e67975885e0c6837f",
+      "bytes": 465,
+      "description": "PATH-T036 certificate witness/configured anchor: root-directory-issuer-permitted, path-root.der with one critical nameConstraints added: two permitted directoryNames, the issuer's name as in path-root-directory-permitted.der, and CN=SEC-06 other. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-basic.exe, whose signer is neither: certificate_chain_invalid at certificate_chain, name_constraint_violation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-bad-directory-name-not-permitted"
+      ]
+    },
+    {
+      "file": "path-root-directory-excluded.der",
+      "sha256": "91b15a32bc6f50dfa65ff6f5bc4407969edb09c3d1df8498ec3db25593267b99",
+      "bytes": 437,
+      "description": "PATH-T036 certificate witness/configured anchor: root-directory-excluded, path-root.der with one critical nameConstraints added: an excluded directoryName, CN=SEC-06 publisher. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-basic.exe, its signer: certificate_chain_invalid at certificate_chain, name_constraint_violation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-bad-directory-name-excluded"
+      ]
+    },
+    {
+      "file": "path-root-directory-elsewhere-excluded.der",
+      "sha256": "8d639c862ed120de76a1d9ca7cd7c819d136358aeeebc5b0c529801b65037deb",
+      "bytes": 433,
+      "description": "PATH-T036 certificate witness/configured anchor: root-directory-elsewhere-excluded, path-root.der with one critical nameConstraints added: an excluded directoryName, CN=SEC-06 other. Variants are re-signed with public deterministic test keys. Expected outcome with good-path-basic.exe: trusted chain; with good-path-directory-name.exe, whose subjectAltName holds it: certificate_chain_invalid at certificate_chain, name_constraint_violation.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-022-good-directory-name-not-excluded",
+        "path-022-bad-san-directory-name-excluded"
       ]
     },
     {
@@ -14232,7 +14418,13 @@
         "crl-013-partition-with-a-name-not-utf8-decides-nothing",
         "crl-013-partition-with-a-name-not-utf8-listing-alone-is-no-revocation",
         "crl-013-partition-with-a-name-not-utf8-listing-does-not-count",
-        "crl-010-issuer-alt-name-with-a-name-not-utf8-decides-nothing"
+        "crl-010-issuer-alt-name-with-a-name-not-utf8-decides-nothing",
+        "path-022-good-directory-name-permitted",
+        "path-022-bad-directory-name-not-permitted",
+        "path-022-good-directory-name-not-excluded",
+        "path-022-bad-directory-name-excluded",
+        "path-022-good-san-directory-name",
+        "path-022-bad-san-directory-name-excluded"
       ]
     },
     {
@@ -14479,7 +14671,11 @@
         "crl-013-partition-with-a-name-not-utf8-decides-nothing",
         "crl-013-partition-with-a-name-not-utf8-listing-alone-is-no-revocation",
         "crl-013-partition-with-a-name-not-utf8-listing-does-not-count",
-        "crl-010-issuer-alt-name-with-a-name-not-utf8-decides-nothing"
+        "crl-010-issuer-alt-name-with-a-name-not-utf8-decides-nothing",
+        "path-004-good-self-issued-under-pathlen",
+        "path-005-good-self-issued-under-its-excluded-name",
+        "path-005-bad-self-issued-signer-under-its-excluded-name",
+        "path-022-good-san-directory-name"
       ]
     },
     {
@@ -14688,7 +14884,10 @@
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding",
         "crl-058-the-unidentified-crl-decides-though-it-is-the-larger-encoding-reversed",
         "crl-067-rollover-with-such-a-partition-that-names-no-key-verifies",
-        "crl-007-good-crl-of-the-other-key-higher-on-the-path"
+        "crl-007-good-crl-of-the-other-key-higher-on-the-path",
+        "path-004-good-self-issued-under-pathlen",
+        "path-005-good-self-issued-under-its-excluded-name",
+        "path-005-bad-self-issued-signer-under-its-excluded-name"
       ]
     },
     {

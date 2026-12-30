@@ -123,7 +123,7 @@ const POLICY_EXTENSIONS: [u8; 4] = [32, 33, 36, 54];
 ///
 /// Each predicted difference is a rule rssig decided against webpki's,
 /// named here with its entry and in the differential's
-/// `PredictedDifference`; a later one (PATH-T035 to PATH-T037)
+/// `PredictedDifference`; a later one (PATH-T035, PATH-T037)
 /// adds its own and is undone in the same place. PATH-037's
 /// (`IssuerNameSpelling`) is undone in the search, which takes names as one
 /// only by their bytes when it reads as webpki does (`Names::class`).
@@ -137,7 +137,8 @@ pub(crate) enum Reading {
     /// (PATH-045), the search takes none of rssig's name-constraint rules
     /// webpki lacks (`names.rs`, PATH-022, PATH-023, PATH-036) nor its key-identifier
     /// rule (`key_identifiers`, PATH-039), it fails a validity with a date before
-    /// 1970 (`first_year`, PATH-020), it compares names by their
+    /// 1970 (`first_year`, PATH-020), it exempts no self-issued issuer
+    /// (PATH-004, PATH-005), it compares names by their
     /// bytes, as webpki does (PATH-037), it counts a candidate that does
     /// not read at every step (PATH-044), and it stops after webpki's
     /// path-build calls (`WEBPKI_PATH_BUILD_CALLS`, LIMIT-001). Test builds

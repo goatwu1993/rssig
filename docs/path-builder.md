@@ -13,7 +13,8 @@ right is asked of two independent corpora, each run through both builders:
 [x509-limbo](limbo.md) and [NIST PKITS](pkits.md) (PATH-T038). Neither run
 found a difference between the builders. PKITS found where both depart from
 RFC 5280: issuers found by exact names only (PATH-037 now finds them by
-OpenSSL's name comparison), no time before 1970 (PATH-020 now reads it), and the departures already listed here (PATH-T036, and the unique identifiers, which PATH-045 now reads). It found no path accepted that it rejects: with rssig's policy
+OpenSSL's name comparison), no time before 1970 (PATH-020 now reads it), and the departures already listed here (a self-issued CA counted against a path length, which PATH-004 now
+exempts, any directoryName constraint failing the path, which PATH-022 now compares, and the unique identifiers, which PATH-045 now reads). It found no path accepted that it rejects: with rssig's policy
 processing (PATH-027) and without the name forms rssig does not process, the
 results PKITS gives such an application are rssig's.
 
@@ -21,7 +22,7 @@ The builder is rssig's own code. It is organised around RFC 5280 section 6.1
 and rssig's rules, and matches webpki 0.103.16 exactly, including where
 webpki departs from RFC 5280: the switch changed no result. Each departure
 that a later task decides is marked in the code with that task's ID
-(PATH-T036). Some rules depart
+(PATH-T082). Some rules depart
 from webpki on purpose, each a [predicted difference](glossary.md) of the
 path differential and a variant of its `PredictedDifference`. Two read a
 certificate otherwise: a unique identifier is read and ignored (PATH-045),
@@ -31,10 +32,14 @@ where webpki refuses it (`TrailingData`), and a critical policy extension is let
 (`cert.rs`), told apart by `PredictedDifference::of`. The others are
 name-constraint rules of the search that webpki does not have (PATH-022,
 PATH-023, PATH-036): an empty subtree list or none, a dNSName constraint with
-a leading period, a signer's constraints, and an rfc822Name constraint over an
+a leading period, a signer's constraints and an rfc822Name constraint over an
 email name, taken under `Reading::Rssig`
 only (`names.rs`) and told apart by `PredictedDifference::of_constraints`
-for the signer, each candidate and each root. A validity with a date before
+for the signer, each candidate and each root. A directoryName constraint, which
+webpki does not process (PATH-022, `rssig_path::directory_constraints`), and the
+exemption of a self-issued issuer from the path length and name constraints
+(PATH-004, PATH-005, `rssig_path::self_issued_rules`) are two more, told apart by
+`PredictedDifference::of_search`. A validity with a date before
 1970, which webpki fails, is one more (PATH-020). PATH-039's key-identifier
 rule is one more of the search (`key_identifiers` in `mod.rs`): a signer or
 candidate that has no authorityKeyIdentifier, or an empty one, and a candidate with no subjectKeyIdentifier, taken under
@@ -123,7 +128,7 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | Valid at the time: notBefore <= time <= notAfter, whole seconds, both ends included; notBefore after notAfter is `InvalidCertValidity` | [TIME-006](time.md#time-006-an-untimestamped-signer-is-validated-at-the-validation-time-inclusive-at-whole-seconds) | `verify_cert.rs`, `check_validity` |
 | A time is UTCTime `YYMMDDHHMMSSZ` (1950 to 2049) or GeneralizedTime `YYYYMMDDHHMMSSZ` of any year, no fraction or offset | [PATH-020](path.md#path-020-validity-times-are-read-in-whole-seconds-in-any-year) | `time.rs`, `UnixTime::from_der` (which refuses a year before 1970: a predicted difference) |
 | The signer is not a CA; an issuer has basicConstraints with cA | [PATH-003](path.md#path-003-intermediates-must-be-cas-and-a-ca-cannot-sign) | `verify_cert.rs`, `check_basic_constraints` |
-| An issuer's pathLenConstraint bounds the issuers below it, the signer's own issuer not counted; a self-issued issuer counts (PATH-T036) | [PATH-004](path.md#path-004-path-length-constraints-are-enforced) | `verify_cert.rs`, `check_basic_constraints`, `build_chain_inner` (`sub_ca_count`) |
+| An issuer's pathLenConstraint bounds the issuers below it, self-issued ones not counted | [PATH-004](path.md#path-004-path-length-constraints-are-enforced) | `verify_cert.rs`, `check_basic_constraints`, `build_chain_inner` (`sub_ca_count`), which counts a self-issued issuer (`PredictedDifference::SelfIssuedIssuer`) |
 | A certificate with extKeyUsage must list the usage (absent, any usage passes); an empty one fails | [PATH-007](path.md#path-007-an-authenticode-signer-needs-the-code-signing-eku-or-a-chain-free-of-ekus) (the signer's own is judged before any search; an Authenticode signer without one (but MSIX/AppX's, PATH-T063) needs a path where no other certificate, every root of the anchor's key, or of a key on the path, included, carries one (Application Policies is not one): rssig's path check, `check_eku_free`, which webpki has no equivalent of) | `verify_cert.rs`, `check_eku`, `KeyUsage::required_if_present` |
 
 ### The search
@@ -143,12 +148,13 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 
 | Rule | Entry | Matched against webpki 0.103.16 |
 | --- | --- | --- |
-| A root's constraints apply to every certificate on the path; an issuer's to those below it; a self-issued one is not exempt (PATH-T036) | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `verify_cert.rs`, `check_signed_chain_name_constraints` |
+| A root's constraints apply to every certificate on the path; an issuer's to those below it; a self-issued intermediate is exempt from those above it | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `verify_cert.rs`, `check_signed_chain_name_constraints`, which exempts none (`PredictedDifference::SelfIssuedIssuer`) |
 | Each subjectAltName name, then the subject as a directoryName, is checked against the permitted then the excluded subtrees; octets after the subtrees fail only once every name passes | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `subject_name/mod.rs`, `check_name_constraints`, `check_presented_id_conforms_to_constraints` |
 | A dNSName is within a constraint that is a suffix on a label boundary; an empty constraint matches all; a wildcard name matches an excluded subtree by its first label; a malformed name or constraint fails | [PATH-005](path.md#path-005-dns-name-constraints-apply-at-intermediates-and-anchors) | `dns_name.rs`, `presented_id_matches_reference_id`, `is_valid_dns_id` |
-| An iPAddress is within an address-and-prefix-mask subtree of its family; a mask that is not a prefix fails | [PATH-022](path.md#path-022-dns-ip-and-email-name-constraints-are-processed) | `ip_address.rs`, `presented_id_matches_constraint` |
-| A directoryName or URI constraint is not processed: it never permits and always excludes a name of its form; a name of another unsupported form fails a constraint of the same form (PATH-T036, PATH-T082) | [PATH-022](path.md#path-022-dns-ip-and-email-name-constraints-are-processed) | `subject_name/mod.rs`, `check_presented_id_conforms_to_constraints` |
-| An rfc822Name, a SmtpUTF8Mailbox and an emailAddress in the subject, beside a subjectAltName or not, are within an rfc822Name constraint of their mailbox, their host or a domain above it; one that does not read fails, as does a constraint. A subject's are compared, each counted as a name, only where a subtree is an rfc822Name | [PATH-022](path.md#path-022-dns-ip-and-email-name-constraints-are-processed) | none: webpki fails every rfc822Name under one, and compares neither of the others (`PredictedDifference::EmailNameConstraint`) |
+| An iPAddress is within an address-and-prefix-mask subtree of its family; a mask that is not a prefix fails | [PATH-022](path.md#path-022-dns-ip-email-and-directory-name-constraints-are-processed) | `ip_address.rs`, `presented_id_matches_constraint` |
+| A URI constraint is not processed: it never permits and always excludes a URI; a name of another unsupported form fails a constraint of the same form (PATH-T082) | [PATH-022](path.md#path-022-dns-ip-email-and-directory-name-constraints-are-processed) | `subject_name/mod.rs`, `check_presented_id_conforms_to_constraints` |
+| A directoryName, or a subject, is within a directoryName constraint whose RDNs are its leading ones as PATH-037 compares names; an empty constraint permits none and excludes all; one that does not decode fails | [PATH-022](path.md#path-022-dns-ip-email-and-directory-name-constraints-are-processed) | none: webpki fails every name under one (`PredictedDifference::DirectoryNameConstraint`) |
+| An rfc822Name, a SmtpUTF8Mailbox and an emailAddress in the subject, beside a subjectAltName or not, are within an rfc822Name constraint of their mailbox, their host or a domain above it; one that does not read fails, as does a constraint. A subject's are compared, each counted as a name, only where a subtree is an rfc822Name | [PATH-022](path.md#path-022-dns-ip-email-and-directory-name-constraints-are-processed) | none: webpki fails every rfc822Name under one, and compares neither of the others (`PredictedDifference::EmailNameConstraint`) |
 | A subtree with a minimum or maximum fails (`TrailingData(GeneralName)`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | `subject_name/mod.rs`, `general_subtree` |
 | A nameConstraints with neither subtree list, or a list with no subtree, fails before any name is compared (`EmptyNameConstraints`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as no constraint (`PredictedDifference::EmptyNameConstraints`) |
 | A dNSName constraint with a leading period is malformed where a dNSName is compared with it (`MalformedNameConstraint`) | [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | none: webpki reads it as any name below it (`PredictedDifference::LeadingPeriodDnsConstraint`) |

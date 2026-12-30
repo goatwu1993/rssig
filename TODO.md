@@ -89,10 +89,10 @@ that.
 | `APPX` | `APPX-T018` | APPX-T017 fix: Name the package in the details of every failure of a bundle's package |
 | `CAT` | `CAT-T003` | CAT-T002 fix: Report a file of no supported format as `unsupported_format`, naming a security catalog |
 | `P7S` | `P7S-T002` | P7S-T001 feat: Design generic detached signature verification |
-| `TEST` | `TEST-T077` | TEST-T076 test: Close what the compiled-code check of encoders of names misses |
+| `TEST` | `TEST-T079` | TEST-T078 test: Check that each list of the path differential's entries names every one |
 | `LIB` | `LIB-T038` | LIB-T037 feat: Give a library caller certificate and CRL objects that hold their DER and answer questions about them |
 | `DOC` | `DOC-T071` | DOC-T070 docs: Write and review every change on Opus at low effort |
-| `BUILD` | `BUILD-T074` | BUILD-T073 build: Refuse `--list` in `MUTANTS_FLAGS` with a message |
+| `BUILD` | `BUILD-T075` | BUILD-T074 build: Name the lint passes that `make quick` leaves out for a change of the engine |
 
 ## P0 — Verification correctness and bounded work
 
@@ -218,9 +218,6 @@ that.
 - [ ] **PATH-T084** fix: Decide a certificate whose issuer name is empty.
   Its path verifies, and no entry says so. RFC 5280 section 4.1.2.4 forbids it; Bouncy Castle does not parse it
   (`TBSCertificate.java`), and OpenSSL refuses it only in its strict check. Mind the budget effect of a refusal.
-- [ ] **PATH-T036** fix: Exempt a self-issued certificate from pathLenConstraint and name constraints, and process directoryName constraints.
-  Owner decision (PR #375): "Exempt from both (Recommended)" and, for directoryName, "Names, emails, URIs (Recommended)" (2026-12-23); the first
-  changes the rules of PATH-004 and PATH-005 (Decided). URIs are PATH-T082's. Detail in [path-t036.md](docs/tasks/path-t036.md).
 - [ ] **PATH-T082** fix: Process URI name constraints.
   Owner decision (PR #375): "Names, emails, URIs (Recommended)" (2026-12-23).
   Detail in [path-t082.md](docs/tasks/path-t082.md).
@@ -525,16 +522,6 @@ that.
   `decided_without_next_update` names nothing for the certificates of a CRL signer's own path (CRL-T092),
   where a CRL without nextUpdate may have decided, and what is logged of the accepted path (a listing that did not count or was
   released) is not logged of that one. CRL-002 names the chain only; no verdict depends on it (PR #395 review).
-- [ ] **CRL-T149** test: Predict what webpki says of a respelled issuer when its anchor has the name of a lower certificate's issuer.
-  Found in the review of PR #395, on main too; test builds only. Where a
-  certificate's issuer is spelled otherwise than the subject above it, the
-  revocation cross-check (`IssuerNameSpelling`) predicts `UnknownIssuer`. When
-  that subject is byte for byte the issuer of a certificate lower on the path,
-  under another key, webpki tries it there and says
-  `InvalidSignatureForPublicKey`, and the check panics. Smallest input: root `X`
-  (key 1), CA `X` (key 2) issued by `x` and signed by key 1, signer issued by
-  `X` (key 2), a clean CRL of each key. Predict each outcome exactly, and
-  correct the variant's comment and `docs/testing.md`.
 
 - [ ] **CRL-T158** fix: Decide whether CRL-061, CRL-008 and CRL-053 compare names as OpenSSL does (owner decision).
   They use CRL-041 alone, so a name only OpenSSL finds equal misses a body that did not load (CRL-061), two issuers of
@@ -722,27 +709,21 @@ that.
   inputs, says bare ones appear only in argument errors; nothing checks it).
   Tell Clap's FILES positionals from option values, flag them, and test both.
   From the review of PR #196 (LIB-T022).
-- [ ] **TEST-T041** test: Check the signature, expiry and scope of a CRL the revocation cross-check predicts instead of comparing, and predict from webpki's own reading.
-  In `crosscheck.rs` a certificate decided by a CRL without nextUpdate, or one whose CRL matches its issuer only by
-  CRL-041's comparison, not in bytes, is checked only for the CRL's listing and issuer name: webpki is not handed (or cannot match) the CRL, so its
-  signature under the issuer's key, its expiry and, for a certificate that lists a point, its scope (unless the CRL names its
-  point relative to its issuer, CRL-T132) go unchecked. And `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
+- [ ] **TEST-T041** test: Predict what the revocation cross-check expects from webpki's own reading, not with rssig's helpers.
+  In `crosscheck.rs` `RemoveFromCrl`, `IssuerEncoding` and the key-rollover ambiguity are
   predicted with rssig's own helpers (`lists_releasing`, `CanonicalName::matches`, `names_issuer`), so a regression in
-  one of those rules hides itself. `ScopeName`, and the same proof under `IssuerNameSpelling`, compares names with
-  `CanonicalName` too, as does that of a certificate that lists no points (CRL-T136), and reads names x509-cert does not
+  one of those rules hides itself. `scope_name_holds` compares names with
+  `CanonicalName` too (CRL-T136), and reads names x509-cert does not
   decode with `written_names`, as the rules do (CRL-T130); and
-  none of `ScopeName`, `IssuerNameSpelling` and `IssuerRelativePoint` applies CRL-010's cap of 16 relative points. Verify the signature with the adapter's algorithms, check expiry, and derive each
-  prediction from webpki's parse (`find_serial`, the entry's reason code) and the CRL's authorityKeyIdentifier. Also
-  check the scope (issuingDistributionPoint) of such a CRL for a certificate that lists a point, and that a run's `Accepted` or `Stopped` proves webpki
-  verified every certificate of the run (record the signature checks in `Watch`), not only the one it stops at.
-  Found in the review of PR #195. A CRL under `IssuerNameSpelling` (whose scope CRL-T135 proves), `ScopeName` or
-  `IssuerRelativePoint` (CRL-T132) has its signature and expiry unchecked too: webpki stops before it judges either, or
-  is not handed the CRL.
+  it does not apply CRL-010's cap of 16 relative points. Derive each
+  prediction from webpki's parse (`find_serial`, the entry's reason code) and the CRL's authorityKeyIdentifier.
+  Found in the review of PR #195. Nothing compares a name under a constraint above the highest certificate of its run
+  (a root's excluded dNSName over a renewed CA), so a wrong acceptance there is hidden (review of PR #503).
   `confirm_discount` (TIME-T015) reads what each CRL of the issuer says with rssig's helpers as well (`signed_under`,
   `coverage`, `rejection`, `listed_after_signing`, `lists_releasing`, `claims_issuer`, `RefusedCrls::could_count`).
 - [ ] **TEST-T036** test: Make the PKITS harness's agreement mean the rule PKITS tests was evaluated.
   rssig gives one rejection for a rule it evaluated and for a form it never
-  evaluates, so an agreeing row (4.6.16) is weak evidence. TEST-T038 already
+  evaluates, so an agreeing row can be weak evidence, as 4.6.16 was. TEST-T038 already
   narrowed `crl-unprocessable` to the rejections of the capability each 4.14
   row lacks; this task is about a rejection that names no capability.
   From the review of PR #166. Detail in [test-t036.md](docs/tasks/test-t036.md).
@@ -829,6 +810,12 @@ that.
 - [ ] **TEST-T076** test: Close what the compiled-code check of encoders of names misses.
   It passes a listed call given an issuer or moved to a function of the same name; a name printed by `Debug`, a type
   parameter, a `dyn Display` or the application; bytes built by hand; and TEST-T059's gaps, for encodes. From TEST-T058.
+- [ ] **TEST-T077** test: Generate random paths and CRLs for the revocation cross-check.
+  Reviews of PR #503 kept finding a path on which `crosscheck.rs` panics or hides a wrong choice. Renewed keys,
+  respelled names and repeated subjects, drawn from a fixed seed, reach more of them than cases written one by one.
+- [ ] **TEST-T078** test: Check that each list of the path differential's entries names every one.
+  PRs #503 and #516 each missed some, listed by hand. Still without PATH-020: docs/testing.md ("found none unreadable by
+  design") and the comment over `unreadable_paths` in `tests/spec.rs`. Fix them, and hold the lists to one source.
 
 ### BUILD
 
@@ -953,6 +940,9 @@ that.
 - [ ] **BUILD-T073** build: Refuse `--list` in `MUTANTS_FLAGS` with a message.
   PR #432's session reported that `make mutants MUTANTS_FLAGS='--list'` fails; nobody ran it for this entry.
   `listed` passes `--list` itself, and the flags follow it. See it fail first.
+- [ ] **BUILD-T074** build: Name the lint passes that `make quick` leaves out for a change of the engine.
+  In PR #503 `make lint-decoders` and the no_std tests failed in CI on a change that passed `make quick`. Name in
+  docs/testing.md, "Development cycle", which pass each kind of engine change needs, or have `make pr-check` say it.
 
 ### CRL
 
@@ -987,9 +977,6 @@ that.
   releases a certificate on a removeFromCRL listing though another CRL of the issuer is usable, or that clears a
   certificate beside a refused body no older than the chosen CRL (CRL-061). Only the unit tests of `evaluate_crls`
   and the cases catch those. Found in TIME-T015.
-- [ ] **CRL-T156** test: Stop the revocation cross-check at a certificate whose issuer's key a path writes two ways.
-  `Watch.stop` matches the key's octets, so on leaf, X, X (one key, two point forms), R, with the leaf in X's CRL as
-  removeFromCRL, it predicts `Stopped`, webpki says `CertRevoked`, and a test build panics. Found by PR #478's review.
 - [ ] **CRL-T159** fix: Read a CRL whose dates are before 1970.
   Owner decision (PR #375): "Read the date", whose text says "Revocation-list dates use the same reader". PATH-020
   reads a certificate's (`engine/src/early_time.rs`); a CRL's four kinds of date are still refused.
@@ -1064,8 +1051,8 @@ that.
   Bouncy Castle accepts. No verdict changes. Detail in
   [path-t055.md](docs/tasks/path-t055.md).
 - [ ] **PATH-T056** test: Compare rssig's own result in a search the path differential predicts.
-  Where a search has a predicted difference (PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039,
-  PATH-044, PATH-045), `compare_predicted` compares webpki with the prediction only, so rssig's own
+  Where a search has a predicted difference (PATH-004, PATH-005, PATH-020, PATH-022, PATH-023, PATH-027, PATH-036,
+  PATH-037, PATH-039, PATH-044, PATH-045), `compare_predicted` compares webpki with the prediction only, so rssig's own
   result there is compared with nothing, even when no predicted rule fired in
   it (LIMIT-001's alone holds it to webpki's limit). Record which predicted rules rssig's search hit,
   and require its result to equal the prediction's when none did. Found in PR #275's review.

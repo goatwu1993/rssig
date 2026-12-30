@@ -46,7 +46,7 @@ Observed ones. A new entry takes the next free number.
 | [PATH-019](#path-019-a-distrusted-key-fails-the-path) | A distrusted key fails the path | Observed | acceptance |
 | [PATH-020](#path-020-validity-times-are-read-in-whole-seconds-in-any-year) | Validity times are read in whole seconds, in any year | Decided | acceptance |
 | [PATH-021](#path-021-an-unsupported-signature-algorithm-names-the-algorithm-or-the-key) | An unsupported signature algorithm names the algorithm or the key | Observed | diagnostics |
-| [PATH-022](#path-022-dns-ip-and-email-name-constraints-are-processed) | DNS, IP and email name constraints are processed | Decided | acceptance |
+| [PATH-022](#path-022-dns-ip-email-and-directory-name-constraints-are-processed) | DNS, IP, email and directory name constraints are processed | Decided | acceptance |
 | [PATH-023](#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) | A name constraint outside RFC 5280's syntax fails the path | Observed | acceptance |
 | [PATH-024](#path-024-a-path-holds-at-most-six-intermediates) | A path holds at most six intermediates | Observed | acceptance |
 | [PATH-025](#path-025-a-search-reports-its-most-specific-failure) | A search reports its most specific failure | Observed | diagnostics |
@@ -118,15 +118,23 @@ signing leaf; a leaf may omit BasicConstraints.
 ### PATH-004: Path length constraints are enforced
 
 pathLenConstraint 0 allows an issuing CA directly above the leaf; an upper CA
-with one subordinate CA needs at least 1.
+with one subordinate CA needs at least 1. A self-issued issuer, whose subject is
+its issuer as PATH-037 compares names, does not count: a CA's new key,
+certified by its old one. It still takes one of PATH-024's places.
 
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001); enforced by rssig's
-  path builder (`check_basic_constraints`), as by webpki 0.103.16 before
-  PATH-T029
+- **Decided by:** written argument, PR #40 (PATH-T001); the self-issued issuer:
+  owner, PR #375 (2026-12-23, "Exempt from both (Recommended)": "Accepts more:
+  valid key-renewal chains. Also rejects more: a file stuffed with junk
+  same-name CAs that passes today can hit the 100-signature limit")
 - **Pins:** acceptance
 - **Sources:**
   - RFC 5280 sections 4.2.1.9 and 6.1.4 (l), (m).
+  - OpenSSL 3a3f1356 (`crypto/x509/x509_vfy.c:756-757`) and Bouncy Castle
+    e03fee0b (`RFC3280CertPathUtilities.java`, `prepareNextCertL`) exempt one
+    too. webpki 0.103.16 counts it (`PredictedDifference::SelfIssuedIssuer`).
+- **Unit tests:** `a_self_issued_issuer_does_not_count_against_the_path_length`
+  (`engine/src/trust/rssig_path/tests.rs`).
 
 ### PATH-005: DNS name constraints apply at intermediates and anchors
 
@@ -134,13 +142,22 @@ A DNS SAN within a permitted subtree is accepted; one outside it, or within
 an excluded subtree, is `certificate_chain_invalid`. A configured anchor's
 name constraints are applied too. A publisher CN is not a DNS identity.
 
+A self-issued intermediate (PATH-004) is exempt from the constraints above it,
+whatever their form (PATH-022), and its own apply below it. A self-issued signer,
+or CRL signer, is not exempt.
+
 - **Status:** Decided
-- **Decided by:** written argument, PR #40 (PATH-T001); enforced by rssig's
-  path builder (`rssig_path/names.rs`), as by webpki 0.103.16 before
-  PATH-T029
+- **Decided by:** written argument, PR #40 (PATH-T001); the self-issued
+  intermediate: owner, PR #375 (2026-12-23, "Exempt from both (Recommended)",
+  quoted in PATH-004)
 - **Pins:** acceptance
 - **Sources:**
-  - RFC 5280 section 4.2.1.10.
+  - RFC 5280 sections 4.2.1.10 and 6.1.3 (b), (c).
+  - OpenSSL 3a3f1356 (`crypto/x509/x509_vfy.c:803-804`) and Bouncy Castle
+    e03fee0b (`RFC3280CertPathUtilities.java`, `processCertBC`) exempt one but
+    the last certificate too; on a CRL signer's path Bouncy Castle exempts the
+    last as well, where rssig follows OpenSSL. webpki 0.103.16 exempts none
+    (`PredictedDifference::SelfIssuedIssuer`).
   - rssig's path builder, `rssig_path/names.rs`, for the supported name forms
     (PATH-022), matched against webpki 0.103.16 `subject_name/mod.rs`; see
     [certificate paths](certificate-paths.md#applicable-profile-and-boundaries).
@@ -897,7 +914,7 @@ on the repeated copies can now reach the issuer behind them and accept.
 repeated copy is one candidate, and
 `repeated_copies_of_a_decoy_issuer_do_not_spend_the_path_build_limit` (and
 a case of its file, `good-intermediate-behind-repeated-decoys.exe`) that a
-file whose search would stop at the limit with every copy a candidate (eight
+file whose search would stop at the limit with every copy a candidate (twelve
 decoy issuers held twice, ahead of the real one) verifies.
 
 Before this entry the builder read each embedded certificate re-encoded
@@ -999,7 +1016,7 @@ failed (`openssl verify` accepts it).
   canonical and written, with the signature over the canonical bytes: CMS-004
   reports the smaller, canonical copy, the one the builder verifies), built by
   `noncanonical_certificates::write`; and
-  `good-intermediate-behind-repeated-decoys.exe` (eight decoy issuers held
+  `good-intermediate-behind-repeated-decoys.exe` (twelve decoy issuers held
   twice each, ahead of the real intermediate), built by
   `path_limit_certificates::write`. The signer is the first
   certificate of a CMS signer's selection (CMS-004), which for two copies of
@@ -1324,10 +1341,10 @@ Mozilla distrusted in 2024, as webpki 0.103.16 ships them.
 - **Unit tests:** `a_distrusted_key_fails_wherever_it_is`
   (`engine/src/trust/rssig_path/tests.rs`).
 
-### PATH-022: DNS, IP and email name constraints are processed
+### PATH-022: DNS, IP, email and directory name constraints are processed
 
-A name constraint (PATH-005) on the path constrains dNSName, iPAddress and
-email names. An iPAddress is within an address-and-mask subtree of its own
+A name constraint (PATH-005) on the path constrains dNSName, iPAddress, email
+and directory names. An iPAddress is within an address-and-mask subtree of its own
 family (IPv4 or IPv6); a mask that is not a prefix fails the path
 (`InvalidNetworkMaskConstraint`).
 
@@ -1344,9 +1361,16 @@ SmtpUTF8Mailbox with an ASCII local part or a byte order mark; and an
 emailAddress that is no IA5String. A constraint in none of the three forms fails
 each email name compared with it.
 
-The other forms are not processed: a directoryName or URI constraint never
-permits and always excludes a name of its form, the subject counting as a
-directoryName, and a name of any other form fails a constraint of the same
+A directoryName constraint applies to the subject and to each directoryName of the
+subjectAltName. A name is within it when the constraint's RDNs are its leading
+ones, compared as PATH-037 compares names. A constraint of no RDN permits no
+name and excludes every one; an empty subject is not permitted by any; an
+excluded name is also one only OpenSSL finds equal, such as a PrintableString
+with an underscore; and a name or constraint that does not decode fails the
+path.
+
+The other forms are not processed: a URI constraint never permits and always
+excludes a URI, and a name of any other form fails a constraint of the same
 form. Each failure is `certificate_chain_invalid` at `certificate_chain`.
 
 - **Status:** Decided
@@ -1373,13 +1397,27 @@ form. Each failure is `certificate_chain_invalid` at `certificate_chain`.
     it; Bouncy Castle refuses a second "@" and compares no
     SmtpUTF8Mailbox with one, where rssig follows RFC 9598. Neither refuses a
     quoted local part, which can spell an excluded mailbox otherwise.
+  - For a directoryName, RFC 5280 section 7.1: DN1 is within DN2 when they match
+    with DN1's trailing RDNs ignored. OpenSSL (`nc_dn`,
+    `crypto/x509/v3_ncons.c:609-627`) does so; Bouncy Castle
+    (`withinDNSubtree`) also matches from a later RDN, and takes no name to be
+    within an empty constraint, where OpenSSL takes each. The name fails where
+    either fails it, but for that later RDN, a serialNumber that only begins with
+    the constraint's (Bouncy Castle's rule for GSMA SGP.22), and where the two
+    compare single values otherwise (CRL-041), such as by white space, string
+    type or the order of an RDN's attributes. RFC 5280 section 4.2.1.10 and
+    OpenSSL do not apply a constraint to an empty subject; Bouncy Castle does,
+    and a signer with no subject name is inside no such limit.
   - webpki 0.103.16 `subject_name/mod.rs` and `ip_address.rs`, matched but for
-    email names: it fails every rfc822Name and compares no other email name
-    (`PredictedDifference::EmailNameConstraint`).
-  - Departures to end (owner, PR #375, 2026-12-23): PATH-T036 processes
-    directoryName constraints and PATH-T082 URI ones.
+    email names and directoryNames: it fails every rfc822Name and compares no
+    other email name (`PredictedDifference::EmailNameConstraint`), and fails
+    every directoryName (`DirectoryNameConstraint`).
+  - Departure to end (owner, PR #375, 2026-12-23): PATH-T082 processes URI
+    constraints.
 - **Unit tests:** `an_ip_address_must_be_within_the_subtree`,
-  `directory_names_uris_and_other_forms_are_not_processed`,
+  `a_directory_name_must_begin_with_the_subtrees`,
+  `a_roots_directory_constraint_applies_to_every_subject_below_it`,
+  `uris_and_other_forms_are_not_processed`,
   `an_email_name_must_be_within_the_subtree`,
   `every_email_name_must_be_within_an_email_subtree`,
   `an_unreadable_email_name_fails_under_any_email_constraint`,
@@ -1536,7 +1574,7 @@ fail.
     `webpki::nc::intermediate-permitted-excluded-subtrees-both-null` and
     `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences`
     expect each to fail ([limbo triage](limbo.md#fail-open)).
-- **Unit tests:** `directory_names_uris_and_other_forms_are_not_processed`
+- **Unit tests:** `uris_and_other_forms_are_not_processed`
   (a minimum, a maximum, and an empty permitted or excluded list),
   `an_empty_subtree_list_or_none_fails_the_path`,
   `a_path_failed_for_forbidden_constraints_does_not_stop_the_search` (the
@@ -3203,7 +3241,9 @@ The same comparison decides, on the path:
 
 - the loop check: a candidate with the same key and the same name, so
   compared, as a certificate already on the path is not tried;
-- whether a certificate is self-issued for policy processing (RFC 5280
+- whether a name is within a directoryName constraint (PATH-022);
+- whether a certificate is self-issued, for the path length and name
+  constraints (PATH-004, PATH-005) and for policy processing (RFC 5280
   section 6.1.4 (h) to (j); PATH-027), as OpenSSL decides `EXFLAG_SI`, on the
   names re-encoded, which gives the verdict the file's names give: every name
   of a certificate that decodes is compared by its prepared form (its values
@@ -3330,8 +3370,9 @@ UTF8String) are now accepted, as PKITS expects
   a search that holds two names the same under this comparison and not in
   bytes is compared with rssig's builder reading names by their bytes
   (`PredictedDifference::IssuerNameSpelling`), and the revocation
-  cross-check predicts webpki's `UnknownIssuer` for each certificate from the
-  first one whose issuer is spelled otherwise up. CRL-041 matches a CRL's
+  cross-check predicts what webpki ends in for each certificate from the
+  first one whose issuer is spelled otherwise up
+  (`crosscheck::PredictedDifference::IssuerNameSpelling`). CRL-041 matches a CRL's
   issuer by this comparison too (CRL-T127; before it CRL-041 folded Unicode
   case, so a CRL could match a certificate's issuer field that no path
   builder comparison would link). CRL-008 compares the certificates' issuer

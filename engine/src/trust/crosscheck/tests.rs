@@ -396,9 +396,13 @@ fn with_extension(
     CertificateDer::from(certificate.to_der().unwrap())
 }
 
-/// A DER TLV with a one-octet length.
+/// A DER TLV.
 fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
-    [&[tag, u8::try_from(body.len()).unwrap()][..], body].concat()
+    let length = ::der::Length::try_from(body.len())
+        .unwrap()
+        .to_der()
+        .unwrap();
+    [&[tag][..], &length, body].concat()
 }
 
 /// The chain with a signer that lists one point named by the directoryName
@@ -1737,6 +1741,1198 @@ fn unproved_scope(case: &Case, position: usize) {
         )),
         "{message}"
     );
+}
+
+/// `certificate`, a CA's, with the pathLenConstraint `limit`, signed again by
+/// `issuer_key`.
+fn limited(
+    certificate: &CertificateDer<'_>,
+    issuer_key: &SigningKey,
+    limit: u8,
+) -> CertificateDer<'static> {
+    let mut limited = Certificate::from_der(certificate).unwrap();
+    for extension in limited.tbs_certificate.extensions.iter_mut().flatten() {
+        if extension.extn_id == ObjectIdentifier::new_unwrap("2.5.29.19") {
+            extension.extn_value = OctetString::new([0x30, 6, 1, 1, 0xff, 2, 1, limit]).unwrap();
+        }
+    }
+    let signature: Signature = issuer_key.sign(&limited.tbs_certificate.to_der().unwrap());
+    limited.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    CertificateDer::from(limited.to_der().unwrap())
+}
+
+/// The CA `CA`'s new key, which its old one certified, over the signer, with
+/// the pathLenConstraint 0 on the old: rssig exempts the new key's certificate
+/// (PATH-004), and webpki builds no chain that holds the old one's.
+fn renewed_under_path_length(old_key_crl: Crl) -> Case {
+    let mut case = chain(current(), current());
+    let old = certificate("CA", 21, &key(4), "root", &key(1), true);
+    case.intermediates = vec![
+        certificate("CA", 20, &key(2), "CA", &key(4), true),
+        limited(&old, &key(1), 0),
+    ];
+    case.crls = vec![
+        crl("CA", &key(2), current()),
+        crl("CA", &key(4), current()),
+        crl("root", &key(1), old_key_crl),
+    ];
+    case.chosen = vec![0, 1, 2];
+    case.names_issuer = true;
+    case
+}
+
+/// PATH-004: an issuer's path length is exceeded for webpki alone when only the
+/// self-issued issuers below it take it past the limit, and not at the limit.
+#[test]
+fn a_path_length_is_exceeded_for_webpki_alone_by_self_issued_issuers() {
+    let signer = certificate("signer", 10, &key(3), "CA", &key(2), false);
+    let renewed = certificate("CA", 20, &key(2), "CA", &key(4), true);
+    let old = certificate("CA", 21, &key(4), "root", &key(1), true);
+    for (limit, from) in [(0, Some(2)), (1, None)] {
+        let path = [
+            signer.clone(),
+            renewed.clone(),
+            limited(&old, &key(1), limit),
+        ];
+        let read: Vec<_> = path.iter().map(PathCertificate::read).collect();
+        assert_eq!(too_long_from(&read), from, "limit {limit}");
+    }
+}
+
+/// PATH-004: the certificates below the limiting issuer are confirmed, and it
+/// is counted as predicted.
+#[cfg(feature = "std")]
+#[test]
+fn an_issuer_whose_path_length_only_webpki_finds_exceeded_is_predicted() {
+    assert_eq!(
+        counted(&renewed_under_path_length(current()), false),
+        crate::RevocationCrosscheckCounts {
+            paths: 1,
+            confirmed: 2,
+            path_length: 1,
+            ..Default::default()
+        }
+    );
+}
+
+/// PATH-004: webpki also tries the path that leaves a self-issued issuer out,
+/// whose length holds, and judges the certificate there: one above the limiting
+/// issuer, and that issuer itself where two renewals stand below it.
+#[cfg(feature = "std")]
+#[test]
+fn an_issuer_past_webpkis_path_length_judged_on_a_shorter_path_is_predicted() {
+    let mut above = renewed_under_path_length(current());
+    let old = certificate("CA", 21, &key(4), "B", &key(5), true);
+    above.intermediates[1] = limited(&old, &key(5), 0);
+    above
+        .intermediates
+        .push(certificate("B", 22, &key(5), "root", &key(1), true));
+    above.crls.insert(2, crl("B", &key(5), current()));
+    let mut twice = renewed_under_path_length(current());
+    let first = certificate("CA", 22, &key(5), "root", &key(1), true);
+    twice.intermediates[1] = certificate("CA", 21, &key(4), "CA", &key(5), true);
+    twice.intermediates.push(limited(&first, &key(1), 1));
+    twice.crls.insert(2, crl("CA", &key(5), current()));
+    for (mut case, confirmed, path_length) in [(twice, 3, 1), (above, 2, 2)] {
+        case.chosen = vec![0, 1, 2, 3];
+        let counts = counted(&case, false);
+        assert_eq!(
+            (counts.confirmed, counts.path_length),
+            (confirmed, path_length)
+        );
+    }
+}
+
+/// PATH-004: a path length exceeded with the self-issued issuers left out is
+/// caught, alone and above one only webpki finds exceeded, whose failure would
+/// hide it.
+#[test]
+fn a_path_length_exceeded_either_way_is_caught_above_a_predicted_one() {
+    for (lower, limit, caught) in [(Some(0), 1, false), (Some(0), 0, true), (None, 0, true)] {
+        let mut case = renewed_under_path_length(current());
+        let old = certificate("CA", 21, &key(4), "B", &key(5), true);
+        case.intermediates[1] = match lower {
+            Some(limit) => limited(&old, &key(5), limit),
+            None => old,
+        };
+        let top = certificate("B", 22, &key(5), "root", &key(1), true);
+        case.intermediates.push(limited(&top, &key(1), limit));
+        case.crls.insert(2, crl("B", &key(5), current()));
+        case.chosen = vec![0, 1, 2, 3];
+        let message = case.confirm(false);
+        assert_eq!(message.is_some(), caught, "{lower:?} {limit}: {message:?}");
+    }
+}
+
+/// PATH-004, PATH-037: where a respelled issuer stops webpki and its shorter
+/// path is too long as well, the path length is what it ends in: three spellings
+/// of one name leave it no path short enough.
+#[test]
+fn a_shorter_path_webpki_finds_too_long_is_predicted() {
+    let mut case = renewed_under_path_length(current());
+    case.signer = certificate("signer", 10, &key(3), "ca", &key(2), false);
+    let last = certificate("Ca", 22, &key(5), "root", &key(1), true);
+    case.intermediates = vec![
+        certificate("CA", 20, &key(2), "ca", &key(4), true),
+        certificate("ca", 21, &key(4), "Ca", &key(5), true),
+        limited(&last, &key(1), 0),
+    ];
+    case.crls = vec![
+        crl("ca", &key(2), current()),
+        crl("ca", &key(4), current()),
+        crl("Ca", &key(5), current()),
+        crl("root", &key(1), current()),
+    ];
+    case.chosen = vec![0, 1, 2, 3];
+    assert_eq!(case.confirm(false), None);
+}
+
+/// `certificate`'s issuer or its subject given a P-384 key: `subject` puts that
+/// key in it, and `issuer` signs it with that key.
+#[cfg(feature = "std")]
+fn with_p384(certificate: &CertificateDer<'_>, subject: bool) -> CertificateDer<'static> {
+    use p384::ecdsa::{Signature as Signature384, SigningKey as SigningKey384};
+    let other = SigningKey384::from_slice(&[7; 48]).unwrap();
+    let mut made = Certificate::from_der(certificate).unwrap();
+    let signature = if subject {
+        made.tbs_certificate.subject_public_key_info =
+            SubjectPublicKeyInfoOwned::from_key(*other.verifying_key()).unwrap();
+        let signature: Signature = key(1).sign(&made.tbs_certificate.to_der().unwrap());
+        signature.to_der().as_bytes().to_vec()
+    } else {
+        made.signature_algorithm.oid = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+        made.tbs_certificate.signature = made.signature_algorithm.clone();
+        let signature: Signature384 = other.sign(&made.tbs_certificate.to_der().unwrap());
+        signature.to_der().as_bytes().to_vec()
+    };
+    made.signature = BitString::from_bytes(&signature).unwrap();
+    CertificateDer::from(made.to_der().unwrap())
+}
+
+/// The key `CA` renewed once under an old key of another algorithm, which
+/// cannot have signed what the new one did: where the renewed key's certificate
+/// names its issuer otherwise, and where the new key signed the CRL that clears
+/// it (CRL-007), which the old one cannot have signed either.
+#[cfg(feature = "std")]
+#[test]
+fn an_old_key_of_another_algorithm_is_predicted() {
+    let old = with_p384(&certificate("CA", 21, &key(4), "root", &key(1), true), true);
+    let respelled = with_p384(&certificate("CA", 20, &key(2), "ca", &key(4), true), false);
+    let renewed = with_p384(&certificate("CA", 20, &key(2), "CA", &key(4), true), false);
+    let new_key = SubjectPublicKeyInfoOwned::from_key(*key(2).verifying_key()).unwrap();
+    for new in [respelled, renewed] {
+        let mut case = renewed_under_path_length(current());
+        case.intermediates = vec![new, old.clone()];
+        let by_new_key = Crl {
+            issued: Some(NOW - 90),
+            ..current()
+        };
+        case.crls[1] = crl("CA", &key(2), by_new_key);
+        case.by_another_key = vec![(1, new_key.to_der().unwrap())];
+        assert_eq!(case.confirm(false), None);
+    }
+}
+
+/// CRL-T156: `certificate`, whose subject's key is `subject_key`, with that
+/// key as a compressed point, signed again by `issuer_key`.
+fn compressed(
+    certificate: &CertificateDer<'_>,
+    subject_key: &SigningKey,
+    issuer_key: &SigningKey,
+) -> CertificateDer<'static> {
+    let point = subject_key.verifying_key().to_encoded_point(true);
+    with_point(certificate, point.as_bytes(), issuer_key)
+}
+
+/// `certificate` with the public key `point`, signed again by `issuer_key`.
+fn with_point(
+    certificate: &CertificateDer<'_>,
+    point: &[u8],
+    issuer_key: &SigningKey,
+) -> CertificateDer<'static> {
+    let mut made = Certificate::from_der(certificate).unwrap();
+    made.tbs_certificate
+        .subject_public_key_info
+        .subject_public_key = BitString::from_bytes(point).unwrap();
+    let signature: Signature = issuer_key.sign(&made.tbs_certificate.to_der().unwrap());
+    made.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    CertificateDer::from(made.to_der().unwrap())
+}
+
+/// The root's name and key stand again lower on the path, as when a CA signs
+/// its old key with its new one: webpki has a path from the signer to the root
+/// past the certificates between them, and does not judge the signer by it with
+/// the CRL of the root's certificate, which lists it.
+#[test]
+fn a_root_key_that_stands_again_on_the_path_gives_webpki_no_way_past_the_run() {
+    for limit in [None, Some(0)] {
+        let mut case = rollover(current(), current());
+        let mut new = certificate("X", 20, &key(2), "X", &key(1), true);
+        if let Some(limit) = limit {
+            new = limited(&new, &key(1), limit);
+        }
+        case.signer = certificate("signer", 30, &key(3), "X", &key(1), false);
+        case.intermediates = vec![certificate("X", 21, &key(1), "X", &key(2), true), new];
+        case.crls = vec![
+            crl("X", &key(1), superseded()),
+            crl("X", &key(2), current()),
+        ];
+        case.chosen = vec![0, 1, 0];
+        case.signed_at = Some(NOW - 300);
+        assert_eq!(case.confirm(false), None, "{limit:?}");
+    }
+}
+
+/// CRL-T156: `CA` certified twice for one key, written as each point form.
+/// webpki may take either certificate for the signer's issuer, so the stop
+/// holds under both: past a path length, a respelled issuer, and a signer
+/// released by a removeFromCRL listing.
+#[test]
+fn a_key_written_two_ways_gives_webpki_no_way_past_the_stop() {
+    for (issuer, limit, released) in [
+        ("CA", None, vec![]),
+        ("CA", Some(0), vec![]),
+        ("ca", None, vec![]),
+        ("CA", None, vec![10]),
+    ] {
+        for new_compressed in [true, false] {
+            let signers = Crl {
+                released: released.clone(),
+                ..current()
+            };
+            let mut case = chain(current(), current());
+            let mut new = certificate("CA", 20, &key(2), issuer, &key(2), true);
+            let mut old = certificate("CA", 21, &key(2), "root", &key(1), true);
+            if let Some(limit) = limit {
+                old = limited(&old, &key(1), limit);
+            }
+            if new_compressed {
+                new = compressed(&new, &key(2), &key(2));
+            } else {
+                old = compressed(&old, &key(2), &key(1));
+            }
+            case.intermediates = vec![new, old];
+            case.crls = vec![
+                crl("CA", &key(2), signers),
+                crl(issuer, &key(2), current()),
+                crl("root", &key(1), current()),
+            ];
+            case.chosen = vec![0, usize::from(issuer != "CA"), 2];
+            case.names_issuer = true;
+            let what = (issuer, limit, new_compressed);
+            assert_eq!(case.confirm(false), None, "{what:?}");
+        }
+    }
+}
+
+/// CRL-T156: the same where the other certificate is not the next: `X` signs
+/// the signer, `Y` signs that `X`, and a second certificate of `X`'s key, in the
+/// other point form, stands above `Y`; and with a point of the compact form
+/// (tag 5), which the verifier reads too.
+#[test]
+fn a_key_written_two_ways_further_up_gives_webpki_no_way_past_the_stop() {
+    let releasing = |released: Vec<u32>| Crl {
+        released,
+        ..current()
+    };
+    for lower_compressed in [true, false] {
+        for (by_x, by_y) in [(vec![], vec![]), (vec![], vec![20]), (vec![21], vec![])] {
+            let what = (lower_compressed, by_x.clone(), by_y.clone());
+            let mut lower = certificate("X", 20, &key(2), "Y", &key(4), true);
+            let middle = certificate("Y", 21, &key(4), "X", &key(2), true);
+            let mut upper = certificate("X", 22, &key(2), "root", &key(1), true);
+            if lower_compressed {
+                lower = compressed(&lower, &key(2), &key(4));
+            } else {
+                upper = compressed(&upper, &key(2), &key(1));
+            }
+            let mut case = chain(current(), current());
+            case.signer = certificate("signer", 30, &key(3), "X", &key(2), false);
+            case.intermediates = vec![lower, middle, upper];
+            case.crls = vec![
+                crl("X", &key(2), releasing(by_x)),
+                crl("Y", &key(4), releasing(by_y)),
+                crl("root", &key(1), current()),
+            ];
+            case.chosen = vec![0, 1, 0, 2];
+            case.names_issuer = true;
+            assert_eq!(case.confirm(false), None, "{what:?}");
+        }
+    }
+    let mut compact = key(2)
+        .verifying_key()
+        .to_encoded_point(true)
+        .as_bytes()
+        .to_vec();
+    compact[0] = 5;
+    let old = certificate("CA", 21, &key(2), "root", &key(1), true);
+    let mut case = chain(current(), current());
+    case.intermediates = vec![
+        certificate("CA", 20, &key(2), "CA", &key(2), true),
+        with_point(&old, &compact, &key(1)),
+    ];
+    case.crls[0] = crl("CA", &key(2), releasing(vec![10]));
+    case.chosen = vec![0, 0, 1];
+    case.names_issuer = true;
+    assert_eq!(case.confirm(false), None);
+}
+
+/// PATH-005, PATH-022: an exempt issuer's malformed name, under a constraint
+/// that permits the signer's subject: past that issuer webpki would fail for the
+/// signer's subject, and is refused the signature, which outranks both.
+#[test]
+fn what_webpki_says_of_names_on_a_path_past_an_exempt_issuer_is_predicted() {
+    let permitted = tlv(0x30, &tlv(0xa4, &name("signer").to_der().unwrap()));
+    let excluded = tlv(0x30, &tlv(0x82, b"excluded.test"));
+    let constraints = tlv(
+        0x30,
+        &[tlv(0xa0, &permitted), tlv(0xa1, &excluded)].concat(),
+    );
+    let names = tlv(0x30, &tlv(0x82, b"bad name.example"));
+    let new = certificate("CA", 20, &key(2), "CA", &key(2), true);
+    let old = certificate("CA", 21, &key(2), "root", &key(1), true);
+    let old = with_extension(&old, "2.5.29.30", constraints.clone(), &key(1));
+    let mut case = chain(current(), current());
+    case.intermediates = vec![
+        with_extension(&new, "2.5.29.17", names.clone(), &key(2)),
+        compressed(&old, &key(2), &key(1)),
+    ];
+    case.chosen = vec![0, 0, 1];
+    case.names_issuer = true;
+    assert_eq!(case.confirm(false), None);
+
+    // The same past an issuer of the root's own key, which webpki could take as
+    // the root's: it verifies nothing there, so finds no other name error.
+    let root = certificate("X", 10, &key(1), "X", &key(1), true);
+    let new = certificate("x", 20, &key(2), "X", &key(1), true);
+    let mut case = chain(current(), current());
+    case.root = with_extension(&root, "2.5.29.30", constraints, &key(1));
+    case.signer = certificate("signer", 30, &key(3), "X", &key(1), false);
+    case.intermediates = vec![
+        certificate("X", 21, &key(1), "x", &key(2), true),
+        with_extension(&new, "2.5.29.17", names, &key(1)),
+    ];
+    case.crls = vec![crl("X", &key(1), current()), crl("x", &key(2), current())];
+    case.chosen = vec![0, 1, 0];
+    case.names_issuer = true;
+    assert_eq!(case.confirm(false), None);
+}
+
+/// CRL-T156: rssig rejects a renewed `CA` whose CRLs do not name their keys
+/// (CRL-008), and webpki must confirm it on the same path: the signer's key,
+/// written the other way above the renewal, is no way around it.
+#[cfg(feature = "std")]
+#[test]
+fn an_ambiguous_rollover_below_a_key_written_two_ways_is_confirmed() {
+    let top = certificate("CA", 22, &key(2), "root", &key(1), true);
+    let mut case = chain(current(), current());
+    case.intermediates = vec![
+        certificate("CA", 20, &key(2), "CA", &key(4), true),
+        certificate("CA", 21, &key(4), "CA", &key(2), true),
+        compressed(&top, &key(2), &key(1)),
+    ];
+    case.crls = vec![
+        crl("CA", &key(2), current()),
+        crl("CA", &key(4), current()),
+        crl("root", &key(1), current()),
+    ];
+    case.chosen = vec![0, 1, 0, 2];
+    let counts = counted(&case, true);
+    assert_eq!((counts.paths, counts.unconfirmed_rejections), (1, 0));
+}
+
+/// `X` renewed across P-384 and P-256 keys, with CRLs that do not name them,
+/// which rssig rejects (CRL-008): webpki fails for the chain on another path, or
+/// at its limit, which outranks the CRL's signature, so nothing confirms it.
+#[cfg(feature = "std")]
+#[test]
+fn an_ambiguous_rollover_of_two_algorithms_is_counted_unconfirmed() {
+    use p384::ecdsa::{Signature as Signature384, SigningKey as SigningKey384};
+    let other = |seed: u8| SigningKey384::from_slice(&[seed; 48]).unwrap();
+    let by_384 = |certificate: &CertificateDer<'_>, subject: Option<u8>, issuer: u8| {
+        let mut made = Certificate::from_der(certificate).unwrap();
+        if let Some(seed) = subject {
+            made.tbs_certificate.subject_public_key_info =
+                SubjectPublicKeyInfoOwned::from_key(*other(seed).verifying_key()).unwrap();
+        }
+        made.signature_algorithm.oid = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+        made.tbs_certificate.signature = made.signature_algorithm.clone();
+        let signature: Signature384 = other(issuer).sign(&made.tbs_certificate.to_der().unwrap());
+        made.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+        CertificateDer::from(made.to_der().unwrap())
+    };
+    let crl_by_384 = |seed: u8| {
+        let mut made = CertificateList::from_der(&crl("X", &key(1), current()).bytes).unwrap();
+        made.signature_algorithm.oid = ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3");
+        made.tbs_cert_list.signature = made.signature_algorithm.clone();
+        let signature: Signature384 = other(seed).sign(&made.tbs_cert_list.to_der().unwrap());
+        made.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+        LoadedCrl::load(&made.to_der().unwrap()).unwrap()
+    };
+    let mut case = chain(current(), current());
+    case.root = by_384(
+        &certificate("X", 1, &key(1), "X", &key(1), true),
+        Some(1),
+        1,
+    );
+    case.intermediates = vec![
+        by_384(&certificate("X", 20, &key(2), "X", &key(4), true), None, 5),
+        by_384(
+            &certificate("X", 21, &key(4), "X", &key(5), true),
+            Some(5),
+            1,
+        ),
+    ];
+    case.signer = certificate("signer", 10, &key(3), "X", &key(2), false);
+    case.crls = vec![crl("X", &key(2), current()), crl_by_384(5), crl_by_384(1)];
+    case.chosen = vec![0, 1, 2];
+    let counts = counted(&case, true);
+    assert_eq!((counts.paths, counts.unconfirmed_rejections), (1, 1));
+    // P-256 keys under a P-384 root: two of them, the lower with a path length
+    // webpki finds exceeded in the other order, and five, past its limit of
+    // signature checks.
+    for (renewals, limit) in [(2, Some(0)), (5, None)] {
+        let keys: Vec<SigningKey> = (20..20 + renewals).map(key).collect();
+        let mut case = chain(current(), current());
+        case.root = by_384(
+            &certificate("X", 1, &key(1), "X", &key(1), true),
+            Some(1),
+            1,
+        );
+        case.signer = certificate("signer", 10, &key(3), "X", &keys[0], false);
+        case.intermediates = (30..)
+            .zip(keys.iter().zip(&keys[1..]))
+            .map(|(serial, (own, issuer))| certificate("X", serial, own, "X", issuer, true))
+            .collect();
+        if let Some(limit) = limit {
+            case.intermediates[0] = limited(&case.intermediates[0], &keys[1], limit);
+        }
+        let last = keys.last().unwrap();
+        case.intermediates.push(by_384(
+            &certificate("X", 29, last, "X", &key(1), true),
+            None,
+            1,
+        ));
+        case.crls = keys.iter().map(|own| crl("X", own, current())).collect();
+        case.crls.push(crl_by_384(1));
+        case.chosen = (0..case.crls.len()).collect();
+        let counts = counted(&case, true);
+        let unconfirmed = (counts.paths, counts.unconfirmed_rejections);
+        assert_eq!(unconfirmed, (1, 1), "{renewals} renewals");
+    }
+}
+
+/// CRL-T149: a root `X` that certifies another `X`, which names its issuer
+/// `x`: webpki tries the signer under the root, whose key did not sign it.
+#[test]
+fn a_respelled_issuer_under_a_root_of_the_signers_issuers_name_is_predicted() {
+    let mut case = chain(current(), current());
+    case.root = certificate("X", 1, &key(1), "X", &key(1), true);
+    case.intermediates = vec![certificate("X", 20, &key(2), "x", &key(1), true)];
+    case.signer = certificate("signer", 10, &key(3), "X", &key(2), false);
+    case.crls = vec![crl("X", &key(2), current()), crl("X", &key(1), current())];
+    case.names_issuer = true;
+    assert_eq!(case.confirm(false), None);
+}
+
+/// PATH-005: webpki reads the names of a self-issued intermediate that rssig
+/// exempts, and fails for one it finds malformed, for a malformed constraint, or
+/// at its limit of comparisons. The two spellings of `CA`, which only PATH-037
+/// takes for one, keep the path in one run.
+#[test]
+fn what_webpki_says_of_an_exempt_issuers_names_is_predicted() {
+    let dns = |name: &str| tlv(0x82, name.as_bytes());
+    let many = |label: &str| -> Vec<Vec<u8>> {
+        (0..500)
+            .map(|at| dns(&alloc::format!("{label}{at}.example")))
+            .collect()
+    };
+    let one = |name| vec![name];
+    for (names, excluded) in [
+        (one(dns("good.example")), one(dns("excluded.test"))),
+        (one(dns("a.excluded.test")), one(dns("excluded.test"))),
+        (one(dns("bad name.example")), one(dns("excluded.test"))),
+        (one(dns("good.example")), one(dns("bad name.test"))),
+        (
+            one(tlv(0x87, &[1, 2, 3])),
+            one(tlv(0x87, &[10, 0, 0, 0, 255, 0, 0, 0])),
+        ),
+        (
+            one(tlv(0x87, &[1, 2, 3, 4])),
+            one(tlv(0x87, &[10, 0, 0, 0, 255, 0, 255, 0])),
+        ),
+        (many("name"), many("excluded")),
+    ] {
+        let subtrees: Vec<u8> = excluded.iter().flat_map(|base| tlv(0x30, base)).collect();
+        let constraints = tlv(0x30, &tlv(0xa1, &subtrees));
+        let new = certificate("CA", 20, &key(2), "ca", &key(4), true);
+        let old = certificate("ca", 21, &key(4), "root", &key(1), true);
+        let mut case = renewed_under_path_length(current());
+        case.intermediates = vec![
+            with_extension(&new, "2.5.29.17", tlv(0x30, &names.concat()), &key(4)),
+            with_extension(&old, "2.5.29.30", constraints, &key(1)),
+        ];
+        case.crls[1] = crl("ca", &key(4), current());
+        assert_eq!(case.confirm(false), None, "{:?}", names[0]);
+    }
+}
+
+/// Five renewals of one key: webpki tries the certificates in each order, up to
+/// its limit of 100 signature checks, whether or not a path length, a respelled
+/// issuer or a listing that releases a certificate (CRL-016) stops it on the path
+/// itself.
+#[test]
+fn webpkis_limit_of_signature_checks_is_no_status() {
+    for (limit, top, released) in [
+        (None, "root", false),
+        (None, "root", true),
+        (Some(1), "root", false),
+        (Some(1), "ROOT", false),
+    ] {
+        let mut case = chain(current(), current());
+        let keys = [2, 20, 21, 22, 23, 1].map(key);
+        case.intermediates = (0..5)
+            .map(|at| {
+                let issuer = if at == 4 { top } else { "CA" };
+                let made =
+                    certificate("CA", 20 + at as u32, &keys[at], issuer, &keys[at + 1], true);
+                match limit {
+                    Some(limit) if at == 3 => limited(&made, &keys[at + 1], limit),
+                    _ => made,
+                }
+            })
+            .collect();
+        case.crls = (0..6)
+            .map(|at| {
+                crl(
+                    if at == 5 { "root" } else { "CA" },
+                    &if at == 5 { key(1) } else { keys[at].clone() },
+                    current(),
+                )
+            })
+            .collect();
+        if released {
+            let released = Crl {
+                released: vec![24],
+                ..current()
+            };
+            case.crls[5] = crl("root", &key(1), released);
+        }
+        case.chosen = (0..6).collect();
+        case.names_issuer = true;
+        assert_eq!(case.confirm(false), None, "{limit:?} {top} {released}");
+        // CRLs that do not name their keys, which rssig rejects: a signature
+        // that fails before the limit confirms it.
+        case.names_issuer = false;
+        assert_eq!(case.confirm(true), None, "{limit:?} {top} {released}");
+    }
+}
+
+/// webpki's other path fails with an error that outranks the one an issuer earns
+/// that is no CA, is for another usage or has expired, so each is caught here,
+/// under a CRL another key signed and one webpki is not handed.
+#[test]
+fn another_path_hides_no_issuer_that_may_not_issue() {
+    let another = |byte: u8| {
+        let key = SubjectPublicKeyInfoOwned::from_key(*key(byte).verifying_key()).unwrap();
+        key.to_der().unwrap()
+    };
+    let new = certificate("CA", 20, &key(2), "CA", &key(4), true);
+    let signed_again = |change: &dyn Fn(&mut Certificate)| {
+        let mut made = Certificate::from_der(&new).unwrap();
+        change(&mut made);
+        let signature: Signature = key(4).sign(&made.tbs_certificate.to_der().unwrap());
+        made.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+        CertificateDer::from(made.to_der().unwrap())
+    };
+    let no_ca = signed_again(&|made| {
+        for extension in made.tbs_certificate.extensions.iter_mut().flatten() {
+            if extension.extn_id == ObjectIdentifier::new_unwrap("2.5.29.19") {
+                extension.extn_value = OctetString::new([0x30, 0]).unwrap();
+            }
+        }
+    });
+    let expired = signed_again(&|made| {
+        made.tbs_certificate.validity.not_after = made.tbs_certificate.validity.not_before;
+    });
+    // extKeyUsage of the purpose id-kp `last`: serverAuth or codeSigning.
+    let usage = |last: u8| {
+        let purpose = tlv(0x06, &[0x2b, 6, 1, 5, 5, 7, 3, last]);
+        with_extension(&new, "2.5.29.37", tlv(0x30, &purpose), &key(4))
+    };
+    for (what, issuer, caught) in [
+        ("as made", new.clone(), false),
+        ("code signing", usage(3), false),
+        ("no CA", no_ca, true),
+        ("server authentication", usage(1), true),
+        ("expired", expired, true),
+    ] {
+        for handed in [true, false] {
+            let old = certificate("CA", 21, &key(4), "root", &key(1), true);
+            let mut case = chain(current(), current());
+            case.intermediates = vec![issuer.clone(), old];
+            case.crls = if handed {
+                case.by_another_key = vec![(1, another(9)), (2, another(8))];
+                vec![
+                    crl("CA", &key(2), current()),
+                    crl("CA", &key(9), current()),
+                    crl("root", &key(8), current()),
+                ]
+            } else {
+                vec![
+                    crl("CA", &key(2), Crl::default()),
+                    crl("CA", &key(4), Crl::default()),
+                    crl("root", &key(1), Crl::default()),
+                ]
+            };
+            case.chosen = vec![0, 1, 2];
+            case.names_issuer = true;
+            let message = case.confirm(false);
+            assert_eq!(message.is_some(), caught, "{what}, {handed}: {message:?}");
+        }
+    }
+}
+
+/// What webpki says before it judges a CRL, or in place of what it found, hides
+/// neither that the CRL expired, that the issuer did not sign it, that it is of
+/// another issuer's name, nor that it is for users alone: under its limit of signature checks (above) and for each
+/// predicted difference of the certificate or its CRL.
+#[test]
+fn a_predicted_failure_hides_no_crl_that_does_not_count() {
+    // Renewals of `CA`, the highest issued by the root as `issuer` spells it.
+    let renewed = |count: usize, issuer: &str, limit: Option<u8>, top: LoadedCrl| {
+        let mut case = chain(current(), current());
+        let keys: Vec<_> = (0..count)
+            .map(|at| if at == 0 { key(2) } else { key(19 + at as u8) })
+            .chain([key(1)])
+            .collect();
+        case.intermediates = (0..count)
+            .map(|at| {
+                let issuer = if at + 1 == count { issuer } else { "CA" };
+                let above = &keys[at + 1];
+                let made = certificate("CA", 20 + at as u32, &keys[at], issuer, above, true);
+                match limit {
+                    Some(limit) if at + 1 == count => limited(&made, above, limit),
+                    _ => made,
+                }
+            })
+            .collect();
+        case.crls = (0..count)
+            .map(|at| crl("CA", &keys[at], current()))
+            .chain([top])
+            .collect();
+        case.chosen = (0..=count).collect();
+        case.names_issuer = true;
+        case
+    };
+    for (what, named, signer, expired, user_only) in [
+        (None, None, 1, false, false),
+        (Some("an expired CRL"), None, 1, true, false),
+        (Some("its issuer did not sign"), None, 9, false, false),
+        (Some("scope is not proved"), None, 1, false, true),
+        (Some("another issuer"), Some("elsewhere"), 1, false, false),
+    ] {
+        let top = |issuer: &str, released: Vec<u32>, next_update: bool| {
+            let content = Crl {
+                next_update,
+                released,
+                user_only,
+                expires: expired.then_some(NOW - 5),
+                ..Crl::default()
+            };
+            crl(named.unwrap_or(issuer), &key(signer), content)
+        };
+        for (path, case) in [
+            (
+                "released",
+                renewed(6, "root", None, top("root", vec![25], true)),
+            ),
+            (
+                "too long",
+                renewed(2, "root", Some(0), top("root", vec![], true)),
+            ),
+            (
+                "respelled",
+                renewed(2, "ROOT", None, top("ROOT", vec![], true)),
+            ),
+            (
+                "encoding",
+                renewed(2, "root", None, top("ROOT", vec![], true)),
+            ),
+            (
+                "no nextUpdate",
+                renewed(2, "root", None, top("root", vec![], false)),
+            ),
+        ] {
+            // A CRL without nextUpdate does not expire.
+            let what = what.filter(|_| !(expired && path == "no nextUpdate"));
+            let message = case.confirm(false);
+            assert_eq!(
+                message.is_some(),
+                what.is_some(),
+                "{path}, {what:?}: {message:?}"
+            );
+        }
+    }
+}
+
+/// The same where the two highest renewals hold one key in two point forms: past
+/// the path itself, the certificate below them verifies under either.
+#[test]
+fn webpkis_limit_of_signature_checks_is_no_stop() {
+    let keys = [2, 20, 21, 22, 23, 23, 1].map(key);
+    let reissued = reissued_printable(&crl("CA", &keys[4], current()), &keys[4]);
+    let releasing = Crl {
+        released: vec![24],
+        ..current()
+    };
+    for own in [reissued, crl("CA", &keys[4], releasing)] {
+        let mut case = chain(current(), current());
+        case.intermediates = (0..6)
+            .map(|at| {
+                let issuer = if at == 5 { "root" } else { "CA" };
+                let made =
+                    certificate("CA", 20 + at as u32, &keys[at], issuer, &keys[at + 1], true);
+                match at {
+                    4 => compressed(&made, &keys[4], &keys[5]),
+                    _ => made,
+                }
+            })
+            .collect();
+        case.crls = (0..5)
+            .map(|at| crl("CA", &keys[at], current()))
+            .chain([own, crl("root", &key(1), current())])
+            .collect();
+        case.chosen = (0..7).collect();
+        case.names_issuer = true;
+        assert_eq!(case.confirm(false), None);
+    }
+}
+
+/// An issuer inside a run whose keyUsage has no cRLSign is found on the path
+/// itself, though webpki then tries the certificate below the run under a root
+/// of the name and key of its issuer.
+#[test]
+fn an_issuer_without_crl_sign_is_found_where_the_roots_key_stands_again() {
+    for signs in [true, false] {
+        let mut case = chain(current(), current());
+        case.root = certificate("X", 10, &key(1), "X", &key(1), true);
+        case.signer = certificate("signer", 30, &key(3), "Z", &key(4), false);
+        let highest = certificate("Y", 24, &key(6), "X", &key(1), true);
+        case.intermediates = vec![
+            certificate("Z", 21, &key(4), "Z", &key(5), true),
+            certificate("Z", 22, &key(5), "X", &key(1), true),
+            certificate("X", 23, &key(1), "Y", &key(6), true),
+            if signs {
+                highest
+            } else {
+                without_crl_sign(&highest, &key(1))
+            },
+        ];
+        let releasing = Crl {
+            released: vec![22],
+            ..current()
+        };
+        case.crls = vec![
+            crl("Z", &key(4), current()),
+            crl("Z", &key(5), current()),
+            crl("X", &key(1), releasing),
+            crl("Y", &key(6), current()),
+        ];
+        case.chosen = vec![0, 1, 2, 3, 2];
+        case.names_issuer = true;
+        assert_eq!(case.confirm(false).is_none(), signs);
+    }
+}
+
+/// A certificate its issuer did not sign is caught whatever webpki's other path
+/// ends in: with a CRL another key signed (CRL-007), a respelled issuer
+/// (PATH-037), a path length (PATH-004), or keys their CRLs do not tell apart
+/// (CRL-008).
+#[test]
+fn another_path_hides_no_certificate_its_issuer_did_not_sign() {
+    let another = SubjectPublicKeyInfoOwned::from_key(*key(9).verifying_key()).unwrap();
+    for signer in [1, 7] {
+        let made = |issuer: &str, limit: Option<u8>| {
+            let lower = certificate("CA", 20, &key(2), "CA", &key(4), true);
+            let upper = certificate("CA", 21, &key(4), issuer, &key(signer), true);
+            let mut case = chain(current(), current());
+            case.intermediates = vec![
+                lower,
+                match limit {
+                    Some(limit) => limited(&upper, &key(signer), limit),
+                    None => upper,
+                },
+            ];
+            case.crls = vec![
+                crl("CA", &key(2), current()),
+                crl("CA", &key(4), current()),
+                crl(issuer, &key(1), current()),
+            ];
+            case.chosen = vec![0, 1, 2];
+            case.names_issuer = true;
+            case
+        };
+        let mut by_another = made("root", None);
+        by_another.crls[2] = crl("root", &key(9), current());
+        by_another.by_another_key = vec![(2, another.to_der().unwrap())];
+        let mut ambiguous = made("root", None);
+        ambiguous.names_issuer = false;
+        for (what, case, rejects) in [
+            ("another key", by_another, false),
+            ("respelled", made("ROOT", None), false),
+            ("path length", made("root", Some(0)), false),
+            ("ambiguous", ambiguous, true),
+        ] {
+            assert_eq!(case.confirm(rejects).is_none(), signer == 1, "{what}");
+        }
+    }
+}
+
+/// `certificate` with a keyUsage of keyCertSign alone, signed again.
+fn without_crl_sign(
+    certificate: &CertificateDer<'_>,
+    issuer_key: &SigningKey,
+) -> CertificateDer<'static> {
+    let mut made = Certificate::from_der(certificate).unwrap();
+    for extension in made.tbs_certificate.extensions.iter_mut().flatten() {
+        if extension.extn_id == ObjectIdentifier::new_unwrap("2.5.29.15") {
+            extension.extn_value = OctetString::new([3, 2, 2, 4]).unwrap();
+        }
+    }
+    let signature: Signature = issuer_key.sign(&made.tbs_certificate.to_der().unwrap());
+    made.signature = BitString::from_bytes(signature.to_der().as_bytes()).unwrap();
+    CertificateDer::from(made.to_der().unwrap())
+}
+
+/// PATH-022: under a root whose email constraint webpki does not apply, `X` and
+/// `Y` issue each other, each key in three point forms, so webpki would try more
+/// orders than its limit of 100 signature checks allows.
+#[test]
+fn names_webpki_refuses_on_a_path_of_many_orders_are_predicted() {
+    let mut compact = key(2)
+        .verifying_key()
+        .to_encoded_point(true)
+        .as_bytes()
+        .to_vec();
+    let mut compact_y = key(5)
+        .verifying_key()
+        .to_encoded_point(true)
+        .as_bytes()
+        .to_vec();
+    (compact[0], compact_y[0]) = (5, 5);
+    let host = |bytes: &[u8]| tlv(0x30, &tlv(0x81, bytes));
+    let constraints = tlv(0x30, &tlv(0xa0, &host(b"example.com")));
+    let names = tlv(0x30, &tlv(0x81, b"a@example.com"));
+    let root = certificate("Y", 10, &key(5), "Y", &key(5), true);
+    let signer = certificate("signer", 30, &key(3), "Y", &key(5), false);
+    let mut case = chain(current(), current());
+    case.root = with_extension(&root, "2.5.29.30", constraints, &key(5));
+    case.signer = with_extension(&signer, "2.5.29.17", names, &key(5));
+    case.intermediates = (0..3)
+        .flat_map(|form| {
+            let y = certificate("Y", 20 + 2 * form, &key(5), "X", &key(2), true);
+            let x = certificate("X", 21 + 2 * form, &key(2), "Y", &key(5), true);
+            match form {
+                0 => [y, x],
+                1 => [
+                    compressed(&y, &key(5), &key(2)),
+                    compressed(&x, &key(2), &key(5)),
+                ],
+                _ => [
+                    with_point(&y, &compact_y, &key(2)),
+                    with_point(&x, &compact, &key(5)),
+                ],
+            }
+        })
+        .collect();
+    case.crls = vec![crl("Y", &key(5), current()), crl("X", &key(2), current())];
+    case.chosen = vec![0, 1, 0, 1, 0, 1, 0];
+    case.names_issuer = true;
+    assert_eq!(case.confirm(false), None);
+}
+
+/// PATH-005: an exempt issuer's names take webpki to its limit of comparisons,
+/// which is fatal, where its issuer has the same name too.
+#[test]
+fn webpkis_limit_of_comparisons_is_predicted_where_an_issuers_name_stands_twice() {
+    let each = |label: &str, tag: u8| -> Vec<Vec<u8>> {
+        (0..500)
+            .map(|at| tlv(tag, alloc::format!("{label}{at}.example").as_bytes()))
+            .collect()
+    };
+    let subtrees: Vec<u8> = each("excluded", 0x82)
+        .iter()
+        .flat_map(|base| tlv(0x30, base))
+        .collect();
+    let mut case = email_constrained_renewal([&key(2), &key(2)], None);
+    let upper = certificate("X", 21, &key(2), "root", &key(1), true);
+    let constraints = tlv(0x30, &tlv(0xa1, &subtrees));
+    let upper = with_extension(&upper, "2.5.29.30", constraints, &key(1));
+    case.root = certificate("root", 10, &key(1), "root", &key(1), true);
+    case.intermediates = vec![
+        with_extension(
+            &certificate("X", 20, &key(2), "X", &key(2), true),
+            "2.5.29.17",
+            tlv(0x30, &each("name", 0x82).concat()),
+            &key(2),
+        ),
+        compressed(&upper, &key(2), &key(1)),
+    ];
+    assert_eq!(case.confirm(false), None);
+}
+
+/// Under a root whose email constraint webpki does not apply, a renewal of `X`
+/// by itself in another point form; `signed` gives the keys that signed the
+/// signer and the lower `X`, `without` the `X` whose keyUsage has no cRLSign.
+fn email_constrained_renewal(signed: [&SigningKey; 2], without: Option<usize>) -> Case {
+    let mailbox = |mailbox: &[u8]| tlv(0x30, &tlv(0x81, mailbox));
+    let constraints = tlv(0x30, &tlv(0xa0, &mailbox(b"example.com")));
+    let root = certificate("root", 10, &key(1), "root", &key(1), true);
+    let signer = certificate("signer", 30, &key(3), "X", signed[0], false);
+    let lower = certificate("X", 20, &key(2), "X", signed[1], true);
+    let upper = certificate("X", 21, &key(2), "root", &key(1), true);
+    let mut case = chain(current(), current());
+    case.root = with_extension(&root, "2.5.29.30", constraints, &key(1));
+    case.signer = with_extension(&signer, "2.5.29.17", mailbox(b"a@example.com"), signed[0]);
+    case.intermediates = vec![lower, compressed(&upper, &key(2), &key(1))];
+    if let Some(at) = without {
+        let issuer = if at == 0 { signed[1].clone() } else { key(1) };
+        case.intermediates[at] = without_crl_sign(&case.intermediates[at], &issuer);
+    }
+    case.crls = vec![
+        crl("X", &key(2), current()),
+        crl("root", &key(1), current()),
+    ];
+    case.chosen = vec![0, 0, 1];
+    case.names_issuer = true;
+    case
+}
+
+/// Another path of webpki's, past the names it refuses, hides no wrong choice on
+/// the path itself: an issuer that may not sign CRLs, or a certificate its
+/// issuer did not sign.
+#[test]
+fn a_way_around_names_webpki_refuses_hides_no_wrong_choice() {
+    let (own, other) = (key(2), key(9));
+    let confirm = |signed: [&SigningKey; 2], without| {
+        email_constrained_renewal(signed, without).confirm(false)
+    };
+    assert_eq!(confirm([&own, &own], None), None);
+    for (signed, without) in [
+        ([&own, &own], Some(0)),
+        ([&own, &own], Some(1)),
+        ([&own, &other], None),
+        ([&other, &own], None),
+        ([&other, &other], None),
+    ] {
+        assert!(confirm(signed, without).is_some(), "{without:?}");
+    }
+    // A name rssig refuses too is no reason to judge each alone, which would
+    // leave the root's constraint out.
+    let mut case = email_constrained_renewal([&own, &own], None);
+    let excluded = tlv(0x82, b"excluded.test");
+    let root = certificate("root", 10, &key(1), "root", &key(1), true);
+    let constraints = tlv(0x30, &tlv(0xa1, &tlv(0x30, &excluded)));
+    case.root = with_extension(&root, "2.5.29.30", constraints, &key(1));
+    let signer = certificate("signer", 30, &key(3), "X", &own, false);
+    case.signer = with_extension(&signer, "2.5.29.17", tlv(0x30, &excluded), &own);
+    assert!(case.confirm(false).is_some());
+}
+
+/// webpki may also take the certificates in another order, and find a path
+/// length exceeded that holds on the path itself: that of the lowest of three.
+#[test]
+fn a_path_length_exceeded_only_in_another_order_is_predicted() {
+    let mut case = renewed_under_path_length(current());
+    let new = certificate("CA", 20, &key(2), "CA", &key(4), true);
+    case.intermediates = vec![
+        limited(&new, &key(4), 0),
+        certificate("CA", 21, &key(4), "CA", &key(5), true),
+        certificate("CA", 22, &key(5), "ROOT", &key(1), true),
+    ];
+    case.crls.insert(2, crl("CA", &key(5), current()));
+    case.chosen = vec![0, 1, 2, 3];
+    assert_eq!(case.confirm(false), None);
+}
+
+/// A CRL that does not clear the certificate is caught past the path length,
+/// where webpki judges it on another path.
+#[test]
+fn an_expired_crl_past_webpkis_path_length_is_caught() {
+    let mut case = renewed_under_path_length(current());
+    let old = certificate("CA", 21, &key(4), "B", &key(5), true);
+    case.intermediates[1] = limited(&old, &key(5), 0);
+    case.intermediates
+        .push(certificate("B", 22, &key(5), "root", &key(1), true));
+    case.crls[2] = crl("B", &key(5), current());
+    case.crls.push(crl(
+        "root",
+        &key(1),
+        Crl {
+            expires: Some(NOW - 5),
+            ..current()
+        },
+    ));
+    case.chosen = vec![0, 1, 2, 3];
+    let message = case.confirm(false).expect("the cross-check catches it");
+    assert!(message.contains("CrlExpired"), "{message}");
+}
+
+/// The prediction is widened only where a certificate's issuer is, in the same
+/// bytes, a subject higher up than the next: from the old key's certificate up
+/// where a renewed key stands below it, and nowhere on another path.
+#[test]
+fn webpki_has_another_path_only_past_a_certificate_that_repeats_a_name() {
+    let signer = certificate("signer", 10, &key(3), "CA", &key(2), false);
+    let renewed = certificate("CA", 20, &key(2), "CA", &key(4), true);
+    let old = certificate("CA", 21, &key(4), "root", &key(1), true);
+    let other = certificate("CA", 20, &key(2), "B", &key(4), true);
+    let above = certificate("B", 21, &key(4), "root", &key(1), true);
+    let respelled = certificate("ca", 21, &key(4), "root", &key(1), true);
+    let found = |path: &[&CertificateDer<'static>], top: &str| {
+        let read: Vec<_> = path.iter().map(|der| PathCertificate::read(der)).collect();
+        let top = PathCertificate::read(&certificate(top, 1, &key(1), top, &key(1), true)).subject;
+        (0..path.len())
+            .map(|at| another_path(&read, &top, at))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        found(&[&signer, &renewed, &old], "root"),
+        [false, true, true]
+    );
+    assert_eq!(found(&[&signer, &other, &above], "root"), [false; 3]);
+    assert_eq!(found(&[&signer, &renewed, &respelled], "root"), [false; 3]);
+    assert_eq!(found(&[&signer, &renewed], "CA"), [false, true]);
+}
+
+/// PATH-004, PATH-037: a CA renewed once or twice, with or without another CA
+/// above it, a pathLenConstraint only webpki finds exceeded, or none, a
+/// respelled issuer at each place, or none, and a CRL with each difference of its
+/// own at each place: rssig accepts each path, and webpki ends as predicted.
+#[test]
+fn webpki_ends_as_predicted_where_a_renewed_key_meets_each_other_difference() {
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Own {
+        Released,
+        Encoding,
+        AnotherKey,
+        Scope,
+    }
+    let point = directory("point");
+    let another = SubjectPublicKeyInfoOwned::from_key(*key(9).verifying_key()).unwrap();
+    let another = another.to_der().unwrap();
+    // The subjects from the signer's issuer up.
+    for (cas, limited_at, limit) in [
+        (&["CA", "CA"][..], 2, 0),
+        (&["CA", "CA", "B"], 2, 0),
+        (&["CA", "CA", "CA"], 3, 1),
+    ] {
+        let top = cas.len();
+        let issuer = |at: usize| cas.get(at).copied().unwrap_or("root");
+        let issuer_key = |at: usize| {
+            if at == top {
+                key(1)
+            } else {
+                key(20 + at as u8)
+            }
+        };
+        // One CRL each, made once.
+        let plain: Vec<_> = (0..=top)
+            .map(|at| crl(issuer(at), &issuer_key(at), current()))
+            .collect();
+        for limits in [false, true] {
+            for respelled in core::iter::once(None).chain((0..=top).map(Some)) {
+                let mut path: Vec<_> = (0..=top)
+                    .map(|at| {
+                        let name = match respelled == Some(at) {
+                            true => issuer(at).to_ascii_lowercase().replace("root", "ROOT"),
+                            false => String::from(issuer(at)),
+                        };
+                        let made = match at {
+                            0 => certificate("signer", 10, &key(3), &name, &issuer_key(0), false),
+                            _ => certificate(
+                                cas[at - 1],
+                                10 + at as u32,
+                                &issuer_key(at - 1),
+                                &name,
+                                &issuer_key(at),
+                                true,
+                            ),
+                        };
+                        match limits && at == limited_at {
+                            true => limited(&made, &issuer_key(at), limit),
+                            false => made,
+                        }
+                    })
+                    .collect();
+                let kinds = [Own::Released, Own::Encoding, Own::AnotherKey, Own::Scope];
+                let owns = (0..=top).flat_map(|at| kinds.map(|own| Some((at, own))));
+                for own in core::iter::once(None).chain(owns) {
+                    let mut case = chain(current(), current());
+                    case.crls = plain.clone();
+                    case.chosen = (0..=top).collect();
+                    case.names_issuer = true;
+                    let made = path.clone();
+                    if let Some((at, own)) = own {
+                        let of = |content| crl(issuer(at), &issuer_key(at), content);
+                        case.crls[at] = match own {
+                            Own::Released => of(Crl {
+                                released: vec![10 + at as u32],
+                                ..current()
+                            }),
+                            Own::Encoding => reissued_printable(&plain[at], &issuer_key(at)),
+                            Own::AnotherKey => {
+                                case.by_another_key = vec![(at, another.clone())];
+                                crl(issuer(at), &key(9), current())
+                            }
+                            Own::Scope => {
+                                path[at] =
+                                    with_points(&made[at], point_named(&point), &issuer_key(at));
+                                of(partition(&point, &[]))
+                            }
+                        };
+                    }
+                    case.signer = path[0].clone();
+                    case.intermediates = path[1..].to_vec();
+                    path = made;
+                    assert_eq!(
+                        case.confirm(false),
+                        None,
+                        "{cas:?}, limits {limits}, respelled {respelled:?}, {own:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// PATH-004, PATH-037: of an issuer past webpki's path length and a respelled
+/// one, webpki stops at the lower on the path, and at the path length when the
+/// two are one.
+#[cfg(feature = "std")]
+#[test]
+fn an_issuer_past_webpkis_path_length_and_a_respelled_one_are_predicted_by_the_lower() {
+    let mut one = renewed_under_path_length(current());
+    let old = certificate("CA", 21, &key(4), "ROOT", &key(1), true);
+    one.intermediates[1] = limited(&old, &key(1), 0);
+    let mut below = renewed_under_path_length(current());
+    below.signer = certificate("signer", 30, &key(3), "ca", &key(2), false);
+    for (case, confirmed, path_length) in [(one, 2, 1), (below, 0, 0)] {
+        let counts = counted(&case, false);
+        assert_eq!(
+            (counts.confirmed, counts.path_length),
+            (confirmed, path_length)
+        );
+    }
+}
+
+/// PATH-004: webpki stops before it judges that issuer, so the scope of its
+/// CRL is proved here: a partition for another point is caught.
+#[test]
+fn an_issuer_past_webpkis_path_length_with_a_partition_for_another_point_is_caught() {
+    let case = renewed_under_path_length(partition(&uri("other.crl"), &[]));
+    unproved(&case, 2, Some(PredictedDifference::PathLength));
 }
 
 /// CRL-T135: webpki stops before it judges a certificate under a respelled

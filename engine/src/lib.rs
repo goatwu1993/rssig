@@ -159,6 +159,10 @@ pub struct RevocationCrosscheckCounts {
     /// the subject of the certificate above it (PATH-037), where webpki,
     /// which finds an issuer by its exact bytes, found none, as predicted.
     pub issuer_name_spelling: usize,
+    /// Certificates at or above an issuer whose pathLenConstraint webpki finds
+    /// exceeded by self-issued issuers, which rssig exempts (PATH-004), as
+    /// predicted.
+    pub path_length: usize,
     /// Certificates decided by a partition whose scope rssig matches by a
     /// name webpki does not compare (CRL-010, CRL-009), where webpki found no
     /// authoritative CRL, as predicted.
@@ -180,7 +184,8 @@ pub struct RevocationCrosscheckCounts {
     /// Of `paths`, those rssig rejects for issuers of one name with keys their
     /// CRLs do not tell apart, where webpki cannot pair the CRLs (a predicted
     /// difference, a scoped CRL, or no two such issuers written in the same
-    /// bytes) and so shows no failure.
+    /// bytes) and so shows no failure, or ends in a failure of another path
+    /// that outranks the CRL's.
     pub unconfirmed_rejections: usize,
 }
 
