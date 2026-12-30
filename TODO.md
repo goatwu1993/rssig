@@ -70,7 +70,7 @@ that.
 |---|---|---|
 | `CRL` | `CRL-T159` | CRL-T158 fix: Decide whether CRL-061, CRL-008 and CRL-053 compare names as OpenSSL does (owner decision) |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
-| `PATH` | `PATH-T083` | PATH-T082 fix: Process URI name constraints |
+| `PATH` | `PATH-T085` | PATH-T084 fix: Decide a certificate whose issuer name is empty |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
 | `CMS` | `CMS-T026` | CMS-T025 test: Give the specification's cases paths that do not name the checkout |
 | `ALG` | `ALG-T018` | ALG-T017 feat: Decide which digests and signature algorithms of both references to accept |
@@ -208,18 +208,16 @@ that.
   `path_error` asks whether any candidate's rejection is `LacksCertSign`
   (once a shared flag), so a later unknown-issuer failure is reported as
   `invalid_key_usage`. This changes PATH-035's rule.
-- [ ] **PATH-T034** fix: Decide the RFC 5280 certificate rules webpki does not enforce on a signer or intermediate.
-  A serial number of zero, a noncritical subjectAltName beside an empty
-  subject, a dNSName with an underscore or holding an IP address, and a non-CA leaf asserting
-  keyCertSign are all accepted. x509-limbo `rfc5280::serial::zero`,
-  `rfc5280::san::noncritical-with-empty-subject`, `rfc5280::san::underscore-dns`,
-  `rfc5280::san::ip-in-dns` (an IP address as a dNSName),
-  `rfc5280::leaf-ku-keycertsign` ([limbo triage](docs/limbo.md#fail-open)).
-  Where: `engine/src/trust/rssig_path/cert.rs`, `Cert::read_with`; `engine/src/trust/rssig_path/names.rs`, `valid_dns`.
 - [ ] **PATH-T035** fix: Decide whether a signer that lists anyExtendedKeyUsage beside the required usage is accepted.
   PATH-007 requires the usage listed explicitly and says nothing of anyExtendedKeyUsage beside it; rssig and webpki
   accept. x509-limbo `webpki::eku::ee-anyeku` ([limbo triage](docs/limbo.md#fail-open)). Also pin with a test that a
   signer listing it alone is refused, for an Authenticode format and for RDP.
+- [ ] **PATH-T083** fix: Follow the references' defaults in PATH-023, PATH-036 and PATH-039 (owner decision).
+  Each refuses what OpenSSL's default and Bouncy Castle mostly accept. On PATH-046 the owner said "do what openssl and
+  bc do( previous decision can be wrong" (PR #514): list each reference's default per rule, and ask, as it accepts more.
+- [ ] **PATH-T084** fix: Decide a certificate whose issuer name is empty.
+  Its path verifies, and no entry says so. RFC 5280 section 4.1.2.4 forbids it; Bouncy Castle does not parse it
+  (`TBSCertificate.java`), and OpenSSL refuses it only in its strict check. Mind the budget effect of a refusal.
 - [ ] **PATH-T036** fix: Exempt a self-issued certificate from pathLenConstraint and name constraints, and process directoryName constraints.
   Owner decision (PR #375): "Exempt from both (Recommended)" and, for directoryName, "Names, emails, URIs (Recommended)" (2026-12-23); the first
   changes the rules of PATH-004 and PATH-005 (Decided). URIs are PATH-T082's. Detail in [path-t036.md](docs/tasks/path-t036.md).

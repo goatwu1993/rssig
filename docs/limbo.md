@@ -170,25 +170,28 @@ webpki accepts every case rssig accepts.
 | `rfc5280::nc::not-allowed-in-ee-critical` | 1 | Fixed as [PATH-036](path.md#path-036-a-signer-that-carries-name-constraints-fails-the-path) (PATH-T033), as above. |
 | `webpki::nc::intermediate-permitted-excluded-subtrees-both-null` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033): a nameConstraints with neither subtree list fails the path (`empty_name_constraints`). |
 | `webpki::nc::intermediate-permitted-excluded-subtrees-both-empty-sequences` | 1 | Fixed as [PATH-023](path.md#path-023-a-name-constraint-outside-rfc-5280s-syntax-fails-the-path) (PATH-T033), as the empty lists above. |
-| `rfc5280::serial::zero` | 4 | PATH-T034. |
-| `rfc5280::san::noncritical-with-empty-subject` | 4 | PATH-T034. |
-| `rfc5280::san::underscore-dns` | 4 | PATH-T034. |
-| `rfc5280::leaf-ku-keycertsign` | 4 | PATH-T034. |
+| `rfc5280::serial::zero` | 2 | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields): a serial number is any INTEGER; RFC 5280 section 4.1.2.2 has users handle a zero one gracefully, and neither OpenSSL nor Bouncy Castle refuses it. |
+| `rfc5280::san::noncritical-with-empty-subject` | 2 | [PATH-047](path.md#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint): marking it critical is the CA's duty towards verifiers that do not read it; OpenSSL removed its check as a mistake. |
+| `rfc5280::san::underscore-dns` | 2 | [PATH-047](path.md#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint): the text of a dNSName fails no path without a dNSName constraint; OpenSSL and Bouncy Castle accept it. |
+| `rfc5280::leaf-ku-keycertsign` | 2 | [PATH-046](path.md#path-046-a-signer-that-asserts-keycertsign-and-is-not-a-ca-verifies): the signer issues nothing, and OpenSSL's default and Bouncy Castle accept it. |
 | `webpki::eku::ee-anyeku` | 4 | PATH-T035. |
 
 The class-1 cases are correct rejects now: two since the 2026-11-29 run,
 seven of this run's list since PATH-T033, which decided its name
 constraint rows (PATH-023, PATH-036), and three since PATH-T032, which
 decided its key-identifier rows (PATH-039). The other 46 of this run's 56
-remain: 23 in class 2, 18 in class 3 and 5 in class 4; the four in class 2
-since this run were class 4 until a task decided them: `crl::crlnumber-missing`
+remain: 27 in class 2, 18 in class 3 and 1 in class 4; eight in class 2
+were class 4 until a task decided them: `rfc5280::serial::zero` as PATH-017,
+`rfc5280::leaf-ku-keycertsign` as PATH-046,
+`rfc5280::san::noncritical-with-empty-subject` and
+`rfc5280::san::underscore-dns` as PATH-047 (PATH-T034), `crl::crlnumber-missing`
 as CRL-063 (CRL-T090), `crl::structure::crl-duplicate-revoked-serial` as
 CRL-064 (CRL-T091), and `webpki::forbidden-rsa-not-divisible-by-8-in-root`
 and `webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf` as ALG-006
 (ALG-T004).
 
-None of the class-4 cases is judged a security-relevant fail-open for code
-signing: each is a certificate that breaks an issuance rule while its
+The class-4 case is not judged a security-relevant fail-open for code
+signing: it is a certificate that breaks an issuance rule while its
 signatures, path and revocation listing are otherwise sound. No CRL case is
 left in class 4.
 
@@ -204,7 +207,7 @@ and nothing else; classes 2 to 4 are as above.
 | Case | Class | Reason |
 | --- | --- | --- |
 | `pathological::nc-dos-3` | 2 | PATH-005: a subject name is not a DNS identity, so the root's 2,048 name constraints are never compared with the leaf's 2,048 subject attributes and the quadratic work limbo guards against does not happen (limbo calls the chain "technically valid"). webpki accepts the path and rejects only the peer name. |
-| `rfc5280::san::ip-in-dns` | 4 | PATH-T034: an IP address written as a dNSName, the sibling of `rfc5280::san::underscore-dns`. webpki accepts the path. |
+| `rfc5280::san::ip-in-dns` | 2 | [PATH-047](path.md#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint), as `rfc5280::san::underscore-dns` above: an IP address written as a dNSName. webpki accepts the path. |
 | `webpki::san::no-san` | 3 | A CABF TLS rule (a subscriber certificate must have a subjectAltName); a code-signing certificate needs none, and `path-007-good-ca-good-eku` accepts a leaf (`path-leaf.der`) without one. |
 | `webpki::san::public-suffix-wildcard-san` | 3 | A wildcard's reach matters only to hostname matching, as for `webpki::san::public-suffix-multi-label-wildcard-san` above. |
 | `webpki::san::san-wildcard-only` | 3 | As above: a wildcard dNSName, a CABF issuance rule for hostnames. |

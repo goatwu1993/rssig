@@ -13,8 +13,7 @@ right is asked of two independent corpora, each run through both builders:
 [x509-limbo](limbo.md) and [NIST PKITS](pkits.md) (PATH-T038). Neither run
 found a difference between the builders. PKITS found where both depart from
 RFC 5280: issuers found by exact names only (PATH-037 now finds them by
-OpenSSL's name comparison), no time before 1970 (PATH-T041), and the departures already listed here (PATH-T034,
-PATH-T036, and the unique identifiers, which PATH-045 now reads). It found no path accepted that it rejects: with rssig's policy
+OpenSSL's name comparison), no time before 1970 (PATH-T041), and the departures already listed here (PATH-T036, and the unique identifiers, which PATH-045 now reads). It found no path accepted that it rejects: with rssig's policy
 processing (PATH-027) and without the name forms rssig does not process, the
 results PKITS gives such an application are rssig's.
 
@@ -22,7 +21,7 @@ The builder is rssig's own code. It is organised around RFC 5280 section 6.1
 and rssig's rules, and matches webpki 0.103.16 exactly, including where
 webpki departs from RFC 5280: the switch changed no result. Each departure
 that a later task decides is marked in the code with that task's ID
-(PATH-T034, PATH-T036). Some rules depart
+(PATH-T036). Some rules depart
 from webpki on purpose, each a [predicted difference](glossary.md) of the
 path differential and a variant of its `PredictedDifference`. Two read a
 certificate otherwise: a unique identifier is read and ignored (PATH-045),
@@ -105,8 +104,8 @@ of what `TrustStore::verify` hands the builder), has a good and a bad unit test 
 | No value is 65,535 octets or longer: a certificate's content holds at most 65,534 octets | [PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it) | `der.rs`, `TWO_BYTE_DER_SIZE` |
 | A certificate is SEQUENCE { tbsCertificate SEQUENCE, signatureAlgorithm SEQUENCE, signature BIT STRING with no unused bits }, with nothing after it | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | `cert.rs`, `Cert::from_input`; `signed_data.rs`, `SignedData::from_der`; `der.rs`, `bit_string_with_no_unused_bits` |
 | A certificate's signature is verified over its tbsCertificate bytes as given, never over a re-encoding | [PATH-032](path.md#path-032-a-certificates-signature-is-verified-over-the-tbscertificate-bytes-the-file-holds) | `signed_data.rs`, `SignedData::from_der` (`data` is the TBSCertificate's whole encoding as read) |
-| Only version 3 is read (`UnsupportedCertVersion`) | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T034) | `cert.rs`, `version3` |
-| The serial number is any INTEGER | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) (PATH-T034) | `cert.rs`, `lenient_certificate_serial_number` |
+| Only version 3 is read (`UnsupportedCertVersion`) | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | `cert.rs`, `version3` |
+| The serial number is any INTEGER | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | `cert.rs`, `lenient_certificate_serial_number` |
 | The TBSCertificate's signature algorithm equals the outer one, octet for octet | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields) | `cert.rs`, `Cert::from_input` (`SignatureAlgorithmMismatch`) |
 | issuer, validity, subject and subjectPublicKeyInfo are each a SEQUENCE; only unique identifiers, read and ignored, and `[3]` extensions may follow | [PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields), [PATH-045](path.md#path-045-a-unique-identifier-in-a-certificate-or-root-is-read-and-ignored) | `cert.rs`, `Cert::from_input` (which refuses a unique identifier: a predicted difference) |
 | Each extension is SEQUENCE { OID, BOOLEAN DEFAULT FALSE (0x00 or 0xff), OCTET STRING }; an empty list is read | [PATH-018](path.md#path-018-an-extension-is-read-with-an-explicit-false-as-not-critical) | `x509.rs`, `Extension::from_der`; `der.rs`, `bool::from_der`, `nested_of_mut` |

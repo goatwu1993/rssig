@@ -54491,6 +54491,250 @@
       }
     },
     {
+      "id": "path-046-good-leaf-cert-sign",
+      "input": "good-path-leaf-cert-sign.exe",
+      "decision": "PATH-046",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-046-good-tsa-cert-sign",
+      "input": "tsa-cert-sign.exe",
+      "decision": "PATH-046",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true,
+                  "timestamp": {
+                    "kind": "rfc3161",
+                    "signing_time": 1800000000
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-017-good-leaf-serial-zero",
+      "input": "good-path-leaf-serial-zero.exe",
+      "decision": "PATH-017",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-047-good-leaf-san-no-subject",
+      "input": "good-path-leaf-san-no-subject.exe",
+      "decision": "PATH-047",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-047-good-leaf-san-underscore",
+      "input": "good-path-leaf-san-underscore.exe",
+      "decision": "PATH-047",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "path-047-good-leaf-san-ip-as-dns",
+      "input": "good-path-leaf-san-ip-as-dns.exe",
+      "decision": "PATH-047",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/path-root.der",
+        "--time",
+        "1800000000",
+        "--crl",
+        "fixtures/path-root.crl",
+        "--crl",
+        "fixtures/path-issuer.crl",
+        "--crl",
+        "fixtures/path-upper.crl",
+        "--crl",
+        "fixtures/path-other-root.crl"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": true
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "path-045-good-unique-ids-in-signer-and-intermediate",
       "input": "good-path-unique-ids.exe",
       "decision": "PATH-045",

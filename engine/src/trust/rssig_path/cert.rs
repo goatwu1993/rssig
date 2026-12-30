@@ -121,7 +121,7 @@ const POLICY_EXTENSIONS: [u8; 4] = [32, 33, 36, 54];
 ///
 /// Each predicted difference is a rule rssig decided against webpki's,
 /// named here with its entry and in the differential's
-/// `PredictedDifference`; a later one (PATH-T034 to PATH-T037, PATH-T041)
+/// `PredictedDifference`; a later one (PATH-T035 to PATH-T037, PATH-T041)
 /// adds its own and is undone in the same place. PATH-037's
 /// (`IssuerNameSpelling`) is undone in the search, which takes names as one
 /// only by their bytes when it reads as webpki does (`Names::class`).
@@ -258,7 +258,7 @@ impl<'a> Cert<'a> {
                 version_3(tbs)?;
                 // The serial number is any INTEGER: webpki reads it leniently
                 // (`lenient_certificate_serial_number`) and path building
-                // never uses it. PATH-T034 decides a serial of zero.
+                // never uses it (PATH-017).
                 tbs.expect(INTEGER)?;
                 let signature = tbs.expect(SEQUENCE)?;
                 if signature != signed.algorithm {

@@ -2458,6 +2458,26 @@ fn a_dns_name_must_be_within_the_permitted_and_outside_the_excluded() {
     .accepts(&[0]);
 }
 
+/// PATH-047: the text of a dNSName counts only under a dNSName constraint,
+/// where an underscore is a letter and an IPv4 address is no name.
+#[test]
+fn a_dns_name_with_an_underscore_or_an_address_is_read_under_a_constraint() {
+    use forge::dns;
+    let ok = [dns("example.com")];
+    for name in ["a_1.example.com", "192.0.2.1", "2001:db8::1"] {
+        let (root, ca, leaf) = basic();
+        let san = forge::san(&[dns(name)]);
+        Chain::new(&leaf.clone().with(san.clone()), &[&ca], &root).accepts(&[0]);
+        Chain::new(&leaf, &[&ca.with(san)], &root).accepts(&[0]);
+    }
+    constrained(Some(&ok), None, &[dns("a_1.example.com")]).accepts(&[0]);
+    constrained(Some(&ok), None, &[dns("a_1.example.org")])
+        .fails(PathError::NameConstraintViolation);
+    for name in ["192.0.2.1", "2001:db8::1"] {
+        constrained(Some(&ok), None, &[dns(name)]).fails(PathError::MalformedDnsIdentifier);
+    }
+}
+
 #[test]
 fn a_malformed_dns_name_or_constraint_fails() {
     let dns = forge::dns;

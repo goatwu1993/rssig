@@ -127,7 +127,7 @@ Nothing was built or run.
 
   rssig accepts a leaf with no keyUsage (`path-008-good-leaf-no-ku`) and a noncritical one.
   Bouncy Castle does not check a leaf's keyUsage. So the references differ and the entry
-  records no choice. A leaf asserting keyCertSign is tracked by PATH-T034. The intermediate
+  records no choice. A leaf asserting keyCertSign is PATH-046's. The intermediate
   rule (keyCertSign when keyUsage is present) agrees with both references:
   - OpenSSL: `check_ca` with `ku_reject`, `v3_purp.c:928-932`;
   - Bouncy Castle: `prepareNextCertN`, `RFC3280CertPathUtilities.java:2023-2042`.
