@@ -39,6 +39,7 @@ use super::names::{CanonicalName, NameKey};
 use super::path::{
     AcceptedPath, CandidatePath, Decisive, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
+use crate::domain::VerificationError;
 use crate::early_time::{is_after, not_after, not_before};
 #[cfg(test)]
 use crate::verify::budget::Tally;
@@ -171,7 +172,9 @@ impl PathBuilder for Rssig {
     type Anchors<'a> = Vec<Anchor<'a>>;
     type Candidates<'a> = Candidates<'a>;
 
-    fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
+    fn signer<'a>(
+        der: &'a CertificateDer<'a>,
+    ) -> core::result::Result<Self::Signer<'a>, VerificationError> {
         Cert::read(der.as_ref()).map_err(|e| e.signer_error())
     }
 
@@ -218,7 +221,9 @@ impl PathBuilder for Prediction {
     type Anchors<'a> = Vec<Anchor<'a>>;
     type Candidates<'a> = Candidates<'a>;
 
-    fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
+    fn signer<'a>(
+        der: &'a CertificateDer<'a>,
+    ) -> core::result::Result<Self::Signer<'a>, VerificationError> {
         Cert::read_as(der.as_ref(), Reading::Webpki).map_err(|e| e.signer_error())
     }
 

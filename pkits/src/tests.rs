@@ -530,26 +530,6 @@ fn a_rejection_is_named_by_its_code_and_reason() {
         let error = VerificationError::new(ErrorCode::InvalidKeyUsage, stage, "lacks a usage");
         assert_eq!(error_key(&error), key);
     }
-    // A signer neither builder reads is untyped: its words say which.
-    for (words, key) in [
-        (
-            "trailing data after a certificate's extensions",
-            "certificate_chain_invalid:trailing_data",
-        ),
-        (
-            "a certificate is not valid DER",
-            "certificate_chain_invalid:bad_der",
-        ),
-        (
-            "a certificate has a time that is not valid",
-            "certificate_chain_invalid",
-        ),
-    ] {
-        assert_eq!(
-            error_key(&chain(&format!("invalid signer certificate: {words}"))),
-            key
-        );
-    }
     assert_eq!(
         error_key(&VerificationError::new(
             ErrorCode::UntrustedRoot,
@@ -820,27 +800,24 @@ fn the_differential_panics_with_the_message_the_harness_looks_for() {
 }
 
 /// `error_key` reads a builder's failure from `details.failure`, which both
-/// builders' reports write, and a signer neither reads, which has none, from
-/// its words: the strings here are the ones there.
+/// builders' reports write, and a signer neither reads is told by its prefix:
+/// the strings here are the ones there.
 #[test]
 fn the_builders_failure_is_read_from_the_details_the_engine_writes() {
     let source = read("engine/src/trust/rssig_path/error.rs");
     assert!(source.contains("\"failure\": self.failure()"));
     let source = read("engine/src/trust/webpki_path.rs");
     assert!(source.contains("json!({ \"failure\": name })"));
-    // A signer neither builder reads has the same words from both.
+    // A signer neither builder reads has the same prefix from both.
     for file in [
         "engine/src/trust/webpki_path.rs",
         "engine/src/trust/rssig_path/error.rs",
     ] {
         assert!(
-            read(file).contains(&format!("anyhow::anyhow!(\"{SIGNER_MESSAGE}{{}}\"")),
+            read(file).contains(&format!("\"{}\"", SIGNER_MESSAGE.trim_end_matches(": "))),
             "{file}"
         );
     }
-    let source = read("engine/src/trust/rssig_path/error.rs");
-    assert!(source.contains("\"a certificate is not valid DER\""));
-    assert!(source.contains("\"trailing data after {}\""));
 }
 
 /// The proof that a run ran with the path differential: a search that was

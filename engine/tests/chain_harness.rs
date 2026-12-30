@@ -135,13 +135,13 @@ fn verification_policy_takes_no_peer_name_and_no_depth() {
     assert!(matches!(signatures, SignaturePolicy::All));
 }
 
-/// An untyped failure of the trust step is `certificate_chain_invalid`, as
-/// the Authenticode verifier tags it, not the harness's own decode error.
+/// PATH-016: a signer the path builder does not read is its typed failure, as
+/// for a signed file, not the harness's own decode error.
 /// `path-leaf.der` with its outer signature algorithm changed to
 /// ecdsa-with-SHA384 still decodes (x509-cert does not compare the two
-/// algorithms) and passes the signer checks, but webpki will not parse it.
+/// algorithms) and passes the signer checks, but the builder does not read it.
 #[test]
-fn an_untyped_trust_failure_is_tagged_as_a_signed_files_is() {
+fn a_signer_the_builder_does_not_read_fails_as_a_signed_files_does() {
     let mut leaf = fixture("path-leaf.der");
     let sha256 = [0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
     let outer = leaf
@@ -154,6 +154,7 @@ fn an_untyped_trust_failure_is_tagged_as_a_signed_files_is() {
     let error = verify_chain(&store(), &leaf, &[&ca], Usage::CodeSigning, NOW, false).unwrap_err();
     assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
     assert_eq!(error.stage, rssig_engine::domain::Stage::CertificateChain);
+    assert_eq!(error.details()["failure"], "signature_algorithm_mismatch");
 }
 
 /// Every certificate embedded in `file`: each run of octets that decodes as

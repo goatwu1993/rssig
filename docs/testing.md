@@ -860,8 +860,8 @@ accepted or refused. In `TrustStore::verify`, rssig's builder builds the
 path and its result is the one used. The differential:
 
 1. before the search, reads the signer and the configured roots with webpki
-   too, and compares Ok or the error text with rssig's builder's (a
-   difference panics before the search);
+   too, and compares Ok, or the signer's whole report and a root's error
+   text, with rssig's builder's (a difference panics before the search);
 2. during rssig's builder's search, records each candidate path it offered
    rssig's check and the verdict the check gave it;
 3. after it, runs webpki on the same input, replaying those verdicts instead

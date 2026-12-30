@@ -517,24 +517,27 @@ impl PathError {
         }
     }
 
-    /// The error of a signer that does not read: untyped, with the failure in
-    /// words, as before LIB-T021. The caller's tag gives its code and stage
-    /// (`certificate_chain_invalid` for the file's signer, `invalid_timestamp`
-    /// for a timestamp's), so it must not be a `VerificationError`
-    /// (`a_signer_that_does_not_read_is_left_to_the_callers_tag`).
-    pub(crate) fn signer_error(&self) -> anyhow::Error {
-        anyhow::anyhow!("invalid signer certificate: {}", self.text())
+    /// The error of a signer that does not read: `report`'s, typed, so a
+    /// caller's tag leaves it alone, with the signer named in its message
+    /// (PATH-016, PATH-026).
+    pub(crate) fn signer_error(&self) -> VerificationError {
+        self.report_after("invalid signer certificate")
     }
 
     /// The report of this failure: code and stage as `webpki_error` gives for
     /// the webpki error it stands for, the failure in words (`text`) and, in
     /// `details`, what varies (LIB-T021, PATH-026).
     pub(crate) fn report(&self) -> VerificationError {
+        self.report_after("certificate chain validation failed")
+    }
+
+    /// `report`, with `prefix` before the failure in words.
+    fn report_after(&self, prefix: &str) -> VerificationError {
         if matches!(
             self,
             Self::IntermediateExtensions | Self::PolicyRejected | Self::ChainCarriesEku
         ) {
-            return Self::UnknownIssuer.report();
+            return Self::UnknownIssuer.report_after(prefix);
         }
         let (code, stage, details) = match self {
             Self::CertExpired { time, not_after } => (
@@ -587,11 +590,7 @@ impl PathError {
                 json!({"failure": self.failure()}),
             ),
         };
-        let report = VerificationError::new(
-            code,
-            stage,
-            format!("certificate chain validation failed: {}", self.text()),
-        );
+        let report = VerificationError::new(code, stage, format!("{prefix}: {}", self.text()));
         let serde_json::Value::Object(map) = details else {
             return report;
         };

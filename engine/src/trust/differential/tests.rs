@@ -2,6 +2,7 @@
 //! PATH-T029): it panics on each kind of difference the second builder could
 //! have from rssig's, the one production uses. Each planted builder is webpki, changed in one way.
 use super::*;
+use crate::domain::{ErrorCode, Stage};
 use crate::trust::path::Decisive;
 use crate::trust::rssig_path::tests::forge::{self, Cert as Forged, NOW};
 use crate::trust::rssig_path::{PathError, Rssig};
@@ -155,7 +156,9 @@ macro_rules! planted {
             type Signer<'a> = <Webpki as PathBuilder>::Signer<'a>;
             type Anchors<'a> = <Webpki as PathBuilder>::Anchors<'a>;
             type Candidates<'a> = <Webpki as PathBuilder>::Candidates<'a>;
-            fn signer<'a>(der: &'a CertificateDer<'a>) -> anyhow::Result<Self::Signer<'a>> {
+            fn signer<'a>(
+                der: &'a CertificateDer<'a>,
+            ) -> Result<Self::Signer<'a>, VerificationError> {
                 Webpki::signer(der)
             }
             fn anchors<'a>(
@@ -424,8 +427,14 @@ fn a_builder_that_reads_the_signer_or_a_root_otherwise_differs() {
         type Signer<'a> = ();
         type Anchors<'a> = ();
         type Candidates<'a> = ();
-        fn signer<'a>(_: &'a CertificateDer<'a>) -> anyhow::Result<()> {
-            anyhow::bail!("refused")
+        fn signer<'a>(_: &'a CertificateDer<'a>) -> Result<(), VerificationError> {
+            // What the others report of octets that are no certificate, but
+            // for its details.
+            Err(VerificationError::new(
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                "invalid signer certificate: trailing data after a certificate's signed part",
+            ))
         }
         fn anchors(_: &[CertificateDer<'static>]) -> anyhow::Result<()> {
             anyhow::bail!("refused")
@@ -464,7 +473,7 @@ fn a_builder_that_reads_the_signer_or_a_root_otherwise_differs() {
     );
     assert_difference(
         panic_of(|| compare_signer::<Strict, _>(&junk, &Rssig::signer(&junk))),
-        "webpki Err(refused)",
+        "\"structure\":\"signed_data\"",
     );
     // A root being loaded: read alike, refused alike, or a difference.
     let read = crate::trust::rssig_path::read_anchor;

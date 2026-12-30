@@ -56389,13 +56389,54 @@
               "ok": false,
               "error": {
                 "code": "certificate_chain_invalid",
-                "stage": "certificate_chain"
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "bad_der",
+                  "required_eku": "1.3.6.1.5.5.7.3.3"
+                }
               }
             }
           ]
         },
         "contains": {
           "/results/0/error/message": "a certificate is not valid DER"
+        }
+      }
+    },
+    {
+      "id": "path-045-bad-tsa-unique-id-unused-bits",
+      "input": "tsa-unique-id-unused-bits.exe",
+      "decision": "PATH-045",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "certificate_chain_invalid",
+                "stage": "certificate_chain",
+                "details": {
+                  "failure": "bad_der",
+                  "required_eku": "1.3.6.1.5.5.7.3.8"
+                }
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/results/0/error/message": "invalid signer certificate: a certificate is not valid DER"
         }
       }
     },

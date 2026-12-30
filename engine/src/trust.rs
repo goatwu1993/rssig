@@ -427,7 +427,12 @@ impl TrustStore {
         // Test builds only: webpki must read the signer alike.
         #[cfg(feature = "path-differential")]
         differential::compare_signer::<webpki_path::Webpki, _>(&leaf_der, &signer);
-        let signer = signer?;
+        // Without `lifetime_details`: a failure of the signer alone (TIME-013).
+        let signer = signer.map_err(|error| {
+            error
+                .about(leaf)
+                .detail("required_eku", requirements.eku_oid.to_string())
+        })?;
         // What depends on the store alone is read once for the verification
         // (LIMIT-T029).
         let roots = budget.trust.roots(&self.roots);

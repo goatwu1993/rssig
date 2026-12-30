@@ -33,8 +33,11 @@ pub(super) trait PathBuilder {
     /// The untrusted certificates a path may use as issuers.
     type Candidates<'a>;
     /// Read the signer (DER, as the file holds it: PATH-032); fails for one
-    /// the builder cannot read.
-    fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>>;
+    /// the builder cannot read, with that failure's report (PATH-016), which
+    /// does not name the certificate.
+    fn signer<'a>(
+        der: &'a CertificateDer<'a>,
+    ) -> core::result::Result<Self::Signer<'a>, VerificationError>;
     /// Read the configured roots, in configuration order; fails for one the
     /// builder cannot use as an anchor.
     fn anchors<'a>(roots: &'a [CertificateDer<'static>]) -> Result<Self::Anchors<'a>>;

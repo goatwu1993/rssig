@@ -664,21 +664,8 @@ impl Verdict {
 
 /// The message a signer that no builder reads begins with
 /// (`PathBuilder::signer` in `engine/src/trust/rssig_path/mod.rs` and
-/// `webpki_path.rs`): the engine gives it no typed error, since the caller's
-/// tag decides its code and stage.
+/// `webpki_path.rs`): no search follows one.
 const SIGNER_MESSAGE: &str = "invalid signer certificate: ";
-
-/// The failure a signer's words (`PathError::text`) name, for two of them:
-/// the corpus reaches the first.
-fn signer_failure(words: &str) -> Option<&'static str> {
-    if words == "a certificate is not valid DER" {
-        Some("bad_der")
-    } else if words.starts_with("trailing data after ") {
-        Some("trailing_data")
-    } else {
-        None
-    }
-}
 
 /// A rejection by its stable parts: the error code, then `details.reason`
 /// when the error has one, or else, for `certificate_chain_invalid` from a
@@ -702,14 +689,7 @@ fn error_key(error: &VerificationError) -> String {
             .unwrap_or_else(|| format!("{:?}", error.stage));
         return format!("{code}:{stage}");
     }
-    let failure = match error.details().get("failure").and_then(Value::as_str) {
-        Some(failure) => Some(failure),
-        // A signer neither builder reads has no details: its words say which.
-        None => error
-            .message
-            .strip_prefix(SIGNER_MESSAGE)
-            .and_then(signer_failure),
-    };
+    let failure = error.details().get("failure").and_then(Value::as_str);
     match failure {
         Some(failure) if code == "certificate_chain_invalid" => format!("{code}:{failure}"),
         _ => code,

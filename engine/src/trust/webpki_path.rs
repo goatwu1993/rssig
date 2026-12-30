@@ -43,9 +43,14 @@ use serde_json::{Value, json};
 /// eight bits per octet ([`true_oid`] undoes it), and the algorithm
 /// identifier octets, which are the same octets in both.
 pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
+    reported("certificate chain validation failed", error)
+}
+
+/// The code, stage, words and details of webpki's error.
+fn parts(error: webpki::Error) -> (ErrorCode, Stage, String, Value) {
     use webpki::Error as W;
     let failure = |name: &str| json!({ "failure": name });
-    let (code, stage, text, details) = match &error {
+    match &error {
         W::BadDer => (
             ErrorCode::CertificateChainInvalid,
             Stage::CertificateChain,
@@ -329,12 +334,13 @@ pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
             )
         }
         other => unmapped(other),
-    };
-    let result = VerificationError::new(
-        code,
-        stage,
-        format!("certificate chain validation failed: {text}"),
-    );
+    }
+}
+
+/// The report of webpki's error, with `prefix` before its words.
+fn reported(prefix: &str, error: webpki::Error) -> VerificationError {
+    let (code, stage, text, details) = parts(error);
+    let result = VerificationError::new(code, stage, format!("{prefix}: {text}"));
     let Value::Object(map) = details else {
         return result;
     };
@@ -342,20 +348,16 @@ pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
         .fold(result, |result, (key, value)| result.detail(&key, value))
 }
 
-/// webpki's error in words, as `webpki_error` writes it without the prefix: a
-/// signer or an anchor that does not read.
+/// webpki's error in words, as `webpki_error` writes it without the prefix: an
+/// anchor that does not read.
 fn webpki_text(error: webpki::Error) -> String {
-    let message = webpki_error(error).message;
-    match message.strip_prefix("certificate chain validation failed: ") {
-        Some(text) => text.to_string(),
-        None => message,
-    }
+    parts(error).2
 }
 
 /// A signer webpki does not read, as rssig's builder reports one
-/// (`PathError::signer_error`): untyped, with `webpki_error`'s words.
-fn webpki_signer_error(error: webpki::Error) -> anyhow::Error {
-    anyhow::anyhow!("invalid signer certificate: {}", webpki_text(error))
+/// (`PathError::signer_error`): `webpki_error`'s report with another prefix.
+fn webpki_signer_error(error: webpki::Error) -> VerificationError {
+    reported("invalid signer certificate", error)
 }
 
 /// A webpki error no rssig failure stands for: the differential panics with
@@ -424,7 +426,9 @@ impl PathBuilder for Webpki {
     type Anchors<'a> = Vec<TrustAnchor<'a>>;
     type Candidates<'a> = &'a [CertificateDer<'a>];
 
-    fn signer<'a>(der: &'a CertificateDer<'a>) -> Result<Self::Signer<'a>> {
+    fn signer<'a>(
+        der: &'a CertificateDer<'a>,
+    ) -> core::result::Result<Self::Signer<'a>, VerificationError> {
         webpki::EndEntityCert::try_from(der).map_err(webpki_signer_error)
     }
 
