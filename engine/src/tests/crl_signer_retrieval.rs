@@ -1943,3 +1943,83 @@ fn a_signer_refused_for_a_name_leaves_the_source_open_for_a_later_file() {
         assert_eq!(said(&pe_of(&signature(1, Whole, &[])), false), later);
     }
 }
+
+/// CRL-033: a source that answers for one certificate with a partition named
+/// after its issuer is still asked about the issuer's other certificates of
+/// the round, and the newest of its CRLs decides, whichever way that goes.
+#[test]
+fn a_partition_named_after_the_issuer_leaves_its_other_certificates_to_ask_about() {
+    const SIGNER: u8 = 10;
+    /// Two certificates of one name and key, both of the root.
+    const ISSUERS: [u8; 2] = [60, 61];
+    /// Answers for the first of the root's certificates it is asked about with
+    /// a partition that lists `lists[0]`, for the next with a newer one.
+    struct Partitions {
+        lists: [&'static [u8]; 2],
+        asked: Vec<u8>,
+    }
+    impl CrlSource for Partitions {
+        fn crls(&mut self, request: &CrlRequest<'_>) -> Result<CrlResponse, CrlSourceError> {
+            let cert = crate::oid::certificate_from_der(request.certificate).unwrap();
+            let serial = cert.tbs_certificate.serial_number.as_bytes()[0];
+            self.asked.push(serial);
+            if serial == SIGNER {
+                let own = crl("X", ISSUERS[0], None);
+                return Ok(CrlResponse::new().with_crl(SourcedCrl::new(own)));
+            }
+            let turn = self.asked.len() - 2;
+            let name = tlv(0xa4, &forge::name("R"));
+            let scope = x509_cert::ext::Extension {
+                extn_id: "2.5.29.28".parse().unwrap(),
+                critical: true,
+                extn_value: ::der::asn1::OctetString::new(seq(&[tlv(0xa0, &tlv(0xa0, &name))]))
+                    .unwrap(),
+            };
+            let partition = crl_under(&forge::name("R"), ROOT, vec![naming(ROOT), scope], |tbs| {
+                tbs.this_update = tm(NOW - [50, 40][turn]);
+                let listed = self.lists[turn].iter();
+                let listed = listed.map(|serial| x509_cert::crl::RevokedCert {
+                    serial_number: SerialNumber::from(*serial),
+                    revocation_date: tm(NOW - 100),
+                    crl_entry_extensions: None,
+                });
+                let listed: Vec<_> = listed.collect();
+                tbs.revoked_certificates = (!listed.is_empty()).then_some(listed);
+            });
+            Ok(CrlResponse::new().with_crl(SourcedCrl::new(partition)))
+        }
+    }
+    let numbered = |mut cert: Cert, serial| {
+        cert.serial = tlv(2, &[serial]);
+        cert.der()
+    };
+    let der = numbered(Cert::leaf("signer", SIGNER, "X", ISSUERS[0]), SIGNER);
+    let [one, other] = ISSUERS.map(|n| numbered(Cert::ca("X", ISSUERS[0], "R", ROOT), n));
+    let signs = Signs {
+        der: der.clone(),
+        key: SIGNER,
+    };
+    let file = pe_of(&authenticode(&signs, &[der, one, other], &[]));
+    let revoked = Err(ErrorCode::CertificateRevoked);
+    let cases: [([&[u8]; 2], _); 2] = [([&[], &ISSUERS], revoked), ([&ISSUERS, &[]], Ok(()))];
+    for (lists, expected) in cases {
+        let mut store = TrustStore::default();
+        store
+            .add_roots(&Cert::ca("R", ROOT, "R", ROOT).der())
+            .unwrap();
+        let mut source = Partitions {
+            lists,
+            asked: vec![],
+        };
+        let result = retrieve(
+            &file,
+            crate::format::detect(&file, None),
+            &opts(Some(&store), true),
+            &mut source,
+            &Budget::default(),
+        );
+        let result = result.map(|_| ()).map_err(|error| error.code);
+        assert_eq!(source.asked, [SIGNER, ISSUERS[0], ISSUERS[1]], "{lists:?}");
+        assert_eq!(result, expected, "{lists:?}");
+    }
+}
