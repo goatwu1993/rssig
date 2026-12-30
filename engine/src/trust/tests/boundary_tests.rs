@@ -1431,7 +1431,7 @@ fn product_sources() -> Vec<(alloc::string::String, alloc::string::String)> {
 /// with how often: the word with what stands directly before and after it,
 /// blanks and line breaks left out, and the call that follows, so that
 /// `.details.insert(` is one form and `.details.get(` another wherever
-/// rustfmt breaks the line. The insides of strings count, comments do not.
+/// rustfmt breaks the line, and so are `.details().clone(` and `.details().get(`. The insides of strings count, comments do not.
 #[cfg(feature = "std")]
 fn uses_of_details(source: &str) -> alloc::collections::BTreeMap<alloc::string::String, usize> {
     const WORD: &str = "details";
@@ -1457,6 +1457,12 @@ fn uses_of_details(source: &str) -> alloc::collections::BTreeMap<alloc::string::
         form.extend(before.filter(|c| !ident_char(**c)));
         form.push_str(WORD);
         let mut next = ink(end);
+        // The accessor's call is part of the word: what follows it is the use.
+        let close = ink(next + 1);
+        if text.get(next) == Some(&'(') && text.get(close) == Some(&')') {
+            form.push_str("()");
+            next = ink(close + 1);
+        }
         form.extend(text.get(next));
         if text.get(next) == Some(&'.') {
             next = ink(next + 1);
@@ -1493,6 +1499,10 @@ fn every_use_of_details_is_found_in_its_form() {
         ("let map = &e.details;", ".details;"),
         ("let map = e.details.clone();", ".details.clone("),
         ("read(&e.details)", ".details)"),
+        ("e.details().get(\"reason\")", ".details().get("),
+        ("e\n    .details()\n    .clone()", ".details().clone("),
+        ("e.details()[\"crl\"]", ".details()["),
+        ("read(e.details())", ".details())"),
         ("let VerificationError { details, .. } = e;", "{details,"),
         (
             "let VerificationError { code, details: d, .. } = e;",
@@ -1545,8 +1555,14 @@ fn product_code_reads_nothing_out_of_details() {
             "domain.rs",
             &[
                 // The two fields, and an error's without a detail.
-                ("details:", 2),
-                (",details:", 1),
+                (",details:", 2),
+                ("details:", 1),
+                // `VerificationError::details`, for a caller, and the map it lends.
+                ("details(", 1),
+                (".details}", 1),
+                // Moved whole into the error of an aborted run.
+                (".details.extend(", 1),
+                (".details)", 1),
                 // Handed to `record`, by `detail` and by `ask_about`.
                 (".details,", 2),
             ],
@@ -1557,28 +1573,24 @@ fn product_code_reads_nothing_out_of_details() {
                 // A source error's field, and its value without a detail.
                 ("details:", 1),
                 (",details:", 2),
-                // Handed to `record`, by a source error's `detail` and for
-                // each detail of the source's.
-                (".details,", 2),
-                (".details{", 1),
-                // The source's `url`, which is the engine's to set.
-                (".details.remove(", 1),
+                // Handed to `record`, by a source error's `detail`.
+                (".details,", 1),
+                // Each detail of the source's but `url`, which is the engine's
+                // to set.
+                (".details.into_iter(", 1),
                 // The count of the entries that are not listed.
                 (".details.insert(", 1),
-                // Copied whole: into a failure entry, and into the error of
-                // an aborted run.
-                (".details.clone(", 1),
-                (".details.extend(", 1),
-                (".details)", 1),
+                // Copied whole into a failure entry.
+                (".details().clone(", 1),
             ],
         ),
         // A method of a CRL's defect, and its call.
         ("trust/crl_reading.rs", &[("details(", 1)]),
-        ("trust/revocation.rs", &[(".details(", 1)]),
-        // A local of that name, and the map it is copied into.
+        ("trust/revocation.rs", &[(".details())", 1)]),
+        // A local of that name.
         (
             "trust/rssig_path/error.rs",
-            &[(",details)", 1), ("=details{", 1), (".details.extend(", 1)],
+            &[(",details)", 1), ("=detailse", 1)],
         ),
     ];
     let mut scanned = 0;
@@ -1588,7 +1600,8 @@ fn product_code_reads_nothing_out_of_details() {
         scanned += text.len();
         let code = production_texts(&text).1;
         for (gap, count) in crate::asked::Gap::ALL.into_iter().zip(&mut keys) {
-            *count += code.matches(gap.key()).count();
+            let accessor = alloc::format!("fn {}(", gap.key());
+            *count += code.matches(gap.key()).count() - code.matches(&accessor).count();
         }
         let expected = listed.iter().find(|(file, _)| *file == name);
         let expected: alloc::collections::BTreeMap<_, _> = expected
@@ -1603,7 +1616,8 @@ fn product_code_reads_nothing_out_of_details() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     assert!(scanned > 1_000_000, "only {scanned} bytes scanned");
-    // `Gap::key` holds the only spelling of each list's name.
+    // `Gap::key` holds the only spelling of each list's name, but for the
+    // accessor `VerificationError` defines for a caller.
     assert_eq!(keys, [1; crate::asked::Gap::ALL.len()]);
 }
 

@@ -218,7 +218,7 @@ fn countersignature_content_type_is_allowed_only_by_the_option() {
             .into_error();
         assert_eq!(error.code, ErrorCode::InvalidTimestamp);
         assert_eq!(error.stage, Stage::Timestamp);
-        error.details["reason"].as_str().unwrap().to_owned()
+        error.details()["reason"].as_str().unwrap().to_owned()
     };
     assert_eq!(
         reason(data, &default),

@@ -1459,7 +1459,7 @@ fn a_bundle_of_64_members_verifies_below_the_count_of_reports() {
     let store = trust();
     for (fault, members) in [("containers-63", 63), ("containers", 64)] {
         let budget = Budget {
-            reports: Counter::new("reports", members + 1),
+            signatures_and_timestamps: Counter::new("signatures_and_timestamps", members + 1),
             ..Budget::default()
         };
         let report = crate::verify::verify_inner_budget(
@@ -1471,7 +1471,7 @@ fn a_bundle_of_64_members_verifies_below_the_count_of_reports() {
         .unwrap();
         let packages = report.appx.unwrap().bundle_packages.unwrap();
         assert_eq!(packages.len(), members);
-        assert_eq!(budget.reports.used(), members + 1);
+        assert_eq!(budget.signatures_and_timestamps.used(), members + 1);
         assert_eq!(budget.tally.searches.get(), members + 1);
     }
 }

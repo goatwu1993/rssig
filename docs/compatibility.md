@@ -310,7 +310,6 @@ enums, two of which name what only the library gives:
 | `CommandName` | `command` of the root document |
 | `VerifiedFormat` | `format` of a `verify` result |
 | `InspectedFormat` | `format` of a `parse` result |
-| `CrlRole` | `role` of the CRL an error names (`details.crl`, and its `unusable_crl`'s) |
 | `RevocationMethod` | no member of the JSON: the `method` of a path's revocation in the library (`CertificatePath::revocation`) |
 | `DatedRevocationReason` | `reason` of a signature's `revoked_after_signing` warning |
 | `TimestampKind` | `timestamp.kind` of a signature |
@@ -387,7 +386,6 @@ not here or this row lists one it does not write.
 | `CommandName` | `verify`, `parse` |
 | `VerifiedFormat` | `pe_authenticode`, `msi_authenticode`, `cab_authenticode`, `navx_authenticode`, `powershell_authenticode`, `powershell_xml_authenticode`, `vbscript_authenticode`, `jscript_authenticode`, `wsf_authenticode`, `appx_authenticode`, `rdp_signed_settings` |
 | `InspectedFormat` | `pe`, `cms`, `cab`, `navx` |
-| `CrlRole` | `supplied` |
 | `RevocationMethod` | `crl` |
 | `DatedRevocationReason` | `unspecified`, `affiliation_changed`, `superseded`, `cessation_of_operation` |
 | `TimestampKind` | `rfc3161`, `pkcs9_countersignature` |

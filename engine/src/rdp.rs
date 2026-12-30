@@ -138,7 +138,7 @@ pub(crate) fn verify_budget(
         // Every signer is a primary with no nested signatures, so it must
         // verify on its own under either policy (POLICY-012).
         let verified = (|| -> Result<VerifiedSignature> {
-            budget.reports.charge(1)?;
+            budget.signatures_and_timestamps.charge(1)?;
             let signer = at(
                 sd.verify(*si, &content, options.allow_sha1),
                 ErrorCode::InvalidSignature,
@@ -567,8 +567,8 @@ mod tests {
         let expected = CertificateReport::parse(&certificate).sha256;
         let reported = no_accepted_usage(&certificate).expect("USAGES[0] is an OID");
         assert_eq!(reported.code, ErrorCode::InvalidEku);
-        assert_eq!(reported.details["certificate"]["sha256"], expected);
-        assert_eq!(reported.details["required_eku"], "1.3.6.1.5.5.7.3.3");
+        assert_eq!(reported.details()["certificate"]["sha256"], expected);
+        assert_eq!(reported.details()["required_eku"], "1.3.6.1.5.5.7.3.3");
     }
     /// Certificates `a`, `b`, `e` and `u`, which the usages of a signer share.
     fn four() -> [DecodedCertificate; 4] {
@@ -630,7 +630,7 @@ mod tests {
         let details = |e: &anyhow::Error| {
             e.downcast_ref::<VerificationError>()
                 .unwrap()
-                .details
+                .details()
                 .clone()
         };
         // Either order: the revocation is the result, naming the gaps of the
@@ -854,7 +854,7 @@ mod tests {
                 "{name}"
             );
             assert_eq!(
-                chosen.details["certificates_without_crl"],
+                chosen.details()["certificates_without_crl"],
                 serde_json::json!([crate::domain::NamedCertificate::of(&held[0])]),
                 "{name}"
             );
@@ -993,7 +993,7 @@ mod tests {
             Stage::CertificateChain,
         );
         assert_eq!(error.code, ErrorCode::CertificateRevoked);
-        assert!(error.details.contains_key("certificates_without_crl"));
+        assert!(error.details().contains_key("certificates_without_crl"));
         assert_eq!(error.causes, vec!["usage", "outer failure", "x"]);
         // As the public `verify_rdp` boundary converts `at`'s result again:
         // the outer messages survive it (CLI-T004).
@@ -1047,7 +1047,10 @@ mod tests {
         assert_eq!(rank(missing(ErrorCode::CertificateRevoked)), 0);
         // An empty list names nothing to ask: no path passes the path checks.
         let empty = asking(error(ErrorCode::RevocationUnknown), Gap::WithoutCrl, &[]);
-        assert_eq!(empty.details[Gap::WithoutCrl.key()], serde_json::json!([]));
+        assert_eq!(
+            empty.details()[Gap::WithoutCrl.key()],
+            serde_json::json!([])
+        );
         assert_eq!(rank(empty), 0);
         assert_eq!(rank(error(ErrorCode::RevocationUnknown)), 0);
         assert_eq!(rank(error(ErrorCode::CertificateRevoked)), 0);
@@ -1121,7 +1124,7 @@ mod tests {
             .unwrap_err()
             .into_error();
         assert_eq!(error.code, ErrorCode::CrlFetchAborted, "{error:?}");
-        let listed = error.details[Gap::WithoutCrl.key()].as_array().unwrap();
+        let listed = error.details()[Gap::WithoutCrl.key()].as_array().unwrap();
         assert!(!listed.is_empty());
         let (gap, asked) = error.asked().next().unwrap();
         assert_eq!(gap, Gap::WithoutCrl);

@@ -932,7 +932,7 @@ mod tsa_name {
         let error = error.downcast_ref::<VerificationError>()?;
         assert_eq!(error.code, ErrorCode::InvalidTimestamp);
         assert_eq!(error.stage, Stage::Timestamp);
-        error.details["reason"].as_str().map(Into::into)
+        error.details()["reason"].as_str().map(Into::into)
     }
 
     const MISMATCH: Option<&str> = Some("tsa_name_mismatch");

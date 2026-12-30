@@ -637,9 +637,9 @@ fn crl_listing(revoked: bool, expired: bool, others: u32) -> Vec<u8> {
     .to_der()
     .unwrap()
 }
-/// CRL-065: a failure that names a CRL names it by digest and header, so
-/// its report grows with the CRL's own extensions and the entries that list
-/// the certificate, here one, and not with the CRL's other entries. The CLI keeps 64 KiB for
+/// CRL-065: a failure that names a CRL names it by digest, issuer and dates, so
+/// its report grows with the entries that list the certificate, here one, and
+/// not with the CRL's other entries. The CLI keeps 64 KiB for
 /// a failure's report (LIMIT-007), and a CRL in full, its hex alone twice
 /// its DER and its entries more again, passed that from 32 KiB of DER at
 /// most, so the failure was reported as
@@ -658,10 +658,10 @@ fn a_revocation_by_a_large_crl_is_reported_small() {
         .into_error();
     assert_eq!(error.code, crate::domain::ErrorCode::CertificateRevoked);
     assert_eq!(
-        error.details["crl"]["sha256"],
+        error.details()["crl"]["sha256"],
         crate::domain::hex(&crate::crypto::Hash::Sha256.digest(&large))
     );
-    assert_eq!(error.details["crl_entries"].as_array().unwrap().len(), 1);
+    assert_eq!(error.details()["crl_entries"].as_array().unwrap().len(), 1);
     let report = serde_json::to_string(&error).unwrap();
     assert!(report.len() < 8 * 1024, "{}", report.len());
 }
@@ -799,7 +799,7 @@ fn timestamped_pe(legacy: bool, bad_imprint: bool, wrong_eku: bool, time: u64) -
         true,
     )
 }
-/// The `reports` budget (docs/verification-budgets.md), reached with one
+/// The `signatures_and_timestamps` budget (docs/verification-budgets.md), reached with one
 /// SignerInfo per SignedData (CMS-017): a primary signature of
 /// `base_pe(true)` carrying `nested` nested signatures, every one of them the
 /// test publisher's over the same image with a PKCS#9 countersignature by the
@@ -928,7 +928,7 @@ fn timestamped_signatures_verify_below_the_count_of_reports() {
         let file = attach(base_pe(true), &signatures, true);
         assert_eq!(file, fixture);
         let budget = Budget {
-            reports: Counter::new("reports", 66),
+            signatures_and_timestamps: Counter::new("signatures_and_timestamps", 66),
             ..Budget::default()
         };
         let report = crate::verify::verify_inner_budget(
@@ -1557,7 +1557,7 @@ fn write_core_fixtures(out: &mut Generated) {
         "limit-reports-65.exe",
         &attach(base_pe(true), &countersigned_signature(32), true),
     );
-    // LIMIT-003's `reports`: a countersigned primary takes two, and each
+    // LIMIT-003's `signatures_and_timestamps`: a countersigned primary takes two, and each
     // nested signature `any` sets aside whole one, so 62 verify and the 63rd
     // is refused; those of two SignerInfos are CMS-017's.
     for (kind, nested) in [
@@ -1861,7 +1861,7 @@ fn rewording_an_error_keeps_its_detail_and_recorded_cause_in_step() {
     assert!(reworded.causes.is_empty());
     assert_eq!(reworded.code, limit.code);
     assert_eq!(reworded.stage, limit.stage);
-    assert_eq!(reworded.details, limit.details);
+    assert_eq!(reworded.details(), limit.details());
     assert_eq!(reworded.problem.type_uri, limit.problem.type_uri);
     assert_eq!(reworded.problem.title, limit.problem.title);
     // A conversion records the message as the last cause, under the

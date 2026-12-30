@@ -333,8 +333,10 @@ fn crl_052_a_crl_with_a_critical_crl_number_is_unusable() {
     );
     let details = &output.json["results"][0]["error"]["details"];
     assert_eq!(details["reason"], "unknown_critical_extension");
-    assert_eq!(details["crl"]["extensions"][0]["oid"], "2.5.29.20");
-    assert_eq!(details["crl"]["extensions"][0]["critical"], true);
+    assert_eq!(
+        details["crl"]["sha256"],
+        fixture_sha256("crl-root-critical-crl-number.crl")
+    );
     // Treated exactly as an unknown critical extension: the same failure
     // names the same certificates, replaceable, apart from the CRL itself.
     let unknown = run_alone("crl-root-unknown-critical-extension.crl");
@@ -503,7 +505,7 @@ fn crl_from_a_root_whose_key_usage_lacks_crl_sign_is_invalid_key_usage() {
         Some("a CRL's issuer does not have the cRLSign key usage"),
     );
     let details = &output.json["results"][0]["error"]["details"];
-    assert_eq!(details["affected_certificate"], PATH_ISSUER);
+    assert_eq!(details["affected_certificate"]["sha256"], PATH_ISSUER);
     assert_eq!(details["crl"]["sha256"], PATH_ROOT_CRL);
     assert!(details.get("reason").is_none());
 }
@@ -522,7 +524,7 @@ fn crl_from_a_root_whose_key_usage_does_not_decode_is_invalid_key_usage() {
         Some("a CRL's issuer does not have the cRLSign key usage"),
     );
     let details = &output.json["results"][0]["error"]["details"];
-    assert_eq!(details["affected_certificate"], PATH_ISSUER);
+    assert_eq!(details["affected_certificate"]["sha256"], PATH_ISSUER);
     assert_eq!(details["crl"]["sha256"], PATH_ROOT_CRL);
     assert_eq!(details["reason"], "malformed_extension");
     assert_eq!(details["extension"], "2.5.29.15");
@@ -655,7 +657,10 @@ fn crl_from_an_anchor_is_not_used_when_any_root_for_it_forbids_crl_sign() {
             Some("a CRL's issuer does not have the cRLSign key usage"),
         );
         let details = &output.json["results"][0]["error"]["details"];
-        assert_eq!(details["affected_certificate"], PATH_ISSUER, "{roots:?}");
+        assert_eq!(
+            details["affected_certificate"]["sha256"], PATH_ISSUER,
+            "{roots:?}"
+        );
         assert_eq!(details["crl"]["sha256"], PATH_ROOT_CRL, "{roots:?}");
     }
 }
@@ -714,7 +719,10 @@ fn crl_from_a_key_is_not_used_when_a_root_for_it_with_other_name_constraints_for
             Some("a CRL's issuer does not have the cRLSign key usage"),
         );
         let details = &output.json["results"][0]["error"]["details"];
-        assert_eq!(details["affected_certificate"], PATH_ISSUER, "{roots:?}");
+        assert_eq!(
+            details["affected_certificate"]["sha256"], PATH_ISSUER,
+            "{roots:?}"
+        );
     }
 }
 

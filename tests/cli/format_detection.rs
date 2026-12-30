@@ -48,12 +48,12 @@ fn the_text_fixtures_match_no_supported_format() {
         let bytes = fixture_bytes(name);
         let error = rssig_engine::format::detect(&bytes, Some(name)).unwrap_err();
         assert_eq!(error.code, ErrorCode::UnsupportedFormat, "{name}");
-        assert!(error.details.is_empty(), "{name}");
+        assert!(error.details().is_empty(), "{name}");
     }
     let catalog = fixture_bytes("unsupported-format-catalog.cat");
     let error =
         rssig_engine::format::detect(&catalog, Some("unsupported-format-catalog.cat")).unwrap_err();
-    assert_eq!(error.details["recognized_format"], "security_catalog");
+    assert_eq!(error.details()["recognized_format"], "security_catalog");
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn a_security_catalog_is_an_unsupported_format_named_as_a_catalog() {
         let typed = output.failure();
         assert_eq!(typed.code, ErrorCode::UnsupportedFormat);
         assert_eq!(typed.stage, Stage::Input);
-        assert_eq!(typed.details["recognized_format"], "security_catalog");
+        assert_eq!(typed.details()["recognized_format"], "security_catalog");
     }
 }
 
@@ -100,7 +100,7 @@ fn a_trust_list_of_another_usage_is_an_unsupported_format_without_a_name() {
         output.json["results"][0]["error"]["details"],
         serde_json::json!({})
     );
-    assert!(output.failure().details.is_empty());
+    assert!(output.failure().details().is_empty());
     // The fixture is a well-formed CTL whose usage, szOID_ROOT_LIST_SIGNER,
     // is all that keeps it from being named: the same bytes with that usage
     // replaced by szOID_CATALOG_LIST (an OID of the same length) are named.
@@ -121,7 +121,7 @@ fn a_trust_list_of_another_usage_is_an_unsupported_format_without_a_name() {
     let mut swapped = root_list.clone();
     swapped[at..at + usage.len()].copy_from_slice(&catalog_usage);
     let named = rssig_engine::format::detect(&swapped, None).unwrap_err();
-    assert_eq!(named.details["recognized_format"], "security_catalog");
+    assert_eq!(named.details()["recognized_format"], "security_catalog");
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn text_of_no_supported_format_is_an_unsupported_format_without_a_name() {
         let typed = output.failure();
         assert_eq!(typed.code, ErrorCode::UnsupportedFormat);
         assert_eq!(typed.stage, Stage::Input);
-        assert!(typed.details.is_empty());
+        assert!(typed.details().is_empty());
     }
 }
 
@@ -175,8 +175,8 @@ fn over_the_input_limit_the_host_limit_decides_before_detection() {
     let error = output.failure();
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
     assert_eq!(error.stage, Stage::Input);
-    assert_eq!(error.details["resource"], "input_bytes");
-    assert_eq!(error.details["limit"], 24);
+    assert_eq!(error.details()["resource"], "input_bytes");
+    assert_eq!(error.details()["limit"], 24);
     // The fixture is past the limit by one byte and matches no format.
     assert_eq!(fixture_bytes("not-pe.bin").len(), 25);
     let detected = rssig_engine::format::detect(&fixture_bytes("not-pe.bin"), None);

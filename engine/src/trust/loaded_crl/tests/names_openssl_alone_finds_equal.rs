@@ -937,7 +937,7 @@ fn issuers_of_one_name_are_told_apart_by_the_crls_each_reading_chooses() {
         let result = searched(&store, &leaf, &issuers, None, &Budget::default());
         result.map(|_| ()).map_err(|error| {
             let reason = error
-                .details
+                .details()
                 .get("reason")
                 .and_then(|reason| reason.as_str());
             reason.map(String::from)
@@ -1128,7 +1128,7 @@ fn another_key_of_an_issuer_openssl_alone_finds_equal_signs_as_the_issuer() {
         assert_eq!(spent, signatures(&without, &leaf, &issuers));
         let result = searched(&store, &leaf, &issuers, None, &Budget::default());
         result.map(|_| ()).map_err(|error| {
-            let reason = error.details.get("reason").and_then(|r| r.as_str());
+            let reason = error.details().get("reason").and_then(|r| r.as_str());
             (error.code, reason.map(String::from))
         })
     };
@@ -1327,10 +1327,10 @@ fn a_limit_met_in_the_last_judgement_ends_the_verification() {
     assert_eq!(revoked.code, ErrorCode::CertificateRevoked);
     let unfinished = judged(110, false).unwrap_err();
     assert_eq!(unfinished.code, ErrorCode::CertificateChainInvalid);
-    assert_eq!(unfinished.details["failure"], "signature_check_limit");
+    assert_eq!(unfinished.details()["failure"], "signature_check_limit");
     let too_deep = judged(0, true).unwrap_err();
     assert_eq!(too_deep.code, ErrorCode::CertificateChainInvalid);
-    assert_eq!(too_deep.details["failure"], "path_depth_limit");
+    assert_eq!(too_deep.details()["failure"], "path_depth_limit");
     // Or one more signature than a search checks (LIMIT-012), the root's CRL's
     // and those of 1,023 of the issuer's own made in the first.
     let ended = |own: u64| {
@@ -1353,7 +1353,7 @@ fn a_limit_met_in_the_last_judgement_ends_the_verification() {
     assert_eq!(ended(1_022).code, ErrorCode::CertificateRevoked);
     let limited = ended(1_023);
     assert_eq!(limited.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(limited.details["resource"], "crl_signature_checks");
+    assert_eq!(limited.details()["resource"], "crl_signature_checks");
 }
 
 /// A limit of the whole input's met there is reported over the depth limit of a
@@ -1410,5 +1410,5 @@ fn a_crl_signers_depth_limit_does_not_hide_a_limit_of_the_last_judgement() {
     assert!(budget.trust.reads_otherwise());
     let last = searched(&store, &leaf, &certificates, None, &Budget::default()).unwrap_err();
     assert_eq!(last.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(last.details["resource"], "crl_signers");
+    assert_eq!(last.details()["resource"], "crl_signers");
 }

@@ -344,7 +344,7 @@ mod tests {
             assert_ne!(computed, expected);
             let error = mismatch(expected, &computed, hash);
             assert_eq!(error.code, ErrorCode::AppxDigestMismatch);
-            assert_eq!(error.details["component"], "AXPC");
+            assert_eq!(error.details()["component"], "AXPC");
         }
     }
     #[test]
@@ -541,7 +541,7 @@ mod tests {
         let computed = digests(&bad, hash).unwrap().0;
         assert_ne!(computed, expected);
         assert_eq!(
-            mismatch(expected, &computed, hash).details["component"],
+            mismatch(expected, &computed, hash).details()["component"],
             "AXPC"
         );
     }

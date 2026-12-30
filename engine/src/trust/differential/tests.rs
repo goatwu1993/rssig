@@ -261,10 +261,7 @@ planted!(OtherReason, |signer,
                        request,
                        check| {
     Webpki::search(signer, anchors, candidates, request, check).map_err(|mut failure| {
-        failure
-            .report
-            .details
-            .insert("reason".into(), "planted".into());
+        failure.report = failure.report.clone().detail("reason", "planted");
         failure
     })
 });

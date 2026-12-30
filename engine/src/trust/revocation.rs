@@ -183,14 +183,14 @@ pub(super) struct CertificateEvidence {
     pub(super) reads_otherwise: bool,
     /// The CRL the outcome's error is about, if it has one. Its report is
     /// made once, for the error returned ([`reported`]).
-    pub(super) named: Option<NamedCrl>,
+    pub(super) named: Option<CrlPlace>,
     /// The CRLs another certified key of the issuer signed, with that key
     /// (CRL-007).
     pub(super) by_another_key: Vec<(usize, Rc<IssuerKey>)>,
     /// On a good status, the most specific reason a CRL could not be used, and
     /// that CRL: the outcome where the deciding CRL, another key's, is not
     /// used after all (CRL-008).
-    pub(super) unused: Option<(NamedCrl, (u8, VerificationError))>,
+    pub(super) unused: Option<(CrlPlace, (u8, VerificationError))>,
 }
 
 impl CertificateEvidence {
@@ -206,7 +206,7 @@ impl CertificateEvidence {
 
 /// The CRL a rejected path's evidence names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct NamedCrl {
+pub(super) struct CrlPlace {
     /// Its index among the loaded CRLs.
     pub(super) index: usize,
     /// The entries that list a revoked certificate, by their place in the
@@ -478,7 +478,7 @@ pub(super) fn evaluate_crls(
                     if revoked && !openssl_only && !for_others() {
                         fail(index, REPLACEABLE, &|| {
                             revocation_error(
-                                &sha256,
+                                cert,
                                 ErrorCode::InvalidCrl,
                                 "the certificate whose key signed the CRL, or one on its path, \
                                  is revoked",
@@ -548,7 +548,7 @@ pub(super) fn evaluate_crls(
             Ok(Some(false)) => {
                 unjudged_listing |= crl.lists(serial);
                 fail(index, FORGED, &|| {
-                    reported_revocation_error(&sha256, RevocationFailure::InvalidCrlSignature)
+                    reported_revocation_error(cert, RevocationFailure::InvalidCrlSignature)
                 });
                 continue;
             }
@@ -558,7 +558,7 @@ pub(super) fn evaluate_crls(
                 own_unread |= crl.lists(serial);
                 fail(index, UNUSABLE, &|| {
                     revocation_error(
-                        &sha256,
+                        cert,
                         ErrorCode::InvalidCrl,
                         "CRL signature algorithm is unsupported",
                     )
@@ -635,8 +635,7 @@ pub(super) fn evaluate_crls(
         // (`crl_signer.rs`).
         if !another_key && !issuer.crl_sign {
             fail(index, NO_CRL_SIGN, &|| {
-                let error =
-                    reported_revocation_error(&sha256, RevocationFailure::IssuerNotCrlSigner);
+                let error = reported_revocation_error(cert, RevocationFailure::IssuerNotCrlSigner);
                 // A root's KeyUsage that does not decode, not one that omits
                 // cRLSign, as PATH-013 reports a path certificate's (CRL-054).
                 match issuer.malformed_key_usage() {
@@ -651,7 +650,7 @@ pub(super) fn evaluate_crls(
         if crl.authority_key.is_err() {
             fail(index, REPLACEABLE, &|| {
                 revocation_error(
-                    &sha256,
+                    cert,
                     ErrorCode::InvalidCrl,
                     "CRL authorityKeyIdentifier is malformed",
                 )
@@ -669,7 +668,7 @@ pub(super) fn evaluate_crls(
         if !lists_points && crl.scope().names_point && authority != Some(true) {
             fail(index, REPLACEABLE, &|| {
                 revocation_error(
-                    &sha256,
+                    cert,
                     ErrorCode::InvalidCrl,
                     "CRL is scoped to a distribution point that the certificate does not list",
                 )
@@ -714,8 +713,8 @@ pub(super) fn evaluate_crls(
                         Vec::new(),
                     ),
                 };
-                let error = revocation_error(&sha256, ErrorCode::InvalidCrl, message)
-                    .detail("reason", reason);
+                let error =
+                    revocation_error(cert, ErrorCode::InvalidCrl, message).detail("reason", reason);
                 extra
                     .into_iter()
                     .fold(error, |error, (key, value)| error.detail(key, value))
@@ -725,7 +724,7 @@ pub(super) fn evaluate_crls(
         if crl.tbs.this_update.to_unix_duration().as_secs() > now {
             fail(index, NOT_YET_VALID, &|| {
                 revocation_error(
-                    &sha256,
+                    cert,
                     ErrorCode::CrlNotYetValid,
                     "CRL thisUpdate is in the future",
                 )
@@ -742,7 +741,7 @@ pub(super) fn evaluate_crls(
             .is_some_and(|next| next.to_unix_duration().as_secs() <= now)
         {
             fail(index, EXPIRED, &|| {
-                revocation_error(&sha256, ErrorCode::CrlExpired, "CRL has expired")
+                revocation_error(cert, ErrorCode::CrlExpired, "CRL has expired")
                     .detail("validation_time", now)
             });
             continue;
@@ -786,7 +785,7 @@ pub(super) fn evaluate_crls(
             // cannot be read, so the CRL's scope cannot be matched.
             None if cert.scope().points_unreadable(cert) => fail(index, UNUSABLE, &|| {
                 revocation_error(
-                    &sha256,
+                    cert,
                     ErrorCode::InvalidCrl,
                     "certificate cRLDistributionPoints cannot be read, so the CRL's \
                          distribution point cannot be matched",
@@ -795,7 +794,7 @@ pub(super) fn evaluate_crls(
             }),
             None => fail(index, REPLACEABLE, &|| {
                 revocation_error(
-                    &sha256,
+                    cert,
                     ErrorCode::InvalidCrl,
                     "CRL issuingDistributionPoint cannot be read",
                 )
@@ -889,24 +888,21 @@ pub(super) fn evaluate_crls(
                     })
                     .map_or(listing, |&(j, _)| j);
                 // The entries that list it are named beside the CRL, which is
-                // reported by digest and header alone (CRL-065): both once,
+                // named by digest, issuer and dates (CRL-065): both once,
                 // for the error returned (`reported`), so only their place
                 // is kept per candidate path.
-                named = Some(NamedCrl {
+                named = Some(CrlPlace {
                     index: revoking,
                     listed_at: crls[revoking].place_of(serial),
                 });
-                Outcome::Revoked(reported_revocation_error(
-                    &sha256,
-                    RevocationFailure::Revoked,
-                ))
+                Outcome::Revoked(reported_revocation_error(cert, RevocationFailure::Revoked))
             }
         }
         (Some((index, _)), None) if !own_unread => Outcome::Good(index),
         // Without one the status is unknown, even if a CRL lists it, as it is
         // beside another key's CRL where the issuer's own lists it unread.
         _ => {
-            named = failure.is_some().then_some(NamedCrl {
+            named = failure.is_some().then_some(CrlPlace {
                 index: failing,
                 listed_at: None,
             });
@@ -947,7 +943,7 @@ pub(super) fn evaluate_crls(
         {
             released = false;
             let failure = failure.take().filter(|_| own_usable.is_none());
-            named = failure.is_some().then_some(NamedCrl {
+            named = failure.is_some().then_some(CrlPlace {
                 index: failing,
                 listed_at: None,
             });
@@ -972,7 +968,7 @@ pub(super) fn evaluate_crls(
             let relative = cert.scope().relative_points(cert);
             let limit = listed_points::MAX_RELATIVE_POINTS;
             let error = revocation_error(
-                &sha256,
+                cert,
                 ErrorCode::InvalidCrl,
                 format!(
                     "certificate cRLDistributionPoints has {relative} points named relative to \
@@ -983,7 +979,7 @@ pub(super) fn evaluate_crls(
             .detail("reason", "certificate_distribution_points")
             .detail("relative_points", relative)
             .detail("limit", limit);
-            named = Some(NamedCrl {
+            named = Some(CrlPlace {
                 index,
                 listed_at: None,
             });
@@ -1052,7 +1048,7 @@ pub(super) fn evaluate_crls(
     let unused = failure
         .filter(|_| matches!(outcome, Outcome::Good(_)))
         .map(|failure| {
-            let named = NamedCrl {
+            let named = CrlPlace {
                 index: failing,
                 listed_at: None,
             };
@@ -1381,25 +1377,25 @@ pub(super) const CRL_ENTRIES: &str = "crl_entries";
 /// out when that is none (CRL-065).
 pub(super) const CRL_ENTRIES_OMITTED: &str = "crl_entries_omitted";
 
-/// `error` as it is returned, with the report of the CRL `named`, its digest
-/// and header, as `crl`, and for a revocation the first of the entries that
+/// `error` as it is returned, with the CRL `named`, its digest, issuer and
+/// dates, as `crl`, and for a revocation the first of the entries that
 /// list the certificate and the number of the others, all bounded whatever
 /// the CRL holds (CRL-065). With no CRL at the index, `crl` is left out, never
 /// `null` (LIB-T012). A report that does not serialize is recorded as
 /// `{"serialization_error": <serde_json's message>}` (LIB-T025).
 pub(super) fn reported(
     error: &VerificationError,
-    named: Option<NamedCrl>,
+    named: Option<CrlPlace>,
     crls: &[LoadedCrl],
 ) -> VerificationError {
-    reported_with(error, named, crls, |crl| crl.failure_report())
+    reported_with(error, named, crls, |crl| crl.failure_name())
 }
 
 /// [`reported`] with the maker of a CRL's report given, so a test can
 /// supply a report that does not serialize.
 fn reported_with<'a, R: serde::Serialize>(
     error: &VerificationError,
-    named: Option<NamedCrl>,
+    named: Option<CrlPlace>,
     crls: &'a [LoadedCrl],
     report: impl Fn(&'a LoadedCrl) -> R,
 ) -> VerificationError {
@@ -1502,7 +1498,7 @@ fn unknown_status(
         });
         error
     };
-    let mut best: Option<(u8, &VerificationError, Option<NamedCrl>)> = None;
+    let mut best: Option<(u8, &VerificationError, Option<CrlPlace>)> = None;
     for outcome in outcomes {
         if let Outcome::Missing(Some((rank, error))) = &outcome.outcome
             && best.is_none_or(|(held, ..)| *rank > held)
@@ -1528,25 +1524,27 @@ fn unknown_status(
                 Stage::Revocation,
                 "no usable authoritative CRL for a certificate on the path",
             ))
-            .detail_if_some("unusable_crl", unusable),
+            .with_unusable_crl(unusable),
         ),
     }
 }
 
 /// A revocation error naming the affected certificate.
 pub(super) fn revocation_error(
-    certificate: &str,
+    certificate: &DecodedCertificate,
     code: ErrorCode,
     message: impl Into<String>,
 ) -> VerificationError {
-    VerificationError::new(code, Stage::Revocation, message)
-        .detail("affected_certificate", certificate)
+    VerificationError::new(code, Stage::Revocation, message).affecting(certificate)
 }
 
 /// A revocation failure reported as webpki's own check reported it
 /// (`RevocationFailure`), naming the affected certificate.
-fn reported_revocation_error(certificate: &str, failure: RevocationFailure) -> VerificationError {
-    failure.report().detail("affected_certificate", certificate)
+fn reported_revocation_error(
+    certificate: &DecodedCertificate,
+    failure: RevocationFailure,
+) -> VerificationError {
+    failure.report().affecting(certificate)
 }
 
 #[cfg(test)]

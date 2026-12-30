@@ -20,7 +20,6 @@ engine/src/domain.rs FileFailure::with_file_hex: none, a report's text from its 
 engine/src/domain.rs FileSuccess::with_file_hex: none, a report's text from its caller
 engine/src/domain.rs ParseFileSuccess::with_file_hex: none, a report's text from its caller
 engine/src/domain.rs ProblemDetails::new: none, a report's text from its caller
-engine/src/domain.rs VerificationError::certificate_der: none, compares a digest with those held
 engine/src/domain.rs VerificationError::detail: none, a report's text from its caller
 engine/src/domain.rs VerificationError::detail_if_some: none, a report's text from its caller
 engine/src/domain.rs VerificationError::new: none, a report's text from its caller

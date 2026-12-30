@@ -1080,7 +1080,7 @@ fn same_until_webpkis_limit(
     let stopped = predicted.as_ref().is_err_and(|failure| {
         failure
             .report
-            .details
+            .details()
             .get("failure")
             .is_some_and(|failure| failure == "path_build_limit")
     });

@@ -5062,25 +5062,25 @@ fn a_path_to_a_root_with_an_extension_that_does_not_decode_fails() {
                 // The builder reads a root's name constraints, and finds no
                 // path when no other root serves (PATH-005).
                 if oid == "2.5.29.30" && roots.len() == 1 {
-                    assert_eq!(error.details["failure"], "bad_der");
+                    assert_eq!(error.details()["failure"], "bad_der");
                     continue;
                 }
                 assert_eq!(
                     error.message,
                     format!("configured root extension {oid} does not decode")
                 );
-                assert_eq!(error.details["reason"], "malformed_extension", "{oid}");
-                assert_eq!(error.details["extension"], oid);
+                assert_eq!(error.details()["reason"], "malformed_extension", "{oid}");
+                assert_eq!(error.details()["extension"], oid);
                 assert_eq!(
-                    error.details["certificate_sha256"],
+                    error.details()["certificate_sha256"],
                     certificate_hash(&damaged)
                 );
-                assert_eq!(error.details["required_eku"], "1.3.6.1.5.5.7.3.3");
+                assert_eq!(error.details()["required_eku"], "1.3.6.1.5.5.7.3.3");
                 assert_ne!(
-                    error.details["certificate"]["sha256"],
+                    error.details()["certificate"]["sha256"],
                     certificate_hash(&damaged)
                 );
-                assert!(!error.details.contains_key("lifetime_signing"));
+                assert!(!error.details().contains_key("lifetime_signing"));
             }
         }
     }
@@ -5089,7 +5089,7 @@ fn a_path_to_a_root_with_an_extension_that_does_not_decode_fails() {
     let second = with_root_extension(&root, "2.5.29.35", false, &MALFORMED_VALUE);
     for (a, b) in [(&first, &second), (&second, &first)] {
         let error = basic_verified_under(&[&root, a, b]).unwrap_err();
-        assert_eq!(error.details["certificate_sha256"], certificate_hash(a));
+        assert_eq!(error.details()["certificate_sha256"], certificate_hash(a));
     }
     // A root that repeats one of the three a report decodes never gets that
     // far: the path builder refuses it as an anchor when the roots are loaded.
@@ -5126,8 +5126,8 @@ fn a_point_that_does_not_decode_outranks_one_that_names_no_crl() {
         let as_signer = store.check_signer(&leaf);
         let as_signer = as_signer.unwrap_err();
         let as_signer = as_signer.downcast_ref::<VerificationError>().unwrap();
-        assert_eq!(as_signer.details["reason"], "malformed_extension");
-        assert_eq!(as_signer.details["extension"], "2.5.29.31");
+        assert_eq!(as_signer.details()["reason"], "malformed_extension");
+        assert_eq!(as_signer.details()["extension"], "2.5.29.31");
         (as_root.map_err(|e| e.message), as_signer.message.clone())
     };
     let (as_root, as_signer) = judged(&[&nameless]);
@@ -5184,7 +5184,7 @@ fn a_damaged_root_counts_for_the_paths_of_its_subject_and_key_only() {
             assert_eq!(result.is_err(), counts, "{label}");
             if let Err(error) = result {
                 assert_eq!(
-                    error.details["certificate_sha256"],
+                    error.details()["certificate_sha256"],
                     certificate_hash(&damaged)
                 );
             }
@@ -5225,17 +5225,20 @@ fn a_root_that_does_not_decode_is_reported_with_the_lifetime_details() {
         let error = error
             .downcast_ref::<crate::domain::VerificationError>()
             .unwrap();
-        assert_eq!(error.details["reason"], "malformed_extension");
-        assert_eq!(error.details["extension"], "2.5.29.14");
-        assert_eq!(error.details["certificate_sha256"], certificate_hash(&root));
-        assert_eq!(error.details["required_eku"], "1.3.6.1.5.5.7.3.3");
+        assert_eq!(error.details()["reason"], "malformed_extension");
+        assert_eq!(error.details()["extension"], "2.5.29.14");
         assert_eq!(
-            error.details["certificate"]["sha256"],
+            error.details()["certificate_sha256"],
+            certificate_hash(&root)
+        );
+        assert_eq!(error.details()["required_eku"], "1.3.6.1.5.5.7.3.3");
+        assert_eq!(
+            error.details()["certificate"]["sha256"],
             certificate_hash(&sd.certs[0])
         );
-        assert_eq!(error.details["lifetime_signing"], true);
+        assert_eq!(error.details()["lifetime_signing"], true);
         assert_eq!(
-            error.details.get("signing_time"),
+            error.details().get("signing_time"),
             signed_at.map(serde_json::Value::from).as_ref()
         );
     }
@@ -5307,7 +5310,7 @@ fn a_source_is_asked_past_every_damaged_root_unless_the_first_was_judged_before(
             Ok(()) => assert!(verifies),
             Err(error) => {
                 assert!(!verifies, "{error:?}");
-                assert_eq!(error.details["reason"], "malformed_extension");
+                assert_eq!(error.details()["reason"], "malformed_extension");
             }
         }
     }
@@ -5316,7 +5319,10 @@ fn a_source_is_asked_past_every_damaged_root_unless_the_first_was_judged_before(
     let both = Answers(&["path-other-root.crl", "path-root.crl"], 0);
     let (result, asked) = verify(&[&ski, &root], &["path-issuer.crl"], both);
     assert_eq!(asked, 1);
-    assert_eq!(result.unwrap_err().details["reason"], "malformed_extension");
+    assert_eq!(
+        result.unwrap_err().details()["reason"],
+        "malformed_extension"
+    );
 }
 
 /// PATH-013, CRL-011: a timestamp signer's search before the first request
@@ -5360,7 +5366,7 @@ fn a_timestamp_signers_search_before_the_requests_goes_on_past_a_damaged_root() 
     let error = error
         .downcast_ref::<crate::domain::VerificationError>()
         .unwrap();
-    assert_eq!(error.details["reason"], "malformed_extension");
+    assert_eq!(error.details()["reason"], "malformed_extension");
 }
 
 /// PATH-025, PATH-013: before the first request the failure of a path passed
@@ -5425,7 +5431,7 @@ fn a_root_passed_over_is_reported_over_a_search_limit() {
         error
             .downcast_ref::<crate::domain::VerificationError>()
             .unwrap()
-            .details
+            .details()
             .clone()
     };
     let root = core::slice::from_ref(&under_the_root);
@@ -5471,12 +5477,12 @@ fn a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any() {
             crate::domain::Stage::CertificateChain,
             "{name}"
         );
-        assert_eq!(error.details["reason"], "malformed_extension", "{name}");
-        assert_eq!(error.details["required_eku"], usage, "{name}");
+        assert_eq!(error.details()["reason"], "malformed_extension", "{name}");
+        assert_eq!(error.details()["required_eku"], usage, "{name}");
     }
     options.signatures = crate::SignaturePolicy::Any;
     let error = verify::verify_pe(&committed("bad-nested-signature.exe"), &options).unwrap_err();
-    assert_eq!(error.error().details["reason"], "malformed_extension");
+    assert_eq!(error.error().details()["reason"], "malformed_extension");
     let outcomes = error.signatures();
     assert_eq!(outcomes.len(), 2);
     // Both signatures are valid but for the root, which each path ends at.
@@ -5485,7 +5491,7 @@ fn a_root_that_does_not_decode_fails_a_timestamp_an_rdp_signer_and_any() {
     assert_eq!(outcomes.len(), 2);
     for outcome in outcomes {
         let error = outcome.result().unwrap_err();
-        assert_eq!(error.details["reason"], "malformed_extension");
+        assert_eq!(error.details()["reason"], "malformed_extension");
     }
 }
 
@@ -5565,21 +5571,21 @@ fn a_root_whose_key_usage_does_not_decode_issues_no_usable_crl() {
             crate::domain::Stage::Revocation,
             "critical {critical}"
         );
-        assert_eq!(error.details["reason"], "malformed_extension");
-        assert_eq!(error.details["extension"], "2.5.29.15");
+        assert_eq!(error.details()["reason"], "malformed_extension");
+        assert_eq!(error.details()["extension"], "2.5.29.15");
         // A root that omits cRLSign is reported without that reason.
         let mut omits = root.clone();
         extension(&mut omits, "2.5.29.15", true, Some(vec![3, 2, 2, 0x04]));
         sign(&mut omits, &root_key);
         let error = verify_with(&[&omits]).unwrap_err();
         assert_eq!(error.code, crate::domain::ErrorCode::InvalidKeyUsage);
-        assert!(!error.details.contains_key("reason"));
+        assert!(!error.details().contains_key("reason"));
         // Beside one that omits it, in either order, the omission is the
         // failure, not the malformed KeyUsage.
         for roots in [[&omits, &changed], [&changed, &omits]] {
             let error = verify_with(&roots).unwrap_err();
             assert_eq!(error.code, crate::domain::ErrorCode::InvalidKeyUsage);
-            assert!(!error.details.contains_key("reason"));
+            assert!(!error.details().contains_key("reason"));
         }
         // Beside a root for the same anchor that permits cRLSign, it still
         // forbids the CRL, in either order (CRL-053), and is named (CRL-054).
@@ -5587,8 +5593,8 @@ fn a_root_whose_key_usage_does_not_decode_issues_no_usable_crl() {
             let error = verify_with(&roots).unwrap_err();
             assert_eq!(error.code, crate::domain::ErrorCode::InvalidKeyUsage);
             assert_eq!(error.stage, crate::domain::Stage::Revocation);
-            assert_eq!(error.details["reason"], "malformed_extension");
-            assert_eq!(error.details["certificate_sha256"], hash(&changed));
+            assert_eq!(error.details()["reason"], "malformed_extension");
+            assert_eq!(error.details()["certificate_sha256"], hash(&changed));
         }
         // Of two roots whose KeyUsage does not decode, the first loaded is
         // named, in either order.
@@ -5598,7 +5604,7 @@ fn a_root_whose_key_usage_does_not_decode_issues_no_usable_crl() {
         for (first, second) in [(&changed, &other), (&other, &changed)] {
             let error = verify_with(&[first, second]).unwrap_err();
             assert_eq!(error.code, crate::domain::ErrorCode::InvalidKeyUsage);
-            assert_eq!(error.details["certificate_sha256"], hash(first));
+            assert_eq!(error.details()["certificate_sha256"], hash(first));
         }
     }
 }

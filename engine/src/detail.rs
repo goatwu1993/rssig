@@ -37,9 +37,7 @@
 //! is dropped at any depth (an array's later elements move up, and a container
 //! left empty stays). A `null` a `CrlSource` writes straight into a
 //! `CrlSourceError`'s public `details` is dropped when the engine reports that
-//! error; only a direct write to a `VerificationError`'s own public `details`
-//! can still hold one, which the spec runner's null check (TEST-T039) catches
-//! where a case reaches it. The `compile_fail` examples only say that the
+//! error, and a `VerificationError`'s are private to the engine. The `compile_fail` examples only say that the
 //! compile fails (rustdoc does not check the error code on stable); the set,
 //! accepted and refused, is pinned by `detail_accepts_exactly_the_non_null_types` in
 //! `engine/tests/library_stability.rs`.

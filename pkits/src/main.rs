@@ -689,7 +689,7 @@ fn error_key(error: &VerificationError) -> String {
         .ok()
         .and_then(|value| value.as_str().map(str::to_string))
         .unwrap_or_else(|| format!("{:?}", error.code));
-    if let Some(reason) = error.details.get("reason").and_then(Value::as_str) {
+    if let Some(reason) = error.details().get("reason").and_then(Value::as_str) {
         return format!("{code}:{reason}");
     }
     // One code for three rules, told apart by the stage: the signer's
@@ -702,7 +702,7 @@ fn error_key(error: &VerificationError) -> String {
             .unwrap_or_else(|| format!("{:?}", error.stage));
         return format!("{code}:{stage}");
     }
-    let failure = match error.details.get("failure").and_then(Value::as_str) {
+    let failure = match error.details().get("failure").and_then(Value::as_str) {
         Some(failure) => Some(failure),
         // A signer neither builder reads has no details: its words say which.
         None => error
@@ -725,7 +725,7 @@ fn rejection(error: &VerificationError) -> Verdict {
         // extension either way, so it is taken for the first.
         before_search: error.stage == Stage::Certificate
             || error.message.starts_with(SIGNER_MESSAGE)
-            || error.details.contains_key("extension"),
+            || error.details().contains_key("extension"),
     }
 }
 

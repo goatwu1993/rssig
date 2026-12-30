@@ -220,12 +220,11 @@ pub fn named_by_the_error(
     root: &str,
     crls: &[&str],
 ) -> rssig_engine::x509::Certificate {
-    let error = verify_library(input, &[root], crls, 1_800_000_000)
+    verify_library(input, &[root], crls, 1_800_000_000)
         .unwrap_err()
-        .into_error();
-    let sha256 = error.details["certificate"]["sha256"].as_str().unwrap();
-    let der = error.certificate_der(sha256).unwrap();
-    rssig_engine::x509::Certificate::from_der(der).unwrap()
+        .into_error()
+        .certificate()
+        .unwrap()
 }
 
 /// The SHA-256 of a committed fixture's bytes, in hex, as a result names a

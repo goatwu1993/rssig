@@ -79,7 +79,7 @@ fn verdict(outcome: &Option<Result<(), VerificationError>>) -> Verdict {
         None => Verdict::NoCertificate,
         Some(Ok(())) => Verdict::Match,
         Some(Err(error))
-            if error.details.get("reason").and_then(|r| r.as_str())
+            if error.details().get("reason").and_then(|r| r.as_str())
                 == Some("tsa_name_mismatch") =>
         {
             Verdict::Mismatch

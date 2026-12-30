@@ -78,7 +78,6 @@ vocabularies! {
     PowershellAuthenticode, PowershellXmlAuthenticode, VbscriptAuthenticode,
     JscriptAuthenticode, WsfAuthenticode, AppxAuthenticode, RdpSignedSettings),
     (inspected_format, InspectedFormat: Pe, Cms, Cab, Navx),
-    (crl_role, CrlRole: Supplied),
     (revocation_method, RevocationMethod: Crl),
     (dated_revocation_reason, DatedRevocationReason: Unspecified, AffiliationChanged, Superseded, CessationOfOperation),
     (timestamp_kind, TimestampKind: Rfc3161, Pkcs9Countersignature),

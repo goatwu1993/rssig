@@ -21,12 +21,13 @@ use std::{collections::BTreeMap, sync::Arc};
 
 /// How often one failure can name one certificate: as `certificate` (the
 /// signer or the TSA whose path failed, or in two errors that carry no list, a
-/// certificate of that path, TIME-013), and in one of the three
+/// certificate of that path, TIME-013), as `affected_certificate`, its own or its
+/// `unusable_crl`'s, and in one of the three
 /// lists for a CRL source (`certificates_without_crl`, `certificates_with_expired_crl`,
 /// `certificates_with_replaceable_crl`), which name a certificate once each
 /// and never in two of them (`lists`). Every other detail gives a
 /// certificate's SHA-256 alone.
-const COPIES: usize = 2;
+const COPIES: usize = 3;
 
 /// The most JSON an error writes to name a certificate (PATH-042).
 const NAME_JSON: usize = 8 * 1024;
@@ -272,13 +273,21 @@ fn named_in(value: &Value, into: &mut BTreeMap<String, usize>, json: &mut usize)
     }
 }
 
+/// The octets `error` holds of the certificate it names by `sha256`.
+fn der_held<'e>(error: &'e VerificationError, sha256: &str) -> Option<&'e [u8]> {
+    error
+        .held_certificates()
+        .find(|certificate| certificate.sha256() == sha256)
+        .map(|certificate| &**certificate.der())
+}
+
 /// The octets `error` holds of each certificate in `named`, by where they
 /// are, so that what two errors share counts once.
 fn octets_held(error: &VerificationError, named: &BTreeMap<String, usize>) -> Octets {
     named
         .keys()
         .map(|sha256| {
-            let der = error.certificate_der(sha256).unwrap();
+            let der = der_held(error, sha256).unwrap();
             assert_eq!(sha_of(der), *sha256);
             (der.as_ptr(), der.len())
         })
@@ -523,7 +532,7 @@ fn failures_of_signatures_sharing_nothing_report_each_its_own_certificates() {
             &usual,
             &revoking,
             true,
-            [1, 0],
+            [1, 1],
         ),
         (
             "CRL expired",
@@ -531,7 +540,7 @@ fn failures_of_signatures_sharing_nothing_report_each_its_own_certificates() {
             &usual,
             &late,
             true,
-            [2, 1],
+            [2, 2],
         ),
         (
             "CRL not yet valid",
@@ -539,7 +548,7 @@ fn failures_of_signatures_sharing_nothing_report_each_its_own_certificates() {
             &usual,
             &early,
             true,
-            [2, 1],
+            [2, 2],
         ),
     ] {
         for count in [1, 64] {
@@ -584,8 +593,9 @@ fn failures_of_signatures_sharing_nothing_report_each_its_own_certificates() {
 /// certificates of one name and key, the second without cRLSign. On the path
 /// through the first the signer's CRL has expired; through the second no CRL
 /// of the signer's can be used, a path no source could complete, which is not
-/// asked about. The signer is named twice, as `certificate` and among the
-/// certificates with an expired CRL, and the second CA certificate not at all.
+/// asked about. The signer is named as `certificate`, as the one whose CRL is the
+/// `unusable_crl`, and among the certificates with an expired CRL; the second CA
+/// certificate not at all.
 #[test]
 fn a_certificate_is_in_one_list_whatever_its_paths() {
     let (name, ca_key) = (named("CA 0"), key(10_000));
@@ -629,7 +639,7 @@ fn a_certificate_is_in_one_list_whatever_its_paths() {
         ("certificates_without_crl", vec![sha(&party.held[1])]),
     ]);
     assert_eq!(held.listed[0], expected);
-    assert_eq!(times(&held, 0, &party.held), [2, 1, 0]);
+    assert_eq!(times(&held, 0, &party.held), [3, 1, 0]);
 }
 
 /// The same where a revocation decides: the root's CRL revokes the first of
@@ -655,7 +665,7 @@ fn a_revocation_names_another_paths_certificate_in_one_list() {
     let sha = sha_of(&party.held[0]);
     let expected = BTreeMap::from([("certificates_without_crl", vec![sha])]);
     assert_eq!(held.listed[0], expected);
-    assert_eq!(times(&held, 0, &party.held), [2, 0, 0]);
+    assert_eq!(times(&held, 0, &party.held), [2, 1, 0]);
 }
 
 /// A root no signature chains to.
@@ -834,7 +844,7 @@ fn a_failure_reports_no_configured_root() {
         .unwrap();
     let rejection = failure(&file, Format::Pe, &store, true);
     let error = rejection.error();
-    assert_eq!(error.details["reason"], "chain_carries_eku");
+    assert_eq!(error.details()["reason"], "chain_carries_eku");
     let held = check(&rejection, &[&plain.held], file.len());
     show("a root of 60 KB decides", file.len(), &held);
 
@@ -846,7 +856,7 @@ fn a_failure_reports_no_configured_root() {
     store.add_roots(&malformed.to_der().unwrap()).unwrap();
     let rejection = failure(&file_of_two, Format::Pe, &store, true);
     let error = rejection.error();
-    let unusable = &error.details["unusable_crl"]["details"];
+    let unusable = &error.details()["unusable_crl"]["details"];
     assert_eq!(unusable["reason"], "malformed_extension", "{error:?}");
     let held = check(&rejection, &own, file_of_two.len());
     show("a malformed root of 60 KB", file_of_two.len(), &held);
@@ -1097,7 +1107,7 @@ fn what_a_failure_asks_about_is_what_its_details_list() {
     let error = rejection.error();
     let code = crate::domain::ErrorCode::RevocationUnknown;
     assert_eq!(error.code, code, "{error:?}");
-    assert_eq!(error.details["bundle_package"], "p00.appx");
+    assert_eq!(error.details()["bundle_package"], "p00.appx");
     let [asked] = asked(error)[..] else {
         panic!("the member's signer alone");
     };
@@ -1250,7 +1260,7 @@ fn an_error_after_crl_retrieval_reports_no_certificate_again() {
             verify_with_crl_source(&file, None, &options, &mut Nothing(source)).unwrap_err();
         let error = rejection.error();
         assert_eq!(error.code, code, "{case}: {error:?}");
-        assert!(error.details.contains_key("crl_retrieval"), "{case}");
+        assert!(error.details().contains_key("crl_retrieval"), "{case}");
         let own = parties.map(|party| party.held.as_slice());
         let held = check(&rejection, &own, file.len());
         show(&format!("CRL retrieval, {case}"), file.len(), &held);
@@ -1279,10 +1289,10 @@ fn a_bundle_members_failure_is_the_files_once() {
     let rejection = failure(&bundle, Format::Appx, &store_with_crl(LATER, &[3]), true);
     let error = rejection.error();
     assert_eq!(error.code, crate::domain::ErrorCode::CertificateRevoked);
-    assert_eq!(error.details["bundle_package"], "neutral.appx");
+    assert_eq!(error.details()["bundle_package"], "neutral.appx");
     let held = check(&rejection, &[&own], bundle.len());
     show("a bundle's member is revoked", bundle.len(), &held);
-    assert_eq!(times(&held, 0, &own)[0], 1);
+    assert_eq!(times(&held, 0, &own)[0], 2);
 }
 
 /// The failure of an RDP signer's timestamp names the TSA's path alone, the
@@ -1712,52 +1722,54 @@ fn a_failure_names_its_certificates_and_builds_no_report() {
         // Nor does a timestamp verified before the signer failed: it holds
         // the TSA's certificate and the root's as objects.
         assert_eq!(built, 0, "{id}");
-        let named = &error.details["certificate"];
+        let named = &error.details()["certificate"];
         assert_eq!(named["subject"], subject, "{id}");
         assert_eq!(named.as_object().unwrap().len(), 2, "{id}: {named}");
         // What `publisher` wrote before: the parsed name.
-        assert!(!error.details.contains_key("certificate_subject"), "{id}");
+        assert!(!error.details().contains_key("certificate_subject"), "{id}");
         let sha256 = named["sha256"].as_str().unwrap();
-        let der = error.certificate_der(sha256).unwrap();
+        let object = error.certificate().unwrap();
+        let der = object.der();
         assert_eq!(sha_of(der), sha256, "{id}");
-        let object = crate::x509::Certificate::from_der(der).unwrap();
+        assert_eq!(object.sha256(), sha256, "{id}");
         assert_eq!(object.subject().display, subject, "{id}");
         assert_eq!(
-            error.clone().certificate_der(sha256).unwrap().as_ptr(),
+            error.clone().certificate().unwrap().der().as_ptr(),
             der.as_ptr()
         );
         let outcome = rejection.signatures().last().unwrap();
         let outcome = outcome.result().unwrap_err();
-        let shared = outcome.certificate_der(sha256).unwrap();
-        assert_eq!(shared.as_ptr(), der.as_ptr(), "{id}");
-        // Only as named, and only of the digest whole.
-        for other in [&sha256[..63], &sha256.to_uppercase(), &"0".repeat(64), ""] {
-            assert!(error.certificate_der(other).is_none(), "{id}: {other}");
-        }
+        let shared = outcome.certificate().unwrap();
+        assert_eq!(shared.der().as_ptr(), der.as_ptr(), "{id}");
+        // No CRL is in question.
+        assert!(error.affected_certificate().is_none(), "{id}");
         let json = serde_json::to_string(error).unwrap();
         let read: VerificationError = serde_json::from_str(&json).unwrap();
-        assert!(read.certificate_der(sha256).is_none(), "{id}");
+        assert!(read.certificate().is_none(), "{id}");
     }
     // One that only `certificate_sha256` gives, the issuing CA's here.
     let (rejection, _) = case_failure("path-013-bad-ca-malformed-ku");
     let error = rejection.error();
-    let other = error.details["certificate_sha256"].as_str().unwrap();
-    assert_ne!(error.details["certificate"]["sha256"], other);
-    assert!(error.certificate_der(other).is_none());
+    let other = error.details()["certificate_sha256"].as_str().unwrap();
+    assert_ne!(error.details()["certificate"]["sha256"], other);
+    assert_ne!(error.certificate().unwrap().sha256(), other);
     // Each entry of a list, in order, with its own octets.
     let party = party(0, Some(CODE_SIGNING), LATER, 0);
     let rejection = failure(&file(&[&party]), Format::Pe, &trust(), true);
     let error = rejection.error();
-    let listed = error.details["certificates_without_crl"]
+    let listed = error.details()["certificates_without_crl"]
         .as_array()
         .unwrap();
     assert_eq!(listed.len(), party.held.len());
-    for (named, der) in listed.iter().zip(&party.held) {
-        let sha256 = named["sha256"].as_str().unwrap();
-        assert_eq!(error.certificate_der(sha256), Some(der.as_slice()));
-        let object = crate::x509::Certificate::from_der(der).unwrap();
+    let objects = error.certificates_without_crl();
+    assert_eq!(objects.len(), listed.len());
+    for ((named, object), der) in listed.iter().zip(&objects).zip(&party.held) {
+        assert_eq!(object.der(), der);
+        assert_eq!(named["sha256"], object.sha256());
         assert_eq!(named["subject"], object.subject().display);
     }
+    assert!(error.certificates_with_expired_crl().is_empty());
+    assert!(error.certificates_with_replaceable_crl().is_empty());
 }
 
 /// PATH-042, PATH-026: what an error writes of a certificate is a name of at
@@ -1783,11 +1795,11 @@ fn what_a_failure_writes_does_not_grow_with_its_certificates() {
         let cert = DecodedCertificate::decode(der).unwrap();
         let error = error(&cert);
         let (mut named, mut json) = (BTreeMap::new(), 0);
-        let details = serde_json::to_value(&error.details).unwrap();
+        let details = serde_json::to_value(error.details()).unwrap();
         // Asserts the members and the size of each name.
         named_in(&details, &mut named, &mut json);
         assert_eq!(named, BTreeMap::from([(sha_of(der), 2)]), "{what}");
-        assert_eq!(error.certificate_der(&sha_of(der)), Some(der), "{what}");
+        assert_eq!(error.certificate().unwrap().der(), der, "{what}");
         details["certificate"].clone()
     };
     for shape in held_memory::SHAPES {
@@ -1838,8 +1850,12 @@ fn what_a_failure_writes_does_not_grow_with_its_certificates() {
         let rejection = failure(&file, Format::Pe, &store, false);
         let error = rejection.error();
         assert_eq!(error.code, ErrorCode::InvalidEku, "{what}: {error:?}");
-        assert_eq!(error.details["failure"], "required_eku_not_found", "{what}");
-        let details = serde_json::to_string(&error.details).unwrap();
+        assert_eq!(
+            error.details()["failure"],
+            "required_eku_not_found",
+            "{what}"
+        );
+        let details = serde_json::to_string(&error.details()).unwrap();
         assert!(details.len() <= 16 * 1024, "{what}: {}", details.len());
         assert!(error.message.len() <= 8 * 1024, "{what}");
         assert_eq!(error.problem.detail, error.message, "{what}");
@@ -1847,5 +1863,58 @@ fn what_a_failure_writes_does_not_grow_with_its_certificates() {
             error.causes.iter().all(|cause| cause.len() <= 8 * 1024),
             "{what}"
         );
+    }
+}
+
+/// PATH-042: a revocation failure names the certificate a CRL failed for
+/// beside the signer, two where it is the issuing CA's, and gives the object
+/// of each by its role; so does each list. One read back names both and gives
+/// neither.
+#[test]
+fn a_revocation_failure_gives_the_affected_certificate_beside_the_signer() {
+    let fixture =
+        |name: &str| std::fs::read(super::generated_fixtures::fixtures_dir().join(name)).unwrap();
+    let failed = |crl: &str| {
+        let mut store = TrustStore::default();
+        store
+            .add_roots(&fixture("root-explicit-false.der"))
+            .unwrap();
+        store.add_crl(&fixture(crl)).unwrap();
+        store.add_crl(&fixture("good-intermediate.crl")).unwrap();
+        let file = fixture("good-intermediate-explicit-false.exe");
+        crate::verify(&file, &VerifyOptions::trusted(&store, 1_800_000_000))
+            .unwrap_err()
+            .into_error()
+    };
+    for (crl, expired) in [("expired.crl", true), ("bad-crl-not-yet-valid.crl", false)] {
+        let error = failed(crl);
+        let (signer, affected) = (
+            error.certificate().unwrap(),
+            error.affected_certificate().unwrap(),
+        );
+        assert_ne!(signer.sha256(), affected.sha256(), "{crl}");
+        for (member, object) in [
+            ("certificate", &signer),
+            ("affected_certificate", &affected),
+        ] {
+            let named = serde_json::to_value(object.named()).unwrap();
+            assert_eq!(error.details()[member], named, "{crl}: {member}");
+        }
+        let lists = [
+            error.certificates_without_crl(),
+            error.certificates_with_expired_crl(),
+            error.certificates_with_replaceable_crl(),
+        ];
+        let affected = vec![affected];
+        let wanted = if expired {
+            [vec![], affected, vec![]]
+        } else {
+            [vec![], vec![], affected]
+        };
+        assert!(lists == wanted, "{crl}");
+        let json = serde_json::to_string(&error).unwrap();
+        let read: VerificationError = serde_json::from_str(&json).unwrap();
+        assert_eq!(read.details(), error.details());
+        assert!(read.certificate().is_none() && read.affected_certificate().is_none());
     }
 }

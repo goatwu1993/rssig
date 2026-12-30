@@ -182,7 +182,7 @@ mod tests {
             assert_eq!(report.code, code, "{failure:?}");
             assert_eq!(report.stage, Stage::Revocation, "{failure:?}");
             assert_eq!(report.message, message, "{failure:?}");
-            assert!(report.details.is_empty(), "{failure:?}");
+            assert!(report.details().is_empty(), "{failure:?}");
         }
     }
 

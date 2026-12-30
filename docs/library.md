@@ -457,9 +457,9 @@ certificate and a CRL decoded from DER, each with the bytes it was decoded
 from. A verification returns them ([the verification result](#the-verification-result)):
 a signer, the certificates a SignedData carries, a path, a timestamp's signer
 and the CRLs of the trust store. A caller also makes one from DER of its own,
-such as the `der` of a certificate choice `rssig parse --include der` reports, what
-`VerificationError::certificate_der` gives of a certificate an error names,
-or a CRL it supplied.
+such as the `der` of a certificate choice `rssig parse --include der` reports,
+or a CRL it supplied, and takes one an error names from the error
+(`VerificationError::certificate` and the accessors beside it).
 
 `from_der` takes one DER object and nothing after it, not PEM. It decodes
 through the boundary verification and trust loading decode through, so it
@@ -971,7 +971,7 @@ What the library gives and an answer does not print:
 | A path's revocation status and method | `CertificatePath::revocation`; `policy.revocation` says it once for the result |
 | A CRL's issuer, thisUpdate, nextUpdate, signature algorithm and extensions | The readers of the `x509::Crl` objects `Verification::crls` gives; `--include crls` prints the octets as PEM |
 | Everything of a verified signature of a rejected file but `verified`, `nested_depth` and `parent` | `Rejection::signatures`: `Signature::result` |
-| The octets of a certificate an error names | `VerificationError::certificate_der` |
+| A certificate an error names | `VerificationError::certificate`, `affected_certificate`, `certificates_without_crl`, `certificates_with_expired_crl`, `certificates_with_replaceable_crl` |
 
 An accepted file's answer without `Include` does not grow with the size of a
 certificate, the number of certificates a signature carries or the CRLs of
@@ -1155,6 +1155,29 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### An error names a CRL by four fields and gives its certificates as objects
+
+This changes a rejected file's JSON, an error in `signatures` included, and the
+library's `VerificationError` (LIMIT-T080, CRL-065, PATH-042, LIMIT-003). No code
+or stage changes.
+
+| Was | Is |
+| --- | --- |
+| `details.crl` and `unusable_crl.details.crl`, a `FailureCrlReport` | a `domain::NamedCrl`: `sha256`, `issuer`, `this_update`, `next_update` |
+| `crl.issuer`, a parsed name | the text that was `crl.issuer.display`; `issuer_length` and `issuer_sha256` past 256 octets, as before |
+| `crl.signature_algorithm`, `extensions`, `extensions_omitted` | gone: read them from the CRL of that `sha256`, with `x509::Crl::from_der`. The command line gives no octets of a CRL `--fetch-crls` retrieved for a rejected file (CRL-T142) |
+| `crl.role`, `CrlRole` | gone: it had one value, `supplied` |
+| `details.affected_certificate`, a SHA-256 | `{sha256, subject}`, as `details.certificate` is. The two differ where a CA of the signer's path is the affected one |
+| `details.resource` `reports` | `signatures_and_timestamps`: the same count, of 64 |
+| `error.details`, a public field | `error.details()`. Only `detail` and `detail_if_some` add to it |
+| `error.certificate_der(sha256)` | `error.certificate()`, `affected_certificate()`, and `certificates_without_crl()`, `certificates_with_expired_crl()` and `certificates_with_replaceable_crl()`, each an `x509::Certificate` or a list of them, whose `der()` gives the octets |
+
+`CrlSourceError::details` stays a public field. `--include certificates` lists the
+affected certificate of a failed signature too. A result is shorter where an
+error names a CRL, and longer by the affected certificate's subject, so one near a
+report limit ([LIMIT-007](limit.md#limit-007-a-result-is-kept-only-within-the-report-limits))
+can pass it or fail it where it did not.
+
 #### `parse` prints each part once, and `inspect` returns an `Inspection`
 
 A `parse` result no longer repeats the octets of a part at each level, and holds
@@ -1192,7 +1215,7 @@ still fills the last three.
 #### A verification counts its reports alone
 
 A verification keeps one total of its work, the 64 reports of a file
-(`details.resource` `reports`,
+(`details.resource` `signatures_and_timestamps`,
 [LIMIT-003](limit.md#limit-003-a-verification-examines-at-most-64-signatures-and-timestamps),
 LIMIT-T027). `resource_limit_exceeded` no longer names `cms_objects`,
 `cms_bytes`, `certificates`, `report_certificates`, `decoded_bytes`,
@@ -1235,7 +1258,7 @@ and neither result serializes.
 
 | Was | Is |
 | --- | --- |
-| `Err(error)`: `error.code`, `stage`, `details`, `message`, `certificate_der(..)` | `Err(rejection)`: `rejection.error().code` and the rest, or `rejection.into_error()` for the `VerificationError`. A function that returns `VerificationError` keeps its `?` on a verify call (`From<Rejection>`) |
+| `Err(error)`: `error.code`, `stage`, `details`, `message` | `Err(rejection)`: `rejection.error().code` and the rest, or `rejection.into_error()` for the `VerificationError`. A function that returns `VerificationError` keeps its `?` on a verify call (`From<Rejection>`) |
 | `error.signature_policy`, `error.signature_outcomes` | `rejection.policy().signatures`, `rejection.signatures()` |
 | `bundle.format`, `file_sha256`, `rdp`, `appx`, `crl_retrieval` (fields) | `verification.format()`, `file_sha256()`, `rdp()`, `appx()`, `crl_retrieval()` |
 | `bundle.signatures` (the verified) and `bundle.signature_outcomes` (all) | one list, `verification.signatures()`, of `Signature`: `result()` is `Ok(&VerifiedSignature)` or `Err(&VerificationError)`, beside `is_verified()`, `nested_depth()` and `parent()`. `verification.verified()` gives the verified ones in order, so `bundle.signatures[0]` is `verification.verified().next()` |
@@ -1345,14 +1368,12 @@ error, whose bytes it holds, not from its JSON:
 ```rust
 # #[cfg(feature = "verify")]
 fn not_after(error: &rssig_engine::domain::VerificationError) -> Option<u64> {
-    let named = error.details.get("certificate")?.get("sha256")?.as_str()?;
-    let der = error.certificate_der(named)?;
-    Some(rssig_engine::x509::Certificate::from_der(der).ok()?.not_after())
+    Some(error.certificate()?.not_after())
 }
 ```
 
-`certificate_der` gives the certificate of any `sha256` in those four members, as the
-file holds it, and `None` for another digest and for an error read back from JSON.
+Each of those four members has an accessor of its name, which gives nothing for an
+error read back from JSON.
 A user of the CLI finds the certificate in the file by its SHA-256.
 
 Also changed in `details`:
@@ -1417,7 +1438,7 @@ back from it.
 
 `include_certificates` lists, after the certificates of `signatures`, those
 that the error of each entry of `signature_outcomes` names, from the DER the
-error holds (`VerificationError::certificate_der`).
+error holds.
 
 A result read back from JSON holds its reports and nothing else: no CRL's
 octets, so `include_crls` adds nothing to it, and no certificate that only a
@@ -1490,12 +1511,12 @@ verification result changes.
 #### A nested signature that `Any` sets aside whole counts toward the 64 of a file
 
 Under `SignaturePolicy::Any` a nested signature that does not parse, or that
-holds several SignerInfos (CMS-017), takes one of the 64 `reports` of a
+holds several SignerInfos (CMS-017), takes one of the 64 reports of a
 verification, as every other signature and timestamp examined does (LIMIT-003,
 LIMIT-T052). A file that holds such a signature and a PKCS#9 countersignature,
 and whose signatures and timestamps are more than 64 together, no longer
 verifies where it could. It fails `ErrorCode::ResourceLimitExceeded` at
-`Stage::Cms` with `details.resource` `reports`; but when its primary failed and
+`Stage::Cms` with `details.resource` `signatures_and_timestamps`; but when its primary failed and
 no nested signature had verified before the 65th, the error is the primary's own
 failure, as for any refusal (POLICY-004), with that one as the last of its
 `signature_outcomes`. No API changes.
@@ -1676,11 +1697,9 @@ result listed the same CRLs, so nothing a report said is lost by reading the
 one list.
 
 `CrlReport` no longer has `der_hex` or `revoked_certificates`: a CRL is
-reported by its `sha256`,
-`issuer`, `this_update`, `next_update`, `signature_algorithm`, `extensions`
-and `role`, in a result's `crls` and in an error's `details.crl` (and
-`unusable_crl.details.crl`) alike, an error's within
-[bounds of its own](#an-error-holds-a-bounded-part-of-the-crl-it-names)
+named by its `sha256` in a result's `crls`, and by that,
+its issuer and its dates in an error's `details.crl` (and
+`unusable_crl.details.crl`)
 ([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem),
 CRL-T140). A consumer that read a CRL's bytes or entries from a result
 matches the CRL it supplied by `sha256` and reads that, or asks an accepted
@@ -1713,27 +1732,23 @@ from 32 KiB of DER at most and from about 13 KiB for a CRL full of entries.
 
 #### An error holds a bounded part of the CRL it names
 
-`details.crl` (and `unusable_crl.details.crl`) is now a `FailureCrlReport`,
-where it was a `CrlReport`, and `details.crl_entries` lists at most 16 entries
+`details.crl_entries` lists at most 16 entries, and `details.crl` (and
+`unusable_crl.details.crl`) is [a name](#an-error-names-a-crl-by-four-fields-and-gives-its-certificates-as-objects),
+where it was a `CrlReport`
 ([CRL-065](crl.md#crl-065-a-result-lists-no-crl-unless-asked-and-then-each-crl-its-trust-store-held-once-by-sha-256-and-pem),
-LIMIT-T045). For a CRL over none of the bounds the JSON is unchanged. Past one:
+LIMIT-T045). Past a bound:
 
 | Part | In full up to | Past it |
 |---|---|---|
 | `crl_entries` | the first 16 | `details.crl_entries_omitted`, how many more |
 | `crl_entries[].extensions` | the first 3 | the entry's `extensions_omitted` |
 | a value in it | 32 octets | `value_length` and `value_sha256`, no `value_der_hex` |
-| `crl.extensions` | the first 8 | `crl.extensions_omitted` |
-| a value in it | 256 octets | `value_length` and `value_sha256`, no `value_der_hex` |
 | `crl.issuer` | 256 octets of DER | `crl.issuer_length` and `crl.issuer_sha256`, no `issuer` |
 
-A consumer that reads `details.crl` as `CrlReport` reads it as
-`FailureCrlReport`, whose `issuer` is an `Option` and whose extensions are
-`FailureExtensionReport`s, whose `value_der_hex` is one;
-`RevokedCertificateReport.extensions` holds those too, and the struct has
-`extensions_omitted`. What was cut is in the CRL of that `sha256`: the one the
-caller supplied, or, for its header, the one in the `crls` of a result that
-verified under `any`, whose `CrlReport`s are whole and unchanged.
+`RevokedCertificateReport.extensions` holds `FailureExtensionReport`s, whose
+`value_der_hex` is an `Option`, and the struct has `extensions_omitted`. What was
+cut is in the CRL of that `sha256`, which the caller supplied or its CRL source
+returned.
 
 From the CLI, a verified file refused as `resource_limit_exceeded` with
 `resource` `report_bytes` only because the error of a signature set aside under
@@ -1749,11 +1764,11 @@ all its nested ones fail, n in all, the bounded part of a CRL up to n + 1 times.
 
 The verification budget no longer has a `signers` counter, so
 `resource_limit_exceeded` never names it in `details.resource`. No result
-ever did: every signer checked is charged a report, and `reports` (64)
+ever did: every signer checked is charged a report, and their count (64)
 refused before 128 signers could be counted
 ([LIMIT-003](limit.md#limit-003-a-verification-examines-at-most-64-signatures-and-timestamps),
-LIMIT-T021). A consumer matching `signers` can drop it; `reports` is the
-counter that bounds signers.
+LIMIT-T021). A consumer matching `signers` can drop it; `signatures_and_timestamps`
+is the counter that bounds signers.
 
 #### A name holding a BMPString or UTF8String that is no Unicode text is refused
 
@@ -2537,8 +2552,8 @@ still fail to serialize: the domain types' conversion to a detail
 (LIB-T023) and a rejected path's `crl` detail (LIB-T025). A `DetailValue`
 whose conversion can fail is one of those domain types, so
 `CrlSourceError::detail` can still record the marker for one of them. The
-public `details` map of either error is still writable directly, as it was,
-and `Value::Null` is still a `Value` (LIB-T031 below drops the `null`s).
+public `details` map of a `CrlSourceError` is still writable directly, as it was
+(a `VerificationError`'s is private since LIMIT-T080), and `Value::Null` is still a `Value` (LIB-T031 below drops the `null`s).
 
 Why the same trait (decided without asking): a source then
 cannot write `null` by type, as a verifier cannot, and one conversion
@@ -2566,10 +2581,7 @@ overflow the thread's while stripping (cloning, serializing and dropping a
 `details` when it reports the error, so a source that wrote `null` straight
 into the map no longer reaches a result with it either. No value that a case
 reaches changes, so no JSON output changes. Read a detail's array by key or by
-what it holds, not by a position that counted a `null`. A `VerificationError`'s
-own public `details` is still writable directly, and a `null` written there is
-yours (the spec runner's null check, TEST-T039, sees it where a case reaches
-it).
+what it holds, not by a position that counted a `null`.
 
 Why strip and not refuse (decided without asking): `detail` is
 infallible and returns `Self`, so a refusal at run time would be a panic or a

@@ -635,8 +635,8 @@ fn a_crl_signer_tried_under_two_roots_counts_twice() {
     assert_eq!(run(4).code, ErrorCode::RevocationUnknown);
     let error = run(5);
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(error.details["resource"], "crl_signers");
-    assert_eq!(error.details["limit"], 8);
+    assert_eq!(error.details()["resource"], "crl_signers");
+    assert_eq!(error.details()["limit"], 8);
 }
 
 /// A key above the issuer on the certificate's own path signs for it only as
@@ -894,9 +894,9 @@ fn a_crl_signers_search_that_reaches_a_limit_fails_the_verification() {
     );
     let error = verified(110, Some(LEAF)).err().unwrap();
     assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
-    assert_eq!(error.details["failure"], "signature_check_limit");
+    assert_eq!(error.details()["failure"], "signature_check_limit");
     // What every failed path search carries (`path_error`).
-    assert_eq!(error.details["certificate"]["subject"], "CN=signer");
+    assert_eq!(error.details()["certificate"]["subject"], "CN=signer");
     // One that lists nothing is not looked for beside the issuer's own.
     assert!(verified(110, None).is_ok());
 }
@@ -928,7 +928,7 @@ fn an_unread_certificate_on_no_path_does_not_hide_a_crl_signers_depth_limit() {
     for beside in [None, Some(&unread)] {
         let error = verified(beside, Some(LEAF)).err().unwrap();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
-        assert_eq!(error.details["failure"], "path_depth_limit");
+        assert_eq!(error.details()["failure"], "path_depth_limit");
         // One that lists nothing is not looked for beside the issuer's own.
         assert!(verified(beside, None).is_ok());
     }
@@ -979,7 +979,7 @@ fn no_other_failure_hides_a_crl_signers_depth_limit() {
         let accepted = verified_among(&certificates, &crls, &early).is_ok();
         let error = verified_among(&certificates, &crls, &last).err()?;
         assert_eq!(accepted, early.trust.reads_otherwise());
-        let failure = error.details.get("failure").cloned();
+        let failure = error.details().get("failure").cloned();
         Some((error.code, failure.unwrap_or_default()))
     };
     let depth = Some((
@@ -1076,7 +1076,7 @@ fn a_crl_signers_depth_limit_leaves_the_files_search_as_it_was() {
     for deep in [false, true] {
         let error = error(deep);
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{deep}");
-        assert_eq!(error.details["resource"], "crl_signers", "{deep}");
+        assert_eq!(error.details()["resource"], "crl_signers", "{deep}");
     }
 }
 
@@ -1112,8 +1112,8 @@ fn a_crl_signers_search_out_of_policy_steps_fails_the_verification() {
     assert_eq!(error.code, ErrorCode::CertificateRevoked);
     let error = judged([60, 61], Some(LEAF)).unwrap();
     assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
-    assert_eq!(error.details["reason"], "policy_tree_limit");
-    assert_eq!(error.details["certificate"]["subject"], "CN=signer");
+    assert_eq!(error.details()["reason"], "policy_tree_limit");
+    assert_eq!(error.details()["certificate"]["subject"], "CN=signer");
     // One that lists nothing is not looked for beside the issuer's own.
     assert!(judged([60, 61], None).is_none());
 }
@@ -1203,8 +1203,8 @@ fn one_crl_for_two_issuers_of_one_name_must_name_its_key() {
     let error = verified_among(&certificates, &crls, &Budget::default()).err();
     let error = error.unwrap();
     assert_eq!(error.code, ErrorCode::InvalidCrlSignature);
-    assert_eq!(error.details["crl"]["sha256"], sha256(&crls[1]).as_str());
-    assert!(!error.details.contains_key("certificates_without_crl"));
+    assert_eq!(error.details()["crl"]["sha256"], sha256(&crls[1]).as_str());
+    assert!(!error.details().contains_key("certificates_without_crl"));
 }
 
 /// `forge::spki(byte)` with its point compressed: the same key.
@@ -1577,7 +1577,7 @@ fn a_listing_of_the_issuers_own_that_does_not_count_is_not_cleared_by_another_ke
     let revokes = unusable(true);
     let error = verified(&[&signer], &[revokes.clone(), released], None).err();
     assert_eq!(
-        error.unwrap().details["crl"]["sha256"],
+        error.unwrap().details()["crl"]["sha256"],
         sha256(&revokes).as_str()
     );
 }
@@ -1736,7 +1736,7 @@ fn a_status_of_the_issuers_own_crl_stays_on_a_path_another_keys_crl_shares() {
         let error = signed_among(held, &crls, Some(AT - 500), &Budget::default());
         let error = error.err().unwrap();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
-        assert_eq!(error.details["reason"], "ambiguous_issuer_keys");
+        assert_eq!(error.details()["reason"], "ambiguous_issuer_keys");
     };
     ambiguous(&path);
     ambiguous(&[path[0], path[1], path[2], &direct]);
@@ -1851,7 +1851,7 @@ fn a_crl_signer_found_within_the_bound_ends_the_tries() {
     verified(&held, &crls, None).unwrap();
     held.rotate_left(1);
     let error = verified(&held, &crls, None).unwrap_err();
-    assert_eq!(error.details["resource"], "crl_signers");
+    assert_eq!(error.details()["resource"], "crl_signers");
 }
 
 /// The path checks of `signer`, beside no other certificate and no root.
@@ -2074,7 +2074,7 @@ fn the_ninth_try_is_refused_whichever_keys_a_crl_names() {
         assert_eq!(judged(own, 8, key).code, ErrorCode::RevocationUnknown);
         let error = judged(own, 9, key);
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-        assert_eq!(error.details["resource"], "crl_signers");
+        assert_eq!(error.details()["resource"], "crl_signers");
     }
 }
 
@@ -2106,7 +2106,7 @@ fn signers_named_by_two_issuer_names_are_tried_in_the_files_order() {
     judged(7, 0).unwrap();
     let error = judged(8, 0).unwrap_err();
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(error.details["resource"], "crl_signers");
+    assert_eq!(error.details()["resource"], "crl_signers");
     // Eight of each name behind it.
     judged(0, 16).unwrap();
 }
@@ -2407,7 +2407,7 @@ fn a_crl_signer_revoked_on_one_path_and_unknown_on_another_is_reported_revoked()
     ];
     let reason = |held: &[&Cert]| {
         let result = verified_among(held, &crls, &Budget::default());
-        result.err().unwrap().details.get("reason").cloned()
+        result.err().unwrap().details().get("reason").cloned()
     };
     for held in [
         [&issuer, &signer, &revoked, &unknown, &above],
@@ -2495,7 +2495,7 @@ fn a_revoked_signers_crl_for_other_certificates_is_not_reported() {
         .err()
         .unwrap();
         let reported = error
-            .details
+            .details()
             .get("reason")
             .and_then(|reason| reason.as_str());
         assert_eq!((error.code, reported), (code, reason));
@@ -2570,7 +2570,7 @@ fn a_crl_signer_under_a_root_that_does_not_decode_changes_nothing() {
     let damaged = forge::extension(&forge::id_ce(35), false, &[0x05, 0x00]);
     let error = judged(Cert::ca("R", ROOT, "R", ROOT).with(damaged)).unwrap_err();
     assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
-    assert_eq!(error.details["reason"], "malformed_extension");
+    assert_eq!(error.details()["reason"], "malformed_extension");
 }
 
 /// A certificate named as a CRL signer that nobody certified: of the key `key`
@@ -2691,7 +2691,7 @@ fn signers_of_keys_in_turn_are_tried_in_the_files_order() {
     judged(7).unwrap();
     let error = judged(8).unwrap_err();
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(error.details["resource"], "crl_signers");
+    assert_eq!(error.details()["resource"], "crl_signers");
     let nobodys = named_as("X", SIGNER, SIGNER, 300);
     verified(&[&own(0), &nobodys, &signer(), &own(1)], &crls, None).unwrap();
     // Alone, the ones of its own key leave the leaf without a status.
@@ -2714,7 +2714,7 @@ fn a_certificate_that_may_not_sign_crls_takes_no_try() {
         let result = verified(&held, &crls, None);
         result
             .map(|_| ())
-            .map_err(|error| error.details["resource"].clone())
+            .map_err(|error| error.details()["resource"].clone())
     };
     let named = || named_as("X", 40, SIGNER, 300);
     let usage = |value: &[u8]| forge::extension(&forge::id_ce(15), true, value);

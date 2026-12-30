@@ -1063,13 +1063,17 @@ fn a_certificates_object_is_made_after_its_signature_is_counted() {
         ("good-rdp-countersignature.rdp", 1),
     ] {
         let budget = Budget {
-            reports: Counter::new("reports", reports),
+            signatures_and_timestamps: Counter::new("signatures_and_timestamps", reports),
             ..Budget::default()
         };
         let (error, hashed) = failure(name, Some(&trust()), &budget);
         let error = error.unwrap();
         assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
-        assert_eq!(error.details["resource"], "reports", "{name}");
+        assert_eq!(
+            error.details()["resource"],
+            "signatures_and_timestamps",
+            "{name}"
+        );
         assert_eq!(hashed, 0, "{name}");
     }
 }

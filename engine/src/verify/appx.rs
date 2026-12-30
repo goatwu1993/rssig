@@ -423,13 +423,13 @@ mod tests {
             );
             assert_eq!(
                 error
-                    .details
+                    .details()
                     .get("bundle_package")
                     .and_then(|name| name.as_str()),
                 name,
                 "{cap}"
             );
-            assert_eq!(budget.reports.used(), verified, "{cap}");
+            assert_eq!(budget.signatures_and_timestamps.used(), verified, "{cap}");
         }
     }
 
@@ -446,7 +446,7 @@ mod tests {
     }
 
     fn named(error: &VerificationError) -> Option<&str> {
-        let name = error.details.get("bundle_package")?;
+        let name = error.details().get("bundle_package")?;
         name.as_str()
     }
 
@@ -590,7 +590,7 @@ mod tests {
             (over.code, over.stage, over.message.as_str()),
             (ErrorCode::InvalidAppx, Stage::Appx, OVER)
         );
-        assert_eq!(over.details["bundle_package"], "neutral.appx");
+        assert_eq!(over.details()["bundle_package"], "neutral.appx");
         // At the cap the package's own verification begins, and refuses the
         // first part it reads.
         let at = run(room);
@@ -598,7 +598,7 @@ mod tests {
             at.message, "ZIP entry exceeds size limit: [Content_Types].xml",
             "{at:?}"
         );
-        assert_eq!(at.details["bundle_package"], "neutral.appx");
+        assert_eq!(at.details()["bundle_package"], "neutral.appx");
     }
 
     /// The error one package over a ZIP's own total takes, whose code and

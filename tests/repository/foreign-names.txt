@@ -199,6 +199,8 @@ from_f64
 try_unwrap
 
 # removed from rssig, named by what records the removal
+CrlRole
+FailureCrlReport
 InformationReport
 InvalidArguments
 InvalidTestSuite

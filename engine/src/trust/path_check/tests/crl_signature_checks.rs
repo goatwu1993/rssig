@@ -72,10 +72,10 @@ fn assert_refused(result: Result<CertificatePath, VerificationError>) {
     let error = result.err().unwrap();
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{error:?}");
     assert_eq!(error.stage, Stage::Cms);
-    assert_eq!(error.details["resource"], "crl_signature_checks");
-    assert_eq!(error.details["limit"], 1_024);
-    assert_eq!(error.details["used"], 1_024);
-    assert_eq!(error.details["requested"], 1);
+    assert_eq!(error.details()["resource"], "crl_signature_checks");
+    assert_eq!(error.details()["limit"], 1_024);
+    assert_eq!(error.details()["used"], 1_024);
+    assert_eq!(error.details()["requested"], 1);
 }
 
 /// 1,024 CRLs under one key are checked and the file verifies; the 1,025th is
@@ -212,6 +212,6 @@ fn the_refusal_of_crl_signers_comes_first() {
     for (forged, resource) in [(8, "crl_signature_checks"), (9, "crl_signers")] {
         let certificates = x_and_forged(forged);
         let result = search(&store, &under_x(), &certificates, &Budget::default());
-        assert_eq!(result.err().unwrap().details["resource"], resource);
+        assert_eq!(result.err().unwrap().details()["resource"], resource);
     }
 }

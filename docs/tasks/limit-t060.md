@@ -26,7 +26,7 @@ what is over them is LIMIT-T058's, and an MSI's directory by the rows (i).
 ## What to do
 
 For each, find the costliest structure that verifies, integrity only, with only
-`reports` left; state a bound in time and memory before measuring it; commit the
+the count of LIMIT-003 left; state a bound in time and memory before measuring it; commit the
 input as a row of `held_memory_figures` that asserts it
 ([docs/testing.md](../testing.md#measured-figures)); and write it in
 [parser-bounds.md](../parser-bounds.md#what-reading-a-structure-holds). A structure

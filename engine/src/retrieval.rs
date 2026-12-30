@@ -315,14 +315,11 @@ impl CrlSourceError {
     /// The message and the other details are reported as given, less any
     /// `null` (LIB-T031): a source must not put a URL in them.
     fn into_error(self) -> VerificationError {
-        let mut error = error(self.kind.code(), self.message);
-        // A source may have written `null` into the public map directly; it
-        // is dropped here, so none reaches a result (LIB-T031).
-        for (key, value) in self.details {
-            crate::detail::record(&mut error.details, key, value);
-        }
-        error.details.remove("url");
-        error
+        let error = error(self.kind.code(), self.message);
+        // A source may have written `null` into the public map directly;
+        // `detail` drops it, so none reaches a result (LIB-T031).
+        let given = self.details.into_iter().filter(|(key, _)| key != "url");
+        given.fold(error, |error, (key, value)| error.detail(&key, value))
     }
 }
 
@@ -878,7 +875,7 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             code: e.code,
             stage: e.stage,
             message: e.message.clone(),
-            details: e.details.clone(),
+            details: e.details().clone(),
             causes: e.causes.clone(),
             source_error,
         });
@@ -1553,7 +1550,8 @@ fn retrieve_capped(
             let again = verify(store);
             let definite = failure.code != ErrorCode::RevocationUnknown;
             let ran_out = |again: &VerificationError| {
-                again.code == ErrorCode::ResourceLimitExceeded && budget.reports.refused()
+                again.code == ErrorCode::ResourceLimitExceeded
+                    && budget.signatures_and_timestamps.refused()
             };
             (!definite || !again.as_ref().is_err_and(ran_out)).then_some(again)
         };
@@ -1676,7 +1674,7 @@ fn retrieve_capped(
                 Err(e.detail("retrieval_aborted", true))
             }
             Err(e) if e.code == ErrorCode::RevocationUnknown && cut_short(&e) => {
-                let mut aborted = error(
+                let aborted = error(
                     ErrorCode::CrlFetchAborted,
                     "the CRL source stopped retrieval before revocation status was known",
                 );
@@ -1684,10 +1682,10 @@ fn retrieve_capped(
                 // certificates still without a CRL, its result, and the
                 // signature outcomes it reported (POLICY-004), and what the
                 // engine reads of them.
-                aborted.details.extend(e.details);
-                aborted.carried = e.carried;
-                aborted.signatures = e.signatures;
-                Err(aborted.detail("revocation_unknown", e.message))
+                let unknown = e.message.clone();
+                Err(aborted
+                    .with_evidence_of(e)
+                    .detail("revocation_unknown", unknown))
             }
             result => result,
         }
@@ -1948,7 +1946,7 @@ mod tests {
         assert!(!error.details.contains_key("absent"));
         assert!(!error.details.contains_key("none"));
         let error = error.into_error();
-        assert!(!error.details.contains_key("absent"));
+        assert!(!error.details().contains_key("absent"));
         assert!(!serde_json::to_string(&error).unwrap().contains("null"));
     }
     /// LIB-T031: a source can write `null` straight into the public `details`
@@ -1963,9 +1961,9 @@ mod tests {
             serde_json::json!({"a": null, "b": [null, 2]}),
         );
         let error = error.into_error();
-        assert_eq!(error.details["kept"], serde_json::json!(1));
-        assert!(!error.details.contains_key("top"));
-        assert_eq!(error.details["nested"], serde_json::json!({"b": [2]}));
+        assert_eq!(error.details()["kept"], serde_json::json!(1));
+        assert!(!error.details().contains_key("top"));
+        assert_eq!(error.details()["nested"], serde_json::json!({"b": [2]}));
         assert!(!serde_json::to_string(&error).unwrap().contains("null"));
     }
     /// LIB-T031, end to end: a source that plants `null` in a failure's
@@ -2119,7 +2117,7 @@ mod tests {
         // An over-cap response is no evidence: not loaded, not reported as an
         // artifact, and the status stays unknown with the reason recorded.
         assert_eq!(result.code, ErrorCode::RevocationUnknown);
-        let report = &result.details["crl_retrieval"];
+        let report = &result.details()["crl_retrieval"];
         assert_eq!(report["artifacts"], serde_json::json!([]));
         let failure = &report["failures"][0];
         assert_eq!(failure["code"], "resource_limit_exceeded");
@@ -3841,7 +3839,7 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(e.code, ErrorCode::RevocationUnknown, "{e:?}");
-        let failures = e.details["crl_retrieval"]["failures"].as_array().unwrap();
+        let failures = e.details()["crl_retrieval"]["failures"].as_array().unwrap();
         assert!(!failures.is_empty());
         for failure in failures {
             assert_eq!(failure["code"], "resource_limit_exceeded");
@@ -5428,7 +5426,7 @@ mod tests {
         assert_eq!(listed.len(), MAX_FAILURES_PER_CERTIFICATE + 1);
         let last = listed.last().unwrap().as_ref().unwrap_err();
         let past = 200 - MAX_FAILURES_PER_CERTIFICATE;
-        assert_eq!(last.error.details["omitted"], past);
+        assert_eq!(last.error.details()["omitted"], past);
         assert_eq!(last.names, past as u64);
         // The strict public discovery still fails at the first such name.
         assert!(crl_distribution_points(&cert).is_err());
@@ -5587,8 +5585,8 @@ mod tests {
             .detail("url", "http://user:secret@crl.example.invalid/a.crl")
             .detail("status", 500)
             .into_error();
-        assert!(!error.details.contains_key("url"));
-        assert_eq!(error.details["status"], 500);
+        assert!(!error.details().contains_key("url"));
+        assert_eq!(error.details()["status"], 500);
     }
     #[test]
     fn uris_are_deduplicated_per_certificate_and_screened_for_hygiene() {
@@ -6031,8 +6029,8 @@ mod tests {
         .into_error();
         assert_eq!(source.0, 2);
         assert_eq!(error.code, ErrorCode::CrlFetchAborted, "{error:?}");
-        let signer = &error.details["certificates_without_crl"][0]["sha256"];
-        let unused: Vec<_> = error.details["crl_retrieval"]["failures"]
+        let signer = &error.details()["certificates_without_crl"][0]["sha256"];
+        let unused: Vec<_> = error.details()["crl_retrieval"]["failures"]
             .as_array()
             .unwrap()
             .iter()
@@ -6073,7 +6071,7 @@ mod tests {
         .unwrap_err()
         .into_error();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{error:?}");
-        assert_eq!(error.details["reason"], "ambiguous_issuer_keys");
+        assert_eq!(error.details()["reason"], "ambiguous_issuer_keys");
     }
     #[test]
     fn a_failure_that_names_no_certificate_is_final_for_retrieval() {
@@ -6086,7 +6084,7 @@ mod tests {
             let mut failure = error(code, "x");
             assert!(matches!(uncovered(&failure), Uncovered::Final));
             failure.ask_about(Default::default());
-            let empty = failure.details.get("certificates_without_crl");
+            let empty = failure.details().get("certificates_without_crl");
             assert_eq!(empty, listed.then(|| serde_json::json!([])).as_ref());
             assert!(matches!(uncovered(&failure), Uncovered::Final));
         }
@@ -6095,9 +6093,9 @@ mod tests {
     fn an_over_allowance_body_reports_the_cap_it_hit() {
         let numbers = |e: VerificationError| {
             (
-                e.details["limit"].as_u64().unwrap(),
-                e.details["used"].as_u64().unwrap(),
-                e.details["requested"].as_u64().unwrap(),
+                e.details()["limit"].as_u64().unwrap(),
+                e.details()["used"].as_u64().unwrap(),
+                e.details()["requested"].as_u64().unwrap(),
             )
         };
         let mib = 1024 * 1024;
@@ -6191,7 +6189,7 @@ mod tests {
                 .unwrap_err()
                 .into_error();
             assert_eq!(error.code, code, "{kind:?}");
-            let failure = &error.details["crl_retrieval"]["failures"][0];
+            let failure = &error.details()["crl_retrieval"]["failures"][0];
             assert_eq!(failure["source_error"], serde_json::to_value(kind).unwrap());
             assert_eq!(failure["url"], "http://crl.example.invalid/test.crl");
         }

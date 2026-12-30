@@ -125,7 +125,7 @@ fn a_malformed_policy_extension_is_rejected_as_its_certificates_defect() {
             error.message,
             "certificate extension 2.5.29.32 names a policy twice"
         );
-        assert_eq!(error.details["reason"], "malformed_extension");
+        assert_eq!(error.details()["reason"], "malformed_extension");
     }
 }
 

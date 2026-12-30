@@ -173,8 +173,8 @@ fn a_retrieval_limit_error_has_the_details_every_limit_reports() {
     let error = rssig_engine::retrieval::limit("crl_http_requests", 16, 16, 1);
     assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
     assert_eq!(error.stage, Stage::Revocation);
-    assert_eq!(error.details["resource"], "crl_http_requests");
-    assert_eq!(error.details["limit"], 16);
-    assert_eq!(error.details["used"], 16);
-    assert_eq!(error.details["requested"], 1);
+    assert_eq!(error.details()["resource"], "crl_http_requests");
+    assert_eq!(error.details()["limit"], 16);
+    assert_eq!(error.details()["used"], 16);
+    assert_eq!(error.details()["requested"], 1);
 }

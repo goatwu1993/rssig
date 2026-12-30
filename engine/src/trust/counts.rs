@@ -28,7 +28,7 @@ std::thread_local! {
     pub(super) static CRL_ENTRIES_READ: Cell<usize> = const { Cell::new(0) };
     /// CRLs hashed whole for the SHA-256 a result names (LIMIT-T044).
     pub(super) static CRL_HASHES: Cell<usize> = const { Cell::new(0) };
-    /// Reports of a CRL made for a failure (LIMIT-T045).
+    /// Names of a CRL made for a failure (LIMIT-T045).
     pub(super) static CRL_FAILURE_REPORTS: Cell<usize> = const { Cell::new(0) };
     /// CRLs compared by their bytes, to tell a copy (LIMIT-T044) or to
     /// order two (LIMIT-T046).

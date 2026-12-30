@@ -125,7 +125,7 @@ pub(crate) fn verify_timestamp(
                     timestamp_in_future(at, fractional_seconds.as_deref(), options.now).into(),
                 );
             }
-            budget.reports.charge(1)?;
+            budget.signatures_and_timestamps.charge(1)?;
             let tsa = token.verify(token.signers[0], options.allow_sha1)?;
             if let Some(field) = tsa_name {
                 let checked = check_tsa_name(field, tsa.cert);
@@ -172,7 +172,7 @@ pub(crate) fn verify_timestamp(
                 values.len() == 1 && timestamp.is_none(),
                 "multiple timestamps are unsupported"
             );
-            budget.reports.charge(1)?;
+            budget.signatures_and_timestamps.charge(1)?;
             let tsa = cms::verify_countersigner(
                 certificates,
                 values[0],

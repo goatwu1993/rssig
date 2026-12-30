@@ -193,8 +193,8 @@ fn digest_algorithm_serializes_as_its_documented_name() {
 #[test]
 fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
     use rssig_engine::domain::{
-        BasicConstraintsReport, CertificateReport, DistinguishedName, FailureCrlReport,
-        IncludedCrl, OidReport,
+        BasicConstraintsReport, CertificateReport, DistinguishedName, IncludedCrl, NamedCrl,
+        OidReport,
     };
     // The report structs are `#[non_exhaustive]` (LIB-T014), so a consumer
     // builds one by reading its JSON, not with a struct literal.
@@ -249,18 +249,15 @@ fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
     let back: BasicConstraintsReport = serde_json::from_value(json).unwrap();
     assert!(back.path_length.is_none());
 
-    let crl: FailureCrlReport = serde_json::from_value(serde_json::json!({
+    let crl: NamedCrl = serde_json::from_value(serde_json::json!({
         "sha256": "",
-        "issuer": name,
-        "this_update": 0,
-        "signature_algorithm": unnamed,
-        "role": "supplied",
-        "extensions": []
+        "issuer": "",
+        "this_update": 0
     }))
     .unwrap();
     let json = serde_json::to_value(&crl).unwrap();
     assert!(json.get("next_update").is_none(), "{json}");
-    let back: FailureCrlReport = serde_json::from_value(json.clone()).unwrap();
+    let back: NamedCrl = serde_json::from_value(json.clone()).unwrap();
     assert!(back.next_update.is_none());
     assert_eq!(serde_json::to_value(&back).unwrap(), json);
 
@@ -283,32 +280,31 @@ fn absent_certificate_and_crl_values_are_omitted_and_read_back() {
 /// cut.
 #[test]
 fn a_failures_crl_and_entries_read_back_whole_or_cut() {
-    use rssig_engine::domain::{FailureCrlReport, RevokedCertificateReport};
-    let crl = |issuer: &str, value: &str| {
-        let json = format!(
-            r#"{{"sha256": "aa", {issuer}, "this_update": 0, "role": "supplied",
-                "signature_algorithm": {{"oid": "1.2.3"}},
-                "extensions": [{{"oid": "1.2.3", "critical": false, {value}}}]}}"#
-        );
-        serde_json::from_str::<serde_json::Value>(&json).unwrap()
-    };
-    let whole = crl(
-        r#""issuer": {"display": "", "common_names": [], "organizations": [],
-            "organizational_units": [], "countries": [], "rdns": []}"#,
-        r#""value_der_hex": "00""#,
-    );
-    let mut cut = crl(
-        r#""issuer_length": 257, "issuer_sha256": "bb""#,
-        r#""value_length": 257, "value_sha256": "cc""#,
-    );
-    cut["extensions_omitted"] = 1.into();
-    for json in [&whole, &cut] {
-        let back: FailureCrlReport = serde_json::from_value(json.clone()).unwrap();
-        assert_eq!(&serde_json::to_value(&back).unwrap(), json);
+    use rssig_engine::domain::{NamedCrl, RevokedCertificateReport};
+    for (issuer, value) in [
+        (
+            serde_json::json!({"issuer": "CN=x"}),
+            serde_json::json!({"value_der_hex": "00"}),
+        ),
+        (
+            serde_json::json!({"issuer_length": 257, "issuer_sha256": "bb"}),
+            serde_json::json!({"value_length": 257, "value_sha256": "cc"}),
+        ),
+    ] {
+        let mut crl = serde_json::json!({"sha256": "aa", "this_update": 0});
+        let mut extension = serde_json::json!({"oid": "1.2.3", "critical": false});
+        for (whole, part) in [(&mut crl, issuer), (&mut extension, value)] {
+            let serde_json::Value::Object(part) = part else {
+                unreachable!()
+            };
+            whole.as_object_mut().unwrap().extend(part);
+        }
+        let back: NamedCrl = serde_json::from_value(crl.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&back).unwrap(), crl);
         let entry = serde_json::json!({
             "serial_number": "02",
             "revocation_time": 0,
-            "extensions": json["extensions"],
+            "extensions": [extension],
             "extensions_omitted": 2,
         });
         let back: RevokedCertificateReport = serde_json::from_value(entry.clone()).unwrap();
@@ -390,11 +386,11 @@ fn absent_signature_timestamp_and_revocation_values_are_omitted_and_read_back() 
         error.code,
         rssig_engine::domain::ErrorCode::TimestampInFuture
     );
-    assert!(error.details.contains_key("signing_time"));
+    assert!(error.details().contains_key("signing_time"));
     assert!(
-        !error.details.contains_key("fractional_seconds"),
+        !error.details().contains_key("fractional_seconds"),
         "{:?}",
-        error.details
+        error.details()
     );
 }
 
@@ -706,11 +702,8 @@ fn include_certificates_lists_what_the_error_of_a_failed_entry_names() {
     let result = rssig_engine::verify(file, &options).unwrap();
     let plain = serde_json::to_value(result.answer(Include::none())).unwrap();
     let error = result.signatures()[1].result().unwrap_err();
-    let named = error.details["certificate"]["sha256"].as_str().unwrap();
-    let (named, der) = (named.to_owned(), error.certificate_der(named).unwrap());
-    let pem = rssig_engine::x509::Certificate::from_der(der)
-        .unwrap()
-        .to_pem();
+    let named = error.details()["certificate"]["sha256"].as_str().unwrap();
+    let (named, pem) = (named.to_owned(), error.certificate().unwrap().to_pem());
     // Nothing of the verified signature holds it: the signature's own two
     // come first.
     assert_eq!(plain["signatures"][0]["verified"], true);
@@ -933,8 +926,8 @@ fn detail_takes_values_that_convert_to_json_infallibly() {
     let error = VerificationError::new(ErrorCode::InternalError, Stage::Input, "x")
         .detail("original_code", ErrorCode::CrlExpired)
         .detail("original_stage", Stage::Revocation);
-    assert_eq!(error.details["original_code"], "crl_expired");
-    assert_eq!(error.details["original_stage"], "revocation");
+    assert_eq!(error.details()["original_code"], "crl_expired");
+    assert_eq!(error.details()["original_stage"], "revocation");
 }
 
 /// LIB-T028: a detail is never `null`. `detail` refuses an `Option`, a `Vec`
@@ -949,10 +942,10 @@ fn an_absent_detail_is_omitted_never_null() {
         .detail_if_some("absent", None::<&str>)
         .detail_if_some("count", Some(3usize))
         .detail_if_some("stage", None::<Stage>);
-    assert_eq!(error.details["present"], "a");
-    assert_eq!(error.details["count"], 3);
-    assert!(!error.details.contains_key("absent"));
-    assert!(!error.details.contains_key("stage"));
+    assert_eq!(error.details()["present"], "a");
+    assert_eq!(error.details()["count"], 3);
+    assert!(!error.details().contains_key("absent"));
+    assert!(!error.details().contains_key("stage"));
     assert!(!serde_json::to_string(&error).unwrap().contains("null"));
 }
 
@@ -981,15 +974,16 @@ fn a_value_detail_holding_null_is_stripped_never_written() {
         .detail("slice", [Value::Null, json!([null])].as_slice())
         .detail("scalar", Value::from(2));
     assert_eq!(
-        error.details["kept"], "before",
+        error.details()["kept"],
+        "before",
         "a null does not replace a member"
     );
-    assert!(!error.details.contains_key("top"));
-    assert_eq!(error.details["object"], stripped);
-    assert_eq!(error.details["map"], stripped);
-    assert_eq!(error.details["vec"], json!([stripped]));
-    assert_eq!(error.details["slice"], json!([[]]));
-    assert_eq!(error.details["scalar"], 2);
+    assert!(!error.details().contains_key("top"));
+    assert_eq!(error.details()["object"], stripped);
+    assert_eq!(error.details()["map"], stripped);
+    assert_eq!(error.details()["vec"], json!([stripped]));
+    assert_eq!(error.details()["slice"], json!([[]]));
+    assert_eq!(error.details()["scalar"], 2);
     assert!(!serde_json::to_string(&error).unwrap().contains("null"));
 
     #[cfg(feature = "retrieval")]
@@ -1029,7 +1023,7 @@ fn stripping_null_from_a_deeply_nested_value_detail_does_not_recurse() {
         VerificationError::new(ErrorCode::InternalError, Stage::Input, "x").detail("deep", deep),
     );
     let mut depth = 0usize;
-    let mut at = &error.details["deep"];
+    let mut at = &error.details()["deep"];
     while let Value::Array(items) = at {
         match items.as_slice() {
             [next] => at = next,

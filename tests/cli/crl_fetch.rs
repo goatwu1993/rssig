@@ -1595,7 +1595,7 @@ fn crl_fetch_root_crl_without_crl_sign_is_not_used() {
     assert_eq!(error["code"], "invalid_key_usage");
     assert_eq!(error["stage"], "revocation");
     assert_eq!(
-        error["details"]["affected_certificate"],
+        error["details"]["affected_certificate"]["sha256"],
         "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
     );
     // The CRL that fails is the one the source returned for the issuer.

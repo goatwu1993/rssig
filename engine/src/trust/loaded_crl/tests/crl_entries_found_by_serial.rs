@@ -58,7 +58,7 @@ fn a_certificate_is_checked_without_reading_the_other_entries() {
                 (Some(_), Outcome::Good(0)) => {}
                 (None, Outcome::Revoked(error)) => {
                     let error = reported(&error, evidence.named, &crls);
-                    assert_eq!(error.details[CRL_ENTRIES].as_array().unwrap().len(), 2);
+                    assert_eq!(error.details()[CRL_ENTRIES].as_array().unwrap().len(), 2);
                 }
                 _ => panic!("{signed_at:?}"),
             }
@@ -317,7 +317,7 @@ fn a_serial_listed_twice_is_judged_by_both_entries_in_order() {
             panic!("not revoked");
         };
         let error = reported(&error, evidence.named, &crls);
-        let times: Vec<_> = error.details[CRL_ENTRIES]
+        let times: Vec<_> = error.details()[CRL_ENTRIES]
             .as_array()
             .unwrap()
             .iter()

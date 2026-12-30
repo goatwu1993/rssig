@@ -187,9 +187,9 @@ fn a_failing_any_reports_the_primarys_error_with_every_outcome() {
             primary.code,
             primary.stage,
             &primary.message,
-            &primary.details
+            &primary.details()
         ),
-        (error.code, error.stage, &error.message, &error.details)
+        (error.code, error.stage, &error.message, &error.details())
     );
     assert_eq!(
         outcomes[1].error.as_ref().unwrap().code,
@@ -229,7 +229,7 @@ fn a_bundle_member_applies_the_policy_to_its_own_signatures() {
         TRUSTED_CRL,
     ));
     assert_eq!(all.code, ErrorCode::InvalidSignature);
-    assert_eq!(all.details["bundle_package"], "neutral.appx");
+    assert_eq!(all.details()["bundle_package"], "neutral.appx");
 }
 
 /// POLICY-002: under `any` a bundle member binds to the bundle through any
@@ -261,7 +261,7 @@ fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
         (all.code, all.stage),
         (ErrorCode::InvalidSignature, Stage::Cms)
     );
-    assert!(!all.details.contains_key("bundle_package"));
+    assert!(!all.details().contains_key("bundle_package"));
 
     // Bundle: A and B verify. Member: B alone. `any` binds through B; `all`
     // compares the primaries, A and B, as before.
@@ -335,8 +335,8 @@ fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
         (all.code, all.stage),
         (ErrorCode::AppxPublisherMismatch, Stage::Appx)
     );
-    assert_eq!(all.details["bundle_certificate_sha256"], a.as_str());
-    assert_eq!(all.details["package_certificate_sha256"], b.as_str());
+    assert_eq!(all.details()["bundle_certificate_sha256"], a.as_str());
+    assert_eq!(all.details()["package_certificate_sha256"], b.as_str());
 
     // A appears on both sides but failed on one: in the bundle
     // (`policy-appxbundle-other-signer`) or in the member
@@ -358,14 +358,14 @@ fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
             (ErrorCode::AppxPublisherMismatch, Stage::Appx),
             "{input}"
         );
-        assert_eq!(error.details["file_name"], "neutral.appx", "{input}");
+        assert_eq!(error.details()["file_name"], "neutral.appx", "{input}");
         assert_eq!(
-            error.details["bundle_certificate_sha256"],
+            error.details()["bundle_certificate_sha256"],
             bundle_signer.as_str(),
             "{input}"
         );
         assert_eq!(
-            error.details["package_certificate_sha256"],
+            error.details()["package_certificate_sha256"],
             package_signer.as_str(),
             "{input}"
         );
@@ -378,7 +378,7 @@ fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
         (all.code, all.stage),
         (ErrorCode::InvalidSignature, Stage::Cms)
     );
-    assert_eq!(all.details["bundle_package"], "neutral.appx");
+    assert_eq!(all.details()["bundle_package"], "neutral.appx");
 }
 
 /// CMS-017: `input`'s primary signature verifies and carries one nested
@@ -389,7 +389,7 @@ fn a_bundle_member_binds_through_a_signer_verified_on_both_sides() {
 fn assert_nested_two_signers(input: &str) {
     let all = failure(&run_fixture(input, TRUSTED_CRL));
     assert_eq!((all.code, all.stage), (ErrorCode::MalformedCms, Stage::Cms));
-    assert_eq!(all.details["signer_infos"], 2, "{input}");
+    assert_eq!(all.details()["signer_infos"], 2, "{input}");
     let output = run_fixture(input, &with(TRUSTED_CRL, &["--signatures", "any"]));
     expect_success(&output);
     let result = output.success();
@@ -416,7 +416,7 @@ fn assert_nested_two_signers(input: &str) {
         "{input}"
     );
     let error = result.signatures[1].error.as_ref().unwrap();
-    assert_eq!(error.details["signer_infos"], 2, "{input}");
+    assert_eq!(error.details()["signer_infos"], 2, "{input}");
 }
 
 /// CMS-017: in every Authenticode format a SignedData holds one SignerInfo.
@@ -494,7 +494,7 @@ fn an_authenticode_signed_data_holds_one_signer_info() {
                 (ErrorCode::MalformedCms, Stage::Cms),
                 "{input}"
             );
-            assert_eq!(error.details["signer_infos"], 2, "{input}");
+            assert_eq!(error.details()["signer_infos"], 2, "{input}");
             assert!(result.signatures.is_none(), "{input}");
         }
     }
@@ -580,9 +580,12 @@ fn an_msix_signed_data_holds_one_signer_info() {
                 "{input}"
             );
             assert!(rejected(&output).signatures.is_none(), "{input}");
-            assert_eq!(error.details["signer_infos"], 2, "{input}");
+            assert_eq!(error.details()["signer_infos"], 2, "{input}");
             assert_eq!(
-                error.details.get("bundle_package").and_then(|v| v.as_str()),
+                error
+                    .details()
+                    .get("bundle_package")
+                    .and_then(|v| v.as_str()),
                 member.then_some("neutral.appx"),
                 "{input}"
             );

@@ -85,7 +85,7 @@ enum Holds {
     /// elements each.
     Xml,
     /// 16,383 nested signatures of two octets each, which do not parse and
-    /// which `reports` refuses since LIMIT-T052.
+    /// which `signatures_and_timestamps` refuses since LIMIT-T052.
     Unparsable,
 }
 
@@ -918,7 +918,7 @@ fn bundle_report_figures() {
         add(Holds::Failing(fill), None, PART, &failing(2));
         // Of the two whose name is long, about 2 MiB (PATH-041).
         add(Holds::OneLarge(fill), None, PART, VERIFIES);
-        // `reports` allows 63 members of one report each, or 31 of two; 62
+        // `signatures_and_timestamps` allows 63 members of one report each, or 31 of two; 62
         // of the large certificates. Those of a bundle share the 4 MiB with
         // its own signature (APPX-014).
         for (holds, members, ends) in [
@@ -967,7 +967,7 @@ fn bundle_report_figures() {
     let searched = "verifies; 63 CertificateChainInvalid (signature_check_limit)";
     add(Holds::SignatureSearches, None, PART, searched);
     add(Holds::Reversed, None, PART, VERIFIES);
-    let refused = "ResourceLimitExceeded (reports)";
+    let refused = "ResourceLimitExceeded (signatures_and_timestamps)";
     add(Holds::Unparsable, None, PART, refused);
     add(Holds::Unparsable, Some(63), PART, refused);
     if let Some(row) = given_row() {
