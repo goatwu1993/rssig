@@ -116,6 +116,5 @@ Not to be done here:
 | How priority and the printed order rank | DOC-T036 |
 | who reviews the coordinator's milestone pull request; a follow-up with no milestone line | DOC-T036 |
 | the exit criterion whose step the checklist lacks | BUILD-T027, DOC-T036 |
-| tags that docs/release.md names and nobody pushed | BUILD-T037 |
 | whether a title copies the entry's | DOC-T033 |
 | the level of `/code-review`; the wait for CI outlives a shell call | DOC-T037 |
