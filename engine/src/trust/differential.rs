@@ -63,7 +63,9 @@
 //! rules of the search too (`rssig_path::self_issued_rules`,
 //! `rssig_path::directory_and_uri_constraints`).
 //! A search with no predicted difference is compared with
-//! rssig's builder's own result, as before. A second kind is in the
+//! rssig's builder's own result, as before; and in one with a predicted
+//! difference, rssig's own result is held to the prediction where its search
+//! took none of the rules (`Did::departures`, PATH-T056). A second kind is in the
 //! report, not in a certificate (PATH-T044, `MalformedExtKeyUsagePurpose`):
 //! a `required_eku_not_found` report is compared as webpki's error can give
 //! it (`PredictedDifference::predicted_report`).
@@ -77,7 +79,7 @@
 //! the octets they are over (`counted`).
 use super::TrustCache;
 use super::path::{
-    AcceptedPath, CandidatePath, PathBuilder, PathRejection, PathRequest, SearchFailure,
+    AcceptedPath, CandidatePath, Did, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
 #[cfg(feature = "chain-harness")]
 use crate::report::DecodedCertificate;
@@ -751,14 +753,20 @@ struct Offered {
     verdict: Result<(), PathRejection>,
 }
 
+/// A candidate the prediction offers: its intermediates and anchor roots.
+type Offer = (Vec<Vec<u8>>, Vec<usize>);
+
+/// What a search found.
+type Found = Result<AcceptedPath, Box<SearchFailure>>;
+
 /// The signatures one search checked, and the octets they are over; and the
-/// path-build calls it made, 0 for webpki's search, which does not tell them,
-/// so [`same_checks`] does not compare them.
-#[derive(Clone, Copy, Debug)]
+/// what else it did, nothing for webpki's search, which does not tell it, so
+/// [`same_checks`] does not compare that.
+#[derive(Clone, Debug)]
 pub(super) struct Checked {
     signatures: usize,
     octets: usize,
-    build_calls: usize,
+    did: Did,
 }
 
 /// A signature algorithm that counts what it is asked to check. Atomic, as
@@ -790,7 +798,7 @@ impl SignatureVerificationAlgorithm for Counting<'_> {
 }
 
 /// `search` with `request`, and the signatures it checked with the request's
-/// algorithms and the path-build calls it made. Those rssig's check of a candidate makes are its own.
+/// algorithms and what else it did. The signatures rssig's check of a candidate makes are its own.
 pub(super) fn counted<T>(
     request: &PathRequest<'_>,
     search: impl FnOnce(&PathRequest<'_>) -> T,
@@ -809,16 +817,16 @@ pub(super) fn counted<T>(
         .iter()
         .map(|algorithm| algorithm as &dyn SignatureVerificationAlgorithm)
         .collect();
-    let build_calls = Cell::new(0);
+    let did = RefCell::new(Did::default());
     let found = search(&PathRequest {
         algorithms: &algorithms,
-        build_calls: Some(&build_calls),
+        did: Some(&did),
         ..*request
     });
     let checked = Checked {
         signatures: signatures.load(Ordering::Relaxed),
         octets: octets.load(Ordering::Relaxed),
-        build_calls: build_calls.get(),
+        did: did.into_inner(),
     };
     (found, checked)
 }
@@ -872,9 +880,16 @@ pub(super) fn compare_search<B: PathBuilder>(
 ) -> Compared {
     let roots = &*super::rssig_path::webpki_roots(roots);
     let mut differences = PredictedDifference::of_search(signer.as_ref(), candidates, roots);
-    differences.extend(PredictedDifference::of_build_calls(checked.build_calls));
+    assert!(
+        !differences.is_empty() || checked.did.departures.is_empty(),
+        "{DIFFERENCE}: {FIRST} took {:?} in a search of no predicted difference (signer {})",
+        checked.did.departures,
+        der_summary(signer.as_ref()),
+    );
+    differences.extend(PredictedDifference::of_build_calls(checked.did.build_calls));
     if !differences.is_empty() {
-        if compare_predicted::<B>(signer, roots, candidates, request, recording, &differences) {
+        let given = (signer, roots, candidates);
+        if compare_predicted::<B>(given, request, recording, &differences, first, &checked) {
             count(&PREDICTED, |c| &mut c.predicted);
             if first.is_ok() {
                 count(&PREDICTED_ACCEPTED, |c| &mut c.predicted_accepted);
@@ -969,8 +984,8 @@ pub(super) fn compare_search<B: PathBuilder>(
     );
     // The result first, so a difference in it is named before the work done
     // for it.
-    let compared = compare_results(FIRST, first, &second, &context);
-    same_checks(FIRST, checked, second_checked, &context);
+    let compared = compare_results(FIRST, first, &second, webpkis_report, &context);
+    same_checks(FIRST, &checked, &second_checked, &context);
     match compared {
         Compared::Accepted => count(&ACCEPTED, |c| &mut c.accepted),
         Compared::Rejected => count(&REJECTED, |c| &mut c.rejected),
@@ -990,14 +1005,24 @@ pub(super) fn compare_search<B: PathBuilder>(
 /// check gave it, and one it never offered (its search ended first) passes,
 /// for both alike. Their results and the signatures each checked must be equal.
 ///
+/// `first`, the result of rssig's builder, which did `checked`, is held to
+/// the prediction too, where its search took no rule webpki lacks
+/// (`Did::departures`), whatever it was given: whole ([`same_as_predicted`]),
+/// or, past webpki's path-build calls, up to them
+/// ([`same_until_webpkis_limit`]).
+///
 /// Whether a search was compared: not for a signer read otherwise.
 fn compare_predicted<B: PathBuilder>(
-    signer: &CertificateDer<'_>,
-    roots: &[CertificateDer<'static>],
-    candidates: &[CertificateDer<'_>],
+    (signer, roots, candidates): (
+        &CertificateDer<'_>,
+        &[CertificateDer<'static>],
+        &[CertificateDer<'_>],
+    ),
     request: &PathRequest<'_>,
     recording: Recording,
     differences: &[(String, PredictedDifference)],
+    first: &Result<AcceptedPath, Box<SearchFailure>>,
+    checked: &Checked,
 ) -> bool {
     use super::rssig_path::Prediction;
     if PredictedDifference::of(signer.as_ref()).is_some() {
@@ -1020,9 +1045,12 @@ fn compare_predicted<B: PathBuilder>(
         )
     };
     let offered = recording.offered.into_inner();
-    let oracle = |candidate: &CandidatePath<'_>| {
+    // Of a path offered twice, the verdict given at the same place.
+    let oracle = |at: usize, candidate: &CandidatePath<'_>| {
         offered
-            .iter()
+            .get(at)
+            .into_iter()
+            .chain(&offered)
             .find(|o| same_candidate(candidate, &o.intermediates, &o.anchor_roots))
             .map_or(Ok(()), |o| o.verdict.clone())
     };
@@ -1042,6 +1070,7 @@ fn compare_predicted<B: PathBuilder>(
             &Prediction::candidates(candidates, &TrustCache::default()),
             request,
             &|candidate| {
+                let at = predicted_offers.borrow().len();
                 predicted_offers.borrow_mut().push((
                     candidate
                         .intermediates
@@ -1050,19 +1079,27 @@ fn compare_predicted<B: PathBuilder>(
                         .collect::<Vec<_>>(),
                     candidate.anchor_roots.clone(),
                 ));
-                oracle(candidate)
+                oracle(at, candidate)
             },
         )
     });
     let predicted_offers = predicted_offers.into_inner();
-    if let [(_, PredictedDifference::PathBuildCalls)] = differences {
-        same_until_webpkis_limit(
-            &offered,
-            &predicted_offers,
-            &predicted,
-            predicted_checked,
-            &context,
-        );
+    if checked.did.departures.is_empty() {
+        if PredictedDifference::of_build_calls(checked.did.build_calls).is_some() {
+            same_until_webpkis_limit(
+                &offered,
+                &predicted_offers,
+                &predicted,
+                &predicted_checked,
+                &context,
+            );
+        } else {
+            same_as_predicted(
+                (&offered, first, checked),
+                (&predicted_offers, &predicted, &predicted_checked),
+                &context,
+            );
+        }
     }
     let next = Cell::new(0usize);
     let (second, second_checked) = counted(&shadow, |request| {
@@ -1096,7 +1133,7 @@ fn compare_predicted<B: PathBuilder>(
                     describe(intermediates, anchor_roots),
                     context()
                 );
-                oracle(candidate)
+                oracle(at, candidate)
             },
         )
     });
@@ -1107,21 +1144,21 @@ fn compare_predicted<B: PathBuilder>(
         predicted_offers.len(),
         context()
     );
-    compare_results(PREDICTION, &predicted, &second, &context);
-    same_checks(PREDICTION, predicted_checked, second_checked, &context);
+    compare_results(PREDICTION, &predicted, &second, webpkis_report, &context);
+    same_checks(PREDICTION, &predicted_checked, &second_checked, &context);
     true
 }
 
-/// LIMIT-001: panic unless the prediction of a search whose one difference is
-/// its path-build calls stopped at webpki's limit, having offered what rssig's
-/// builder `offered` first. The two search alike up to that call, so a
+/// LIMIT-001: panic unless the prediction of a search that took no rule webpki
+/// lacks, but made more path-build calls than webpki's limit, stopped at it,
+/// having offered what rssig's builder `offered` first. The two search alike up to that call, so a
 /// prediction that ends otherwise shows that rssig's builder made calls it
 /// need not have made.
 fn same_until_webpkis_limit(
     offered: &[Offered],
     predicted_offers: &[(Vec<Vec<u8>>, Vec<usize>)],
     predicted: &Result<AcceptedPath, Box<SearchFailure>>,
-    checked: Checked,
+    checked: &Checked,
     context: &dyn Fn() -> String,
 ) {
     let stopped = predicted.as_ref().is_err_and(|failure| {
@@ -1132,29 +1169,65 @@ fn same_until_webpkis_limit(
             .is_some_and(|failure| failure == "path_build_limit")
     });
     assert!(
-        stopped && checked.build_calls == super::rssig_path::Prediction::PATH_BUILD_CALLS,
+        stopped && checked.did.build_calls == super::rssig_path::Prediction::PATH_BUILD_CALLS,
         "{DIFFERENCE}: {PREDICTION} ends after {} path-build calls, not at webpki's limit, where \
          {FIRST} went past it ({})",
-        checked.build_calls,
+        checked.did.build_calls,
         context()
     );
-    let alike = predicted_offers.len() <= offered.len()
-        && predicted_offers
-            .iter()
-            .zip(offered)
-            .all(|((intermediates, anchor_roots), offer)| {
-                *intermediates == offer.intermediates && *anchor_roots == offer.anchor_roots
-            });
     assert!(
-        alike,
+        offers_first(offered, predicted_offers),
         "{DIFFERENCE}: {FIRST} does not first offer the {} candidate(s) {PREDICTION} does ({})",
         predicted_offers.len(),
         context()
     );
 }
 
+/// Whether what rssig's builder `offered` begins with all the prediction did.
+fn offers_first(offered: &[Offered], predicted: &[Offer]) -> bool {
+    predicted.len() <= offered.len()
+        && predicted
+            .iter()
+            .zip(offered)
+            .all(|((intermediates, anchor_roots), offer)| {
+                *intermediates == offer.intermediates && *anchor_roots == offer.anchor_roots
+            })
+}
+
+/// Panic unless rssig's builder, whose search took no rule webpki lacks, did
+/// all its prediction did: what it offered, its result, its report as it is,
+/// the signatures it checked and its path-build calls.
+fn same_as_predicted(
+    (offered, first, checked): (&[Offered], &Found, &Checked),
+    (predicted_offers, predicted, predicted_checked): (&[Offer], &Found, &Checked),
+    context: &dyn Fn() -> String,
+) {
+    let context = || {
+        format!(
+            "compared: {PREDICTION}, of which the search took no rule; {}",
+            context()
+        )
+    };
+    assert!(
+        predicted_offers.len() == offered.len() && offers_first(offered, predicted_offers),
+        "{DIFFERENCE}: it offers {} candidate(s), not the {} {FIRST} did ({})",
+        predicted_offers.len(),
+        offered.len(),
+        context()
+    );
+    compare_results(FIRST, first, predicted, |ours, _| ours.clone(), &context);
+    same_checks(FIRST, checked, predicted_checked, &context);
+    assert!(
+        checked.did.build_calls == predicted_checked.did.build_calls,
+        "{DIFFERENCE}: it makes {} path-build call(s), {FIRST} {} ({})",
+        predicted_checked.did.build_calls,
+        checked.did.build_calls,
+        context()
+    );
+}
+
 /// Panic unless the second builder checked the signatures `name`'s did.
-fn same_checks(name: &str, first: Checked, second: Checked, context: &dyn Fn() -> String) {
+fn same_checks(name: &str, first: &Checked, second: &Checked, context: &dyn Fn() -> String) {
     assert!(
         (second.signatures, second.octets) == (first.signatures, first.octets),
         "{DIFFERENCE}: it checks {} signature(s) over {} octet(s), {name} {} over {} ({})",
@@ -1181,13 +1254,22 @@ fn same_candidate(
         && candidate.anchor_roots == anchor_roots
 }
 
+/// The report webpki must give beside rssig's `ours`: one that lists
+/// extKeyUsage purposes is compared as webpki reads them
+/// (`PredictedDifference::MalformedExtKeyUsagePurpose`).
+fn webpkis_report(ours: &serde_json::Value, theirs: &serde_json::Value) -> serde_json::Value {
+    PredictedDifference::predicted_report(ours, theirs).1
+}
+
 /// Panic unless `second`, the second builder's result, is `first`, the
 /// result of `name` (rssig's builder, or its prediction of webpki): the same
-/// accepted path, or the same decisive failure, rejections and report.
+/// accepted path, or the same decisive failure, rejections and report, which
+/// is `expected_report` of the two reports.
 fn compare_results(
     name: &str,
     first: &Result<AcceptedPath, Box<SearchFailure>>,
     second: &Result<AcceptedPath, Box<SearchFailure>>,
+    expected_report: fn(&serde_json::Value, &serde_json::Value) -> serde_json::Value,
     context: &dyn Fn() -> String,
 ) -> Compared {
     match (first, second) {
@@ -1220,10 +1302,7 @@ fn compare_results(
             let report = |failure: &SearchFailure| {
                 serde_json::to_value(&failure.report).expect("a report serializes")
             };
-            // A report that lists extKeyUsage purposes is compared as webpki
-            // reads them (`PredictedDifference::MalformedExtKeyUsagePurpose`).
-            let (_, expected) =
-                PredictedDifference::predicted_report(&report(first), &report(second));
+            let expected = expected_report(&report(first), &report(second));
             assert!(
                 expected == report(second),
                 "{DIFFERENCE}: its report is {}, {name}'s is {} ({})",
@@ -1349,7 +1428,7 @@ pub(crate) fn compare_raw(
         algorithms,
         #[cfg(test)]
         tally: &tally,
-        build_calls: None,
+        did: None,
     };
     let recording = Recording::default();
     let offered = Cell::new(0);

@@ -72,10 +72,24 @@ pub(super) struct PathRequest<'a> {
     /// What the search adds its work to.
     #[cfg(test)]
     pub(super) tally: &'a Tally,
-    /// Where rssig's builder leaves how many path-build calls the search made,
-    /// for the path differential (`differential::counted`).
+    /// Where rssig's builder leaves what the search did, for the path
+    /// differential (`differential::counted`).
     #[cfg(feature = "path-differential")]
-    pub(super) build_calls: Option<&'a core::cell::Cell<usize>>,
+    pub(super) did: Option<&'a core::cell::RefCell<Did>>,
+}
+
+/// Test-only: what a search of rssig's builder did that its result does not
+/// tell, for the path differential.
+#[cfg(feature = "path-differential")]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Did {
+    /// The path-build calls it made.
+    pub(super) build_calls: usize,
+    /// The decision entry of each rule webpki 0.103.16 lacks that it took
+    /// where webpki may do otherwise, the signer's reading apart, which comes
+    /// before the search. With none, it did as webpki does, up to webpki's
+    /// path-build calls (LIMIT-001, which `build_calls` tells).
+    pub(super) departures: alloc::collections::BTreeSet<&'static str>,
 }
 
 /// A candidate path the builder's own checks accept, offered to rssig's.

@@ -51,14 +51,14 @@ fn compared<B: PathBuilder>(
     inputs: &Inputs,
     verdict: &dyn Fn(usize) -> Result<(), PathRejection>,
 ) -> (Option<String>, Option<Compared>) {
-    compared_after::<B>(inputs, verdict, |_, _| {})
+    compared_after::<B>(inputs, verdict, |_, _, _| {})
 }
 
 /// [`compared`], where rssig's builder did as `alter` makes of what it did.
 fn compared_after<B: PathBuilder>(
     inputs: &Inputs,
     verdict: &dyn Fn(usize) -> Result<(), PathRejection>,
-    alter: impl FnOnce(&mut Recording, &mut Checked),
+    alter: impl FnOnce(&mut Recording, &mut Found, &mut Checked),
 ) -> (Option<String>, Option<Compared>) {
     let signer = CertificateDer::from(inputs.signer.as_slice());
     let roots: Vec<CertificateDer<'static>> = inputs
@@ -77,11 +77,11 @@ fn compared_after<B: PathBuilder>(
         usage: forge::CODE_SIGNING,
         algorithms: crate::crypto::ALGORITHMS,
         tally: &tally,
-        build_calls: None,
+        did: None,
     };
     let mut recording = Recording::default();
     let offered = Cell::new(0);
-    let (first, mut checked) = counted(&request, |request| {
+    let (mut first, mut checked) = counted(&request, |request| {
         Rssig::search(
             &Rssig::signer(&signer).unwrap(),
             &Rssig::anchors(&roots).unwrap(),
@@ -94,7 +94,7 @@ fn compared_after<B: PathBuilder>(
             },
         )
     });
-    alter(&mut recording, &mut checked);
+    alter(&mut recording, &mut first, &mut checked);
     let compared = Cell::new(None);
     let message = panic_of(|| {
         compared.set(Some(compare_search::<B>(
@@ -520,7 +520,7 @@ fn accepting_any_signature_reaches_the_checks_behind_it() {
             usage: forge::CODE_SIGNING,
             algorithms,
             tally: &Tally::default(),
-            build_calls: None,
+            did: None,
         };
         Rssig::search(
             &Rssig::signer(&signer).unwrap(),
@@ -1554,9 +1554,9 @@ fn a_search_that_need_not_pass_webpkis_path_build_calls_differs() {
     };
     // 133,861 calls, as many as webpki needs.
     let within = search(7, &[]);
-    let wasteful = |_: &mut Recording, checked: &mut Checked| {
-        assert_eq!(checked.build_calls, 133_861);
-        checked.build_calls = 200_001;
+    let wasteful = |_: &mut Recording, _: &mut Found, checked: &mut Checked| {
+        assert_eq!(checked.did.build_calls, 133_861);
+        checked.did.build_calls = 200_001;
     };
     assert_difference(
         compared_after::<Webpki>(&within, &|_| Ok(()), wasteful).0,
@@ -1576,7 +1576,7 @@ fn a_search_that_need_not_pass_webpkis_path_build_calls_differs() {
         compared::<Webpki>(&past, &refuse_first),
         (None, Some(Compared::Predicted))
     );
-    let elsewhere = |recording: &mut Recording, _: &mut Checked| {
+    let elsewhere = |recording: &mut Recording, _: &mut Found, _: &mut Checked| {
         let offered = recording.offered.get_mut();
         let offer = Offered {
             intermediates: offered[0].intermediates.clone(),
@@ -1585,9 +1585,427 @@ fn a_search_that_need_not_pass_webpkis_path_build_calls_differs() {
         };
         offered.insert(0, offer);
     };
+    // So too where a certificate on no path has a predicted difference.
+    let mut beside = search(8, &[&refused]);
+    beside.candidates.push(early("stray").der());
+    for chain in [&past, &beside] {
+        assert_difference(
+            compared_after::<Webpki>(chain, &refuse_first, elsewhere).0,
+            "does not first offer the",
+        );
+    }
+}
+
+/// A CA valid from before 1970, a predicted difference (PATH-020).
+fn early(subject: &str) -> Forged {
+    let mut ca = Forged::ca(subject, 9, "root", 1);
+    ca.validity = forge::seq(&[
+        forge::tlv(0x17, b"500101000000Z"),
+        forge::generalized(NOW + 1000),
+    ]);
+    ca
+}
+
+/// PATH-T056: rssig's search records the entry of each rule webpki lacks
+/// where the rule takes part, and none where a certificate that meets it is on
+/// no path or both builders end alike. Where it recorded none, its result is
+/// held to the prediction's: the other result differs. Where it recorded one,
+/// the other result is compared with nothing.
+#[test]
+fn a_search_no_predicted_rule_took_part_in_is_held_to_the_prediction() {
+    let root = Forged::ca("root", 1, "root", 1);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let chain = |signer: &Forged, candidates: &[&Forged], root: &Forged| Inputs {
+        signer: signer.der(),
+        candidates: candidates.iter().map(|c| c.der()).collect(),
+        roots: vec![root.der()],
+    };
+    let permitted = |base: Vec<u8>| forge::name_constraints(Some(&[base]), None);
+    let excluded = |base: Vec<u8>| forge::name_constraints(None, Some(&[base]));
+    let under = |constraints: Vec<u8>| root.clone().with(constraints);
+    let named = |name: Vec<u8>| leaf.clone().with(forge::san(&[name]));
+    let directory = |cn: &str| forge::tlv(0xa4, &forge::name(cn));
+    let uri = |text: &str| forge::tlv(0x86, text.as_bytes());
+    let mut rows: Vec<(&str, Inputs, &[&str])> = Vec::new();
+
+    // PATH-020.
+    let mut early_leaf = leaf.clone();
+    early_leaf.validity = early("x").validity;
+    let mut early_ca = ca.clone();
+    early_ca.validity = early("x").validity;
+    rows.push((
+        "early signer",
+        chain(&early_leaf, &[&ca], &root),
+        &["PATH-020"],
+    ));
+    rows.push((
+        "early issuer",
+        chain(&leaf, &[&early_ca], &root),
+        &["PATH-020"],
+    ));
+    rows.push((
+        "early stray",
+        chain(&leaf, &[&early("stray"), &ca], &root),
+        &[],
+    ));
+
+    // PATH-036, PATH-023.
+    let constrained = leaf.clone().with(permitted(forge::dns("example.com")));
+    rows.push((
+        "signer constraints",
+        chain(&constrained, &[&ca], &root),
+        &["PATH-036"],
+    ));
+    let empty = forge::name_constraints(Some(&[]), None);
+    rows.push((
+        "empty",
+        chain(&leaf, &[&ca], &under(empty.clone())),
+        &["PATH-023"],
+    ));
+    let stray = Forged::ca("stray", 9, "root", 1);
+    let empty_stray = stray.clone().with(empty);
+    rows.push((
+        "empty stray",
+        chain(&leaf, &[&ca, &empty_stray], &root),
+        &[],
+    ));
+    let dns = named(forge::dns("a.example.com"));
+    let leading = permitted(forge::dns(".example.com"));
+    rows.push((
+        "leading period",
+        chain(&dns, &[&ca], &under(leading.clone())),
+        &["PATH-023"],
+    ));
+    let dns_stray = stray
+        .clone()
+        .with(forge::san(&[forge::dns("a.example.com")]));
+    rows.push((
+        "leading period over a stray's name",
+        chain(&leaf, &[&ca, &dns_stray], &under(leading)),
+        &[],
+    ));
+
+    // PATH-022. A name outside each permitted subtree, or within an excluded
+    // one, fails in both.
+    let address = named(forge::email("a@example.com"));
+    let mailbox = named(forge::other_name(
+        forge::SMTP_UTF8_MAILBOX,
+        "\u{51fa}@example.com",
+    ));
+    let mut subject = leaf.clone();
+    subject.subject = forge::name_with_email("publisher", "a@example.com");
+    let site = named(uri("https://a.example.com/"));
+    let (inside, outside) = (forge::email("example.com"), forge::email("example.org"));
+    let rule: &[&str] = &["PATH-022"];
+    for (what, signer, constraints, departures) in [
+        (
+            "directory, excluded elsewhere",
+            &leaf,
+            excluded(directory("x")),
+            rule,
+        ),
+        (
+            "directory, excluded",
+            &leaf,
+            excluded(directory("issuer")),
+            &[],
+        ),
+        ("directory, outside", &leaf, permitted(directory("x")), &[]),
+        (
+            "directory, inside",
+            &leaf,
+            permitted(directory("issuer")),
+            rule,
+        ),
+        (
+            "URI, excluded elsewhere",
+            &site,
+            excluded(uri("example.org")),
+            rule,
+        ),
+        ("URI, excluded", &site, excluded(uri(".example.com")), &[]),
+        ("URI, outside", &site, permitted(uri("example.org")), &[]),
+        ("URI, inside", &site, permitted(uri(".example.com")), rule),
+        (
+            "email, excluded elsewhere",
+            &address,
+            excluded(outside.clone()),
+            rule,
+        ),
+        ("email, excluded", &address, excluded(inside.clone()), &[]),
+        ("email, inside", &address, permitted(inside.clone()), rule),
+        (
+            "email, malformed constraint",
+            &address,
+            permitted(forge::email("@")),
+            &[],
+        ),
+        (
+            "mailbox, excluded elsewhere",
+            &mailbox,
+            excluded(outside.clone()),
+            &[],
+        ),
+        (
+            "mailbox, excluded",
+            &mailbox,
+            excluded(inside.clone()),
+            rule,
+        ),
+        (
+            "mailbox, outside",
+            &mailbox,
+            permitted(outside.clone()),
+            rule,
+        ),
+        ("subject's email", &subject, permitted(outside), rule),
+    ] {
+        rows.push((what, chain(signer, &[&ca], &under(constraints)), departures));
+    }
+
+    // PATH-005, PATH-004: "ca" renewed its key.
+    let old_key = Forged::ca("ca", 4, "root", 1);
+    let new_key = Forged::ca("ca", 5, "ca", 4);
+    let renewed = Forged::leaf("publisher", 3, "ca", 5);
+    let direct = Forged::leaf("publisher", 3, "ca", 4);
+    let harmless = under(excluded(forge::dns("example.org")));
+    rows.push((
+        "exempt from names",
+        chain(&renewed, &[&new_key, &old_key], &harmless),
+        &["PATH-005"],
+    ));
+    rows.push((
+        "none exempt from names",
+        chain(&direct, &[&new_key, &old_key], &harmless),
+        &[],
+    ));
+    let limit = |length| {
+        let mut limited = old_key.clone();
+        limited.extensions.as_mut().unwrap()[0] = forge::basic_constraints(true, Some(length));
+        limited
+    };
+    rows.push((
+        "exempt from length",
+        chain(&renewed, &[&new_key, &limit(0)], &root),
+        &["PATH-004"],
+    ));
+    rows.push((
+        "length not reached",
+        chain(&renewed, &[&new_key, &limit(1)], &root),
+        &[],
+    ));
+
+    // PATH-037.
+    let spelled = Forged::ca("ISSUER", 2, "root", 1);
+    let at_root = Forged::leaf("publisher", 3, "ROOT", 1);
+    let looped = Forged::leaf("publisher", 3, "PUBLISHER", 3);
+    let above = Forged::ca("PUBLISHER", 3, "root", 1);
+    rows.push((
+        "issuer spelled otherwise",
+        chain(&leaf, &[&spelled], &root),
+        &["PATH-037"],
+    ));
+    rows.push((
+        "root spelled otherwise",
+        chain(&at_root, &[], &root),
+        &["PATH-037"],
+    ));
+    rows.push((
+        "loop spelled otherwise",
+        chain(&looped, &[&above], &root),
+        &["PATH-037"],
+    ));
+    rows.push((
+        "strays spelled otherwise",
+        chain(
+            &leaf,
+            &[&ca, &stray, &Forged::ca("STRAY", 8, "root", 1)],
+            &root,
+        ),
+        &[],
+    ));
+
+    // PATH-039.
+    let bare = |cert: &Forged| {
+        let mut cert = cert.clone();
+        cert.extensions.as_mut().unwrap().truncate(1);
+        cert
+    };
+    rows.push((
+        "no key identifier",
+        chain(&bare(&leaf), &[&ca], &root),
+        &["PATH-039"],
+    ));
+    rows.push(("a stray's", chain(&leaf, &[&bare(&stray), &ca], &root), &[]));
+
+    // PATH-044: refused by both, so counted by rssig only where it is named,
+    // which decides nothing where another failure ranks higher.
+    let unread = |cert: &Forged| {
+        let mut cert = cert.clone();
+        cert.trailing = vec![0x05, 0x00];
+        cert
+    };
+    let mut expired = ca.clone();
+    expired.validity = forge::validity(NOW - 200, NOW - 100);
+    rows.push((
+        "unread stray",
+        chain(&leaf, &[&unread(&stray)], &root),
+        &["PATH-044"],
+    ));
+    rows.push(("unread issuer", chain(&leaf, &[&unread(&ca)], &root), &[]));
+    rows.push((
+        "unread stray, accepted",
+        chain(&leaf, &[&unread(&stray), &ca], &root),
+        &[],
+    ));
+    rows.push((
+        "unread stray below an expiry",
+        chain(&leaf, &[&unread(&stray), &expired], &root),
+        &[],
+    ));
+
+    // PATH-027, PATH-045: refused by webpki alone, or for another reason.
+    let critical = |cert: &Forged| cert.clone().with(critical_policies());
+    let identified = |cert: &Forged, unused: u8| {
+        let mut cert = cert.clone();
+        cert.after_spki = forge::tlv(0x81, &[unused, 1]);
+        cert
+    };
+    let repeated = critical(&ca).with(forge::basic_constraints(true, None));
+    let mut other = ca.clone();
+    other.serial = forge::tlv(0x02, &[77]);
+    rows.push((
+        "policies",
+        chain(&leaf, &[&critical(&ca)], &root),
+        &["PATH-027"],
+    ));
+    rows.push((
+        "policies, then malformed",
+        chain(&leaf, &[&repeated], &root),
+        &["PATH-027"],
+    ));
+    rows.push((
+        "a stray's policies",
+        chain(&leaf, &[&critical(&stray)], &root),
+        &["PATH-027"],
+    ));
+    rows.push((
+        "policies not tried",
+        chain(&leaf, &[&other, &critical(&ca)], &root),
+        &[],
+    ));
+    rows.push((
+        "identifier",
+        chain(&leaf, &[&identified(&ca, 0)], &root),
+        &["PATH-045"],
+    ));
+    rows.push((
+        "malformed identifier",
+        chain(&leaf, &[&identified(&ca, 9)], &root),
+        &["PATH-045"],
+    ));
+
+    for (what, inputs, departures) in rows {
+        let took = RefCell::new(Vec::new());
+        let note = |_: &mut Recording, _: &mut Found, checked: &mut Checked| {
+            took.borrow_mut()
+                .extend(checked.did.departures.iter().copied());
+        };
+        assert_eq!(
+            compared_after::<Webpki>(&inputs, &|_| Ok(()), note),
+            (None, Some(Compared::Predicted)),
+            "{what}"
+        );
+        assert_eq!(took.into_inner(), departures, "{what}");
+        let other_result = |_: &mut Recording, found: &mut Found, _: &mut Checked| {
+            *found = match found {
+                Ok(_) => Err(Box::new(SearchFailure {
+                    rejections: Vec::new(),
+                    decisive: Decisive::UnknownIssuer,
+                    report: PathError::UnknownIssuer.report(),
+                    too_deep: false,
+                })),
+                Err(_) => Ok(AcceptedPath {
+                    intermediates: Vec::new(),
+                    anchor_roots: vec![0],
+                }),
+            };
+        };
+        let message = compared_after::<Webpki>(&inputs, &|_| Ok(()), other_result).0;
+        if departures.is_empty() {
+            assert_difference(message, "of which the search took no rule");
+        } else {
+            assert_eq!(message, None, "{what}");
+        }
+    }
+}
+
+/// PATH-T056: such a search is held to all the prediction did: what it
+/// offered, its report as rssig writes it, the signatures it checked and its
+/// path-build calls. A path offered twice has the verdict of its place.
+#[test]
+fn a_search_held_to_the_prediction_is_held_to_all_of_it() {
+    let leaf = Forged::leaf("publisher", 3, "issuer", 2);
+    let ca = Forged::ca("issuer", 2, "root", 1);
+    let twice = inputs(&leaf, &[&early("stray"), &ca, &ca]);
+    let second = |at| match at {
+        0 => Err(PathRejection::Revoked),
+        _ => Ok(()),
+    };
+    let predicted = (None, Some(Compared::Predicted));
+    assert_eq!(compared::<Webpki>(&twice, &second), predicted);
+    let changed = |alter: fn(&mut Recording, &mut Found, &mut Checked)| {
+        compared_after::<Webpki>(&twice, &second, alter).0
+    };
     assert_difference(
-        compared_after::<Webpki>(&past, &refuse_first, elsewhere).0,
-        "does not first offer the",
+        changed(|recording, _, _| {
+            let offered = recording.offered.get_mut();
+            let offer = Offered {
+                intermediates: Vec::new(),
+                anchor_roots: vec![1],
+                verdict: Ok(()),
+            };
+            offered.push(offer);
+        }),
+        "it offers 2 candidate(s), not the 3",
+    );
+    assert_difference(
+        changed(|recording, _, _| recording.offered.get_mut()[1].anchor_roots = vec![1]),
+        "it offers 2 candidate(s), not the 2",
+    );
+    assert_difference(
+        changed(|_, _, checked| checked.signatures += 1),
+        "it checks 4 signature(s)",
+    );
+    assert_difference(
+        changed(|_, _, checked| checked.did.build_calls += 1),
+        "it makes 2 path-build call(s), rssig's builder 3",
+    );
+    // A report lists purposes with their octets, which webpki's does not.
+    let purposed = ca.clone().with(forge::eku(&[forge::SERVER_AUTH]));
+    let purposed = inputs(&leaf, &[&early("stray"), &purposed]);
+    assert_eq!(compared::<Webpki>(&purposed, &|_| Ok(())), predicted);
+    let reworded = |_: &mut Recording, found: &mut Found, _: &mut Checked| {
+        let failure = found.as_mut().err().unwrap();
+        failure.report = failure.report.clone().detail("reason", "planted");
+    };
+    assert_difference(
+        compared_after::<Webpki>(&purposed, &|_| Ok(()), reworded).0,
+        "its report is",
+    );
+}
+
+/// PATH-T056: a rule rssig's search took where no certificate was found to
+/// meet one is a predicted difference the differential failed to find.
+#[test]
+fn a_rule_taken_in_a_search_of_no_predicted_difference_differs() {
+    let took = |_: &mut Recording, _: &mut Found, checked: &mut Checked| {
+        checked.did.departures.insert("PATH-022");
+    };
+    assert_difference(
+        compared_after::<Webpki>(&two_paths(), &|_| Ok(()), took).0,
+        "took {\"PATH-022\"} in a search of no predicted difference",
     );
 }
 

@@ -985,10 +985,19 @@ rssig allows (`differential::counted` takes the number from the search, and
 accepted, failed otherwise or stopped at its own limit, webpki must stop as the
 prediction does, at 200,000
 (`a_search_past_webpkis_path_build_calls_is_compared_with_the_prediction`).
-Where that is a search's only difference, the prediction itself must stop there
-and offer first what rssig's search did, so a search that spends calls webpki
-does not need still panics
-(`a_search_that_need_not_pass_webpkis_path_build_calls_differs`).
+
+**rssig's own result in a predicted search (PATH-T056).** A predicted
+difference is found in what a search is given, whether or not the search meets
+it. So rssig's search also records the decision entry of each rule webpki lacks
+where the rule takes part (`Did::departures`). Where it recorded none, rssig's
+result is held to the prediction's, but for a signer webpki does not read, which
+has no search to predict
+(`a_search_no_predicted_rule_took_part_in_is_held_to_the_prediction`,
+`a_search_held_to_the_prediction_is_held_to_all_of_it`); past webpki's
+path-build calls, only up to them, so a search that spends calls webpki does not
+need still panics (`a_search_that_need_not_pass_webpkis_path_build_calls_differs`).
+Where a rule took part, rssig's result is compared with nothing: unit tests of
+the rule hold it. A new rule of the search records its entry where it is taken.
 
 **The report's predicted difference (PATH-026, PATH-T044).** webpki's error
 for `required_eku_not_found` holds only the arcs its decoder read, so its

@@ -270,7 +270,17 @@ pub(crate) fn has_early_validity(der: &[u8]) -> bool {
     let Ok(cert) = Cert::read(der) else {
         return false;
     };
-    let mut validity = Reader::new(cert.validity);
+    is_early(cert.validity)
+}
+
+/// Test-only: [`has_early_validity`] of a certificate that reads, by its
+/// validity's content octets.
+#[cfg(any(
+    feature = "path-differential",
+    all(feature = "revocation-crosscheck", debug_assertions)
+))]
+fn is_early(validity: &[u8]) -> bool {
+    let mut validity = Reader::new(validity);
     core::iter::from_fn(|| read_time(&mut validity, Reading::Rssig.first_year()).ok())
         .take(2)
         .any(|seconds| seconds < 0)
@@ -658,7 +668,7 @@ pub(super) fn search_crl_signer(
         #[cfg(test)]
         tally: request.tally,
         #[cfg(feature = "path-differential")]
-        build_calls: None,
+        did: None,
     };
     let first = Role::CrlSigner;
     search(first, signer, anchors, candidates, &request, check)
@@ -707,8 +717,11 @@ fn search(
     #[cfg(test)]
     search.limits.tally(candidates.reading, request.tally);
     #[cfg(feature = "path-differential")]
-    if let Some(calls) = request.build_calls {
-        calls.set(search.limits.build_calls_made(candidates.reading));
+    if let Some(did) = request.did {
+        did.replace(super::path::Did {
+            build_calls: search.limits.build_calls_made(candidates.reading),
+            departures: core::mem::take(&mut search.limits.departures),
+        });
     }
     match found {
         Ok(anchor) => Ok(AcceptedPath {
@@ -731,6 +744,10 @@ pub(super) struct Limits {
     signatures: usize,
     build_calls: usize,
     comparisons: usize,
+    /// Test-only: what the search leaves in `path::Did::departures`. Here,
+    /// since every part of a search that takes such a rule holds its limits.
+    #[cfg(feature = "path-differential")]
+    departures: alloc::collections::BTreeSet<&'static str>,
 }
 
 impl Limits {
@@ -748,7 +765,15 @@ impl Limits {
                 Reading::Webpki => WEBPKI_PATH_BUILD_CALLS,
             },
             comparisons: MAX_NAME_CONSTRAINT_COMPARISONS,
+            #[cfg(feature = "path-differential")]
+            departures: Default::default(),
         }
+    }
+    /// Test-only: the search took the rule of the decision entry `entry`,
+    /// which webpki 0.103.16 lacks, where webpki may do otherwise.
+    #[cfg(feature = "path-differential")]
+    pub(super) fn departs(&mut self, entry: &'static str) {
+        self.departures.insert(entry);
     }
     fn take(left: &mut usize, exceeded: PathError) -> core::result::Result<(), PathError> {
         *left = left.checked_sub(1).ok_or(exceeded)?;
@@ -835,6 +860,14 @@ struct Mark {
 impl<'p> Path<'p, 'p> {
     fn head(&self) -> &Cert<'p> {
         self.issuers.last().unwrap_or(self.signer)
+    }
+    /// Test-only: the subject of the certificate whose mark is at `at`.
+    #[cfg(feature = "path-differential")]
+    fn subject(&self, at: usize) -> &'p [u8] {
+        match at.checked_sub(1) {
+            None => self.signer.subject,
+            Some(issuer) => self.issuers[issuer].subject,
+        }
     }
     /// Every certificate on the path from the top down to the signer.
     fn top_down(&self) -> Vec<&Cert<'p>> {
@@ -943,11 +976,19 @@ impl<'c> Candidates<'c> {
             named: BTreeMap::new(),
             keys: BTreeMap::new(),
             unread: BTreeMap::new(),
+            #[cfg(feature = "path-differential")]
+            refused: Vec::new(),
         };
         for (at, candidate) in self.octets.iter().enumerate() {
             #[cfg(all(test, feature = "std"))]
             count(&READ);
-            match Cert::read_as(candidate.as_ref(), self.reading) {
+            let read = Cert::read_as(candidate.as_ref(), self.reading);
+            #[cfg(feature = "path-differential")]
+            if self.reading == Reading::Rssig {
+                let refused = self.refused(at, candidate.as_ref(), read.as_ref().err());
+                issuers.refused.extend(refused);
+            }
+            match read {
                 Ok(cert) => {
                     let subject = self.class(cert.subject);
                     let next = issuers.keys.len();
@@ -982,6 +1023,55 @@ impl<'c> Candidates<'c> {
             }
         }
         issuers
+    }
+
+    /// Test-only: the candidate at `at`, `der`, when webpki 0.103.16 does not
+    /// read it; `ours` is rssig's failure to read it.
+    #[cfg(feature = "path-differential")]
+    fn refused(&self, at: usize, der: &[u8], ours: Option<&PathError>) -> Option<Refused> {
+        let failure = Cert::read_as(der, Reading::Webpki).err()?;
+        let counted_under = ours.and_then(|_| cert::subject(der));
+        Some(Refused {
+            at,
+            counted_under: counted_under.map(|subject| self.class(subject)),
+            entry: match &failure {
+                same if ours == Some(same) => "PATH-044",
+                PathError::UnsupportedCriticalExtension => "PATH-027",
+                _ => "PATH-045",
+            },
+            failure,
+        })
+    }
+}
+
+/// Test-only: a candidate webpki 0.103.16 does not read, and so counts at
+/// every step that ends without a path.
+#[cfg(feature = "path-differential")]
+struct Refused {
+    /// Its place among the candidates.
+    at: usize,
+    /// The class of the name rssig's search counts it under (PATH-044): none
+    /// for one rssig reads, or whose subject cannot be found.
+    counted_under: Option<usize>,
+    /// webpki's failure.
+    failure: PathError,
+    /// The entry of the rule by which rssig reads it, or fails it, otherwise
+    /// (PATH-027, PATH-045); PATH-044 when both fail it alike.
+    entry: &'static str,
+}
+
+#[cfg(feature = "path-differential")]
+impl Refused {
+    /// Whether a step that seeks an issuer of the name `named`, and ends with
+    /// `error` in rssig's search, may end otherwise in webpki's for this
+    /// candidate: rssig counts it there with another failure, or does not
+    /// count it and webpki's failure of it would not rank below `error`.
+    fn may_decide(&self, named: usize, error: &PathError) -> bool {
+        if self.counted_under == Some(named) {
+            self.entry != "PATH-044"
+        } else {
+            self.failure.rank() >= error.rank()
+        }
     }
 }
 
@@ -1073,6 +1163,10 @@ struct Issuers<'c> {
     /// candidate before it compares its subject, so each counts at every
     /// call (`PredictedDifference::UnreadCandidate`).
     unread: BTreeMap<Option<usize>, (usize, PathError)>,
+    /// Test-only: the candidates webpki 0.103.16 does not read, in order.
+    /// Read as webpki reads them, none is kept.
+    #[cfg(feature = "path-differential")]
+    refused: Vec<Refused>,
 }
 
 /// A candidate that reads, with its place among the candidates.
@@ -1116,15 +1210,28 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
         if distrusted::DISTRUSTED.contains(&head.spki) {
             return Err(Flow::Next(PathError::CertDistrusted));
         }
+        // As each certificate on the path writes it: webpki 0.103.16 finds an
+        // issuer by these octets.
+        #[cfg(feature = "path-differential")]
+        let sought = head.issuer;
         let role = match mark.at {
             None => {
+                #[cfg(feature = "path-differential")]
+                self.departs_in_validity(head);
                 issuer_independent(head, self.time, self.first, sub_cas, self.usage)?;
                 if self.first == Role::Signer {
-                    names::signer_constraints(head, self.candidates.reading)?;
+                    let judged = names::signer_constraints(head, self.candidates.reading);
+                    #[cfg(feature = "path-differential")]
+                    if judged.is_err() {
+                        self.limits.departs("PATH-036");
+                    }
+                    judged?;
                 }
                 self.first
             }
             Some(at) => {
+                #[cfg(feature = "path-differential")]
+                self.departs_in_path_length(head, sub_cas, path.issuers.len() - 1);
                 self.issuer_independent(head, at, sub_cas)?;
                 Role::Issuer
             }
@@ -1136,6 +1243,10 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
         let named = mark.issuer;
         let rooted = self.rooted();
         for index in rooted.get(&named).into_iter().flatten().copied() {
+            #[cfg(feature = "path-differential")]
+            if self.anchors[index].subject != sought {
+                self.limits.departs("PATH-037");
+            }
             match self.try_anchor(path, index) {
                 Ok(()) => return Ok(index),
                 Err(Flow::Stop(stop)) => return Err(Flow::Stop(stop)),
@@ -1156,6 +1267,17 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
         let mut unread = issuers
             .unread
             .get(&self.candidates.reading.unread_under(named));
+        // A loop by a name webpki tells from the one sought is none to it.
+        #[cfg(feature = "path-differential")]
+        if path.marks.iter().enumerate().any(|(at, on)| {
+            on.subject == named
+                && on
+                    .key
+                    .is_some_and(|key| issuers.named.contains_key(&(named, key)))
+                && path.subject(at) != sought
+        }) {
+            self.limits.departs("PATH-037");
+        }
         // The candidates of this name, in candidate order, but those whose
         // key a certificate of this name on the path has: a loop, which is
         // `UnknownIssuer` too. Each key's candidates are in order, so the
@@ -1176,6 +1298,16 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
                 next.push(core::cmp::Reverse((*after, key, index + 1)));
             }
             let issuer = &issuers.read[place];
+            #[cfg(feature = "path-differential")]
+            {
+                if issuer.cert.subject != sought {
+                    self.limits.departs("PATH-037");
+                }
+                let refused = issuers.refused.binary_search_by_key(&issuer.at, |r| r.at);
+                if let Ok(refused) = refused {
+                    self.limits.departs(issuers.refused[refused].entry);
+                }
+            }
             if let Some((_, failure)) = unread.take_if(|(before, _)| *before < issuer.at) {
                 error = error.most_specific(failure.clone());
             }
@@ -1188,7 +1320,33 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
         if let Some((_, failure)) = unread {
             error = error.most_specific(failure.clone());
         }
+        #[cfg(feature = "path-differential")]
+        for refused in &issuers.refused {
+            if refused.may_decide(named, &error) {
+                self.limits.departs(refused.entry);
+            }
+        }
         Err(Flow::Next(error))
+    }
+
+    /// Test-only: PATH-020's departure, when `head`, whose validity is about
+    /// to be judged, has a date before 1970.
+    #[cfg(feature = "path-differential")]
+    fn departs_in_validity(&mut self, head: &Cert<'p>) {
+        if is_early(head.validity) {
+            self.limits.departs("PATH-020");
+        }
+    }
+
+    /// Test-only: PATH-004's departure, when `head` is judged otherwise above
+    /// `sub_cas` issuers than above the `below` that webpki 0.103.16 counts,
+    /// self-issued ones too.
+    #[cfg(feature = "path-differential")]
+    fn departs_in_path_length(&mut self, head: &Cert<'p>, sub_cas: usize, below: usize) {
+        let judged = |count| before_usage(head, self.time, Role::Issuer, count);
+        if sub_cas != below && judged(sub_cas) != judged(below) {
+            self.limits.departs("PATH-004");
+        }
     }
 
     /// Whether an issuer with this mark is self-issued, its subject its issuer
@@ -1226,6 +1384,8 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
         }
         #[cfg(all(test, feature = "std"))]
         count(&CHECKED);
+        #[cfg(feature = "path-differential")]
+        self.departs_in_validity(head);
         let checked = before_usage(head, self.time, Role::Issuer, sub_cas).and_then(|()| {
             self.usages
                 .entry(at)
@@ -1285,7 +1445,12 @@ impl<'s, 'p, 'c: 'p> Search<'s, 'p, 'c> {
             self.candidates.reading,
         )?;
         if self.candidates.reading == Reading::Rssig {
-            self.path_key_identifiers(&top_down, anchor)?;
+            let judged = self.path_key_identifiers(&top_down, anchor);
+            #[cfg(feature = "path-differential")]
+            if judged.is_err() {
+                self.limits.departs("PATH-039");
+            }
+            judged?;
         }
         let candidate = CandidatePath {
             intermediates: path

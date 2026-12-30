@@ -371,6 +371,10 @@ pub(super) fn check_path<'a>(
         let judged = judged
             .filter(|(_, exempt)| !**exempt)
             .map(|(cert, _)| *cert);
+        #[cfg(feature = "path-differential")]
+        if constraints.is_some() && exempt[at..].contains(&true) {
+            limits.departs("PATH-005");
+        }
         read_all_optional(constraints, PathError::BadDer, |value| {
             check_certificates(value, judged, directories, limits, reading)
         })?;
@@ -413,6 +417,8 @@ fn check_certificates<'p, 'v: 'p>(
     let permitted = subtrees(value, CONTEXT_0)?;
     let excluded = subtrees(value, CONTEXT_1)?;
     if reading == Reading::Rssig && value.at_end() && empty(permitted, excluded) {
+        #[cfg(feature = "path-differential")]
+        limits.departs("PATH-023");
         return Err(PathError::EmptyNameConstraints);
     }
     for cert in certificates {
@@ -431,6 +437,8 @@ fn check_certificates<'p, 'v: 'p>(
         let constrains_email =
             conforms(subject, permitted, excluded, directories, limits, reading)?;
         if constrains_email && reading == Reading::Rssig && cert.subject_holds_email() {
+            #[cfg(feature = "path-differential")]
+            limits.departs("PATH-022");
             each_email_address(cert.subject, |address| {
                 let name = Name::Email(address);
                 conforms(name, permitted, excluded, directories, limits, reading).map(|_| ())
@@ -625,29 +633,51 @@ fn conforms<'a>(
                 general_name,
             )?;
             constrains_email |= matches!(base, Name::Rfc822(_));
-            let matches = match (name, base) {
-                (Name::Dns(name), Name::Dns(base)) => dns_matches(name, base, kind, reading)?,
-                (Name::Ip(name), Name::Ip(base)) => ip_matches(name, base)?,
+            #[cfg(feature = "path-differential")]
+            if reading == Reading::Rssig
+                && matches!((name, base), (Name::Dns(_), Name::Dns([b'.', ..])))
+            {
+                limits.departs("PATH-023");
+            }
+            // What only rssig compares.
+            let alone = match (name, base) {
                 (Name::Directory(_) | Name::Subject(_), Name::Directory(base))
                     if reading == Reading::Rssig =>
                 {
-                    directories.within(name, base, kind)?
+                    Some(directories.within(name, base, kind))
                 }
-                // webpki processes no directoryName or URI constraint: one
-                // never permits, and always excludes, a name of its form.
-                (Name::Directory(_) | Name::Subject(_), Name::Directory(_))
-                | (Name::Uri(_), Name::Uri(_)) => kind == Kind::Excluded,
-                (Name::UriHost(host), Name::Uri(base)) => uri_matches(host, base)?,
-                (Name::Unsupported(name), Name::Unsupported(base)) if name == base => {
-                    return Err(PathError::NameConstraintViolation);
+                (Name::UriHost(host), Name::Uri(base)) => Some(uri_matches(host, base)),
+                (Name::Email(name), Name::Rfc822(base)) => {
+                    Some(email_matches(name, false, base, kind))
                 }
-                (Name::Other(_) | Name::Mailbox(_), Name::Other(_))
-                | (Name::Rfc822(_), Name::Rfc822(_)) => {
-                    return Err(PathError::NameConstraintViolation);
+                (Name::Mailbox(name), Name::Rfc822(base)) => {
+                    Some(email_matches(name, true, base, kind))
                 }
-                (Name::Email(name), Name::Rfc822(base)) => email_matches(name, false, base, kind)?,
-                (Name::Mailbox(name), Name::Rfc822(base)) => email_matches(name, true, base, kind)?,
-                _ => continue,
+                _ => None,
+            };
+            #[cfg(feature = "path-differential")]
+            if alone.as_ref().is_some_and(|ours| departs(name, kind, ours)) {
+                limits.departs("PATH-022");
+            }
+            let matches = if let Some(ours) = alone {
+                ours?
+            } else {
+                match (name, base) {
+                    (Name::Dns(name), Name::Dns(base)) => dns_matches(name, base, kind, reading)?,
+                    (Name::Ip(name), Name::Ip(base)) => ip_matches(name, base)?,
+                    // webpki processes no directoryName or URI constraint: one
+                    // never permits, and always excludes, a name of its form.
+                    (Name::Directory(_) | Name::Subject(_), Name::Directory(_))
+                    | (Name::Uri(_), Name::Uri(_)) => kind == Kind::Excluded,
+                    (Name::Unsupported(name), Name::Unsupported(base)) if name == base => {
+                        return Err(PathError::NameConstraintViolation);
+                    }
+                    (Name::Other(_) | Name::Mailbox(_), Name::Other(_))
+                    | (Name::Rfc822(_), Name::Rfc822(_)) => {
+                        return Err(PathError::NameConstraintViolation);
+                    }
+                    _ => continue,
+                }
             };
             match (kind, matches) {
                 (Kind::Permitted, true) => matched = true,
@@ -661,6 +691,22 @@ fn conforms<'a>(
         }
     }
     Ok(constrains_email)
+}
+
+/// Test-only: whether webpki 0.103.16 may do otherwise with `name` and a
+/// subtree of `kind` than rssig, which made `ours` of the two: webpki takes a
+/// directoryName or URI to be outside each permitted subtree and within each
+/// excluded one, fails an rfc822Name under either, and skips a mailbox. A
+/// failure of `ours` is the one a name within an excluded subtree has.
+#[cfg(feature = "path-differential")]
+fn departs(name: Name<'_>, kind: Kind, ours: &Result<bool, PathError>) -> bool {
+    match (name, kind) {
+        (Name::Mailbox(_), Kind::Permitted) => true,
+        (Name::Mailbox(_), Kind::Excluded) => *ours != Ok(false),
+        (Name::Email(_), Kind::Permitted) => ours.is_ok(),
+        (_, Kind::Permitted) => *ours != Ok(false),
+        (_, Kind::Excluded) => *ours == Ok(false),
+    }
 }
 
 /// Whether an email name is within an rfc822Name subtree (PATH-022; RFC 5280
