@@ -502,7 +502,7 @@ fn another_keys_partition_keeps_no_source_from_being_asked() {
         &Budget::default(),
     );
     assert_eq!(
-        asking.unwrap_err().details["reason"],
+        asking.unwrap_err().details()["reason"],
         "certificate_distribution_points"
     );
     assert!(source.asked.is_empty());
@@ -775,16 +775,16 @@ fn a_revocation_keeps_its_code_where_other_keys_crls_pass_the_count_of_reports()
             let verified = run(&Budget::default()).0.is_ok();
             assert_eq!(verified, certificates.len() == and_another_path.len());
             let budget = Budget {
-                reports: Counter::new("reports", passes),
+                signatures_and_timestamps: Counter::new("signatures_and_timestamps", passes),
                 ..Budget::default()
             };
             let (result, source) = run(&budget);
             let failure = result.unwrap_err();
             assert_eq!(failure.code, ErrorCode::CertificateRevoked);
             assert_eq!(source.asked, asked);
-            assert_eq!(budget.reports.used(), passes);
+            assert_eq!(budget.signatures_and_timestamps.used(), passes);
             assert_eq!(budget.tally.searches.get(), passes);
-            let aborted = failure.details.get("retrieval_aborted");
+            let aborted = failure.details().get("retrieval_aborted");
             assert_eq!(aborted.is_some(), !answers.is_empty());
         }
     }
@@ -819,7 +819,7 @@ fn a_limit_is_the_result_where_no_revocation_keeps_its_code() {
     let another = crl("X0", keys(0).2, None);
     for (file, held, revoked, reports, resource) in [
         (&nine, &clean, Some(issuer), 64, "crl_signers"),
-        (&one, &another, None, 2, "reports"),
+        (&one, &another, None, 2, "signatures_and_timestamps"),
     ] {
         let mut store = TrustStore::default();
         store
@@ -833,7 +833,7 @@ fn a_limit_is_the_result_where_no_revocation_keeps_its_code() {
         };
         let options = opts(Some(&store), true);
         let budget = Budget {
-            reports: Counter::new("reports", reports),
+            signatures_and_timestamps: Counter::new("signatures_and_timestamps", reports),
             ..Budget::default()
         };
         let failure = retrieve(
@@ -845,7 +845,7 @@ fn a_limit_is_the_result_where_no_revocation_keeps_its_code() {
         )
         .unwrap_err();
         assert_eq!(failure.code, ErrorCode::ResourceLimitExceeded);
-        assert_eq!(failure.details["resource"], resource);
+        assert_eq!(failure.details()["resource"], resource);
     }
 }
 
@@ -916,7 +916,7 @@ fn the_count_of_crl_signature_checks_is_the_result_over_a_revocation() {
     assert_eq!(failure.code, ErrorCode::CertificateRevoked);
     let (failure, _) = retrieved(114, true);
     assert_eq!(failure.code, ErrorCode::ResourceLimitExceeded);
-    assert_eq!(failure.details["resource"], "crl_signature_checks");
+    assert_eq!(failure.details()["resource"], "crl_signature_checks");
 }
 
 /// LIMIT-012: once the count ended the run retrieval goes to no certificate.
@@ -929,8 +929,8 @@ fn a_search_past_its_crl_signature_checks_asks_about_nothing() {
     for (count, turns) in [(1_023, 1), (1_024, 0)] {
         let (failure, asked) = retrieved(count, false);
         assert_eq!(failure.code, ErrorCode::ResourceLimitExceeded);
-        assert_eq!(failure.details["resource"], "crl_signature_checks");
-        let failures = failure.details["crl_retrieval"]["failures"].as_array();
+        assert_eq!(failure.details()["resource"], "crl_signature_checks");
+        let failures = failure.details()["crl_retrieval"]["failures"].as_array();
         assert_eq!(failures.map_or(0, Vec::len), turns);
         assert!(asked.is_empty());
     }
@@ -1104,7 +1104,7 @@ fn an_unused_point_of_another_signatures_signer_is_reported() {
     )
     .unwrap_err();
     assert_eq!(error.code, ErrorCode::CertificateRevoked);
-    let failures = error.details["crl_retrieval"]["failures"]
+    let failures = error.details()["crl_retrieval"]["failures"]
         .as_array()
         .unwrap();
     let points: Vec<_> = failures.iter().map(|f| f["url"].as_str()).collect();

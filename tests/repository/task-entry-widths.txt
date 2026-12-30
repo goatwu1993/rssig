@@ -1,7 +1,6 @@
 # The open entries of TODO.md with a line over 120 characters when the check
 # came (TEST-T054): the ID and its longest line. The list only shrinks:
 # `make pr-check` fails when a line is added or raised.
-LIMIT-T062 151
 LIMIT-T057 130
 LIMIT-T060 123
 LIMIT-T066 139

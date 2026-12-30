@@ -27,7 +27,7 @@ but for a signature set aside whole or for its container's integrity, which
 takes its one once it has failed and before its outcome is kept.
 
 The 65th report fails the file: `resource_limit_exceeded` at `cms`, with
-`details.resource` `reports`, `limit` 64, `used` and `requested`. A
+`details.resource` `signatures_and_timestamps`, `limit` 64, `used` and `requested`. A
 definite failure found before it stays instead (CRL-029, POLICY-004). It is a
 fatal error, whose result lists no signature but where
 [POLICY-004](policy.md#policy-004-a-signatures-failure-comes-with-the-signatures-checked-so-far-and-a-fatal-error-with-none)
@@ -253,7 +253,7 @@ For a file of any size (LIMIT-T049, LIMIT-T050, LIMIT-T056):
   each token, without their digests, which `Timestamp::certificates` makes when
   called, and the octets of its store's CRLs, which are the store's own. It gives
   those CRLs once, each an object (CRL-065). What an error
-  holds of a CRL is under 32 KiB of JSON, whatever the CRL holds.
+  holds of a CRL is under 18 KiB of JSON, whatever the CRL holds.
 - **What an answer holds.** The bound covers the result (a `Verification` or a
   `Rejection`) and the answer made of it (`Verification::answer` with
   `Include::none`, `Rejection::answer`). An answer names a certificate by its
@@ -324,7 +324,7 @@ The most they hold, on 2026-12-24, and of a TSA on 2026-12-29:
 | (l) empty names, in an MSI that verifies for integrity only, 126 MB | 1,145 MB | 9.0 | 15 |
 | (l) a TSA of a long name before the one that matches, in a PE, 127 MB | 892 MB | 7.0 | 15 |
 
-The rows `(l) 32 RDP tokens` are of the most tokens `reports` leaves a file, each asking one TSA certificate of 12 MB for a name of its
+The rows `(l) 32 RDP tokens` are of the most tokens the count of 64 leaves a file, each asking one TSA certificate of 12 MB for a name of its
 own. Held to 17 s, the time above for their 16 MiB, each takes 1.1 to 1.2 s, where a long name took 30 s before LIMIT-T068, short names 26 s
 and dNSNames 17 s (medians of nine on 2026-12-29, and of three on 2026-12-25).
 
@@ -342,8 +342,8 @@ error that grew with a certificate would hold it many times over. An error there
    name, ten of two names of 1 MiB; PE, MSI, MSIX, a bundle and RDP; and nine kinds of failure.
 2. **Once it returns**, its failures hold of certificates, purposes and CRLs the DER of each certificate they name, once for the
    signature that carries it, and in `details`, for each failure and once more for the file's error, at most 8 KiB of JSON for each entry that
-   names a certificate, 32 KiB of a CRL (CRL-065) and 16 KiB of purposes (PATH-026), and those purposes again in the message, its copy in `detail` and the cause.
-   With the at most 101 entries of one path search (PATH-042) a failure takes 856 KiB of JSON, and the 64 that `reports` allows with the file's error, which repeats one, 54.3 MiB,
+   names a certificate, 18 KiB of a CRL (CRL-065) and 16 KiB of purposes (PATH-026), and those purposes again in the message, its copy in `detail` and the cause.
+   With the at most 102 entries of one path search (PATH-042) a failure takes 850 KiB of JSON, and the 64 that LIMIT-003 allows with the file's error, which repeats one, 54.0 MiB,
    by arithmetic; an RDP file's one failure, which may merge the lists of three searches, 2.4 MiB, twice. These are sizes of `details` written as
    JSON, not of memory: what the values take in memory can be more, and the first sentence covers it.
    `what_a_failure_writes_does_not_grow_with_its_certificates` checks the parts.

@@ -39,6 +39,11 @@ pub(in crate::trust) fn on_path(path: usize, sha: &str, outcome: Outcome) -> Cer
         unused: None,
     }
 }
+/// The certificate a failure made here is about.
+fn affected() -> DecodedCertificate {
+    let der = include_bytes!("../../../../tests/fixtures/path-issuer.der");
+    DecodedCertificate::decode(der).unwrap()
+}
 /// The failure of these outcomes where no loaded CRL is reported.
 fn revocation_failure(outcomes: &[CertificateEvidence]) -> Option<VerificationError> {
     super::revocation_failure(outcomes, &[])
@@ -47,19 +52,30 @@ fn completable_path(outcomes: &[CertificateEvidence]) -> Option<VerificationErro
     super::completable_path(outcomes, &[])
 }
 fn failed(rank: u8, code: ErrorCode) -> Outcome {
-    Outcome::Missing(Some((rank, revocation_error("x", code, "test"))))
+    Outcome::Missing(Some((rank, revocation_error(&affected(), code, "test"))))
 }
 
-/// The header of `crl`, member for member as a failure names a CRL that is
-/// over none of its bounds (`FailureCrlReport`): its digest, issuer, dates,
-/// algorithm, role and extensions, an absent nextUpdate left out.
+/// `crl` as an error names it, one whose issuer is not cut (`NamedCrl`): by its
+/// digest, issuer and dates, an absent nextUpdate left out.
+pub(in crate::trust) fn crl_name(crl: &crate::x509::Crl) -> serde_json::Value {
+    let mut name = serde_json::json!({
+        "sha256": crl.sha256(),
+        "issuer": crl.issuer().display,
+        "this_update": crl.this_update(),
+    });
+    if let Some(next_update) = crl.next_update() {
+        name["next_update"] = next_update.into();
+    }
+    name
+}
+
+/// What the readers of `crl` give of its header.
 pub(in crate::trust) fn crl_header(crl: &crate::x509::Crl) -> serde_json::Value {
     let mut header = serde_json::json!({
         "sha256": crl.sha256(),
         "issuer": crl.issuer(),
         "this_update": crl.this_update(),
         "signature_algorithm": crl.signature_algorithm(),
-        "role": "supplied",
         "extensions": crl.extensions(),
     });
     if let Some(next_update) = crl.next_update() {
@@ -133,7 +149,7 @@ fn a_search_limit_is_never_replaced_by_a_completable_path() {
 fn a_failed_search_says_its_signer_signs_for_its_lifetime() {
     for lifetime_signing in [true, false] {
         let requirements = code_signer(lifetime_signing);
-        let error = revocation_error("x", ErrorCode::CertificateNotYetValid, "test");
+        let error = revocation_error(&affected(), ErrorCode::CertificateNotYetValid, "test");
         let error = requirements.lifetime_details(error);
         assert_eq!(error.is_of_a_lifetime_signer(), lifetime_signing);
         crate::asked::tests::asked_as_listed(&error);
@@ -184,7 +200,7 @@ fn a_missing_key_cert_sign_on_any_rejected_path_replaces_an_unknown_issuer() {
             error.message,
             "intermediate certificate KeyUsage lacks keyCertSign"
         );
-        let details = serde_json::to_value(&error.details).unwrap();
+        let details = serde_json::to_value(error.details()).unwrap();
         assert_eq!(details["certificate"]["sha256"], leaf.scope().sha256(&leaf));
         for key in ["failure", "reason", "certificate_sha256"] {
             assert!(details.get(key).is_none(), "{key}: {details}");
@@ -231,7 +247,7 @@ fn a_revocations_entries_are_read_from_the_crl_it_names() {
     };
     assert_eq!(evidence.named.unwrap().index, 1);
     let error = reported(error, evidence.named, &crls);
-    let entries = error.details[CRL_ENTRIES].as_array().unwrap();
+    let entries = error.details()[CRL_ENTRIES].as_array().unwrap();
     assert_eq!(entries.len(), 1);
     assert_eq!(
         entries[0]["serial_number"],
@@ -560,7 +576,7 @@ fn a_crl_without_next_update_revokes_only_when_usable() {
 fn a_revocation_names_a_path_with_a_replaceable_crl() {
     let revoked = || {
         Outcome::Revoked(revocation_error(
-            "r",
+            &affected(),
             ErrorCode::CertificateRevoked,
             "revoked",
         ))
@@ -571,14 +587,14 @@ fn a_revocation_names_a_path_with_a_replaceable_crl() {
     ])
     .unwrap();
     assert_eq!(error.code, ErrorCode::CertificateRevoked);
-    assert!(error.details.contains_key(Gap::Replaceable.key()));
+    assert!(error.details().contains_key(Gap::Replaceable.key()));
     let error = revocation_failure(&[
         on_path(0, "r", revoked()),
         on_path(1, "f", failed(FORGED, ErrorCode::InvalidCrlSignature)),
     ])
     .unwrap();
     assert_eq!(error.code, ErrorCode::CertificateRevoked);
-    assert!(!error.details.contains_key(Gap::Replaceable.key()));
+    assert!(!error.details().contains_key(Gap::Replaceable.key()));
 }
 
 #[test]
@@ -589,8 +605,12 @@ fn only_a_replaceable_crl_failure_names_its_certificate() {
     ] {
         let error = revocation_failure(&[evidence("a", failed(rank, code))]).unwrap();
         assert_eq!(error.code, code);
-        assert!(error.details.contains_key(Gap::Replaceable.key()));
-        assert!(!error.details.contains_key("certificates_with_expired_crl"));
+        assert!(error.details().contains_key(Gap::Replaceable.key()));
+        assert!(
+            !error
+                .details()
+                .contains_key("certificates_with_expired_crl")
+        );
         assert!(completable_path(&[evidence("a", failed(rank, code))]).is_some());
     }
     for (rank, code) in [
@@ -600,7 +620,7 @@ fn only_a_replaceable_crl_failure_names_its_certificate() {
     ] {
         let error = revocation_failure(&[evidence("a", failed(rank, code))]).unwrap();
         assert_eq!(error.code, code);
-        assert!(!error.details.contains_key(Gap::Replaceable.key()));
+        assert!(!error.details().contains_key(Gap::Replaceable.key()));
         assert!(completable_path(&[evidence("a", failed(rank, code))]).is_none());
     }
     // A certificate without a CRL beside one with a replaceable CRL:
@@ -611,8 +631,8 @@ fn only_a_replaceable_crl_failure_names_its_certificate() {
     ])
     .unwrap();
     assert_eq!(error.code, ErrorCode::RevocationUnknown);
-    assert!(error.details.contains_key("certificates_without_crl"));
-    assert!(error.details.contains_key(Gap::Replaceable.key()));
+    assert!(error.details().contains_key("certificates_without_crl"));
+    assert!(error.details().contains_key(Gap::Replaceable.key()));
 }
 
 #[test]
@@ -624,7 +644,11 @@ fn a_path_a_source_could_complete_is_reported_over_a_stuck_paths_failure() {
     let outcomes = [on_path(0, "f", forged()), on_path(1, "e", expired())];
     let error = revocation_failure(&outcomes).unwrap();
     assert_eq!(error.code, ErrorCode::CrlExpired);
-    assert!(error.details.contains_key("certificates_with_expired_crl"));
+    assert!(
+        error
+            .details()
+            .contains_key("certificates_with_expired_crl")
+    );
     let error = completable_path(&outcomes).unwrap();
     assert_eq!(error.code, ErrorCode::CrlExpired);
     // A stuck path's certificate without a CRL is not named.
@@ -643,7 +667,13 @@ fn a_path_a_source_could_complete_is_reported_over_a_stuck_paths_failure() {
 
 #[test]
 fn a_revocation_names_only_paths_a_source_could_complete() {
-    let revoked = || Outcome::Revoked(revocation_error("r", ErrorCode::CertificateRevoked, "x"));
+    let revoked = || {
+        Outcome::Revoked(revocation_error(
+            &affected(),
+            ErrorCode::CertificateRevoked,
+            "x",
+        ))
+    };
     let expired = || failed(EXPIRED, ErrorCode::CrlExpired);
     // Path 1 only lacks or has expired CRLs: both named.
     let error = revocation_failure(&[
@@ -653,8 +683,12 @@ fn a_revocation_names_only_paths_a_source_could_complete() {
     ])
     .unwrap();
     assert_eq!(error.code, ErrorCode::CertificateRevoked);
-    assert!(error.details.contains_key("certificates_without_crl"));
-    assert!(error.details.contains_key("certificates_with_expired_crl"));
+    assert!(error.details().contains_key("certificates_without_crl"));
+    assert!(
+        error
+            .details()
+            .contains_key("certificates_with_expired_crl")
+    );
     // Path 1 also has a forged CRL that no refresh fixes: nothing on it
     // is named, so no source is asked.
     let error = revocation_failure(&[
@@ -665,8 +699,12 @@ fn a_revocation_names_only_paths_a_source_could_complete() {
     ])
     .unwrap();
     assert_eq!(error.code, ErrorCode::CertificateRevoked);
-    assert!(!error.details.contains_key("certificates_without_crl"));
-    assert!(!error.details.contains_key("certificates_with_expired_crl"));
+    assert!(!error.details().contains_key("certificates_without_crl"));
+    assert!(
+        !error
+            .details()
+            .contains_key("certificates_with_expired_crl")
+    );
 }
 
 #[test]
@@ -680,7 +718,7 @@ fn a_revocation_then_a_missing_crl_then_the_most_specific_failure_decides() {
     .unwrap();
     assert_eq!(error.code, ErrorCode::RevocationUnknown);
     assert_eq!(
-        error.details["certificates_without_crl"]
+        error.details()["certificates_without_crl"]
             .as_array()
             .unwrap()
             .len(),
@@ -688,7 +726,7 @@ fn a_revocation_then_a_missing_crl_then_the_most_specific_failure_decides() {
     );
     // The unusable CRL is not hidden: it is reported beside the gap.
     assert_eq!(
-        error.details["unusable_crl"]["code"],
+        error.details()["unusable_crl"]["code"],
         "invalid_crl_signature"
     );
     // Without one, the highest-ranked failure decides.
@@ -699,22 +737,30 @@ fn a_revocation_then_a_missing_crl_then_the_most_specific_failure_decides() {
     .unwrap();
     assert_eq!(error.code, ErrorCode::InvalidCrl);
     // A revocation outranks everything.
-    let revoked = reported_revocation_error("c", RevocationFailure::Revoked);
+    let revoked = reported_revocation_error(&affected(), RevocationFailure::Revoked);
     let error = revocation_failure(&[
         evidence("a", Outcome::Missing(None)),
         evidence("c", Outcome::Revoked(revoked)),
     ])
     .unwrap();
     assert_eq!(error.code, ErrorCode::CertificateRevoked);
-    assert_eq!(error.details["affected_certificate"], "c");
+    assert_eq!(
+        error.affected_certificate().unwrap().der(),
+        affected().der()
+    );
 }
 
 #[test]
 fn a_revocation_decides_and_names_what_another_path_still_lacks() {
-    let revoked = || Outcome::Revoked(reported_revocation_error("r", RevocationFailure::Revoked));
+    let revoked = || {
+        Outcome::Revoked(reported_revocation_error(
+            &affected(),
+            RevocationFailure::Revoked,
+        ))
+    };
     let without = |error: &VerificationError| {
         error
-            .details
+            .details()
             .get("certificates_without_crl")
             .map(|v| v.as_array().unwrap().len())
     };
@@ -758,7 +804,12 @@ fn a_revocation_decides_and_names_what_another_path_still_lacks() {
 
 #[test]
 fn only_paths_that_pass_other_checks_decide_an_unknown_status() {
-    let revoked = || Outcome::Revoked(reported_revocation_error("r", RevocationFailure::Revoked));
+    let revoked = || {
+        Outcome::Revoked(reported_revocation_error(
+            &affected(),
+            RevocationFailure::Revoked,
+        ))
+    };
     // Path 0 could verify but its CRL is unusable; path 1 fails other
     // path checks and lacks a CRL. The usable path's failure decides,
     // and path 1's certificate is not offered for retrieval.
@@ -779,7 +830,7 @@ fn only_paths_that_pass_other_checks_decide_an_unknown_status() {
     assert_eq!(error.code, ErrorCode::RevocationUnknown);
     // ... but names nothing for retrieval: no CRL could make it verify.
     assert_eq!(
-        error.details["certificates_without_crl"],
+        error.details()["certificates_without_crl"],
         serde_json::json!([])
     );
     // A specific CRL failure on such paths carries no such list.
@@ -787,7 +838,7 @@ fn only_paths_that_pass_other_checks_decide_an_unknown_status() {
     first.path_viable = false;
     let error = revocation_failure(&[first]).unwrap();
     assert_eq!(error.code, ErrorCode::CrlExpired);
-    assert!(!error.details.contains_key("certificates_without_crl"));
+    assert!(!error.details().contains_key("certificates_without_crl"));
     // A revocation on a path failing other checks does not hide the
     // usable path's own failure.
     let mut blocked = on_path(1, "r", revoked());
@@ -1758,7 +1809,7 @@ fn unusable(outcome: &Outcome) -> (u8, String) {
         Outcome::Missing(Some((rank, error))) => (
             *rank,
             error
-                .details
+                .details()
                 .get("reason")
                 .and_then(|r| r.as_str())
                 .map_or_else(
@@ -3044,7 +3095,7 @@ fn a_relative_name_that_does_not_decode_decides_nothing() {
                 };
                 assert_eq!(error.code, code, "{name:02x?}");
                 if !expired {
-                    let details = serde_json::to_value(&error.details).unwrap();
+                    let details = serde_json::to_value(error.details()).unwrap();
                     assert_eq!(details["reason"], "issuing_distribution_point");
                 }
             }
@@ -3559,7 +3610,7 @@ fn a_crl_signature_that_is_not_whole_octets_is_invalid_not_unsupported() {
 }
 
 /// The first CRL of a list.
-const FIRST: Option<NamedCrl> = Some(NamedCrl {
+const FIRST: Option<CrlPlace> = Some(CrlPlace {
     index: 0,
     listed_at: None,
 });
@@ -3567,7 +3618,7 @@ const FIRST: Option<NamedCrl> = Some(NamedCrl {
 /// The failure of a path whose one CRL, the one `named` among `crls`, has
 /// expired: as the error returned, and beside a certificate without a CRL, in
 /// that error's `unusable_crl`. Each as its `details`.
-fn details_naming(named: Option<NamedCrl>, crls: &[LoadedCrl]) -> [serde_json::Value; 2] {
+fn details_naming(named: Option<CrlPlace>, crls: &[LoadedCrl]) -> [serde_json::Value; 2] {
     let expired = || CertificateEvidence {
         named,
         ..evidence("a", failed(EXPIRED, ErrorCode::CrlExpired))
@@ -3605,9 +3656,9 @@ fn a_revocation_reports_the_crl_of_the_certificate_it_revokes() {
     let serial = crls[1].tbs.revoked_certificates.as_ref().unwrap()[0]
         .serial_number
         .clone();
-    let revoked = reported_revocation_error("ca", RevocationFailure::Revoked);
+    let revoked = reported_revocation_error(&affected(), RevocationFailure::Revoked);
     let revoked = CertificateEvidence {
-        named: Some(NamedCrl {
+        named: Some(CrlPlace {
             index: 1,
             listed_at: crls[1].place_of(serial.as_bytes()),
         }),
@@ -3615,11 +3666,14 @@ fn a_revocation_reports_the_crl_of_the_certificate_it_revokes() {
     };
     let path = [evidence("signer", Outcome::Good(0)), revoked];
     let error = super::revocation_failure(&path, &crls).unwrap();
-    assert_eq!(error.details["affected_certificate"], "ca");
-    let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(REVOKING));
-    assert_eq!(error.details["crl"]["sha256"], sha256, "{error:?}");
     assert_eq!(
-        error.details[CRL_ENTRIES][0]["serial_number"],
+        error.affected_certificate().unwrap().der(),
+        affected().der()
+    );
+    let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(REVOKING));
+    assert_eq!(error.details()["crl"]["sha256"], sha256, "{error:?}");
+    assert_eq!(
+        error.details()[CRL_ENTRIES][0]["serial_number"],
         crate::domain::hex(serial.as_bytes())
     );
 }
@@ -3636,10 +3690,10 @@ fn a_crl_report_that_does_not_serialize_is_recorded_as_a_marker() {
         }
     }
     let crls = [LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap()];
-    let error = revocation_error("a", ErrorCode::CrlExpired, "x");
+    let error = revocation_error(&affected(), ErrorCode::CrlExpired, "x");
     let error = reported_with(&error, FIRST, &crls, |_| Fails);
     let marker = serde_json::json!({"serialization_error": "refused"});
-    assert_eq!(error.details.get("crl"), Some(&marker));
+    assert_eq!(error.details().get("crl"), Some(&marker));
 }
 
 #[test]
@@ -3648,7 +3702,7 @@ fn a_crl_index_with_no_report_leaves_crl_out() {
     // loaded CRL always reports: its report is made from its loaded form and
     // cannot fail.)
     let crls = [LoadedCrl::load(include_bytes!("../../../../tests/fixtures/good.crl")).unwrap()];
-    let past = Some(NamedCrl {
+    let past = Some(CrlPlace {
         index: 7,
         listed_at: Some(0),
     });
@@ -3668,7 +3722,11 @@ fn a_path_needing_only_a_fresh_crl_is_completable() {
     let error =
         completable_path(&[on_path(0, "a", failed(EXPIRED, ErrorCode::CrlExpired))]).unwrap();
     assert_eq!(error.code, ErrorCode::CrlExpired);
-    assert!(error.details.contains_key("certificates_with_expired_crl"));
+    assert!(
+        error
+            .details()
+            .contains_key("certificates_with_expired_crl")
+    );
     // A CRL that cannot be replaced is not something a source fixes.
     assert!(
         completable_path(&[on_path(0, "a", failed(UNUSABLE, ErrorCode::InvalidCrl))]).is_none()

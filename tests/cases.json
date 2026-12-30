@@ -2374,7 +2374,9 @@
                 "code": "certificate_revoked",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
+                  "affected_certificate": {
+                    "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3"
+                  }
                 }
               }
             }
@@ -2408,12 +2410,18 @@
                 "code": "crl_expired",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d",
+                  "affected_certificate": {
+                    "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
+                  },
                   "certificates_with_expired_crl": [
                     {
                       "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
                     }
-                  ]
+                  ],
+                  "certificate": {
+                    "sha256": "46e884b8aedb11c0cbf04bbdc03479c6d99ec5fcc2a0be101dbb4cbd2f6b13a3",
+                    "subject": "CN=rssig test publisher"
+                  }
                 }
               }
             }
@@ -2447,7 +2455,9 @@
                 "code": "crl_not_yet_valid",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d",
+                  "affected_certificate": {
+                    "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
+                  },
                   "certificates_with_replaceable_crl": [
                     {
                       "sha256": "2921143d7c12c4bbff8d22b876782e1c2b39a4cc78e9e8418aabd0b115b2405d"
@@ -36065,7 +36075,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "reports",
+                  "resource": "signatures_and_timestamps",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -36100,7 +36110,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "reports",
+                  "resource": "signatures_and_timestamps",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -36364,7 +36374,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "reports",
+                  "resource": "signatures_and_timestamps",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -36628,7 +36638,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "reports",
+                  "resource": "signatures_and_timestamps",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -36745,7 +36755,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "reports",
+                  "resource": "signatures_and_timestamps",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -36784,7 +36794,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "reports",
+                  "resource": "signatures_and_timestamps",
                   "limit": 64,
                   "used": 64,
                   "requested": 1,
@@ -67894,7 +67904,9 @@
                   "certificate": {
                     "subject": "CN=SEC-09 expired-timestamped"
                   },
-                  "affected_certificate": "538463887624bfd22f6377bcce4654e63761b09f2fd34a34a8ce1b75c73db81c"
+                  "affected_certificate": {
+                    "sha256": "538463887624bfd22f6377bcce4654e63761b09f2fd34a34a8ce1b75c73db81c"
+                  }
                 }
               }
             }
@@ -67930,7 +67942,9 @@
                   "certificate": {
                     "subject": "CN=SEC-09 expired-timestamped"
                   },
-                  "affected_certificate": "538463887624bfd22f6377bcce4654e63761b09f2fd34a34a8ce1b75c73db81c"
+                  "affected_certificate": {
+                    "sha256": "538463887624bfd22f6377bcce4654e63761b09f2fd34a34a8ce1b75c73db81c"
+                  }
                 }
               }
             }
@@ -68427,7 +68441,9 @@
                   "certificate": {
                     "subject": "CN=SEC-09 TSA"
                   },
-                  "affected_certificate": "c0b820887eecda2c12943e1b855d11992ddb9665b3833837ba9ae14be6657d16"
+                  "affected_certificate": {
+                    "sha256": "c0b820887eecda2c12943e1b855d11992ddb9665b3833837ba9ae14be6657d16"
+                  }
                 }
               }
             }
@@ -68466,7 +68482,9 @@
                   "certificate": {
                     "subject": "CN=SEC-09 TSA"
                   },
-                  "affected_certificate": "9c173110035fc0b766767149658f8a63e516df716eeee44b0f0325c900cc3ff9"
+                  "affected_certificate": {
+                    "sha256": "9c173110035fc0b766767149658f8a63e516df716eeee44b0f0325c900cc3ff9"
+                  }
                 }
               }
             }
@@ -68503,7 +68521,9 @@
                   "certificate": {
                     "subject": "CN=rssig test TSA"
                   },
-                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  "affected_certificate": {
+                    "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  }
                 }
               }
             }
@@ -68540,7 +68560,9 @@
                   "certificate": {
                     "subject": "CN=rssig test TSA"
                   },
-                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  "affected_certificate": {
+                    "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  }
                 }
               }
             }
@@ -68577,7 +68599,9 @@
                   "certificate": {
                     "subject": "CN=rssig test TSA"
                   },
-                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  "affected_certificate": {
+                    "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  }
                 }
               }
             }
@@ -68616,7 +68640,9 @@
                   "certificate": {
                     "subject": "CN=rssig test TSA"
                   },
-                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  "affected_certificate": {
+                    "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  }
                 }
               }
             }
@@ -68699,7 +68725,9 @@
                   "certificate": {
                     "subject": "CN=rssig test TSA"
                   },
-                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  "affected_certificate": {
+                    "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  }
                 }
               }
             }
@@ -68736,7 +68764,9 @@
                   "certificate": {
                     "subject": "CN=rssig test TSA"
                   },
-                  "affected_certificate": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  "affected_certificate": {
+                    "sha256": "1cf96e8602f698babc145f570772149e09a3adaef25b2f4cc91d04f07cebc3a8"
+                  }
                 }
               }
             }
@@ -70389,7 +70419,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -70430,7 +70462,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -70470,7 +70504,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -70552,7 +70588,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -70592,7 +70630,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -70671,7 +70711,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -70709,7 +70751,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "reason": "malformed_extension",
                   "extension": "2.5.29.15",
                   "certificate_sha256": "a9885fa6f6967b533b4733e22e43e65c85bb0d9232caeb137c34372ceaaba74b",
@@ -70799,7 +70843,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -70839,7 +70885,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -80612,7 +80660,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -80652,7 +80702,9 @@
                 "code": "invalid_key_usage",
                 "stage": "revocation",
                 "details": {
-                  "affected_certificate": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea",
+                  "affected_certificate": {
+                    "sha256": "d04249adc82c33d5cc0b2de207defa23a91114277340d310e10c34d6a95d54ea"
+                  },
                   "crl": {
                     "sha256": "414c61c3355c219d55f3ca43a3d6394f7fa865766d88e40217e1a53018dae514"
                   }
@@ -84435,7 +84487,9 @@
                 "details": {
                   "crl": {
                     "sha256": "00f343914863f661f501ad230d2e91fc304c8e1fc4348674b67e8fef3bdc9031",
-                    "role": "supplied"
+                    "issuer": "CN=rssig test root",
+                    "this_update": 1799999900,
+                    "next_update": 1800001000
                   },
                   "crl_entries": [
                     {
@@ -84443,7 +84497,11 @@
                       "revocation_time": 1799999950,
                       "extensions": []
                     }
-                  ]
+                  ],
+                  "affected_certificate": {
+                    "sha256": "c7c035de80f09cba3d044a9879f12fea45541bdd6d8957c47f59521b3f9051d8",
+                    "subject": "CN=rssig test publisher"
+                  }
                 }
               }
             }
@@ -84452,7 +84510,11 @@
         "json_absent": [
           "/results/0/error/details/crl/der_hex",
           "/results/0/error/details/crl/revoked_certificates",
-          "/results/0/crls"
+          "/results/0/crls",
+          "/results/0/error/details/crl/role",
+          "/results/0/error/details/crl/signature_algorithm",
+          "/results/0/error/details/crl/extensions",
+          "/results/0/error/details/crl/extensions_omitted"
         ]
       }
     },
@@ -84482,8 +84544,7 @@
                 "stage": "revocation",
                 "details": {
                   "crl": {
-                    "sha256": "94425a26468f9ab9d0ca45549c81263de20d1b3c1345c0a50a3fb7f11d16f2db",
-                    "role": "supplied"
+                    "sha256": "94425a26468f9ab9d0ca45549c81263de20d1b3c1345c0a50a3fb7f11d16f2db"
                   },
                   "crl_entries": [
                     {
@@ -84500,7 +84561,11 @@
         "json_absent": [
           "/results/0/error/details/original_code",
           "/results/0/error/details/crl/der_hex",
-          "/results/0/error/details/crl/revoked_certificates"
+          "/results/0/error/details/crl/revoked_certificates",
+          "/results/0/error/details/crl/role",
+          "/results/0/error/details/crl/signature_algorithm",
+          "/results/0/error/details/crl/extensions",
+          "/results/0/error/details/crl/extensions_omitted"
         ]
       }
     },
@@ -84537,8 +84602,7 @@
                     "stage": "revocation",
                     "details": {
                       "crl": {
-                        "sha256": "94425a26468f9ab9d0ca45549c81263de20d1b3c1345c0a50a3fb7f11d16f2db",
-                        "role": "supplied"
+                        "sha256": "94425a26468f9ab9d0ca45549c81263de20d1b3c1345c0a50a3fb7f11d16f2db"
                       },
                       "crl_entries": [
                         {
@@ -84572,7 +84636,11 @@
         "json_absent": [
           "/results/0/signatures/0/error/details/crl/der_hex",
           "/results/0/signatures/0/error/details/crl/revoked_certificates",
-          "/results/0/appx/bundle_packages/0/verification/crls"
+          "/results/0/appx/bundle_packages/0/verification/crls",
+          "/results/0/signatures/0/error/details/crl/role",
+          "/results/0/signatures/0/error/details/crl/signature_algorithm",
+          "/results/0/signatures/0/error/details/crl/extensions",
+          "/results/0/signatures/0/error/details/crl/extensions_omitted"
         ]
       }
     },
@@ -84602,8 +84670,7 @@
                 "stage": "revocation",
                 "details": {
                   "crl": {
-                    "sha256": "32c365ce11f73dcfc4faf115f747354ab3841d46662c5943f81034b881005309",
-                    "role": "supplied"
+                    "sha256": "32c365ce11f73dcfc4faf115f747354ab3841d46662c5943f81034b881005309"
                   },
                   "crl_entries": [
                     {
@@ -84791,8 +84858,11 @@
         },
         "json_absent": [
           "/results/0/error/details/original_code",
-          "/results/0/error/details/crl/extensions_omitted",
-          "/results/0/error/details/crl_entries/0/extensions_omitted"
+          "/results/0/error/details/crl_entries/0/extensions_omitted",
+          "/results/0/error/details/crl/role",
+          "/results/0/error/details/crl/signature_algorithm",
+          "/results/0/error/details/crl/extensions",
+          "/results/0/error/details/crl/extensions_omitted"
         ]
       }
     },
@@ -85052,56 +85122,7 @@
                     "issuer_length": 257,
                     "issuer_sha256": "d4f166ef47fcad6d6964fddbe796e3b0b3b8b2f23a97ae1ca54657cebd82c727",
                     "this_update": 1799999950,
-                    "next_update": 1800001000,
-                    "signature_algorithm": {
-                      "oid": "1.2.840.10045.4.3.2",
-                      "name": "ecdsa_sha256"
-                    },
-                    "role": "supplied",
-                    "extensions": [
-                      {
-                        "oid": "2.5.29.20",
-                        "critical": false,
-                        "value_der_hex": "020101"
-                      },
-                      {
-                        "oid": "1.3.6.1.4.1.99999.58.1",
-                        "critical": false,
-                        "value_der_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
-                      },
-                      {
-                        "oid": "1.3.6.1.4.1.99999.58.2",
-                        "critical": false,
-                        "value_length": 257,
-                        "value_sha256": "bd499a8760d1ecd75dc68c6eb2e39c0700a24bbc50d90d08c7898c5dcea14b95"
-                      },
-                      {
-                        "oid": "1.3.6.1.4.1.99999.58.3",
-                        "critical": false,
-                        "value_der_hex": "5a"
-                      },
-                      {
-                        "oid": "1.3.6.1.4.1.99999.58.4",
-                        "critical": false,
-                        "value_der_hex": "5a"
-                      },
-                      {
-                        "oid": "1.3.6.1.4.1.99999.58.5",
-                        "critical": false,
-                        "value_der_hex": "5a"
-                      },
-                      {
-                        "oid": "1.3.6.1.4.1.99999.58.6",
-                        "critical": false,
-                        "value_der_hex": "5a"
-                      },
-                      {
-                        "oid": "1.3.6.1.4.1.99999.58.7",
-                        "critical": false,
-                        "value_der_hex": "5a"
-                      }
-                    ],
-                    "extensions_omitted": 1
+                    "next_update": 1800001000
                   },
                   "crl_entries": [
                     {
@@ -85135,11 +85156,13 @@
         },
         "json_absent": [
           "/results/0/error/details/crl/issuer",
-          "/results/0/error/details/crl/extensions/1/value_length",
-          "/results/0/error/details/crl/extensions/2/value_der_hex",
           "/results/0/error/details/crl_entries/0/extensions/1/value_length",
           "/results/0/error/details/crl_entries/0/extensions/2/value_der_hex",
-          "/results/0/error/details/crl_entries_omitted"
+          "/results/0/error/details/crl_entries_omitted",
+          "/results/0/error/details/crl/role",
+          "/results/0/error/details/crl/signature_algorithm",
+          "/results/0/error/details/crl/extensions",
+          "/results/0/error/details/crl/extensions_omitted"
         ]
       }
     },
@@ -85176,56 +85199,7 @@
                         "issuer_length": 257,
                         "issuer_sha256": "d4f166ef47fcad6d6964fddbe796e3b0b3b8b2f23a97ae1ca54657cebd82c727",
                         "this_update": 1799999950,
-                        "next_update": 1799999999,
-                        "signature_algorithm": {
-                          "oid": "1.2.840.10045.4.3.2",
-                          "name": "ecdsa_sha256"
-                        },
-                        "role": "supplied",
-                        "extensions": [
-                          {
-                            "oid": "2.5.29.20",
-                            "critical": false,
-                            "value_der_hex": "020101"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.1",
-                            "critical": false,
-                            "value_der_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.2",
-                            "critical": false,
-                            "value_length": 257,
-                            "value_sha256": "bd499a8760d1ecd75dc68c6eb2e39c0700a24bbc50d90d08c7898c5dcea14b95"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.3",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.4",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.5",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.6",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.7",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          }
-                        ],
-                        "extensions_omitted": 1
+                        "next_update": 1799999999
                       }
                     }
                   }
@@ -85236,8 +85210,11 @@
         },
         "json_absent": [
           "/results/0/error/details/unusable_crl/details/crl/issuer",
-          "/results/0/error/details/unusable_crl/details/crl/extensions/2/value_der_hex",
-          "/results/0/error/details/unusable_crl/details/crl_entries"
+          "/results/0/error/details/unusable_crl/details/crl_entries",
+          "/results/0/error/details/unusable_crl/details/crl/role",
+          "/results/0/error/details/unusable_crl/details/crl/signature_algorithm",
+          "/results/0/error/details/unusable_crl/details/crl/extensions",
+          "/results/0/error/details/unusable_crl/details/crl/extensions_omitted"
         ]
       }
     },
@@ -85277,56 +85254,7 @@
                         "issuer_length": 257,
                         "issuer_sha256": "d4f166ef47fcad6d6964fddbe796e3b0b3b8b2f23a97ae1ca54657cebd82c727",
                         "this_update": 1799999950,
-                        "next_update": 1800001000,
-                        "signature_algorithm": {
-                          "oid": "1.2.840.10045.4.3.2",
-                          "name": "ecdsa_sha256"
-                        },
-                        "role": "supplied",
-                        "extensions": [
-                          {
-                            "oid": "2.5.29.20",
-                            "critical": false,
-                            "value_der_hex": "020101"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.1",
-                            "critical": false,
-                            "value_der_hex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.2",
-                            "critical": false,
-                            "value_length": 257,
-                            "value_sha256": "bd499a8760d1ecd75dc68c6eb2e39c0700a24bbc50d90d08c7898c5dcea14b95"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.3",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.4",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.5",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.6",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          },
-                          {
-                            "oid": "1.3.6.1.4.1.99999.58.7",
-                            "critical": false,
-                            "value_der_hex": "5a"
-                          }
-                        ],
-                        "extensions_omitted": 1
+                        "next_update": 1800001000
                       }
                     }
                   }
@@ -85344,7 +85272,11 @@
           ]
         },
         "json_absent": [
-          "/results/0/signatures/0/error/details/crl/issuer"
+          "/results/0/signatures/0/error/details/crl/issuer",
+          "/results/0/signatures/0/error/details/crl/role",
+          "/results/0/signatures/0/error/details/crl/signature_algorithm",
+          "/results/0/signatures/0/error/details/crl/extensions",
+          "/results/0/signatures/0/error/details/crl/extensions_omitted"
         ]
       }
     },
@@ -86388,7 +86320,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "reports",
+                  "resource": "signatures_and_timestamps",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -88382,7 +88314,7 @@
                 "code": "resource_limit_exceeded",
                 "stage": "cms",
                 "details": {
-                  "resource": "reports",
+                  "resource": "signatures_and_timestamps",
                   "limit": 64,
                   "used": 64,
                   "requested": 1
@@ -93297,6 +93229,108 @@
                       }
                     }
                   }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-007-a-set-aside-failure-that-names-a-crl-fits-the-result",
+      "decision": "LIMIT-007",
+      "input": "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-signer-listed-300-times.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--max-report-bytes",
+        "8000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": false,
+                  "error": {
+                    "code": "certificate_revoked",
+                    "stage": "revocation"
+                  }
+                },
+                {
+                  "verified": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "limit-007-a-set-aside-failure-that-names-a-crl-leaves-room-to-a-later-file",
+      "decision": "LIMIT-007",
+      "inputs": [
+        "policy-appxbundle-member-signed-by-nested-signer.msixbundle",
+        "policy-appxbundle-member-signed-by-nested-signer.msixbundle"
+      ],
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/crl-root-signer-listed-300-times.crl",
+        "--time",
+        "1800000000",
+        "--signatures",
+        "any",
+        "--max-total-report-bytes",
+        "15900"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": false,
+                  "error": {
+                    "code": "certificate_revoked",
+                    "stage": "revocation"
+                  }
+                },
+                {
+                  "verified": true
+                }
+              ]
+            },
+            {
+              "ok": true,
+              "signatures": [
+                {
+                  "verified": false,
+                  "error": {
+                    "code": "certificate_revoked",
+                    "stage": "revocation"
+                  }
+                },
+                {
+                  "verified": true
                 }
               ]
             }

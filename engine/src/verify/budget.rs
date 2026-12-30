@@ -67,7 +67,7 @@ impl Counter {
 }
 
 /// Shared by every signature, timestamp and bundle member of a verification
-/// and by the passes of CRL retrieval. `reports` is the one total of a file
+/// and by the passes of CRL retrieval. `signatures_and_timestamps` is the one total of a file
 /// (LIMIT-003); each structure and each path search has limits of its own.
 #[derive(Debug)]
 pub(crate) struct Budget<'a> {
@@ -75,7 +75,7 @@ pub(crate) struct Budget<'a> {
     /// result.
     pub(crate) log: crate::log::Sink<'a>,
     /// Signatures and timestamps examined (LIMIT-003).
-    pub(crate) reports: Counter,
+    pub(crate) signatures_and_timestamps: Counter,
     /// What this verification has read of the configured roots and CRLs
     /// (LIMIT-T029).
     pub(crate) trust: crate::trust::TrustCache,
@@ -86,7 +86,7 @@ impl Default for Budget<'_> {
     fn default() -> Self {
         Self {
             log: crate::log::Sink::default(),
-            reports: Counter::new("reports", 64),
+            signatures_and_timestamps: Counter::new("signatures_and_timestamps", 64),
             trust: Default::default(),
             #[cfg(test)]
             tally: Default::default(),
@@ -142,17 +142,23 @@ mod tests {
         verify::{VerifyOptions, verify_inner_budget},
     };
 
-    /// LIMIT-003: `reports` is the only count of a verification. The budget is
+    /// LIMIT-003: `signatures_and_timestamps` is the only count of a verification. The budget is
     /// destructured, so a counter added later fails here.
     #[test]
     fn a_verification_counts_its_reports_alone() {
         let Budget {
             log: _,
-            reports,
+            signatures_and_timestamps,
             trust: _,
             tally: _,
         } = Budget::default();
-        assert_eq!((reports.name, reports.limit), ("reports", 64));
+        assert_eq!(
+            (
+                signatures_and_timestamps.name,
+                signatures_and_timestamps.limit
+            ),
+            ("signatures_and_timestamps", 64)
+        );
     }
 
     #[test]
@@ -166,7 +172,7 @@ mod tests {
             let error = error.downcast_ref::<VerificationError>().unwrap();
             assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
             assert_eq!(error.stage, Stage::Cms);
-            assert_eq!(error.details["requested"], requested);
+            assert_eq!(error.details()["requested"], requested);
         }
         // A refused charge takes nothing.
         assert_eq!(counter.used(), 1);
@@ -175,7 +181,7 @@ mod tests {
         let error = counter.check().unwrap_err();
         let error = error.downcast_ref::<VerificationError>().unwrap();
         assert_eq!(
-            serde_json::to_value(&error.details).unwrap(),
+            serde_json::to_value(error.details()).unwrap(),
             serde_json::json!({
                 "resource": "test", "limit": 2, "used": 1, "requested": usize::MAX,
             })
@@ -192,14 +198,14 @@ mod tests {
         .unwrap_err();
         let error = VerificationError::from_internal(error, ErrorCode::InternalError, Stage::Cms);
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{error:?}");
-        assert_eq!(error.details["resource"], "reports");
+        assert_eq!(error.details()["resource"], "signatures_and_timestamps");
     }
 
-    /// LIMIT-003: every signer verified is charged a report, so `reports`
+    /// LIMIT-003: every signer verified is charged a report, so `signatures_and_timestamps`
     /// bounds signers and no counter of its own does (LIMIT-T021): a
     /// primary, a nested signer, an RFC 3161 token's signer, a PKCS#9
     /// countersigner, an RDP signer and a bundle's member each take one, as each file verifies
-    /// with exactly as many reports as it has signers and fails `reports`
+    /// with exactly as many reports as it has signers and fails `signatures_and_timestamps`
     /// with one fewer. A signer `any` sets aside takes one too
     /// (`set_aside_signers_are_charged_to_the_reports_budget`).
     #[test]
@@ -238,7 +244,7 @@ mod tests {
             ),
         ] {
             let budget = Budget {
-                reports: Counter::new("reports", signers),
+                signatures_and_timestamps: Counter::new("signatures_and_timestamps", signers),
                 ..Budget::default()
             };
             verify_inner_budget(
@@ -248,9 +254,9 @@ mod tests {
                 &budget,
             )
             .unwrap();
-            assert_eq!(budget.reports.used(), signers);
+            assert_eq!(budget.signatures_and_timestamps.used(), signers);
             let budget = Budget {
-                reports: Counter::new("reports", signers - 1),
+                signatures_and_timestamps: Counter::new("signatures_and_timestamps", signers - 1),
                 ..Budget::default()
             };
             fails(bytes, format, &budget);

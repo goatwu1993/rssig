@@ -1828,9 +1828,10 @@ fn equally_ranked_expired_issuers_report_the_first() {
         let error = output.failure();
         assert_eq!(error.code, ErrorCode::CertificateExpired, "{input}");
         assert_eq!(error.stage, Stage::CertificateChain, "{input}");
-        assert_eq!(error.details["not_after"], not_after, "{input}");
+        assert_eq!(error.details()["not_after"], not_after, "{input}");
         assert_eq!(
-            error.details["validation_time"], 1_800_000_000u64,
+            error.details()["validation_time"],
+            1_800_000_000u64,
             "{input}"
         );
     }
@@ -1856,7 +1857,7 @@ fn path_without_key_cert_sign_beside_an_unknown_issuer_is_invalid_key_usage() {
             "intermediate certificate KeyUsage lacks keyCertSign",
         );
         let output = run(input, "fixtures/path-other-root.der");
-        let details = &output.failure().details;
+        let details = &output.failure().details();
         let leaf = std::fs::read(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/path-leaf.der"),
         )
@@ -2511,9 +2512,9 @@ fn certificate_policies_decide_the_path() {
                 let error = output.failure();
                 assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
                 assert_eq!(error.stage, Stage::CertificateChain, "{input}");
-                assert_eq!(error.details["reason"], reason, "{input}");
-                assert_eq!(error.details["required_eku"], "1.3.6.1.5.5.7.3.3");
-                assert!(error.details["certificate"].is_object(), "{input}");
+                assert_eq!(error.details()["reason"], reason, "{input}");
+                assert_eq!(error.details()["required_eku"], "1.3.6.1.5.5.7.3.3");
+                assert!(error.details()["certificate"].is_object(), "{input}");
             }
         }
     }
@@ -2597,9 +2598,9 @@ fn a_policy_failure_names_the_rule_and_the_certificate() {
     let input = "bad-path-policy-mapping-critical-any-policy.exe";
     let output = run(input, "fixtures/path-root.der");
     let error = output.failure();
-    assert_eq!(error.details["extension"], "2.5.29.33");
+    assert_eq!(error.details()["extension"], "2.5.29.33");
     assert_eq!(
-        error.details["certificate_sha256"],
+        error.details()["certificate_sha256"],
         embedded_issuer(input)["sha256"]
     );
     assert_eq!(
@@ -2611,7 +2612,7 @@ fn a_policy_failure_names_the_rule_and_the_certificate() {
         "fixtures/path-root.der",
     );
     let error = output.failure();
-    assert!(!error.details.contains_key("certificate_sha256"));
+    assert!(!error.details().contains_key("certificate_sha256"));
     assert_eq!(
         error.message,
         "certificate policies: the policy tree exceeds 1000 nodes or its search's 100000 steps"
@@ -2630,14 +2631,14 @@ fn a_policy_extension_that_does_not_decode_names_its_certificate() {
     ] {
         let output = run(input, "fixtures/path-root.der");
         let error = output.failure();
-        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
-        assert_eq!(error.details["extension"], "2.5.29.32", "{input}");
+        assert_eq!(error.details()["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details()["extension"], "2.5.29.32", "{input}");
         let named = if in_signer {
-            error.details["certificate"]["sha256"].clone()
+            error.details()["certificate"]["sha256"].clone()
         } else {
             embedded_issuer(input)["sha256"].clone()
         };
-        assert_eq!(error.details["certificate_sha256"], named, "{input}");
+        assert_eq!(error.details()["certificate_sha256"], named, "{input}");
         assert_eq!(
             error.message, "certificate extension 2.5.29.32 does not decode",
             "{input}"
@@ -2649,7 +2650,7 @@ fn a_policy_extension_that_does_not_decode_names_its_certificate() {
         "fixtures/path-root.der",
     );
     let error = output.failure();
-    assert_eq!(error.details["reason"], "malformed_extension");
+    assert_eq!(error.details()["reason"], "malformed_extension");
     assert_eq!(
         error.message,
         "certificate extension 2.5.29.36 is an empty SEQUENCE"
@@ -2679,18 +2680,18 @@ fn a_certificate_policies_that_names_a_policy_twice_fails_the_path() {
         let error = output.failure();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
         assert_eq!(error.stage, Stage::CertificateChain, "{input}");
-        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
-        assert_eq!(error.details["extension"], "2.5.29.32", "{input}");
+        assert_eq!(error.details()["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details()["extension"], "2.5.29.32", "{input}");
         assert_eq!(
             error.message, "certificate extension 2.5.29.32 names a policy twice",
             "{input}"
         );
         let named = if in_signer {
-            error.details["certificate"]["sha256"].clone()
+            error.details()["certificate"]["sha256"].clone()
         } else {
             embedded_issuer(input)["sha256"].clone()
         };
-        assert_eq!(error.details["certificate_sha256"], named, "{input}");
+        assert_eq!(error.details()["certificate_sha256"], named, "{input}");
     }
 }
 
@@ -2712,8 +2713,8 @@ fn bad_path_distribution_point_without_a_name() {
             let error = output.failure();
             assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
             assert_eq!(error.stage, Stage::CertificateChain, "{input}");
-            assert_eq!(error.details["reason"], "malformed_extension", "{input}");
-            assert_eq!(error.details["extension"], "2.5.29.31", "{input}");
+            assert_eq!(error.details()["reason"], "malformed_extension", "{input}");
+            assert_eq!(error.details()["extension"], "2.5.29.31", "{input}");
             assert_eq!(
                 error.message,
                 "certificate extension 2.5.29.31 has a distribution point with neither a \
@@ -2721,11 +2722,11 @@ fn bad_path_distribution_point_without_a_name() {
                 "{input}"
             );
             let named = if who == "leaf" {
-                error.details["certificate"]["sha256"].clone()
+                error.details()["certificate"]["sha256"].clone()
             } else {
                 embedded_issuer(&input)["sha256"].clone()
             };
-            assert_eq!(error.details["certificate_sha256"], named, "{input}");
+            assert_eq!(error.details()["certificate_sha256"], named, "{input}");
         }
     }
 }
@@ -2749,19 +2750,19 @@ fn bad_path_extension_field_repeated_or_out_of_order() {
         let error = output.failure();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
         assert_eq!(error.stage, Stage::CertificateChain, "{input}");
-        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
-        assert_eq!(error.details["extension"], extension, "{input}");
+        assert_eq!(error.details()["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details()["extension"], extension, "{input}");
         assert_eq!(
             error.message,
             format!("certificate extension {extension} does not decode"),
             "{input}"
         );
         let named = if in_signer {
-            error.details["certificate"]["sha256"].clone()
+            error.details()["certificate"]["sha256"].clone()
         } else {
             embedded_issuer(input)["sha256"].clone()
         };
-        assert_eq!(error.details["certificate_sha256"], named, "{input}");
+        assert_eq!(error.details()["certificate_sha256"], named, "{input}");
     }
 }
 
@@ -2771,7 +2772,7 @@ fn bad_path_extension_field_repeated_or_out_of_order() {
 #[test]
 fn bad_path_extension_with_a_name_that_is_no_unicode_text() {
     let signer = |input: &str| {
-        run(input, "fixtures/path-root.der").failure().details["certificate"]["sha256"].clone()
+        run(input, "fixtures/path-root.der").failure().details()["certificate"]["sha256"].clone()
     };
     let (san, aki, crldp) = (
         "bad-path-leaf-san-name-not-utf8.exe",
@@ -2787,9 +2788,9 @@ fn bad_path_extension_with_a_name_that_is_no_unicode_text() {
         let error = output.failure();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
         assert_eq!(error.stage, Stage::CertificateChain, "{input}");
-        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
-        assert_eq!(error.details["extension"], extension, "{input}");
-        assert_eq!(error.details["certificate_sha256"], named, "{input}");
+        assert_eq!(error.details()["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details()["extension"], extension, "{input}");
+        assert_eq!(error.details()["certificate_sha256"], named, "{input}");
     }
     expect_success(&run_fixture(
         san,
@@ -2822,9 +2823,9 @@ fn bad_path_extension_with_a_name_that_is_no_unicode_text() {
             ],
         );
         let error = output.failure();
-        assert_eq!(error.details["reason"], "malformed_extension");
-        assert_eq!(error.details["extension"], extension);
-        assert_eq!(error.details["certificate_sha256"], sha256);
+        assert_eq!(error.details()["reason"], "malformed_extension");
+        assert_eq!(error.details()["extension"], extension);
+        assert_eq!(error.details()["certificate_sha256"], sha256);
     }
 }
 
@@ -2885,8 +2886,8 @@ fn a_tsa_intermediate_with_critical_certificate_policies_verifies() {
         let error = output.failure();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{input}");
         assert_eq!(error.stage, Stage::CertificateChain, "{input}");
-        assert_eq!(error.details["reason"], "malformed_extension", "{input}");
-        assert_eq!(error.details["extension"], "2.5.29.32", "{input}");
+        assert_eq!(error.details()["reason"], "malformed_extension", "{input}");
+        assert_eq!(error.details()["extension"], "2.5.29.32", "{input}");
         assert_eq!(
             error.message,
             format!("certificate extension 2.5.29.32 {message}"),
@@ -3153,7 +3154,7 @@ fn a_certificate_signature_is_verified_over_the_bytes_the_file_holds() {
             let error = output.failure();
             assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{name}");
             assert_eq!(error.stage, Stage::CertificateChain, "{name}");
-            assert_eq!(error.details["failure"], "invalid_signature", "{name}");
+            assert_eq!(error.details()["failure"], "invalid_signature", "{name}");
         }
     }
 }
@@ -3251,7 +3252,7 @@ fn an_intermediate_held_twice_is_one_candidate_the_first_copy() {
             let error = output.failure();
             assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{name}");
             assert_eq!(error.stage, Stage::CertificateChain, "{name}");
-            assert_eq!(error.details["failure"], "invalid_signature", "{name}");
+            assert_eq!(error.details()["failure"], "invalid_signature", "{name}");
         }
     }
 }
@@ -3916,7 +3917,7 @@ fn a_certificate_over_a_limit_is_refused_wherever_a_file_holds_it() {
             let error = output.failure();
             assert_eq!(error.code, ErrorCode::ResourceLimitExceeded, "{input}");
             assert_eq!(error.stage, Stage::Cms, "{input}");
-            assert_eq!(&serde_json::json!(error.details), details, "{input}");
+            assert_eq!(&serde_json::json!(error.details()), details, "{input}");
         }
     }
 }
@@ -4065,17 +4066,21 @@ fn bad_path_configured_root_whose_extension_does_not_decode() {
             assert_eq!(error.code, ErrorCode::CertificateChainInvalid, "{roots:?}");
             assert_eq!(error.stage, Stage::CertificateChain, "{roots:?}");
             if label == "nc" && roots.len() == 1 {
-                assert_eq!(error.details["failure"], "bad_der");
+                assert_eq!(error.details()["failure"], "bad_der");
                 continue;
             }
-            assert_eq!(error.details["reason"], "malformed_extension", "{roots:?}");
-            assert_eq!(error.details["extension"], extension, "{roots:?}");
+            assert_eq!(
+                error.details()["reason"],
+                "malformed_extension",
+                "{roots:?}"
+            );
+            assert_eq!(error.details()["extension"], extension, "{roots:?}");
             assert_eq!(
                 error.message,
                 format!("configured root extension {extension} does not decode")
             );
-            assert_eq!(error.details["required_eku"], "1.3.6.1.5.5.7.3.3");
-            assert!(error.details["certificate"].is_object(), "{roots:?}");
+            assert_eq!(error.details()["required_eku"], "1.3.6.1.5.5.7.3.3");
+            assert!(error.details()["certificate"].is_object(), "{roots:?}");
         }
     }
 }

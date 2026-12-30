@@ -200,8 +200,8 @@ fn no_name_of_too_many_relative_points_is_expanded() {
     for search in 0..SEARCHES {
         let error = searched(&store, &leaf, &issuers, None, &budget).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidCrl);
-        assert_eq!(error.details["reason"], "certificate_distribution_points");
-        assert_eq!(error.details["relative_points"], points.len());
+        assert_eq!(error.details()["reason"], "certificate_distribution_points");
+        assert_eq!(error.details()["relative_points"], points.len());
         let once = if search == 0 { (2, 0) } else { (0, 0) };
         assert_eq!(counts::certificate_scope_work(), once, "{search}");
     }
@@ -791,9 +791,9 @@ fn too_many_relative_points_fail_a_certificate_beside_other_crls() {
     let store = store(&root, &[&full, &root_crl, &of_root]);
     let certificates = core::slice::from_ref(&ca);
     let error = searched(&store, &leaf, certificates, None, &Budget::default()).unwrap_err();
-    assert_eq!(error.details["reason"], capped);
+    assert_eq!(error.details()["reason"], capped);
     assert_eq!(
-        error.details["affected_certificate"],
+        error.details()["affected_certificate"]["sha256"],
         crate::domain::hex(&crate::crypto::Hash::Sha256.digest(ca.der()))
     );
     // An issuer that signs no CRL is reported before the cap; a CA beside
@@ -941,7 +941,8 @@ fn a_partition_openssl_does_not_match_still_asks_for_a_name() {
             assert_eq!(error.code, code, "{what}: {error:?}");
             if code == ErrorCode::InvalidCrl {
                 assert_eq!(
-                    error.details["reason"], "certificate_distribution_points",
+                    error.details()["reason"],
+                    "certificate_distribution_points",
                     "{what}"
                 );
             }
@@ -971,7 +972,7 @@ fn a_partition_whose_point_is_malformed_asks_for_no_name() {
         let result = searched(&store, &leaf, &issuers, None, &Budget::default());
         let reason = result
             .err()
-            .map(|error| (error.code, error.details["reason"].clone()));
+            .map(|error| (error.code, error.details()["reason"].clone()));
         let refused = (
             ErrorCode::InvalidCrl,
             "certificate_distribution_points".into(),
@@ -1924,7 +1925,7 @@ fn a_certificate_keeps_at_most_1024_answers() {
         // Each order, so that each is judged with every count of checks left.
         for at in [2, 0, 1, 3, 3, 1, 0, 2] {
             let error = searched(&store, &signers[at], &held, None, &budget).unwrap_err();
-            let resource = error.details.get("resource");
+            let resource = error.details().get("resource");
             assert_eq!(
                 resource,
                 Some(&"crl_signature_checks".into()),

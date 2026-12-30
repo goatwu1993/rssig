@@ -23,7 +23,7 @@ fn the_65th_report_is_refused() {
 fn refused(output: &Output) {
     refused_with(
         output,
-        json!({"resource":"reports","limit":64,"used":64,"requested":1}),
+        json!({"resource":"signatures_and_timestamps","limit":64,"used":64,"requested":1}),
     );
 }
 
@@ -102,7 +102,7 @@ fn the_65th_report_is_refused_in_a_bundle() {
     refused_with(
         &run_fixture("limit-containers-65.msixbundle", TRUSTED),
         json!({
-            "resource": "reports", "limit": 64, "used": 64, "requested": 1,
+            "resource": "signatures_and_timestamps", "limit": 64, "used": 64, "requested": 1,
             "bundle_package": "p63.appx",
         }),
     );

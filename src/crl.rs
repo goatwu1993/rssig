@@ -552,9 +552,9 @@ fn dns_timeout() -> VerificationError {
 /// make (the next one then aborts, before any work, in `fetch_one_keyed`).
 fn source_error_kind(e: &VerificationError) -> CrlSourceErrorKind {
     let ran_out = matches!(
-        e.details.get("resource").and_then(|r| r.as_str()),
+        e.details().get("resource").and_then(|r| r.as_str()),
         Some("crl_http_requests" | "crl_network_bytes")
-    ) || e.details.get("source_spent") == Some(&serde_json::Value::Bool(true));
+    ) || e.details().get("source_spent") == Some(&serde_json::Value::Bool(true));
     match e.code {
         _ if ran_out => CrlSourceErrorKind::Abort,
         ErrorCode::CrlFetchDenied => CrlSourceErrorKind::Denied,
@@ -772,9 +772,9 @@ impl HttpCrlSource {
                 // kept with its allowance does.
                 Err(e) if e.details.get("resource") == Some(&"crl_response_bytes".into()) => {
                     let rebuilt = limit("crl_response_bytes", cap, 0, seen_size(&e));
-                    let mut e =
-                        CrlSourceError::new(e.kind, rebuilt.message).with_url(url.to_owned());
-                    e.details = rebuilt.details;
+                    let mut e = CrlSourceError::new(e.kind, rebuilt.message.clone())
+                        .with_url(url.to_owned());
+                    e.details = rebuilt.details().clone();
                     Err(e)
                 }
                 Err(e) => Err(e.with_url(url.to_owned())),
@@ -788,8 +788,8 @@ impl HttpCrlSource {
             let size = seen_size(e);
             let kind = e.kind;
             let rebuilt = limit("crl_response_bytes", allowance, 0, size);
-            let mut e = CrlSourceError::new(kind, rebuilt.message).with_url(url.to_owned());
-            e.details = rebuilt.details;
+            let mut e = CrlSourceError::new(kind, rebuilt.message.clone()).with_url(url.to_owned());
+            e.details = rebuilt.details().clone();
             return Err(e);
         }
         // Only a point that is fetched costs anything: one of the 16 of this
@@ -810,8 +810,8 @@ impl HttpCrlSource {
             if self.source_requests >= MAX_SOURCE_REQUESTS {
                 let e = limit("crl_requests", MAX_SOURCE_REQUESTS, self.source_requests, 1);
                 let mut source_error =
-                    CrlSourceError::new(CrlSourceErrorKind::Abort, e.message).with_url(url);
-                source_error.details = e.details;
+                    CrlSourceError::new(CrlSourceErrorKind::Abort, e.message.clone()).with_url(url);
+                source_error.details = e.details().clone();
                 return Err(source_error);
             }
             self.call.counted = true;
@@ -853,8 +853,9 @@ impl HttpCrlSource {
         if !self.urls.contains(key) {
             if self.urls.len() >= MAX_SOURCE_URLS {
                 let e = limit("crl_source_urls", MAX_SOURCE_URLS, self.urls.len(), 1);
-                let mut source_error = CrlSourceError::new(CrlSourceErrorKind::Abort, e.message);
-                source_error.details = e.details;
+                let mut source_error =
+                    CrlSourceError::new(CrlSourceErrorKind::Abort, e.message.clone());
+                source_error.details = e.details().clone();
                 return Err(source_error);
             }
             self.urls.insert(key.to_owned());
@@ -876,8 +877,9 @@ impl HttpCrlSource {
                     .err()
                     .unwrap_or_else(|| error(ErrorCode::CrlFetchFailed, "CRL source is spent"))
             };
-            let mut source_error = CrlSourceError::new(CrlSourceErrorKind::Abort, e.message);
-            source_error.details = e.details;
+            let mut source_error =
+                CrlSourceError::new(CrlSourceErrorKind::Abort, e.message.clone());
+            source_error.details = e.details().clone();
             source_error.details.remove("source_spent");
             return Err(source_error);
         }
@@ -889,14 +891,14 @@ impl HttpCrlSource {
     /// the time left), so the source is spent: `Abort`.
     fn classify(&self, e: VerificationError) -> CrlSourceError {
         let deadline_passed = self.started.is_some() && self.remaining().is_err();
-        let io = e.details.get("io_error") == Some(&serde_json::Value::Bool(true));
+        let io = e.details().get("io_error") == Some(&serde_json::Value::Bool(true));
         let kind = if deadline_passed && io {
             CrlSourceErrorKind::Abort
         } else {
             source_error_kind(&e)
         };
-        let mut source_error = CrlSourceError::new(kind, e.message);
-        source_error.details = e.details;
+        let mut source_error = CrlSourceError::new(kind, e.message.clone());
+        source_error.details = e.details().clone();
         // The markers only classify; the kind says the same.
         source_error.details.remove("source_spent");
         source_error.details.remove("io_error");
@@ -1262,7 +1264,7 @@ mod tests {
                 let bytes = format!("{version} {head}");
                 let failed = response(bytes.as_bytes(), 10).err().unwrap();
                 assert_eq!(failed.code, ErrorCode::CrlFetchFailed, "{bytes}");
-                assert_eq!(failed.details["http_status"], status, "{bytes}");
+                assert_eq!(failed.details()["http_status"], status, "{bytes}");
             }
             // A head that is cut short, over the limits or does not parse
             // fails before its status is judged: no `http_status`.
@@ -1287,14 +1289,14 @@ mod tests {
                 let failed = response(bytes.as_bytes(), 10).err().unwrap();
                 assert_eq!(failed.code, code, "{version} {head:?}");
                 assert!(
-                    !failed.details.contains_key("http_status"),
+                    !failed.details().contains_key("http_status"),
                     "{version} {head:?}"
                 );
             }
             // 64 fields still parse, so the status is judged.
             let at_cap = format!("{version} 404 Not Found\r\n{}\r\n", "X-A: b\r\n".repeat(64));
             let failed = response(at_cap.as_bytes(), 10).err().unwrap();
-            assert_eq!(failed.details["http_status"], 404);
+            assert_eq!(failed.details()["http_status"], 404);
             // A redirect with that framing is still refused, not followed:
             // following it would accept a response refused before CRL-T086
             // (CRL-T087 asks the owner).
@@ -1437,7 +1439,7 @@ mod tests {
         ] {
             let failed = response(bytes, 10).err().unwrap();
             assert_eq!(failed.code, ErrorCode::CrlFetchFailed);
-            assert_eq!(failed.details["http_status"], status);
+            assert_eq!(failed.details()["http_status"], status);
         }
     }
     #[test]
@@ -1455,7 +1457,7 @@ mod tests {
         );
         let huge = format!("HTTP/1.0 200 OK\r\nX-Test: {}", "a".repeat(HEADER_LIMIT));
         assert_eq!(
-            response(huge.as_bytes(), 10).err().unwrap().details["resource"],
+            response(huge.as_bytes(), 10).err().unwrap().details()["resource"],
             "crl_http_headers"
         );
     }
@@ -1663,8 +1665,8 @@ mod tests {
         // under a smaller allowance it is not.
         let size = |cap: usize| {
             let e = limit("crl_response_bytes", cap, 0, cap + 1);
-            let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, e.message);
-            error.details = e.details;
+            let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, e.message.clone());
+            error.details = e.details().clone();
             Err(error)
         };
         assert!(cacheable(&size(MAX_CRL_BYTES)));
@@ -1757,8 +1759,8 @@ mod tests {
         // A size failure kept at the full per-body cap reports the room of
         // the request it answers.
         let e = limit("crl_response_bytes", MAX_CRL_BYTES, 0, MAX_CRL_BYTES + 1);
-        let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, e.message);
-        error.details = e.details;
+        let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, e.message.clone());
+        error.details = e.details().clone();
         source.answered.insert(url_key(url), Err(error));
         let again = source.fetch_cached(url, 1024).unwrap_err();
         assert_eq!(again.details["limit"], 1024);
@@ -1771,8 +1773,8 @@ mod tests {
         let mut source = HttpCrlSource::new();
         let url = "http://crl.example.com/w.crl";
         let e = limit("crl_response_bytes", 100, 0, 150);
-        let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, e.message);
-        error.details = e.details;
+        let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, e.message.clone());
+        error.details = e.details().clone();
         source.too_big.insert(url_key(url), (100, error));
         source
             .answered
@@ -1891,8 +1893,8 @@ mod tests {
         let mut source = HttpCrlSource::new();
         let url = "http://crl.example.com/z.crl";
         let e = limit("crl_response_bytes", 4, 0, 7);
-        let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, e.message);
-        error.details = e.details;
+        let mut error = CrlSourceError::new(CrlSourceErrorKind::Failed, e.message.clone());
+        error.details = e.details().clone();
         source.too_big.insert(url_key(url), (4, error));
         // More room than before, but less than the size seen: no fetch.
         let more = source.fetch_cached(url, 6).unwrap_err();
@@ -2540,7 +2542,7 @@ mod tests {
         .unwrap_err()
         .into_error();
         assert_eq!(error.code, ErrorCode::RevocationUnknown);
-        let failure = &error.details["crl_retrieval"]["failures"][0];
+        let failure = &error.details()["crl_retrieval"]["failures"][0];
         assert_eq!(failure["code"], "crl_fetch_denied");
         assert_eq!(failure["source_error"], "denied");
     }

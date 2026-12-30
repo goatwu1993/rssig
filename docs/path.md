@@ -2697,9 +2697,9 @@ root's extension defect) is the SHA-256 of those bytes (PATH-T030), so it is
 the `sha256` an error names that certificate by (`details.certificate`,
 PATH-042), the one `path` names it by in a verification that passes, and that of
 the certificate's bytes as the file holds them, which
-`VerificationError::certificate_der` gives. The evidence of a certificate's
+`VerificationError::certificate` gives. The evidence of a certificate's
 CRLs holds the bytes it was decoded from (CRL-T109), so the
-`affected_certificate` of a revocation error, the `certificate_sha256` of a
+`sha256` of a revocation error's `affected_certificate`, the `certificate_sha256` of a
 CRL retrieval failure or artifact and of the warnings `decided_without_next_update`
 and `revoked_after_signing`, and the `certificates_without_crl`,
 `certificates_with_expired_crl` and `certificates_with_replaceable_crl` lists
@@ -3056,7 +3056,8 @@ before the first request, the failure of a path passed over for its root
 ### PATH-042: An error names a certificate by its subject and SHA-256
 
 An error's `details` names a certificate as `{"sha256", "subject"}` and holds
-nothing else of it: in `details.certificate`, and in each element of
+nothing else of it: in `details.certificate`, in a revocation error's
+`details.affected_certificate`, and in each element of
 `certificates_without_crl`, `certificates_with_expired_crl` and
 `certificates_with_replaceable_crl`. `sha256` is of the bytes the certificate was
 decoded from (PATH-031), and `subject` is the text a certificate report gives as
@@ -3066,11 +3067,16 @@ with a CRL's `issuer`; a subject of 1,024 octets is written. The text is never
 cut in the middle: a part of a name can read as another name. `sha256`
 is always there, and tells two certificates of one subject apart.
 
+`certificate` is the signer whose path failed, or the one certificate of it the
+failure is about, and `affected_certificate` the one on the path that is
+revoked or whose CRL failed: the signer again, or a CA of its path.
+
 A certificate's other fields are not the error's: `rssig parse` prints them for
-the files it reads, and a library caller takes the certificate's bytes from
-`VerificationError::certificate_der` and reads them with `x509::Certificate`.
-An error read back from JSON holds no bytes. The failure of one path search lists at most 100
-certificates beside `details.certificate`, as each listed one had its signature checked
+the files it reads, and a library caller takes the `x509::Certificate` from
+`VerificationError::certificate`, `affected_certificate` or the accessor of a list's
+name; `affected_certificate` gives that of an `unusable_crl` too. An error read back
+from JSON holds none. The failure of one path search lists at most 100
+certificates beside those two, as each listed one had its signature checked
 and a search makes at most 100 signature checks (LIMIT-001); an RDP file's may merge the
 lists of three searches. A date the error is about is a
 detail of its own (`not_before`, `not_after`, TIME-013).
@@ -3093,7 +3099,8 @@ detail of its own (`not_before`, `not_after`, TIME-013).
     rssig's own, as neither reference cuts a subject: RFC 5280's upper bounds on
     the usual attributes are 64 to 128 characters.
 - **Unit tests:** `a_failure_names_its_certificates_and_builds_no_report` and
-  `what_a_failure_writes_does_not_grow_with_its_certificates`
+  `what_a_failure_writes_does_not_grow_with_its_certificates` and
+  `a_revocation_failure_gives_the_affected_certificate_beside_the_signer`
   (`engine/src/tests/failure_certificates.rs`).
 - **Note:** a result names a certificate by this rule too, the cut
   included: a verified signature's `signer`, its timestamp's `signer`, and

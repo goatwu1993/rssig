@@ -585,15 +585,16 @@ impl PathError {
                 json!({"failure": self.failure()}),
             ),
         };
-        let mut report = VerificationError::new(
+        let report = VerificationError::new(
             code,
             stage,
             format!("certificate chain validation failed: {}", self.text()),
         );
-        if let serde_json::Value::Object(map) = details {
-            report.details.extend(map);
-        }
-        report
+        let serde_json::Value::Object(map) = details else {
+            return report;
+        };
+        map.into_iter()
+            .fold(report, |report, (key, value)| report.detail(&key, value))
     }
 }
 

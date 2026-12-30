@@ -418,7 +418,7 @@ fn an_intermediate_with_an_unknown_critical_extension_is_named() {
     );
     assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
     assert_eq!(error.stage, Stage::CertificateChain);
-    let details = serde_json::to_value(&error.details).unwrap();
+    let details = serde_json::to_value(error.details()).unwrap();
     assert_eq!(details["reason"], "unknown_critical_extension");
     assert_eq!(details["extension"], oid.to_string());
     let sha256 =

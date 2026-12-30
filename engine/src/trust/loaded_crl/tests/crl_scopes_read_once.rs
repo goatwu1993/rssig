@@ -136,7 +136,7 @@ fn a_crls_scope_is_read_once_for_every_path_and_search() {
     for search in 0..SEARCHES {
         let error = searched(&store, &leaf, &issuers, None, &budget).unwrap_err();
         assert_eq!(error.code, ErrorCode::InvalidCrl);
-        assert_eq!(error.details["reason"], "distribution_point_scope");
+        assert_eq!(error.details()["reason"], "distribution_point_scope");
         let once = if search == 0 {
             (52 + 1, 1, 200)
         } else {
@@ -166,7 +166,7 @@ fn a_certificates_name_is_not_compared_with_each_name_of_a_point() {
         let error = searched(&store, &leaf, &issuers, None, &Budget::default()).unwrap_err();
         // Set aside, as of another point: the signer has no CRL.
         assert_eq!(error.code, ErrorCode::RevocationUnknown);
-        assert!(!error.details.contains_key("unusable_crl"));
+        assert!(!error.details().contains_key("unusable_crl"));
         let compared = counts::CRL_NAMES_COMPARED.with(Cell::take);
         // Six questions at most, each a binary search's 10 and one more.
         assert!(
@@ -273,7 +273,7 @@ fn two_crls_are_compared_once_for_every_path_and_search() {
                     }
                     Err(error) => {
                         assert_eq!(Some(error.code), failure);
-                        error.details["crl"]["sha256"].as_str().unwrap()
+                        error.details()["crl"]["sha256"].as_str().unwrap()
                     }
                 };
                 assert_eq!(named, smaller, "{code:?} {signed_at:?}");

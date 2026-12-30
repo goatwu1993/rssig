@@ -590,14 +590,14 @@ never masks an earlier cryptographic one.
   signature holds, its timestamp token's included: never one that only the
   signature around it holds, nor a configured root the signature does not
   hold, which it names by SHA-256 alone. A root the signature holds is
-  named as any other. A failure names one certificate at most twice: as
-  `certificate`, and in one of `certificates_without_crl`,
+  named as any other. A failure names one certificate at most three times: as
+  `certificate`, as `affected_certificate`, and in one of `certificates_without_crl`,
   `certificates_with_expired_crl` and `certificates_with_replaceable_crl`,
   never in two, as a certificate's CRLs are judged alike on every path a
   source could complete. The file's error repeats one failure. The octets of
   each certificate a failure names stay in memory beside it, once for the
   signature however often it is named, and the file's error shares them; they are not in the JSON
-  (`VerificationError::certificate_der`). So what the failures of a file hold
+  (`VerificationError::certificate` and the accessors beside it). So what the failures of a file hold
   of certificates is at most the octets its signatures hold, however many
   signatures there are, and at most 8 KiB of JSON for each name (measured on
   the contents that write the most, a name of control characters the longest).

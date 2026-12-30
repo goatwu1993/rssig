@@ -452,9 +452,9 @@ fn an_authenticode_signed_data_version_other_than_1_is_malformed() {
         );
         // No details of its own: only a bundle member's `bundle_package`.
         assert!(
-            error.details.keys().all(|key| key == "bundle_package"),
+            error.details().keys().all(|key| key == "bundle_package"),
             "{name}: {:?}",
-            error.details
+            error.details()
         );
     };
     for (name, _, format, build) in formats(&inputs) {

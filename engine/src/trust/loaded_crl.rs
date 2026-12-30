@@ -9,7 +9,7 @@ use super::names::{CanonicalName, NameDigest, NameDigests, NameIndex, Sorted, bi
 use super::revocation::SignedAt;
 use super::rssig_crl;
 use crate::crypto::ALGORITHMS;
-use crate::domain::FailureCrlReport;
+use crate::domain::NamedCrl;
 use crate::report::DecodedCertificate;
 use crate::set_order;
 use ::der::oid::AssociatedOid;
@@ -101,9 +101,9 @@ pub(super) struct CrlContent {
     /// for another CRL, and the CRL from being changed.
     orders: core::cell::RefCell<alloc::collections::BTreeMap<usize, ComparedCrl>>,
     /// The CRL as a failure names it (CRL-065), made for the first that does:
-    /// it holds the digest of a large extension or issuer, so a file's other
-    /// failures do not hash the CRL's extensions again (LIMIT-T045).
-    failure_report: OnceCell<FailureCrlReport>,
+    /// it holds the digest of a large issuer, so a file's other failures do
+    /// not hash it again (LIMIT-T045).
+    failure_name: OnceCell<NamedCrl>,
     /// The entries of a serial as a failure names them (CRL-065), by the
     /// place of its first entry in the index: made for the first failure that
     /// names them, as they hold the digests of large values too, each of
@@ -413,20 +413,19 @@ impl CrlContent {
         crate::x509::Crl::of(der, &self.tbs, &self.algorithm, self.sha256().into())
     }
 
-    /// The CRL as a failure names it (CRL-065): a part of its header, bounded
+    /// The CRL as a failure names it (CRL-065): its digest, issuer and dates, bounded
     /// whatever the CRL holds. The issuer's length and digest are of its
     /// bytes in the CRL.
-    pub(super) fn failure_report(&self) -> &FailureCrlReport {
-        self.failure_report.get_or_init(|| {
+    pub(super) fn failure_name(&self) -> &NamedCrl {
+        self.failure_name.get_or_init(|| {
             #[cfg(test)]
             counts::add(&counts::CRL_FAILURE_REPORTS, 1);
             // `load` read the same fields, so a loaded CRL always has an
             // issuer there: the re-encoding is never reached, and stands in
             // so that this cannot panic.
             let issuer = crate::der::tbs_issuer(&self.bytes, 0x02, 1);
-            FailureCrlReport::of(
+            NamedCrl::of(
                 &self.tbs,
-                &self.algorithm,
                 self.sha256().into(),
                 issuer.unwrap_or(self.issuer.der()),
             )
@@ -727,7 +726,7 @@ impl LoadedCrl {
             sha256: OnceCell::new(),
             scope: OnceCell::new(),
             orders: Default::default(),
-            failure_report: OnceCell::new(),
+            failure_name: OnceCell::new(),
             failure_listings: Default::default(),
             signatures: Default::default(),
             digests: Default::default(),

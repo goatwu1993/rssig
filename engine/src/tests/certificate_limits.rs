@@ -199,7 +199,7 @@ fn assert_limit(verdict: Verdict, resource: &str, what: &str) {
     let Err(error) = verdict else {
         panic!("{what}: verifies")
     };
-    let named = (error.code, error.stage, error.details.get("resource"));
+    let named = (error.code, error.stage, error.details().get("resource"));
     assert_eq!(
         named,
         (
@@ -322,7 +322,7 @@ fn a_certificate_over_a_limit_does_not_hide_a_deeper_refusal() {
     let file = |second: Vec<u8>| attach(base_pe(true), &plain(&content, second), true);
     let deep = file(plain(&content, below.clone()));
     let error = verified(&deep, Format::Pe, SignaturePolicy::Any).unwrap_err();
-    assert_eq!(error.details["resource"], "nesting");
+    assert_eq!(error.details()["resource"], "nesting");
     for (certificate, _) in refused() {
         let file = file(holding(&content, Place::Set, &certificate, below.clone()));
         assert!(verified(&file, Format::Pe, SignaturePolicy::Any).is_err());

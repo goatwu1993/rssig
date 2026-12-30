@@ -329,15 +329,16 @@ pub(crate) fn webpki_error(error: webpki::Error) -> VerificationError {
         }
         other => unmapped(other),
     };
-    let mut result = VerificationError::new(
+    let result = VerificationError::new(
         code,
         stage,
         format!("certificate chain validation failed: {text}"),
     );
-    if let Value::Object(map) = details {
-        result.details.extend(map);
-    }
-    result
+    let Value::Object(map) = details else {
+        return result;
+    };
+    map.into_iter()
+        .fold(result, |result, (key, value)| result.detail(&key, value))
 }
 
 /// webpki's error in words, as `webpki_error` writes it without the prefix: a

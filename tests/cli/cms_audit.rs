@@ -1022,7 +1022,7 @@ fn an_authenticode_signed_data_has_version_1() {
                 (ErrorCode::MalformedCms, Stage::Cms),
                 "{input}"
             );
-            assert!(error.details.is_empty(), "{input}: {:?}", error.details);
+            assert!(error.details().is_empty(), "{input}: {:?}", error.details());
             assert!(output.rejected().signatures.is_none(), "{input}");
         }
     }
@@ -1061,7 +1061,7 @@ fn an_authenticode_signed_data_has_version_1() {
                 (ErrorCode::MalformedCms, Stage::Cms),
                 "{input}"
             );
-            assert_eq!(serde_json::json!(error.details), details, "{input}");
+            assert_eq!(serde_json::json!(error.details()), details, "{input}");
             assert!(output.rejected().signatures.is_none(), "{input}");
         }
     }
@@ -1081,7 +1081,7 @@ fn an_authenticode_signed_data_has_version_1() {
             (ErrorCode::MalformedCms, Stage::Cms),
             "{input}"
         );
-        assert!(error.details.is_empty(), "{input}");
+        assert!(error.details().is_empty(), "{input}");
         assert_eq!(
             output.rejected().policy.as_ref().unwrap().signatures,
             rssig_engine::SignaturePolicy::All,

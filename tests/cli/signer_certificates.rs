@@ -3,7 +3,7 @@
 //! the signer of a verified signature (`VerifiedSignature::signer`) and the
 //! certificates of its path (`CertificatePath::certificates`), which the
 //! library's result gives, and a certificate an error names, which the
-//! library's error gives (`VerificationError::certificate_der`). Each test
+//! library's error gives (`VerificationError::certificate`). Each test
 //! makes the checks of decoded fields that the `verify` cases it names make,
 //! or made, of the same file (`tests/moved-assertions.tsv` for a check that
 //! left its case).

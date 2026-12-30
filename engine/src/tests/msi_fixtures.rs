@@ -1013,7 +1013,7 @@ fn signtool_fixture_digest_and_sign_padded_serial_are_verified() {
         domain::Stage::Cms,
     );
     assert_eq!(error.code, domain::ErrorCode::WeakAlgorithm);
-    assert_eq!(error.details["key_bits"], 1024);
+    assert_eq!(error.details()["key_bits"], 1024);
     assert_eq!(crate::msi::digests(&mut msi, hash).unwrap().0, expected);
 }
 

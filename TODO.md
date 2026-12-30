@@ -107,9 +107,6 @@ that.
 - [ ] **LIMIT-T083** fix: Decide where a CRL signer's depth limit need not fail a file (owner decision).
   LIMIT-011 fails it also where the path not followed cannot count, or another certificate of the key is good.
   The six cases are in [limit-t083.md](docs/tasks/limit-t083.md). Found by the reviews of PR #489.
-- [ ] **LIMIT-T080** fix: Name a CRL in an error by four fields, its certificates as objects; make `details` private.
-  What the redesigned result left of an error ([limit-t080.md](docs/tasks/limit-t080.md)): each changes a member a
-  rejected file's JSON has today.
 - [ ] **CLI-T022** feat: Say in a result's `warnings` what only the log says of an accepted signature.
   A listing not counted, a release by removeFromCRL, a weak algorithm permitted and nested signatures not examined are
   log records only ([cli-t022.md](docs/tasks/cli-t022.md)).
@@ -117,10 +114,8 @@ that.
   `message` always equals `detail`, and a rejected file's result prints one sentence up to seven times
   ([cli-t023.md](docs/tasks/cli-t023.md)).
 - [ ] **LIMIT-T062** fix: Write long text an error quotes from a file by its length and SHA-256.
-  A digest, a timestamp's `tsa_name`, an algorithm's parameters, an OID and other text of the file go into `details` and the message at any length, and
-  are held up to 12 times (LIMIT-T053's measurement). Settled with LIMIT-T080 or before it, as both
-  change the same errors. Shorter errors can let a file pass LIMIT-007, the effect the owner approved for the redesign (2026-12-23), and
-  `limit-007-failure-over-the-reserve` depends on a long `tsa_name`. Detail in [limit-t062.md](docs/tasks/limit-t062.md).
+  A digest, a `tsa_name`, an OID and other text go into `details` and the message at any length, up to 12 times. The
+  owner approved what LIMIT-007 then accepts (2026-12-23). Detail in [limit-t062.md](docs/tasks/limit-t062.md).
 - [ ] **LIMIT-T057** fix: Restate the time bound of LIMIT-T049's rows (a) on what a product build does.
   The bound is stated on a test build that also runs the comparison with webpki, and main no longer meets it. Find what slowed the
   row since LIMIT-T049, or restate the bound without that part. Detail in

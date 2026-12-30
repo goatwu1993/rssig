@@ -474,7 +474,7 @@ fn verify_signature(
                     // `verify_signer` takes one for a signer it checks, so
                     // such failures stay bounded; a fatal one, and any
                     // failure under `all`, ends the walk and takes none.
-                    if let Err(limit) = budget.reports.charge(1) {
+                    if let Err(limit) = budget.signatures_and_timestamps.charge(1) {
                         return walk.failed(depth, parent, limit, true);
                     }
                 }
@@ -505,7 +505,7 @@ fn verify_signature(
 
 /// Record the failure of a signature none of whose SignerInfos is checked: a
 /// SignedData that does not parse, or one of several (CMS-017). A primary's
-/// fails the file. One that `any` will set aside takes one of the `reports`,
+/// fails the file. One that `any` will set aside takes one of the `signatures_and_timestamps`,
 /// as every other signature examined does, so the count bounds them too
 /// (LIMIT-003).
 fn failed_whole(
@@ -520,7 +520,7 @@ fn failed_whole(
     if walk.policy == SignaturePolicy::Any
         && !fatal
         && own_failure(error.code)
-        && let Err(limit) = budget.reports.charge(1)
+        && let Err(limit) = budget.signatures_and_timestamps.charge(1)
     {
         return walk.failed(depth, parent, limit, true);
     }
@@ -605,7 +605,7 @@ fn verify_signer<'a>(
     options: &VerifyOptions<'_>,
     budget: &Budget,
 ) -> Result<(VerifiedSignature, Vec<crate::der::Node<'a>>)> {
-    budget.reports.charge(1)?;
+    budget.signatures_and_timestamps.charge(1)?;
     let signer = tagged(
         sd.verify(si, options.allow_sha1)
             .context("CMS signature verification"),
@@ -723,7 +723,7 @@ mod tests {
     /// failed on its own.
     fn one_report(file: &[u8], policy: SignaturePolicy) -> VerificationError {
         let budget = Budget {
-            reports: Counter::new("reports", 1),
+            signatures_and_timestamps: Counter::new("signatures_and_timestamps", 1),
             ..Budget::default()
         };
         let options = VerifyOptions {

@@ -1899,7 +1899,7 @@ fn print_held(what: &str, make: &dyn Fn() -> Input) {
     // Of an error that is no limit's, whose message has its own words.
     let message = result.as_ref().err().and_then(|error| {
         let error = error.error();
-        (!error.details.contains_key("resource")).then(|| error.message.clone())
+        (!error.details().contains_key("resource")).then(|| error.message.clone())
     });
     let said = match result {
         Ok(bundle) => format!("{} signatures good", bundle.verified().count()),
@@ -1909,7 +1909,7 @@ fn print_held(what: &str, make: &dyn Fn() -> Input) {
                 "{:?} {}",
                 error.code,
                 error
-                    .details
+                    .details()
                     .get("resource")
                     .unwrap_or(&error.message.as_str().into())
             )

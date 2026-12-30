@@ -233,7 +233,7 @@ pub(super) fn ending(result: &Result<Verification, Rejection>) -> String {
     fn said(error: &VerificationError) -> String {
         let named = ["failure", "resource"]
             .iter()
-            .find_map(|key| error.details.get(*key)?.as_str());
+            .find_map(|key| error.details().get(*key)?.as_str());
         let why = named.map_or_else(|| error.message.clone(), str::to_owned);
         format!("{:?} ({why})", error.code)
     }
@@ -394,7 +394,7 @@ fn print_row(input: Input, ends: &str) {
 /// run, if one ends otherwise.
 ///
 /// LIMIT-T052's bound, memory being what is added to
-/// what was held before. A row of more than 63 ends as `reports` refuses it,
+/// what was held before. A row of more than 63 ends as `signatures_and_timestamps` refuses it,
 /// or with its primary's failure; it, and a row of 63 of a [`SMALL`] kind,
 /// take at most 0.5 s of processor time, 16 MiB and 64 KiB of JSON. The other
 /// rows take at most 0.4 s for each MiB of the nested signatures as they
@@ -406,7 +406,7 @@ fn print_row(input: Input, ends: &str) {
 #[test]
 #[ignore = "measures; run by hand in a release build"]
 fn set_aside_figures() {
-    const REPORTS: &str = "ResourceLimitExceeded (reports)";
+    const REPORTS: &str = "ResourceLimitExceeded (signatures_and_timestamps)";
     let mut rows = Vec::new();
     let mut add = |kind, file, carriers, each, ends: &str| {
         let input = Input {
@@ -425,7 +425,7 @@ fn set_aside_figures() {
     for kind in SMALL {
         let why = kind.set_aside();
         let aside = format!("verifies; 63 {why}");
-        // As many as `reports` allows.
+        // As many as `signatures_and_timestamps` allows.
         add(kind, File::Pe, 1, 63, &aside);
         let whole = failing(1, &format!("63 {why}"));
         add(kind, File::FailingPe, 1, 63, &whole);
@@ -565,8 +565,8 @@ fn the_65th_report_is_a_signature_set_aside_whole_with_or_without_a_token() {
             assert_eq!(primary.timestamp().is_some(), timestamped);
             let error = run(&file(most + 1), Format::Pe).unwrap_err().into_error();
             assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
-            assert_eq!(error.details["resource"], "reports");
-            assert_eq!(error.details["used"], 64);
+            assert_eq!(error.details()["resource"], "signatures_and_timestamps");
+            assert_eq!(error.details()["used"], 64);
         }
     }
 }
@@ -590,7 +590,7 @@ fn a_bundle_and_its_packages_share_the_count_of_signatures_set_aside_whole() {
         };
         let run = |limit| {
             let budget = Budget {
-                reports: Counter::new("reports", limit),
+                signatures_and_timestamps: Counter::new("signatures_and_timestamps", limit),
                 ..Budget::default()
             };
             verify_inner_budget(&file, &options, format, &budget)
@@ -606,7 +606,7 @@ fn a_bundle_and_its_packages_share_the_count_of_signatures_set_aside_whole() {
             crate::domain::ErrorCode::ResourceLimitExceeded,
             "{kind:?}"
         );
-        assert_eq!(error.details["resource"], "reports");
-        assert_eq!(error.details["bundle_package"], "p01.appx");
+        assert_eq!(error.details()["resource"], "signatures_and_timestamps");
+        assert_eq!(error.details()["bundle_package"], "p01.appx");
     }
 }

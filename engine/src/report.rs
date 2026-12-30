@@ -607,8 +607,8 @@ pub(crate) fn extensions(ext: &[x509_cert::ext::Extension]) -> Vec<ExtensionRepo
 // What one failure holds of the CRL it names (CRL-065, LIMIT-T045). The bounds
 // are rssig's own: a verification may keep a failure for each of a file's
 // signatures (`SignaturePolicy::Any`), so what one holds must not grow with
-// the CRL. Together they keep it under 32 KiB, half of what the command line
-// lets a failure's report take (LIMIT-007).
+// the CRL. Together they keep it under 18 KiB, less than a third of what
+// the command line lets a failure's report take (LIMIT-007).
 
 /// Entries that list the revoked certificate, as CRL-024 keeps 16 failures of
 /// one certificate.
@@ -617,11 +617,7 @@ pub(crate) const FAILURE_CRL_ENTRIES: usize = 16;
 const FAILURE_ENTRY_EXTENSIONS: usize = 3;
 /// Octets of an entry's extension value written in full.
 const FAILURE_ENTRY_VALUE: usize = 32;
-/// Extensions of the CRL itself.
-const FAILURE_CRL_EXTENSIONS: usize = 8;
-/// Octets of a CRL's extension value written in full.
-const FAILURE_CRL_VALUE: usize = 256;
-/// Octets of DER of the CRL's issuer name decoded into the report.
+/// Octets of DER of the CRL's issuer name written in full.
 const FAILURE_ISSUER: usize = 256;
 
 /// How many of `all` are left out when at most `kept` are listed, `None` when
@@ -697,32 +693,18 @@ impl RevokedCertificateReport {
     }
 }
 
-impl FailureCrlReport {
-    /// The report a failure holds of a decoded CRL, whose DER has the SHA-256
-    /// `sha256`, in hex, and whose issuer's Name is the DER `issuer`.
-    pub(crate) fn of(
-        tbs: &x509_cert::crl::TbsCertList,
-        signature_algorithm: &::der::asn1::ObjectIdentifier,
-        sha256: String,
-        issuer: &[u8],
-    ) -> Self {
+impl NamedCrl {
+    /// The name of a decoded CRL, whose DER has the SHA-256 `sha256`, in hex,
+    /// and whose issuer's Name is the DER `issuer`.
+    pub(crate) fn of(tbs: &x509_cert::crl::TbsCertList, sha256: String, issuer: &[u8]) -> Self {
         let (short, cut) = short_or_digest(issuer, FAILURE_ISSUER);
-        let (extensions, extensions_omitted) = failure_extensions(
-            tbs.crl_extensions.as_ref(),
-            FAILURE_CRL_EXTENSIONS,
-            FAILURE_CRL_VALUE,
-        );
         Self {
             sha256,
-            issuer: short.map(|_| DistinguishedName::parse(&tbs.issuer)),
+            issuer: short.map(|_| name_display(&tbs.issuer)),
             issuer_length: cut.as_ref().map(|(length, _)| *length),
             issuer_sha256: cut.map(|(_, sha256)| sha256),
             this_update: tbs.this_update.to_unix_duration().as_secs(),
             next_update: tbs.next_update.map(|t| t.to_unix_duration().as_secs()),
-            signature_algorithm: OidReport::new(signature_algorithm),
-            role: CrlRole::Supplied,
-            extensions,
-            extensions_omitted,
         }
     }
 }

@@ -72,7 +72,7 @@ pub(crate) fn record(field: &[u8], cert: &x509_cert::Certificate, checked: &anyh
             Err(error)
                 if error
                     .downcast_ref::<VerificationError>()
-                    .and_then(|e| e.details.get("reason"))
+                    .and_then(|e| e.details().get("reason"))
                     .and_then(|r| r.as_str())
                     == Some("tsa_name_mismatch") =>
             {
@@ -547,7 +547,7 @@ fn the_oversized_seed_is_rejected_by_the_element_cap_alone() {
     let error = fuzz_tsa_name(&field, &subject, &[&value(16_385)])
         .unwrap()
         .unwrap_err();
-    assert_eq!(error.details.get("reason"), None, "{error:?}");
+    assert_eq!(error.details().get("reason"), None, "{error:?}");
     assert!(
         error.causes.iter().any(|c| c == "too many DER elements"),
         "{error:?}"

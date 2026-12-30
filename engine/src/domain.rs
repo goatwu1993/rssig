@@ -336,7 +336,9 @@ pub struct VerificationError {
     pub code: ErrorCode,
     pub stage: Stage,
     pub message: String,
-    pub details: BTreeMap<String, Value>,
+    /// Written here alone, so that what names a certificate and what holds it
+    /// stay one ([`Self::about`], [`Self::affecting`], [`Self::ask_about`]).
+    details: BTreeMap<String, Value>,
     pub causes: Vec<String>,
     /// Every signature checked before verification stopped, when this
     /// error is a signature's failure (POLICY-004), on its way to the
@@ -356,9 +358,9 @@ const NAMED_SUBJECT: u32 = 1024;
 
 /// A certificate as an error names it in `details` (PATH-042) and as an
 /// answer names a signer and each certificate of a `path` (CLI-T021): which
-/// one it is, and nothing else of it. [`VerificationError::certificate_der`]
-/// gives the bytes of one an error names, and the library's result the
-/// object of one an answer names ([`crate::CertificatePath::certificates`]).
+/// one it is, and nothing else of it. [`VerificationError::certificate`] and
+/// the accessors beside it give the object of one an error names, and the
+/// library's result that of one an answer names ([`crate::CertificatePath::certificates`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct NamedCertificate {
@@ -412,6 +414,8 @@ pub(crate) struct Carried {
     /// The certificate `details.certificate` names. It shares its octets with
     /// the lists' entry of it.
     certificate: Option<AskedCertificate>,
+    /// The certificate `details.affected_certificate` names, likewise.
+    affected: Option<AskedCertificate>,
     /// Whether the signer has the lifetime-signing EKU.
     lifetime_signing: bool,
     /// Whether the check before the first CRL request, without revocation,
@@ -425,6 +429,7 @@ impl fmt::Debug for Carried {
         f.debug_struct("Carried")
             .field("asked", &self.asked.each_ref().map(Vec::len))
             .field("certificate", &self.certificate.is_some())
+            .field("affected", &self.affected.is_some())
             .field("lifetime_signing", &self.lifetime_signing)
             .field("before_requests", &self.before_requests)
             .finish()
@@ -464,40 +469,82 @@ impl VerificationError {
         }
     }
     /// Name `certificate`, the one the failure is about, in
-    /// `details.certificate` (PATH-042) and for [`Self::certificate_der`]: the
+    /// `details.certificate` (PATH-042) and for [`Self::certificate`]: the
     /// one place that writes either.
     pub(crate) fn about(mut self, certificate: &DecodedCertificate) -> Self {
         self.carry().certificate = Some(AskedCertificate::of(certificate));
         self.detail("certificate", NamedCertificate::of(certificate))
     }
-    /// The DER of the certificate whose SHA-256 is `sha256`, 64 lowercase hex
-    /// digits, when `details.certificate` or one of the lists
-    /// `certificates_without_crl`, `certificates_with_expired_crl` and
-    /// `certificates_with_replaceable_crl` names it by that digest.
-    /// [`x509::Certificate::from_der`](crate::x509::Certificate::from_der)
-    /// reads its fields.
+    /// Name `certificate`, one of the path that a revocation failure is of, in
+    /// `details.affected_certificate` and for [`Self::affected_certificate`]:
+    /// the one place that writes either. `details.certificate` is the signer
+    /// whose path it is.
+    pub(crate) fn affecting(mut self, certificate: &DecodedCertificate) -> Self {
+        self.carry().affected = Some(AskedCertificate::of(certificate));
+        self.detail("affected_certificate", NamedCertificate::of(certificate))
+    }
+    /// Say why the most specific CRL that could not be used could not, in
+    /// `details.unusable_crl`, and hold the certificate that error affects.
+    pub(crate) fn with_unusable_crl(mut self, unusable: Option<Self>) -> Self {
+        let Some(unusable) = unusable else {
+            return self;
+        };
+        let held = unusable.carried.as_ref();
+        self.carry().affected = held.and_then(|carried| carried.affected.clone());
+        self.detail("unusable_crl", unusable)
+    }
+    /// What the error says beside its message, by name: the JSON's `details`.
+    pub fn details(&self) -> &BTreeMap<String, Value> {
+        &self.details
+    }
+    /// The certificate `details.certificate` names, decoded from the bytes the
+    /// file holds when this is called (PATH-031): untrusted, and no more than
+    /// evidence of what was rejected.
     ///
-    /// The bytes are the file's, as it holds them (PATH-031): untrusted, and no
-    /// more than evidence of what was rejected. `None` for any other digest,
-    /// one that only `certificate_sha256` or `affected_certificate` gives
-    /// included, and for every digest when the error was read back from JSON,
-    /// which holds no certificate. An error does not look into another:
-    /// each failed signature of a result has its own.
-    pub fn certificate_der(&self, sha256: &str) -> Option<&[u8]> {
-        let carried = self.carried.as_ref()?;
-        let listed = carried.asked.iter().flatten();
-        listed
-            .chain(&carried.certificate)
-            .find(|certificate| certificate.sha256() == sha256)
-            .map(|certificate| &**certificate.der())
+    /// Like the others below it is of this error, not of another signature's,
+    /// and gives nothing for an error read back from JSON, which holds no
+    /// certificate.
+    pub fn certificate(&self) -> Option<crate::x509::Certificate> {
+        self.carried.as_ref()?.certificate.as_ref()?.object()
+    }
+    /// The certificate `details.affected_certificate` names, or that of its
+    /// `unusable_crl`: the one of the signer's path, itself included, that is
+    /// revoked or whose CRL failed.
+    pub fn affected_certificate(&self) -> Option<crate::x509::Certificate> {
+        self.carried.as_ref()?.affected.as_ref()?.object()
+    }
+    /// The certificates `details.certificates_without_crl` names, in its order.
+    pub fn certificates_without_crl(&self) -> Vec<crate::x509::Certificate> {
+        self.listed(Gap::WithoutCrl)
+    }
+    /// The certificates `details.certificates_with_expired_crl` names, in its
+    /// order.
+    pub fn certificates_with_expired_crl(&self) -> Vec<crate::x509::Certificate> {
+        self.listed(Gap::Expired)
+    }
+    /// The certificates `details.certificates_with_replaceable_crl` names, in
+    /// its order.
+    pub fn certificates_with_replaceable_crl(&self) -> Vec<crate::x509::Certificate> {
+        self.listed(Gap::Replaceable)
+    }
+    fn listed(&self, wanted: Gap) -> Vec<crate::x509::Certificate> {
+        self.asked()
+            .filter(|(gap, _)| *gap == wanted)
+            .flat_map(|(_, certificates)| certificates)
+            .filter_map(AskedCertificate::object)
+            .collect()
     }
     /// Each certificate this error names and holds, the one it is about
-    /// first, then those of each of its lists in turn, a list's in its own
-    /// order. One that two of them name comes twice.
+    /// first, then the affected one, then those of each of its lists in turn, a
+    /// list's in its own order. One that two of them name comes twice.
     pub(crate) fn held_certificates(&self) -> impl Iterator<Item = &AskedCertificate> {
         self.carried.iter().flat_map(|carried| {
             let listed = carried.asked.iter().flatten();
-            carried.certificate.iter().chain(listed)
+            carried
+                .certificate
+                .iter()
+                .chain(&carried.affected)
+                .chain(listed)
         })
     }
     /// Say that the signer has the lifetime-signing EKU (TIME-013), in
@@ -506,6 +553,15 @@ impl VerificationError {
     pub(crate) fn of_a_lifetime_signer(mut self) -> Self {
         self.carry().lifetime_signing = true;
         self.detail("lifetime_signing", true)
+    }
+    /// This error with all that `other` says and holds beside its code and
+    /// message: its details, its certificates and its signatures.
+    #[cfg(feature = "retrieval")]
+    pub(crate) fn with_evidence_of(mut self, other: Self) -> Self {
+        self.details.extend(other.details);
+        self.carried = other.carried;
+        self.signatures = other.signatures;
+        self
     }
     /// Say that the check before the first CRL request failed with this error.
     #[cfg(feature = "retrieval")]
@@ -1081,19 +1137,19 @@ pub struct RevokedCertificateReport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extensions_omitted: Option<u64>,
 }
-/// A CRL as a failure names it, in an error's `details.crl` or its
-/// `unusable_crl`'s (CRL-065): its SHA-256 and its header, with every part
-/// that grows with the CRL bounded. A failure never holds the CRL's bytes;
-/// the CRL is the one of that `sha256` among the CRLs of the store, which
-/// [`crate::Verification::crls`] gives and `--include crls` prints.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+/// A CRL as an error names it, in its `details.crl` or its `unusable_crl`'s
+/// (CRL-065): which one it is, by its SHA-256 and issuer, and its dates. A
+/// caller reads the rest from the CRL of that `sha256`: one it supplied, or one
+/// its CRL source returned.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
-pub struct FailureCrlReport {
-    /// SHA-256 of the CRL's DER.
+pub struct NamedCrl {
+    /// SHA-256 of the CRL's DER, in lowercase hex.
     pub sha256: String,
-    /// Left out when its DER is over 256 octets.
+    /// The issuer, as `x509::Crl::issuer().display` writes it; left out when
+    /// its DER is over 256 octets, never cut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issuer: Option<DistinguishedName>,
+    pub issuer: Option<String>,
     /// How many octets of DER the issuer's Name has in the CRL, when `issuer`
     /// is left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1101,41 +1157,13 @@ pub struct FailureCrlReport {
     /// SHA-256 of those octets, when `issuer` is left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issuer_sha256: Option<String>,
+    /// thisUpdate, in seconds since the Unix epoch.
     pub this_update: u64,
-    /// Left out for a CRL without nextUpdate.
+    /// nextUpdate, likewise; left out for a CRL without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next_update: Option<u64>,
-    pub signature_algorithm: OidReport,
-    pub role: CrlRole,
-    /// The CRL's own first eight extensions, in its order.
-    pub extensions: Vec<FailureExtensionReport>,
-    /// How many more extensions the CRL has; left out when there is none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub extensions_omitted: Option<u64>,
 }
 
-/// What a CRL that an error names is for (`FailureCrlReport::role`,
-/// LIB-T016): it has one value, and an answer's `crls` does not print it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[non_exhaustive]
-pub enum CrlRole {
-    /// Held by the trust store; not necessarily selected by path validation.
-    #[serde(rename = "supplied")]
-    Supplied,
-}
-impl CrlRole {
-    /// The name the JSON result writes.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Supplied => "supplied",
-        }
-    }
-}
-impl fmt::Display for CrlRole {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]

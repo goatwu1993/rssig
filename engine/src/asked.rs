@@ -37,7 +37,7 @@ impl Gap {
 pub(crate) type ByGap<T> = [T; Gap::ALL.len()];
 
 /// A certificate an error names, as the file holds it (PATH-031): one it asks
-/// about, or the one it is about. It
+/// about, the one it is about, or the one of its path it affects. It
 /// shares its octets with the certificate they were decoded into, so an error,
 /// its outcome and their clones hold them once.
 #[derive(Clone)]
@@ -62,6 +62,17 @@ impl AskedCertificate {
     pub(crate) fn der(&self) -> &Arc<[u8]> {
         &self.der
     }
+
+    /// Its object, decoded now: an error holds the octets alone (LIMIT-T053).
+    /// They decoded when the verification read them, so it is never `None`.
+    pub(crate) fn object(&self) -> Option<crate::x509::Certificate> {
+        let certificate = crate::oid::certificate_from_der(&self.der).ok()?;
+        Some(crate::x509::Certificate::shared(
+            Arc::clone(&self.der),
+            Arc::new(certificate),
+            &self.sha256,
+        ))
+    }
 }
 
 #[cfg(test)]
@@ -77,7 +88,7 @@ pub(crate) mod tests {
         let mut every = Vec::new();
         for (gap, certificates) in error.asked() {
             let listed: Vec<&str> = error
-                .details
+                .details()
                 .get(gap.key())
                 .and_then(|list| list.as_array())
                 .into_iter()
@@ -89,13 +100,13 @@ pub(crate) mod tests {
             every.extend(certificates);
         }
         // An error that carries nothing gives no gap to compare above.
-        let listed = |gap: Gap| error.details.get(gap.key())?.as_array().map(Vec::len);
+        let listed = |gap: Gap| error.details().get(gap.key())?.as_array().map(Vec::len);
         let listed: usize = Gap::ALL.into_iter().filter_map(listed).sum();
         assert_eq!(every.len(), listed);
         assert_eq!(error.asks(), listed > 0);
         assert_eq!(
             error.is_of_a_lifetime_signer(),
-            error.details.contains_key("lifetime_signing")
+            error.details().contains_key("lifetime_signing")
         );
         every
     }

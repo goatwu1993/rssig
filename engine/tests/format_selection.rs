@@ -80,14 +80,14 @@ fn unsupported_input_is_reported_by_detection_not_by_an_explicit_parser() {
     assert_eq!(detected.error().code, ErrorCode::UnsupportedFormat);
     assert_eq!(detected.error().stage, Stage::Input);
     assert_eq!(
-        detected.error().details["recognized_format"],
+        detected.error().details()["recognized_format"],
         "security_catalog"
     );
     let text = include_bytes!("../../tests/fixtures/unsupported-format.mof");
     let detected =
         rssig_engine::verify::verify_with_hint(text, Some("hello.mof"), &options).unwrap_err();
     assert_eq!(detected.error().code, ErrorCode::UnsupportedFormat);
-    assert!(detected.error().details.is_empty());
+    assert!(detected.error().details().is_empty());
     for bytes in [&catalog[..], &text[..]] {
         let explicit = rssig_engine::verify_pe(bytes, &options).unwrap_err();
         assert_eq!(explicit.error().code, ErrorCode::InvalidPe);

@@ -70,7 +70,7 @@ pub(super) fn ended(result: &Result<Verification, Rejection>) -> String {
                 ErrorCode::InternalError => format!("not typed: {}", error.message),
                 code => {
                     let resource = error
-                        .details
+                        .details()
                         .get("resource")
                         .and_then(|value| value.as_str());
                     let resource = resource.map_or(String::new(), |name| format!(" {name}"));
@@ -288,7 +288,7 @@ fn revoking_root() -> Vec<u8> {
 
 /// Its CRL, which lists each of `count` signers 17 times. An error writes the most
 /// it may of it (CRL-065): 16 entries, with three extensions of 32 octets of the
-/// four each has, and eight extensions of 256 octets of its own.
+/// four each has. Its own extensions are in no error.
 fn revoking_crl(count: usize) -> Vec<u8> {
     let extensions = |number: usize, octets: usize| -> Vec<Extension> {
         let one = |n: usize| Extension {

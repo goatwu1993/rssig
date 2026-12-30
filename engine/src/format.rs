@@ -303,14 +303,14 @@ mod tests {
             let error = detect(b"unknown", name).unwrap_err();
             assert_eq!(error.code, ErrorCode::UnsupportedFormat);
             assert_eq!(error.stage, Stage::Input);
-            assert!(error.details.is_empty());
+            assert!(error.details().is_empty());
         }
     }
 
     fn named(bytes: &[u8]) -> Option<serde_json::Value> {
         let error = detect(bytes, None).unwrap_err();
         assert_eq!(error.code, ErrorCode::UnsupportedFormat);
-        error.details.get("recognized_format").cloned()
+        error.details().get("recognized_format").cloned()
     }
 
     fn tlv(tag: u8, body: &[u8]) -> Vec<u8> {
@@ -479,7 +479,7 @@ mod tests {
         let catalog = signed_data(CTL, &[]);
         assert_eq!(detect(&catalog, Some("x.ps1")).unwrap(), Format::Powershell);
         assert_eq!(
-            detect(&catalog, Some("x.cat")).unwrap_err().details["recognized_format"],
+            detect(&catalog, Some("x.cat")).unwrap_err().details()["recognized_format"],
             "security_catalog"
         );
     }

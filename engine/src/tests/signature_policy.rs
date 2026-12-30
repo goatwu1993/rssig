@@ -578,7 +578,7 @@ fn a_fatal_error_after_a_verified_nested_signature_is_the_files_error() {
     };
     let run = |limit| {
         let budget = Budget {
-            reports: Counter::new("reports", limit),
+            signatures_and_timestamps: Counter::new("signatures_and_timestamps", limit),
             ..Budget::default()
         };
         crate::verify::verify_inner_budget(&bytes, &options, crate::format::Format::Pe, &budget)
@@ -622,7 +622,7 @@ fn set_aside_signers_are_charged_to_the_reports_budget() {
     };
     let run = |limit| {
         let budget = Budget {
-            reports: Counter::new("reports", limit),
+            signatures_and_timestamps: Counter::new("signatures_and_timestamps", limit),
             ..Budget::default()
         };
         crate::verify::verify_inner_budget(&file, &options, crate::format::Format::Pe, &budget)
@@ -1039,7 +1039,7 @@ fn each_signer_info_of_a_two_signer_fixture_verifies_alone() {
     // verified: B's certificate, so B's SignerInfo verified.
     let b =
         crate::domain::hex(&crypto::Hash::Sha256.digest(&other_signer().cert.to_der().unwrap()));
-    assert_eq!(error.details["bundle_certificate_sha256"], b.as_str());
+    assert_eq!(error.details()["bundle_certificate_sha256"], b.as_str());
     // CMS-017 finds the count before either SignerInfo is checked: in
     // `policy-good-then-bad-signers.exe` the first verifies alone and the
     // second alone is `invalid_signature`, yet the file is `malformed_cms`.
@@ -1087,7 +1087,7 @@ fn counted(
 ) -> Result<crate::Verification, crate::domain::VerificationError> {
     use crate::verify::budget::{Budget, Counter};
     let budget = Budget {
-        reports: Counter::new("reports", reports),
+        signatures_and_timestamps: Counter::new("signatures_and_timestamps", reports),
         ..Budget::default()
     };
     let options = VerifyOptions {
@@ -1106,7 +1106,7 @@ fn counted(
 
 /// LIMIT-003: a nested signature that `any` sets aside whole, one that does
 /// not parse or one of several SignerInfos (CMS-017), takes one of the
-/// `reports`, as a signature whose signer is checked does: two of either beside the primary need three, and
+/// `signatures_and_timestamps`, as a signature whose signer is checked does: two of either beside the primary need three, and
 /// room for two stops the second.
 #[test]
 fn signatures_set_aside_whole_are_charged_to_the_reports_budget() {
@@ -1119,7 +1119,7 @@ fn signatures_set_aside_whole_are_charged_to_the_reports_budget() {
         assert_eq!((outcomes.len(), failed(&outcomes)), (3, 2));
         let error = counted(&file, Any, 2).unwrap_err();
         assert_eq!(error.code, ErrorCode::ResourceLimitExceeded);
-        assert_eq!(error.details["resource"], "reports");
+        assert_eq!(error.details()["resource"], "signatures_and_timestamps");
         assert!(error.signatures.is_none());
         // `all` ends at the failure and takes no report for it.
         let error = counted(&file, All, 1).unwrap_err();
@@ -1244,7 +1244,7 @@ fn the_signer_count_is_found_before_integrity_or_any_signer_info() {
                 (error.code, error.stage),
                 (ErrorCode::MalformedCms, Stage::Cms)
             );
-            assert_eq!(error.details["signer_infos"], 2);
+            assert_eq!(error.details()["signer_infos"], 2);
             assert!(rejection.signatures().is_empty());
         }
     }

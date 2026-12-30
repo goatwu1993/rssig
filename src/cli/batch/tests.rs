@@ -721,16 +721,16 @@ fn a_read_failure_reports_os_error_only_when_there_is_one() {
     assert_eq!(without.raw_os_error(), None, "{without}");
     let error = read_failure(&name, &without);
     assert_eq!(error.code, ErrorCode::ReadFailed);
-    assert_eq!(error.details.get("io_kind"), Some(&Value::from("other")));
+    assert_eq!(error.details().get("io_kind"), Some(&Value::from("other")));
     assert!(
-        !error.details.contains_key("os_error"),
+        !error.details().contains_key("os_error"),
         "{:?}",
-        error.details
+        error.details()
     );
     let with = std::io::Error::from_raw_os_error(libc::ENOENT);
     let error = read_failure(&name, &with);
     assert_eq!(
-        error.details.get("os_error"),
+        error.details().get("os_error"),
         Some(&Value::from(libc::ENOENT))
     );
 }

@@ -640,7 +640,7 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
             })
         })),
     );
-    // The most tokens `reports` leaves a file, that ask one certificate, as long as
+    // The most tokens `signatures_and_timestamps` leaves a file, that ask one certificate, as long as
     // an RDP file holds, for its last names. All match, so none ends the file.
     for asked in [Asked::LongName, Asked::ShortNames, Asked::DnsNames] {
         row(

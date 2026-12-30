@@ -639,7 +639,10 @@ fn a_guarded_attribute_spares_none_of_a_signatures_work() {
     let work = |file: &[u8]| {
         let budget = Budget::default();
         run(file, &budget).unwrap();
-        (budget.reports.used(), budget.tally.searches.get())
+        (
+            budget.signatures_and_timestamps.used(),
+            budget.tally.searches.get(),
+        )
     };
     let tsa = tsa_identity();
     let right = || attr(ALGORITHM_PROTECT, right_protection());
@@ -2202,7 +2205,7 @@ fn a_misplaced_attribute_sets_a_signature_aside_before_the_work_that_follows() {
     // In the primary's own SignerInfo: set aside before its timestamp, so
     // two reports are enough (primary, token, nested).
     let reports = || Budget {
-        reports: Counter::new("reports", 2),
+        signatures_and_timestamps: Counter::new("signatures_and_timestamps", 2),
         ..Budget::default()
     };
     assert!(exhausted(run(Misplaced::Nowhere, &integrity, &reports())));
@@ -2448,7 +2451,7 @@ fn a_damaged_tsa_root_sets_a_signature_aside_before_its_path() {
         assert_eq!(outcomes.len(), 2);
         let error = outcomes[0].result().unwrap_err();
         assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
-        assert_eq!(error.details["reason"], "malformed_extension");
+        assert_eq!(error.details()["reason"], "malformed_extension");
         assert!(outcomes[1].is_verified());
         // The other signature serves under `any` alone.
         let error = run(roots, All, &Budget::default()).unwrap_err();

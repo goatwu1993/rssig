@@ -303,7 +303,11 @@ fn sixty_four_crls_under_17_keys_are_refused() {
             let (options, format) = (opts(Some(&store), true), crate::format::Format::Pe);
             let result = crate::verify::verify_inner_budget(&file, &options, format, budget);
             let error = result.unwrap_err();
-            error.downcast::<VerificationError>().unwrap().details
+            error
+                .downcast::<VerificationError>()
+                .unwrap()
+                .details()
+                .clone()
         };
         let budget = Budget::default();
         let details = ends(&budget);
@@ -352,7 +356,7 @@ fn the_count_of_crl_signature_checks_is_fatal_under_any() {
     assert_eq!(nested(1_023).unwrap(), 2);
     let error = nested(1_024).unwrap_err();
     assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
-    assert_eq!(error.details["resource"], "crl_signature_checks");
+    assert_eq!(error.details()["resource"], "crl_signature_checks");
 }
 
 /// LIMIT-010, LIMIT-012: an RDP signer whose search for code signing passes the
@@ -403,7 +407,7 @@ fn the_count_of_crl_signature_checks_ends_an_rdp_signers_usages() {
         let (result, searches) = verified(&both, 1_024, policy);
         let error = result.unwrap_err();
         assert_eq!(error.code, crate::domain::ErrorCode::ResourceLimitExceeded);
-        assert_eq!(error.details["resource"], "crl_signature_checks");
+        assert_eq!(error.details()["resource"], "crl_signature_checks");
         // A signature's own failure would list the outcomes under `any`.
         assert!(error.signatures.is_none());
         assert_eq!(searches, 1);
@@ -600,7 +604,7 @@ fn certificates_of_the_signers_own_key_are_passed_over_together() {
         } else {
             let error = result.unwrap_err();
             let error = error.downcast::<VerificationError>().unwrap();
-            assert_eq!(error.details["resource"], "crl_signers");
+            assert_eq!(error.details()["resource"], "crl_signers");
         }
         assert!(peak() * 1024 <= bound, "{} KB of {bound}", peak());
     }
