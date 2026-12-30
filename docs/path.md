@@ -1148,7 +1148,7 @@ at most 65,534 octets. The failure
 is `certificate_chain_invalid` at `certificate_chain` (`details.failure`
 `bad_der`, or `trailing_data` with `details.structure` naming the structure
 whose tag or length did not read); a
-signer fails before any path is built, a candidate rejects the paths through
+signer, a timestamp's too, fails before any path is built, a candidate rejects the paths through
 it (PATH-009), and a configured root is refused when it is loaded
 (PATH-011, TRUST-003).
 
@@ -1166,8 +1166,11 @@ it (PATH-009), and a configured root is refused when it is loaded
     it. Whether to raise it is not decided here.
 - **Unit tests:** `a_length_that_is_not_shortest_or_too_long_is_refused`,
   `a_value_of_the_size_limit_or_more_is_refused`,
-  `octets_after_the_certificate_are_refused`
-  (`engine/src/trust/rssig_path/tests.rs`).
+  `octets_after_the_certificate_are_refused`,
+  `a_signer_that_does_not_read_is_a_typed_path_failure`
+  (`engine/src/trust/rssig_path/tests.rs`);
+  `a_signer_too_long_to_read_is_a_path_failure_of_a_timestamp_too`
+  (`engine/src/tests/held_memory/names.rs`).
 - **Note:** x509-cert refuses most of what is not DER first (and, by PATH-033, a
   padded OID), and the builder
   reads a certificate as the file holds it, an embedded one and a configured
@@ -2709,8 +2712,8 @@ rejected (PATH-006, PATH-013). An OID is written as its value (its arcs, seven
 bits to an octet), up to arcs of 128 bits. An intermediate's extensions
 (PATH-025's trailing-data rejection) are reported as an unknown issuer when
 rssig's reporting has nothing more specific. A signer the builder cannot read
-is `invalid signer certificate: <failure in words>`, and a root it cannot
-read is refused when loaded (PATH-011, TRUST-003), with the same words as its cause.
+has this report too, its message `invalid signer certificate: <failure in
+words>`, and a root it cannot read is refused when loaded (PATH-011, TRUST-003), with the same words as its cause.
 
 - **Status:** Observed
 - **Decided by:** —

@@ -70,7 +70,7 @@
 //!
 //! Compared, and counted in `counts`: each configured root as it is loaded
 //! (`TrustStore::add_roots`, `TrustStore::from_system_roots`), the signer's
-//! reading (Ok or the error text), the anchors' reading, and every search:
+//! reading (Ok or its report), the anchors' (Ok or the error text), and every search:
 //! on success the accepted path (intermediates and the roots its anchor
 //! stands for); on failure the decisive failure, every rejection in order
 //! and the report; and either way the signatures each builder checked and
@@ -79,6 +79,7 @@ use super::TrustCache;
 use super::path::{
     AcceptedPath, CandidatePath, PathBuilder, PathRejection, PathRequest, SearchFailure,
 };
+use crate::domain::VerificationError;
 #[cfg(feature = "chain-harness")]
 use crate::report::DecodedCertificate;
 #[cfg(test)]
@@ -631,24 +632,36 @@ std::thread_local! {
 }
 
 /// Panic unless `B` reads the signer as rssig's builder did (`first`): both
-/// succeed, or both fail with the same error text.
+/// succeed, or both fail with the same report.
 pub(super) fn compare_signer<B: PathBuilder, T>(
     der: &CertificateDer<'_>,
-    first: &anyhow::Result<T>,
+    first: &Result<T, VerificationError>,
 ) {
     let summary = || der_summary(der.as_ref());
+    // The whole report as text, not its message alone.
+    fn reported<V>(read: &Result<V, VerificationError>) -> anyhow::Result<()> {
+        match read {
+            Ok(_) => Ok(()),
+            Err(error) => Err(anyhow::anyhow!("{}", serde_json::json!(error))),
+        }
+    }
     if let Some(difference) = PredictedDifference::of(der.as_ref()) {
         // webpki cannot read a signer with a critical policy extension
         // (PATH-027) or a unique identifier (PATH-045); it must refuse it as
         // predicted.
         compare_reading(
             &format!("signer, which has a predicted difference ({difference:?})"),
-            &super::rssig_path::Prediction::signer(der),
-            &B::signer(der),
+            &reported(&super::rssig_path::Prediction::signer(der)),
+            &reported(&B::signer(der)),
             summary,
         );
     } else {
-        compare_reading("signer", first, &B::signer(der), summary);
+        compare_reading(
+            "signer",
+            &reported(first),
+            &reported(&B::signer(der)),
+            summary,
+        );
     }
     count(&SIGNERS, |c| &mut c.signers);
 }
@@ -1303,7 +1316,7 @@ pub(crate) fn compare_raw(
     usage: &'static [u8],
     algorithms: &[&dyn rustls_pki_types::SignatureVerificationAlgorithm],
     verdicts: &[u8],
-) -> (Compared, Option<crate::domain::VerificationError>) {
+) -> (Compared, Option<VerificationError>) {
     let decoded = core::iter::once(&signer)
         .chain(candidates)
         .chain(roots)
@@ -1332,8 +1345,9 @@ pub(crate) fn compare_raw(
     compare_anchors::<Webpki, _>(&roots, &first_anchors);
     let (first_signer, first_anchors) = match (first_signer, first_anchors) {
         (Ok(signer), Ok(anchors)) => (signer, anchors),
-        (Err(error), _) | (_, Err(error)) => {
-            let error = crate::domain::VerificationError::from_internal(
+        (Err(error), _) => return (Compared::Readings, Some(error)),
+        (_, Err(error)) => {
+            let error = VerificationError::from_internal(
                 error,
                 crate::domain::ErrorCode::CertificateChainInvalid,
                 crate::domain::Stage::CertificateChain,

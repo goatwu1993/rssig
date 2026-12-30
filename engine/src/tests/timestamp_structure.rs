@@ -91,6 +91,8 @@ pub(super) const FAULTS: &[&str] = &[
     "no-aki",
     // PATH-046: a TSA certificate, no CA, whose keyUsage adds keyCertSign.
     "cert-sign",
+    // PATH-045, PATH-016: a TSA certificate the path builder does not read.
+    "unique-id-unused-bits",
 ];
 
 /// The one extension with `oid` in a TSA certificate's extensions; panics
@@ -180,6 +182,12 @@ fn artifact(fault: &str) -> Vec<u8> {
     // fault with neither fails here instead of copying tsa-good.exe's
     // certificate.
     let edit: Option<fn(&mut Vec<x509_cert::ext::Extension>)> = match policy_fault {
+        // No extension: a bit set among the five unused ones, not DER.
+        "unique-id-unused-bits" => {
+            tsa.cert.tbs_certificate.issuer_unique_id =
+                Some(BitString::new(5, vec![0xa1]).unwrap());
+            Some(|_| ())
+        }
         "repeated-ski" => Some(|exts| {
             let ski = exts
                 .iter()
@@ -1408,5 +1416,15 @@ fn the_tsa_certificate_without_an_authority_key_identifier_differs_only_by_it() 
     let aki = extensions[at].clone();
     only_the_tsa_certificate_differs("tsa-no-aki.exe", move |tbs| {
         tbs.extensions.as_mut().unwrap().insert(at, aki.clone())
+    });
+}
+
+/// PATH-045: `tsa-unique-id-unused-bits.exe`'s TSA certificate is
+/// `tsa-good.exe`'s with an issuerUniqueID that is not DER and nothing else.
+#[test]
+fn the_tsa_certificate_with_a_unique_identifier_differs_only_by_it() {
+    only_the_tsa_certificate_differs("tsa-unique-id-unused-bits.exe", |tbs| {
+        let id = tbs.issuer_unique_id.take().unwrap();
+        assert_eq!((id.unused_bits(), id.raw_bytes()), (5, &[0xa1][..]));
     });
 }

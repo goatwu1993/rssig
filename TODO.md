@@ -1020,9 +1020,6 @@ that.
 
 ### PATH
 
-- [ ] **PATH-T081** fix: Give a signer's own failure the typed code and `details.failure` that PATH-016 states, or correct the four texts.
-  Either add `details.failure` to its error and, for a timestamp's signer, change the code from `invalid_timestamp` to PATH-016's `certificate_chain_invalid` (asked
-  of the owner first if it moves a pinned case); or correct PATH-016, PATH-026, docs/problems.md and docs/library.md to what `signer_error` gives. Found by LIMIT-T061.
 - [ ] **PATH-T008** test: Pin a root re-issued after a lifetime signing time.
   [PATH-011](docs/path.md#path-011-configured-anchors-are-keys) accepts such a
   path, but its cases pin anchors at the validation time only; add a paired

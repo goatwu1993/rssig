@@ -4783,20 +4783,37 @@ fn usage_lines(source: &str) -> Vec<String> {
         .collect()
 }
 
-/// A signer that does not read is an untyped error with the failure in words
-/// (LIB-T021), from either builder: the caller's tag gives its code and stage,
-/// `certificate_chain_invalid` for the file's signer and `invalid_timestamp`
-/// for a timestamp's, and a typed error here would override the second.
+/// PATH-016: a signer that does not read is a typed error from either builder,
+/// so that a timestamp's tag (`invalid_timestamp`) leaves it, with the failure
+/// in `details` as any path failure and its words after a prefix of its own.
 #[test]
-fn a_signer_that_does_not_read_is_left_to_the_callers_tag() {
-    use crate::domain::VerificationError;
+fn a_signer_that_does_not_read_is_a_typed_path_failure() {
+    use crate::domain::{ErrorCode, Stage, VerificationError};
     let junk = CertificateDer::from(&[0x30u8, 0x05, 0x00][..]);
     let mut padded = Forged::ca("signer", 7, "root", 1).der();
     padded.push(0);
     let padded = CertificateDer::from(padded);
-    for (der, words) in [
-        (&junk, "a certificate's signed part"),
-        (&padded, "a certificate"),
+    let mut old = Forged::ca("signer", 7, "root", 1);
+    old.version = Vec::new();
+    let old = CertificateDer::from(old.der());
+    let trailing =
+        |structure: &str| serde_json::json!({"failure": "trailing_data", "structure": structure});
+    for (der, words, details) in [
+        (
+            &junk,
+            "trailing data after a certificate's signed part",
+            trailing("signed_data"),
+        ),
+        (
+            &padded,
+            "trailing data after a certificate",
+            trailing("certificate"),
+        ),
+        (
+            &old,
+            "a certificate is not version 3",
+            serde_json::json!({"failure": "unsupported_cert_version"}),
+        ),
     ] {
         for error in [
             Rssig::signer(der).err().unwrap(),
@@ -4804,11 +4821,18 @@ fn a_signer_that_does_not_read_is_left_to_the_callers_tag() {
                 .err()
                 .unwrap(),
         ] {
-            assert!(error.downcast_ref::<VerificationError>().is_none());
-            assert_eq!(
-                alloc::format!("{error}"),
-                alloc::format!("invalid signer certificate: trailing data after {words}")
+            let error = VerificationError::from_internal(
+                error.into(),
+                ErrorCode::InvalidTimestamp,
+                Stage::Timestamp,
             );
+            assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
+            assert_eq!(error.stage, Stage::CertificateChain);
+            assert_eq!(
+                error.message,
+                alloc::format!("invalid signer certificate: {words}")
+            );
+            assert_eq!(serde_json::to_value(error.details()).unwrap(), details);
         }
     }
 }

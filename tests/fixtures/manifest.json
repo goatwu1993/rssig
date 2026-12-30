@@ -14300,6 +14300,18 @@
       "paired_good": "tsa-good.exe"
     },
     {
+      "file": "tsa-unique-id-unused-bits.exe",
+      "sha256": "1c3baba39cb228d89deba2e9f2c087571ddeeebc101650148c9e49e45e0d6f97",
+      "bytes": 3832,
+      "description": "PATH-045, PATH-016: unique-id-unused-bits. The TSA certificate has an issuerUniqueID added that has a bit set among its five unused bits, which is not DER; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected certificate_chain_invalid at certificate_chain (bad_der).",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-045-bad-tsa-unique-id-unused-bits"
+      ],
+      "paired_good": "tsa-good.exe"
+    },
+    {
       "file": "tsa-cert-sign.exe",
       "sha256": "9c50c5e978deb8584fdf7f24a1ddbebb41b68b6c18e4ba81d41ce73ecabf5b09",
       "bytes": 3824,

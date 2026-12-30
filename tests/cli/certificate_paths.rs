@@ -2574,6 +2574,11 @@ fn a_unique_identifier_that_is_not_der_fails_the_path() {
         error["message"], "invalid signer certificate: a certificate is not valid DER",
         "{error}"
     );
+    // PATH-016, PATH-042: as any path failure, but for its words.
+    let details = &error["details"];
+    assert_eq!(details["failure"], "bad_der", "{error}");
+    assert_eq!(details["required_eku"], "1.3.6.1.5.5.7.3.3", "{error}");
+    assert_eq!(details["certificate"]["sha256"].as_str().unwrap().len(), 64);
 }
 
 /// PATH-039 (PATH-T032): the rule holds on a timestamp's TSA chain and on

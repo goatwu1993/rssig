@@ -487,7 +487,6 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
     // one signature's failure is the file's.
     let own = |code: &str, says: &str| (format!("{code}, 1 {code}"), Some(says.to_owned()));
     let chain = own("CertificateChainInvalid", NOT_READ);
-    let stamp = own("InvalidTimestamp", NOT_READ);
     let good = ("verifies".to_owned(), None);
     let own_usage = own("InvalidEku", "signer certificate lacks required EKU");
     let mismatch = own(
@@ -597,7 +596,7 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         "a TSA of Names",
         31 * MB,
         15,
-        &stamp,
+        &chain,
         token(Names, Stamp::Token),
     );
     row(
@@ -731,7 +730,7 @@ pub(super) fn rows() -> Vec<(String, Box<dyn Fn() -> Input>)> {
         "a countersigner of Names",
         23 * MB,
         15,
-        &stamp,
+        &chain,
         token(Names, Stamp::Countersignature),
     );
     row(
@@ -876,6 +875,57 @@ fn held_by_itself(test: &str, make: &dyn Fn() -> Input, says: &str) {
     let added: usize = said.split_once(" octets.").unwrap().0.parse().unwrap();
     let bound = 15 * input.file.len() + (8 << 20);
     assert!(added <= bound, "added {added} octets of {bound}");
+}
+
+/// PATH-016: a signer the path builder does not read fails with that builder's
+/// failure in `details`, and so does a timestamp's, of either kind, which its
+/// tag does not make `invalid_timestamp`.
+#[test]
+fn a_signer_too_long_to_read_is_a_path_failure_of_a_timestamp_too() {
+    use crate::domain::{ErrorCode, Stage, VerificationError};
+    let long = |cert| Fills::Names.fill(cert, 66_000).der();
+    let own = long(Cert::leaf("signer", 1, "R", 3));
+    // One for lifetime signing, whose failure alone does not say so (TIME-013).
+    let mut lifetime = Cert::leaf("signer", 1, "R", 3);
+    let purposes: [&[u8]; 2] = [forge::CODE_SIGNING, &[43, 6, 1, 4, 1, 130, 55, 10, 3, 13]];
+    lifetime.extensions.as_mut().unwrap()[0] = forge::eku(&purposes);
+    let lifetime = long(lifetime);
+    let stamped = tsa(Fills::Names, 66_000);
+    let mut store = TrustStore::default();
+    store.add_roots(&root()).unwrap();
+    for (input, der, usage) in [
+        (pe(own.clone()), &own, "1.3.6.1.5.5.7.3.3"),
+        (pe(lifetime.clone()), &lifetime, "1.3.6.1.5.5.7.3.3"),
+        (
+            pe_stamped(stamped.clone(), Stamp::Token),
+            &stamped,
+            "1.3.6.1.5.5.7.3.8",
+        ),
+        (
+            pe_stamped(stamped.clone(), Stamp::Countersignature),
+            &stamped,
+            "1.3.6.1.5.5.7.3.8",
+        ),
+    ] {
+        let error = crate::verify::verify_inner_budget(
+            &input.file,
+            &opts(Some(&store), false),
+            crate::format::Format::Pe,
+            &crate::verify::budget::Budget::default(),
+        )
+        .unwrap_err();
+        let error = error.downcast_ref::<VerificationError>().unwrap();
+        assert_eq!(error.code, ErrorCode::CertificateChainInvalid);
+        assert_eq!(error.stage, Stage::CertificateChain);
+        assert_eq!(error.message, NOT_READ);
+        let details = error.details();
+        assert_eq!(details["failure"], "trailing_data");
+        assert_eq!(details["structure"], "signed_data");
+        assert_eq!(details["required_eku"], usage);
+        let sha256 = crate::domain::hex(&crate::crypto::Hash::Sha256.digest(der));
+        assert_eq!(details["certificate"]["sha256"], sha256.as_str());
+        assert_eq!(details.len(), 4, "{details:?}");
+    }
 }
 
 /// The signers of an RDP file whose tokens carry no certificate read the names of the

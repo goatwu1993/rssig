@@ -1168,6 +1168,16 @@ point was not used. A failure or a refused body beside it that names no URL
 is then listed once, without a `url`, where it was listed for each of those
 points; an abort is listed as before. No verdict changes.
 
+#### A signer the path builder cannot read has `details.failure`
+
+The error of a signer certificate the path builder cannot read
+([PATH-016](path.md#path-016-a-path-certificate-must-be-der-as-the-path-builder-reads-it)),
+`invalid signer certificate: ...`, now has the `details` of any path failure:
+`failure`, `structure` for trailing data, `certificate` and `required_eku`.
+For a timestamp's signer its code is now `ErrorCode::CertificateChainInvalid`
+at `Stage::CertificateChain`, where it was `ErrorCode::InvalidTimestamp` at
+`Stage::Timestamp`. What is accepted does not change (PATH-T081).
+
 #### A parsed MSI is hashed and verified by a shared reference
 
 `parse::Msi::update_metadata`, `parse::Msi::update_content` and
