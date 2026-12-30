@@ -633,7 +633,7 @@ fn valid_dns(name: &[u8], role: Role) -> bool {
                 hyphen_last = false;
                 label += 1;
             }
-            // PATH-T034 decides the underscore.
+            // An underscore is a letter here (PATH-047).
             Some(b'a'..=b'z' | b'A'..=b'Z' | b'_') => {
                 all_digits = false;
                 hyphen_last = false;

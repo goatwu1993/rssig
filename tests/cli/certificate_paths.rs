@@ -2426,6 +2426,41 @@ fn bad_tsa_and_rdp_signers_without_authority_key_identifier() {
     }
 }
 
+/// PATH-017, PATH-046 and PATH-047: rules RFC 5280 gives the issuer of a certificate
+/// and rssig does not judge. Each signer verifies, revocation checked.
+#[test]
+fn good_signers_outside_the_issuers_profile() {
+    for input in [
+        "good-path-leaf-cert-sign.exe",
+        "good-path-leaf-serial-zero.exe",
+        "good-path-leaf-san-no-subject.exe",
+        "good-path-leaf-san-underscore.exe",
+        "good-path-leaf-san-ip-as-dns.exe",
+    ] {
+        let output = run_fixture(
+            input,
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/path-root.der",
+                "--crl",
+                "fixtures/path-root.crl",
+                "--crl",
+                "fixtures/path-issuer.crl",
+                "--time",
+                "1800000000",
+            ],
+        );
+        assert_eq!(output.exit_code, 0, "{input}: {}", output.json);
+        let policy = &output.json["results"][0]["policy"];
+        assert_eq!(policy["trust"], "roots", "{input}: {policy}");
+        assert_eq!(policy["revocation"], "crl", "{input}: {policy}");
+        let signature = &output.json["results"][0]["signatures"][0];
+        assert_eq!(signature["verified"], true, "{input}: {signature}");
+    }
+}
+
 #[test]
 fn good_path_root_selection() {
     selected(

@@ -89,6 +89,8 @@ pub(super) const FAULTS: &[&str] = &[
     "critical-sct-eku-missing",
     // PATH-039: a TSA certificate without its authorityKeyIdentifier.
     "no-aki",
+    // PATH-046: a TSA certificate, no CA, whose keyUsage adds keyCertSign.
+    "cert-sign",
 ];
 
 /// The one extension with `oid` in a TSA certificate's extensions; panics
@@ -216,6 +218,10 @@ fn artifact(fault: &str) -> Vec<u8> {
         }),
         "eku-missing" => Some(|exts| exts.retain(|e| e.extn_id.to_string() != "2.5.29.37")),
         "no-aki" => Some(|exts| exts.retain(|e| e.extn_id.to_string() != "2.5.29.35")),
+        "cert-sign" => Some(|exts| {
+            extension(exts, "2.5.29.15").extn_value =
+                ::der::asn1::OctetString::new(certificate_paths::KEY_USAGE_WITH_CERT_SIGN).unwrap();
+        }),
         "key-usage" => Some(|exts| {
             extension(exts, "2.5.29.15").extn_value = ::der::asn1::OctetString::new(
                 x509_cert::ext::pkix::KeyUsage(
@@ -1365,6 +1371,24 @@ mod tsa_name {
         assert_eq!(later, [&[2; 8][..], &[0]].concat());
         assert_eq!(first, 2 + 8 * 3 + 1);
     }
+}
+
+/// PATH-046: `tsa-cert-sign.exe`'s TSA certificate is `tsa-good.exe`'s with
+/// keyCertSign added to its keyUsage and nothing else.
+#[test]
+fn the_tsa_certificate_with_key_cert_sign_differs_only_by_it() {
+    let tsa = |name: &str| {
+        tsa_certificate_sets(name)[0]
+            .iter()
+            .find(|c| c.tbs_certificate.subject.to_string() == "CN=rssig test TSA")
+            .unwrap()
+            .clone()
+    };
+    let good = tsa("tsa-good.exe");
+    certificate_paths::assert_only_cert_sign_added(&good, &tsa("tsa-cert-sign.exe"));
+    only_the_tsa_certificate_differs("tsa-cert-sign.exe", move |tbs| {
+        tbs.extensions = good.tbs_certificate.extensions.clone();
+    });
 }
 
 /// PATH-039 (PATH-T032): `tsa-no-aki.exe`'s TSA certificate is

@@ -751,6 +751,27 @@ pub(super) fn certificate(
 }
 pub(super) const AUTHORITY_KEY_IDENTIFIER: &str = "2.5.29.35";
 pub(super) const SUBJECT_KEY_IDENTIFIER: &str = "2.5.29.14";
+/// The keyUsage of a fixture's signer (digitalSignature and nonRepudiation)
+/// with keyCertSign added (PATH-046).
+pub(super) const KEY_USAGE_WITH_CERT_SIGN: [u8; 4] = [3, 2, 2, 0xc4];
+/// Asserts that `changed` is `good` with keyCertSign added to its keyUsage,
+/// and that neither is a CA (PATH-046).
+pub(super) fn assert_only_cert_sign_added(good: &Certificate, changed: &Certificate) {
+    use x509_cert::ext::pkix::{BasicConstraints, KeyUsage};
+    let usage = |cert: &Certificate| cert.tbs_certificate.get::<KeyUsage>().unwrap().unwrap().1;
+    assert!(usage(good).digital_signature() && !usage(good).key_cert_sign());
+    assert!(usage(changed).digital_signature() && usage(changed).key_cert_sign());
+    let constraints = good.tbs_certificate.get::<BasicConstraints>().unwrap();
+    assert!(constraints.is_none_or(|(_, constraints)| !constraints.ca));
+    let mut undone = changed.tbs_certificate.clone();
+    for e in undone.extensions.as_mut().unwrap() {
+        if e.extn_id.to_string() == "2.5.29.15" {
+            assert_eq!(e.extn_value.as_bytes(), KEY_USAGE_WITH_CERT_SIGN);
+            e.extn_value = OctetString::new([3, 2, 6, 0xc0]).unwrap();
+        }
+    }
+    assert_eq!(undone, good.tbs_certificate);
+}
 /// An authorityKeyIdentifier value naming `issuer`'s key: its
 /// subjectKeyIdentifier as the keyIdentifier, as a cross-certificate's must
 /// (PATH-039).
@@ -2159,9 +2180,34 @@ fn generate(out: &mut Files) {
         "leaf-no-aki",
         "leaf-empty-aki",
         "leaf-self-issued-no-aki",
+        "leaf-cert-sign",
+        "leaf-serial-zero",
+        "leaf-san-no-subject",
+        "leaf-san-underscore",
+        "leaf-san-ip-as-dns",
     ] {
         let mut changed = leaf.clone();
         match label {
+            // PATH-046: a signer that is no CA, whose keyUsage adds
+            // keyCertSign.
+            "leaf-cert-sign" => extension(
+                &mut changed,
+                "2.5.29.15",
+                true,
+                Some(KEY_USAGE_WITH_CERT_SIGN.to_vec()),
+            ),
+            // PATH-017: RFC 5280 asks for a positive serial number.
+            "leaf-serial-zero" => {
+                changed.tbs_certificate.serial_number = SerialNumber::from(0u32);
+            }
+            // PATH-047: what RFC 5280 asks of a subjectAltName and rssig
+            // does not judge.
+            "leaf-san-no-subject" => {
+                changed.tbs_certificate.subject = Name::default();
+                dns(&mut changed, "app.allowed.invalid");
+            }
+            "leaf-san-underscore" => dns(&mut changed, "app_1.allowed.invalid"),
+            "leaf-san-ip-as-dns" => dns(&mut changed, "192.0.2.1"),
             // PATH-039 (PATH-T032): a signer without the authorityKeyIdentifier
             // RFC 5280 section 4.2.1.1 requires of a certificate that is not
             // self-signed, or with one that names nothing (OpenSSL's
@@ -2207,11 +2253,15 @@ fn generate(out: &mut Files) {
         // PATH-007 (PATH-T054): a signer without an extKeyUsage under a
         // chain that carries none verifies, as Microsoft's Authenticode
         // specification states.
-        let good = matches!(
+        let witness = matches!(
             label,
             "leaf-no-bc" | "leaf-noncritical" | "leaf-no-ku" | "leaf-no-eku"
         );
-        if good {
+        let good = witness
+            || label == "leaf-cert-sign"
+            || label == "leaf-serial-zero"
+            || label.starts_with("leaf-san-");
+        if witness {
             write_cert(out, label, &changed);
         }
         if label == "leaf-no-eku" {
@@ -6067,6 +6117,54 @@ fn the_key_identifier_cases_rest_on_one_changed_extension() {
             "{}",
             cert.tbs_certificate.subject
         );
+    }
+}
+
+/// PATH-046, PATH-047 and PATH-017: each signer is `good-path-basic.exe`'s
+/// with the one change its name says.
+#[test]
+fn the_signer_profile_cases_rest_on_one_change() {
+    let issuer = committed_certificate("path-issuer.der");
+    let leaf = embedded("good-path-basic.exe", &issuer);
+    // `extension` puts what it changes last, so the lists are compared sorted.
+    let sorted = |cert: &Certificate| {
+        let mut cert = cert.clone();
+        let extensions = cert.tbs_certificate.extensions.as_mut().unwrap();
+        extensions.sort_by_key(|e| e.extn_id);
+        cert
+    };
+    let leaf = sorted(&leaf);
+    let signer = |label: &str| sorted(&embedded(&format!("{label}.exe"), &issuer));
+    assert_only_cert_sign_added(&leaf, &signer("good-path-leaf-cert-sign"));
+
+    let mut expected = leaf.tbs_certificate.clone();
+    expected.serial_number = SerialNumber::from(0u32);
+    assert_eq!(
+        signer("good-path-leaf-serial-zero").tbs_certificate,
+        expected
+    );
+
+    for (label, name, has_subject) in [
+        ("san-no-subject", "app.allowed.invalid", false),
+        ("san-underscore", "app_1.allowed.invalid", true),
+        ("san-ip-as-dns", "192.0.2.1", true),
+    ] {
+        let mut tbs = signer(&format!("good-path-leaf-{label}")).tbs_certificate;
+        let extensions = tbs.extensions.as_mut().unwrap();
+        let at = extensions
+            .iter()
+            .position(|e| e.extn_id.to_string() == "2.5.29.17")
+            .unwrap();
+        let san = extensions.remove(at);
+        assert!(!san.critical, "{label}");
+        assert_eq!(
+            san.extn_value.as_bytes(),
+            seq(&[tlv(0x82, name.as_bytes())]),
+            "{label}"
+        );
+        assert_eq!(tbs.subject.is_empty(), !has_subject, "{label}");
+        tbs.subject = leaf.tbs_certificate.subject.clone();
+        assert_eq!(tbs, leaf.tbs_certificate, "{label}");
     }
 }
 

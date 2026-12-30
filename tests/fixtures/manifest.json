@@ -13661,6 +13661,86 @@
       ]
     },
     {
+      "file": "good-path-leaf-cert-sign.exe",
+      "sha256": "d986b743467ba8ceb7298c2a46f8525142245f0ee7effb955da27a5e8aa1247e",
+      "bytes": 2200,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer, not a CA, has keyCertSign added to its keyUsage. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain (PATH-046).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-046-good-leaf-cert-sign"
+      ]
+    },
+    {
+      "file": "good-path-leaf-serial-zero.exe",
+      "sha256": "7a1d3976c8731d6a6b3a3eb047d6536b562ede2a0c6d705b3b3af95e4cfaa4e6",
+      "bytes": 2200,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer has the serial number zero. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain (PATH-017).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-017-good-leaf-serial-zero"
+      ]
+    },
+    {
+      "file": "good-path-leaf-san-no-subject.exe",
+      "sha256": "4a1dc4b7e0f8a1e735c2054789079e3695e55ecbd14ff1f435c1561670edf4c3",
+      "bytes": 2208,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer has an empty subject and a noncritical subjectAltName with the dNSName app.allowed.invalid. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain (PATH-047).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-047-good-leaf-san-no-subject"
+      ]
+    },
+    {
+      "file": "good-path-leaf-san-underscore.exe",
+      "sha256": "39f6af556cb52b60c5595b71b9bae28da963f6b6b04240ccb52ec36a1839ceab",
+      "bytes": 2240,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer has a subjectAltName with the dNSName app_1.allowed.invalid. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain (PATH-047).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-047-good-leaf-san-underscore"
+      ]
+    },
+    {
+      "file": "good-path-leaf-san-ip-as-dns.exe",
+      "sha256": "261e261068dcfb0293d6da761ed79ea4f7354b9dddb48743106851163f62f28c",
+      "bytes": 2224,
+      "description": "Signed inert PE, the narrow change of good-path-basic.exe: the signer has a subjectAltName with the dNSName 192.0.2.1, an IP address. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: trusted chain (PATH-047).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-047-good-leaf-san-ip-as-dns"
+      ]
+    },
+    {
       "file": "path-own-signer.der",
       "sha256": "d658eb2d1f71b8fcb48eab9df2d934e932488edced3a800a15d6dd20ee280c28",
       "bytes": 356,
@@ -13685,6 +13765,18 @@
       "license": "Apache-2.0",
       "cases": [
         "path-039-bad-tsa-no-aki"
+      ],
+      "paired_good": "tsa-good.exe"
+    },
+    {
+      "file": "tsa-cert-sign.exe",
+      "sha256": "9c50c5e978deb8584fdf7f24a1ddbebb41b68b6c18e4ba81d41ce73ecabf5b09",
+      "bytes": 3824,
+      "description": "cert-sign. The TSA certificate, not a CA, has keyCertSign added to its keyUsage; parent and TSA signatures generated with deterministic public test keys; image unchanged. Expected a verified file and timestamp (PATH-046).",
+      "generator": "engine/src/tests/timestamp_structure.rs::regenerate_tsa_fixtures",
+      "license": "Apache-2.0",
+      "cases": [
+        "path-046-good-tsa-cert-sign"
       ],
       "paired_good": "tsa-good.exe"
     },

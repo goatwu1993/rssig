@@ -70,6 +70,8 @@ Observed ones. A new entry takes the next free number.
 | [PATH-043](#path-043-an-invalid-certificate-signature-under-the-right-issuer-fails-the-path) | An invalid certificate signature under the right issuer fails the path | Decided | acceptance |
 | [PATH-044](#path-044-a-certificate-the-path-builder-cannot-read-is-blamed-only-as-a-named-issuer) | A certificate the path builder cannot read is blamed only as a named issuer | Observed | diagnostics |
 | [PATH-045](#path-045-a-unique-identifier-in-a-certificate-or-root-is-read-and-ignored) | A unique identifier in a certificate or root is read and ignored | Decided | acceptance |
+| [PATH-046](#path-046-a-signer-that-asserts-keycertsign-and-is-not-a-ca-verifies) | A signer that asserts keyCertSign and is not a CA verifies | Decided | acceptance |
+| [PATH-047](#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint) | A subjectAltName's criticality is not judged, nor its dNSName text without a constraint | Decided | acceptance |
 
 ## Tier 1: fail-open
 
@@ -1171,8 +1173,10 @@ refused when it is loaded (TRUST-003).
     `version_3`, `signed_data`), matched against webpki 0.103.16 `cert.rs`
     (`Cert::from_input`, `version3`, `lenient_certificate_serial_number`) and
     `signed_data.rs` (`SignedData::from_der`).
-  - Departure from RFC 5280: section 4.1.2.2 requires a positive serial,
-    which the builder does not check (PATH-T034 decides).
+  - RFC 5280 section 4.1.2.2 requires a positive serial of the CA, and has
+    users "gracefully handle" one that is negative or zero. OpenSSL 3a3f1356
+    (`crypto/x509/x509_vfy.c`) and Bouncy Castle e03fee0b
+    (`TBSCertificate.java:154`) refuse neither on a path.
 - **Unit tests:** `the_signed_data_is_three_fields`, `only_version_3_is_read`,
   `the_serial_is_any_integer`, `the_two_signature_algorithms_must_be_equal`,
   `each_tbs_field_must_be_a_sequence`,
@@ -1214,6 +1218,62 @@ root by TRUST-003.
   (`engine/tests/trust_loading.rs`).
 - **Note:** webpki 0.103.16 refuses both fields: the path differential's
   predicted difference `UniqueIdentifier`.
+
+### PATH-046: A signer that asserts keyCertSign and is not a CA verifies
+
+A signer whose KeyUsage has digitalSignature and keyCertSign, and whose
+basicConstraints is absent or has cA FALSE, is judged as if keyCertSign were not
+there. It issues nothing: an issuer must be a CA (PATH-003).
+
+- **Status:** Decided
+- **Decided by:** owner, PR #514 (2026-12-30, in the Claude conversation, asked
+  whether refusing it may let another signature or a later file verify: "do what
+  openssl and bc do( previous decision can be wrong")
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.2.1.3 has the CA assert cA with it.
+  - OpenSSL 3a3f1356 accepts it when no purpose is asked for. Its CMS and
+    PKCS#7 verifiers ask for S/MIME signing (`crypto/cms/cms_smime.c:322`,
+    `crypto/pkcs7/pk7_smime.c:313`), which of a KeyUsage wants only
+    digitalSignature or nonRepudiation (`crypto/x509/v3_purp.c:1071-1079`) but
+    refuses a code signer's extKeyUsage (`:1049`). The code-signing purpose
+    (`:1190-1191`) and the strict check (`x509_vfy.c:694-697`), each for a
+    caller to choose, refuse it.
+  - Bouncy Castle e03fee0b reads keyCertSign only in an issuer
+    (`RFC3280CertPathUtilities.java:2023-2042`).
+  - For a timestamp's signer the two differ: OpenSSL's timestamp verifier always
+    asks for the timestamping purpose (`crypto/ts/ts_rsp_verify.c:211`), which
+    refuses it (`v3_purp.c:1145-1147`), and Bouncy Castle does not. rssig accepts
+    it; TIME-T013 has the TSA's KeyUsage to decide.
+
+### PATH-047: A subjectAltName's criticality is not judged, nor its dNSName text without a constraint
+
+A signer verifies with a noncritical subjectAltName beside an empty subject. A
+signer or intermediate verifies with a dNSName that has an underscore or is an
+IP address.
+A dNSName is read only where a dNSName constraint is compared with it: there an
+underscore is a letter, and a name whose last label is all digits, as an IPv4
+address's is, fails the path.
+
+- **Status:** Decided
+- **Decided by:** references agree
+- **Pins:** acceptance
+- **Sources:**
+  - RFC 5280 section 4.2.1.6 has the CA mark the extension critical beside an
+    empty subject, write a dNSName in the "preferred name syntax" and an IP
+    address as an iPAddress. Section 6.1 checks none of it.
+  - OpenSSL 3a3f1356 checks none, strict or not (`crypto/x509/x509_vfy.c:677-745`):
+    it dropped its strict check of the criticality as "a mistake", a duty of the
+    CA towards verifiers that do not read the extension (commit d145b767ef).
+    Bouncy Castle e03fee0b reads a subjectAltName only for name constraints
+    (`RFC3280CertPathUtilities.java:1017`).
+  - rssig reads the extension, and matches no peer name that a dNSName could
+    mislead.
+  - A last label of all digits fails under a constraint as in webpki 0.103.16
+    (`subject_name/dns_name.rs`, `is_valid_dns_id`). OpenSSL and Bouncy Castle
+    only compare the text, so under an excluded name alone they accept it.
+- **Unit tests:** `a_dns_name_with_an_underscore_or_an_address_is_read_under_a_constraint`
+  in `engine/src/trust/rssig_path/tests.rs`.
 
 ### PATH-018: An extension is read with an explicit FALSE as not critical
 

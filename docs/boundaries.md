@@ -244,6 +244,15 @@ or webpki, where OpenSSL refuses one that names another certificate and more
 self-issued certificates, and its strict check an issuer without a serial number
 or the reverse. A configured root needs neither
 ([PATH-039](path.md#path-039-a-path-certificate-must-carry-the-key-identifiers-rfc-5280-requires-of-it)).
+A signer that asserts keyCertSign and is no CA
+([PATH-046](path.md#path-046-a-signer-that-asserts-keycertsign-and-is-not-a-ca-verifies)),
+a serial number of zero ([PATH-017](path.md#path-017-a-path-certificate-is-a-version-3-certificate-of-three-fields)),
+a noncritical subjectAltName beside an empty subject and a dNSName with an
+underscore or an IP address
+([PATH-047](path.md#path-047-a-subjectaltnames-criticality-is-not-judged-nor-its-dnsname-text-without-a-constraint))
+fail no path where no dNSName constraint applies, as in OpenSSL's default and
+Bouncy Castle. For a timestamp's signer, OpenSSL's timestamp verifier refuses
+keyCertSign; rssig and Bouncy Castle do not.
 A leaf, intermediate, timestamp signer or RDP signer that marks critical an
 extension rssig does not process fails the path; rssig processes only
 basicConstraints, keyUsage, extKeyUsage, subjectAltName, nameConstraints,
