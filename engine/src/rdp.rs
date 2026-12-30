@@ -1561,6 +1561,9 @@ mod tests {
                 seconds,
                 fraction: None,
             });
+            // The signer it was made of has neither defect.
+            let fails = |leaf| crate::trust::fails_before_any_path(leaf, signing_time);
+            assert!(fails(&leaf) && !fails(original));
             let budget = Budget::default();
             let result = verify_trust(
                 &store,

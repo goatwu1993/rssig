@@ -112,14 +112,14 @@ impl Certificate {
         DistinguishedName::parse(&self.tbs().issuer)
     }
 
-    /// notBefore, in seconds since the Unix epoch.
-    pub fn not_before(&self) -> u64 {
-        self.tbs().validity.not_before.to_unix_duration().as_secs()
+    /// notBefore, in seconds since the Unix epoch, negative before 1970.
+    pub fn not_before(&self) -> i64 {
+        crate::early_time::dates(&self.0.certificate, &self.0.der)[0]
     }
 
-    /// notAfter, in seconds since the Unix epoch.
-    pub fn not_after(&self) -> u64 {
-        self.tbs().validity.not_after.to_unix_duration().as_secs()
+    /// notAfter, in seconds since the Unix epoch, negative before 1970.
+    pub fn not_after(&self) -> i64 {
+        crate::early_time::dates(&self.0.certificate, &self.0.der)[1]
     }
 
     /// The algorithm of the subject's public key.

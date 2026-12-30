@@ -70,6 +70,7 @@ use crate::crypto::ALGORITHMS;
 use crate::domain::{
     ErrorCode, OidReport, RevocationMethod, RevocationStatus, Stage, VerificationError,
 };
+use crate::early_time::{is_after, not_before};
 use crate::report::DecodedCertificate;
 use crate::result::{CertificatePath, Revocation};
 use crate::verify::budget::Budget;
@@ -78,7 +79,6 @@ use crate::verify::budget::Tally;
 pub(crate) use alternative_names::directory_name;
 use anyhow::{Context, Result};
 pub(crate) use cache::TrustCache;
-use core::time::Duration;
 pub use error::{TrustLoadError, TrustLoadErrorCode, TrustLoadErrorKind};
 #[cfg(all(test, feature = "verify"))]
 pub(crate) use extensions::subject_alt_name_decodes;
@@ -141,7 +141,8 @@ pub(crate) use rssig_path::tests::forge as path_forge;
 #[cfg(all(test, feature = "std"))]
 pub(crate) use rssig_path::tests::usage_is_read_once;
 use rustls_pki_types::CertificateDer;
-use x509_cert::Certificate;
+#[cfg(test)]
+use {core::time::Duration, x509_cert::Certificate};
 
 /// The path builder behind the seam (`path.rs`): rssig's own (PATH-T029).
 type Builder = rssig_path::Rssig;
@@ -919,17 +920,9 @@ pub(crate) fn names_prepared() -> usize {
     names::PREPARED.with(core::cell::Cell::take)
 }
 
-fn not_before(cert: &Certificate) -> Duration {
-    cert.tbs_certificate.validity.not_before.to_unix_duration()
-}
-
-fn not_after(cert: &Certificate) -> Duration {
-    cert.tbs_certificate.validity.not_after.to_unix_duration()
-}
-
 /// The lifetime signing time, when `cert` was issued after it.
-fn issued_after(cert: &Certificate, signed_at: Option<u64>) -> Option<u64> {
-    signed_at.filter(|at| not_before(cert).as_secs() > *at)
+fn issued_after(cert: &DecodedCertificate, signed_at: Option<u64>) -> Option<u64> {
+    signed_at.filter(|at| is_after(not_before(cert), *at))
 }
 
 /// The failure of a store without a configured root (PATH-001).

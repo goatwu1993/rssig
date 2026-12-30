@@ -51,6 +51,7 @@ mod der;
 pub mod detail;
 #[cfg(feature = "verify-core")]
 pub mod domain;
+mod early_time;
 #[cfg(feature = "verify-core")]
 pub mod format;
 /// Testing only (TEST-T028, PATH-T038): chain validation for the x509-limbo
@@ -173,7 +174,7 @@ pub struct RevocationCrosscheckCounts {
     /// revoked, as predicted.
     pub revoked_after_signing: usize,
     /// Paths not compared because webpki cannot read one of their
-    /// certificates (PATH-027, PATH-045: predicted differences of the path
+    /// certificates (PATH-020, PATH-027, PATH-045: predicted differences of the path
     /// differential).
     pub unreadable_paths: usize,
     /// Of `paths`, those rssig rejects for issuers of one name with keys their

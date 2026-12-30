@@ -6,6 +6,8 @@ use rssig_engine::{CertificatePath, Verification, VerifiedSignature};
 use serde_json::{Value, json};
 
 const T: u64 = 1_800_000_000;
+/// [`T`] as a certificate's date, which may be before 1970.
+const DATE: i64 = 1_800_000_000;
 
 /// What the library returns for the file and CRLs [`run_file_at`] gives the
 /// command, at the same time: the objects of an accepted file, for what the
@@ -307,7 +309,7 @@ fn time_leaf_not_after_is_inclusive_at_whole_seconds() {
     let verification = library("leaf-not-after-exact", T, true);
     assert_eq!(
         signer_path(&verification).certificates()[0].not_after(),
-        T - 2000
+        DATE - 2000
     );
     assert_eq!(signature["timestamp"]["signing_time"], T - 2000);
     assert!(signature["timestamp"].get("fractional_seconds").is_none());
@@ -348,7 +350,7 @@ fn time_leaf_fraction_inside_not_before_second_is_valid() {
     let verification = library("leaf-not-before-fraction-inside", T, true);
     assert_eq!(
         signer_path(&verification).certificates()[0].not_before(),
-        T - 3000
+        DATE - 3000
     );
     let timestamp = &signature["timestamp"];
     assert_eq!(timestamp["signing_time"], T - 3000);
@@ -385,7 +387,7 @@ fn time_intermediate_not_after_is_inclusive_at_whole_seconds() {
     assert_eq!(signature["time"]["at"], T - 2000);
     let verification = library("intermediate-not-after-exact", T, false);
     let path = signer_path(&verification);
-    assert_eq!(path.certificates()[1].not_after(), T - 2000);
+    assert_eq!(path.certificates()[1].not_after(), DATE - 2000);
     assert_eq!(path.revocation().status, RevocationStatus::NotChecked);
     assert_eq!(policy_revocation(&output), "none");
 }
@@ -420,7 +422,7 @@ fn time_fraction_after_not_after_selects_the_issuer_still_valid() {
         let verification = library_file(file, &[]);
         assert_eq!(
             signer_path(&verification).certificates()[1].not_after(),
-            T + 9000,
+            DATE + 9000,
             "{file}"
         );
         assert_eq!(signature["timestamp"]["fractional_seconds"], "5", "{file}");
@@ -428,7 +430,7 @@ fn time_fraction_after_not_after_selects_the_issuer_still_valid() {
         let expiring = first(&verification)
             .certificates()
             .iter()
-            .filter(|c| c.not_after() == T - 2000)
+            .filter(|c| c.not_after() == DATE - 2000)
             .count();
         assert_eq!(expiring, 1, "{file}");
     }
@@ -443,7 +445,7 @@ fn time_fraction_after_not_after_selects_the_issuer_still_valid_with_revocation(
     intermediate_chain(signature);
     let verification = library_file(file, &crls);
     let path = signer_path(&verification);
-    assert_eq!(path.certificates()[1].not_after(), T + 9000);
+    assert_eq!(path.certificates()[1].not_after(), DATE + 9000);
     assert_eq!(path.revocation().status, RevocationStatus::Good);
     assert_eq!(policy_revocation(&output), "crl");
 }
@@ -464,7 +466,7 @@ fn time_fraction_after_root_not_after_is_valid() {
     for path in [signer_path(&verification), tsa_path(&verification)] {
         let root = path.anchor().unwrap();
         assert_eq!(root.subject().display, "CN=rssig test root");
-        assert_eq!(root.not_after(), T + 10000);
+        assert_eq!(root.not_after(), DATE + 10000);
     }
 }
 
@@ -579,7 +581,7 @@ fn time_tsa_fraction_after_not_after_selects_the_issuer_still_valid() {
     let tsa = tsa_path(&verification);
     assert_eq!(tsa.validation_time(), T - 2000);
     assert_eq!(tsa.certificates().len(), 3);
-    assert_eq!(tsa.certificates()[1].not_after(), T + 9000);
+    assert_eq!(tsa.certificates()[1].not_after(), DATE + 9000);
 }
 
 #[test]
@@ -599,7 +601,7 @@ fn time_intermediate_fraction_inside_not_before_second_is_valid() {
     let verification = library("intermediate-not-before-fraction-inside", T, false);
     assert_eq!(
         signer_path(&verification).certificates()[1].not_before(),
-        T - 3000
+        DATE - 3000
     );
     assert_eq!(signature["timestamp"]["fractional_seconds"], "5");
 }
@@ -685,10 +687,10 @@ fn time_lifetime_signing_selects_issuer_valid_at_signing_time() {
     let path = signer_path(&verification);
     assert!(path.lifetime_signing());
     // The first embedded issuer postdates signing; the path uses the second.
-    assert_eq!(path.certificates()[1].not_before(), T - 9000);
+    assert_eq!(path.certificates()[1].not_before(), DATE - 9000);
     let embedded = first(&verification).certificates();
-    assert_eq!(embedded[2].not_before(), T - 4000);
-    assert_eq!(embedded[3].not_before(), T - 9000);
+    assert_eq!(embedded[2].not_before(), DATE - 4000);
+    assert_eq!(embedded[3].not_before(), DATE - 9000);
 }
 
 #[test]
@@ -818,7 +820,7 @@ fn time_lifetime_signing_through_intermediate_checks_revocation() {
     let path = signer_path(&verification);
     assert!(path.lifetime_signing());
     assert_eq!(path.revocation().status, RevocationStatus::Good);
-    assert_eq!(path.certificates()[1].not_before(), T - 9000);
+    assert_eq!(path.certificates()[1].not_before(), DATE - 9000);
 
     // Without a CRL from the intermediate, the leaf's status is unknown.
     let output = run_file("lifetime-intermediate-rollover.exe", &["good.crl"]);
@@ -905,7 +907,7 @@ fn time_lifetime_leaf_not_before_is_inclusive_at_signing_time() {
     let path = signer_path(&verification);
     assert!(path.lifetime_signing());
     assert_eq!(path.validation_time(), T);
-    assert_eq!(path.certificates()[0].not_before(), T - 5000);
+    assert_eq!(path.certificates()[0].not_before(), DATE - 5000);
 
     let output = run("lifetime-leaf-not-before-early", T, true);
     not_yet_valid(
@@ -927,7 +929,7 @@ fn time_lifetime_intermediate_not_before_is_inclusive_at_signing_time() {
     assert!(path.lifetime_signing());
     assert_eq!(path.revocation().status, RevocationStatus::Good);
     assert_eq!(policy_revocation(&output), "crl");
-    assert_eq!(path.certificates()[1].not_before(), T - 5000);
+    assert_eq!(path.certificates()[1].not_before(), DATE - 5000);
 
     let output = run_file("lifetime-intermediate-not-before-early.exe", &crls);
     not_yet_valid(

@@ -908,7 +908,7 @@ compared; as an accepted search, they take such a search only if rssig's
 builder accepted in it (`predicted_accepted`), and such a signer, whose
 reading is all the differential can compare, only if rssig's builder
 accepted its search (`predicted_signers_accepted`). A later predicted
-difference (PATH-T035 to PATH-T037, PATH-T041, where one decides
+difference (PATH-T035 to PATH-T037, where one decides
 that rssig reads otherwise than webpki) adds its own `PredictedDifference`
 variant and its own `Reading` in `rssig_path/cert.rs`, and is predicted the
 same way (one that is only in a report is predicted from rssig's report, as below).
@@ -920,6 +920,10 @@ cross-check predicts webpki's `UnknownIssuer` for the certificates from the
 first spelled otherwise up (`issuer_name_spelling` in its counts). The revocation
 cross-check skips an accepted path with such a certificate, which webpki
 cannot read.
+
+A signer or candidate with a date before 1970 (PATH-020, `EarlyValidity`) reads
+alike in both builders and fails in webpki where the search checks its validity,
+so its search is predicted too, and the revocation cross-check skips its path.
 
 **The search's predicted differences (PATH-022, PATH-023, PATH-036).** Four
 name-constraint rules of rssig's search are not webpki's: a nameConstraints

@@ -174,12 +174,15 @@ impl DecodedCertificate {
     }
 }
 
-/// Equal when the decoded certificates are: the judgements of a path read
+/// Equal when the decoded certificates are, and their dates, which a decoded
+/// one may stand in for (`crate::early_time`): the judgements of a path read
 /// those, and a path rejection compares as it did before the bytes travelled
 /// with the certificate.
 impl PartialEq for DecodedCertificate {
     fn eq(&self, other: &Self) -> bool {
         self.0.certificate == other.0.certificate
+            && crate::early_time::dates(self, self.der())
+                == crate::early_time::dates(other, other.der())
     }
 }
 
@@ -567,6 +570,7 @@ impl CertificateReport {
         REPORTS_BUILT.with(|built| built.set(built.get() + 1));
         use x509_cert::ext::pkix::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
         let tbs = &cert.tbs_certificate;
+        let [not_before, not_after] = crate::early_time::dates(cert, der);
         // In this order: `undecoded_extensions` lists them so (PATH-015).
         let mut undecoded_extensions = Vec::new();
         let basic_constraints =
@@ -581,8 +585,8 @@ impl CertificateReport {
             version: tbs.version as u8 + 1,
             subject: DistinguishedName::parse(&tbs.subject),
             issuer: DistinguishedName::parse(&tbs.issuer),
-            not_before: tbs.validity.not_before.to_unix_duration().as_secs(),
-            not_after: tbs.validity.not_after.to_unix_duration().as_secs(),
+            not_before,
+            not_after,
             public_key_algorithm: OidReport::new(&tbs.subject_public_key_info.algorithm.oid),
             signature_algorithm: OidReport::new(&cert.signature_algorithm.oid),
             extended_key_usage,

@@ -29,8 +29,7 @@
 //! candidate it is told apart and predicted the same way; a configured root
 //! that carries one must be refused by webpki as predicted, and webpki
 //! searches under the root without the field (`rssig_path::webpki_roots`).
-//! A later one (PATH-T035 to PATH-T037,
-//! PATH-T041) adds its variant there and its reading in
+//! A later one (PATH-T035 to PATH-T037) adds its variant there and its reading in
 //! `rssig_path` (`cert::Reading`), and plugs into the same prediction.
 //! Four more are rules of rssig's search, not readings (PATH-022, PATH-023,
 //! PATH-036): a nameConstraints with an empty subtree list or none, a
@@ -46,8 +45,10 @@
 //! the same prediction, whose search takes none of them. PATH-039's is a
 //! rule of the search as well: a signer or candidate that has no
 //! authorityKeyIdentifier, or one that names nothing, and a candidate with no subjectKeyIdentifier
-//! (`rssig_path::key_identifier_rules`), predicted the same way. PATH-037's is a
-//! rule of the search too: a search that holds two names the same as
+//! (`rssig_path::key_identifier_rules`), predicted the same way. PATH-020's is one: a signer or
+//! candidate whose validity has a date before 1970, which webpki fails where
+//! its search checks the validity (`rssig_path::has_early_validity`).
+//! PATH-037's is a rule of the search too: a search that holds two names the same as
 //! OpenSSL compares names and not the same bytes
 //! (`rssig_path::spells_a_name_otherwise`) is predicted with names compared
 //! by their bytes. PATH-044's is one too: a candidate that does not read,
@@ -135,8 +136,9 @@ pub enum Compared {
     Accepted,
     /// Both searches failed alike.
     Rejected,
-    /// A certificate, a root or the search had a predicted difference (PATH-027, PATH-022, PATH-023,
-    /// PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), and webpki did as predicted.
+    /// A certificate, a root or the search had a predicted difference (PATH-027, PATH-020,
+    /// PATH-022, PATH-023, PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), and
+    /// webpki did as predicted.
     Predicted,
 }
 
@@ -216,8 +218,8 @@ const FIRST: &str = "rssig's builder";
 
 /// The prediction of webpki where a certificate has a predicted difference,
 /// as each message names it.
-const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-022, PATH-023, PATH-027, PATH-036, \
-     PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001)";
+const PREDICTION: &str = "rssig's builder with its predicted differences undone (PATH-020, PATH-022, PATH-023, PATH-027, \
+     PATH-036, PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001)";
 
 /// A reading rssig's builder gives a certificate on purpose that webpki
 /// 0.103.16 cannot, with webpki's search predicted: rssig's builder with
@@ -287,6 +289,11 @@ pub(super) enum PredictedDifference {
     /// (`MissingSubjectKeyIdentifier`) and webpki does not read. Predicted as
     /// above.
     MissingSubjectKeyIdentifier,
+    /// PATH-020 (keyed on a search): a signer or candidate whose validity has
+    /// a date before 1970, which rssig's search compares and webpki fails
+    /// (`BadDerTime`). Predicted as above; the certificate reads alike in
+    /// both, as neither reads its validity before the search checks it.
+    EarlyValidity,
     /// PATH-037 (keyed on the search, not on a certificate): the search holds
     /// two names that are the same as OpenSSL compares names and not the same
     /// bytes (`rssig_path::spells_a_name_otherwise`), so rssig's builder may
@@ -480,7 +487,8 @@ impl PredictedDifference {
     /// that has it: the signer's, each candidate's and each configured
     /// root's, by reading ([`Self::of`]), by name-constraint rule
     /// ([`Self::of_constraints`]) and by key-identifier rule
-    /// ([`Self::of_key_identifiers`]), each candidate that does not read
+    /// ([`Self::of_key_identifiers`]), each date before 1970
+    /// ([`Self::EarlyValidity`]), each candidate that does not read
     /// ([`Self::UnreadCandidate`]), and the search's names when two are spelled
     /// otherwise ([`Self::IssuerNameSpelling`]).
     fn of_search(
@@ -494,7 +502,10 @@ impl PredictedDifference {
                 found.push((der_summary(der), difference));
             }
         };
+        let early =
+            |der: &[u8]| super::rssig_path::has_early_validity(der).then_some(Self::EarlyValidity);
         add(signer, Self::of(signer));
+        add(signer, early(signer));
         for candidate in candidates {
             let der = candidate.as_ref();
             let (rssig, webpki) = super::rssig_path::readings(der);
@@ -504,6 +515,7 @@ impl PredictedDifference {
                 Self::kind(rssig != webpki, webpki, || der_summary(der)),
             );
             add(der, unread);
+            add(der, early(der));
         }
         found.extend(Self::of_constraints(signer, candidates, roots));
         found.extend(Self::of_key_identifiers(signer, candidates));
@@ -932,8 +944,8 @@ pub(super) fn compare_search<B: PathBuilder>(
     compared
 }
 
-/// A predicted difference (PATH-027, PATH-022, PATH-023, PATH-036, PATH-037,
-/// PATH-039, PATH-044, PATH-045, LIMIT-001), those of the search being
+/// A predicted difference (PATH-027, PATH-020, PATH-022, PATH-023, PATH-036,
+/// PATH-037, PATH-039, PATH-044, PATH-045, LIMIT-001), those of the search being
 /// `differences`: `B` must do exactly what rssig's builder does with its
 /// predicted differences undone. A signer read otherwise (PATH-027, PATH-045) reads in
 /// neither (`compare_signer` compared that), so there is no search; one that
@@ -1206,8 +1218,9 @@ fn compare_results(
 /// `1` to `10` are each one of rssig's rejections (`UndecodableRoot`, which
 /// ranks as `3` does, has none); other values cycle. The
 /// four that carry a certificate (`6` to `8` and `10`) take `certificate`,
-/// the first input certificate x509-cert decodes (the failure a validity
-/// rejection ranks as reads its validity); with none they are
+/// the first input certificate x509-cert decodes that has no date before 1970
+/// (the failure a validity rejection ranks as reads its validity, and webpki
+/// offers no path with such a date, PATH-020); with none they are
 /// `Unreadable`. `at` falls on both sides of a validity near the present.
 fn verdict(code: u8, certificate: Option<&DecodedCertificate>) -> Result<(), PathRejection> {
     let at = 1_700_000_000 + u64::from(code) * 25_000_000;
@@ -1259,7 +1272,10 @@ pub(crate) fn compare_raw(
     let decoded = core::iter::once(&signer)
         .chain(candidates)
         .chain(roots)
-        .find_map(|der| DecodedCertificate::decode(der).ok());
+        .filter_map(|der| DecodedCertificate::decode(der).ok())
+        .find(|cert| {
+            crate::early_time::not_before(cert) >= 0 && crate::early_time::not_after(cert) >= 0
+        });
     let verdict = |at: usize| match verdicts {
         [] => Ok(()),
         codes => verdict(codes[at % codes.len()], decoded.as_ref()),

@@ -9,6 +9,7 @@ use crate::trust::path_check::PathState;
 use crate::trust::revocation::*;
 use crate::trust::*;
 use ::der::{Decode, Encode};
+use alloc::boxed::Box;
 use alloc::vec;
 use x509_cert::crl::CertificateList;
 
@@ -141,6 +142,54 @@ fn a_search_limit_is_never_replaced_by_a_completable_path() {
     assert_eq!(limit.message, "the builder's report");
     let finished = reported(Decisive::Builder);
     assert_eq!(finished.code, ErrorCode::RevocationUnknown);
+}
+
+/// TIME-014: the expiry within the second of a fractional signing time is
+/// reported over the builder's failure, but neither over a path a CRL could
+/// complete nor over a search limit.
+#[test]
+fn a_fractional_expiry_gives_way_to_a_completable_path_and_a_search_limit() {
+    let requirements = code_signer(false);
+    let leaf =
+        DecodedCertificate::decode(include_bytes!("../../../../tests/fixtures/path-leaf.der"))
+            .unwrap();
+    let at = 1_800_000_000;
+    let reported = |outcomes, decisive| {
+        let state = PathState {
+            outcomes,
+            ..PathState::default()
+        };
+        let failure = SearchFailure {
+            rejections: vec![PathRejection::ExpiredAtFraction {
+                certificate: Box::new(affected()),
+                at,
+            }],
+            decisive,
+            report: VerificationError::new(
+                ErrorCode::CertificateChainInvalid,
+                Stage::CertificateChain,
+                "the builder's report",
+            ),
+            too_deep: false,
+        };
+        let signing_time = Some(SigningTime {
+            seconds: at,
+            fraction: Some("5"),
+        });
+        path_error(&failure, &state, &[], &requirements, signing_time, &leaf).code
+    };
+    let missing = || vec![evidence("a", Outcome::Missing(None))];
+    for (outcomes, decisive, code) in [
+        (vec![], Decisive::Builder, ErrorCode::CertificateExpired),
+        (missing(), Decisive::Builder, ErrorCode::RevocationUnknown),
+        (
+            vec![],
+            Decisive::SearchLimit,
+            ErrorCode::CertificateChainInvalid,
+        ),
+    ] {
+        assert_eq!(reported(outcomes, decisive), code);
+    }
 }
 
 /// TIME-013: what a failed search adds for a lifetime signer is said to the

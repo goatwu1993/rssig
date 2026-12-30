@@ -577,9 +577,10 @@ pub(super) fn confirm(
         .chain(path.intermediates.iter())
         .collect();
     // A path with a certificate webpki cannot read by design, for a critical
-    // policy extension (PATH-027) or a unique identifier (PATH-045, the path
-    // differential's predicted differences), gives webpki nothing to check: it is not cross-checked,
-    // and is counted apart.
+    // policy extension (PATH-027), a unique identifier (PATH-045) or a date
+    // before 1970 (PATH-020), the path differential's predicted differences,
+    // gives webpki nothing to check: it is not cross-checked, and is counted
+    // apart.
     if ders
         .iter()
         .any(|der| super::rssig_path::has_predicted_difference(der.as_ref()))

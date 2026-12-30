@@ -2375,6 +2375,76 @@ fn unique_identifiers_are_read_and_ignored() {
     assert_eq!(error["code"], "certificate_revoked", "{error}");
 }
 
+/// PATH-020: a CA valid from 1950 and a signer valid from the last second of
+/// 1969 are read with those dates, the CRLs still decide, and the certificates
+/// given are the file's own.
+#[test]
+fn a_path_valid_from_before_1970_verifies() {
+    let run = |crl: &str| {
+        run_fixture(
+            "good-path-before-1970.exe",
+            &[
+                "verify",
+                "--no-system-roots",
+                "--roots",
+                "fixtures/path-root.der",
+                "--crl",
+                "fixtures/path-root.crl",
+                "--crl",
+                crl,
+                "--time",
+                "1800000000",
+            ],
+        )
+    };
+    let output = run("fixtures/path-issuer.crl");
+    assert_eq!(output.exit_code, 0, "{}", output.json);
+    let output = run("fixtures/path-issuer-revoked-leaf.crl");
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "certificate_revoked", "{error}");
+
+    let file = std::fs::read("tests/fixtures/good-path-before-1970.exe").unwrap();
+    let mut stdout = Vec::new();
+    let arguments = ["rssig", "parse", "tests/fixtures/good-path-before-1970.exe"];
+    let exit = rssig::cli::run_with_writers(arguments, &mut stdout, &mut Vec::new()).unwrap();
+    assert_eq!(exit, 0);
+    let parsed: Value = serde_json::from_slice(&stdout).unwrap();
+    let choices = parsed["results"][0]["signatures"][0]["certificate_choices"]
+        .as_array()
+        .unwrap();
+    let dates: Vec<_> = choices
+        .iter()
+        .map(|choice| choice["certificate"]["not_before"].as_i64().unwrap())
+        .collect();
+    assert_eq!(dates, [-1, -631_152_000], "{parsed}");
+    for date in [&b"\x17\x0d500101000000Z"[..], b"\x18\x0f19691231235959Z"] {
+        assert_eq!(file.windows(date.len()).filter(|at| *at == date).count(), 1);
+    }
+}
+
+/// PATH-020: a signer whose validity ended before 1970 has expired, and the
+/// error gives that date.
+#[test]
+fn a_signer_that_ended_before_1970_has_expired() {
+    let output = run(
+        "bad-path-leaf-ended-before-1970.exe",
+        "fixtures/path-root.der",
+    );
+    assert_eq!(output.exit_code, 1, "{}", output.json);
+    let error = &output.json["results"][0]["error"];
+    assert_eq!(error["code"], "certificate_expired", "{error}");
+    assert_eq!(error["details"]["not_after"], -1, "{error}");
+}
+
+/// PATH-020, PATH-011: a configured root is read whatever its dates, and they
+/// decide nothing.
+#[test]
+fn a_root_valid_before_1970_is_a_root() {
+    let output = run("good-path-basic.exe", "fixtures/path-root-before-1970.der");
+    assert_eq!(output.exit_code, 0, "{}", output.json);
+}
+
 /// PATH-045 (PATH-T052): a unique identifier with a bit set among its unused
 /// bits is not DER, and the signer that carries it is not read.
 #[test]

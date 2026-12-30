@@ -82,11 +82,13 @@ pub(crate) enum PathError {
     CertDistrusted,
     CertExpired {
         time: UnixTime,
-        not_after: UnixTime,
+        /// Seconds since the Unix epoch, negative before 1970.
+        not_after: i64,
     },
     CertNotValidYet {
         time: UnixTime,
-        not_before: UnixTime,
+        /// Seconds since the Unix epoch, negative before 1970.
+        not_before: i64,
     },
     /// rssig's check found a certificate revoked (a rejection, never the
     /// builder's own).
@@ -538,12 +540,12 @@ impl PathError {
             Self::CertExpired { time, not_after } => (
                 ErrorCode::CertificateExpired,
                 Stage::CertificateChain,
-                json!({"validation_time":time.as_secs(),"not_after":not_after.as_secs()}),
+                json!({"validation_time":time.as_secs(),"not_after":not_after}),
             ),
             Self::CertNotValidYet { time, not_before } => (
                 ErrorCode::CertificateNotYetValid,
                 Stage::CertificateChain,
-                json!({"validation_time":time.as_secs(),"not_before":not_before.as_secs()}),
+                json!({"validation_time":time.as_secs(),"not_before":not_before}),
             ),
             Self::UnknownIssuer => (ErrorCode::UntrustedRoot, Stage::CertificateChain, json!({})),
             Self::CertRevoked => (ErrorCode::CertificateRevoked, Stage::Revocation, json!({})),

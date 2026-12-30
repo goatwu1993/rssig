@@ -241,7 +241,7 @@ reported, though verification rejects them (TSA-004).
 
 `certificate_choices` has the certificates in the order the file holds them,
 each decoded, but for one the report has already (INSPECT-008): a certificate that signs nothing or is not valid is reported as any
-other. `not_before` and `not_after` are its own dates in Unix seconds, and no
+other. `not_before` and `not_after` are its own dates in Unix seconds, negative before 1970, and no
 member says whether it is valid, used or trusted.
 
 - **Status:** Observed

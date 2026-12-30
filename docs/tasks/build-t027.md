@@ -208,14 +208,13 @@ Bouncy Castle. A task with triage rows runs
 - **The owner's calls** (accepting more), all answered, those but
   PATH-T040 in PR #375 and each with a "yes": PATH-T036 (a self-issued intermediate and RFC 5280's
   exemptions), PATH-T040 (finding an issuer by name comparison; answered in
-  PR #277 as PATH-037, which also decided PATH-T048), PATH-T041 (validity
+  PR #277 as PATH-037, which also decided PATH-T048), PATH-T041 (done, validity
   before 1970), PATH-T052 (reading issuerUniqueID and subjectUniqueID, PKITS
   4.3.6) and CRL-T092 (a CRL signed by another certified key of the issuer).
   For exit criterion 3 the answer is what counts. A "yes" is implemented in
   0.4.0 when its change is bounded, as PATH-T040's was and PATH-T036's looks
-  to be. PATH-T041 needs a time decoder that x509-cert lacks, and CRL-T092
-  needs CRL issuer-key discovery: either one that is answered "yes" may be
-  tracked for after 0.4.0, and its triage row then names the answer and the
+  to be. CRL-T092 needs CRL issuer-key discovery: it may be tracked for after
+  0.4.0, and its triage row then names the answer and the
   task.
 - **LIB-T032** (exit criterion 6), the boundary test of what the builder
   and CRL reader may name, goes first in this workstream, so that its

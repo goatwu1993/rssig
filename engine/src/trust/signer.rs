@@ -1,7 +1,8 @@
 //! What a chain asks of the signer itself: its KeyUsage and extKeyUsage, the
 //! signing time it is judged at, and the failures that need no path.
-use super::{TIME_STAMPING, issued_after, not_before};
+use super::{TIME_STAMPING, issued_after};
 use crate::domain::{ErrorCode, Stage, TimeSource, VerificationError};
+use crate::early_time::not_before;
 use crate::report::DecodedCertificate;
 use alloc::string::ToString;
 use anyhow::Result;
@@ -26,7 +27,7 @@ const LIFETIME_SIGNING: &[u8] = &[43, 6, 1, 4, 1, 130, 55, 10, 3, 13];
 /// repeats, does not decode, or is critical and unprocessed never gets here,
 /// as PATH-014, PATH-013 and PATH-006 reject it in `check_signer`.
 pub(crate) fn fails_before_any_path(
-    leaf: &Certificate,
+    leaf: &DecodedCertificate,
     signing_time: Option<SigningTime<'_>>,
 ) -> bool {
     use x509_cert::ext::pkix::ExtendedKeyUsage;
@@ -305,7 +306,7 @@ impl SignerRequirements {
         .of_a_lifetime_signer()
         .detail("signing_time", at)
         .detail("validation_time", self.now)
-        .detail("not_before", not_before(cert).as_secs())
+        .detail("not_before", not_before(cert))
         .detail("required_eku", self.eku_oid.to_string())
         .about(cert)
     }

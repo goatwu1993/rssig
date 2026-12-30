@@ -584,6 +584,41 @@ fn a_name_or_its_extension_is_decoded_only_in_order() {
     }
 }
 
+/// A certificate's validity as x509-cert decodes it may be a stand-in, and so
+/// may what x509-cert writes of it, so no other module reads the one, and none
+/// writes a decoded certificate without the octets it was read from. The path
+/// builder reads its own `validity`, from the octets.
+#[test]
+fn a_validity_is_read_only_here() {
+    let mut scanned = 0;
+    for (path, text) in generated_fixtures::rust_sources() {
+        if path.starts_with("tests/")
+            || path.contains("/tests")
+            || path == "src/early_time.rs"
+            || path == "src/universal_string.rs"
+        {
+            continue;
+        }
+        let production: String = production_part(&text)
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .flat_map(|line| line.chars().filter(|c| !c.is_whitespace()))
+            .collect();
+        scanned += production.len();
+        if !path.starts_with("src/trust/rssig_path/") {
+            assert!(!production.contains(".validity"), "{path}: use early_time");
+        }
+        // The one it builds has no date before 1970.
+        if path != "src/verify/timestamp.rs" && path != "src/report.rs" {
+            assert!(
+                !production.contains("universal_string::certificate_der("),
+                "{path}: use read_certificate_der"
+            );
+        }
+    }
+    assert!(scanned > 400_000, "only {scanned} bytes scanned");
+}
+
 /// `source` in one line, with no blank but around `as`, so that a call reads
 /// alike however it is laid out.
 fn unspaced(source: &str) -> String {

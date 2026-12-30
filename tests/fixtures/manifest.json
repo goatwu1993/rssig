@@ -10790,6 +10790,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "path-020-bad-revoked-signer-valid-before-1970",
         "path-038-good-leaf-point-with-only-a-crl-issuer-under-a-crl-that-lists-it-is-revoked",
         "path-038-bad-leaf-empty-point-revoked-reports-the-extension"
       ]
@@ -12251,6 +12252,7 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "path-020-good-root-before-1970",
         "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls",
         "crl-018-supplied-root-crl-without-crl-sign-asks-nothing",
         "crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls",
@@ -12784,6 +12786,9 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "path-020-good-validity-before-1970",
+        "path-020-bad-leaf-ended-before-1970",
+        "path-020-good-root-before-1970",
         "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls",
         "crl-053-same-key-root-with-other-name-constraints-forbids-crls",
         "crl-018-supplied-root-crl-without-crl-sign-asks-nothing",
@@ -13575,6 +13580,55 @@
       ]
     },
     {
+      "file": "good-path-before-1970.exe",
+      "sha256": "3d8b1e310fd02c3bcd0f267ef0bebf145b7a0c60447dba3f4549d1aea59a004e",
+      "bytes": 2200,
+      "description": "PATH-020 signed inert PE; good-path-basic.exe with the notBefore of its intermediate the UTCTime 500101000000Z and that of its signer the GeneralizedTime 19691231235959Z. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: accepted.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-020-good-validity-before-1970",
+        "path-020-bad-revoked-signer-valid-before-1970"
+      ]
+    },
+    {
+      "file": "bad-path-leaf-ended-before-1970.exe",
+      "sha256": "ecfa2aa6e374e5db91a98ff38505c6f1a64c643a81790f9341820293c0396046",
+      "bytes": 2200,
+      "description": "PATH-020 signed inert PE; good-path-basic.exe with its signer valid from the UTCTime 500101000000Z to the GeneralizedTime 19691231235959Z. Image, CMS, and certificate signatures are valid. Expected outcome under path-root.der: certificate_expired at certificate_chain, not_after -1.",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-020-bad-leaf-ended-before-1970"
+      ]
+    },
+    {
+      "file": "path-root-before-1970.der",
+      "sha256": "f226e7295b38866c134c4a0db81ef4226ae1e7799d8ef15d7d7c7305f5563ac9",
+      "bytes": 389,
+      "description": "PATH-020 configured anchor: path-root.der valid from the UTCTime 500101000000Z to the GeneralizedTime 19691231235959Z, signed again. Expected outcome with good-path-basic.exe: accepted, as a root's validity is not checked (PATH-011).",
+      "provenance": {
+        "kind": "synthetic",
+        "generator": "engine/src/tests/certificate_paths.rs::regenerate_path_fixtures",
+        "command": "cargo test --locked --lib regenerate_path_fixtures -- --ignored",
+        "license": "Apache-2.0",
+        "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
+      },
+      "cases": [
+        "path-020-good-root-before-1970"
+      ]
+    },
+    {
       "file": "good-path-unique-ids.exe",
       "sha256": "3dbee5668929b34c6f066ee65357bafcebd9554123d16c9fa9f51f596ec2654d",
       "bytes": 2216,
@@ -13942,6 +13996,10 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "path-020-good-validity-before-1970",
+        "path-020-bad-revoked-signer-valid-before-1970",
+        "path-020-bad-leaf-ended-before-1970",
+        "path-020-good-root-before-1970",
         "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls",
         "crl-053-same-key-root-with-other-name-constraints-forbids-crls",
         "crl-018-supplied-root-crl-without-crl-sign-asks-nothing",
@@ -14170,6 +14228,9 @@
         "keys": "Public test-only P-256 keys [b; 32] for b in 40, 41, 42, 43, 44, 45, 47, 48, the generator's whole set (a file need not use each); deterministic RustCrypto signatures. No external verifier or Windows oracle."
       },
       "cases": [
+        "path-020-good-validity-before-1970",
+        "path-020-bad-revoked-signer-valid-before-1970",
+        "path-020-bad-leaf-ended-before-1970",
         "crl-053-same-key-root-with-name-spelled-otherwise-forbids-crls",
         "crl-053-same-anchor-root-with-malformed-key-usage-forbids-crls",
         "crl-031-cross-revoked-path-beside-path-with-expired-crl-names-it",

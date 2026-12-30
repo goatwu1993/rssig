@@ -497,7 +497,8 @@ impl CertificateScope {
         }
         #[cfg(test)]
         super::counts::add(&super::counts::CERT_ENCODINGS, 1);
-        let der = crate::universal_string::certificate_der(cert).map_err(crate::compat_error)?;
+        let der = crate::universal_string::read_certificate_der(cert, cert.der())
+            .map_err(crate::compat_error)?;
         let digest = crate::crypto::Hash::Sha256.digest(&der);
         Ok(self.reencoded.get_or_init(|| digest))
     }

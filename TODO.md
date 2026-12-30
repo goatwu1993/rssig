@@ -68,7 +68,7 @@ that.
 
 | Scope | Next ID | Last taken |
 |---|---|---|
-| `CRL` | `CRL-T159` | CRL-T158 fix: Decide whether CRL-061, CRL-008 and CRL-053 compare names as OpenSSL does (owner decision) |
+| `CRL` | `CRL-T160` | CRL-T159 fix: Read a CRL whose dates are before 1970 |
 | `TIME` | `TIME-T022` | TIME-T021 docs: Trim the TIME entries over the word limit |
 | `PATH` | `PATH-T085` | PATH-T084 fix: Decide a certificate whose issuer name is empty |
 | `TSA` | `TSA-T019` | TSA-T018 test: Assert the timestamp kind in every TSA-007 success control |
@@ -240,9 +240,6 @@ that.
   PATH-T054's answer (PR #290) counts the configured root as part of "the
   entire certificate chain" in Microsoft's rule, which argues for restricting
   but does not decide it.
-- [ ] **PATH-T041** fix: Read a certificate whose validity begins before 1970.
-  Owner decision (PR #375): "Read the date" (2026-12-23), not the recommended option: the decoder needs a workaround and the JSON
-  `not_before` must allow negative numbers. Changes PATH-020 (Observed). Detail in [path-t041.md](docs/tasks/path-t041.md).
 - [ ] **PATH-T047** fix: Let a signer written twice verify through the copy its issuer signed (owner decision: it accepts more).
   CMS-004 picks the smaller encoding of a signer the file holds twice, written two ways, and the builder verifies that one over its own bytes (PATH-032), so a file whose issuer signed only the larger copy fails though it holds a copy that verifies. Choosing a copy that verifies accepts more: ask first. Found in PATH-032's review of the signer.
 - [ ] **PATH-T050** fix: Read a UniversalString in the names of extensions and in a multi-valued RDN (owner decision).
@@ -993,6 +990,9 @@ that.
 - [ ] **CRL-T156** test: Stop the revocation cross-check at a certificate whose issuer's key a path writes two ways.
   `Watch.stop` matches the key's octets, so on leaf, X, X (one key, two point forms), R, with the leaf in X's CRL as
   removeFromCRL, it predicts `Stopped`, webpki says `CertRevoked`, and a test build panics. Found by PR #478's review.
+- [ ] **CRL-T159** fix: Read a CRL whose dates are before 1970.
+  Owner decision (PR #375): "Read the date", whose text says "Revocation-list dates use the same reader". PATH-020
+  reads a certificate's (`engine/src/early_time.rs`); a CRL's four kinds of date are still refused.
 - [ ] **CRL-T157** test: Pin that a spent CRL source puts an address whose body is over its room first.
   In `HttpCrlSource::crls` (`src/crl.rs`) no test fails when the `||` between the two size conditions of `known`
   becomes `&&`: it orders addresses and accepts nothing. Found by the mutants of LIMIT-T027.
@@ -1064,8 +1064,8 @@ that.
   Bouncy Castle accepts. No verdict changes. Detail in
   [path-t055.md](docs/tasks/path-t055.md).
 - [ ] **PATH-T056** test: Compare rssig's own result in a search the path differential predicts.
-  Where a search has a predicted difference (PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039, PATH-044,
-  PATH-045), `compare_predicted` compares webpki with the prediction only, so rssig's own
+  Where a search has a predicted difference (PATH-020, PATH-022, PATH-023, PATH-027, PATH-036, PATH-037, PATH-039,
+  PATH-044, PATH-045), `compare_predicted` compares webpki with the prediction only, so rssig's own
   result there is compared with nothing, even when no predicted rule fired in
   it (LIMIT-001's alone holds it to webpki's limit). Record which predicted rules rssig's search hit,
   and require its result to equal the prediction's when none did. Found in PR #275's review.
