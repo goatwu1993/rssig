@@ -5496,6 +5496,26 @@
       ]
     },
     {
+      "file": "good-appxbundle-same-identity.msixbundle",
+      "sha256": "b104cc06d36ec7a71f44886c7c3c459abca09601206b3334da4215a9221e371c",
+      "bytes": 9132,
+      "description": "Synthetic signed bundle whose manifest lists one signed application package under two names, neutral.appx and p01.appx, each stored as its own ZIP entry. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-007-one-identity-under-two-names"
+      ]
+    },
+    {
+      "file": "good-appxbundle-same-resource.msixbundle",
+      "sha256": "62983d1aba39e8309c504cb089b3e0c3eafacd8abf488c92e4e7ed16dd89f0d9",
+      "bytes": 12465,
+      "description": "Synthetic signed bundle whose manifest lists a signed application package, neutral.appx, and one signed resource package under two names, p01.appx and p02.appx, each stored as its own ZIP entry. Public deterministic test-only keys; never install or execute.",
+      "generator": "engine/src/tests/appx_fixtures.rs::regenerate_appx_fixtures",
+      "cases": [
+        "appx-007-one-resource-package-under-two-names"
+      ]
+    },
+    {
       "file": "good-appxbundle-schema5.msixbundle",
       "sha256": "5a2d736d711f9032c069fa3dc047504323f936c6bbca87466fca073a21377194",
       "bytes": 6277,

@@ -1201,14 +1201,6 @@ that.
   Microsoft's Identity page lists `x86a64` among the values; rssig rejects it (`invalid_appx`, "unsupported package architecture") for want of a fixture or reference showing how a bundle or signer treats it (docs/compatibility.md, `AppxArchitecture`). Reading it makes rssig accept more, so it is ask-first (found in LIB-T027, PR #216).
 - [ ] **APPX-T011** test: Pin through a bundle fixture that a member and its bundle signed by one certificate written two ways bind (POLICY-002).
   `binds` is unit-tested (`one_certificate_written_two_ways_binds_alike`) but `verify_bundle` is reached by no fixture whose bundle or member embeds a certificate that does not re-encode to itself (PATH-031). Rewrite the certificate set of an `AppxSignature.p7x` as `noncanonical_certificates::with_explicit_false` does for a PE; check that the block map leaves the file out. Found in LIB-T018's review.
-- [ ] **APPX-T012** fix: Decide whether a bundle may list one package identity under several file names.
-  `bundle_identity_inner` (`engine/src/parse/appx.rs`) requires only distinct
-  file names, so a bundle listing one application package under 64 names
-  verifies up to the 64 reports of LIMIT-003 (`limit-containers-65.msixbundle`).
-  Read the AppxBundleManifest schema's uniqueness constraints and Microsoft's
-  bundle documentation; if two entries of one Type, Architecture and
-  ResourceId are invalid there, reject them and rebuild that fixture with
-  distinct members. Found in LIMIT-T021's review.
 - [ ] **APPX-T014** docs: Trim the APPX entries over the word limit.
   They are on `LONGER_ENTRIES` in `tests/spec.rs`; [Length and shape](docs/decisions.md#length-and-shape) says how.
 - [ ] **APPX-T015** refactor: Read each XML part of a package once for a verification.
