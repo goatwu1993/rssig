@@ -8951,6 +8951,8 @@
       },
       "cases": [
         "crl-034-fetch-by-certificate-unusable-answer-records-unused-points",
+        "crl-034-fetch-by-certificate-answer-of-the-compared-name-leaves-no-failure",
+        "crl-034-fetch-by-certificate-set-aside-answer-of-the-compared-name-records-unused-points",
         "crl-014-discovery-local",
         "crl-048-fetch-injected-expired",
         "crl-048-fetch-injected-forged",
@@ -19063,7 +19065,8 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-041-issuer-case-and-spacing-match"
+        "crl-041-issuer-case-and-spacing-match",
+        "crl-034-fetch-by-certificate-answer-of-the-compared-name-leaves-no-failure"
       ]
     },
     {
@@ -19074,7 +19077,8 @@
       "generator": "engine/src/tests/crl_applicability.rs::regenerate_crl_fixtures",
       "license": "Apache-2.0",
       "cases": [
-        "crl-041-forged-crl-matching-only-by-comparison-is-set-aside"
+        "crl-041-forged-crl-matching-only-by-comparison-is-set-aside",
+        "crl-034-fetch-by-certificate-set-aside-answer-of-the-compared-name-records-unused-points"
       ]
     },
     {

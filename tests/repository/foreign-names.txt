@@ -216,7 +216,6 @@ TrustReport
 VerificationBundle
 add_crl_typed
 add_roots_typed
-asked_issuers
 certificate_entries
 certificate_report_error
 chain_trusted

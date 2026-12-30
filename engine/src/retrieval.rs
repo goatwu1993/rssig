@@ -1432,13 +1432,19 @@ impl<'b, 'l> Retrieval<'b, 'l> {
         // Before loading: whether this body brings a full CRL of the issuer
         // that is not already loaded (one PEM may hold several CRLs).
         let of_issuer: Vec<bool> = if without_url {
+            let wanted = crate::trust::CanonicalName::new(issuer.to_vec());
             crate::trust::crl_issuers(&crl.bytes)
                 .into_iter()
-                // Exact bytes: a body whose issuer equals the certificate's
-                // only under CRL-041 may be another CA's, which verification
-                // sets aside, so it does not count as this issuer's answer.
-                .filter(|(name, _, _)| name == issuer)
-                .map(|(_, full, der)| full && !self.store.has_crl(&der))
+                .filter_map(|(name, full, der)| {
+                    // The issuer's by the comparison verification uses
+                    // (CRL-041), as the references look CRLs up (CRL-034).
+                    // Only exact bytes end the round (CRL-033): the issuer's
+                    // next certificate is asked about after any other, since
+                    // its answer may revoke.
+                    let exact = name == issuer;
+                    (exact || crate::trust::CanonicalName::new(name).matches(&wanted))
+                        .then(|| exact && full && !self.store.has_crl(&der))
+                })
                 .collect()
         } else {
             Vec::new()
@@ -1474,8 +1480,8 @@ impl<'b, 'l> Retrieval<'b, 'l> {
             refuse(self, e);
             return (None, false);
         }
-        // An answer by certificate, and whether it brought a new full CRL,
-        // which serves every certificate of that issuer and role.
+        // An answer by certificate, and whether it brought a new full CRL of
+        // the exact name, which serves every certificate of that issuer and role.
         let answer = (!of_issuer.is_empty()).then(|| of_issuer.contains(&true));
         // What an earlier body said of a CRL that has loaded now is read.
         self.store.forget_loaded(prior);
@@ -1739,8 +1745,9 @@ struct Loaded {
     /// source answered by certificate or issuer.
     by_certificate: bool,
     /// Such a body brought a full CRL (no issuingDistributionPoint, not a
-    /// delta) that was not already loaded: it serves every certificate of
-    /// that issuer and role, so verification runs again first.
+    /// delta) that names the issuer byte for byte and was not already loaded:
+    /// it serves every certificate of that issuer and role, so verification
+    /// runs again first.
     full_added: bool,
     /// The last body naming no URL that was refused (over the byte
     /// allowance, not a CRL, or past the retained-CRL cap), held while a
@@ -5345,6 +5352,21 @@ mod tests {
             &mut Source(both),
         );
         assert!(!state.reverify);
+        // A full CRL of the compared name (CRL-041) is an answer, alone or
+        // beside a partition of the exact name, but no reason to verify again.
+        let spelled = include_bytes!("../../tests/fixtures/crl-root-issuer-case-space.crl");
+        let mixed = pem(spelled)
+            + &pem(include_bytes!(
+                "../../tests/fixtures/crl-root-idp-named-point.crl"
+            ));
+        let mixed: &'static [u8] = Box::leak(mixed.into_bytes().into_boxed_slice());
+        for body in [&spelled[..], mixed] {
+            let mut state = Retrieval::new(&store, &budget);
+            ask(&mut state, "s0", &cert, &mut Source(body));
+            assert!(!state.reverify);
+            assert_eq!(state.unused_points.len(), 1);
+            assert!(state.report.failures.is_empty());
+        }
         // A delta CRL is not a full CRL: rssig's CRL reader rejects it (CRL-056).
         let mut state = Retrieval::new(&store, &budget);
         let mut delta = Source(include_bytes!("../../tests/fixtures/crl-root-delta.crl"));

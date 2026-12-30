@@ -140,13 +140,15 @@ page links to them instead of restating them.
    with a CRL naming no URL looked it up by certificate or issuer: the
    points it did not use are not recorded as failures
    (`crl-034-fetch-by-certificate-answer-requests-no-listed-point`). Only a
-   body that loads as a CRL of the certificate's issuer counts as such an
+   body that loads as a CRL of the certificate's issuer, by CRL-041's
+   comparison, counts as such an
    answer, as OpenSSL and Bouncy Castle look CRLs up by issuer name. Each
    request carries every point the certificate lists, whatever an earlier
    request carried or yielded (CRL-050): the engine reuses no earlier answer,
    and a source that wants to answer a repeat without new work keeps its own
    cache (CRL-051), as it counts its own requests and distinct URIs (CRL-039). When
-   the answer adds a full CRL (no issuingDistributionPoint), verification
+   the answer adds a full CRL (no issuingDistributionPoint) that names the issuer
+   byte for byte, verification
    runs again before anything else is asked: its name and syntax do not
    establish authority or freshness, so only verification can tell which of
    the issuer's certificates it covers. A partition named after the issuer does

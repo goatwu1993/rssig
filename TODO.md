@@ -337,10 +337,6 @@ that.
   Results unchanged except where noted. LIMIT-T029 did its first part, each
   root and CRL read once for a verification; the rest is in
   [crl-t033.md](docs/tasks/crl-t033.md).
-- [ ] **CRL-T034** fix: Decide whether an answer by certificate matches its issuer by the compared name.
-  A fetched CRL counts as an answer by certificate only by exact issuer bytes.
-  Retrieval keeps no asked issuers since CRL-T041, so the asking side is gone.
-  Detail in [crl-t034.md](docs/tasks/crl-t034.md).
 - [ ] **CRL-T053** refactor: Give the spent-allowance rule an entry that asks its question. The agent decides and tells (AGENTS.md, "Ask the owner first": diagnostics, requests or a reindex; PR #143).
   A reindex. CRL-046's title asks how an over-cap body
   is reported, but it also decides that points left once accepted bodies spend

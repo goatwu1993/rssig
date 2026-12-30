@@ -1157,6 +1157,17 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### A CRL that spells its issuer another way is an answer by certificate
+
+A CRL a source returns without a URL, whose issuer matches the certificate's
+only by [CRL-041](crl.md#crl-041-a-crls-issuer-name-matches-by-openssls-name-comparison)'s
+comparison, is now the source's answer by certificate (CRL-034). When it
+settles the status, `crl_retrieval.failures` no longer has a `crl_fetch_failed`
+entry for each listed point; when it does not, that entry's message says the
+point was not used. A failure or a refused body beside it that names no URL
+is then listed once, without a `url`, where it was listed for each of those
+points; an abort is listed as before. No verdict changes.
+
 #### A parsed MSI is hashed and verified by a shared reference
 
 `parse::Msi::update_metadata`, `parse::Msi::update_content` and

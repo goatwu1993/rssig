@@ -1941,6 +1941,48 @@ fn discovery_args() -> Vec<String> {
     ]
 }
 
+/// CRL-034: a CRL that names the issuer in another case and spacing is the
+/// source's answer by certificate (CRL-041). One that settles the status
+/// leaves no failure for the point; one set aside as another CA's leaves the
+/// point recorded as not used.
+#[test]
+fn crl_fetch_by_certificate_an_answer_of_the_compared_name_is_the_issuers() {
+    struct Answer(Vec<u8>);
+    impl rssig_engine::retrieval::CrlSource for Answer {
+        fn crls(
+            &mut self,
+            _: &rssig_engine::retrieval::CrlRequest<'_>,
+        ) -> Result<rssig_engine::retrieval::CrlResponse, rssig_engine::retrieval::CrlSourceError>
+        {
+            Ok(rssig_engine::retrieval::CrlResponse::new()
+                .with_crl(rssig_engine::retrieval::SourcedCrl::new(self.0.clone())))
+        }
+    }
+    let run = |name: &str| {
+        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let mut source = Answer(std::fs::read(base.join(name)).unwrap());
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code =
+            rssig::cli::run_with_crl_source(discovery_args(), &mut out, &mut err, &mut source)
+                .unwrap();
+        let report: serde_json::Value = serde_json::from_slice(&out).unwrap();
+        (code, report["results"][0].clone())
+    };
+    let (code, result) = run("crl-root-issuer-case-space.crl");
+    assert_eq!(code, 0, "{result}");
+    let retrieval = &result["crl_retrieval"];
+    assert!(retrieval.get("failures").is_none(), "{retrieval}");
+
+    let (code, result) = run("crl-root-forged-issuer-case.crl");
+    assert_eq!(code, 1, "{result}");
+    assert_eq!(result["error"]["code"], "revocation_unknown");
+    let failures = &result["error"]["details"]["crl_retrieval"]["failures"];
+    assert_eq!(failures.as_array().unwrap().len(), 1, "{failures}");
+    assert_eq!(failures[0]["url"], DISCOVERY_POINT);
+    let message = failures[0]["message"].as_str().unwrap();
+    assert!(message.starts_with("not used: "), "{message}");
+}
+
 /// The lower-case hex SHA-256 of `bytes`, as the report and the spec cases
 /// name certificates.
 fn sha256_hex(bytes: &[u8]) -> String {
