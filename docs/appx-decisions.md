@@ -307,7 +307,7 @@ The bundle manifest has one nonempty `Packages`. Each entry names an `.appx` or
 and its `Size` as the ZIP records them; the part's CRC is right. Every package
 in the bundle is listed, and besides the packages the bundle holds only its
 manifest, block map, content types, signature and catalog. Anything else is
-`invalid_appx` at `appx`.
+`invalid_appx` at `appx`. One package identity may stand under several names.
 
 - **Status:** Observed
 - **Decided by:** —
@@ -320,12 +320,16 @@ manifest, block map, content types, signature and catalog. Anything else is
     alone, and allows other parts.
   - Written argument: a package outside the list is never verified itself, and
     a wrong offset has a consumer read other bytes than those verified.
+  - One identity twice: no page or bundle schema read forbids it. Microsoft's
+    msix-packaging (25a65f5c) compares file names alone when it reads
+    (`AppxBundleManifest.cpp:52-56`). Its packer refuses more, some neutral
+    packages and a second `ResourceId` (`BundleValidationHelper.cpp:40-92`,
+    `:137-162`): what it writes, not what is valid.
 - **Unit tests:** `bundle_faults_retain_valid_outer_signature_and_digest_math` in
   `engine/src/appx.rs`.
 - **Note:** two names that differ in case alone are one name twice, and an entry
   spells its part's name with its case. A flat bundle, whose packages stand
-  outside it, fails here. Whether one package identity may
-  stand under several names is APPX-T012.
+  outside it, fails here.
 
 ### APPX-008: A package is one plain ZIP whose records follow each other and end with the signature
 

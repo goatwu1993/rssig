@@ -25477,6 +25477,127 @@
       }
     },
     {
+      "id": "appx-007-one-identity-under-two-names",
+      "decision": "APPX-007",
+      "input": "good-appxbundle-same-identity.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "bundle",
+                "bundle_packages": [
+                  {
+                    "verification": {
+                      "format": "appx_authenticode",
+                      "appx": {
+                        "kind": "package"
+                      }
+                    },
+                    "file_name": "neutral.appx",
+                    "package_type": "application",
+                    "architecture": "neutral"
+                  },
+                  {
+                    "verification": {
+                      "format": "appx_authenticode",
+                      "appx": {
+                        "kind": "package"
+                      }
+                    },
+                    "file_name": "p01.appx",
+                    "package_type": "application",
+                    "architecture": "neutral"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "appx-007-one-resource-package-under-two-names",
+      "decision": "APPX-007",
+      "input": "good-appxbundle-same-resource.msixbundle",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "appx_authenticode",
+              "appx": {
+                "kind": "bundle",
+                "bundle_packages": [
+                  {
+                    "verification": {
+                      "format": "appx_authenticode",
+                      "appx": {
+                        "kind": "package"
+                      }
+                    },
+                    "file_name": "neutral.appx",
+                    "package_type": "application",
+                    "architecture": "neutral"
+                  },
+                  {
+                    "verification": {
+                      "format": "appx_authenticode",
+                      "appx": {
+                        "kind": "package"
+                      }
+                    },
+                    "file_name": "p01.appx",
+                    "package_type": "resource",
+                    "architecture": "neutral",
+                    "resource_id": "en-us"
+                  },
+                  {
+                    "verification": {
+                      "format": "appx_authenticode",
+                      "appx": {
+                        "kind": "package"
+                      }
+                    },
+                    "file_name": "p02.appx",
+                    "package_type": "resource",
+                    "architecture": "neutral",
+                    "resource_id": "en-us"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "appx-007-unlisted-part",
       "decision": "APPX-007",
       "input": "bad-appxbundle-orphan-other.msixbundle",

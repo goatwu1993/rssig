@@ -911,19 +911,30 @@ pub(super) fn bundle(out: &Generated, fault: &str, hash: crypto::Hash) -> Vec<u8
     // LIMIT-003: the one package under 63 more names, so the signatures of
     // the bundle and its first 63 members are 64 reports and the 64th member's
     // is refused; with 62 more names (`containers-63`), the bundle verifies.
+    // APPX-007: one identity under two names, of an application package
+    // (`same-identity`) and, beside an application package, of a resource
+    // package (`same-resource`).
     let members = match fault {
         "containers" => 64,
         "containers-63" => 63,
+        "same-identity" => 2,
+        "same-resource" => 3,
         _ => 1,
     };
     if members > 1 {
         let mut end = 30 + filename.len() + child.len();
+        let (member, kind) = if fault == "same-resource" {
+            let kind = "Type=\"resource\" ResourceId=\"en-us\"";
+            (package(out, "resource", hash), kind)
+        } else {
+            (child.clone(), "Type=\"application\"")
+        };
         for index in 1..members {
             let name = format!("p{index:02}.appx");
             let offset = end + 30 + name.len();
-            entries.push_str(&format!("<Package Type=\"application\" Version=\"1.0.0.0\" Architecture=\"neutral\" FileName=\"{name}\" Offset=\"{offset}\" Size=\"{}\"/>", child.len()));
-            p.push(part(&name, &child, false));
-            end = offset + child.len();
+            entries.push_str(&format!("<Package {kind} Version=\"1.0.0.0\" Architecture=\"neutral\" FileName=\"{name}\" Offset=\"{offset}\" Size=\"{}\"/>", member.len()));
+            p.push(part(&name, &member, false));
+            end = offset + member.len();
         }
     }
     let mut manifest = format!(
@@ -1172,6 +1183,8 @@ pub(super) fn write(out: &mut Generated) {
     out.put("good.msixbundle", bundle(out, "", crypto::Hash::Sha256));
     for fault in [
         "multi",
+        "same-identity",
+        "same-resource",
         "zip64",
         "descriptor",
         "schema5",
