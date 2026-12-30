@@ -298,7 +298,7 @@ claimed signed. Unsupported scopes fail with `UnsupportedRdpScope` and expose
 the original entry through `Error::rdp_scope_entry()`.
 
 All text parsers use `core + alloc`. PowerShell XML comments require no XML
-library. WSF requires the optional `xml` feature for the bounded single-job XML
+library. WSF requires the optional `xml` feature for the bounded XML
 and signature-placement adapter; without it, valid WSF input fails with
 `UnsupportedWsfXml` rather than falling back to comment framing. The XML adapter
 also builds without `std` using roxmltree with default features disabled. DTDs
@@ -1798,6 +1798,14 @@ now read as settings, and in a signed file must be named by its `signscope`, or
 the error stays ([RDP-002](rdp-decisions.md#rdp-002-signscope-names-known-settings-once-each-and-a-nonempty-full-address)).
 The third, of type `s`, is an unsigned setting whose name a result gives as `smartrawprinters`
 ([RDP-004](rdp-decisions.md#rdp-004-each-line-is-one-setting-in-canonical-form-and-no-setting-repeats)).
+
+#### A signed `.wsf` may be a package, or have `<` and `&` in a script
+
+A `.wsf` with a `<package>` root, or with text that is no XML in a `<script>`
+while the file does not open with `<?XML?>`, was `ErrorCode::InvalidWsh` at `Stage::Wsh`.
+Both now verify ([WSH-005](wsh-decisions.md#wsh-005-a-signed-wsf-is-a-job-or-a-package-whose-last-job-ends-in-the-signature)).
+One without that opening whose script holds `</script>` before its own end tag, as in CDATA, a comment
+or a script inside it, may now be refused: the script ends there.
 
 #### An RDP `signature` value may have spaces in one of two layouts
 

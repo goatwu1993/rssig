@@ -27804,7 +27804,89 @@
     {
       "id": "wsh-005-several-jobs",
       "decision": "WSH-005",
-      "input": "bad-wsh-multijob.wsf",
+      "input": "good-wsh-multijob.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "wsf_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "digests": {
+                    "script": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-005-raw-script",
+      "decision": "WSH-005",
+      "input": "good-wsh-raw-script.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "wsf_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "digests": {
+                    "script": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "roots",
+                "revocation": "crl"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-005-raw-script-declared",
+      "decision": "WSH-005",
+      "input": "bad-wsh-raw-script-declared.wsf",
       "command": [
         "verify",
         "--no-system-roots",
@@ -27826,6 +27908,105 @@
                 "code": "invalid_wsh",
                 "stage": "wsh",
                 "title": "Invalid Windows Script Host file"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-005-independent-jsign-package",
+      "decision": "WSH-005",
+      "input": "wsh-independent-jsign-package.wsf",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "wsf_authenticode",
+              "signatures": [
+                {
+                  "verified": true,
+                  "digests": {
+                    "script": {
+                      "algorithm": "sha256"
+                    }
+                  }
+                }
+              ],
+              "policy": {
+                "trust": "none",
+                "revocation": "none"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-001-tampered-raw-script",
+      "decision": "WSH-001",
+      "input": "bad-wsh-raw-script-digest.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "script_digest_mismatch",
+                "stage": "script_digest",
+                "title": "Script digest mismatch"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wsh-011-independent-input-package",
+      "decision": "WSH-011",
+      "input": "wsh-jsign-package-input.wsf",
+      "command": [
+        "verify",
+        "--no-system-roots",
+        "--roots",
+        "fixtures/root.der",
+        "--crl",
+        "fixtures/good.crl",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "unsigned",
+                "stage": "wsh",
+                "title": "Missing embedded signature"
               }
             }
           ]

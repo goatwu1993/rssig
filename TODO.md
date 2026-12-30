@@ -1566,9 +1566,6 @@ that.
   behavior across WSH scripts. Pin unsupported legacy encodings and
   encoded-script behavior before adding decoders. No script execution,
   DTD/entity fetching, or script execution-policy claims.
-- [ ] **WSH-T003** fix: Decide whether to accept scripts a source writes or signs and rssig refuses (owner decision).
-  Beyond ASCII with no byte order mark: jsign signs as UTF-8 or, as it says signtool does, Windows-1252 (WSH-002). A
-  `.wsf` of a `<package>`, or raw `<` or `&`, as Microsoft writes (WSH-005). A `.js` osslsigncode signs (WSH-006).
 
 ### RDP
 

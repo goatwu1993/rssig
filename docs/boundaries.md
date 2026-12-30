@@ -97,7 +97,7 @@ UTF-8 and BOM-marked UTF-16LE/BE, are supported; see `docs/powershell.md` for li
 PowerShell XML-comment `.ps1xml` signatures support BOM-less ASCII and BOM-marked
 UTF-8/UTF-16LE/BE; see `docs/powershell-xml.md`. They use the same SIP identity and
 shared verification engine as hash-comment scripts, not XMLDSig.
-Windows Script Host `.vbs`/`.vbe`/`.js`/`.jse` and single-job `.wsf` signatures are supported;
+Windows Script Host `.vbs`/`.vbe`/`.js`/`.jse` and `.wsf` (a job or a package of jobs) signatures are supported;
 see `docs/wsh.md` for strict encoding/block limits and opaque encoded-text handling.
 RDP detached CMS over selected settings is supported; `rdp` JSON reports signed and
 unsigned settings explicitly, and a result with unsigned settings warns of them

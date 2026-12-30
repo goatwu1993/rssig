@@ -1,0 +1,12 @@
+<package>
+<job id="a">
+<script language="VBScript">
+' rssig test-only: 1 < 2 & 3
+</script>
+</job>
+<job id="b">
+<script language="JScript">
+// rssig test-only: 1 < 2 && 3
+</script>
+</job>
+</package>

@@ -96,11 +96,7 @@ const SLOTS: usize = 1 << 22;
 /// would reserve more than [`SLOTS`] for it, or its
 /// namespaces and attributes take more steps than [`budget`] allows.
 pub(crate) fn parse(text: &str) -> Result<Document<'_>> {
-    let slots = text.bytes().filter(|octet| matches!(octet, b'<' | b'='));
-    ensure!(
-        slots.count() <= SLOTS,
-        "XML has too many < and = characters to read"
-    );
+    ensure_slots(text)?;
     let most = budget(text.len());
     ensure!(
         steps(text, most) <= most,
@@ -112,6 +108,16 @@ pub(crate) fn parse(text: &str) -> Result<Document<'_>> {
         ..Default::default()
     };
     Ok(Document::parse_with_options(text, options).map_err(XmlError)?)
+}
+
+/// Refuses `text` when it has more than [`SLOTS`] `<` and `=` together.
+pub(super) fn ensure_slots(text: &str) -> Result<()> {
+    let slots = text.bytes().filter(|octet| matches!(octet, b'<' | b'='));
+    ensure!(
+        slots.count() <= SLOTS,
+        "XML has too many < and = characters to read"
+    );
+    Ok(())
 }
 
 /// The steps a document of `octets` may take: 16 for each, and 2^20.

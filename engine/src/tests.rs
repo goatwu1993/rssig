@@ -1407,6 +1407,7 @@ const SIGNED_OUTSIDE: &[&str] = &[
     "wsh-independent-jsign.jse",
     "wsh-independent-jsign.vbe",
     "wsh-independent-jsign.vbs",
+    "wsh-independent-jsign-package.wsf",
     "wsh-independent-jsign.wsf",
 ];
 
