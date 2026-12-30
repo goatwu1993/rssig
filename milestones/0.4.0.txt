@@ -105,6 +105,7 @@ required INSPECT-T001
 required INSPECT-T005
 required INSPECT-T006
 required INSPECT-T007
+if-ready INSPECT-T008
 required LIB-T026
 required LIB-T031
 required LIB-T032

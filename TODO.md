@@ -78,7 +78,7 @@ that.
 | `LIMIT` | `LIMIT-T084` | LIMIT-T083 fix: Decide where a CRL signer's depth limit need not fail a file (owner decision) |
 | `POLICY` | `POLICY-T016` | POLICY-T015 docs: Trim the POLICY entries over the word limit |
 | `CLI` | `CLI-T024` | CLI-T023 fix: Print one prose member on an error, not `message` and `detail` both |
-| `INSPECT` | `INSPECT-T008` | INSPECT-T007 feat: Print each part of a signature once from `parse`, and raw bytes only when asked (owner decision) |
+| `INSPECT` | `INSPECT-T009` | INSPECT-T008 feat: Name the certificate that signed in each signer `parse` prints |
 | `PE` | `PE-T009` | PE-T008 docs: Trim the PE entries over the word limit |
 | `MSI` | `MSI-T003` | MSI-T002 test: Audit MSI/MSP CFB and metadata variants |
 | `CAB` | `CAB-T011` | CAB-T010 docs: Trim the CAB entries over the word limit |
@@ -1431,6 +1431,9 @@ that.
 
 ### INSPECT
 
+- [ ] **INSPECT-T008** feat: Name the certificate that signed in each signer `parse` prints.
+  A signer has its `children` alone by default, so its issuer and serial number, or key identifier, are read only
+  from `--include der`. Give the `sha256` of the choice they match, unverified; none or several fails no file.
 - [ ] **INSPECT-T003** fix: Decide whether `parse` detects the input format when `--format` is not given (owner decision).
   Today it runs the PE parser, so a security catalog or text file is `invalid_pe`
   "missing MZ" where `verify` reports `unsupported_format` (`inspect-007-catalog-as-pe`,
