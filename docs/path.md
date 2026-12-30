@@ -333,7 +333,8 @@ verifier) but MSIX/AppX, which keeps rejecting a signer without an
 extKeyUsage until the owner decides (PATH-T063):
 
 - A signing leaf that carries an extKeyUsage must list code signing
-  (`invalid_eku` at `certificate`).
+  (`invalid_eku` at `certificate`). anyExtendedKeyUsage does not stand for it,
+  and beside it changes nothing.
 - A signing leaf without an extKeyUsage is accepted only on a path where no
   other certificate carries one: no intermediate, and no configured root of
   the anchor's key, whatever its name and name constraints, with revocation on
@@ -449,6 +450,15 @@ the member has one type in every error.
     `KeyUsage::required_if_present`, which it was matched against, does. The
     rule for a signer without one is rssig's path check
     (`PathEvaluator::check_eku_free`); webpki has no equivalent.
+  - anyExtendedKeyUsage: Microsoft's sentence asks only that the signer contain
+    the code-signing value. RFC 5280 section 4.2.1.12 has a CA list
+    anyExtendedKeyUsage "in addition to the particular key purposes required by
+    the applications", and lets an application refuse it without them.
+    osslsigncode (`osslsigncode.c:2553-2557`) and jsign
+    (`CertificateVerifier.java:140-152`) look for code signing alone. OpenSSL's
+    code-signing purpose, which a caller must choose, refuses the two together
+    (`v3_purp.c:1208-1209`), after the CA/Browser Forum's rules for issuing
+    code-signing certificates.
   - Context only, not an authority for this format rule: OpenSSL 3a3f1356's
     code-signing purpose rejects a leaf without an extKeyUsage
     (`crypto/x509/v3_purp.c:1203-1207`, `check_purpose_code_sign`); Bouncy

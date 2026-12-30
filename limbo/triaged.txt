@@ -52,7 +52,7 @@ rfc5280::serial::zero 2
 rfc5280::san::noncritical-with-empty-subject 2
 rfc5280::san::underscore-dns 2
 rfc5280::leaf-ku-keycertsign 2
-webpki::eku::ee-anyeku 4
+webpki::eku::ee-anyeku 2
 # Name-only outside bettertls.
 pathological::nc-dos-3 2
 rfc5280::san::ip-in-dns 2

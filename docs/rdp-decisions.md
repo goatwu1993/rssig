@@ -157,7 +157,8 @@ In trusted verification with a configured root, the signer's extKeyUsage must
 list at least one of codeSigning (1.3.6.1.5.5.7.3.3), serverAuth
 (1.3.6.1.5.5.7.3.1) and RDP signing (1.3.6.1.4.1.311.54.1.1). A signer that
 lists none, or has no extKeyUsage, is `invalid_eku` at `certificate`. Remote
-Desktop Authentication (1.3.6.1.4.1.311.54.1.2) does not count. Each usage it
+Desktop Authentication (1.3.6.1.4.1.311.54.1.2) and anyExtendedKeyUsage do not
+count, and beside a usage that does they change nothing. Each usage it
 lists is tried in that order, and the whole path must allow the one that
 verifies, which the library gives as `CertificatePath::required_eku`.
 
@@ -174,6 +175,7 @@ verifies, which the library gives as `CertificatePath::required_eku`.
     both Devolutions', have these three and not 1.3.6.1.4.1.311.54.1.2. No
     Microsoft page read gives the OID: RDP-T011.
   - nfedera checks no usage.
+  - anyExtendedKeyUsage: as PATH-007, by RFC 5280 section 4.2.1.12.
   - Written argument: a signer without an extKeyUsage is refused because
     Microsoft's page names kinds of certificate, each made for a purpose.
     PATH-007's exception for a chain free of EKUs is Authenticode's.

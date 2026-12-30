@@ -165,7 +165,7 @@ Bouncy Castle. A task with triage rows runs
 `make limbo` and `make pkits` and moves them.
 
 - **The agent's calls** (rejecting more): PATH-T032, PATH-T033, PATH-T034 (done),
-  PATH-T035, PATH-T042, ALG-T004, CRL-T090,
+  PATH-T035 (done), PATH-T042, ALG-T004, CRL-T090,
   CRL-T091, and POLICY-T007 (whether every primary SignerInfo of a bundle
   and its member binds under `--signatures all`). PATH-T016 is answered
   (PR #143, PR #375): a configured root with any of the eight extensions
