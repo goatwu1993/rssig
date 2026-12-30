@@ -304,8 +304,8 @@ impl<'a> Rdp<'a> {
     }
 }
 /// One name `signscope` may list (LIB-T027): the display name a scope line
-/// writes, the setting it covers and that setting's type letter, pinned to the
-/// independent nfedera signer. A name outside this list is
+/// writes, the setting it covers and that setting's type letter, pinned to
+/// two independent signers, nfedera and RAWeb. A name outside this list is
 /// `ErrorKind::UnsupportedRdpScope`, so a parsed scope holds these alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RdpScope {
@@ -354,9 +354,11 @@ pub enum RdpScope {
     RdgIsKdcProxy,
     KdcProxyName,
     EventLogUploadAddress,
+    EnableRdsAadAuth,
+    RedirectWebAuthn,
 }
 impl RdpScope {
-    /// Every scope, in the order of the signer's list.
+    /// Every scope, in the order of RAWeb's list.
     pub const ALL: &'static [Self] = &[
         Self::FullAddress,
         Self::AlternateFullAddress,
@@ -403,6 +405,8 @@ impl RdpScope {
         Self::RdgIsKdcProxy,
         Self::KdcProxyName,
         Self::EventLogUploadAddress,
+        Self::EnableRdsAadAuth,
+        Self::RedirectWebAuthn,
     ];
     /// The name as written in `signscope`.
     pub const fn name(self) -> &'static str {
@@ -452,6 +456,8 @@ impl RdpScope {
             Self::RdgIsKdcProxy => "RDGIsKDCProxy",
             Self::KdcProxyName => "KDCProxyName",
             Self::EventLogUploadAddress => "EventLogUploadAddress",
+            Self::EnableRdsAadAuth => "EnableRdsAadAuth",
+            Self::RedirectWebAuthn => "RedirectWebAuthn",
         }
     }
     /// The lowercase key of the setting this scope covers.
@@ -502,6 +508,8 @@ impl RdpScope {
             Self::RdgIsKdcProxy => "rdgiskdcproxy",
             Self::KdcProxyName => "kdcproxyname",
             Self::EventLogUploadAddress => "eventloguploadaddress",
+            Self::EnableRdsAadAuth => "enablerdsaadauth",
+            Self::RedirectWebAuthn => "redirectwebauthn",
         }
     }
     /// The type letter of that setting (`s`, `i`).
@@ -552,6 +560,8 @@ impl RdpScope {
             Self::RdgIsKdcProxy => "i",
             Self::KdcProxyName => "s",
             Self::EventLogUploadAddress => "s",
+            Self::EnableRdsAadAuth => "i",
+            Self::RedirectWebAuthn => "i",
         }
     }
     /// The scope written exactly as `name`, if there is one.
@@ -566,6 +576,7 @@ mod scope_tests {
     use alloc::vec::Vec;
 
     /// RDP-002: the rows are nfedera's `securesettings` (`rdpsign.py:29-75`),
+    /// then the last two of RAWeb's `RdpSignableProperties.cs:59-60`,
     /// written out so that a wrong row of the tables above fails.
     #[test]
     fn each_scope_name_stands_for_one_key_and_type() {
@@ -643,6 +654,8 @@ mod scope_tests {
             ("RDGIsKDCProxy", "rdgiskdcproxy", "i"),
             ("KDCProxyName", "kdcproxyname", "s"),
             ("EventLogUploadAddress", "eventloguploadaddress", "s"),
+            ("EnableRdsAadAuth", "enablerdsaadauth", "i"),
+            ("RedirectWebAuthn", "redirectwebauthn", "i"),
         ];
         let ours: Vec<_> = RdpScope::ALL
             .iter()

@@ -512,6 +512,38 @@ pub(super) fn write(out: &mut Generated) {
     ] {
         out.put(name, text.as_bytes());
     }
+    // RDP-002: the two names RAWeb signs and nfedera does not.
+    let newer = "enablerdsaadauth:i:1\r\nredirectwebauthn:i:1\r\n";
+    let newer_scope = format!("{SCOPE},EnableRdsAadAuth,RedirectWebAuthn");
+    let content: Vec<_> = format!("full address:s:example.invalid\r\nserver port:i:3389\r\nredirectclipboard:i:0\r\n{newer}signscope:s:{newer_scope}\r\n\0")
+        .encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let sign = |_: &[u8]| {
+        let s: Signature = id.key.sign(&content);
+        s.to_der().as_bytes().to_vec()
+    };
+    let si = signer(&id.cert, hash, false, sign, false);
+    let text = frame(&envelope(&id.cert, hash, &si, &[])).replace(SCOPE, &newer_scope);
+    let text = format!("{newer}{text}");
+    for (name, from, to) in [
+        ("good-rdp-newer-scopes.rdp", "", ""),
+        (
+            "bad-rdp-newer-scopes-aad-changed.rdp",
+            "enablerdsaadauth:i:1",
+            "enablerdsaadauth:i:0",
+        ),
+        (
+            "bad-rdp-newer-scopes-webauthn-changed.rdp",
+            "redirectwebauthn:i:1",
+            "redirectwebauthn:i:0",
+        ),
+        (
+            "bad-rdp-newer-scopes-webauthn-string.rdp",
+            "redirectwebauthn:i:1",
+            "redirectwebauthn:s:1",
+        ),
+    ] {
+        out.put(name, text.replacen(from, to, 1).as_bytes());
+    }
     let sig_start = good.find("signature:s:").unwrap() + 12;
     let mut b = good.as_bytes().to_vec();
     b[sig_start] = b'!';

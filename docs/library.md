@@ -1155,6 +1155,16 @@ Loading still never authenticates roots or CRLs or implies a verification verdic
 
 ### Migration notes
 
+#### An RDP `signscope` may name `EnableRdsAadAuth` and `RedirectWebAuthn`
+
+A file whose `signscope` names either was `ErrorCode::UnsupportedRdpScope`. It
+now verifies, or has the error of a later check, such as `ErrorCode::InvalidRdp`
+for a named setting that is missing or not of type `i`
+([RDP-002](rdp-decisions.md#rdp-002-signscope-names-known-settings-once-each-and-a-nonempty-full-address)).
+`rdp.signscope` can hold the two names, and `parse::RdpScope` and
+`domain::RdpSignScope` each have two new variants; a `match` on the first, which
+is not `non_exhaustive`, needs them.
+
 #### An error names a CRL by four fields and gives its certificates as objects
 
 This changes a rejected file's JSON, an error in `signatures` included, and the

@@ -78,12 +78,11 @@ Observed ones. A new entry takes the next free number.
 
 ### RDP-002: signscope names known settings, once each, and a nonempty Full Address
 
-`signscope` is a comma-separated list. Each entry is one of the 45 names of
+`signscope` is a comma-separated list. Each entry is one of the 47 names of
 `parse::RdpScope`, written exactly so, and stands for one setting key and type.
 
 - A name outside that list is `unsupported_rdp_scope` at `rdp`, with the name in
-  `details.scope`: leaving it out of the signed bytes would hide what was
-  signed.
+  `details.scope`: leaving it out would hide what was signed.
 - These are `invalid_rdp` at `rdp`: a `signature` with no `signscope`, an empty
   `signscope`, a repeated name, a named setting that the file lacks or gives
   another type, and a scope without `Full Address` or with an empty one.
@@ -92,22 +91,27 @@ Observed ones. A new entry takes the next free number.
   say which server's cookies are passed, and nfedera and RAWeb sign them.
 
 - **Status:** Decided
-- **Decided by:** owner, PR #507: "Accept if signed" and "Keep s only"
+- **Decided by:** owner, PR #507: "Accept if signed" and "Keep s only"; owner,
+  PR #508: "Accept both" (`EnableRdsAadAuth` and `RedirectWebAuthn`)
 - **Pins:** acceptance
 - **Sources:**
-  - Microsoft publishes no list of the names.
-  - nfedera `rdpsign.py:29-75` (`securesettings`): the same 45 names, keys and
-    types.
-  - Departure: the properties page writes
-    `remoteapplicationexpandcmdline` and `remoteapplicationexpandworkingdir`
-    with type `i`. rssig requires `s` of a scoped one, as nfedera and RAWeb
-    (82d30f15) sign them; what `rdpsign.exe` signs is not known.
+  - Microsoft publishes no list. Its properties page writes
+    `enablerdsaadauth` and `redirectwebauthn` with type `i`; also
+    `remoteapplicationexpandcmdline` and `remoteapplicationexpandworkingdir`,
+    a departure: rssig requires `s`, as nfedera and RAWeb sign; what
+    `rdpsign.exe` signs is not known.
+  - nfedera `rdpsign.py:29-75` (`securesettings`): the other 45 rows.
+  - RAWeb (82d30f15) `RdpSignableProperties.cs:59-60` signs the first
+    two. Its `RdpFileSigner.test.cs` expects `RedirectWebAuthn` of `rdpsign.exe`
+    (`:334-398`), and says so of the other (`:144`).
+  - [IronRDP](https://github.com/Devolutions/IronRDP) (b0e9b19e)
+    `rdp_signature.rs:33-84` lists both, and two rssig refuses: RDP-T014.
   - Microsoft's
     [Web Application Proxy page](https://learn.microsoft.com/en-us/windows-server/remote/remote-access/web-application-proxy/publishing-applications-with-sharepoint,-exchange-and-rdg)
-    (read 2026-12-30) sets both, "to pass the cookies for the
+    (read 2026-12-30) sets the pre-authentication pair, "to pass the cookies for the
     pre-authentication server address".
   - Written argument: a signature that does not cover the host says nothing
-    about where the connection goes, so `Full Address` must be signed.
+    about where the connection goes.
 - **Unit tests:** `each_scope_name_stands_for_one_key_and_type` in
   `engine/src/parse/rdp.rs`; `each_check_of_the_rdp_parser_rejects_alone` and
   `text_parser_errors_and_unsupported_scope_details_are_typed` in

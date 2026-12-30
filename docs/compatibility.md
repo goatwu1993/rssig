@@ -360,8 +360,8 @@ what the parser accepts, because it rejects the rest (`architecture_tests` in
   hold ("rdpsign",
   https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/rdpsign,
   updated 2026-02-16, read 2026-12-09, does not name them). The set is the
-  parser's pinned display-name mapping (`parse::RdpScope`, nfedera's signer,
-  [rdp.md](rdp.md)); a name outside it is `unsupported_rdp_scope`, so the
+  parser's pinned display-name mapping (`parse::RdpScope`, the signers nfedera
+  and RAWeb, [rdp.md](rdp.md)); a name outside it is `unsupported_rdp_scope`, so the
   enum lists every name a report can hold, and a name rssig learns to support
   is a new variant.
 
@@ -393,7 +393,7 @@ not here or this row lists one it does not write.
 | `AppxPackageType` | `application`, `resource` |
 | `AppxComponent` | `AXPC`, `AXCD`, `AXCT`, `AXBM`, `AXCI` |
 | `AppxArchitecture` | `neutral`, `x86`, `x64`, `arm`, `arm64` |
-| `RdpSignScope` | `Full Address`, `Alternate Full Address`, `PCB`, `Use Redirection Server Name`, `Server Port`, `Negotiate Security Layer`, `EnableCredSspSupport`, `DisableConnectionSharing`, `AutoReconnection Enabled`, `GatewayHostname`, `GatewayUsageMethod`, `GatewayProfileUsageMethod`, `GatewayCredentialsSource`, `Support URL`, `PromptCredentialOnce`, `Require pre-authentication`, `Pre-authentication server address`, `Alternate Shell`, `Shell Working Directory`, `RemoteApplicationProgram`, `RemoteApplicationExpandWorkingdir`, `RemoteApplicationMode`, `RemoteApplicationGuid`, `RemoteApplicationName`, `RemoteApplicationIcon`, `RemoteApplicationFile`, `RemoteApplicationFileExtensions`, `RemoteApplicationCmdLine`, `RemoteApplicationExpandCmdLine`, `Prompt For Credentials`, `Authentication Level`, `AudioMode`, `RedirectDrives`, `RedirectPrinters`, `RedirectCOMPorts`, `RedirectSmartCards`, `RedirectPOSDevices`, `RedirectClipboard`, `DevicesToRedirect`, `DrivesToRedirect`, `LoadBalanceInfo`, `RedirectDirectX`, `RDGIsKDCProxy`, `KDCProxyName`, `EventLogUploadAddress` |
+| `RdpSignScope` | `Full Address`, `Alternate Full Address`, `PCB`, `Use Redirection Server Name`, `Server Port`, `Negotiate Security Layer`, `EnableCredSspSupport`, `DisableConnectionSharing`, `AutoReconnection Enabled`, `GatewayHostname`, `GatewayUsageMethod`, `GatewayProfileUsageMethod`, `GatewayCredentialsSource`, `Support URL`, `PromptCredentialOnce`, `Require pre-authentication`, `Pre-authentication server address`, `Alternate Shell`, `Shell Working Directory`, `RemoteApplicationProgram`, `RemoteApplicationExpandWorkingdir`, `RemoteApplicationMode`, `RemoteApplicationGuid`, `RemoteApplicationName`, `RemoteApplicationIcon`, `RemoteApplicationFile`, `RemoteApplicationFileExtensions`, `RemoteApplicationCmdLine`, `RemoteApplicationExpandCmdLine`, `Prompt For Credentials`, `Authentication Level`, `AudioMode`, `RedirectDrives`, `RedirectPrinters`, `RedirectCOMPorts`, `RedirectSmartCards`, `RedirectPOSDevices`, `RedirectClipboard`, `DevicesToRedirect`, `DrivesToRedirect`, `LoadBalanceInfo`, `RedirectDirectX`, `RDGIsKDCProxy`, `KDCProxyName`, `EventLogUploadAddress`, `EnableRdsAadAuth`, `RedirectWebAuthn` |
 | `KeyUsageName` | `digital_signature`, `content_commitment`, `key_encipherment`, `data_encipherment`, `key_agreement`, `key_cert_sign`, `crl_sign`, `encipher_only`, `decipher_only` |
 | `NameAttributeName` | `CN`, `O`, `OU`, `C`, `L`, `ST`, `emailAddress` |
 | `OidName` | `server_auth`, `client_auth`, `code_signing`, `time_stamping`, `any_extended_key_usage`, `rsa_encryption`, `sha256_with_rsa`, `sha384_with_rsa`, `sha512_with_rsa`, `ec_public_key`, `ecdsa_sha256`, `ecdsa_sha384` |
