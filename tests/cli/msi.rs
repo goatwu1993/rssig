@@ -1371,6 +1371,25 @@ fn bad_storage_depth() {
 }
 
 #[test]
+fn good_shared_chain() {
+    let output = run_fixture("msi-good-shared-chain.msi", INTEGRITY);
+    expect_success(&output);
+}
+
+#[test]
+fn bad_shared_chain() {
+    let output = run_fixture("msi-bad-shared-chain.msi", INTEGRITY);
+    expect_failure(
+        &output,
+        1,
+        "invalid_msi",
+        "Invalid MSI container",
+        Some("msi"),
+        Some("MSI streams share chains"),
+    );
+}
+
+#[test]
 fn bad_total_stream_size() {
     let output = run_fixture("msi-bad-total-stream-size.msi", INTEGRITY);
     expect_failure(

@@ -10047,6 +10047,60 @@
       }
     },
     {
+      "id": "msi-good-shared-chain",
+      "input": "msi-good-shared-chain.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 0,
+        "json": {
+          "ok": true,
+          "results": [
+            {
+              "ok": true,
+              "format": "msi_authenticode"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "msi-bad-shared-chain",
+      "input": "msi-bad-shared-chain.msi",
+      "command": [
+        "verify",
+        "--integrity-only",
+        "--time",
+        "1800000000"
+      ],
+      "expect": {
+        "exit_code": 1,
+        "json": {
+          "ok": false,
+          "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+          "title": "Invalid MSI container",
+          "results": [
+            {
+              "ok": false,
+              "error": {
+                "code": "invalid_msi",
+                "stage": "msi",
+                "type": "https://github.com/goatwu1993/rssig/blob/main/docs/problems.md#invalid_msi",
+                "title": "Invalid MSI container"
+              }
+            }
+          ]
+        },
+        "contains": {
+          "/detail": "MSI streams share chains that take too many steps to follow"
+        }
+      }
+    },
+    {
       "id": "msi-bad-total-stream-size",
       "input": "msi-bad-total-stream-size.msi",
       "command": [

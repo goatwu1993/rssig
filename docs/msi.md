@@ -98,7 +98,8 @@ case variants, encoded aliases, and nested reserved signature names are rejected
 to prevent ambiguous interpretations. So is a storage that holds a name twice, in
 any case of its letters: a reader opens one of the two, and the other would be in
 no hash. Containers must be sector aligned. The
-walker allows at most 32 storage levels and 100,000 entries; extended metadata
+walker allows at most 32 storage levels and 100,000 entries, and [a step of a chain for each
+octet of the file](parser-bounds.md#following-the-chains-of-an-msi); extended metadata
 supports stream lengths up to `u32::MAX`. CMS retains its limits of eight nested
 signature levels and 64 reports. MSI SIP versions 1 and 2 with the MSI UUID and
 zero reserved fields are supported; unrecognized SIP values fail closed.

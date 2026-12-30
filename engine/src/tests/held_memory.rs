@@ -845,10 +845,16 @@ fn filled_with(reader: Reader, xml: Xml, count: usize) -> Input {
     Input { refused, ..input }
 }
 
+/// What refuses an MSI whose streams share chains too long.
+#[cfg(feature = "path-differential")]
+const CHAINS: &str =
+    "InvalidMsi \"MSI container: MSI streams share chains that take too many steps to follow\"";
+
 /// (i) An integrity-only MSI of `count` `entries` below `depth` storages, whose names
 /// are of 31 characters of three octets each, so that a path is as long as it can be.
 #[cfg(feature = "path-differential")]
 fn deep_entries(
+    refused: Option<&'static str>,
     entries: msi_fixtures::Entries,
     count: usize,
     depth: usize,
@@ -861,6 +867,7 @@ fn deep_entries(
     };
     Input {
         file: msi_fixtures::deep(entries, count, depth, siblings, &sign),
+        refused,
         integrity_only: true,
         ..Input::default()
     }
@@ -2231,8 +2238,17 @@ fn held_memory_figures() {
     // (i) The directory of an MSI (docs/parser-bounds.md), to the deepest storage
     // and nearly the most entries allowed.
     use msi_fixtures::{
-        Entries::{Octets, Storages, Streams},
+        Entries::{Chained, Octets, Sectors, Storages, Streams},
         Siblings::{LeftSpine, Shallow},
+    };
+    let chained = |more| Chained {
+        more,
+        shuffled: false,
+    };
+    let over = chained(1_000_000);
+    let shuffled = Chained {
+        more: 2_500_000,
+        shuffled: true,
     };
     for (entries, count, depth, siblings) in [
         (Streams, 10_000, 0, Shallow),
@@ -2242,12 +2258,21 @@ fn held_memory_figures() {
         (Streams, 99_000, 32, LeftSpine),
         // Each is opened by its path, once for each digest algorithm.
         (Octets, 99_000, 32, LeftSpine),
+        // The chains followed are nearly as long together as the file may have them.
+        (chained(127), 99_000, 32, LeftSpine),
+        (shuffled, 4, 0, Shallow),
+        (Sectors(40_000), 500, 0, Shallow),
+        // Over it.
+        (over, 40_000, 0, Shallow),
+        (Sectors(40_000), 5_000, 0, Shallow),
         // The storages are the 32nd.
         (Storages, 99_000, 31, LeftSpine),
     ] {
+        let refused =
+            (entries == over || (entries, count) == (Sectors(40_000), 5_000)).then_some(CHAINS);
         inputs.push((
             format!("(i) an MSI of {count} {entries:?} at depth {depth}, {siblings:?}"),
-            Box::new(move || deep_entries(entries, count, depth, siblings)),
+            Box::new(move || deep_entries(refused, entries, count, depth, siblings)),
         ));
     }
     // (l) Keys that CRLs are checked under and that sign none (CRL-T092): the
