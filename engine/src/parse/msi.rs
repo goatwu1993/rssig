@@ -59,6 +59,130 @@ impl Node {
         }
     }
 }
+/// The tables of a container `cfb` opened in strict mode, which has checked them.
+/// `cfb` follows a stream's chain to its end however short the stream is, and
+/// says neither where a stream starts nor how long its chain is.
+struct Chains<'a> {
+    data: &'a [u8],
+    sector_size: usize,
+    /// The sectors of the FAT, of the MiniFAT and of the directory, in order.
+    fat: Vec<u32>,
+    minifat: Vec<u32>,
+    directory: Vec<u32>,
+}
+impl<'a> Chains<'a> {
+    const END: u32 = 0xffff_fffe;
+    const NONE: u32 = 0xffff_ffff;
+    const ENTRY: usize = 128;
+    /// A stream shorter than this is in the mini stream.
+    const CUTOFF: u64 = 4096;
+
+    fn new(data: &'a [u8], sector_size: usize) -> Result<Self> {
+        let mut chains = Self {
+            data,
+            sector_size,
+            fat: vec![],
+            minifat: vec![],
+            directory: vec![],
+        };
+        let header = |at: usize| read_u32(data, at).context("truncated header");
+        let count = usize::try_from(header(44)?)?;
+        let mut fat: Vec<u32> = (0..count.min(109))
+            .map(|n| header(76 + 4 * n))
+            .collect::<Result<_>>()?;
+        let mut difat = header(68)?;
+        let last = sector_size / 4 - 1;
+        while fat.len() < count {
+            for n in 0..last.min(count - fat.len()) {
+                fat.push(chains.word(difat, n).context("truncated DIFAT")?);
+            }
+            difat = chains.word(difat, last).context("truncated DIFAT")?;
+        }
+        chains.fat = fat;
+        chains.directory = chains.sectors(header(48)?)?;
+        chains.minifat = chains.sectors(header(60)?)?;
+        Ok(chains)
+    }
+    /// The 32-bit number `index` of a sector.
+    fn word(&self, sector: u32, index: usize) -> Option<u32> {
+        let start = usize::try_from(sector)
+            .ok()?
+            .checked_add(1)?
+            .checked_mul(self.sector_size)?;
+        read_u32(self.data, start.checked_add(index.checked_mul(4)?)?)
+    }
+    /// The entry after `id` in the FAT or the MiniFAT, whose sectors `table` has.
+    fn next(&self, table: &[u32], id: u32) -> Option<u32> {
+        let id = usize::try_from(id).ok()?;
+        let entries = self.sector_size / 4;
+        self.word(*table.get(id / entries)?, id % entries)
+    }
+    /// The sectors of a chain of the FAT.
+    fn sectors(&self, first: u32) -> Result<Vec<u32>> {
+        let mut sectors = Vec::new();
+        let mut id = first;
+        while id != Self::END {
+            ensure!(sectors.len() < self.data.len() / self.sector_size, "cycle");
+            sectors.push(id);
+            id = self.next(&self.fat, id).context("truncated FAT")?;
+        }
+        Ok(sectors)
+    }
+    /// How many entries following the chain of each stream of the tree once
+    /// takes, or `None` past `limit`. A chain `cfb` cannot follow ends where
+    /// it goes wrong, and is refused when it is read. No chain joins
+    /// another, so one that goes round comes back to its start.
+    fn steps(&self, limit: usize) -> Result<Option<usize>> {
+        let mut steps = 0;
+        // From the root; `cfb` found each entry in the tree once.
+        let mut open = vec![0];
+        while let Some(id) = open.pop() {
+            if id == Self::NONE {
+                continue;
+            }
+            let id = usize::try_from(id)?;
+            let entries = self.sector_size / Self::ENTRY;
+            let sector = *self.directory.get(id / entries).context("no such entry")?;
+            let word = |at: usize| {
+                self.word(sector, (id % entries * Self::ENTRY + at) / 4)
+                    .context("truncated directory")
+            };
+            open.extend([word(68)?, word(72)?, word(76)?]);
+            let stream = word(64)?.to_le_bytes()[2] == 2;
+            // The high half of a length has no meaning in version 3.
+            let high = if self.sector_size == 512 {
+                0
+            } else {
+                word(124)?
+            };
+            let length = (u64::from(high) << 32) + u64::from(word(120)?);
+            if !stream || length == 0 {
+                continue;
+            }
+            let table = match length < Self::CUTOFF {
+                true => &self.minifat,
+                false => &self.fat,
+            };
+            let first = word(116)?;
+            let mut at = first;
+            while at != Self::END {
+                steps += 1;
+                if steps > limit {
+                    return Ok(None);
+                }
+                match self.next(table, at) {
+                    Some(next) if next != first => at = next,
+                    _ => break,
+                }
+            }
+        }
+        Ok(Some(steps))
+    }
+}
+fn read_u32(data: &[u8], at: usize) -> Option<u32> {
+    let bytes = data.get(at..at.checked_add(4)?)?;
+    Some(u32::from_le_bytes(bytes.try_into().ok()?))
+}
 fn name_bytes(name: &str) -> Vec<u8> {
     name.encode_utf16().flat_map(u16::to_le_bytes).collect()
 }
@@ -119,6 +243,13 @@ impl<'a> Msi<'a> {
             )
             .into());
         }
+        ensure!(
+            Chains::new(bytes, sector_size)
+                .and_then(|chains| chains.steps(bytes.len()))
+                .context("MSI sector chains")?
+                .is_some(),
+            "MSI streams share chains that take too many steps to follow"
+        );
         result.signature = result.stream(Path::new(&format!("/{SIGNATURE}")))?;
         // Validate presence separately from length: an empty Ex stream is
         // malformed evidence, never permission to downgrade to legacy hashing.
@@ -401,5 +532,114 @@ mod tests {
             ticks(UNIX_EPOCH + std::time::Duration::from_nanos(100)).unwrap(),
             116444736000000001u64.to_le_bytes()
         );
+    }
+    const AT_THE_LIMIT: &[u8] = include_bytes!("../../../tests/fixtures/msi-good-shared-chain.msi");
+    const OVER: &[u8] = include_bytes!("../../../tests/fixtures/msi-bad-shared-chain.msi");
+    fn steps(bytes: &[u8], limit: usize) -> Option<usize> {
+        let sector_size = 1 << bytes[30];
+        let chains = Chains::new(bytes, sector_size).unwrap();
+        chains.steps(limit).unwrap()
+    }
+    /// Where the directory entry of a name is.
+    fn entry(bytes: &[u8], name: &str) -> usize {
+        let mut name = name_bytes(name);
+        name.resize(64, 0);
+        bytes.windows(64).position(|at| at == name).unwrap()
+    }
+    #[test]
+    fn the_steps_of_shared_chains_are_held_to_the_octets_of_the_file() {
+        let steps_taken = steps(AT_THE_LIMIT, usize::MAX).unwrap();
+        assert!((AT_THE_LIMIT.len() - 9..=AT_THE_LIMIT.len()).contains(&steps_taken));
+        assert_eq!(steps(AT_THE_LIMIT, steps_taken), Some(steps_taken));
+        assert_eq!(steps(AT_THE_LIMIT, steps_taken - 1), None);
+        assert_eq!(OVER.len(), AT_THE_LIMIT.len());
+        assert_eq!(steps(OVER, usize::MAX), Some(steps_taken + 10));
+    }
+    /// `cfb` gives the lengths; a writer's chains are no longer than those need.
+    /// The last file has FAT sectors past those the header lists.
+    #[test]
+    fn a_chain_no_other_stream_shares_counts_its_sectors() {
+        let mut long =
+            cfb::CompoundFile::create_with_version(cfb::Version::V3, Cursor::new(vec![])).unwrap();
+        for (name, length) in [("A", 4095), ("B", 4096), ("C", 16_000_000), ("D", 0)] {
+            let mut stream = long.create_stream(name).unwrap();
+            std::io::Write::write_all(&mut stream, &vec![1; length]).unwrap();
+        }
+        let long = long.into_inner().into_inner();
+        assert!(read_u32(&long, 44).unwrap() > 109 + 127);
+        for bytes in [
+            include_bytes!("../../../tests/fixtures/msi-good-pe64.msi").as_slice(),
+            include_bytes!("../../../tests/fixtures/msi-good-v4.msi"),
+            include_bytes!("../../../tests/fixtures/msi-independent-signtool.msi"),
+            &long,
+        ] {
+            let sector = 1 << bytes[30];
+            let file = cfb::CompoundFile::open_strict(Cursor::new(bytes)).unwrap();
+            let streams = file.walk().filter(|entry| entry.is_stream());
+            let sectors = streams.map(|entry| match entry.len() {
+                length @ 0..4096 => length.div_ceil(64),
+                length => length.div_ceil(sector),
+            });
+            let expected = usize::try_from(sectors.sum::<u64>()).unwrap();
+            assert_eq!(steps(bytes, bytes.len()), Some(expected));
+        }
+    }
+    #[test]
+    fn a_stream_that_is_empty_or_in_no_storage_takes_no_step() {
+        let expected = steps(AT_THE_LIMIT, usize::MAX);
+        let mut bytes = AT_THE_LIMIT.to_vec();
+        let start = entry(&bytes, "S0") + 116;
+        let empty = entry(&bytes, "T") + 116;
+        bytes.copy_within(start..start + 4, empty);
+        assert_eq!(steps(&bytes, usize::MAX), expected);
+        let root = entry(&bytes, "Root Entry");
+        bytes[root + 76..root + 80].fill(0xff);
+        assert_eq!(steps(&bytes, usize::MAX), Some(0));
+    }
+    /// Version 3 ignores the high half of a length. In version 4 it makes `A`, of
+    /// one mini sector, a stream of the FAT: here over the two sectors of `Data`.
+    #[test]
+    fn the_high_half_of_a_length_counts_in_version_4_alone() {
+        let v3 = include_bytes!("../../../tests/fixtures/msi-good-pe64.msi").as_slice();
+        let v4 = include_bytes!("../../../tests/fixtures/msi-good-v4.msi").as_slice();
+        for (good, counts) in [(v3, false), (v4, true)] {
+            let mut bytes = good.to_vec();
+            let at = entry(&bytes, "A");
+            let before = steps(good, usize::MAX).unwrap();
+            bytes[at + 124] = 1;
+            if counts {
+                let data = entry(&bytes, "Data") + 116;
+                bytes.copy_within(data..data + 4, at + 116);
+            }
+            let expected = before + usize::from(counts);
+            assert_eq!(steps(&bytes, usize::MAX), Some(expected));
+        }
+    }
+    #[test]
+    fn a_chain_that_goes_round_or_nowhere_is_left_to_its_reading() {
+        let good = include_bytes!("../../../tests/fixtures/msi-good-pe64.msi");
+        let minifat = 512 * (read_u32(good, 60).unwrap() as usize + 1);
+        let start = read_u32(good, entry(good, "A") + 116).unwrap();
+        for next in [start, u32::MAX] {
+            let mut bytes = good.to_vec();
+            let at = minifat + 4 * start as usize;
+            bytes[at..at + 4].copy_from_slice(&next.to_le_bytes());
+            let mut msi = Msi::parse(&bytes).unwrap();
+            let error = msi.update_content(&mut Nothing).unwrap_err();
+            let error = format!("{:#}", anyhow::Error::from(error));
+            assert!(error.contains("MSI stream hashing"), "{error}");
+        }
+    }
+    struct Nothing;
+    impl Update for Nothing {
+        fn update(&mut self, _: &[u8]) {}
+    }
+    #[test]
+    fn a_file_over_the_limit_without_a_signature_is_unsigned() {
+        let mut bytes = OVER.to_vec();
+        let last = entry(&bytes, SIGNATURE) + 2 * (SIGNATURE.len() - 1);
+        bytes[last] += 1;
+        let error = Msi::parse(&bytes).err().unwrap();
+        assert_eq!(error.kind(), ErrorKind::UnsignedMsi);
     }
 }

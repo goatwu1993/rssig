@@ -381,6 +381,97 @@ fn repeated_name(first: &str, second: &str) -> Vec<u8> {
     }
     bytes
 }
+/// A stream whose sectors `share_chain` makes the MiniFAT.
+const TABLE: &str = "T";
+/// What `TABLE` holds: a mark and its number in each sector, which `take_table` finds it by.
+fn table(sectors: usize) -> Vec<u8> {
+    let sector = |n: usize| [&b"MiniFAT to be"[..], &[0; 491], &n.to_le_bytes()].concat();
+    (0..sectors).flat_map(sector).collect()
+}
+fn u32_at(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
+}
+/// Where the directory entry of the ASCII name `name` is.
+fn entry_at(bytes: &[u8], name: &str) -> usize {
+    let mut field = utf16(name);
+    field.resize(64, 0);
+    (512..bytes.len())
+        .step_by(128)
+        .find(|&at| bytes[at..at + 64] == field)
+        .unwrap()
+}
+/// Makes `TABLE` empty and gives where its sectors are, which stay allocated.
+fn take_table(bytes: &mut [u8]) -> Vec<usize> {
+    let mut sectors: Vec<usize> = (512..bytes.len())
+        .step_by(512)
+        .filter(|&at| bytes[at..].starts_with(b"MiniFAT to be"))
+        .collect();
+    sectors.sort_by_key(|&at| u32_at(bytes, at + 504));
+    let at = entry_at(bytes, TABLE);
+    bytes[at + 116..at + 120].copy_from_slice(&0xffff_fffe_u32.to_le_bytes());
+    bytes[at + 120..at + 128].fill(0);
+    sectors
+}
+/// Lengthens the chain of the mini sector `from`, the last of its own, by one entry for each
+/// item of `order`, a permutation of the numbers below its length. The MiniFAT moves to `table`.
+fn share_chain(bytes: &mut [u8], table: &[usize], from: u32, order: &[u32]) {
+    assert_eq!(u32_at(bytes, 64), 1, "a MiniFAT of one sector");
+    let old = 512 * (u32_at(bytes, 60) as usize + 1);
+    let mut minifat: Vec<u32> = (0..128).map(|n| u32_at(bytes, old + 4 * n)).collect();
+    while minifat.last() == Some(&u32::MAX) {
+        minifat.pop();
+    }
+    let used = u32::try_from(minifat.len()).unwrap();
+    minifat.resize(minifat.len() + order.len(), 0);
+    let mut last = from;
+    for next in order.iter().map(|n| used + n) {
+        minifat[last as usize] = next;
+        last = next;
+    }
+    minifat[last as usize] = 0xffff_fffe;
+    // Strict mode wants the mini stream as long as the MiniFAT says, but not its chain.
+    let root = entry_at(bytes, "Root Entry");
+    let length = 64 * u64::try_from(minifat.len()).unwrap();
+    bytes[root + 120..root + 128].copy_from_slice(&length.to_le_bytes());
+    assert!(minifat.len() <= 128 * table.len());
+    minifat.resize(128 * table.len(), u32::MAX);
+    for (&at, entries) in table.iter().zip(minifat.chunks(128)) {
+        let entries: Vec<u8> = entries.iter().flat_map(|n| n.to_le_bytes()).collect();
+        bytes[at..at + 512].copy_from_slice(&entries);
+    }
+    let first = u32::try_from(table[0] / 512 - 1).unwrap();
+    bytes[60..64].copy_from_slice(&first.to_le_bytes());
+    bytes[64..68].copy_from_slice(&u32::try_from(table.len()).unwrap().to_le_bytes());
+}
+/// The longest chain `shared_chain` may have for rssig to read the file.
+const CHAIN: u32 = 918;
+/// A signed MSI of ten streams of one octet, the same in the file, whose chain goes on for `more`
+/// mini sectors none of them needs.
+fn shared_chain(more: u32) -> Vec<u8> {
+    const STREAMS: usize = 10;
+    let digest = crypto::Hash::Sha256.digest(&[&[b'x'; STREAMS][..], &ROOT].concat());
+    let signature = legacy_signature(&digest);
+    let mut bytes = legacy_container(|cf| {
+        for n in 0..STREAMS {
+            let mut stream = cf.create_stream(format!("S{n}")).unwrap();
+            if n == 0 {
+                stream.write_all(b"x").unwrap();
+            }
+        }
+        for (name, data) in [(TABLE, &table(8)), (SIG, &signature)] {
+            cf.create_stream(name).unwrap().write_all(data).unwrap();
+        }
+    });
+    let first = entry_at(&bytes, "S0");
+    let stream: [u8; 12] = bytes[first + 116..first + 128].try_into().unwrap();
+    for n in 1..STREAMS {
+        bytes = patch_directory(&bytes, &format!("S{n}"), 116, &stream);
+    }
+    let table = take_table(&mut bytes);
+    let from = u32_at(&stream, 0);
+    share_chain(&mut bytes, &table, from, &(0..more).collect::<Vec<_>>());
+    bytes
+}
 /// What refuses the file of `repeated_name`, if anything does.
 fn repeated_name_error(first: &str, second: &str) -> Option<String> {
     let bytes = repeated_name(first, second);
@@ -412,6 +503,15 @@ pub(super) enum Entries {
     Streams,
     /// Of one octet, which is the same one in the file for all.
     Octets,
+    /// The same, over a chain that goes on for so many mini sectors, in the
+    /// order of the MiniFAT or in none a processor foresees.
+    Chained {
+        more: u32,
+        shuffled: bool,
+    },
+    /// Of 4,096 octets, over one chain of so many sectors, from its first and
+    /// second in turn: `cfb` keeps the last chain it followed, by its start.
+    Sectors(usize),
     /// With the extended digest, which reads each name and time too.
     Storages,
 }
@@ -498,10 +598,25 @@ pub(super) fn deep(
         let name = digits + &"\u{4e00}".repeat(26);
         let path = format!("{storage}/{name}");
         match entries {
-            Entries::Octets if n == 0 => cf.create_stream(path).unwrap().write_all(&[1]).unwrap(),
-            Entries::Streams | Entries::Octets => drop(cf.create_stream(path).unwrap()),
             Entries::Storages => cf.create_storage(path).unwrap(),
+            _ => {
+                let mut stream = cf.create_stream(path).unwrap();
+                match entries {
+                    Entries::Octets | Entries::Chained { .. } if n == 0 => {
+                        stream.write_all(&[1]).unwrap()
+                    }
+                    Entries::Sectors(sectors) if n == 0 => {
+                        stream.write_all(&vec![0; 512 * sectors]).unwrap()
+                    }
+                    _ => {}
+                }
+            }
         }
+    }
+    if let Entries::Chained { more, .. } = entries {
+        // Room for what the MiniFAT holds already, too, and no stream of the mini stream.
+        let table = table((more as usize).div_ceil(128).max(7) + 1);
+        cf.create_stream(TABLE).unwrap().write_all(&table).unwrap();
     }
     let sign = |mut cf: cfb::CompoundFile<Cursor<Vec<u8>>>, signature: &[u8], prehash: &[u8]| {
         if !prehash.is_empty() {
@@ -511,31 +626,57 @@ pub(super) fn deep(
         cf.into_inner().into_inner()
     };
     let mut unsigned = cf.into_inner().into_inner();
-    if entries == Entries::Octets {
+    let mut start = 0;
+    if !matches!(entries, Entries::Streams | Entries::Storages) {
         // The first sector and the length of the one written.
         let at = deep_names(&unsigned);
-        let first = *at.iter().find(|&&at| unsigned[at + 120] == 1).unwrap();
-        let stream: [u8; 12] = unsigned[first + 116..first + 128].try_into().unwrap();
-        for at in at {
-            if unsigned[at + 66] == 2 {
-                unsigned[at + 116..at + 128].copy_from_slice(&stream);
-            }
+        let length = |at: usize| u32_at(&unsigned, at + 120);
+        let first = *at.iter().find(|&&at| length(at) > 0).unwrap();
+        start = u32_at(&unsigned, first + 116);
+        let sectors = matches!(entries, Entries::Sectors(_));
+        let length = if sectors { 4096_u64 } else { 1 };
+        let streams = at.into_iter().filter(|&at| unsigned[at + 66] == 2);
+        for (n, at) in streams.collect::<Vec<_>>().into_iter().enumerate() {
+            let start = start + u32::from(sectors && n % 2 == 1);
+            unsigned[at + 116..at + 120].copy_from_slice(&start.to_le_bytes());
+            unsigned[at + 120..at + 128].copy_from_slice(&length.to_le_bytes());
         }
     }
+    let chained = match entries {
+        Entries::Chained { more, shuffled } => {
+            let mut order: Vec<u32> = (0..more).collect();
+            let mut state = 1_u64;
+            for n in (1..order.len()).rev().filter(|_| shuffled) {
+                state = state.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(1);
+                order.swap(n, usize::try_from(state >> 33).unwrap() % (n + 1));
+            }
+            Some((take_table(&mut unsigned), order))
+        }
+        _ => None,
+    };
     let open = || cfb::CompoundFile::open(Cursor::new(unsigned.clone())).unwrap();
-    let draft = sign(open(), &[0x30, 0], &[]);
-    let mut draft = crate::parse::Msi::parse(&draft).unwrap();
     let mut prehash = Vec::new();
-    if entries == Entries::Storages {
-        let mut metadata = Vec::new();
-        draft.update_metadata(&mut Hashed(&mut metadata)).unwrap();
-        prehash = crypto::Hash::Sha256.digest(&metadata);
+    let mut hashed = Vec::new();
+    if matches!(entries, Entries::Sectors(_)) {
+        // rssig may refuse the file: the zeros of each stream, and the CLSIDs.
+        hashed.resize(4096 * count + 16 * (depth + 1), 0);
+    } else {
+        let draft = sign(open(), &[0x30, 0], &[]);
+        let mut draft = crate::parse::Msi::parse(&draft).unwrap();
+        if entries == Entries::Storages {
+            let mut metadata = Vec::new();
+            draft.update_metadata(&mut Hashed(&mut metadata)).unwrap();
+            prehash = crypto::Hash::Sha256.digest(&metadata);
+            hashed.clone_from(&prehash);
+        }
+        draft.update_content(&mut Hashed(&mut hashed)).unwrap();
     }
-    let mut hashed = prehash.clone();
-    draft.update_content(&mut Hashed(&mut hashed)).unwrap();
     let digest = crypto::Hash::Sha256.digest(&hashed);
     let signature = cms(&content(&digest, crypto::Hash::Sha256));
     let mut signed = sign(open(), &signature, &prehash);
+    if let Some((table, order)) = &chained {
+        share_chain(&mut signed, table, start, order);
+    }
     if siblings == Siblings::LeftSpine {
         left_spine(&mut signed, count, depth);
     }
@@ -779,6 +920,8 @@ pub(super) fn write(out: &mut Generated) {
     );
     out.put("msi-bad-storage-depth.msi", storages(33));
     out.put("msi-good-storage-depth.msi", storages(32));
+    out.put("msi-good-shared-chain.msi", shared_chain(CHAIN));
+    out.put("msi-bad-shared-chain.msi", shared_chain(CHAIN + 1));
     out.put("msi-bad-repeated-name.msi", repeated_name("X", "X"));
     out.put("msi-bad-repeated-name-case.msi", repeated_name("X", "x"));
     out.put(

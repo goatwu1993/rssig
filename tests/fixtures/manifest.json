@@ -2132,6 +2132,33 @@
       ]
     },
     {
+      "file": "msi-good-shared-chain.msi",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "sha256": "4dafdab23cba9a76881c1baec62bb9d7f912071f22d0f6f2b3c507b0e9f2c89c",
+      "bytes": 9216,
+      "description": "Ten streams of one octet over one chain of 919 mini sectors, as long as is read for a file of this length, in a correctly signed MSI without an extended digest.",
+      "tests": [
+        "msi::good_shared_chain"
+      ],
+      "cases": [
+        "msi-good-shared-chain"
+      ]
+    },
+    {
+      "file": "msi-bad-shared-chain.msi",
+      "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
+      "sha256": "9bc1ef6e7026290daf754b7857107e62d9d29c2b9ccda8a64c7d4e45bc284b9d",
+      "bytes": 9216,
+      "description": "As msi-good-shared-chain.msi, the chain one mini sector longer.",
+      "paired_good": "msi-good-shared-chain.msi",
+      "tests": [
+        "msi::bad_shared_chain"
+      ],
+      "cases": [
+        "msi-bad-shared-chain"
+      ]
+    },
+    {
       "file": "msi-bad-total-stream-size.msi",
       "generator": "engine/src/tests/msi_fixtures.rs::regenerate_msi_fixtures",
       "sha256": "1429fb8686030f775157da9baa4e08bb10090ae38177d1c3ff56854594b0b337",
