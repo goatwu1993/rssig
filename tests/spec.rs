@@ -3464,25 +3464,17 @@ fn only_trusted_verification_with_revocation_asks_for_a_kind_to_be_pinned() {
     );
 }
 
-/// The longest path of the fixtures directory the cases hold for. A result
-/// names its file by the path the command was given, so a case that a
-/// report limit decides (LIMIT-007) depends on that path's length: each has
-/// room for this one and no more is promised.
-const FIXTURES_PATH: usize = 160;
-
 #[test]
 fn cli_conforms_to_committed_json_specification() {
-    let parent = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    // Relative to the package's root, where Cargo starts a test: a result
+    // names its file by the path the command was given, so an absolute one
+    // would make a case that a report limit decides (LIMIT-007) depend on
+    // where the checkout is.
+    let parent = PathBuf::from("tests");
     let suite: Suite =
         serde_json::from_slice(&std::fs::read(parent.join("cases.json")).unwrap()).unwrap();
     suite.validate().unwrap();
     let fixtures = parent.join(&suite.fixtures);
-    assert!(
-        fixtures.as_os_str().len() <= FIXTURES_PATH,
-        "the fixtures are {} octets of path deep; the cases a report limit decides hold up to \
-         {FIXTURES_PATH} (docs/testing.md, \"Portable CLI specification\")",
-        fixtures.as_os_str().len()
-    );
     let before = rssig_engine::path_differential_thread_counts();
     let crls_before = rssig_engine::crl_differential_thread_counts();
     let crosscheck_before = rssig_engine::revocation_crosscheck_thread_counts();
@@ -3500,6 +3492,20 @@ fn cli_conforms_to_committed_json_specification() {
             }
         })
         .collect();
+    let in_the_checkout = |argument: &String| {
+        argument
+            .split('=')
+            .any(|part| Path::new(part).starts_with(env!("CARGO_MANIFEST_DIR")))
+    };
+    let naming_the_checkout: Vec<_> = results
+        .iter()
+        .filter(|c| c.command.iter().any(in_the_checkout))
+        .map(|c| &c.id)
+        .collect();
+    assert!(
+        naming_the_checkout.is_empty(),
+        "cases given the checkout's own path: {naming_the_checkout:?}"
+    );
     let failed: Vec<_> = results
         .iter()
         .filter(|c| !c.failures.is_empty())
